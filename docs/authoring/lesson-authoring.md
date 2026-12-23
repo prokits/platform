@@ -1539,6 +1539,72 @@ With reduced motion each press jumps to its result. The model, with no React, is
 is `predict`, `weigh` and `resample` from `@/lib/sim`; `resample` takes an optional `picked` array to report where
 each new particle came from.
 
+### States and rules: `<StateMachineView>`
+
+Chapter 6's widget: a robot's states as boxes and its rules as arrows. With `source`, a built-in machine runs on
+its track beside the diagram. The box of the state in charge is filled with that state's colour, the rover wears
+a ring of the same colour, each arrow flashes as it is taken, and a lane under both shows which state was in
+charge when. Without `source` it is a still picture of any machine.
+
+```mdx
+<StateMachineView source={{ behaviour: "box-on-line" }} gate={{ type: "took", from: "turn around", to: "follow" }} />
+
+<StateMachineView
+  title="Wall follower"
+  states={["follow", "avoid"]}
+  arrows={[
+    { from: "follow", to: "avoid", label: "range < 0.30 m" },
+    { from: "avoid", to: "follow", label: "range > 0.45 m" },
+  ]}
+  current="follow"
+/>
+```
+
+| Prop | Default | |
+| --- | --- | --- |
+| `states` | the built-in machine's | The states, in the order the diagram stacks them, top to bottom. |
+| `arrows` | the built-in machine's | `{ from, to, label }` for each rule. Keep a label to four or five words. |
+| `colours` | | A colour for a state: `green`, `red`, `orange`, `violet`, `cyan`, `accent` or `yellow`. A state with none takes the next unused one in that order. The chapter's status-light colours are green for driving freely, orange for turning, red for backing off and violet for the escape. |
+| `source` | | `{ behaviour: "box-on-line" }` or `{ behaviour: "box-on-line-no-guard" }`. |
+| `current` | | A still picture: the state to fill. |
+| `maxTime` | `40` | Seconds a run lasts. The lane's full width is this long. |
+| `gate` | | `{ type: "took", from, to }`: that arrow has been taken. `{ type: "visited", states }`: each of those states has been in charge. |
+| `title`, `caption` | the scene's title | |
+
+**The diagram** is a ladder, 292 px wide whatever it sits in, so its words stay readable on a phone. An arrow to
+the next state down is a straight one with its rule beside it. Any other arrow leaves the right of its box, with
+its rule written on it, and goes round to the box it leads to; short ones take the inner lanes. So order `states`
+along the machine's usual path and most arrows are straight. A box's dot is hollow until that state has had a
+turn. Arrows and their labels are grey until taken. Five states and six arrows fit (see `/dev/machine`); an arrow
+from a state to itself is not drawn.
+
+**A run** starts on **Run** and can be paused; the speed is 1×, 2× or 4×. The readouts are the state in charge, how
+long it has been in charge, the changes of state so far, and the time. A line under the buttons says what the
+last change was and which rule caused it.
+
+**Inside a `<PredictPanel>`** Run is locked until the learner commits. The outcome shows when the gate is met (with
+no gate, when every arrow has been taken once) or the run ends, and a `guess` with `answer: "measured"` is marked
+against the number of changes of state.
+
+**The built-in machines** (`pnpm test:machine` holds these numbers).
+
+| | |
+| --- | --- |
+| `box-on-line` | Lesson 6.1's reference program on the `box-on-line` track with the cargo rover, 50 looks a second. Follow: 0.3 m/s, turning 3 rad/s per unit of difference between the outer line sensors. Back up: 0.5 s at 0.2 m/s. Turn around: 2 rad/s until a line sensor reads under 0.5, and for at least 1 s. It meets the box's east face at 8.8 s, is following again at 11.4 s, meets the west face at 29.0 s, is following again at 31.6 s, and meets the east face again at 49.3 s. |
+| `box-on-line-no-guard` | The same with no minimum on the turn: the turn ends on the tape the rover is still standing on, so it drives straight back into the box. 36 changes of state in 20 s, against 3 with the guard. |
+
+Three things differ from the plan (widgets.md W18). `source: { lab }`, which lights the diagram from a code lab's
+`plot("state", ...)`, arrives with the lab's state lane; until then `StateDiagram`, `StateLane` and `StateLog` are
+exported from `@/components/robot` for it. The `vacuum` behaviour needs the rooms with drops and stools, which
+are not built. And one measurement: with the cargo rover, "back up for 0.5 s" moves nothing. Its wheels brake
+with a time constant of 0.1 s and count as stopped below 1 mm/s, which from 0.26 m/s takes 0.56 s, so the whole
+state is spent braking. The rover stops pushing on the box and then turns on the spot against it. Lesson 6.1
+should not say the rover "backs off"; if it must be seen to, back up for 1 s (about 3 cm) or use the standard
+rover (about 9 cm in 0.5 s).
+
+The model, with no React, is `src/components/robot/state-machine/model.ts`: `StateLog` turns "the state at time t"
+into bands, changes and a count for each arrow; `boxFollower(guard)` is the program.
+
 ### Tape tracks: `src/lib/sim/tracks.ts`
 
 The loops of tape for the line-following lessons, with no React. A widget or a scene takes its world from here.
