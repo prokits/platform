@@ -71,6 +71,11 @@ export type RoverRoomProps = {
   trail?: boolean;
   /** Hide the walls, obstacles, tape and goals: the learner sees only the rover. */
   blind?: boolean;
+  /**
+   * Tick a pad once the rover has been on it. Defaults to true. Turn it off when getting to the pad is not
+   * the task, so a rover that wanders across one does not look as if it meant to.
+   */
+  markReached?: boolean;
   /** Colour of the rover. Defaults to the accent blue. */
   tone?: Tone;
   /** Show where the line sensors sit under the front of the rover. */
@@ -88,7 +93,7 @@ export type RoverRoomProps = {
  *     <RoverRoom sim={sim} beam label="A rover facing a crate." />
  *   </Stage>
  */
-export function RoverRoom({ sim, label, view, grid = 0.1, beam = false, range, trail = true, blind = false, tone = "accent", lineSensors = false, children, overlay }: RoverRoomProps) {
+export function RoverRoom({ sim, label, view, grid = 0.1, beam = false, range, trail = true, blind = false, markReached = true, tone = "accent", lineSensors = false, children, overlay }: RoverRoomProps) {
   const { rover, world } = sim;
   const reading = beam ? (range ?? rover.range()) : 0;
   const [ticksLeft, ticksRight] = rover.encoders();
@@ -98,7 +103,7 @@ export function RoverRoom({ sim, label, view, grid = 0.1, beam = false, range, t
       {/* Labels drawn over the floor are cut out of it in the floor's own colour. */}
       <g style={{ "--sunken": "var(--mat)" } as CSSProperties}>
         {/* rover.scene is the room as it stands now: anything on a script has moved to where it has got to. */}
-        {!blind && <WorldScene world={rover.scene} reached={rover.reached} grid={grid} />}
+        {!blind && <WorldScene world={rover.scene} reached={markReached ? rover.reached : undefined} grid={grid} />}
         {children}
         {trail && <Trail points={sim.trail} tone="accent" width={3} />}
         {beam && (

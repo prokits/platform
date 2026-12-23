@@ -440,7 +440,7 @@ export function Sort({ children, buckets, items, explain }: SortProps) {
                 )}
               >
                 <span>{bucket}</span>
-                {armed && <span className="text-xs font-semibold">Tap to place here</span>}
+                {armed && <span className="shrink-0 text-xs font-semibold whitespace-nowrap">Place here</span>}
               </button>
               <div
                 className="flex flex-1 flex-wrap content-start gap-2 px-2.5 pb-2.5"

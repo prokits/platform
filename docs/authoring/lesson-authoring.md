@@ -274,9 +274,11 @@ multiple-choice questions in a row.
 
 ### Media
 
-**`<Figure src alt caption credit width height plate maxWidth />`**. `alt` is required and must describe what the
-image shows. Always give the image's real `width` and `height` in pixels so the page does not jump. `plate` puts
-a white plate behind diagrams that must stay light in dark mode. `maxWidth` limits the displayed width.
+**`<Figure src alt caption credit width height ratio plate maxWidth />`**. `alt` is required and must describe what
+the image shows. Always give the image's real `width` and `height` in pixels so the page does not jump. `credit` is
+the address of the page the image came from; it shows as a short link ("Source: Wikimedia Commons"). `ratio` crops
+the picture to a shape (`ratio={4 / 3}`); give two photos in `<Columns>` the same `ratio` so they line up. `plate`
+puts a white plate behind diagrams that must stay light in dark mode. `maxWidth` limits the displayed width.
 
 **`<Video src poster caption loop aspect label />`** plays an explainer. The course's videos are silent, with
 their captions on screen, so the player has no volume control and its controls sit under the picture where they
@@ -539,6 +541,9 @@ export function FirstRoom() {
 - **`<RoverRoom sim label>`** draws the room, the trail and the rover in the course's illustration style. `beam`
   draws the distance sensor's cone, `lineSensors` the sensor dots, `blind` hides everything but the rover, `view`
   zooms, `children` draw under the rover and `overlay` above it (both in metres, with the shape primitives below).
+  A pad turns green with a tick once the rover has been on it; pass `markReached={false}` when getting to the pad
+  is not the task (a rover wandering by itself), so crossing one does not look like a result. `<DriveRoom>` does
+  this for you: a rover that drives itself only ticks a pad when the gate names that pad.
 - **`useDriveInput({ forward, spin })`** and **`<DrivePad input>`**: a round stick the learner drags on a phone,
   with the arrow keys or W A S D doing the same on a laptop. Forward is 0.6 of full speed and a turn on the spot
   is 0.5 on each wheel unless you say otherwise; forward and a turn together make an arc. The keys are live only

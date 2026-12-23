@@ -422,6 +422,8 @@ function DriveRoomInner({
           trail={show?.trail ?? true}
           lineSensors={show?.line ?? false}
           blind={hideWorld}
+          // A rover that drives itself with no pad to get to may still wander across one; that is not a result.
+          markReached={!auto || (gate !== undefined && "goal" in gate)}
           label={label ?? `${scene.title}: a room seen from above, with a round rover in it.`}
           overlay={
             <>

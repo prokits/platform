@@ -1,0 +1,253 @@
+import { LoopRing, LoopRoom } from "./loop-room";
+
+<Lesson>
+
+<Step>
+
+This is a rover. Drive it onto the yellow pad.
+
+<DriveRoom
+  scene="first-room"
+  gate={{ type: "reach", goal: "pad" }}
+  badge="On the pad"
+  label="A small round rover in a table-top arena. A cardboard crate stands between it and a round yellow pad."
+/>
+
+</Step>
+
+<Step>
+
+## Now it drives itself
+
+You steered that time. This time nobody does. The rover starts where you started, facing the crate, and sets off toward it.
+
+<PredictPanel
+  question="What will it do when it gets close to the crate?"
+  options={[
+    { label: "Drive straight into the crate", feedback: "It would, if it could not measure the gap. It has a distance sensor pointing forward." },
+    { label: "Turn away before it touches", correct: true },
+    { label: "Plan a path round the crate to the pad", feedback: "It has no map and no idea where the pad is. It turns when one number gets small, and that is all." },
+    { label: "Stop and wait for you", feedback: "Nothing tells it to wait. It keeps doing what its rule says." },
+  ]}
+  explain="It measures the distance ahead 20 times a second. Under 0.35 m it turns left. Otherwise it drives on. It never looks for the pad, because nothing in it knows the pad exists."
+  scene="first-room"
+  behaviour={{ type: "wander", speed: 0.4, near: 0.35, clear: 0.6 }}
+  duration={14}
+/>
+
+</Step>
+
+<Step>
+
+## What it was doing
+
+The rover ran one rule. Measure the distance ahead. If it is under 0.35 m, turn left, and keep turning until there is 0.6 m of clear floor ahead. Otherwise drive forward. Then do it all again, 20 times a second.
+
+A <Term def="A machine that senses, decides and acts in a loop, by itself, with no person steering each move.">robot</Term> is a machine that does this for itself. The part that measures is a <Term def="A part that turns something about the world into a number the program can read.">sensor</Term>. The part that moves is an <Term def="A part that turns a command from the program into motion or force.">actuator</Term>. The repeat is the <Term def="Sense, decide, act, repeated many times a second for as long as the robot runs.">control loop</Term>.
+
+<Try>Follow one pass round the ring: a reading comes in, the rule picks a branch, two wheel commands go out.</Try>
+
+<LoopRoom />
+
+</Step>
+
+<Step>
+
+## One number, a different rover
+
+The whole decision hangs on one number: how close is too close. The sensor and the wheels stay as they are. Change the number.
+
+<Try>Slide it down to 0.10 m and watch for a minute, then up to 0.80 m. Which of the three boxes did you change?</Try>
+
+<LoopRoom editable />
+
+At 0.20 m and below it turns too late and clips the crate or a wall. At 0.80 m nothing in this small room ever looks far enough away, so it spins on the spot. You changed only the Think box, and got a different rover each time.
+
+</Step>
+
+<Step>
+
+## The test this course uses
+
+A rover with one rule already looks as if it wants something. So what a machine looks like is a poor guide to whether it is a robot. This course uses one test instead: who closes the loop from sensing to acting?
+
+<Sort
+  buckets={["Closes its own loop", "Runs a fixed sequence", "A person closes the loop"]}
+  items={[
+    { text: "Thermostat", bucket: "Closes its own loop" },
+    { text: "Robot vacuum", bucket: "Closes its own loop" },
+    { text: "The rover's autopilot", bucket: "Closes its own loop" },
+    { text: "Dishwasher on its timer", bucket: "Runs a fixed sequence" },
+    { text: "Music box", bucket: "Runs a fixed sequence" },
+    { text: "Unimate, the first factory robot arm (1961), repeating taught moves", bucket: "Runs a fixed sequence" },
+    { text: "Remote-control toy car", bucket: "A person closes the loop" },
+    { text: "da Vinci surgical system", bucket: "A person closes the loop" },
+  ]}
+  explain="The da Vinci is called a surgical robot, but a surgeon moves every instrument through it, so the loop runs through a person. The thermostat looks nothing like a robot and closes its own loop. In this course the loop decides, not the shape."
+>
+
+Sort each machine by who closes its loop.
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Two that surprise people
+
+<Columns>
+
+<Figure
+  src="/media/what-is-a-robot/sense-think-act/roomba-underside.webp"
+  alt="The underside of a round robot vacuum: two rubber drive wheels at the sides, a caster wheel at the front, brushes in the middle, and small dark sensor windows round the rim."
+  caption="A robot vacuum from below. Two drive wheels move it. The windows round the rim are sensors that watch for the edge of a stair."
+  credit="https://commons.wikimedia.org/wiki/File:IRobot-Roomba-Bottom-view-01.jpg"
+  width={1600}
+  height={1491}
+  ratio={4 / 3}
+/>
+
+<Figure
+  src="/media/what-is-a-robot/sense-think-act/da-vinci-surgical-system.webp"
+  alt="A surgical machine with three jointed white arms holding instruments over a practice dummy on an operating table. A separate console stands to the right."
+  caption="The da Vinci surgical system. A surgeon sits at the console on the right and moves every instrument by hand."
+  credit="https://commons.wikimedia.org/wiki/File:Cmglee_Cambridge_Science_Festival_2015_da_Vinci.jpg"
+  width={1600}
+  height={1066}
+  ratio={4 / 3}
+/>
+
+</Columns>
+
+<Quiz>
+
+A robot vacuum hits a chair leg, backs up and turns. Which part of it is the sensor?
+
+<Option feedback="The wheels move it, so they are actuators. Something had to notice the chair first.">The wheels</Option>
+<Option correct>The bump switch in its front bumper</Option>
+<Option feedback="The program decides, but it needs a number from somewhere. The bumper gives it one.">The program that decides to back up</Option>
+<Option feedback="The battery powers everything but measures nothing about the world.">The battery</Option>
+
+<Explain>
+
+Sense: the bumper closes. Think: the program chooses to back up. Act: the wheels reverse.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How often it looks
+
+The autopilot checks its sensor 20 times a second. Between two checks it keeps doing whatever it last decided. Now it will check only once a second. The rule and the speed stay the same.
+
+<PredictPanel
+  question="At one check a second, what happens?"
+  options={[
+    { label: "Nothing changes, because the rule is the same", feedback: "The rule is the same, but it is only applied once a second. A lot of floor goes by in a second." },
+    { label: "It turns too late and touches things", correct: true },
+    { label: "It drives more slowly to stay safe", feedback: "Nothing in the rule mentions speed. It still drives at 0.4 m/s between checks." },
+  ]}
+  explain="At 0.4 m/s it covers 0.4 m between two checks. That is more than the 0.35 m at which it means to turn, so it can go from 'far' to 'touching' without ever seeing 'near'."
+  duration={22}
+>
+  <DriveRoom
+    scene="first-room"
+    control="auto"
+    behaviour={{ type: "wander", speed: 0.4, near: 0.35, clear: 0.6 }}
+    loopRate={1}
+    show={{ range: true, trail: true }}
+    readouts={["range", "rule", "contacts"]}
+    label="The rover drives itself round the arena, checking its distance sensor once a second."
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Find the edge
+
+How many times a second the loop goes round is its <Term def="How many times a second a robot's control loop runs: sense, decide, act, once per pass.">loop rate</Term>. Between passes the rover is driving on old information.
+
+<Try>Press Run, then raise the checks per second until the rover goes 20 seconds without touching anything. Then find the slowest rate that still manages it.</Try>
+
+<DriveRoom
+  scene="first-room"
+  control="auto"
+  behaviour={{ type: "wander", speed: 0.4, near: 0.35, clear: 0.6 }}
+  loopRate={1}
+  sliders={{ loopRate: [0.5, 20] }}
+  show={{ range: true, trail: true }}
+  readouts={["rule", "contacts"]}
+  gate={{ type: "no-contact", seconds: 20 }}
+  badge="20 s without a touch"
+  label="The rover drives itself round the arena. A slider sets how many times a second it checks its distance sensor."
+/>
+
+In this room the edge is about 2 checks a second, and that is with no margin at all. Real robots run their loops between 20 and 1000 times a second.
+
+</Step>
+
+<Step>
+
+<NumericAnswer answer={0.2} unit="m" tolerance={0.005} explain="0.4 m/s × 0.5 s = 0.2 m. For those 20 cm it is driving on its last decision.">
+
+An autopilot checks its distance sensor once every 0.5 s while driving at 0.4 m/s. How far does it travel between two checks?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+Which of these is a robot by this course's test?
+
+<Option feedback="You close the loop: you see, you decide, you press. Take your thumb away and it does nothing useful.">A toy car you steer with a remote</Option>
+<Option correct>A greenhouse vent that opens when its sensor reads above 28 °C</Option>
+<Option feedback="It looks the part, but it senses nothing. It runs a fixed sequence.">A humanoid statue with motors that waves on a timer</Option>
+
+<Explain>
+
+It senses temperature, decides with a threshold, and acts by moving the vent, by itself, again and again. Shape does not matter.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Where this is going
+
+Sensing gives numbers. Deciding turns numbers into commands. Acting turns commands into motion. Then it all repeats. This is everything the rover has so far:
+
+<LoopRing
+  again="again, 20 times a second"
+  values={{
+    sense: { value: "One sensor", note: "distance ahead" },
+    think: { value: "One rule", note: "near or far?" },
+    act: { value: "Two wheels", note: "left and right" },
+  }}
+/>
+
+Every chapter of this course adds to one of those three boxes. By the end, this same rover leaves its dock, crosses a building it has never seen, picks up a package with an arm and delivers it, running code you wrote. Each chapter starts with it failing at something. You fix the failure, and you keep the fix.
+
+<Recap>
+
+- A robot senses, decides and acts in a loop, by itself.
+- The rover's rule was one number and one comparison, and it already looked as if it had a purpose.
+- Between looks, a robot acts on old information. How often it looks matters.
+
+</Recap>
+
+</Step>
+
+</Lesson>

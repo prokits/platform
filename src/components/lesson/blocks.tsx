@@ -130,29 +130,69 @@ export type FigureProps = {
   /** Describe what the image shows. Required. */
   alt: string;
   caption?: ReactNode;
-  /** Where the image came from. */
+  /** Where the image came from: a page address (shown as a short link) or a plain name. */
   credit?: string;
   /** Intrinsic size, to reserve space and avoid layout shift. */
   width?: number;
   height?: number;
+  /** Crop to this shape (width / height, e.g. 4 / 3). Use it to make side-by-side photos the same height. */
+  ratio?: number;
   /** Put the image on a white plate, for diagrams with transparent or white backgrounds that must stay light in dark mode. */
   plate?: boolean;
   /** Limit the displayed width in pixels (centred). */
   maxWidth?: number;
 };
 
-/** A photo or diagram with a caption. Files live in /public/media/<chapter>/<lesson>/. */
-export function Figure({ src, alt, caption, credit, width, height, plate, maxWidth }: FigureProps) {
+const SOURCE_NAMES: Record<string, string> = {
+  "commons.wikimedia.org": "Wikimedia Commons",
+  "upload.wikimedia.org": "Wikimedia Commons",
+  "en.wikipedia.org": "Wikipedia",
+  "images.nasa.gov": "NASA",
+  "www.nasa.gov": "NASA",
+  "www.flickr.com": "Flickr",
+  "unsplash.com": "Unsplash",
+};
+
+function Credit({ credit }: { credit: string }) {
+  if (!/^https?:\/\//.test(credit)) return <>{credit}</>;
+  let host = credit;
+  try {
+    host = new URL(credit).hostname;
+  } catch {
+    return <>{credit}</>;
+  }
   return (
-    <figure className="mx-auto" style={maxWidth ? { maxWidth } : undefined}>
+    <a href={credit} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-ink-2">
+      {SOURCE_NAMES[host] ?? host.replace(/^www\./, "")}
+    </a>
+  );
+}
+
+/** A photo or diagram with a caption. Files live in /public/media/<chapter>/<lesson>/. */
+export function Figure({ src, alt, caption, credit, width, height, ratio, plate, maxWidth }: FigureProps) {
+  return (
+    <figure className="mx-auto w-full" style={maxWidth ? { maxWidth } : undefined}>
       <div className={cn("overflow-hidden rounded-xl border-2 border-line", plate ? "bg-white p-4" : "bg-sunken")}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={alt} width={width} height={height} loading="lazy" decoding="async" className="mx-auto block h-auto max-w-full" />
+        <img
+          src={src}
+          alt={alt}
+          width={width}
+          height={height}
+          loading="lazy"
+          decoding="async"
+          className={cn("mx-auto block max-w-full", ratio ? "h-auto w-full object-cover" : "h-auto")}
+          style={ratio ? { aspectRatio: String(ratio) } : undefined}
+        />
       </div>
       {(caption || credit) && (
-        <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">
+        <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3 [overflow-wrap:anywhere]">
           {caption}
-          {credit && <span className="text-ink-4">{caption ? " " : ""}Source: {credit}</span>}
+          {credit && (
+            <span className="text-ink-4">
+              {caption ? " " : ""}Source: <Credit credit={credit} />
+            </span>
+          )}
         </figcaption>
       )}
     </figure>
