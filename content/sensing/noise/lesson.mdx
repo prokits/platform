@@ -1,0 +1,369 @@
+<Lesson>
+
+<Step>
+
+## One wall, five readings
+
+The rover sits still, facing a wall. Its front is exactly 1.00 m from the wall, and nothing in the room moves.
+
+The program reads the distance sensor five times, once every 0.05 s, and prints each reading.
+
+<Try>Read the five numbers in the console.</Try>
+
+<CodeLab
+  id="noise-five-readings"
+  kind="rover"
+  scene="wall-1m"
+  show={{ range: true }}
+  recorder={[]}
+  readOnly
+  autoRun
+  maxTime={5}
+  starter={`
+    for i in range(5):
+        print(round(robot.range(), 3))
+        sleep(0.05)
+  `}
+/>
+
+<Quiz>
+
+Which reading is right?
+
+<Option feedback="The first reading is no more special than the others. Here it is the furthest off of the five: 28 mm too long.">The first one</Option>
+<Option feedback="No value comes up twice here. And a value that did repeat would still be a reading, off by its own wobble.">The one that comes up most often</Option>
+<Option correct>None of them exactly</Option>
+
+<Explain>
+
+The wall is 1.000 m away. Every reading misses it, by anything from 1 mm to 28 mm. Two are too long and three are too short.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Two hundred readings
+
+Five readings are too few to show a pattern. So take 200, and count how many land in each narrow band of distance. Draw a bar for each band: the more readings in it, the longer the bar.
+
+<Try>Watch the dots for a moment. Lock in your prediction, then watch the bars fill.</Try>
+
+<PredictPanel
+  question="What shape will the bars make?"
+  options={[
+    { label: "Flat: every value comes up equally often", feedback: "For that, a reading 3 cm off would have to be as common as one 3 mm off. Small errors are much more common than large ones." },
+    { label: "One hump, around 1.00 m", correct: true },
+    { label: "Two humps, one each side of 1.00 m", feedback: "For that, something would have to push readings away from the real distance. Nothing does: the closer to 1.00 m, the more likely the reading." },
+    { label: "A single spike at exactly 1.00 m", feedback: "For that, every reading would have to be the same. That is a sensor with no wobble at all." },
+  ]}
+  explain="One hump, around 1.00 m. Most readings land within a centimetre of the real distance, and the further from it, the fewer there are. A few land 2 cm off or more."
+>
+  <FilterScope signal="still" histogram />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Change the wobble
+
+Now the amount of wobble is yours to set, and so is how often the sensor takes a reading.
+
+<Try>Move the Noise slider up, then down. Then move the Sample rate slider. Watch the hump each time.</Try>
+
+<FilterScope signal="still" histogram sliders={["noise", "rate"]} gate={{ type: "moved", slider: "noise" }} />
+
+More noise makes the hump wider, and less makes it narrower. Its middle stays near 1.00 m either way. A faster sample rate fills the chart sooner. It does not change the shape.
+
+</Step>
+
+<Step>
+
+## Names for the wobble
+
+Random wobble in readings of something that is not changing is called <Term def="Random wobble in a sensor's readings of something that is not changing.">noise</Term>. The number of new readings a sensor makes each second is its <Term def="How many new readings a sensor makes each second.">sample rate</Term>: 20 for the rover. The bar chart is a <Term def="A bar chart of how many readings fell in each band of values.">histogram</Term>.
+
+Two numbers describe the hump. The <Term def="The sum of a set of readings divided by how many there are. Also called the average.">mean</Term> says where it sits. The <Term def="How far readings typically sit from their mean. Its full name is the standard deviation.">spread</Term> says how wide it is.
+
+<Callout tone="math" title="Mean and spread">
+
+Mean = sum of the readings ÷ how many there are.
+
+Spread: take each reading's distance from the mean and square it. Average those squares. Take the square root. The full name for this is the standard deviation.
+
+</Callout>
+
+<NumericAnswer answer={1.013} unit="m" tolerance={0.001} hint="Add the three readings, then divide by 3." explain="(1.028 + 1.011 + 0.999) ÷ 3 = 1.013 m. Three readings are not many: their mean is still 13 mm from the real distance.">
+
+The first three readings in the first step were 1.028, 1.011 and 0.999 m. What is their mean?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: the mean
+
+A rover cannot look at a chart. It needs the numbers, and to work them out it has to keep its readings.
+
+Python keeps them in a <Term def="In Python, many values held in order under one name.">list</Term>: many values, in order, under one name. `[]` makes an empty list. `readings.append(x)` adds `x` to the end. `len(readings)` counts the values, and `sum(readings)` adds them up.
+
+<CodeLab
+  id="noise-mean"
+  kind="rover"
+  scene="wall-1m"
+  show={{ range: true }}
+  recorder={[]}
+  variants={[
+    { label: "Rover 1", seed: 1 },
+    { label: "Rover 2", seed: 2 },
+    { label: "Rover 3", seed: 3 },
+  ]}
+  checks={[
+    { type: "expr", python: "len(readings) == 50", label: "Collect 50 readings", fail: "The list `readings` does not hold 50 values. Keep `range(50)` and the `append` line as they were." },
+    { type: "expr", python: "len(set(readings)) > 1", label: "The readings are not all the same", fail: "All 50 readings are the same: no time passed between them. The sensor makes a new reading every 0.05 s, so keep `sleep(0.05)` in the loop." },
+    { type: "expr", python: "abs(average - sum(readings) / len(readings)) < 1e-9", label: "`average` is the mean of your readings", fail: "`average` is not the mean yet. The mean is the total of the readings divided by how many there are." },
+    { type: "expr", python: "abs(average - 1.0) < 0.005", label: "The mean is within 5 mm of 1.00 m", fail: "The mean should come out within 5 mm of 1.00 m, the real distance to the wall." },
+    { type: "finish-within", seconds: 5 },
+  ]}
+  hint="Get the mean right for all three rovers to continue."
+  maxTime={8}
+  blankChoices={[["sum(readings)", "sum(readings) / len(readings)", "len(readings) / sum(readings)", "readings / 50"]]}
+  hints={[
+    "The mean is the total divided by how many there are. Which two list tools give you those?",
+    "`sum(readings)` adds them all up. `len(readings)` counts them. A list cannot be divided by a number, so add it up first.",
+    "For a list called `speeds`, the mean would be `sum(speeds) / len(speeds)`.",
+  ]}
+  starter={`
+    # One reading every 0.05 s, 50 times.
+    readings = []        # an empty list
+    for i in range(50):
+        readings.append(robot.range())
+        sleep(0.05)
+
+    average = ___
+    print("mean:", round(average, 3), "m")
+    print("readings:", len(readings))
+  `}
+  solution={`
+    # One reading every 0.05 s, 50 times.
+    readings = []        # an empty list
+    for i in range(50):
+        readings.append(robot.range())
+        sleep(0.05)
+
+    # the total, divided by how many there are
+    average = sum(readings) / len(readings)
+    print("mean:", round(average, 3), "m")
+    print("readings:", len(readings))
+  `}
+>
+  Fill the gap so `average` is the mean of the 50 readings. Three rovers run your program, each facing a wall 1.00 m away. No two get the same readings.
+</CodeLab>
+
+Press each rover's chip to see its mean: 1.001, 1.002 and 0.998 m. Dividing by 50 would work too, but `len(readings)` keeps working if you change the count.
+
+</Step>
+
+<Step>
+
+## Read the spread off the hump
+
+Here is the hump again, at the rover's own noise. The chart marks the mean and one spread each side of it.
+
+<FilterScope signal="still" histogram />
+
+<NumericAnswer answer={0.01} unit="m" tolerance={0.003} hint="Read the Spread number under the chart once a few hundred readings are in." explain="The Spread readout says 0.009 m: about 0.01 m, or 1 cm. About two thirds of the readings fall within one spread of the mean: here, between 0.99 and 1.01 m.">
+
+About how big is the spread?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: the spread
+
+Now work out the spread in code. The first half of this program is your mean. The second half has a new kind of loop: `for r in readings:` runs once for each value in the list, with `r` holding that value.
+
+Two signs are new as well. `x ** 2` squares `x`, and `x ** 0.5` is its square root.
+
+<CodeLab
+  id="noise-spread"
+  kind="rover"
+  scene="wall-1m"
+  show={{ range: true }}
+  recorder={[]}
+  variants={[
+    { label: "Rover 1", seed: 1 },
+    { label: "Rover 2", seed: 2 },
+    { label: "Rover 3", seed: 3 },
+  ]}
+  checks={[
+    { type: "expr", python: "abs(spread - (sum((r - average) ** 2 for r in readings) / len(readings)) ** 0.5) < 1e-6", label: "`spread` is the standard deviation of your readings", fail: "`spread` is not the standard deviation yet. Each pass of the loop should add one reading's distance from the mean, squared." },
+    { type: "expr", python: "abs(spread) > 0.001", label: "The ups and downs do not cancel out", fail: "Your differences cancelled out. Readings above the mean and readings below it added up to almost nothing, so the spread came out as 0. Square each difference, so every wobble counts." },
+    { type: "expr", python: "abs(spread) < 0.5", label: "The spread measures the wobble, not the readings", fail: "That is the size of the readings, about 1 m, not their wobble. Subtract the mean from each reading first." },
+  ]}
+  hint="Get the spread right for all three rovers to continue."
+  maxTime={8}
+  blankChoices={[["r - average", "(r - average) ** 2", "r ** 2", "(r - average) * 2"]]}
+  hints={[
+    "For each reading, how far is it from the mean?",
+    "Square that distance, so readings below the mean count as much as readings above it. Put the subtraction in brackets, so it happens before the square.",
+    "To add up squared distances from 10 instead of from the mean, the line would be `total = total + (r - 10) ** 2`.",
+  ]}
+  starter={`
+    readings = []
+    for i in range(50):
+        readings.append(robot.range())
+        sleep(0.05)
+
+    average = sum(readings) / len(readings)
+    print("mean:", round(average, 3), "m")
+
+    total = 0
+    for r in readings:   # once per reading
+        total = total + ___
+    spread = (total / len(readings)) ** 0.5
+    shown = round(abs(spread), 4)
+    print("spread:", shown, "m")
+  `}
+  solution={`
+    readings = []
+    for i in range(50):
+        readings.append(robot.range())
+        sleep(0.05)
+
+    average = sum(readings) / len(readings)
+    print("mean:", round(average, 3), "m")
+
+    total = 0
+    for r in readings:   # once per reading
+        # its distance from the mean, squared
+        total = total + (r - average) ** 2
+    spread = (total / len(readings)) ** 0.5
+    shown = round(abs(spread), 4)
+    print("spread:", shown, "m")
+  `}
+>
+  Fill the gap so `total` adds up each reading's squared distance from the mean. The line after the loop then turns `total` into the spread.
+</CodeLab>
+
+The three spreads come out at 0.0097, 0.0107 and 0.0095 m: about 1 cm each, as the hump said.
+
+</Step>
+
+<Step>
+
+## One bad reading
+
+Does 1 cm of wobble matter? Four rovers run your stop loop from lesson 1.5: drive at half speed while the reading is more than 0.30 m, then stop. Each starts with its front 1.5 m from the wall. The pad marks the right place to stop.
+
+Rovers 1 to 3 have the noise you measured. The fourth also has a faulty sensor: about 1 reading in 30 is a false short one, and 1 in 30 misses the echo.
+
+<Try>Press Run and watch where each rover stops.</Try>
+
+<BatchRunner
+  scene={{ base: "outlier-corridor", goals: [{ id: "stop", x: -0.4, y: 0, r: 0.05 }] }}
+  program={{ type: "python", code: "while robot.range() > 0.3:\n    robot.wheels(0.5, 0.5)\n    sleep(0.05)\nrobot.stop()" }}
+  variants={[
+    { label: "Rover 1", seed: 1, rover: { rangeOutliers: { short: 0, dropout: 0 } } },
+    { label: "Rover 2", seed: 2, rover: { rangeOutliers: { short: 0, dropout: 0 } } },
+    { label: "Rover 3", seed: 3, rover: { rangeOutliers: { short: 0, dropout: 0 } } },
+    { label: "Glitchy rover", seed: 1 },
+  ]}
+  show={{ distances: true }}
+  maxTime={12}
+  gate="ran"
+/>
+
+Rovers 1 to 3 drive 1.20 to 1.22 m and stop on the pad, 0.28 to 0.30 m from the wall. The glitchy rover stops 0.52 m short. One reading said 0.08 m, and the loop believed it.
+
+A reading far from all the others is called an <Term def="A reading far from all the others, often caused by a glitch in the sensor.">outlier</Term>. Wobble moves the stop a little. One outlier moves it a lot. The next lesson deals with both.
+
+</Step>
+
+<Step>
+
+## Check: five readings
+
+<NumericAnswer answer={1.0} unit="m" tolerance={0.001} hint="Add the five readings, then divide by 5." explain="0.98 + 1.02 + 1.00 + 0.99 + 1.01 = 5.00, and 5.00 ÷ 5 = 1.00 m.">
+
+Five readings: 0.98, 1.02, 1.00, 0.99 and 1.01 m. What is their mean?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: a jump to 2.00 m
+
+<Quiz>
+
+A reading of exactly 2.00 m appears in the middle of readings near 0.60 m. What is the most likely cause?
+
+<Option correct>A missed echo: the sensor heard nothing and reported its maximum</Option>
+<Option feedback="A wall does not jump 1.4 m away and back in a tenth of a second. And 2.00 m is exactly the most the sensor can report.">The wall moved 1.4 m away and back</Option>
+<Option feedback="Noise here is about a centimetre. A jump of 1.4 m is 140 times that.">Noise</Option>
+
+<Explain>
+
+Lesson 4.1 showed it: 2.00 m means "heard nothing". One reading like that among steady ones is an outlier, not news about the wall.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the encoders' smallest step
+
+<Quiz>
+
+Encoders are sensors too. What is the smallest change in distance the rover's encoders can notice?
+
+<Option correct>One tick: about 0.58 mm</Option>
+<Option feedback="Every slot in the disc counts, and there are 360 of them in each turn of the wheel.">One wheel turn: about 21 cm</Option>
+<Option feedback="They count in steps of one tick, so anything smaller goes unseen. And they miss wheel slip entirely.">Nothing is too small: encoders are exact</Option>
+
+<Explain>
+
+One turn of the wheel rolls 0.207 m and counts 360 ticks, so a tick is 0.576 mm. No sensor is exact. An encoder's readings come in steps. A sonar's readings wobble.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Readings wobble around the truth. A histogram of many readings is one hump, centred near it.
+- The mean says where the hump sits. The spread says how wide it is.
+- A list collects readings: `append`, `len`, `sum`, and `for r in readings`.
+- Ordinary noise nudges a decision. A single outlier can wreck it.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: measure your own sensor's wobble">
+
+This works with any rover that has a distance sensor. The code labs on this page run in the simulator only, so on a real rover you collect the readings by hand. Connect it, and its readings appear below.
+
+<LiveRange seconds={8} title="Distance ahead" />
+
+Put the rover 1 m from a flat, hard wall and leave it still. Write down ten readings, one every few seconds, and work out their mean and spread as you did in code. Most ultrasonic sensors give a spread of 2 to 10 mm against a hard wall. The simulator's is about 10 mm.
+
+Then point it at a sofa or a curtain: expect much more wobble. Watch the trace for spikes too. A cheap sensor usually gives a few outliers a minute. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>

@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { CodeText } from "@/components/codelab/inline";
 import { Button } from "@/components/ui/button";
 import { useGate, useStepAction, useStepFeedback, useStepStatus } from "./context";
+import { shake } from "./shake";
 
 type QuizPhase = "answering" | "wrong" | "solved";
 
@@ -50,7 +51,7 @@ export function Quiz({ children, multiple = false, praise = "Correct" }: QuizPro
   const [rejected, setRejected] = useState<ReadonlySet<string>>(new Set());
   const [phase, setPhase] = useState<QuizPhase>("answering");
   const [misses, setMisses] = useState(0);
-  const [shake, setShake] = useState(0);
+  const block = useRef<HTMLDivElement>(null);
   const options = useRef(new Map<string, { correct: boolean; feedback?: string; order: number }>());
   // Kept separately so an option keeps its number if it re-registers (React re-runs effects in development).
   const orders = useRef(new Map<string, number>());
@@ -118,7 +119,7 @@ export function Quiz({ children, multiple = false, praise = "Correct" }: QuizPro
       return;
     }
     setPhase("wrong");
-    setShake((n) => n + 1);
+    shake(block.current);
     if (!multiple) {
       setRejected(new Set([...rejected, ...wrongPicked]));
       setSelected(new Set());
@@ -154,7 +155,7 @@ export function Quiz({ children, multiple = false, praise = "Correct" }: QuizPro
   return (
     <QuizContext.Provider value={value}>
       <div className="quiz" role="group" data-phase={phase}>
-        <div key={shake} className={cn("flex flex-col gap-3 text-[1.0625rem] leading-relaxed [&>p]:mb-2 [&>p]:text-[1.1875rem] [&>p]:font-bold [&>p]:leading-snug [&>p]:text-pretty", shake > 0 && phase === "wrong" && "animate-shake")}>
+        <div ref={block} className="flex flex-col gap-3 text-[1.0625rem] leading-relaxed [&>p]:mb-2 [&>p]:text-[1.1875rem] [&>p]:font-bold [&>p]:leading-snug [&>p]:text-pretty">
           {children}
         </div>
         {!onBar && !solved && (
