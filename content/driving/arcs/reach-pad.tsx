@@ -41,11 +41,9 @@ export function ReachPad() {
   }, [reached, gate]);
 
   const reset = () => {
-    rover.pose = { ...WORLD.start };
-    rover.left = 0;
-    rover.right = 0;
+    rover.place();
     rover.reached.clear();
-    trail.length = 0;
+    trail.splice(0);
     setLeft(0);
     setRight(0);
   };

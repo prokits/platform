@@ -1,0 +1,282 @@
+import { GearRace } from "./gear-race";
+
+<Lesson>
+
+<Step>
+
+The rover has its package on board and a full command. On the flat that is plenty. Today there is a ramp between it and the delivery pad.
+
+<Try>Press Full speed and watch what happens at the ramp.</Try>
+
+<GearRace
+  ratios={[1]}
+  gears={false}
+  speedup={1}
+  title="Delivery run"
+  caption="The motors are still switched on. The wheels are not turning."
+/>
+
+</Step>
+
+<Step>
+
+## Load a motor until it stops
+
+It crossed the flat at 45.5 cm/s, met the ramp and stopped, with full power still going to its motors. To see why, take one of those motors off the rover and put it back on the test stand.
+
+Here the motor winds a string onto a spool, and the string lifts a mass. A heavier mass pulls harder on the spool.
+
+<Try>Press Lift. Then add mass until you find the lightest one the motor cannot lift.</Try>
+
+<MotorBench
+  mode="load"
+  massRange={[0, 600]}
+  gate={{ type: "found-stall", within: 10 }}
+/>
+
+</Step>
+
+<Step>
+
+## Torque and stall
+
+The mass pulls down on the string, and the string pulls on the rim of the spool. That twist on the shaft is <Term def="How hard something twists a shaft: the force, multiplied by how far from the centre of the shaft it acts. Measured in newton metres, N·m.">torque</Term>. A 100 g mass on this 2 cm spool is 0.020 N·m.
+
+Every 10 g you added cost the same 0.3 rad/s, so the dot slid down a straight line. With nothing on the string the motor spins at 15 rad/s. At 0.10 N·m, which was 510 g, it stops. That is a <Term def="A motor that is switched on and pushing as hard as it can, but not turning, because the load is as big as the most torque it can give.">stall</Term>.
+
+<MotorBench
+  mode="load"
+  lineLabels
+  caption="The two ends of the line have names. Everything this motor can do at 6 V lies between them."
+/>
+
+Now the ramp makes sense. It asked each of the rover's motors for 0.110 N·m, and the line ends at 0.10.
+
+</Step>
+
+<Step>
+
+## Strongest and fastest
+
+<Quiz>
+
+At full voltage this motor spins fastest with nothing on the string. Can it lift its heaviest mass at that speed?
+
+<Option feedback="At its top speed this motor has no torque left. Its full strength is only there at a standstill.">Yes: full voltage means full strength</Option>
+<Option correct>No: at top speed it has no torque to spare, and it is strongest when stalled</Option>
+<Option feedback="A fresher battery lifts the whole line a little. Every point on it still trades speed for strength.">Yes, if the battery is fresh</Option>
+
+<Explain>
+
+Top speed and top torque are the two opposite ends of the line. The motor can sit at one end, at the other, or somewhere between, with some of each.
+
+</Explain>
+
+</Quiz>
+
+<Try>The stand has a voltage slider now. Drag it down to 3 V and watch both ends of the line.</Try>
+
+<MotorBench
+  mode="load"
+  voltageSlider={[3, 6]}
+  lineLabels
+  caption="More voltage moves the line. It does not remove the trade."
+/>
+
+</Step>
+
+<Step>
+
+## Read a point off the line
+
+At 6 V the line runs from 15 rad/s with no load down to a stall at 0.10 N·m.
+
+<NumericAnswer answer={7.5} unit="rad/s" tolerance={0.1} hint="0.05 N·m is half of the stall torque. How much of the speed does that cost?" explain="Half the stall torque costs half the speed: 15 × (1 − 0.05 ÷ 0.10) = 7.5 rad/s.">
+
+A load asks this motor for 0.05 N·m. How fast does it turn?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Add gears
+
+The motor is too weak for the ramp, but on the flat it has speed to spare. Gears swap one for the other.
+
+Put a small gear on the motor's shaft and a bigger one on the wheel. With 10 teeth driving 20, the motor turns twice for each turn of the wheel. That is a 2:1 pair. The wheel turns slower, and it twists harder.
+
+<Try>Pick a ratio, say what you think will happen, and race it. Get the package to the pad in under 20 s.</Try>
+
+<GearRace
+  gate={{ races: 3, under: 20 }}
+  caption="Times are in real seconds. The race is played four times faster, and the close-up four times slower."
+/>
+
+</Step>
+
+<Step>
+
+## Gear ratio
+
+The <Term def="How many turns the motor makes for one turn of the wheel. It is the number of teeth on the wheel's gear divided by the number on the motor's gear.">gear ratio</Term> is how many turns of the motor make one turn of the wheel. A ratio of N divides the wheel's speed by N and multiplies its torque by N.
+
+So the motor feels the ramp's load divided by N. The Load row showed it: 0.110 N·m at 1:1, 0.061 at 2:1, 0.041 at 3:1. That is a little more than a half and a third, because about a tenth of the torque is lost where the teeth rub.
+
+<Figure
+  src="/media/making-things-move/strong-or-fast/two-spur-gears.webp"
+  alt="An animation of two flat gears meshing. The small red gear on the left turns twice for every turn of the large green gear on the right."
+  caption="A 2:1 pair. Real teeth are curved, so they roll against each other more than they scrape."
+  credit="https://commons.wikimedia.org/wiki/File:Animated_two_spur_gears_1_2.gif"
+  width={640}
+  height={445}
+  ratio={640 / 445}
+  plate
+  maxWidth={460}
+/>
+
+<Reveal label="What is inside a robot arm's joint?">
+
+An arm's joint needs a very large ratio in a very small space, often 100:1 in a single stage. Many use a strain wave drive.
+
+<Figure
+  src="/media/making-things-move/strong-or-fast/strain-wave-drive.webp"
+  alt="An animation of a strain wave drive. A green oval turns inside a thin red ring of teeth, pressing it against the teeth of a blue outer ring at two opposite points."
+  caption="The green oval is turned by the motor. It bends the thin red ring into the blue one at two points. The red ring has two fewer teeth than the blue, so one whole turn of the oval moves it on by only two teeth."
+  credit="https://commons.wikimedia.org/wiki/File:HarmonicDriveAni.gif"
+  width={480}
+  height={480}
+  ratio={1}
+  plate
+  maxWidth={340}
+/>
+
+</Reveal>
+
+<Reveal label="Want to go deeper?">
+
+Bartosz Ciechanowski's [Gears](https://ciechanow.ski/gears/) builds all of this up from a single spinning disc, with a diagram you can play with at every stage.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Take the ramp away
+
+On the ramp course 2:1 won. Now the same rover has a different job: 3 m of flat floor and no ramp.
+
+<Try>Race 1:1 and 2:1 on the flat. Switch back to Ramp whenever you want to compare.</Try>
+
+<GearRace
+  courses={["flat", "ramp"]}
+  gate={{ races: 2 }}
+/>
+
+On the flat, 1:1 takes 6.6 s and 2:1 takes 12.7 s. Nothing here needs the extra torque, so the gears only cost speed. There is no best ratio. There is a best ratio for a job.
+
+</Step>
+
+<Step>
+
+## Do gears add power?
+
+<Term def="How fast work is being done. For anything that turns, it is torque multiplied by speed. Measured in watts, W.">Power</Term> is torque multiplied by speed, in watts. On the stand, the 100 g mass took 0.020 N·m at 12.1 rad/s: about 0.24 W.
+
+With the 3:1 gear, the wheel turns with nearly three times the motor's torque.
+
+<PredictPanel
+  question="On the ramp with 3:1, how does the power at the wheel compare with the power at the motor?"
+  options={[
+    { label: "Three times as much", feedback: "Three times the torque at a third of the speed. Torque × speed stays the same, minus friction." },
+    { label: "The same, or a little less", correct: true },
+    { label: "A third as much", feedback: "The speed did fall to a third. But the torque went up as the speed went down." },
+  ]}
+  explain="On the ramp at 3:1 the motor gives 0.362 W and the wheel gets 0.326 W. The missing tenth warms the teeth. This motor gives at most 0.375 W, at half its stall torque. No gear can raise that. Gears only choose where on its line the motor works."
+>
+  <GearRace power start={3} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## A steeper ramp
+
+Your 2:1 rover meets a steeper ramp: 40°, up from 35°.
+
+<Try>Race 2:1 and 3:1, then compare the Ramp row.</Try>
+
+<GearRace
+  courses={["steep"]}
+  start={2}
+  title="Steeper ramp"
+/>
+
+At 40° the 2:1 rover crawls up at 7.9 cm/s and spends 12.6 s on the ramp. 3:1 does it in 11.1 s, though it has already lost 4 s on the flat.
+
+Change the world and the best answer changes. Real robots are geared for the hardest job they must do, and pay for it everywhere else.
+
+</Step>
+
+<Step>
+
+<NumericAnswer answer={0.3} unit="N·m" tolerance={0.005} hint="A ratio of N multiplies the torque by N." explain="Torque is multiplied by the ratio: 3 × 0.10 = 0.30 N·m. The price is speed. The top speed at the wheel drops from 15 to 5 rad/s.">
+
+The motor from the test stand stalls at 0.10 N·m. You add a 3:1 gear stage between it and the wheel. Ignoring friction, what torque can the wheel now hold before it stalls?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+In the last lesson you ran this motor on pulses. Halving the duty cycle from 100% to 50% does what to its torque and speed line?
+
+<Option correct>Moves the whole line down: no-load speed and stall torque both halve</Option>
+<Option feedback="Stall torque depends on voltage too. Half the average voltage, half the stall torque.">Halves the speed but keeps the full stall torque</Option>
+<Option feedback="Full voltage half the time averages to half the voltage, and the motor responds to the average.">Nothing: pulses are always full voltage</Option>
+
+<Explain>
+
+A 50% duty cycle acts like half the voltage. You saw what 3 V does on the stand: the line starts at 7.5 rad/s and ends at 0.05 N·m.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+A rover's stop-before-the-wall loop works on the flat. On a steep ramp, with the wheels stalled, what does `robot.range()` do?
+
+<Option correct>It stays the same, because the rover is not moving, so the loop keeps commanding forward</Option>
+<Option feedback="The rover is not getting closer to anything. The distance stays put.">It drops to 0</Option>
+<Option feedback="The loop ends only when the reading drops below the threshold. A stalled rover never gets there.">The loop ends</Option>
+
+<Explain>
+
+A loop can wait forever for a condition that never comes. Chapter 6 adds timeouts for this.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A motor's speed falls in a straight line as its load torque grows, to zero at stall.
+- Gears divide speed and multiply torque by the ratio. They never add power.
+- The best gear depends on the job.
+
+</Recap>
+
+</Step>
+
+</Lesson>
