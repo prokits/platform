@@ -1,0 +1,243 @@
+<Lesson>
+
+<Step>
+
+This vehicle has no program. Its two light sensors are wired straight to its two motors, and there is nothing else inside it. A lamp stands on the floor beside it. Watch.
+
+<WiringBoard
+  vehicle="2a"
+  lamps={[{ x: 0, y: 0.15 }]}
+  start={{ x: -0.6, y: 0, theta: 0 }}
+  caption="It looks afraid of the lamp. It is two wires."
+/>
+
+</Step>
+
+<Step>
+
+## What is inside it
+
+This is a <Term def="A vehicle whose sensors are wired straight to its motors, with no program in between. Named after Valentino Braitenberg, who described a series of them in 1984.">Braitenberg vehicle</Term>. Each sensor gives one number, from 0 in the dark to 1 right beside the lamp. That number sets the speed of one motor. In the dark the motor turns slowly. The more light its sensor sees, the faster it turns.
+
+The two sensors point 30° to the left and right of straight ahead. So the one nearer the lamp, and facing it more squarely, reads more.
+
+<Try>Press Run and watch the two wires. Which one carries the bigger signal while it turns?</Try>
+
+<WiringBoard
+  vehicle="2a"
+  view="both"
+  autoRun={false}
+  speed={0.5}
+  lamps={[{ x: 0, y: 0.15 }]}
+  start={{ x: -0.6, y: 0, theta: 0 }}
+  caption="The same run at half speed, with the wiring drawn beside it."
+/>
+
+</Step>
+
+<Step>
+
+## Which way, and why
+
+The lamp is farther off now, ahead and to the left. The wiring is the same: left sensor to left motor, right sensor to right motor.
+
+<PredictPanel
+  question="What happens?"
+  options={[
+    { label: "The left wheel runs faster, so it swings right, away from the lamp", correct: true },
+    { label: "The left wheel runs faster, so it swings left, toward the lamp", feedback: "The left sensor does read more, so the left wheel does run faster. But a faster left wheel pushes the left side ahead, and that swings the nose to the right." },
+    { label: "The right wheel runs faster, because its sensor has the clearer view", feedback: "The left sensor is nearer the lamp and faces it more squarely, so it is the one that reads more." },
+    { label: "Both wheels run the same, so it drives straight on", feedback: "Both sensors see the lamp, but not equally. The left one is nearer and faces it more, so the two motors get different commands." },
+  ]}
+  explain="The left sensor reads more, so the left motor turns faster, so the vehicle swings right: away from the light. Once the lamp is behind it neither sensor can see it, and both motors drop back to the slow speed they keep in the dark."
+>
+  <WiringBoard
+    vehicle="2a"
+    view="both"
+    lamps={[{ x: 0.3, y: 0.4 }]}
+    start={{ x: -0.9, y: -0.2, theta: 0 }}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Cross the wires
+
+Leave the sensors and the motors exactly as they are. Unplug the two wires and swap them over, so the left sensor drives the right motor and the right sensor drives the left one.
+
+<Try>Say which way it will turn, then press Run. Switch back to Straight if you want to compare.</Try>
+
+<WiringBoard
+  vehicle="2b"
+  choices={["2a", "2b"]}
+  view="both"
+  predict
+  lamps={[{ x: 0.3, y: 0.4 }]}
+  start={{ x: -0.9, y: -0.2, theta: 0 }}
+  gate={{ type: "ran-all", vehicles: ["2b"] }}
+/>
+
+</Step>
+
+<Step>
+
+## A second switch
+
+Crossed, the sensor nearer the lamp speeds up the wheel on the far side, so the vehicle swings toward the light. The closer it gets, the more both sensors read and the faster it goes, until it hits the lamp. One swapped pair of wires turned fleeing into charging.
+
+There is one more thing to change: what light does to a motor. So far, more light has made a motor faster. It can make it slower instead. Then the motors run fast in the dark and slow down as it gets brighter, to a stop right beside the lamp.
+
+<Try>Two switches make four vehicles. Run all four, and give each one a name.</Try>
+
+<WiringBoard
+  vehicle="3a"
+  choices={["2a", "2b", "3a", "3b"]}
+  view="both"
+  table
+  naming
+  lamps={[{ x: 0.3, y: 0.4 }]}
+  start={{ x: -0.9, y: -0.2, theta: 0 }}
+  gate={{ type: "ran-all", vehicles: ["2a", "2b", "3a", "3b"] }}
+/>
+
+<Reveal label="Show the two rules as numbers">
+
+A motor command is a fraction of full speed, and full speed is 0.5 m/s. With "faster", command = 0.2 + 0.5 × reading: 0.2 in the dark, 0.7 right beside the lamp. With "slower", command = 0.6 − 0.5 × reading: 0.6 in the dark, 0.1 right beside the lamp. A command of 0.1 is too weak to turn these motors at all, which is why a "slower" vehicle can come to rest. Chapter 2 measures where that limit comes from.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Nobody wrote "afraid"
+
+<Columns>
+
+<Figure
+  src="/media/what-is-a-robot/two-wires/valentino-braitenberg.webp"
+  alt="A black and white portrait of an older man with untidy white hair and a dark jumper, caught in the middle of saying something."
+  caption="Valentino Braitenberg (1926–2011) studied how brains are wired. His vehicles were thought experiments. He never built them."
+  credit="https://commons.wikimedia.org/wiki/File:Valentin_Braitenberg_Portrait.jpg"
+  width={1600}
+  height={1454}
+  ratio={4 / 3}
+/>
+
+<Figure
+  src="/media/what-is-a-robot/two-wires/braitenberg-vehicles-bench.webp"
+  alt="Several small wheeled robots on a lab bench. Each is a flat chassis with two rubber tyres, a circuit board on top and loops of coloured wire."
+  caption="Other people build them. These are Braitenberg vehicles on a lab bench: a chassis, two motors, a few sensors and the wires between them."
+  credit="https://commons.wikimedia.org/wiki/File:Ve%C3%ADculos_Braitenberg_-_dos_circuitos_ao_comportamento.jpg"
+  width={1600}
+  height={1066}
+  ratio={4 / 3}
+/>
+
+</Columns>
+
+In 1984 Braitenberg described these machines in a short book, *Vehicles: Experiments in Synthetic Psychology*. He named the four you ran Fear, Aggression, Love and Explorer.
+
+Nobody wrote fear or love into them. The behaviour came from the body, the wiring and the room together. His point was that inventing a simple machine that looks as if it has feelings is easy, and working out from the outside how simple it is inside is hard. So when a robot looks clever, ask first how simple its loop might be.
+
+</Step>
+
+<Step>
+
+## Two lamps
+
+"Loves it" finds its lamp every time. Now there are two lamps, and you can move them.
+
+<Try>Drag the lamps, then press Run. Find a layout where it stops between the two, away from both.</Try>
+
+<WiringBoard
+  vehicle="3a"
+  choices={["3a", "2b"]}
+  labels={{ "3a": "Loves it", "2b": "Aggressive" }}
+  lamps={[{ x: 0.2, y: 0.5, draggable: true }, { x: 0.9, y: -0.5, draggable: true }]}
+  start={{ x: -1.1, y: -0.3, theta: 0 }}
+  gate={{ type: "stuck-between", speedBelow: 0.05, seconds: 2, farFrom: 0.3 }}
+  title="Two lamps"
+/>
+
+<Reveal label="Show a hint">
+
+Put one lamp a little to the left of the line it drives along and the other the same distance to the right, about half a metre apart.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+Held between two equal lamps, both sensors read the same, both motors get the same command, and nothing inside the vehicle can break the tie. Wiring reacts. It cannot choose. Choosing takes a decision that is written down, and that is what a program adds in the next lesson.
+
+<Quiz>
+
+A vehicle has crossed wires, and more light makes its motors faster. A lamp is to its right. What does it do?
+
+<Option correct>Turns right, toward the lamp, and speeds up</Option>
+<Option feedback="That is straight wiring. Here the right sensor reads more and, crossed, drives the left motor faster. A faster left wheel turns the vehicle right.">Turns left, away from the lamp</Option>
+<Option feedback="That is what 'more light makes it slower' does, with straight wiring.">Slows down and stops facing the lamp</Option>
+
+<Explain>
+
+The right sensor reads more. Crossed, it feeds the left motor, so the left wheel runs faster and the vehicle swings right, toward the lamp. More light then means more speed.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+What does a Braitenberg vehicle actually know about the lamp?
+
+<Option feedback="It has no positions at all, only two brightness numbers.">Where the lamp is</Option>
+<Option correct>Two brightness numbers, one from each sensor</Option>
+<Option feedback="Like the rover in the last lesson, it has numbers, not names.">That the bright thing is a lamp</Option>
+
+<Explain>
+
+Two numbers between 0 and 1, and nothing else. It does not know there is a lamp, or a room, or itself.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+Sense, think, act. Where is the "think" part of a Braitenberg vehicle?
+
+<Option feedback="It still senses and acts, again and again, without stopping. The loop is there.">There is none, because it has no loop</Option>
+<Option correct>In the wiring: which sensor feeds which motor, and whether more light means faster or slower</Option>
+<Option feedback="The lamp is part of the world, not part of the vehicle.">In the lamp</Option>
+
+<Explain>
+
+The decision is fixed in the wiring. A program makes the decision something you can read, change and extend.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Straight wiring turns a vehicle away from the light. Crossed wiring turns it toward the light.
+- Behaviour that looks like fear or love can come from a very simple loop.
+- Wiring reacts but cannot choose. Choosing needs a decision that is written down, which is what a program is.
+
+</Recap>
+
+</Step>
+
+</Lesson>

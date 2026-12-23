@@ -71,7 +71,7 @@ export function Results({ vehicles, current, results, naming, names, onName, onS
               <p className={cn("text-sm leading-snug", result?.text ? "text-ink-2" : "text-ink-3")}>{result?.text ?? (result ? "Running" : "Not run yet")}</p>
               {allNamed && !match && (
                 <p className="text-sm leading-snug text-ink-2">
-                  Braitenberg&rsquo;s name for this one: <span className="font-bold text-ink">{USUAL_NAME[vehicle]}</span>
+                  The usual name for this one: <span className="font-bold text-ink">{USUAL_NAME[vehicle]}</span>
                 </p>
               )}
               {asking && (

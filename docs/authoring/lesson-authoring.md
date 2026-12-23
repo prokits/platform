@@ -479,7 +479,7 @@ Braitenberg vehicles: the rover with two light sensors, each wired straight to a
 
 | Prop | What it does |
 | --- | --- |
-| `vehicle` | The one shown first. `2` speeds a motor up in the light, `3` slows it down; `a` is straight wiring, `b` crossed. So `2a` turns away and speeds past, `2b` turns toward and runs into the lamp, `3a` turns toward and stops facing it, `3b` turns away and wanders on. |
+| `vehicle` | The one shown first. `2` speeds a motor up in the light, `3` slows it down; `a` is straight wiring, `b` crossed. So `2a` turns away and slows to a crawl once the lamp is behind it, `2b` turns toward and runs into the lamp, `3a` turns toward and stops facing it, `3b` turns away and wanders off. |
 | `choices` | The vehicles the learner may switch between. Two that differ only in wiring give a "Straight / Crossed" switch; all four give that and "More light makes the motor: Faster / Slower". |
 | `view` | `"watch"` (the floor, the default), `"diagram"` (the vehicle drawn large with its wires) or `"both"`. |
 | `lamps` | `{ x, y, intensity?, draggable? }` in metres from the middle of the floor. `intensity` is the reading 1 m away (default 0.2). |
@@ -490,7 +490,7 @@ Braitenberg vehicles: the rover with two light sensors, each wired straight to a
 | `gate` | `{ type: "ran-all", vehicles }` or `{ type: "stuck-between", speedBelow, seconds, farFrom }` (vehicle 3a held still between two lamps). |
 | `autoRun`, `speed`, `maxTime`, `caption`, `title`, `labels` | Start without a Run button; simulated seconds per second; the longest run (20 s); a line under the stage; the name in the strip ("Lamp room"); names for the choices. |
 
-Each motor's command is 0.1 + 0.5 × its sensor's reading ("faster in light") or 0.6 − 0.5 × the reading ("slower
+Each motor's command is 0.2 + 0.5 × its sensor's reading ("faster in light") or 0.6 − 0.5 × the reading ("slower
 in light"), and a command of 0.1 or less does not turn a wheel. The rings on the floor mark where a sensor
 facing the lamp would read 1, 0.5, 0.25 and 0.12. Try every configuration at `/dev/wiring` before you quote what
 a vehicle does: the outcome depends on where the lamp and the start are.

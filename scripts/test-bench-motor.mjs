@@ -224,12 +224,16 @@ test("the servo is the same on any step size and stops at its end stops", () => 
 const lamp = (x, y) => ({ x, y, intensity: vehicles.LAMP_INTENSITY });
 
 test("wiring: the two rules and the two wirings", () => {
-  near(vehicles.motorCommand(false, 0), 0.1, 1e-12);
-  near(vehicles.motorCommand(false, 1), 0.6, 1e-12);
+  near(vehicles.motorCommand(false, 0), 0.2, 1e-12);
+  near(vehicles.motorCommand(false, 1), 0.7, 1e-12);
   near(vehicles.motorCommand(true, 0), 0.6, 1e-12);
   near(vehicles.motorCommand(true, 1), 0.1, 1e-9);
-  assert.deepEqual(vehicles.commandsFor("2a", [0.8, 0.2]), { left: 0.5, right: 0.2 });
-  assert.deepEqual(vehicles.commandsFor("2b", [0.8, 0.2]), { left: 0.2, right: 0.5 });
+  near(vehicles.commandsFor("2a", [0.8, 0.2]).left, 0.6, 1e-9);
+  near(vehicles.commandsFor("2a", [0.8, 0.2]).right, 0.3, 1e-9);
+  near(vehicles.commandsFor("2b", [0.8, 0.2]).left, 0.3, 1e-9);
+  near(vehicles.commandsFor("2b", [0.8, 0.2]).right, 0.6, 1e-9);
+  // In the dark a "faster in light" motor idles above the dead zone, so the vehicle keeps moving.
+  assert.equal(vehicles.drive(vehicles.motorCommand(false, 0)), 0.2);
   near(vehicles.commandsFor("3a", [0.8, 0.2]).left, 0.2, 1e-9);
   near(vehicles.commandsFor("3b", [0.8, 0.2]).left, 0.5, 1e-9);
   // A command of 0.1 is inside the motor's dead zone; anything above it turns the wheel.
@@ -238,23 +242,37 @@ test("wiring: the two rules and the two wirings", () => {
   assert.equal(vehicles.drive(0.11), 0.11);
 });
 
-test("lesson 1.3, step 3 scene: straight wiring turns away, crossed turns toward", () => {
-  const scene = { lamps: [lamp(0.4, 0.5)], start: { x: -1, y: -0.2, theta: 0 } };
+test("lesson 1.3, hook: the vehicle beside the lamp bolts, then crawls in the dark", () => {
+  const hook = vehicles.simulateVehicle({ vehicle: "2a", lamps: [lamp(0, 0.15)], start: { x: -0.6, y: 0, theta: 0 } });
+  assert.equal(vehicles.turnOf(hook.state), "away");
+  assert.equal(hook.state.ending, "dark");
+  assert.ok(hook.state.topSpeed >= 0.22, `leaves at ${hook.state.topSpeed} m/s`);
+  assert.ok(Math.hypot(hook.pose.x, hook.pose.y - 0.15) > 0.45, "it never comes nearer the lamp than it started");
+  assert.equal(vehicles.describeRun("2a", hook.state), "Turned away from the lamp, raced off and slowed to a crawl with the lamp behind it");
+});
+
+test("lesson 1.3, steps 3 to 5 scene: straight wiring turns away, crossed turns toward", () => {
+  const scene = { lamps: [lamp(0.3, 0.4)], start: { x: -0.9, y: -0.2, theta: 0 } };
   const run = (vehicle) => vehicles.simulateVehicle({ vehicle, ...scene });
   const a2 = run("2a");
   assert.equal(vehicles.turnOf(a2.state), "away");
   assert.ok(a2.pose.theta < -0.5, "the lamp is to the left, so away is a turn to the right");
+  assert.equal(a2.state.ending, "dark");
+  assert.equal(vehicles.describeRun("2a", a2.state), "Turned away from the lamp, moved off and slowed to a crawl with the lamp behind it");
   const b2 = run("2b");
   assert.equal(vehicles.turnOf(b2.state), "toward");
   assert.equal(b2.state.ending, "lamp");
-  near(b2.state.topSpeed, 0.3, 0.01, "rams it at 0.6 of full speed");
+  near(b2.state.topSpeed, 0.35, 0.01, "rams it at 0.7 of full speed");
+  assert.equal(vehicles.describeRun("2b", b2.state), "Turned toward the lamp, sped up and rammed it");
   const a3 = run("3a");
   assert.equal(vehicles.turnOf(a3.state), "toward");
   assert.equal(a3.state.ending, "stopped");
-  near(Math.hypot(a3.pose.x - 0.4, a3.pose.y - 0.5), 0.46, 0.03, "rests about 0.46 m from the lamp");
+  near(Math.hypot(a3.pose.x - 0.3, a3.pose.y - 0.4), 0.46, 0.03, "rests about 0.46 m from the lamp");
+  assert.equal(vehicles.describeRun("3a", a3.state), "Turned toward the lamp, slowed and stopped facing it");
   const b3 = run("3b");
   assert.equal(vehicles.turnOf(b3.state), "away");
-  assert.notEqual(b3.state.ending, "lamp");
+  assert.equal(b3.state.ending, "wall");
+  assert.equal(vehicles.describeRun("3b", b3.state), "Turned away from the lamp, picked up speed and wandered off");
   for (const record of [a2, b2, a3, b3]) assert.ok(record.time >= 3, "every run lasts the 3 s the gate asks for");
 });
 

@@ -41,9 +41,16 @@ export const LAMP_INTENSITY = 0.2;
  */
 export const DEAD_ZONE = 0.1;
 
+/**
+ * A "faster in the light" motor still gets this command in the dark, so the vehicle idles along at 0.1 m/s.
+ * At 0.1 it would sit in the dead zone: a vehicle that had turned its eyes away from the lamp would stop where it
+ * stood, a third of a metre into its escape, and one that started a metre from the lamp would hardly move at all.
+ */
+export const IDLE = 0.2;
+
 /** What one sensor's reading asks of the motor it is wired to, as a fraction of full speed. */
 export function motorCommand(slower: boolean, reading: number): number {
-  return slower ? 0.6 - 0.5 * reading : 0.1 + 0.5 * reading;
+  return slower ? 0.6 - 0.5 * reading : IDLE + 0.5 * reading;
 }
 
 /** Motor commands for a pair of readings (left, right), each a fraction of full speed. */
@@ -69,7 +76,7 @@ export function floorWorld(floor: Floor, start: Pose): World {
 /** The vehicle is the course's rover with its motors' quick lag. Stated here so a change of the rover's defaults does not move a lesson's numbers. */
 export const VEHICLE_PARAMS: Partial<RoverParams> = { motorTau: 0.03 };
 
-export type Ending = "lamp" | "wall" | "stopped" | "time";
+export type Ending = "lamp" | "wall" | "stopped" | "dark" | "time";
 
 export type VehicleState = {
   /** Sensor readings, left then right, 0 to 1. */
@@ -78,10 +85,11 @@ export type VehicleState = {
   commands: { left: number; right: number };
   /** Index of the lamp the vehicle is pressed against, or -1. */
   touching: number;
-  /** Seconds spent, in a row, against a lamp, against a wall, and at rest. */
+  /** Seconds spent, in a row, against a lamp, against a wall, at rest, and with both sensors reading next to nothing. */
   lampTime: number;
   wallTime: number;
   restTime: number;
+  darkTime: number;
   /** Seconds at rest, far from every lamp, held there by two lamps together. */
   stuckTime: number;
   /** Signed turning so far, rad: positive is toward the brightest lamp. */
@@ -93,7 +101,7 @@ export type VehicleState = {
 };
 
 export function freshState(): VehicleState {
-  return { readings: [0, 0], commands: { left: 0, right: 0 }, touching: -1, lampTime: 0, wallTime: 0, restTime: 0, stuckTime: 0, turnedToward: 0, topSpeed: 0, ending: null };
+  return { readings: [0, 0], commands: { left: 0, right: 0 }, touching: -1, lampTime: 0, wallTime: 0, restTime: 0, darkTime: 0, stuckTime: 0, turnedToward: 0, topSpeed: 0, ending: null };
 }
 
 export type RunRules = {
@@ -110,6 +118,12 @@ export type RunRules = {
 
 /** A wheel slower than this counts as stopped, m/s. */
 const STILL = 0.005;
+/** Both sensors under this reading: the vehicle is in the dark, or has its back to every lamp, which is the same thing to it. */
+const DARK = 0.02;
+/** A "faster in the light" vehicle that has idled in the dark this long has nothing more to show, s. */
+const DARK_TIME = 1.5;
+/** Faster than this at its quickest and the vehicle "raced", m/s. Idling in the dark is 0.1 m/s. */
+const RACED = 0.2;
 
 /** Bearing of the lamp that matters most to the vehicle, rad: positive is to its left. Null with no lamps in view. */
 function brightestBearing(pose: Pose, lamps: Light[]): number | null {
@@ -185,6 +199,7 @@ export function afterStep(rover: Rover, state: VehicleState, rules: RunRules, be
   state.lampTime = state.touching >= 0 ? state.lampTime + dt : 0;
   state.wallTime = rover.bumper ? state.wallTime + dt : 0;
   state.restTime = still ? state.restTime + dt : 0;
+  state.darkTime = state.readings[0] < DARK && state.readings[1] < DARK ? state.darkTime + dt : 0;
 
   const far = rules.lamps.every((lamp) => Math.hypot(rover.pose.x - lamp.x, rover.pose.y - lamp.y) > rules.farFrom);
   const slow = rules.stillBelow * rover.params.maxWheelSpeed;
@@ -195,6 +210,7 @@ export function afterStep(rover: Rover, state: VehicleState, rules: RunRules, be
     if (state.lampTime >= 0.4) state.ending = "lamp";
     else if (state.wallTime >= 0.6) state.ending = "wall";
     else if (state.restTime >= 1) state.ending = "stopped";
+    else if (!wiringOf(rules.vehicle).slower && state.darkTime >= DARK_TIME) state.ending = "dark";
     else if (rover.time >= rules.maxTime) state.ending = "time";
   }
 }
@@ -211,9 +227,13 @@ export function describeRun(vehicle: VehicleId, state: VehicleState): string {
   const first = turn === "toward" ? "Turned toward the lamp" : turn === "away" ? "Turned away from the lamp" : "Drove straight";
   const { slower } = wiringOf(vehicle);
   if (state.ending === "lamp") return `${first}, ${slower ? "crept up and touched it" : "sped up and rammed it"}`;
-  if (state.ending === "stopped") return turn === "toward" ? `${first}, slowed and stopped facing it` : `${first}, sped past and came to rest in the dark`;
-  if (slower) return turn === "away" ? `${first}, slowed near it and wandered on` : `${first} and slowed down`;
-  return turn === "away" ? `${first} and sped past` : `${first} and sped up`;
+  if (slower) {
+    if (state.ending === "stopped") return turn === "toward" ? `${first}, slowed and stopped facing it` : `${first}, slowed and came to rest`;
+    return turn === "away" ? `${first}, picked up speed and wandered off` : `${first} and slowed down`;
+  }
+  const left = state.topSpeed >= RACED ? "raced off" : "moved off";
+  if (state.ending === "dark") return `${first}, ${left} and slowed to a crawl with the lamp behind it`;
+  return turn === "toward" ? `${first} and sped up` : `${first} and ${left}`;
 }
 
 export type RunConfig = {

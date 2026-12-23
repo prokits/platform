@@ -94,6 +94,7 @@ const ENDINGS: Record<Ending, { text: string; tone: "ink" | "red" } | null> = {
   lamp: { text: "Hit the lamp", tone: "red" },
   wall: { text: "Reached the wall", tone: "ink" },
   stopped: { text: "Came to rest", tone: "ink" },
+  dark: { text: "Lamp out of sight", tone: "ink" },
   time: null,
 };
 
@@ -113,7 +114,7 @@ function GatePass({ hint, done }: { hint: string; done: boolean }) {
  *     lamps={[{ x: 0.4, y: 0.5 }]} start={{ x: -1, y: -0.2, theta: 0 }}
  *     gate={{ type: "ran-all", vehicles: ["2a", "2b"] }} />
  *
- * The vehicle is the course's rover, stepped at 1/100 s. Each motor's command is 0.1 + 0.5 × its sensor's reading
+ * The vehicle is the course's rover, stepped at 1/100 s. Each motor's command is 0.2 + 0.5 × its sensor's reading
  * ("faster in light") or 0.6 − 0.5 × the reading ("slower in light"); a command of 0.1 or less does not turn a wheel.
  */
 export function WiringBoard({
@@ -287,7 +288,7 @@ export function WiringBoard({
       controlColumns={1}
       controls={
         <div className="flex flex-col gap-4">
-          {gate?.type === "ran-all" && <GatePass hint={gate.vehicles.length > 2 ? "Run every combination to continue." : "Run both wirings to continue."} done={gate.vehicles.every((v) => results[v] !== undefined)} />}
+          {gate?.type === "ran-all" && <GatePass hint={gate.vehicles.length > 2 ? "Run every combination to continue." : gate.vehicles.length === 2 ? "Run both wirings to continue." : "Run it to continue."} done={gate.vehicles.every((v) => results[v] !== undefined)} />}
           {stuckGate && <GatePass hint="Move the lamps until the vehicle stops between them, away from both." done={stuck} />}
           <div className="flex flex-wrap items-end gap-x-6 gap-y-3.5">
             {options && <Choices options={options} vehicle={vehicle} labels={labels} onSelect={select} />}
