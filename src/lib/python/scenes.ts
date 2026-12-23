@@ -7,6 +7,7 @@
  */
 import type { Vec2 } from "@/lib/math/vec";
 import { type Obstacle, type World, room } from "@/lib/sim";
+import { COURSE_SCENES, COURSE_SCENE_SUMMARIES } from "./course-scenes";
 import type { ArmScene, LabKind, MotorScene, RoverScene, Scene, SceneInput } from "./types";
 
 const PI = Math.PI;
@@ -303,6 +304,8 @@ export const SCENES = {
   "position-step": positionStep,
   "speed-step": speedStep,
   "arm-with-gravity": armWithGravity,
+  // The rooms the course's lessons name: see course-scenes.ts.
+  ...COURSE_SCENES,
 } satisfies Record<string, Scene>;
 
 export type SceneName = keyof typeof SCENES;
@@ -326,6 +329,7 @@ export const SCENE_SUMMARIES: Record<SceneName, string> = {
   "position-step": "A motor with nothing on its shaft. Turn it to 2 rad and hold it there.",
   "speed-step": "The same motor. Bring it to 12 rad/s and hold that speed.",
   "arm-with-gravity": "The motor lifts a weight that pulls back all the time. Hold 1.5 rad.",
+  ...COURSE_SCENE_SUMMARIES,
 };
 
 const DEFAULT_SCENE: Record<LabKind, SceneName> = {

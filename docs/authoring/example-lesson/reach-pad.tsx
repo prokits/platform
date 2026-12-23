@@ -1,18 +1,17 @@
 "use client";
 
-import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Slider } from "@/components/ui/slider";
 import { useGate } from "@/components/lesson";
-import { Readout, Readouts, RoverGlyph, Stage, StageBadge, Trail, World, WorldScene, useConst, useFrame, useRedraw } from "@/components/stage";
+import { Readout, Readouts, RoverGlyph, Stage, Trail, World, WorldScene, useConst, useFrame, useRedraw } from "@/components/stage";
 import { type Vec2, fmt } from "@/lib/math/vec";
 import { Rover, type World as SimWorld, room, wheelsToTwist } from "@/lib/sim";
 
 const WORLD: SimWorld = {
-  bounds: room(3.2, 2),
-  obstacles: [{ kind: "rect", x: 0.1, y: -0.25, w: 0.3, h: 0.9 }],
-  goals: [{ id: "pad", x: 1.1, y: 0.45, r: 0.2, label: "Pad" }],
-  start: { x: -1.1, y: -0.5, theta: 0 },
+  bounds: room(2, 1.25),
+  obstacles: [{ kind: "rect", x: 0.05, y: -0.12, w: 0.22, h: 0.55 }],
+  goals: [{ id: "pad", x: 0.68, y: 0.3, r: 0.15, label: "Pad" }],
+  start: { x: -0.7, y: -0.32, theta: 0 },
 };
 
 /** Steer the rover around a crate and onto the pad using only the two wheel speeds. */
@@ -54,7 +53,9 @@ export function ReachPad() {
 
   return (
     <Stage
-      aspect={16 / 9}
+      aspect={16 / 10}
+      title="Reach the pad"
+      status={reached ? { tone: "green", text: "On the pad" } : null}
       onReset={reset}
       readouts={
         <Readouts>
@@ -69,16 +70,11 @@ export function ReachPad() {
         </>
       }
     >
-      <World view={{ x: [-1.6, 1.6], y: [-1, 1] }} grid={0.1} scaleBar={false} label="A rover, a crate in the way, and a round pad to reach.">
+      <World view={{ x: [-1, 1], y: [-0.625, 0.625] }} grid={false} scaleBar={false} label="A rover, a crate in the way, and a round pad to reach.">
         <WorldScene world={WORLD} reached={rover.reached} />
-        <Trail points={trail} />
+        <Trail points={trail} tone="accent" width={3} />
         <RoverGlyph pose={rover.pose} bumper={rover.bumper} wheelSpeeds={{ left: rover.left, right: rover.right }} />
       </World>
-      {reached && (
-        <StageBadge tone="green">
-          <Check className="size-4" strokeWidth={2.5} /> On the pad
-        </StageBadge>
-      )}
     </Stage>
   );
 }

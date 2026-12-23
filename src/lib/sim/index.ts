@@ -11,3 +11,4 @@ export * from "./grid";
 export * from "./localization";
 export * from "./fsm";
 export * from "./runner";
+export * from "./behaviours";

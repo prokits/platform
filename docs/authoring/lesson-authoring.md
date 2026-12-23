@@ -225,9 +225,24 @@ import { CrateAutopilot } from "./crate-autopilot";
 
 - `question`, `options` (plain objects: `label`, exactly one with `correct: true`, `feedback` on tempting wrong
   ones) and `explain` are props. The one child is the stage that shows the outcome: a shared widget or your own.
+- For a rover in one of the course's rooms you need no child and no component file. Give the panel the room and
+  what the rover does, and it runs them itself once the learner has committed:
+
+  ```mdx
+  <PredictPanel
+    question="How far from the start will it stop?"
+    guess={{ label: "Distance from the start", unit: "m", min: 0, max: 1, step: 0.05, answer: "measured", tolerance: 0.05 }}
+    scene="pad-strip"
+    behaviour={{ type: "timed", steps: [[0.5, 0.5, 1]] }}
+    explain="Full speed is 0.5 m/s, and the program asks for half of it for one second."
+  />
+  ```
+
+  `payload` puts the package on the rover. The rooms and behaviours are listed under `<DriveRoom>` below.
 - Instead of `options`, `guess={{ label: "Where it stops", unit: "m", min: 0, max: 2, step: 0.05, answer: 0.5,
   tolerance: 0.05 }}` asks for a number on a slider; after the run the guess and the measured value are shown
-  side by side. `answer` must be what the simulation on the page really gives.
+  side by side. `answer` must be what the simulation on the page really gives; write `answer: "measured"` to
+  have the panel use the distance the rover actually covered in that run.
 - A stage with no Run button of its own holds still until the learner commits, then runs. Inside it,
   `usePrediction()` from `@/components/robot` gives `{ phase, run, finish }`: `phase` is `"predict"` (hold
   still), `"running"` (show it) or `"done"`; `run` counts runs (reset your simulation when it changes); call
@@ -309,11 +324,12 @@ import { type Vec2, fmt } from "@/lib/math/vec";
 import { Rover, type World as SimWorld, room, wheelsToTwist } from "@/lib/sim";
 
 // The world is plain data, in metres. Obstacle x, y is the centre of the obstacle.
+// Keep rooms about 2 m across: the rover is 18 cm wide and gets lost in anything much bigger.
 const WORLD: SimWorld = {
-  bounds: room(3.2, 2),
-  obstacles: [{ kind: "rect", x: 0.1, y: -0.25, w: 0.3, h: 0.9 }],
-  goals: [{ id: "pad", x: 1.1, y: 0.45, r: 0.2, label: "Pad" }],
-  start: { x: -1.1, y: -0.5, theta: 0 },
+  bounds: room(2, 1.25),
+  obstacles: [{ kind: "rect", x: 0.05, y: -0.12, w: 0.22, h: 0.55 }],
+  goals: [{ id: "pad", x: 0.68, y: 0.3, r: 0.15, label: "Pad" }],
+  start: { x: -0.7, y: -0.32, theta: 0 },
 };
 
 export function ReachPad() {
@@ -350,7 +366,9 @@ export function ReachPad() {
 
   return (
     <Stage
-      aspect={16 / 9}
+      aspect={16 / 10}
+      title="Reach the pad"
+      status={reached ? { tone: "green", text: "On the pad" } : null}
       onReset={reset}
       readouts={
         <Readouts>
@@ -365,9 +383,9 @@ export function ReachPad() {
         </>
       }
     >
-      <World view={{ x: [-1.6, 1.6], y: [-1, 1] }} grid={0.1} label="A rover, a crate in the way, and a round pad to reach.">
-        <WorldScene world={WORLD} reached={rover.reached} />
-        <Trail points={trail} />
+      <World view={{ x: [-1, 1], y: [-0.625, 0.625] }} grid={false} scaleBar={false} label="A rover, a crate in the way, and a round pad to reach.">
+        <WorldScene world={WORLD} reached={rover.reached} />   {/* the mat prints its own dot grid */}
+        <Trail points={trail} tone="accent" width={3} />
         <RoverGlyph pose={rover.pose} wheelSpeeds={{ left: rover.left, right: rover.right }} />
       </World>
     </Stage>
@@ -380,32 +398,109 @@ The full version is `docs/authoring/example-lesson/reach-pad.tsx`. More worked e
 kinematics, ghost solution), `pid-demo.tsx` (live plot, gains, step metrics) and
 `src/components/site/hero-rover.tsx` (click-to-set target, sensor rays, a controller written out in full).
 
-### A rover in a room: `useRoverSim`, `RoverRoom`, `DrivePad`
+### A rover in a room, with no code: `<DriveRoom>` and `<NumbersOnlyDriver>`
 
-Most rover interactives are "a rover, a room, a rule". `@/components/robot` does the plumbing, so a widget is
-only the room, the rule and what counts as done. Prefer it to stepping a `Rover` by hand.
+Most rover interactives are "a rover, a room, and something driving it". These two are global in lesson files:
+you write them in the `.mdx` with plain-data props and no component file. Reach for them first.
+
+```mdx
+<DriveRoom
+  scene="first-room"
+  gate={{ type: "reach", goal: "pad" }}
+  badge="On the pad"
+/>
+
+<DriveRoom
+  scene="first-room"
+  control="auto"
+  behaviour={{ type: "wander", speed: 0.4, near: 0.35, clear: 0.6 }}
+  sliders={{ near: [0.1, 0.8], loopRate: [0.5, 20] }}
+  show={{ range: true, trail: true }}
+  readouts={["range", "rule", "contacts"]}
+  gate={{ type: "contact" }}
+/>
+```
+
+| Prop | Meaning |
+| --- | --- |
+| `scene` | A room by name, or `{ base: "first-room", world: { goals: [...] } }` to change parts of one. Same format as a code lab. |
+| `control` | `"jog"` (default): the learner drives with the stick, arrow keys or W A S D. `"auto"`: `behaviour` drives, with a Run button. `"none"`: nothing does. |
+| `behaviour` | `{ type: "timed", steps: [[left, right, seconds], ...] }` (wheel commands −1..1), `{ type: "wander", speed, near, clear, turn? }` (drive; under `near` m spin until over `clear` m), `{ type: "stop-at", speed, distance }`, `{ type: "follow-line", speed, gain }`. |
+| `loopRate` | How many times a second the behaviour looks at its sensors (default 20). It holds its last command in between. |
+| `sliders` | `{ near: [min, max], loopRate: [min, max] }`: numbers the learner may change while it runs. |
+| `payload` | Put the package on the rover: slower wheels, slower to respond. |
+| `show` | `{ range, line, trail, turningCentre }`: the sensor beam, the floor-sensor dots, the path driven, the centre it is turning about. |
+| `readouts` | Live values under the picture, in order: `"range"`, `"bumper"`, `"line"`, `"encoders"`, `"speed"`, `"heading"`, `"contacts"`, `"rule"` (what the behaviour decided on its last look). |
+| `gate` | Holds Continue until: `{ type: "reach", goal }`, `{ type: "stopped-in", goal }`, `{ type: "drove", metres }`, `{ type: "contact" }`, `{ type: "no-contact", seconds }`. |
+| `badge`, `hint` | The status shown once the gate is met; the lesson bar's hint while it is not (one is written for you). |
+| `hideWorld` | Draw the rover alone on the mat. |
+| `title`, `caption`, `label`, `aspect` | The strip's name (defaults to the room's), a line under the stage, the description for screen readers, and the picture's shape (defaults to the room's). |
+
+Inside a `<PredictPanel>` an `auto` room has no Run button: it waits for the prediction, runs, and tells the
+panel when the outcome has been seen.
+
+**`<NumbersOnlyDriver>`** is the same room with the picture taken away: the learner drives from a dark panel of
+sensor readings, and the room is revealed when the gate is met or they give up.
+
+```mdx
+<NumbersOnlyDriver
+  scene="dark-room"
+  rows={["range", "bumper", "line", "encoders"]}
+  gate={{ type: "stopped-on-dark", sensors: 2, below: 0.3 }}
+  badge="On the dark patch"
+/>
+```
+
+`rows` are the readings to show (`"range"`, `"bumper"`, `"line"`, `"encoders"`, `"heading"`, `"speed"`).
+`gate` is `{ type: "stopped-on-dark", sensors, below }`, `{ type: "reach", goal }` or `{ type: "contact" }`.
+`revealAfter` is how many seconds of driving pass before "Give up and show me" is offered (default 180).
+
+**The rooms.** All are table-top arenas in metres, centred on the origin. Keep new rooms about 2 m across: the
+rover is 18 cm wide and in anything much bigger it is a speck on a phone. When a lesson needs a long room, give
+the scene a `view` that shows only the part where things happen.
+
+| Name | What is in it |
+| --- | --- |
+| `first-room` | 2 m by 1.25 m, a crate between the rover and a round pad (goal `pad`). The range sensor hears a 24° cone. |
+| `dark-room` | 2.4 m by 1.6 m, a wall to get round and a dark patch of floor about 35 cm across. |
+| `pad-strip` | A bare strip with three 5 cm pads ahead of the rover: `A` at 0.5 m, `C` at 0.6 m, `B` at 0.75 m. |
+| `wall-corridor`, `-near`, `-far` | A wall across the corridor 1.4 m (1.0, 1.8) ahead of the rover's front. Range readings carry 5 mm of noise. |
+| `sliding-box`, `-slow`, `-fast` | A box 1.16 m ahead that slides toward the rover at 0.15 (0.12, 0.18) m/s for 7 s. |
+| `doorway` | A 5 m room with a 0.5 m doorway 3 m ahead (goal `through`). The right wheel runs 1% fast. |
+
+The code lab's scenes (`open-floor`, `corridor`, `wall-stop`, `square-course`, `slalom`, `line-loop`,
+`line-s-curve`, `maze-simple`, `parking`, `obstacle-field`) work here too, and these rooms work in a code lab.
+The numbers a lesson quotes about them are pinned by `scripts/test-rover.mjs`: if you need a different room, add
+it to `src/lib/python/course-scenes.ts` rather than describing one in prose that the page does not run.
+
+**How the rover behaves**, so your prose matches the page: full speed is 0.5 m/s. Motors take about 30 ms to
+speed up and 10 ms to brake, and brake to a stop before reversing. A rover that touches something does not
+stick: it scrapes along the surface at about half speed, so a glancing touch on a corner slides off it and a
+head-on push goes nowhere. The bumper reads pressed for as long as it is touching.
+
+### Your own rover widget: `useRoverSim`, `RoverRoom`, `DrivePad`
+
+When the lesson needs a rule or a gate the shared widgets do not have, write a small client component.
+`@/components/robot` does the plumbing, so the widget is only the rule and what counts as done.
 
 ```tsx
 "use client";
 
 import { useEffect } from "react";
 import { useGate } from "@/components/lesson";
-import { DrivePad, RoverRoom, useDriveInput, useRoverSim } from "@/components/robot";
+import { DrivePad, RoverRoom, roverScene, useDriveInput, useOnScreen, useRoverSim } from "@/components/robot";
 import { Stage } from "@/components/stage";
-import { type World, room } from "@/lib/sim";
 
-const ROOM: World = {                       // a module constant: a new object would restart the run
-  bounds: room(3.2, 2),
-  obstacles: [{ kind: "rect", x: 0.1, y: -0.25, w: 0.3, h: 0.9 }],
-  goals: [{ id: "pad", x: 1.1, y: 0.45, r: 0.2, label: "Pad" }],
-  start: { x: -1.1, y: -0.5, theta: 0 },
-};
+const SCENE = roverScene("first-room");     // a module constant: a new object would restart the run
 
 export function FirstRoom() {
   const drive = useDriveInput();            // what the learner's hands are asking for
   const gate = useGate({ hint: "Drive the rover onto the pad." });
+  const [frame, onScreen] = useOnScreen();  // stop time while the stage is scrolled away
   const sim = useRoverSim({
-    world: ROOM,
+    world: SCENE.world,
+    params: SCENE.rover,
+    running: onScreen,
     controller: (robot) => {                // the rover's program: runs before every step
       const c = drive.wheels();
       robot.setWheels(c.left, c.right);
@@ -415,9 +510,17 @@ export function FirstRoom() {
   useEffect(() => { if (reached) gate.pass(); }, [reached, gate]);
 
   return (
-    <Stage onReset={sim.reset} controls={<DrivePad input={drive} />} controlColumns={1}>
-      <RoverRoom sim={sim} label="A rover in a room with a crate in the way and a round pad to reach." />
-    </Stage>
+    <div ref={frame}>
+      <Stage
+        title={SCENE.title}
+        status={reached ? { tone: "green", text: "On the pad" } : null}
+        onReset={sim.reset}
+        controls={<DrivePad input={drive} />}
+        controlColumns={1}
+      >
+        <RoverRoom sim={sim} label="A rover in a room with a crate in the way and a round pad to reach." />
+      </Stage>
+    </div>
   );
 }
 ```
@@ -428,17 +531,20 @@ export function FirstRoom() {
   `controller(robot, t, dt)` runs before each step; `onStep(robot)` after it (count hits, end a run). `running:
   false` freezes time. `record` keeps 20 frames a second in `frames` for plots and replays. `reset()` puts a fresh
   rover at the start; `epoch` counts resets so you can clear your own state with it.
-- A rule that runs at its own rate (the autopilot "checks 20 times a second") keeps the time of its next check
-  in a ref and returns early from `controller` until then. Between checks the last command stays in force.
-- **`<RoverRoom sim label>`** draws the room, the trail and the rover. `beam` draws the distance sensor's ray,
-  `lineSensors` the sensor dots, `blind` hides everything but the rover, `view` zooms, `children` draw under the
-  rover and `overlay` above it (both in metres, with the shape primitives below).
-- **`useDriveInput({ forward, turn })`** and **`<DrivePad input>`**: hold the arrow keys or W A S D on a laptop,
-  hold the on-screen buttons on a phone. Forward is 0.6 of full speed and a turn on the spot is 0.5 on each wheel
-  unless you say otherwise; forward and a turn key together make an arc. The keys are live only while the pad is
-  on screen and its step is the one the learner is on.
+- A component that calls `useRoverSim` and renders its own `<Stage>` must pause itself off screen with
+  `useOnScreen()` as above: the stage's own pause only reaches hooks called by components *inside* it.
+- A rule that runs at its own rate (the autopilot "checks 20 times a second") is a `createBehaviour(behaviour,
+  loopRate)` from `@/lib/sim`: call its `step(robot, t)` from `controller`. Write your own the same way: keep the
+  time of the next check and return early until then, so the last command stays in force between checks.
+- **`<RoverRoom sim label>`** draws the room, the trail and the rover in the course's illustration style. `beam`
+  draws the distance sensor's cone, `lineSensors` the sensor dots, `blind` hides everything but the rover, `view`
+  zooms, `children` draw under the rover and `overlay` above it (both in metres, with the shape primitives below).
+- **`useDriveInput({ forward, spin })`** and **`<DrivePad input>`**: a round stick the learner drags on a phone,
+  with the arrow keys or W A S D doing the same on a laptop. Forward is 0.6 of full speed and a turn on the spot
+  is 0.5 on each wheel unless you say otherwise; forward and a turn together make an arc. The keys are live only
+  while the pad is on screen and its step is the one the learner is on.
 - For a predict-then-run stage, pass `running: prediction.phase !== "predict"` and reset on `prediction.run`
-  (see `<PredictPanel>` above). `src/app/dev/robot/demos.tsx` has both patterns, live at `/dev/robot`.
+  (see `<PredictPanel>` above). `src/components/robot/drive-room.tsx` is the worked example, live at `/dev/robot`.
 
 ### `Stage`: the frame
 
@@ -450,12 +556,15 @@ export function FirstRoom() {
 | `aspect`, `aspectMobile` | Width / height of the viewport. Default 16 / 10. |
 | `controls` | Sliders, switches, buttons under the viewport. `controlColumns` (1, 2, 3) sets the grid. |
 | `readouts` | A `<Readouts>` strip of `<Readout label value unit tone />`. |
-| `onReset` | Adds the reset button. Give every simulation one. |
-| `toolbar` | Extra buttons in the top-right corner. |
-| `title`, `caption` | A short name inside the viewport; one line under the stage. |
+| `title` | A short name in the strip above the viewport. Give every stage one. |
+| `status` | What has just happened, as a pill in the strip: `{ tone: "green", text: "On the pad" }`, `{ tone: "red", text: "Contact" }`, or `null`. Tones: `green`, `red`, `accent`, `ink`. |
+| `onReset` | Adds the "Start again" button to the strip. Give every simulation one. |
+| `toolbar` | Extra buttons in the strip, left of reset. |
+| `caption` | One line under the stage. |
+| `backdrop` | `"panel"` makes the viewport a dark instrument panel (with `aspect="auto"` for a grid of readings). |
 
-`<StageBadge tone="green">On the pad</StageBadge>` shows a status pill in the corner of the viewport (success,
-collision, "out of reach"). Render it as a child of `Stage`, after the `World`.
+Nothing sits on top of the picture: state goes in `status`, not in a badge over the scene. The look of the scenes
+themselves (mat, rim, boxes, the rover) is described in `design-system.md` under "Illustration: the practice arena".
 
 Controls from `@/components/ui`: `Slider` (`label`, `value`, `onChange`, `min`, `max`, `step`, `unit`, `decimals`,
 `format`, `tone`, `origin`), `Segmented` (`value`, `onChange`, `options: {value, label}[]`, `aria-label`) for modes,

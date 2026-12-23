@@ -1,7 +1,7 @@
 import type { MDXComponents } from "mdx/types";
 import { Callout, Columns, Explain, Figure, Lesson, NumericAnswer, Option, Order, Quiz, Recap, Reveal, Sort, Step, Term, Try, Video, Wide } from "@/components/lesson";
 import { ConnectButton, DevicePanel, LiveEncoders, LiveLine, LiveRange, UnsupportedNotice } from "@/components/hardware";
-import { PredictPanel } from "@/components/robot";
+import { DriveRoom, NumbersOnlyDriver, PredictPanel } from "@/components/robot";
 import { CodeBlock } from "@/components/lesson/code-block";
 
 /** Everything a lesson file can use without importing it. */
@@ -15,6 +15,9 @@ const components: MDXComponents = {
   Order,
   Sort,
   PredictPanel,
+  // A rover in a named room: driven by hand, by a ready-made behaviour, or by numbers alone.
+  DriveRoom,
+  NumbersOnlyDriver,
   Term,
   Callout,
   Try,

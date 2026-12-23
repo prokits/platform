@@ -102,6 +102,26 @@ for (const chapter of readdirSync(CONTENT).filter((n) => isDir(join(CONTENT, n))
 
 const attr = (node, name) => node.attributes?.find((a) => a.type === "mdxJsxAttribute" && a.name === name);
 /** The value of a JSX attribute: a string, `true` for a bare attribute, or the source text of an expression. */
+/** Names of the rooms a lesson can ask for, read from the scene registries. */
+const ROOM_NAMES = (() => {
+  const names = new Set();
+  for (const file of ["src/lib/python/scenes.ts", "src/lib/python/course-scenes.ts"]) {
+    const source = readFileSync(join(ROOT, file), "utf8");
+    const start = source.search(/export const (COURSE_)?SCENES = \{/);
+    if (start < 0) continue;
+    const body = source.slice(start, source.indexOf("}", start));
+    for (const m of body.matchAll(/^\s*(?:"([^"]+)"|([A-Za-z][\w]*))\s*[,:]/gm)) names.add(m[1] ?? m[2]);
+  }
+  return names;
+})();
+
+/** A `scene` attribute that names a room must name one that exists. */
+function roomScene(where, tag, value) {
+  const text = String(value ?? "");
+  const name = /^[\w-]+$/.test(text) ? text : (text.match(/base:\s*"([^"]+)"/) ?? [])[1];
+  if (name && ROOM_NAMES.size > 0 && !ROOM_NAMES.has(name)) error(where, `<${tag}> asks for the room "${name}", which does not exist. See the scene list in docs/authoring/lesson-authoring.md`);
+}
+
 const attrValue = (node, name) => {
   const a = attr(node, name);
   if (!a) return undefined;
@@ -211,7 +231,7 @@ for (const { id, dir } of lessonDirs) {
     if (/^[A-Z]/.test(name) && !globals.has(name) && !imported.has(name)) {
       error(where, `<${node.name}> is not a built-in lesson component and is not imported`);
     }
-    if (/^[A-Z]/.test(name) && imported.has(name)) interactives++;
+    if (/^[A-Z]/.test(name) && (imported.has(name) || ["DriveRoom", "NumbersOnlyDriver"].includes(name))) interactives++;
 
     if (node.name === "Quiz") {
       questions++;
@@ -264,7 +284,21 @@ for (const { id, dir } of lessonDirs) {
         if (!/feedback:/.test(opts)) warn(where, "no <PredictPanel> option has `feedback`. Say what would have to be true for the tempting wrong outcome to happen");
       }
       if (attrValue(node, "explain") === undefined) warn(where, "<PredictPanel> has no `explain`");
-      if (!node.children.some((n) => isJsx(n))) error(where, "<PredictPanel> needs a stage inside it that shows the outcome");
+      // The outcome is shown either by a stage inside the panel or by the room the panel runs itself.
+      const runsItself = attrValue(node, "scene") !== undefined;
+      if (!runsItself && !node.children.some((n) => isJsx(n))) error(where, "<PredictPanel> needs a stage inside it that shows the outcome, or a `scene` and `behaviour` to run");
+      if (runsItself && attrValue(node, "behaviour") === undefined) error(where, "<PredictPanel scene=…> needs a `behaviour` to run in that room");
+      if (runsItself) roomScene(where, "PredictPanel", attrValue(node, "scene"));
+    }
+    if (node.name === "DriveRoom" || node.name === "NumbersOnlyDriver") {
+      const scene = attrValue(node, "scene");
+      if (scene === undefined) error(where, `<${node.name}> needs a \`scene\`: the name of a room`);
+      else roomScene(where, node.name, scene);
+      if (node.name === "DriveRoom") {
+        const control = attrValue(node, "control");
+        if (typeof control === "string" && !["jog", "auto", "none"].includes(control)) error(where, `<DriveRoom control="${control}"> is not one of jog, auto, none`);
+        if (control === "auto" && attrValue(node, "behaviour") === undefined) error(where, '<DriveRoom control="auto"> needs a `behaviour`');
+      }
     }
     if (node.name === "Figure") {
       const alt = attrValue(node, "alt");

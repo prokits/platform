@@ -79,6 +79,50 @@ get `shadow-pop`. Do not chop content into rows of identical cards.
 No decorative gradients, glows, blurs or glass. No emoji as icons. Icons come from `lucide-react`, stroke width 2 to 2.5
 so they match the weight of the type, and never stand in for a label on a primary action.
 
+## Illustration: the practice arena
+
+Pictures of robots are scenes, not diagrams. The model is a lesson interactive from a good learning app: a tinted
+backdrop, a few solid, friendly objects, and nothing drawn that does not mean something. Earlier versions looked
+like CAD drawings on grid paper and were rejected for it, so the rules below are firm.
+
+**The set.** A simulation is a table-top practice arena seen from above.
+
+| Thing | How it is drawn | Tokens |
+| --- | --- | --- |
+| Backdrop | The stage viewport, a flat periwinkle tint. No grid on it. | `--stage` (`bg-stage`) |
+| Floor | A white mat with a printed dot grid (10 cm, bolder every 50 cm). The dots are the only scale: no scale bars, no axis ticks. | `--mat`, `--mat-dot` |
+| Rim | A navy wall round the mat, with its edge showing below. The far rim shades a strip of the mat. | `--wall`, `--wall-edge` |
+| Boxes | Cardboard: top face, a strip of the near side below it, tape along the long axis, a white shipping label. | `--crate`, `--crate-edge`, `--crate-tape` |
+| Posts, wall panels | Same treatment: top face plus near side. Glass is cyan. | `--crate*`, `--wall*`, `--cyan` |
+| Pads | Printed on the floor, so flat and shadowless: yellow with a ring, green with a tick once reached. | `--pad`, `--pad-done` |
+| Tape | Near-black, flat. | `--tape` |
+| Rover | A blue puck with its side showing as a crescent, two tyres, a dark visor and two round sensor eyes. Exactly the size the simulator collides with. | `--accent`, `--accent-edge`, `--tyre`, `--visor`, `--eye` |
+| Arm | Solid blue links with their near side showing, dark joints whose centres can take a slider's colour. | `--accent`, `--accent-edge`, `--visor` |
+| Instruments | A dark panel for "you cannot see the room": numbers and gauges only. | `--panel*` (`bg-panel`) |
+
+**Depth comes from one light.** It shines from the top of the screen. Every solid thing shows a strip of its near
+(lower) side in its edge colour and casts a short, hard, offset shadow in `--scene-shadow`. This is the same edge the
+interface's buttons have, which is why the scenes and the controls look like one product. Sides and shadows always fall
+straight down the screen, whichever way the object is turned. No blur, no gradients for depth, no outlines: shapes are
+separated by colour, not by black hairlines.
+
+**What colour means** is unchanged from the rest of the system: blue is the thing you control, cyan is sensing (beams,
+readings), orange is commands and effort (wheel arrows), violet is belief and prediction (ghosts, guesses), green is
+success, red is contact or error, yellow marks a goal.
+
+**Nothing floats over the artwork.** The stage has a strip above the picture for its title, its status ("On the pad",
+"Contact") and the reset button. Put state there with the `status` prop, not in a badge on the scene. Labels that belong
+to an object (a pad's name) sit next to it with a mat-coloured halo.
+
+**Size.** The rover is 18 cm wide. In a room wider than about 2.4 m it is too small to read on a phone, so keep rooms
+table-sized, and when a lesson needs a long room give the scene a `view` that shows only the part where things happen.
+Give every stage a `title`.
+
+**How to draw one.** Do not draw these by hand. `WorldScene` draws a simulator world in this style, `RoverGlyph` and
+`ArmGlyph` draw the robots, and `RoverRoom` / `DriveRoom` put them together. Call `<World grid={false} scaleBar={false}>`
+and let `WorldScene` print the mat's dots. A new kind of object gets a top face, a near side in a darker shade of the
+same colour, and a shadow; add its colours as tokens in `globals.css` (light and dark) rather than writing hex in a component.
+
 ## Motion (short version of the house rules)
 
 - Ask first whether it should animate at all. Things triggered by the keyboard or seen hundreds of times a session do not animate.

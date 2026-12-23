@@ -116,7 +116,7 @@ const doorway: RoverScene = {
  * Scenes by name. Where a lesson runs "the same room, three ways", the plain name is the middle one and the
  * others carry a suffix: the wall 1.0, 1.4 or 1.8 m ahead; the box closing at 0.12, 0.15 or 0.18 m/s.
  */
-export const COURSE_SCENES: Record<string, RoverScene> = {
+export const COURSE_SCENES = {
   "first-room": firstRoom,
   "dark-room": darkRoom,
   "pad-strip": padStrip,
@@ -127,10 +127,12 @@ export const COURSE_SCENES: Record<string, RoverScene> = {
   "sliding-box-slow": slidingBox(0.12),
   "sliding-box-fast": slidingBox(0.18),
   doorway,
-};
+} satisfies Record<string, RoverScene>;
 
 /** One line about each, for the authoring docs and scene pickers. */
-export const COURSE_SCENE_SUMMARIES: Record<string, string> = {
+export type CourseSceneName = keyof typeof COURSE_SCENES;
+
+export const COURSE_SCENE_SUMMARIES: Record<CourseSceneName, string> = {
   "first-room": "A 2 m by 1.25 m arena with a crate between the rover and a round pad. The range sensor hears a 24° cone.",
   "dark-room": "A 2.4 m by 1.6 m arena with a wall to get round and a dark patch of floor, about 35 cm across, to find.",
   "pad-strip": "A bare strip with three 5 cm pads: A is 0.5 m ahead of the rover, C 0.6 m, B 0.75 m.",
