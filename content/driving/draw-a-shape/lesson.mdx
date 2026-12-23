@@ -1,0 +1,253 @@
+import { CornerFigure, ShapeGallery } from "./shape-art";
+import { PlanLab, RealRovers, ShareRun } from "./shape-lab";
+import { ShapePlanner } from "./shape-planner";
+
+<Lesson>
+
+<Step>
+
+## The brief
+
+Your toolbox can drive a square. Now choose a shape of your own, and make the rover draw it with its pen down.
+
+- It has 3 to 8 corners.
+- Every side is at least 0.3 m long.
+- It fits inside a square 2.4 m across.
+- The rover starts on the first corner, facing along the first side, and ends where it started.
+
+A shape whose last side comes back to its first corner is a <Term def="A shape whose last side ends at the corner where its first side began, so its outline has no gap.">closed shape</Term>. Here are four that fit the rules. Each is a list of corners, in metres, in the order the rover visits them.
+
+<ShapeGallery />
+
+Two of the four have a corner that points into the shape. Find them.
+
+</Step>
+
+<Step>
+
+## The turn at a corner
+
+Start with the simplest closed shape: a triangle with three sides of 0.8 m. Each of its corners measures 60° inside the shape. That is the corner's <Term def="The angle between two sides of a shape, measured inside the shape at the corner where they meet.">inside angle</Term>.
+
+So this program drives a side, turns 60°, and does that three times.
+
+<Try>Lock in your prediction, then press Run.</Try>
+
+<PredictPanel
+  question="The rover drives 0.8 m and turns 60°, three times over. What does it draw?"
+  options={[
+    { label: "The triangle, closed", feedback: "For that, a turn of 60° would have to swing the rover round into the corner. It only tilts the rover's path by 60°, which leaves a wide corner of 120° behind it." },
+    { label: "Half of a six-sided shape, left open", correct: true },
+    { label: "Three sides of a square", feedback: "For that, each turn would have to be 90°. The program turns 60°." },
+  ]}
+  explain="The rover draws half a hexagon and stops about 1.6 m from where it started. At a corner it does not turn through the inside angle. It turns through what is left of a half turn: 180° − 60° = 120°. The turn is 180° minus the inside angle. Three turns of 120° add up to 360°: a closed shape turns the rover once round in total."
+>
+  <CodeLab
+    id="draw-a-shape-corner"
+    kind="rover"
+    scene={{ title: "Drawing floor", bounds: { minX: -0.5, maxX: 1.7, minY: -0.4, maxY: 1.8 }, walled: true, obstacles: [], goals: [{ id: "start", x: 0, y: 0, r: 0.05 }], start: { x: 0, y: 0, theta: 0 }, pen: true }}
+    toolbox={["forward", "turn"]}
+    readOnly
+    maxTime={30}
+    starter={`
+      from toolbox import forward, turn
+
+      for side in range(3):
+          forward(0.8)
+          turn(60)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## A corner that points inward
+
+At most corners the shape bends to the rover's left. The inside angle is less than 180°, and the turn comes out positive.
+
+The arrowhead and the crown also have corners that point into the shape. There the inside angle is more than 180°, and the rover has to turn right.
+
+One rule covers both. For an inside angle of 270°, 180 − 270 = −90, and `turn(-90)` is a quarter turn to the right.
+
+<CornerFigure />
+
+<NumericAnswer answer={-28.1} unit="degrees" tolerance={0.2} hint="Turn = 180 − inside angle. Here the answer is less than zero." explain="180 − 208.1 = −28.1. The minus sign is the turn to the right.">
+
+The arrowhead's third corner has an inside angle of 208.1°. What number do you give `turn()` there?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Plan your shape
+
+Now plan your own. Corner 1 is fixed at (0, 0), where the rover starts. Corner 2 has to lie on the x axis, so the first side runs straight ahead.
+
+The planner lists each side's length and each corner's inside angle. It does not list the turns. Working those out is your job in the next step.
+
+<Try>Tap the mat to add corners. Drag a corner to move it, or select it and use the arrow keys.</Try>
+
+<ShapePlanner />
+
+Your plan is kept in this browser, so it is still here after a reload.
+
+</Step>
+
+<Step>
+
+## Build it
+
+Your shape goes into the program as a list of pairs called `sides`. Each pair holds two numbers for one side: metres to drive, then degrees to turn.
+
+The line `for metres, degrees in sides:` takes one pair at a time and gives its two numbers those names. It is the unpacking you used on `robot.encoders()`, once per pair.
+
+The marks on the floor are your corners. After a run, your outline is painted in violet under the rover's line, and a table under the lab says how close the two came.
+
+<PlanLab>
+  <CodeLab
+    id="draw-a-shape-build"
+    kind="rover"
+    toolbox={["forward", "turn"]}
+    maxTime={150}
+    hint="Draw your outline with the rover to continue."
+    hints={[
+      "The table above the code gives the inside angle at the corner where each side ends. The rover turns 180° minus that. Do the turns in your list add up to 360°?",
+      "An inside angle of more than 180° gives a turn below zero: 180 − 270 = −90. A negative turn is a turn to the right.",
+      "If the line peels away at one corner, that corner's turn is wrong. Run it and look for the place where the line first leaves your outline. For a house whose inside angles are 90°, 135°, 90°, 135° and 90°, the list is `sides = [(1.2, 90), (1.0, 45), (0.85, 90), (0.85, 45), (1.0, 90)]`.",
+    ]}
+  />
+</PlanLab>
+
+</Step>
+
+<Step>
+
+## Stretch: three realistic rovers
+
+That rover was perfect. Here is the same program on the three realistic rovers from lesson 3.5. Each has one tyre slightly larger than the other, and wheels that slip a little.
+
+You do not have to pass anything here. The table under the lab says how far each rover strays.
+
+On a perfect rover the Heading line is flat along every straight side. Look for where these rovers' lines are not.
+
+<Try>Press Run. Press each chip under the picture, then drag along the recorder and watch the Heading line on a straight side.</Try>
+
+<RealRovers program="draw-a-shape-build">
+  <CodeLab
+    id="draw-a-shape-real"
+    kind="rover"
+    toolbox={["forward", "turn"]}
+    variants={[
+      { label: "Realistic 1", noise: { wheelBias: 0.006, wheelSlip: 0.02, gyroDrift: 0.0003, gyro: 0.001 }, seed: 1 },
+      { label: "Realistic 2", noise: { wheelBias: -0.003, wheelSlip: 0.02, gyroDrift: 0.0003, gyro: 0.001 }, seed: 2 },
+      { label: "Realistic 3", noise: { wheelBias: 0.009, wheelSlip: 0.02, gyroDrift: 0.0003, gyro: 0.001 }, seed: 3 },
+    ]}
+    recorder={["wheels", "heading"]}
+    maxTime={150}
+    readOnly
+    gate={false}
+  />
+</RealRovers>
+
+</Step>
+
+<Step>
+
+## Explain one moment
+
+A project ends with an explanation in your own words. Nobody marks it. Writing it is how you find out whether you can name what you saw.
+
+<Try>Drag the recorder of the lab above to one moment, press Use this moment, and write two or three sentences.</Try>
+
+<ExplainMoment
+  lab="draw-a-shape-real"
+  gate="written"
+  example="At 4.6 s the Realistic 3 rover was near the end of my first side. That side should be straight, but the Heading line had climbed the whole way along it. Its right tyre is a little larger, so it curves left as it drives. Every later side starts from that wrong heading, so the miss grows."
+/>
+
+</Step>
+
+<Step>
+
+## Share it
+
+Your drawing fits in a link. Whoever opens it sees your program drive your shape again, in their own browser.
+
+<ShareRun lab="draw-a-shape-build" />
+
+</Step>
+
+<Step>
+
+## Check: a hexagon
+
+<NumericAnswer answer={60} unit="degrees" tolerance={0.5} hint="Turn = 180 − inside angle." explain="180 − 120 = 60. Six turns of 60° make 360°.">
+
+Each inside angle of a regular hexagon is 120°. How far does the rover turn at each corner?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: a larger tyre
+
+<NumericAnswer answer={9.8} unit="degrees" tolerance={0.5} hint="Two sides are 2.4 m of driving. The heading creeps on every metre." explain="2 × 1.2 m × 4.1° per metre = 9.8°. That is before any error from the turns.">
+
+Your shape has sides of 1.2 m. On a rover whose right tyre is 1% larger, the heading creeps 4.1° for every metre driven. About how many degrees off is it after two sides?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: faster turns
+
+<Quiz>
+
+To make the rover spin faster, you could gear its motors for more speed. What would you give up?
+
+<Option correct>Strength: it could stall on carpet or a ramp</Option>
+<Option feedback="Gears trade speed for strength. The power stays the same at best, as in lesson 2.3.">Nothing: the right gears add power</Option>
+<Option feedback="The encoders still count wheel turns. What gears trade away is torque.">Encoder accuracy</Option>
+
+<Explain>
+
+A gear that makes the wheel turn faster makes it push less hard. Lesson 2.3's rover needed the strong gears to climb its ramp.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Each turn is 180° minus the inside angle. A corner that points inward gives a negative turn, to the right.
+- A closed shape turns the rover once round in total: the turns add up to 360°.
+- Your toolbox functions draw a shape to within about a centimetre on a perfect rover.
+- Realistic rovers miss by more, for reasons you can now name and measure.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: your shape on a real floor">
+
+This needs a rover with wheel encoders and a clear, hard floor a little larger than your shape. The code labs on this page drive the simulator only, so on a real rover you are the program again.
+
+Mark each corner of your plan with a small piece of tape, measured from the first corner with a tape measure. Put the rover on the first corner, facing along the first side, and connect it below.
+
+<DevicePanel />
+
+Drive each side by its tick count and each turn by its tick count, as in lesson 3.4. Put a pencil dot beside a wheel wherever the rover turns. Then measure each dot from its tape.
+
+Expect the first corner within a few centimetres, and the misses to grow corner by corner, as they did for the realistic rovers above. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
