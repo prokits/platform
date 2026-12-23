@@ -4,18 +4,22 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Readout, Readouts, Stage, type StageStatus, type View, World, useConst, useFrame, useRedraw, useReducedMotion } from "@/components/stage";
 import { Segmented } from "@/components/ui/segmented";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import { histogram, mean, stdDev } from "@/lib/sim/filters";
 import { clamp } from "@/lib/math/vec";
-import { BODY, BOX_SIDE, type Bars, Key, Scene, ScopeChart, boxOffset } from "./filter-scope/art";
+import { BODY, BOX_SIDE, type Bars, Key, Scene, ScopeChart, type ScopeLane, boxOffset } from "./filter-scope/art";
 import {
   APPROACH,
   type FilterName,
   STATS_SECONDS,
   Scope,
   type Signal,
+  THRESHOLD_TRY_SECONDS,
+  ThresholdLight,
   Tried,
   applyFilter,
   axisFor,
+  commandFrom,
   lagAfter,
   statsSince,
   windowStep,
@@ -32,8 +36,10 @@ export type FilterScopeGate =
   | { type: "delay-above"; seconds: number }
   /** Each of these filters has been on the scope for a couple of seconds, with a window of at least `window` readings. */
   | { type: "tried"; filters: FilterName[]; window?: number }
-  /** The learner has moved this slider. */
-  | { type: "moved"; slider: FilterScopeSlider };
+  /** The learner has moved this slider. "gain" and "gap" are the sliders that come with `gain` and `threshold`. */
+  | { type: "moved"; slider: FilterScopeSlider | "gain" | "gap" }
+  /** The light has been watched for five seconds with one threshold and five with two. */
+  | { type: "tried-thresholds" };
 
 export type FilterScopeProps = {
   /** "still": parked facing a wall. "step": a box slides in front of the sensor at 2 s, and out and in again every 3 s. "approach": driving at a wall at 0.25 m/s. */
@@ -58,6 +64,18 @@ export type FilterScopeProps = {
   truth?: boolean;
   /** How far away the wall is, m. Defaults to 1. */
   distance?: number;
+  /**
+   * A second trace under the scope: the speed a proportional controller would ask for from each reading, the gain
+   * times how far the reading is from the real distance. The two numbers are the ends of the gain slider, in 1/s.
+   */
+  gain?: [number, number];
+  /** Where the gain slider starts. Defaults to 4, or the nearest end of the slider. */
+  initialGain?: number;
+  /**
+   * A warning light that is on while the signal is under `on` metres, with its history as a lane under the scope.
+   * With `gap`, a "Two thresholds" switch and a slider for the gap between them over that range, m.
+   */
+  threshold?: { on: number; gap?: [number, number] };
   gate?: FilterScopeGate;
   /** Another seed deals other readings. */
   seed?: number;
@@ -70,7 +88,9 @@ const FILTER_NAME: Record<FilterName, string> = { none: "None", average: "Averag
 /** What the violet line is called in the key and the readouts. */
 const filteredName = (filter: FilterName, window: number): string =>
   filter === "none" ? "Unfiltered" : filter === "exponential" ? `Smoothed, like ${window}` : `${FILTER_NAME[filter]} of ${window}`;
-const SLIDER_NAME: Record<FilterScopeSlider, string> = { window: "window", noise: "noise", outliers: "glitches", rate: "sample rate" };
+const SLIDER_NAME: Record<FilterScopeSlider | "gain" | "gap", string> = { window: "window", noise: "noise", outliers: "glitches", rate: "sample rate", gain: "gain", gap: "gap" };
+/** The rover's top speed, m/s: a command past it cannot be met. */
+const TOP_SPEED = 0.5;
 
 /** Readings in the bar chart of a prediction: the question is about 200 of them. */
 const PREDICT_READINGS = 200;
@@ -104,6 +124,9 @@ export function FilterScope({
   histogram: withBars = false,
   truth = true,
   distance = 1,
+  gain: gainRange,
+  initialGain,
+  threshold,
   gate,
   seed = 1,
   title = "Readings",
@@ -111,6 +134,7 @@ export function FilterScope({
 }: FilterScopeProps) {
   const scope = useConst(() => new Scope({ signal, distance, rate: rate0, noise: noise0, outliers: outliers0, seed }));
   const tried = useConst(() => new Tried());
+  const light = useConst(() => new ThresholdLight());
   const redraw = useRedraw();
   const paged = useReducedMotion();
   const prediction = usePrediction();
@@ -123,8 +147,12 @@ export function FilterScope({
   const [noise, setNoise] = useState(noise0);
   const [outliers, setOutliers] = useState(outliers0);
   const [rate, setRate] = useState(rate0);
-  const [moved, setMoved] = useState<FilterScopeSlider[]>([]);
-  const touch = (slider: FilterScopeSlider) => setMoved((list) => (list.includes(slider) ? list : [...list, slider]));
+  const [moved, setMoved] = useState<(FilterScopeSlider | "gain" | "gap")[]>([]);
+  const touch = (slider: FilterScopeSlider | "gain" | "gap") => setMoved((list) => (list.includes(slider) ? list : [...list, slider]));
+  const [gain, setGain] = useState(() => (gainRange ? clamp(initialGain ?? 4, gainRange[0], gainRange[1]) : 0));
+  const [two, setTwo] = useState(false);
+  // The gap starts small, where two thresholds are barely better than one: widening it is the learner's find.
+  const [gap, setGap] = useState(() => (threshold?.gap ? clamp(0.01, threshold.gap[0], threshold.gap[1]) : 0));
 
   const choosing = filters.length > 1;
   const window = filter === "none" ? 1 : size;
@@ -139,12 +167,23 @@ export function FilterScope({
     const before = scope.time;
     scope.advance(answering && withBars ? dt * PREDICT_SPEED : dt);
     if (!asking) tried.note(filter, window, least, scope.time - before, scope.lastJump(scope.time)?.at ?? null);
+    if (threshold) {
+      // The light watches what a rule would: the filtered signal when a filter is on, the readings when not.
+      const watched = applyFilter(
+        scope.readings.map((r) => r.raw),
+        filter,
+        window,
+      );
+      light.feed(scope.readings, watched, threshold.on, two ? gap : 0);
+      if (!asking) light.note(scope.time - before, two);
+    }
     if (answering && (withBars ? scope.collected.length >= PREDICT_READINGS : scope.time >= PREDICT_SECONDS)) prediction.finish();
     redraw();
   }, !scope.ended);
 
   const restart = () => {
     scope.restart();
+    light.reset();
     redraw();
   };
 
@@ -152,6 +191,11 @@ export function FilterScope({
   // A few hundred readings at most, so filtering them again on every frame costs nothing worth saving.
   const raws = readings.map((r) => r.raw);
   const filtered = applyFilter(raws, filter, window);
+
+  const usedGap = two ? gap : 0;
+  const command = gainRange ? commandFrom(readings, gain) : null;
+  const commandStats = command ? statsSince(readings, command, scope.time - STATS_SECONDS) : null;
+  const lane: ScopeLane | null = threshold ? { kind: "light", marks: asking ? [] : light.marks } : command ? { kind: "command", values: command, full: TOP_SPEED * 1.5, limit: TOP_SPEED } : null;
 
   const now = scope.time;
   const latest = readings.length > 0 ? readings[readings.length - 1] : null;
@@ -210,6 +254,10 @@ export function FilterScope({
   } else if (gate?.type === "moved") {
     done = moved.includes(gate.slider);
     hint = `Move the ${SLIDER_NAME[gate.slider]} slider.`;
+  } else if (gate?.type === "tried-thresholds") {
+    done = light.tried;
+    hint = light.single < THRESHOLD_TRY_SECONDS ? "Watch the light with one threshold for a few seconds." : "Switch on two thresholds and watch the light.";
+    doneText = "Both tried";
   }
 
   const status: StageStatus | null =
@@ -226,7 +274,12 @@ export function FilterScope({
   const where = approach ? "driving at a wall" : signal === "step" ? `facing a wall ${distance} m away, with a box that slides in front of it and away again` : `parked facing a wall ${distance} m away`;
   const sceneLabel = `A rover seen from above, ${where}. A cyan dot along its beam marks where the latest reading says the nearest thing is${choosing ? ", and a violet tick where the filtered signal says it is" : ""}.`;
   // Nothing in here that changes with every reading: the numbers are in the readouts under the picture.
-  const chartLabel = `A scrolling chart of the sensor's readings over the last six seconds, as dots${truth ? ", with the real distance as a line" : ""}${choosing ? ` and the filtered signal (${filterLine}) as a heavier line` : ""}.${
+  const laneLabel = threshold
+    ? ` A line marks ${two && gap > 0 ? "each of the two thresholds" : "the threshold"}, and a strip under the chart shows when the warning light was on, in red, and off, in green.`
+    : command
+      ? " Under it, a second trace: the speed a controller would ask for from each reading."
+      : "";
+  const chartLabel = `A scrolling chart of the sensor's readings over the last six seconds, as dots${truth ? ", with the real distance as a line" : ""}${choosing ? ` and the filtered signal (${filterLine}) as a heavier line` : ""}.${laneLabel}${
     withBars ? (asking ? " Beside it, an empty bar chart waiting for your prediction." : " Beside it, a bar chart of how often each distance was read: the bars pile up into one hump around the real distance.") : ""
   }`;
 
@@ -234,15 +287,15 @@ export function FilterScope({
     <Stage
       title={title}
       status={status}
-      aspect={withBars ? 1.42 : 1.5}
-      aspectMobile={0.84}
+      aspect={withBars ? 1.42 : command ? 1.26 : 1.5}
+      aspectMobile={command ? 0.72 : 0.84}
       caption={caption}
       onReset={restart}
       readouts={
         <>
           {gate && <GatePass hint={hint} done={done} />}
           <Readouts>
-            {signal === "still" && !withBars && <Readout label={<Key colour="reading">Reading spread</Key>} value={metres(rawStats?.spread)} unit="m" />}
+            {signal === "still" && !withBars && !threshold && <Readout label={<Key colour="reading">Reading spread</Key>} value={metres(rawStats?.spread)} unit="m" />}
             {signal === "still" && choosing && <Readout label={<Key colour="filtered">Filtered spread</Key>} value={metres(filteredStats?.spread)} unit="m" />}
             {withBars && <Readout label="Readings" value={asking ? "–" : String(collected.length)} />}
             {withBars && <Readout label="Mean" value={asking ? "–" : metres(bars?.mean)} unit="m" />}
@@ -253,12 +306,58 @@ export function FilterScope({
             {approach && <Readout label={<Key colour="true">Real distance</Key>} value={metres(latest?.truth, 2)} unit="m" />}
             {approach && choosing && <Readout label={<Key colour="filtered">Filtered</Key>} value={metres(latestFiltered, 2)} unit="m" />}
             {approach && choosing && <Readout label="Behind by" value={behind === null ? "–" : metres(Math.max(0, behind), 2)} unit="m" />}
+            {command && <Readout label="Speed wobble" tone="orange" value={metres(commandStats?.spread, 2)} unit="m/s" />}
+            {threshold && <Readout label="Light" tone={light.on ? "red" : "green"} value={asking ? "–" : light.on ? "On" : "Off"} />}
+            {threshold && <Readout label="Light changes" value={asking ? "–" : light.describe(now).value} unit={light.describe(now).unit} />}
           </Readouts>
         </>
       }
       controls={
-        choosing || sliders.length > 0 ? (
+        choosing || sliders.length > 0 || gainRange || threshold?.gap ? (
           <>
+            {gainRange && (
+              <Slider
+                label="Gain"
+                value={gain}
+                onChange={(value) => {
+                  setGain(value);
+                  touch("gain");
+                }}
+                min={gainRange[0]}
+                max={gainRange[1]}
+                step={gainRange[1] - gainRange[0] > 10 ? 1 : 0.5}
+                tone="orange"
+                disabled={frozen}
+                format={(value) => `${value} /s`}
+              />
+            )}
+            {threshold?.gap && (
+              <>
+                <Switch
+                  checked={two}
+                  onChange={(on) => {
+                    setTwo(on);
+                    light.settle(scope.time);
+                  }}
+                  label="Two thresholds"
+                  disabled={frozen}
+                />
+                <Slider
+                  label="Gap between them"
+                  value={gap}
+                  onChange={(value) => {
+                    setGap(value);
+                    light.settle(scope.time);
+                    touch("gap");
+                  }}
+                  min={threshold.gap[0]}
+                  max={threshold.gap[1]}
+                  step={0.005}
+                  disabled={frozen || !two}
+                  format={(value) => (two ? `${(value * 100).toFixed(1).replace(/\.0$/, "")} cm` : "one threshold")}
+                />
+              </>
+            )}
             {choosing && (
               <div className="sm:col-span-full">
                 {/* On a phone the buttons share the row's width, so four of them fit. */}
@@ -368,6 +467,8 @@ export function FilterScope({
             bars={bars ? { ...bars, hidden: asking } : null}
             paged={paged}
             names={{ reading: "Reading", truth: truth ? "Real distance" : null, filtered: filterLine }}
+            thresholds={threshold ? (usedGap > 0 ? [threshold.on - usedGap / 2, threshold.on + usedGap / 2] : [threshold.on]) : undefined}
+            lane={lane}
             label={chartLabel}
           />
         </div>

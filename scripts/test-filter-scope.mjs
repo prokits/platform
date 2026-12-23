@@ -214,3 +214,77 @@ test("the window slider offers odd sizes when both its ends are odd, and the axi
   assert.deepEqual(axisFor("still", 1, true).y, [0, 1.2]);
   assert.deepEqual(axisFor("approach", 1, false).y, [0, 1.6]);
 });
+
+const { ThresholdLight, commandFrom, THRESHOLD_TRY_SECONDS } = await import("@/components/robot/filter-scope/model");
+
+/** Run a parked scope with a light on it and count the light's changes over `seconds`. */
+function lightRun(gap, seconds) {
+  const scope = new Scope(settings({ distance: 0.3 }));
+  const light = new ThresholdLight();
+  let changes = 0;
+  let was = null;
+  for (let t = 0; t < seconds - 1e-9; t += 0.05) {
+    scope.advance(0.05);
+    light.feed(scope.readings, scope.readings.map((r) => r.raw), 0.3, gap);
+    if (was !== null && light.on !== was) changes += 1;
+    was = light.on;
+  }
+  return { changes, light, scope };
+}
+
+test("a light on one threshold at the true distance flickers about ten times a second", () => {
+  const { changes, light, scope } = lightRun(0, 200);
+  const rate = changes / 200;
+  assert.ok(rate > 9 && rate < 11, `changes a second: ${rate}`);
+  const said = light.describe(scope.time);
+  assert.equal(said.unit, "a second");
+  assert.ok(Number(said.value) > 6 && Number(said.value) < 14, `readout: ${said.value}`);
+  // The lane keeps a mark for each reading still on the scope, and no more.
+  assert.ok(light.marks.length <= (SCOPE_SECONDS + 3) * 20 + 2, `marks kept: ${light.marks.length}`);
+});
+
+test("two thresholds 6 cm apart hold the light for half a minute or more at a time", () => {
+  // Three spreads either side: about one reading in 740 crosses, so about one change every 37 s.
+  const { changes, light, scope } = lightRun(0.06, 4000);
+  const every = 4000 / Math.max(1, changes);
+  assert.ok(every > 25 && every < 55, `seconds between changes: ${every.toFixed(1)}`);
+  assert.match(light.describe(scope.time).unit, /^in the last 60 s$/);
+  // A 1 cm gap is barely better than none.
+  const narrow = lightRun(0.01, 200);
+  assert.ok(narrow.changes / 200 > 5, `with a 1 cm gap: ${narrow.changes / 200} a second`);
+});
+
+test("between two thresholds the light stays as it was", () => {
+  const light = new ThresholdLight();
+  const at = (t, raw) => ({ t, raw, truth: 0.3, glitch: false });
+  const readings = [at(0, 0.35), at(0.05, 0.31), at(0.1, 0.28), at(0.15, 0.26), at(0.2, 0.29), at(0.25, 0.32), at(0.3, 0.34)];
+  light.feed(readings, readings.map((r) => r.raw), 0.3, 0.06);
+  assert.deepEqual(light.marks.map((m) => m.on), [false, false, false, true, true, true, false]);
+  assert.equal(light.changesSince(-1), 2);
+  // Fed the same readings again, it does not count them twice.
+  light.feed(readings, readings.map((r) => r.raw), 0.3, 0.06);
+  assert.equal(light.marks.length, 7);
+  assert.equal(light.changesSince(-1), 2);
+});
+
+test("the thresholds count as tried after five seconds each way", () => {
+  const light = new ThresholdLight();
+  light.note(THRESHOLD_TRY_SECONDS, false);
+  assert.equal(light.tried, false);
+  light.note(THRESHOLD_TRY_SECONDS - 1, true);
+  assert.equal(light.tried, false);
+  light.note(1, true);
+  assert.equal(light.tried, true);
+});
+
+test("a gain turns 1 cm of wobble into 0.04 m/s at a gain of 4 and 0.3 m/s at 30", () => {
+  const scope = new Scope(settings({ distance: 0.3 }));
+  const all = [];
+  for (let t = 0; t < 60; t += 0.05) {
+    scope.advance(0.05);
+    all.push(scope.readings[scope.readings.length - 1]);
+  }
+  near(stdDev(commandFrom(all, 4)), 0.04, 0.004, "spread at a gain of 4");
+  near(stdDev(commandFrom(all, 30)), 0.3, 0.03, "spread at a gain of 30");
+  near(mean(commandFrom(all, 30)), 0, 0.03, "mean command");
+});

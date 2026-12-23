@@ -262,6 +262,107 @@ export class Tried {
   }
 }
 
+/** A light changing this often or more is given as a rate; less often, as a count over the last minute. */
+export const LIGHT_RATE_WINDOW = 3;
+export const LIGHT_COUNT_WINDOW = 60;
+/** Each way of setting the thresholds has to be watched this long before it counts as tried, s. */
+export const THRESHOLD_TRY_SECONDS = 5;
+
+/**
+ * A warning light that watches a signal against a threshold: on while the signal is under it. With a gap, there
+ * are two thresholds half the gap either side: the light comes on under the lower one and goes off again only
+ * over the upper one, and in between it stays as it was.
+ */
+export class ThresholdLight {
+  on = false;
+  /** What the light showed at each reading still on the scope, oldest first. */
+  marks: { t: number; on: boolean }[] = [];
+  /** Seconds watched with one threshold and with two. */
+  single = 0;
+  double = 0;
+  private changes: number[] = [];
+  private seen = -Infinity;
+  private started = false;
+  /** Changes are counted from here on: the start, or the last time the thresholds were moved. */
+  private since = 0;
+
+  /** The thresholds have just been moved: what the light did before says nothing about how it does now. */
+  settle(now: number): void {
+    this.changes.length = 0;
+    this.since = now;
+  }
+
+  /** Show the light the readings it has not seen yet. `values` are what it watches: one for each reading. */
+  feed(readings: Reading[], values: ArrayLike<number>, threshold: number, gap: number): void {
+    const low = threshold - gap / 2;
+    const high = threshold + gap / 2;
+    for (let i = 0; i < readings.length; i++) {
+      const t = readings[i].t;
+      if (t <= this.seen) continue;
+      const value = values[i];
+      let next = this.on;
+      if (!this.started) next = value < threshold;
+      else if (value < low) next = true;
+      else if (value > high) next = false;
+      if (this.started && next !== this.on) this.changes.push(t);
+      this.started = true;
+      this.on = next;
+      this.seen = t;
+      this.marks.push({ t, on: next });
+    }
+    const keep = this.seen - SCOPE_SECONDS - 3;
+    let drop = 0;
+    while (drop < this.marks.length && this.marks[drop].t < keep) drop += 1;
+    if (drop > 0) this.marks.splice(0, drop);
+    let old = 0;
+    while (old < this.changes.length && this.changes[old] < this.seen - LIGHT_COUNT_WINDOW) old += 1;
+    if (old > 0) this.changes.splice(0, old);
+  }
+
+  /** `dt` seconds have passed with one threshold, or with two. */
+  note(dt: number, two: boolean): void {
+    if (two) this.double += dt;
+    else this.single += dt;
+  }
+
+  /** How many times the light has changed since `since`. */
+  changesSince(since: number): number {
+    let count = 0;
+    for (let i = this.changes.length - 1; i >= 0 && this.changes[i] > since; i--) count += 1;
+    return count;
+  }
+
+  /** How often the light changes, in words: a rate while it flickers, a count over the last minute once it is calm. */
+  describe(now: number): { value: string; unit: string } {
+    const watched = now - this.since;
+    const recent = this.changesSince(now - LIGHT_RATE_WINDOW);
+    const span = Math.min(LIGHT_RATE_WINDOW, watched);
+    if (span >= 1 && recent / span >= 1) return { value: (recent / span).toFixed(1), unit: "a second" };
+    const long = Math.min(LIGHT_COUNT_WINDOW, Math.max(1, Math.floor(watched)));
+    return { value: String(this.changesSince(now - long)), unit: `in the last ${long} s` };
+  }
+
+  get tried(): boolean {
+    return this.single >= THRESHOLD_TRY_SECONDS && this.double >= THRESHOLD_TRY_SECONDS;
+  }
+
+  reset(): void {
+    this.on = false;
+    this.marks.length = 0;
+    this.changes.length = 0;
+    this.seen = -Infinity;
+    this.started = false;
+    this.since = 0;
+    this.single = 0;
+    this.double = 0;
+  }
+}
+
+/** The speed a proportional controller would ask for from each reading, m/s: the gain times how far the reading is from the truth. */
+export function commandFrom(readings: Reading[], gain: number): number[] {
+  return readings.map((r) => gain * (r.raw - r.truth));
+}
+
 /** How long a filter has to be on the scope before it counts as tried, s. */
 export const TRY_SECONDS = 2;
 

@@ -146,15 +146,27 @@ export type ScopeChartProps = {
   paged: boolean;
   /** The names in the key, in the order reading, true distance, filtered. Null leaves one out. */
   names: { reading: string; truth: string | null; filtered: string | null };
+  /** Thresholds drawn across the scope, m: one, or a lower and an upper with the stretch between them shaded. */
+  thresholds?: number[];
+  /** A lane under the scope on the same time axis: a warning light's history, or the speed a controller asks for. */
+  lane?: ScopeLane | null;
   label: string;
 };
+
+export type ScopeLane =
+  /** What a light showed at each reading: red while on, green while off. */
+  | { kind: "light"; marks: { t: number; on: boolean }[] }
+  /** One value per reading, m/s, drawn between −`full` and +`full` with the rover's top speed marked. */
+  | { kind: "command"; values: number[]; full: number; limit: number };
+
+const COMMAND = "var(--orange)";
 
 /**
  * The scope: readings as dots against time, the real distance as a thin line and the filtered signal as a heavier
  * one, scrolling. With `bars`, a bar chart shares its distance axis: each dot lands in the bar level with it.
  * Fills its parent, which must be positioned.
  */
-export function ScopeChart({ readings, filtered, now, truth, axis, lag, bars, paged, names, label }: ScopeChartProps) {
+export function ScopeChart({ readings, filtered, now, truth, axis, lag, bars, paged, names, thresholds = [], lane = null, label }: ScopeChartProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const id = useId().replace(/:/g, "");
@@ -180,7 +192,11 @@ export function ScopeChart({ readings, filtered, now, truth, axis, lag, bars, pa
     barsLeft = right + 14;
     // Three names in the key take two lines on a phone.
     const top = narrow && names.filtered ? 54 : 34;
-    const bottom = size.height - 40;
+    // A lane sits between the scope and the time axis, so the seconds are read once for both.
+    const laneBottom = size.height - 40;
+    const laneTall = !lane ? 0 : lane.kind === "light" ? 20 : Math.round(Math.min(118, Math.max(62, size.height * 0.26)));
+    const laneTop = laneBottom - laneTall;
+    const bottom = lane ? laneTop - (lane.kind === "light" ? 12 : 22) : laneBottom;
     const [y0, y1] = axis.y;
     // The scope fills from the left, then scrolls with the newest reading at its right edge.
     const start = paged ? Math.floor(now / SCOPE_SECONDS) * SCOPE_SECONDS : Math.max(0, now - SCOPE_SECONDS);
@@ -290,11 +306,98 @@ export function ScopeChart({ readings, filtered, now, truth, axis, lag, bars, pa
       );
     }
 
+    // Thresholds: a line each, named at its right end, and the stretch between two of them shaded.
+    let thresholdMarks: ReactNode = null;
+    if (thresholds.length > 0) {
+      const sorted = [...thresholds].sort((a, b) => a - b);
+      const halo = { stroke: "var(--stage)", strokeWidth: 4, strokeLinejoin: "round" as const, paintOrder: "stroke" as const };
+      const two = sorted.length > 1 && sorted[sorted.length - 1] - sorted[0] > 1e-9;
+      const low = sorted[0];
+      const high = sorted[sorted.length - 1];
+      thresholdMarks = (
+        <g>
+          {two && <rect x={left} width={Math.max(0, right - left)} y={sy(high)} height={Math.max(0, sy(low) - sy(high))} fill="var(--ink)" opacity={0.07} />}
+          {(two ? [low, high] : [low]).map((v, i) => (
+            <line key={i} x1={left} x2={right} y1={sy(v)} y2={sy(v)} stroke="var(--ink)" strokeWidth={2} />
+          ))}
+          {two ? (
+            <>
+              <text x={right - 6} y={sy(high) - 9} textAnchor="end" dominantBaseline="central" fill="var(--green)" {...halo} className="tabular pointer-events-none text-2xs font-bold">
+                off above {high.toFixed(axis.decimals + 1).replace(/0$/, "")} m
+              </text>
+              <text x={right - 6} y={sy(low) + 10} textAnchor="end" dominantBaseline="central" fill="var(--red)" {...halo} className="tabular pointer-events-none text-2xs font-bold">
+                on below {low.toFixed(axis.decimals + 1).replace(/0$/, "")} m
+              </text>
+            </>
+          ) : null}
+        </g>
+      );
+    }
+
+    let laneMarks: ReactNode = null;
+    let laneAxis: ReactNode = null;
+    if (lane?.kind === "light") {
+      // One bar for each stretch the light stayed the same.
+      const runs: { from: number; to: number; on: boolean }[] = [];
+      for (const mark of lane.marks) {
+        const last = runs[runs.length - 1];
+        if (last && last.on === mark.on) last.to = mark.t;
+        else {
+          if (last) last.to = mark.t;
+          runs.push({ from: mark.t, to: mark.t, on: mark.on });
+        }
+      }
+      if (runs.length > 0) runs[runs.length - 1].to = Math.max(runs[runs.length - 1].to, now);
+      laneMarks = runs.map((run, i) => {
+        const x0 = Math.max(left, sx(run.from));
+        const x1 = Math.min(right, sx(run.to));
+        return x1 > x0 ? <rect key={i} x={x0} y={laneTop} width={x1 - x0} height={laneTall} fill={run.on ? "var(--red)" : "var(--green)"} /> : null;
+      });
+      laneAxis = (
+        <text x={left - 8} y={laneTop + laneTall / 2} textAnchor="end" dominantBaseline="central" className="fill-ink-3 text-2xs font-bold">
+          Light
+        </text>
+      );
+    } else if (lane?.kind === "command") {
+      const cy = (v: number) => laneTop + laneTall / 2 - (Math.min(1, Math.max(-1, v / lane.full)) * laneTall) / 2;
+      let path = "";
+      for (let i = 0; i < readings.length; i++) {
+        if (readings[i].t < start - 1e-9) continue;
+        // A command holds until the next reading: steps, not a slope.
+        const x = px(sx(readings[i].t));
+        path += path === "" ? `M${x} ${px(cy(lane.values[i]))}` : `H${x}V${px(cy(lane.values[i]))}`;
+      }
+      if (path) path += `H${px(Math.min(right, sx(now)))}`;
+      laneMarks = (
+        <>
+          <rect x={left} width={Math.max(0, right - left)} y={cy(lane.limit)} height={Math.max(0, cy(-lane.limit) - cy(lane.limit))} fill="var(--orange)" opacity={0.08} />
+          <line x1={left} x2={right} y1={cy(0)} y2={cy(0)} stroke="var(--ink-3)" strokeWidth={1} />
+          {path && <path d={path} fill="none" stroke={COMMAND} strokeWidth={2} strokeLinejoin="round" />}
+        </>
+      );
+      laneAxis = (
+        <>
+          {[lane.limit, 0, -lane.limit].map((v) => (
+            <text key={v} x={left - 8} y={cy(v)} textAnchor="end" dominantBaseline="middle" className="tabular fill-ink-3 text-2xs font-medium">
+              {v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0"}
+            </text>
+          ))}
+          <text x={left + 4} y={laneTop - 9} dominantBaseline="central" className="fill-ink-2 text-xs font-semibold">
+            Speed a controller would ask for (m/s)
+          </text>
+          <path d={`M${left + 0.5} ${laneTop}V${laneBottom}`} fill="none" stroke="var(--ink-3)" strokeWidth={1} />
+        </>
+      );
+    }
+
     content = (
       <svg width={size.width} height={size.height} className="absolute inset-0 block select-none" role="img" aria-label={label}>
         <defs>
           <clipPath id={`scope-${id}`}>
             <rect x={left} y={top - 6} width={Math.max(0, right - left + 4)} height={bottom - top + 12} />
+          </clipPath>
+          <clipPath id={`lane-${id}`}>
+            <rect x={left} y={laneTop - 1} width={Math.max(0, right - left)} height={laneTall + 2} rx={lane?.kind === "light" ? 5 : 0} />
           </clipPath>
         </defs>
         {yTicks.map((v) => (
@@ -313,7 +416,7 @@ export function ScopeChart({ readings, filtered, now, truth, axis, lag, bars, pa
               <line y1={top} y2={bottom} x1={x} x2={x} stroke="var(--grid)" />
               {/* A label about to slide off either end is dropped before it is cut in half. */}
               {x > left + 6 && x < right - 6 && (
-                <text x={x} y={bottom + 14} textAnchor="middle" className="tabular fill-ink-3 text-2xs font-medium">
+                <text x={x} y={laneBottom + 14} textAnchor="middle" className="tabular fill-ink-3 text-2xs font-medium">
                   {s}
                 </text>
               )}
@@ -327,7 +430,14 @@ export function ScopeChart({ readings, filtered, now, truth, axis, lag, bars, pa
         <text transform={`translate(13 ${(top + bottom) / 2}) rotate(-90)`} textAnchor="middle" className="fill-ink-3 text-xs font-medium">
           Distance (m)
         </text>
+        {lane && (
+          <>
+            {laneAxis}
+            <g clipPath={`url(#lane-${id})`}>{laneMarks}</g>
+          </>
+        )}
         <g clipPath={`url(#scope-${id})`}>
+          {thresholdMarks}
           {truthPath && <path d={truthPath} fill="none" stroke={TRUE} strokeWidth={1.5} strokeLinejoin="round" opacity={0.7} />}
           {line && <path d={line} fill="none" stroke={FILTERED} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />}
           {dots && <path d={dots} fill="none" stroke={READING} strokeWidth={r * 2} strokeLinecap="round" />}
@@ -353,6 +463,12 @@ export function ScopeChart({ readings, filtered, now, truth, axis, lag, bars, pa
         {names.filtered && (
           <Key colour="filtered" shape="line">
             {names.filtered}
+          </Key>
+        )}
+        {/* One threshold runs through the thick of the dots, so it is named up here. Two are named on the scope, clear of them. */}
+        {thresholds.length === 1 && (
+          <Key colour="true" shape="line">
+            Light on below {thresholds[0].toFixed(axis.decimals)} m
           </Key>
         )}
       </div>

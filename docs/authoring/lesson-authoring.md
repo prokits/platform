@@ -928,7 +928,9 @@ filtered value in the picture, so the learner sees the dot dance about the wall'
 | `histogram` | A bar chart beside the scope that shares its distance axis, so each dot lands in the bar level with it, with the mean and one spread marked. Moving the noise or glitch slider empties it. |
 | `truth` | `false` leaves the real distance off the scope. |
 | `distance` | How far away the wall is, m. Defaults to 1. |
-| `gate` | `{ type: "moved", slider }`: that slider has been moved. `{ type: "tried", filters, window? }`: each filter has been on the scope for 2 s with a window of at least `window`, and on the "step" signal through one jump. `{ type: "std-below", value }`: the filtered spread over the last 2 s is under `value` metres. `{ type: "delay-above", seconds }`: the filtered signal lags a jump by at least that long. |
+| `gain`, `initialGain` | `gain={[1, 30]}` adds a second trace under the scope: the speed a proportional controller would ask for from each reading, gain × (reading − real distance), in orange, with the rover's ±0.5 m/s shaded. The two numbers are the ends of a gain slider (it starts at 4), and a "Speed wobble" readout gives the trace's spread over the last 2 s. For lesson 5.2. |
+| `threshold` | `threshold={{ on: 0.3 }}` adds a warning light that is on while the signal is under `on` metres: a line across the scope, a red and green strip of the light's history under it, and readouts "Light" and "Light changes". With `gap: [min, max]` there is a "Two thresholds" switch and a slider for the gap between them, which starts at 1 cm. For lesson 6.2. |
+| `gate` | `{ type: "moved", slider }`: that slider has been moved (`"gain"` and `"gap"` are sliders too). `{ type: "tried-thresholds" }`: the light has been watched for 5 s with one threshold and 5 s with two. `{ type: "tried", filters, window? }`: each filter has been on the scope for 2 s with a window of at least `window`, and on the "step" signal through one jump. `{ type: "std-below", value }`: the filtered spread over the last 2 s is under `value` metres. `{ type: "delay-above", seconds }`: the filtered signal lags a jump by at least that long. |
 | `seed`, `title`, `caption` | Another seed deals other readings. The title defaults to "Readings". |
 
 What the learner reads off it:
@@ -955,8 +957,16 @@ Three things to know when writing around it:
 - The bar chart lies on its side: distance runs up, as on the scope, and "how often" runs to the right. Say "one hump
   around 1.00 m", not "a hump in the middle of the chart".
 
-Not built yet: the plan's `gain` trace (lesson 5.2) and `threshold` light (lesson 6.2). Ask for them when you write
-those lessons.
+- **Gain** (lesson 5.2). At the default noise the speed wobble reads about 0.04 m/s at a gain of 4 and about
+  0.3 m/s at 30 (it is the gain times the reading spread, so it moves with the 2 s the spread is measured over).
+  Past a gain of about 17 single readings ask for more than the rover's 0.5 m/s.
+- **Threshold** (lesson 6.2). Parked at the threshold itself (`distance={0.3}` with `threshold={{ on: 0.3 }}`) the
+  light changes about 10 times a second: each reading lands either side with an even chance. With two thresholds
+  the light comes on under `on` − gap ÷ 2 and goes off only over `on` + gap ÷ 2. A 1 cm gap still changes 5 or 6
+  times a second; 6 cm (three spreads either side) changes about once every 37 s on average. "Light changes" is a
+  rate while it flickers and a count ("0 in the last 20 s") once it is calm, and starts counting again whenever the
+  thresholds are moved. Give the gap slider room for 6 cm (`gap: [0, 0.08]`). Use `truth={false}`: the real
+  distance would lie under the threshold line. The light watches the filtered signal when a filter is switched on.
 
 ### A ring of readings, three ways: `<ScanView>`
 

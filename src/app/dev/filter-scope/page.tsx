@@ -46,6 +46,14 @@ export default function Page() {
           <p>Make the filtered signal lag by 0.3 s.</p>
           <FilterScope signal="step" filters={["average", "median"]} sliders={["window", "rate"]} gate={{ type: "delay-above", seconds: 0.3 }} />
         </Step>
+        <Step>
+          <p>5.2: what a gain does to the wobble. Move the gain from 1 to 30.</p>
+          <FilterScope signal="still" distance={0.3} gain={[1, 30]} sliders={["noise"]} gate={{ type: "moved", slider: "gain" }} title="Gain and noise" />
+        </Step>
+        <Step>
+          <p>6.2: a warning light on one threshold flickers. Two thresholds, far enough apart, hold it.</p>
+          <FilterScope signal="still" distance={0.3} truth={false} threshold={{ on: 0.3, gap: [0, 0.08] }} gate={{ type: "tried-thresholds" }} title="Warning light" />
+        </Step>
       </Lesson>
     </main>
   );
