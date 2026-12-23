@@ -809,11 +809,15 @@ The same code, scene, variant and seed give the same run on every machine. A sim
 
 Add these to the code lab's `SCENES` under these names so every widget and lab can use them. Coordinates in metres, room centred on the origin, angles in radians. Worlds for chapters 3 to 6 are added here as those chapter files are written.
 
+**Built so far** (in `src/lib/python/course-scenes.ts`, pinned by `scripts/test-rover.mjs`): `first-room`, `dark-room`, `pad-strip`, `wall-corridor` (+ `-near`, `-far`), `sliding-box` (+ `-slow`, `-fast`), `doorway`. Where the table below differs from that file, the file wins.
+
+**Room size (decided after the first builds, 2026-12-23).** Rooms are table-top arenas about 2 m across. The rover is 18 cm wide, and in a 3 m room it is a speck on a phone: the first two rooms were shrunk for that reason, and their rows below carry the new numbers. Rooms not yet built (`circle-post` onward) should be sized the same way when they are: as small as the exercise allows, and where the exercise needs length (a corridor, a 4 m run) keep the room but give the scene a `view` that shows only the part where things happen.
+
 | Name | Used in | Definition |
 |---|---|---|
-| `first-room` | 1.1 | 3.2 × 2 m, walled. Crate (rect) 0.3 × 0.9 m centred at (0.1, −0.25). Pad (goal "pad") at (1.1, 0.45), radius 0.2. Start (−1.1, −0.5, 0). |
-| `dark-room` | 1.2 | 3 × 2 m, walled. Internal wall from (−0.3, −1.0) to (−0.3, 0.3). A dark floor patch 0.3 × 0.3 m centred at (1.1, 0.6) (a closed tape square whose strokes fill it). Start (−1.1, −0.6, 0). |
-| `pad-strip` | 1.4, 2.1 | 3.0 × 1.2 m, walled, no obstacles. Start (−1.0, 0, 0). Goals A (−0.5, 0), B (−0.25, 0), C (−0.4, 0), radius 0.05 each. Noise off. |
+| `first-room` | 1.1 | 2 × 1.25 m, walled. Crate (rect) 0.22 × 0.55 m centred at (0.05, −0.12). Pad (goal "pad") at (0.68, 0.3), radius 0.15. Start (−0.7, −0.32, 0). The range sensor hears a cone 12° either side (`rangeBeam: 0.21`), so the autopilot sees the crate's corner. |
+| `dark-room` | 1.2 | 2.4 × 1.6 m, walled. Internal wall from (−0.25, −0.8) to (−0.25, 0.25). A dark floor patch about 0.36 × 0.28 m centred at (0.85, 0.45) (one short, fat stroke of tape). Start (−0.9, −0.5, 0). Same range cone. |
+| `pad-strip` | 1.4, 2.1 | 3.0 × 1.2 m, walled, no obstacles. Start (−1.0, 0, 0). Goals A (−0.5, 0), B (−0.25, 0), C (−0.4, 0), radius 0.05 each. Noise off. The picture is a close-up: view x −1.3 to 0.1, y ±0.32. |
 | `wall-corridor` | 1.5 | 4.0 × 1.0 m, walled. Start (−1.6, 0, 0). A wall across the corridor (rect, 0.1 m thick, 1.0 m long) whose near face is 1.0, 1.4 or 1.8 m from the rover's front (three variants). Range noise 0.005 m. |
 | `sliding-box` | 1.5 | 3 × 1.2 m, walled. Start (−0.8, 0, 0). A box 0.3 × 0.6 m with its near face 1.16 m from the rover's front, sliding toward the rover at 0.12, 0.15 or 0.18 m/s (three variants) for 7 s, then stopping (S3). |
 | `doorway` | 2.4, 3.1 | 5 × 2 m, walled. Start (−2.0, 0, 0). A wall across the room at x = 1.0 with a 0.5 m gap centred on y = 0. Wheel bias 0.01 (right wheel 1% fast). |
