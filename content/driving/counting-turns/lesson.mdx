@@ -1,0 +1,464 @@
+import { EncoderWheel } from "./encoder-wheel";
+
+<Lesson>
+
+<Step>
+
+## The package, again
+
+Lesson 2.1 left a problem open. Your `forward()` from lesson 3.2 has the same one.
+
+Both rovers below run `forward(0.5)` from your toolbox, to reach pad A. One is empty. The other carries the package.
+
+<Try>Press Run and watch where each rover stops.</Try>
+
+<BatchRunner
+  scene="pad-strip"
+  program={{ type: "python", code: "from toolbox import forward\nforward(0.5)" }}
+  variants={[{ label: "Empty" }, { label: "Loaded", payload: true }]}
+  show={{ ruler: true, distances: true }}
+  gate="ran"
+/>
+
+Empty, the rover stops on the pad, 0.50 m out. Loaded, it stops at 0.41 m. Your `forward()` times the trip and hopes. What if the rover counted how far its wheels turned instead?
+
+</Step>
+
+<Step>
+
+## Slots past a light
+
+Each wheel of the rover has a disc on its axle. The disc has 360 slots round its rim. A lamp shines at a light sensor through the disc, so every slot that passes lets the light through once. The rover counts those flashes.
+
+<Try>Drag the wheel along the ruler and watch the count. Then press Turn by one slot and watch the light.</Try>
+
+<EncoderWheel />
+
+<NumericAnswer answer={1736} unit="ticks" tolerance={15} hint="One wheel turn rolls one circumference: 2 × 3.1416 × 0.033 m. How many turns fit in 1 m?" explain="One turn rolls 2 × 3.1416 × 0.033 = 0.207 m. So 1 m is 4.82 turns, and 4.82 × 360 = 1,736 slots.">
+
+The wheel has a radius of 0.033 m. It rolls 1 m along the floor. How many slots pass the light?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Roll it, then make it slip
+
+Now the stage also shows how far along the ruler the wheel is. Watch the two numbers together.
+
+<Try>Roll the wheel one full turn along the ruler. Then switch Ice on and drag again.</Try>
+
+<EncoderWheel ice distance gate />
+
+On the floor, one turn is 360 ticks and 20.7 cm, every time. On ice the ticks climb just the same, and the wheel goes nowhere.
+
+</Step>
+
+<Step>
+
+## Ticks into metres
+
+An <Term def="A sensor on a wheel or a motor that counts how far it has turned.">encoder</Term> counts how far a wheel has turned. Each count is a <Term def="One count from an encoder. The rover's encoders give 360 ticks for each turn of a wheel.">tick</Term>. The rover counts 360 for each turn of a wheel.
+
+<Callout tone="math" title="How far is one tick?">
+
+Distance per tick = circumference ÷ ticks per turn = 2 × 3.1416 × 0.033 ÷ 360 = 0.000576 m. That is a little over half a millimetre.
+
+Distance = ticks × 0.000576 m.
+
+</Callout>
+
+In a program, `robot.encoders()` gives both counts since the program started, as a pair: `(left, right)`. A count goes down when its wheel turns backwards.
+
+An encoder counts turns of the wheel. It does not measure distance over the floor. The ice showed the difference.
+
+<NumericAnswer answer={0.5} unit="m" tolerance={0.005} hint="Each tick is 0.000576 m of rim." explain="868 × 0.000576 = 0.500 m. That is the distance to pad A.">
+
+A program reads `robot.encoders()` and gets `(868, 868)`. How far has each wheel rolled?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Forward by counting
+
+Here is `forward()` again. This one does not time the trip. It keeps driving until the wheels have turned far enough.
+
+Two pieces of Python are new. `return` hands a value back to whoever called the function. `left, right = robot.encoders()` unpacks the pair into two names. The first line makes a constant, `TICK`, from two numbers on the rover's spec sheet.
+
+<CodeLab
+  id="counting-turns-forward"
+  kind="rover"
+  scene="pad-strip"
+  variants={[{ label: "Empty" }, { label: "Loaded", payload: true }]}
+  saves={["forward"]}
+  recorder={["wheels", "encoders"]}
+  checks={[
+    { type: "stopped-in", goal: "A" },
+    { type: "no-collisions", label: "Touch nothing" },
+    { type: "finish-within", seconds: 10 },
+    { type: "expr", python: "callable(globals().get('forward'))", label: "Keep the function called forward", fail: "The program needs a function called `forward`, so it can go in your toolbox." },
+  ]}
+  hint="Land on pad A, empty and loaded, to continue."
+  maxTime={15}
+  blankChoices={[["metres", "metres * TICK", "metres / TICK", "TICK / metres"]]}
+  hints={[
+    "The loop should keep going while the wheels have turned fewer ticks than the trip needs. How many ticks is `metres`?",
+    "One tick is `TICK` metres, so a distance is `metres / TICK` ticks.",
+    "A trip of 2 m would need `while ticks_moved(start) < 2 / TICK:`. Yours has to work for any distance.",
+  ]}
+  starter={`
+    TICK = 2 * 3.1416 * robot.WHEEL_RADIUS / robot.TICKS_PER_REV   # metres per tick: 0.000576
+
+    def ticks_moved(start):
+        left, right = robot.encoders()
+        return (abs(left - start[0]) + abs(right - start[1])) / 2   # average of the two wheels
+
+    def forward(metres):
+        start = robot.encoders()
+        robot.wheels(0.5, 0.5)
+        while ticks_moved(start) < ___:
+            sleep(0.01)
+        robot.stop()
+        sleep(0.1)
+
+    forward(0.5)
+  `}
+  solution={`
+    TICK = 2 * 3.1416 * robot.WHEEL_RADIUS / robot.TICKS_PER_REV   # metres per tick
+
+    def ticks_moved(start):
+        left, right = robot.encoders()
+        return (abs(left - start[0]) + abs(right - start[1])) / 2   # the average of the two wheels
+
+    def forward(metres):
+        start = robot.encoders()
+        robot.wheels(0.5, 0.5)
+        while ticks_moved(start) < metres / TICK:   # a distance in metres, as a number of ticks
+            sleep(0.01)
+        robot.stop()
+        sleep(0.1)
+
+    forward(0.5)
+  `}
+>
+  Fill the gap so `forward()` drives until the wheels have turned far enough. It has to stop on pad A, 0.5 m away, empty and loaded.
+</CodeLab>
+
+With `metres / TICK` in the gap, the empty rover stops 0.503 m out and the loaded one 0.504 m. The loaded rover takes longer to get there, and the loop waits for it.
+
+</Step>
+
+<Step>
+
+## A quarter turn in ticks
+
+A turn can be counted too. Spinning on the spot, each wheel rolls along a circle round the middle of the rover. The radius of that circle is half the wheel base: 0.07 m.
+
+You know the rule from lesson 3.2: arc = radius × angle in radians. A quarter turn is 1.571 rad.
+
+<NumericAnswer answer={191} unit="ticks" tolerance={3} hint="First the arc each wheel rolls: 0.07 m × 1.571 rad. Then divide by 0.000576 m per tick." explain="Each wheel rolls 0.07 × 1.571 = 0.110 m. And 0.110 ÷ 0.000576 = 191 ticks.">
+
+How many ticks does each wheel count in a quarter turn on the spot?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Turn by counting
+
+Now write `turn(degrees)` so it stops on a tick count. It turns left for a positive angle and right for a negative one, as your timed `turn()` did.
+
+The program below turns left, waits, then turns back.
+
+<CodeLab
+  id="counting-turns-turn"
+  kind="rover"
+  scene={{ base: "open-floor", title: "Open floor", start: { x: 0, y: 0, theta: 0 }, view: { x: [-0.8, 0.8], y: [-0.5, 0.5] } }}
+  show={{ heading: true }}
+  recorder={["wheels", "encoders"]}
+  checks={[
+    { type: "trace", signal: "heading", stat: "max", near: 1.571, tolerance: 0.087, label: "turn(90) turns the rover 90° to its left, within 5°", fail: "`turn(90)` did not leave the rover facing 90° to its left. If it turned 180°, check the radius of the circle each wheel rolls on. If it went round and round, check that the angle is in radians." },
+    { type: "final-heading", angle: 0, tolerance: 0.087, label: "turn(-90) turns it back to face the way it started", fail: "`turn(-90)` did not bring the rover back to face the way it started." },
+    { type: "finish-within", seconds: 8 },
+  ]}
+  hint="Make both turns work to continue."
+  maxTime={10}
+  hints={[
+    "How long is the arc each wheel rolls for your angle? Then how many ticks is that?",
+    "arc = `robot.WHEEL_BASE / 2` × the angle in radians, and ticks = arc ÷ `TICK`. Use the `while` loop from `forward()`, and choose the wheel directions with an `if`, as in lesson 3.2.",
+    "Use `abs(degrees)` for the arc, so it is never negative. A half turn written out would be `arc = robot.WHEEL_BASE / 2 * 3.1416`, then `while ticks_moved(start) < arc / TICK:`.",
+  ]}
+  starter={`
+    TICK = 2 * 3.1416 * robot.WHEEL_RADIUS / robot.TICKS_PER_REV   # metres per tick
+
+    def ticks_moved(start):
+        left, right = robot.encoders()
+        return (abs(left - start[0]) + abs(right - start[1])) / 2
+
+    def forward(metres):
+        start = robot.encoders()
+        robot.wheels(0.5, 0.5)
+        while ticks_moved(start) < metres / TICK:
+            sleep(0.01)
+        robot.stop()
+        sleep(0.1)
+
+    def turn(degrees):
+        # Each wheel rolls along a circle of radius robot.WHEEL_BASE / 2.
+        # Work out the arc for this angle, then copy the pattern of forward().
+        ___
+
+    turn(90)      # to the left
+    sleep(0.5)
+    turn(-90)     # and back
+  `}
+  solution={`
+    TICK = 2 * 3.1416 * robot.WHEEL_RADIUS / robot.TICKS_PER_REV   # metres per tick
+
+    def ticks_moved(start):
+        left, right = robot.encoders()
+        return (abs(left - start[0]) + abs(right - start[1])) / 2
+
+    def forward(metres):
+        start = robot.encoders()
+        robot.wheels(0.5, 0.5)
+        while ticks_moved(start) < metres / TICK:
+            sleep(0.01)
+        robot.stop()
+        sleep(0.1)
+
+    def turn(degrees):
+        arc = robot.WHEEL_BASE / 2 * abs(degrees) * 3.1416 / 180   # metres each wheel rolls
+        start = robot.encoders()
+        if degrees > 0:
+            robot.wheels(-0.5, 0.5)     # spin left
+        else:
+            robot.wheels(0.5, -0.5)     # spin right
+        while ticks_moved(start) < arc / TICK:
+            sleep(0.01)
+        robot.stop()
+        sleep(0.1)
+
+    turn(90)      # to the left
+    sleep(0.5)
+    turn(-90)     # and back
+  `}
+>
+  Replace the blank with the body of `turn(degrees)`. Indent each line to match the comments above it.
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## Four turns
+
+Here is a `turn()` like the one you wrote. Each turn passed a check of 5°. Four quarter turns in a row should bring the rover back to face the way it started.
+
+<Try>Lock in your prediction and run it. Then change the program until the check passes.</Try>
+
+<PredictPanel
+  question="After four turn(90) in a row, which way does the rover face?"
+  options={[
+    { label: "Exactly where it started", feedback: "For that, each turn would have to stop dead on its tick count. The wheels roll on a little after the stop." },
+    { label: "About 9° past where it started", correct: true },
+    { label: "About 9° short of where it started", feedback: "For that, the wheels would have to stop before the count was reached. The loop only stops them once it is." },
+  ]}
+  explain="It ends 8.7° past the start. A quarter turn needs 191 ticks, and each of these counts 195. The loop looks at the count only every 0.01 s, so it notices a little late, and after robot.stop() the wheels take 0.01 s to brake and roll on 2 more ticks. Four ticks is about 2° per turn, and four turns make about 9°. Now fix it: set COAST = 4 and stop the loop at arc / TICK - COAST."
+>
+  <CodeLab
+    id="counting-turns-four"
+    kind="rover"
+    scene={{ base: "open-floor", title: "Open floor", start: { x: 0, y: 0, theta: 0 }, view: { x: [-0.8, 0.8], y: [-0.5, 0.5] } }}
+    recorder={["wheels", "encoders"]}
+    saves={["turn"]}
+    checks={[
+      { type: "final-heading", angle: 0, tolerance: 0.035, label: "End within 2° of the way it started facing" },
+      { type: "finish-within", seconds: 8 },
+      { type: "expr", python: "callable(globals().get('turn'))", label: "Keep the function called turn", fail: "The program needs a function called `turn`, so it can go in your toolbox." },
+    ]}
+    hint="Bring the rover back to within 2° to continue."
+    maxTime={10}
+    hints={[
+      "The rover turns too far each time. What are the wheels doing just after `robot.stop()`?",
+      "They run on for a few ticks: the loop notices late, and the wheels take a moment to brake. So ask for the stop a few ticks early.",
+      "Set `COAST = 4`, and stop the loop at `arc / TICK - COAST`.",
+    ]}
+    starter={`
+      TICK = 2 * 3.1416 * robot.WHEEL_RADIUS / robot.TICKS_PER_REV   # metres per tick
+      COAST = 0    # ticks the wheels run on past the count
+
+      def ticks_moved(start):
+          left, right = robot.encoders()
+          return (abs(left - start[0]) + abs(right - start[1])) / 2
+
+      def turn(degrees):
+          arc = robot.WHEEL_BASE / 2 * abs(degrees) * 3.1416 / 180   # metres each wheel rolls
+          start = robot.encoders()
+          if degrees > 0:
+              robot.wheels(-0.5, 0.5)
+          else:
+              robot.wheels(0.5, -0.5)
+          while ticks_moved(start) < arc / TICK:
+              sleep(0.01)
+          robot.stop()
+          sleep(0.1)
+
+      for i in range(4):
+          turn(90)
+      print(round(robot.heading() * 180 / 3.1416, 1), "degrees")
+    `}
+    solution={`
+      TICK = 2 * 3.1416 * robot.WHEEL_RADIUS / robot.TICKS_PER_REV   # metres per tick
+      COAST = 4    # ticks the wheels run on past the count: measured, then allowed for
+
+      def ticks_moved(start):
+          left, right = robot.encoders()
+          return (abs(left - start[0]) + abs(right - start[1])) / 2
+
+      def turn(degrees):
+          arc = robot.WHEEL_BASE / 2 * abs(degrees) * 3.1416 / 180   # metres each wheel rolls
+          start = robot.encoders()
+          if degrees > 0:
+              robot.wheels(-0.5, 0.5)
+          else:
+              robot.wheels(0.5, -0.5)
+          while ticks_moved(start) < arc / TICK - COAST:   # stop early by the coast
+              sleep(0.01)
+          robot.stop()
+          sleep(0.1)
+
+      for i in range(4):
+          turn(90)
+      print(round(robot.heading() * 180 / 3.1416, 1), "degrees")
+    `}
+  />
+</PredictPanel>
+
+Measure what your robot does after you tell it to stop, and allow for it. Chapter 4 makes a whole lesson of this. With the package on, the wheels run on a little further and each turn comes out about 1° long. That is close enough for this chapter.
+
+When the check passes, this `turn()` joins your new `forward()` in the toolbox.
+
+</Step>
+
+<Step>
+
+## The doorway, counted
+
+Back to the doorway from lesson 2.4. A timed drive curved into the wall beside the gap. This time the rover runs `forward(3)`, counting ticks. The last line prints both counts.
+
+<Try>Run it. Watch where the rover ends up, then read the two counts in the console.</Try>
+
+<CodeLab
+  id="counting-turns-doorway"
+  kind="rover"
+  scene="doorway"
+  toolbox={["forward@3.4"]}
+  recorder={["encoders"]}
+  readOnly
+  gate="ran"
+  hint="Run the program and watch it to the end to continue."
+  maxTime={20}
+  starter={`
+    from toolbox import forward
+
+    forward(3)
+    print(robot.encoders())
+  `}
+/>
+
+<Quiz>
+
+Both wheels turned the same number of ticks. Why did the rover curve?
+
+<Option correct>The right tyre covers a little more ground per turn</Option>
+<Option feedback="Then the right encoder would count more ticks. The counts are equal.">The right motor is faster</Option>
+<Option feedback="They counted every slot. They count turns of the wheel, not ground covered.">The encoders missed some ticks</Option>
+
+<Explain>
+
+Equal turns, unequal ground. Each wheel counted about 5,213 ticks, which is 3 m of rim. A tyre 1% larger, or a little softer, or slipping, covers a different distance for the same turns, and an encoder cannot tell. Chapter 2 blamed the motors. The encoders show it was the wheels.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: finer counting
+
+<NumericAnswer answer={0.31} unit="mm" tolerance={0.01} hint="One turn rolls 2 × 3.1416 × 0.03 m. Share that between 600 ticks, then turn metres into millimetres." explain="2 × 3.1416 × 0.03 = 0.188 m per turn, and 0.188 ÷ 600 = 0.000314 m, about 0.31 mm. More ticks per turn means finer counting.">
+
+A kit has wheels of radius 0.03 m and encoders that count 600 ticks per turn. How far does a wheel roll per tick?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: across and up
+
+<NumericAnswer answer={0.43} unit="m" tolerance={0.01} hint="Up = distance × the sine of the heading." explain="0.5 × sin 120° = 0.5 × 0.866 = 0.43 m. It also moves 0.25 m to the left, because cos 120° is −0.5.">
+
+The rover faces 120° and drives 0.5 m. How far up does it move?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: loaded or empty
+
+<Quiz>
+
+Why does `forward()` with encoders land on the pad loaded or empty, when the timed version did not?
+
+<Option correct>It keeps driving until the wheels have turned far enough, however long that takes</Option>
+<Option feedback="The motors are the same. The loaded rover still drives more slowly. It drives for longer.">Encoders make the motors stronger</Option>
+<Option feedback="Nothing in the code knows about the package. It only counts.">It adds the package's 0.04 m/s back on</Option>
+
+<Explain>
+
+Measuring the result, which is wheel turns, instead of assuming it from speed × time makes the move independent of the load and the battery.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- An encoder counts wheel turns: 360 ticks per turn here, 0.576 mm of rim per tick.
+- Moves that stop on a tick count land the same, loaded or empty.
+- Wheels roll on a little after `stop()`. Measure it and stop early.
+- Encoders measure the wheel, not the floor. Equal counts can still mean a curved path.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: count your own robot's ticks">
+
+This needs a rover with wheel encoders. The code labs on this page drive the simulator only, so on a real rover you are the program.
+
+Hold the rover with its wheels off the ground and connect it in the panel below. Turn one wheel by hand, exactly once, and read its count. That is your kit's `robot.TICKS_PER_REV`. It differs between kits, which is why the code uses the constant.
+
+<DevicePanel />
+
+Now work out the ticks in 1 m for your kit, as you did in the second step. Put the rover on the floor at a tape line, with 1.5 m clear ahead. Drive forward with the pad and let go when the count reaches your number. Measure how far it went. Do it twice empty and twice with a full 500 ml water bottle on board.
+
+Expect it to land within 1 to 2 cm of 1 m both ways. Driving for a fixed time would fall short with the bottle, as the loaded rover did at the top of this page. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
