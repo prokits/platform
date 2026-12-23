@@ -7,7 +7,7 @@ import { DriveRoom, NumbersOnlyDriver, PredictPanel } from "@/components/robot";
  */
 export default function Page() {
   return (
-    <main className="mx-auto max-w-[720px] px-5 py-14">
+    <main className="mx-auto w-full max-w-[720px] px-5 py-14">
       <Lesson>
         <Step>
           <p>This is a rover. Drive it onto the pad.</p>

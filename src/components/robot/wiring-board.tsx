@@ -86,6 +86,7 @@ type Phase = "idle" | "running" | "ended";
 type Turn = "toward" | "away";
 type Run = { state: VehicleState; before: Pose; ran: boolean; ended: boolean; finished: boolean; stuck: boolean };
 
+const AT_REST = { touching: false, held: false };
 const toSpecs = (lamps: WiringBoardLamp[]): LampSpec[] => lamps.map((l) => ({ x: l.x, y: l.y, intensity: l.intensity ?? LAMP_INTENSITY, draggable: l.draggable ?? false }));
 const freshRun = (start: Pose): Run => ({ state: freshState(), before: { ...start }, ran: false, ended: false, finished: false, stuck: false });
 
@@ -160,6 +161,7 @@ export function WiringBoard({
   const { x: sx, y: sy, theta: st } = start;
   const world = useMemo(() => floorWorld({ width, height }, { x: sx, y: sy, theta: st }), [width, height, sx, sy, st]);
   const run = useRef<Run>(freshRun(world.start));
+  const [live, setLive] = useState(AT_REST);
 
   const stuckGate = gate?.type === "stuck-between" ? gate : null;
   const rules: RunRules = { vehicle, lamps, endings: !alive, maxTime, farFrom: stuckGate?.farFrom ?? 0.3, stillBelow: stuckGate?.speedBelow ?? 0.05 };
@@ -177,6 +179,10 @@ export function WiringBoard({
     onStep: (rover) => {
       const r = run.current;
       afterStep(rover, r.state, rules, r.before, SIM_DT);
+      // What the picture needs from the run, kept in state so that drawing never reads the run itself.
+      const touchingNow = r.state.touching >= 0;
+      const heldNow = r.state.stuckTime > 0;
+      setLive((was) => (was.touching === touchingNow && was.held === heldNow ? was : { touching: touchingNow, held: heldNow }));
       const over = r.state.ending !== null;
       if (!r.ran && (rover.time >= RAN_AFTER || over)) {
         r.ran = true;
@@ -205,6 +211,7 @@ export function WiringBoard({
   const toStart = useCallback(
     (next: Phase) => {
       run.current = freshRun(world.start);
+      setLive(AT_REST);
       setEnding(null);
       setPhase(next);
       reset();
@@ -221,8 +228,12 @@ export function WiringBoard({
   const autoStarted = useRef(false);
   useEffect(() => {
     if (!auto || autoStarted.current) return;
-    autoStarted.current = true;
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) startRun();
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = requestAnimationFrame(() => {
+      autoStarted.current = true;
+      startRun();
+    });
+    return () => cancelAnimationFrame(id);
   }, [auto, startRun]);
 
   const select = (next: VehicleId) => {
@@ -238,8 +249,8 @@ export function WiringBoard({
   const result = results[vehicle];
   const pick = picks[vehicle];
   const needsPick = predict && !pick && !result;
-  const touching = phase !== "idle" && run.current.state.touching >= 0;
-  const stuckNow = stuck && run.current.state.stuckTime > 0;
+  const touching = phase !== "idle" && live.touching;
+  const stuckNow = stuck && live.held;
   const badge = ending ? ENDINGS[ending] : null;
 
   const floorView = (

@@ -6,7 +6,7 @@ import { PredictPanel } from "@/components/robot/predict";
 /** Development page for ArcPad, DrawPrediction and FrameExplorer, inside a lesson so gates and the bar are exercised too. */
 export default function Page() {
   return (
-    <main className="mx-auto max-w-[720px] px-5 py-14">
+    <main className="mx-auto w-full max-w-[720px] px-5 py-14">
       <Lesson>
         <Step>
           <p>ArcPad, default. Find each kind of path.</p>

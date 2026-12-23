@@ -4,7 +4,7 @@ import { LessonLab } from "@/components/codelab";
 /** Development page: a code lab inside a lesson step, to exercise the gate and the wide layout. */
 export default function Page() {
   return (
-    <main className="mx-auto max-w-[720px] px-5 py-14">
+    <main className="mx-auto w-full max-w-[720px] px-5 py-14">
       <Lesson>
         <Step>
           <p>Park the rover on pad C, 0.6 m straight ahead.</p>
