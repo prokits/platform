@@ -776,6 +776,8 @@ Twenty rovers from the same box, each a little different, drawn in one picture:
 | `gate` | `"ran"`: hold Continue until the runs have been watched to the end. Without it the widget does not hold the step. |
 | `measure` | Inside a `<PredictPanel>` whose guess is `answer: "measured"`: the number handed back to it, in `unit`. `"worst-miss"`, `"average-miss"` or `"spread"`. |
 | `maxTime`, `seed` | The cap on each run in simulated seconds (a timed behaviour runs to its end; other behaviours 10 s; Python 30 s). Copy i runs with `seed + i`; the default is 1. |
+| `seeds` | The seeds by name, one per run, in place of `seed + i`: `seeds={[4, 9, 15]}`. Without `variants` or `count` there is one run per seed. A variant's own `seed` still wins. |
+| `notes` | Python programs only. A line under each lane about that run, with a value from it, written as a code lab's [notes](./codelab.md#notes-something-to-say-beyond-the-checks): `notes={[{ when: "reading < 0.25", text: "Stopped on a reading of {reading:.2f} m." }]}`. Each lane shows the first note that holds for its run, once the run has played out. |
 | `title`, `caption` | The name in the strip above an overlay (the scene's own by default), and one line under the widget. |
 | `narrow` | Three or four lanes run wider than the text column. This keeps them inside it, stacked. |
 
@@ -1158,6 +1160,53 @@ Things to know when writing around it:
 - Scan readings start at the rover's centre and `robot.range()` at the front of its body, 9 cm further on. With the
   list and the `"front"` readout both on show, the line under the list says so.
 - The rover cannot be dragged into a wall or a box.
+
+**Grid mode: scans filling in a map (lesson 8.1).** With `mode="grid"` the learner does not move the rover. It
+wanders the room by itself over an empty grid of 10 cm cells, takes a scan once a second from where it truly is,
+and the cell each reading ends in gets a mark: light after one reading, dark after two or more, so one stray
+reading does not mark a cell. Each scan flashes its rays for a moment, and a faint line shows where the rover has
+been.
+
+```mdx
+<ScanView mode="grid" scene="plan-flat" gate={{ type: "ran" }} />
+```
+
+| Prop | What it does |
+| --- | --- |
+| `mode` | `"grid"`. Left out, the widget is the ring of readings described above. |
+| `scene` | The room. Its own map (the cells chapter 8 plans on, as `<GridSearch>` draws them) is what the marks are compared with. |
+| `duration` | How long the rover wanders, s. Defaults to 30: 30 scans, the first as it sets off. |
+| `autopilot` | `{ type: "wander", speed?, near?, clear?, turn? }` changes the wander's numbers. Left out, it is lesson 7.3's careful wander: 0.25 m/s, turning on the spot from anything within 0.35 m of the strip ahead until that strip is clear for 0.55 m. |
+| `beams`, `noise`, `view`, `title`, `caption` | As above. `noise` defaults to the scene's own (1 cm on the flat). |
+| `gate` | `{ type: "ran" }`: the wander has run to its end. |
+
+Under the picture are Run (then Pause, Carry on, Run again), a speed of 1× or 4×, and a choice of what the marks
+sit on: "Room" (the furniture), "Marks" (nothing but the grid, so the marks are all there is) and "Against the
+map", which outlines the map's blocked cells and colours each marked cell green where the map agrees and red where
+the map says free. Tapping a cell says how many readings ended in it and what the map says. The readouts are
+"Scans taken", "Cells marked" (two readings or more), "Of the map's 80 blocked cells, found" and "Marked where the
+map says free". Inside a `<PredictPanel>` Run waits for the prediction, and the outcome shows when the wander ends.
+
+On the flat, after the 30 seconds, the numbers are always the same: **93 cells marked, 37 of the map's 80 blocked
+cells found, 56 marked where the map says free**. Things to know when writing around it:
+
+- A reading ends at the first solid thing it meets, so only faces are found. The 43 blocked cells never found are
+  the insides of the bookshelf and the cabinet, the bookshelf's far side and the sides of the cabinet that face
+  the walls.
+  All four table legs and the pillar are found.
+- Of the 56 marked where the map says free, 52 run along the walls. The walls are the map's edge, not cells, and
+  with 1 cm of wobble about half the readings at a wall end a few millimetres inside the room. The other half end
+  just beyond the wall, off the map, and are not drawn: the line under the picture counts them for every scan
+  ("19 of its 36 readings ended in a cell. 16 ended just beyond a wall, off the map").
+- The other 4 are beside a face that lies exactly on a line between cells: the top of the bookshelf and the top
+  of the cabinet. The wobble puts half the readings in the free cell next door.
+- In 30 seconds the rover covers 6.2 m and stays in the main room. It never goes round the bookshelf into the bay,
+  so the bay's far wall and the dock's corner stay blank; it sees a little of the right-hand wall over the top of
+  the bookshelf.
+- A reading that met nothing (2.00 m, the scanner's reach) ends at nothing and marks no cell. In a program,
+  `robot.scan()` wobbles those readings too, so about half of them come back a little under 2.00: code that marks
+  cells from scans has to skip anything within a few centimetres of the reach, not only readings equal to it.
+- The wander never touches anything, and the run is the same every time and at either speed.
 
 ### The floor sensors up close: `<LineSensorZoom>`
 

@@ -72,6 +72,24 @@ export default function Page() {
           <p>Free play: drag the rover about.</p>
           <ScanView scene={scanRoom} views={["rays", "ring"]} readouts={["front", "left", "right", "behind"]} gate={{ type: "moved" }} />
         </Step>
+        <Step>
+          <p>The flat again, with an empty grid over it. The rover wanders by itself and scans once a second.</p>
+          <ScanView mode="grid" scene="plan-flat" gate={{ type: "ran" }} />
+        </Step>
+        <Step>
+          <p>The same wander, with a question first.</p>
+          <PredictPanel
+            question="After 30 seconds of scans, which cells will be marked?"
+            options={[
+              { label: "Every blocked cell on the map" },
+              { label: "The faces of things the rover could see, and the walls", correct: true },
+              { label: "Hardly any: the readings wobble too much" },
+            ]}
+            explain="A reading ends at the first solid thing it meets, so only faces get marked. The inside of the bookshelf never does."
+          >
+            <ScanView mode="grid" scene="plan-flat" duration={30} />
+          </PredictPanel>
+        </Step>
       </Lesson>
     </main>
   );

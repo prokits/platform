@@ -24,6 +24,7 @@ import {
   ticksToDistance,
   weigh,
 } from "@/lib/sim";
+import { WANDER, wanderTwist } from "../wander";
 
 export type ParticleSetup = {
   world: World;
@@ -59,7 +60,7 @@ export const WOBBLE = { position: 0.01, heading: 0.02 };
  * through the sofa, and the cloud leaves the rover for good. The simple wander of the first chapters, which looks
  * straight ahead only, clips corners.
  */
-export const WANDER = { speed: 0.25, near: 0.35, clear: 0.55, margin: 0.05, turn: 1.6, look: 0.05 };
+export { WANDER };
 /** Unless a setup says otherwise, the cloud has gathered when nine guesses in ten are within this far, m, of its middle. */
 export const GATHERED = 0.1;
 /** A gathered cloud is on the rover when its middle is within this far, m, of it. */
@@ -137,30 +138,10 @@ export class ParticleRun {
 
   /** The rover looks round and sets its wheels: straight on, or turning away from whatever is in its way. */
   private steer(): void {
-    const { scanner, params } = this.setup;
-    const all = { ...DEFAULT_ROVER, ...params };
-    const scan = this.rover.scan(scanner);
-    const half = all.bodyRadius + WANDER.margin;
-    const far = this.turning ? WANDER.clear : WANDER.near;
-    let blocked = false;
-    let left = 0;
-    let right = 0;
-    for (let i = 0; i < scanner; i++) {
-      const angle = (i / scanner) * Math.PI * 2;
-      const range = Math.min(scan[i], all.rangeMax);
-      const ahead = range * Math.cos(angle);
-      const side = range * Math.sin(angle);
-      if (ahead > 0 && ahead < far && Math.abs(side) < half) blocked = true;
-      if (Math.sin(angle) > 0.1) left += range;
-      else if (Math.sin(angle) < -0.1) right += range;
-    }
-    if (!blocked) {
-      this.turning = 0;
-      this.rover.setTwist(WANDER.speed, 0);
-      return;
-    }
-    if (!this.turning) this.turning = left >= right ? 1 : -1;
-    this.rover.setTwist(0, this.turning * WANDER.turn);
+    const all = { ...DEFAULT_ROVER, ...this.setup.params };
+    const next = wanderTwist(this.rover.scan(this.setup.scanner), this.turning, all);
+    this.turning = next.turning;
+    this.rover.setTwist(next.v, next.w);
   }
 
   /** The rover wanders on unseen, and every guess moves as its wheel counts say, each with its own wobble. */

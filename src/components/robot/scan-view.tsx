@@ -11,6 +11,9 @@ import { GatePass } from "./motor-bench/gate-pass";
 import { usePrediction } from "./prediction";
 import { Rays, ReadingList, Ring } from "./scan-view/art";
 import { Scanner, apart, beamAt, bearing, direction, nearest, shown } from "./scan-view/model";
+import { type ScanAutopilot, ScanGrid } from "./scan-view/scan-grid";
+
+export type { ScanAutopilot } from "./scan-view/scan-grid";
 
 export type ScanViewReadout = "front" | "left" | "right" | "behind" | "nearest";
 
@@ -29,9 +32,16 @@ export type ScanViewGate =
   /** A reading within `within` degrees of `angle` (in the rover's frame, at its start) has been tapped. */
   | { type: "tapped"; angle: number; within: number; at?: { x: number; y: number } }
   /** The rover has been moved or turned; with `poses`, every one of them has been looked at. */
-  | { type: "moved" };
+  | { type: "moved" }
+  /** Grid mode: the rover has wandered to the end of its time. */
+  | { type: "ran" };
 
 export type ScanViewProps = {
+  /**
+   * "readings" (the default): a ring of readings the learner taps, drawn three ways. "grid": the rover wanders the room
+   * by itself over an empty grid, scanning once a second, and the cell each reading ends in is marked.
+   */
+  mode?: "readings" | "grid";
   /** The room, exactly as a code lab takes it: a scene name or an override object. */
   scene: SceneInput;
   /** Readings in the ring. Defaults to the scene's scanner, or 36 (10° apart). */
@@ -40,8 +50,12 @@ export type ScanViewProps = {
   draggableRover?: boolean;
   /** Which of the three pictures of the same readings to show. Defaults to all three. */
   views?: ("rays" | "ring" | "list")[];
-  /** Spread of the wobble in each reading, m. Defaults to 0.01. */
+  /** Spread of the wobble in each reading, m. Defaults to 0.01 (in grid mode, to the scene's own). */
   noise?: number;
+  /** Grid mode: how the lesson drives the rover. Defaults to the careful wander of lesson 7.3. */
+  autopilot?: ScanAutopilot;
+  /** Grid mode: how long the rover wanders, s. Defaults to 30. */
+  duration?: number;
   /** Fixed moments to step through with buttons, in place of dragging. */
   poses?: { label: string; x: number; y: number; theta: number }[];
   /** The part of a long room to show. Defaults to the scene's own view. */
@@ -68,8 +82,20 @@ const NOSE = 0.17;
  *     gate={{ type: "tapped", angle: 270, within: 15 }} />
  *
  * Inside a <PredictPanel> glass stays out of the picture until the learner has committed, as it does for the scanner.
+ *
+ * With mode="grid" the rover wanders by itself and its scans fill in a map (lesson 8.1):
+ *
+ *   <ScanView mode="grid" scene="plan-flat" gate={{ type: "ran" }} />
  */
-export function ScanView({ scene: sceneInput, beams: beamCount, draggableRover = true, views = ["rays", "ring", "list"], noise = 0.01, poses, view: viewInput, readouts = [], ask, gate, title = "Scan", caption }: ScanViewProps) {
+export function ScanView(props: ScanViewProps) {
+  if (props.mode === "grid") {
+    const { scene, beams, noise, autopilot, duration, view, gate, title, caption } = props;
+    return <ScanGrid scene={scene} beams={beams} noise={noise} autopilot={autopilot} duration={duration} view={view} gate={gate?.type === "ran" ? gate : undefined} title={title} caption={caption} />;
+  }
+  return <ScanReadings {...props} />;
+}
+
+function ScanReadings({ scene: sceneInput, beams: beamCount, draggableRover = true, views = ["rays", "ring", "list"], noise = 0.01, poses, view: viewInput, readouts = [], ask, gate, title = "Scan", caption }: ScanViewProps) {
   const sceneKey = JSON.stringify(sceneInput);
   const scene = useMemo(() => resolveScene("rover", JSON.parse(sceneKey) as SceneInput) as RoverScene, [sceneKey]);
   const count = beamCount ?? (scene.scanner && scene.scanner > 0 ? scene.scanner : 36);
