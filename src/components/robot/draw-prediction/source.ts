@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useDelayed } from "@/components/codelab/hooks";
+import { useDelayed, useLessonLabel } from "@/components/codelab/hooks";
 import { useLabCode } from "@/components/codelab/registry";
 import { computeRuns } from "@/lib/python/headless";
 import type { Recording } from "@/lib/python/recording";
@@ -81,12 +81,14 @@ type Worked = { scene: RoverScene; key: string; run: RecordedRun | null; problem
 /** Run a Python program in `scene` without a picture and hand back its path. Null while it is being worked out. */
 function usePythonRun(scene: RoverScene, code: string | null, seconds: number | undefined, seed: number | undefined, settle: number): Worked | null {
   const key = code === null ? null : JSON.stringify([code, seconds ?? null, seed ?? null]);
+  // A program that imports from the toolbox gets the versions this lesson should have, as it would in the lab itself.
+  const lesson = useLessonLabel();
   const [worked, setWorked] = useState<Worked | null>(null);
   useEffect(() => {
     if (key === null || code === null) return;
     let handle: RunHandle | null = null;
     const timer = setTimeout(() => {
-      handle = computeRuns({ code, worlds: [{ label: "", scene, seed }], maxTime: seconds ?? PYTHON_SECONDS }, ({ takes }) => {
+      handle = computeRuns({ code, worlds: [{ label: "", scene, seed }], maxTime: seconds ?? PYTHON_SECONDS, lesson }, ({ takes }) => {
         const outcome = takes[0].outcome;
         // A program that stops with an error still drove the path it drove. Only Python itself failing leaves nothing to show.
         const run = outcome?.status === "unavailable" ? null : recordingRun(takes[0]);
@@ -97,7 +99,7 @@ function usePythonRun(scene: RoverScene, code: string | null, seconds: number | 
       clearTimeout(timer);
       handle?.stop();
     };
-  }, [scene, key, code, seconds, seed, settle]);
+  }, [scene, key, code, seconds, seed, settle, lesson]);
   return worked !== null && worked.scene === scene && worked.key === key ? worked : null;
 }
 
