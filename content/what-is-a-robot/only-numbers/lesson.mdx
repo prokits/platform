@@ -1,0 +1,251 @@
+import { EdgeReveal } from "./edge-reveal";
+import { PixelZoom } from "./pixel-zoom";
+import { ReadingsPanel } from "./readings-panel";
+
+<Lesson>
+
+<Step>
+
+In the last lesson you could see the room. The rover never can. This panel is everything it gets.
+
+<Try>Hold forward for five seconds, then let go. Watch which numbers change, and which one stops changing first.</Try>
+
+<NumbersOnlyDriver
+  scene="dark-room"
+  rows={["range", "bumper", "line", "encoders"]}
+  revealAfter={3600}
+/>
+
+</Step>
+
+<Step>
+
+## Three numbers, one story
+
+Hold forward from the start and, two seconds in, the panel settles into this. The distance ahead has fallen from 0.56 m to nothing. The bumper is pressed. Both tick counters are still climbing, by about 520 a second.
+
+<ReadingsPanel
+  label="A still of the dashboard. Distance ahead: 0.00 metres. Bumper: pressed. Left and right wheel ticks: 1549 each, and still climbing."
+  readings={[
+    { label: "Distance ahead", value: "0.00", unit: "m", tone: "cyan", gauge: 0 },
+    { label: "Bumper", value: "Pressed", tone: "red", alert: true },
+    { label: "Left wheel ticks", value: "1549", note: "still climbing" },
+    { label: "Right wheel ticks", value: "1549", note: "still climbing" },
+  ]}
+/>
+
+<Quiz>
+
+What is the rover doing?
+
+<Option feedback="Ticks count how far the wheels have turned, not how far the rover has gone. Wheels can turn while the rover stays put.">Still driving forward, because the ticks are climbing</Option>
+<Option correct>Pushing against something, with its wheels turning on the spot</Option>
+<Option feedback="Then the ticks would stand still too. They are climbing, so the wheels are turning.">Standing still with its motors off</Option>
+<Option feedback="For that to be true the bumper would have to be wrong as well, at the same moment. Nothing ahead, bumper pressed, wheels turning: the three agree.">Nothing you can tell: 0.00 m means the distance sensor has failed</Option>
+
+<Explain>
+
+Each reading alone could mislead. The ticks alone say the rover is moving. The distance alone could be a fault. Together they tell one story: a rover pressed against a wall with its wheels spinning. Putting readings together is most of what robot sensing is.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Find the dark patch
+
+Somewhere in this room is a patch of dark floor about 35 cm across. The four floor sensors sit under the rover's nose. Each reads 1.0 over bright floor and drops to 0.0 over dark. The rover is back at its start, facing the wall you pushed against.
+
+<Try>Find the patch and stop on it, so that at least three of the floor sensors read dark.</Try>
+
+<NumbersOnlyDriver
+  scene="dark-room"
+  rows={["range", "bumper", "line", "encoders"]}
+  gate={{ type: "stopped-on-dark", sensors: 3, below: 0.3 }}
+  badge="On the patch"
+  revealAfter={120}
+  label="The dark room seen from above: a wall panel running up from the bottom rim, a dark oval patch of floor in the far top corner, and the path the rover took to it."
+/>
+
+When you stop on the patch, the room appears with your path drawn on it. Drive on for a moment with the lights on. Every number now has a cause you can see.
+
+<Reveal label="Stuck? One way to search">
+
+Spin on the spot and watch the distance ahead: a big number means open floor that way. Drive toward open floor in short runs, and glance at the floor tiles as you go. The patch is on the far side of the wall you start facing. After two minutes of driving, a button offers to show you the room.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What the numbers are called
+
+You did what the rover has to do: you built a guess of a room from a few numbers. You did it better than last lesson's autopilot, because you remembered where you had been. The rover gets a memory for places in chapter 7.
+
+Each number on the panel is a <Term def="One value from one sensor at one moment.">reading</Term>. The sensor that measures the gap in front is a <Term def="A sensor that measures how far away the nearest thing in front of it is.">distance sensor</Term>. The switch that closes when the rover presses on something is a <Term def="A switch on the front of a robot that closes while the robot is pressing on something.">bumper</Term>. A program asks for each reading by name:
+
+<ReadingsPanel
+  label="The dashboard as it reads at the start, with the call that reads each number in a program. Distance ahead, 0.56 metres: robot.range(). Bumper, not pressed: robot.bumper(). Floor brightness, four sensors all at 1.0: robot.line(). Left and right wheel ticks, both 0: robot.encoders()."
+  readings={[
+    { label: "Distance ahead", code: "robot.range()", value: "0.56", unit: "m", tone: "cyan", gauge: 0.28 },
+    { label: "Bumper", code: "robot.bumper()", value: "Not pressed" },
+    { label: "Floor brightness", code: "robot.line()", floor: [1, 1, 1, 1] },
+    { label: "Left wheel ticks", code: "robot.encoders()", value: "0" },
+    { label: "Right wheel ticks", code: "robot.encoders()", value: "0" },
+  ]}
+/>
+
+<Sort
+  buckets={["Distance ahead", "Bumper", "Floor brightness", "Wheel ticks"]}
+  items={[
+    { text: "Falls as the rover nears a wall", bucket: "Distance ahead" },
+    { text: "Warns of a wall before the rover touches it", bucket: "Distance ahead" },
+    { text: "Pressed only while the rover pushes on something", bucket: "Bumper" },
+    { text: "Drops to 0.0 over the dark patch", bucket: "Floor brightness" },
+    { text: "Knows only the floor directly under the rover", bucket: "Floor brightness" },
+    { text: "Keeps climbing while the rover is stuck against a wall", bucket: "Wheel ticks" },
+    { text: "Counts down when the rover reverses", bucket: "Wheel ticks" },
+  ]}
+  explain="The distance sensor looks ahead, the bumper feels what is touching, the floor sensors look straight down, and the ticks count how far each wheel has turned. Chapter 3 turns ticks into metres, and shows when they lie."
+>
+
+Sort each clue by the reading that gives it.
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Reading the floor
+
+The four floor sensors sit in a row under the rover's nose, 2 cm apart. The rover has stopped somewhere in the same room, and the room is dark again.
+
+<PredictPanel
+  question="Its floor sensors read 1.0, 1.0, 0.0, 0.0, left to right. Where is the dark patch?"
+  options={[
+    { label: "Under the rover's left side", feedback: "The list runs left to right, the way the sensors sit under the rover. The two that read 0.0 are the right-hand pair." },
+    { label: "Under the rover's right side", correct: true },
+    { label: "Just ahead of the rover, not under it yet", feedback: "For that, the sensors would have to look forward. They look straight down, so they know only the floor under the rover's nose." },
+    { label: "Nowhere: 0.0 means two sensors have failed", feedback: "Bright floor reads near 1 and dark floor reads near 0. Two sensors side by side at 0.0 are over dark floor." },
+  ]}
+  explain="Each sensor reads only the spot of floor beneath it. The left pair is over white mat and the right pair is over the patch, so the patch's edge runs under the middle of the rover. Chapter 5 uses exactly this to follow a line of tape."
+>
+  <EdgeReveal />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Surely a camera fixes this
+
+Five readings are not much to go on. A camera looks like the fix: point it at the room and the rover can see. Here is one frame from a small black-and-white camera on the rover, looking at the dark patch from half a metre away.
+
+<Try>Drag the slider all the way from picture to numbers.</Try>
+
+<PixelZoom />
+
+<Quiz>
+
+With the slider at "Numbers only", where in the grid is the dark patch?
+
+<Option correct>The top rows, where the numbers are about 25</Option>
+<Option feedback="Big numbers are bright: 255 is white. Those rows are the bare mat.">The bottom rows, where the numbers are about 230</Option>
+<Option feedback="Those pixels sit on the edge. Each one covers some patch and some mat, so it reads in between.">The single row where the numbers are about 180</Option>
+<Option feedback="The picture was only ever these numbers, drawn as shades of grey for your benefit. Low numbers are dark pixels.">There is no telling without the picture</Option>
+
+<Explain>
+
+You found the patch by spotting where the numbers jump from about 25 to about 230. The rover's program has to find that jump with arithmetic. Nothing in the numbers says "patch".
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## More numbers, not more understanding
+
+That frame is 640 by 480 pixels: 307,200 numbers. A camera sends a new one 30 times a second, which is over nine million numbers a second, and none of them says "wall" or "chair". Turning them into "chair" takes another program, called a detector, and a detector is sometimes wrong. This course treats it as one more sensor that is sometimes wrong.
+
+One of the first robots to try had a camera, and two senses you have already used.
+
+<Figure
+  src="/media/what-is-a-robot/only-numbers/shakey-labelled-parts.webp"
+  alt="A black-and-white photograph of Shakey: a boxy cabinet of electronics on a wheeled base, with a television camera and a range finder on a mast above it. Labels point to an antenna for a radio link, the television camera, the range finder, on-board logic, a camera control unit, bump detectors, a caster wheel, a drive motor and a drive wheel."
+  caption="Shakey, built at SRI between 1966 and 1972. It planned its own moves from what its camera saw, and spent far longer working out each move than making it."
+  credit="https://commons.wikimedia.org/wiki/File:SRI_Shakey_with_callouts.jpg"
+  width={600}
+  height={954}
+  maxWidth={380}
+/>
+
+<Sort
+  buckets={["Senses", "Decides", "Acts"]}
+  items={[
+    { text: "Television camera", bucket: "Senses" },
+    { text: "Range finder", bucket: "Senses" },
+    { text: "Bump detectors", bucket: "Senses" },
+    { text: "The computer at the other end of its radio link", bucket: "Decides" },
+    { text: "Drive motors", bucket: "Acts" },
+    { text: "Drive wheels", bucket: "Acts" },
+  ]}
+  explain="A range finder, bump detectors and a camera all turn the world into numbers. The deciding was done by a computer that filled a room, reached by radio. The motors and wheels did the moving. It is the loop from the last lesson, built more than fifty years ago."
+>
+
+Sort Shakey's parts by their job in the loop.
+
+</Sort>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+In the dark room you were the "think" part of the loop. What did the sensing and the acting?
+
+<Option correct>The rover's sensors made the numbers, and its wheels did the moving</Option>
+<Option feedback="Your eyes read the panel, but the rover's sensors made those numbers. Your hands pressed keys, but the wheels moved the rover.">Your eyes did the sensing, and your hands did the acting</Option>
+<Option feedback="There was a loop: read, decide, command, repeat. You were the one closing it, like the surgeon at the da Vinci's console.">Nothing did: there is no loop when a person is driving</Option>
+
+<Explain>
+
+The rover sensed and acted, and you decided. By the last lesson's test that makes the pair of you a remote-control car, not a robot. It becomes a robot when something on board does the deciding.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What the rover knows
+
+Whatever does the deciding gets the same panel you had, and it gets it afresh on every pass of the loop.
+
+<NumericAnswer answer={0.05} unit="s" tolerance={0.001} hint="One second is shared equally between 20 looks." explain="1 ÷ 20 = 0.05 s, which is 50 milliseconds. Twenty times a second, the autopilot was handed one new number and nothing else.">
+
+The autopilot from the last lesson looked at its distance sensor 20 times a second. How long is it between two looks?
+
+</NumericAnswer>
+
+<Recap>
+
+- The rover's whole world is a few readings: distance ahead, bumper, floor brightness, wheel ticks.
+- Readings make sense together. One alone can mislead.
+- A camera adds many more numbers, not understanding.
+
+</Recap>
+
+</Step>
+
+</Lesson>
