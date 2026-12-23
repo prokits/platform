@@ -51,6 +51,17 @@ Semantics that both backends must honour:
 - When the program ends (normally, by error, or because the learner pressed Stop) the robot is stopped. On hardware this is also enforced by a firmware watchdog: no command for 500 ms means stop.
 - Sensor calls return the latest reading and take no (simulated) time.
 - `robot.wheels` clamps to ±1. `robot.drive` scales both wheels down together when a wheel would exceed full speed, so the commanded curvature is preserved.
+- `robot.drive(v, w)` always takes both numbers. Called with one, the error names the call and what is missing: "robot.drive(v, w): missing 1 required positional argument: 'w'."
+
+From lesson 5.4 on, the steering signal of every line follower is a toolbox function the learner writes there, and the course keeps a copy of (`src/lib/python/course-toolbox.ts`):
+
+```python
+def line_error():
+    s = robot.line()
+    return s[-1] - s[0]       # right outer reading minus left outer: positive means the tape is to the left, so turn left
+```
+
+It is -1 to 1 on any number of sensors, and 0 both when the rover is centred and when it has lost the tape altogether.
 
 What the code lab adds around a program, without changing what any call means (the exact wording is in [codelab.md](./codelab.md#beginner-slips)):
 

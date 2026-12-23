@@ -38,6 +38,24 @@ export type RoverScene = {
    * `true` shows one whatever the program does; `false` hides it.
    */
   show?: { range?: boolean; heading?: boolean };
+  /** A tape track's own numbers, on scenes that are one: where a lap starts, how far round it is, its par. Laps are counted on these. */
+  track?: SceneTrack;
+  /** A shove: at time `t` (s) the rover's heading jumps by `angle` (rad, positive to the left) without its centre moving. The gyro reads the change. */
+  knock?: { t: number; angle: number };
+};
+
+/** What a scene with a closed loop of tape knows about it. Plain data, made from a `Track` in `src/lib/sim/tracks.ts`. */
+export type SceneTrack = {
+  /** The tape's centre line in driving order, starting at the start point. */
+  centre: Vec2[];
+  /** Distance along the centre line to each of its points, m; one more entry than `centre`. */
+  along: number[];
+  /** The designed length of a lap, m. */
+  length: number;
+  /** The lap time to beat, s, on tracks that have one. */
+  par?: number;
+  /** A generated track: the seed that made it. */
+  seed?: number;
 };
 
 export type ArmObject = { id: string; x: number; y: number; r: number; label?: string; tone?: "blue" | "orange" | "violet" | "green" | "red" | "cyan" };
@@ -92,7 +110,7 @@ export type Scene = RoverScene | ArmScene | MotorScene;
  */
 export type SceneInput =
   | string
-  | (Partial<Omit<RoverScene, "kind" | "world">> & Partial<World> & { base?: string; world?: Partial<World> })
+  | (Partial<Omit<RoverScene, "kind" | "world" | "rover">> & Partial<World> & { base?: string; world?: Partial<World>; rover?: Partial<RoverParams> | "cargo" })
   | (Partial<Omit<ArmScene, "kind">> & { base?: string })
   | (Partial<Omit<MotorScene, "kind">> & { base?: string });
 
@@ -105,8 +123,8 @@ export type LabVariant = {
   label?: string;
   /** A scene name, or an object. An object without `base` changes the lab's own scene, not the plainest preset. */
   scene?: SceneInput;
-  /** Rover only: changes to the rover itself, on top of the scene's. */
-  rover?: Partial<RoverParams>;
+  /** Rover only: changes to the rover itself, on top of the scene's. "cargo" is the rover carrying a full crate (`CARGO`). */
+  rover?: Partial<RoverParams> | "cargo";
   /** Rover only: imperfections, on top of the scene's and the lab's. */
   noise?: RoverNoise;
   /** Rover only: put the package on the rover (true) or take it off (false). */
@@ -118,6 +136,15 @@ export type LabVariant = {
    * different arguments. It replaces whatever follows the program's `# Try it` comment line.
    */
   call?: string;
+  /**
+   * This case is judged by these checks instead of the lab's. `[]` plays the case and shows its chip but does not
+   * judge it: it cannot fail, and it does not count toward `require`.
+   */
+  checks?: CheckSpec[];
+  /** This case's own cap on simulated seconds, in place of the lab's `maxTime`. */
+  maxTime?: number;
+  /** Rover only: a shove part-way through. See `RoverScene.knock`. */
+  knock?: { t: number; angle: number };
 };
 
 /** A variant with everything worked out: what the worker runs and the page draws. */
@@ -129,6 +156,23 @@ export type LabWorld = {
   seed?: number;
   /** See `LabVariant.call`. */
   call?: string;
+  /** See `LabVariant.checks`. Left out, the lab's checks judge this world. */
+  checks?: CheckSpec[];
+  /** See `LabVariant.maxTime`. */
+  maxTime?: number;
+};
+
+/**
+ * Something the lab says about a run beyond its checks: a hint at a likely mistake, or a remark on a run that passed.
+ * `when` is a Python expression, evaluated as an `expr` check is (the learner's names, `sim`, and the program's text
+ * as `sim.source`). When it is true the `text` is shown under the checks. In `text`, `{...}` is filled in as in an
+ * f-string: "You divided by {len(readings)}".
+ */
+export type LabNote = {
+  when: string;
+  text: string;
+  /** Show it only on a run that did not pass ("fail"), only on one that did ("pass"), or on either (the default). */
+  on?: "fail" | "pass";
 };
 
 /* -------------------------------------------------------------------------- */
@@ -140,7 +184,13 @@ type CheckBase = {
   label?: string;
   /** One line under the label before the run, saying what is wanted. Optional. */
   hint?: string;
-  /** Said when the check does not pass, in place of the lab's own sentence. For when the lesson has a better word for it. */
+  /**
+   * Said when the check does not pass, in place of the lab's own sentence. For when the lesson has a better word for it.
+   * `{value}` stands for the number the check measured ("0.31"; `{value:1}` for one decimal), `{cm}` for the same
+   * number as centimetres ("3.5"; `{cm:0}` for none after the point) and `{time}` for when it
+   * was decided ("3.2 s"), on checks that have them. In an `expr` check, `{...}` is filled in by Python as in an
+   * f-string, so it can quote the learner's own values: "Your average was {round(average, 3)}".
+   */
   fail?: string;
 };
 
@@ -167,7 +217,8 @@ export type CheckSpec =
   | (CheckBase & {
       type: "trace";
       signal: string;
-      stat: "final" | "max" | "min" | "mean" | "abs-max";
+      /** "std" is the spread: the standard deviation of the signal over the window. */
+      stat: "final" | "max" | "min" | "mean" | "abs-max" | "std";
       min?: number;
       max?: number;
       near?: number;
@@ -182,6 +233,17 @@ export type CheckSpec =
   | (CheckBase & { type: "placed"; object: string; zone: string })
   /** Escape hatch: a Python expression, evaluated in the learner's namespace with `sim` in scope. Truthy passes. */
   | (CheckBase & { type: "expr"; python: string; label: string })
+  /**
+   * Rover, on a track scene: drive `count` laps. A lap counts when the rover's centre crosses the start line in the
+   * track's direction after going round the far half. With `maxLapTime`, each of those laps takes no longer than
+   * that many seconds, or than the track's par ("par").
+   */
+  | (CheckBase & { type: "laps"; count: number; maxLapTime?: number | "par" })
+  /**
+   * Rover, in a scene with tape: the middle of the sensor bar is never more than 6 cm from the tape's centre line for
+   * longer than `maxOff` seconds at a stretch (0.5 when left out).
+   */
+  | (CheckBase & { type: "stays-on-line"; maxOff?: number })
   /**
    * Rover: the line it draws follows an outline. Every point of its path lies within `tolerance` (m) of the outline,
    * every point of the outline within `tolerance` of the path (so sitting still or drawing half of it fails), and
@@ -213,6 +275,8 @@ export type CheckResult = {
   at: number;
   /** A `trail-near` check: the outline the line was compared with, in world coordinates, for the picture. */
   outline?: { points: [number, number][]; closed: boolean };
+  /** The check's result in a few words, for the run log: "settled by 2.0 s", "laps 11.7 s and 11.4 s". */
+  short?: string;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -263,7 +327,16 @@ export type RunOutcome = {
   saved?: Record<string, string>;
   /** The rover's sensors the program read at least once, by method name: "range", "heading", "encoders", "line", "scan". */
   used?: string[];
+  /** The lab's notes whose `when` was true of this run. */
+  notes?: string[];
+  /** A lab with `log`: the value each of those top-level names had when the program ended. A name it never set is left out. */
+  logged?: Record<string, LoggedValue>;
+  /** True when this world was not judged: it had `checks: []`. */
+  unjudged?: boolean;
 };
+
+/** A logged variable's value: a number, a truth value or text. Anything else is logged as the text Python shows for it. */
+export type LoggedValue = number | boolean | string;
 
 export type LabResult = {
   /** The lab's `id`. */
@@ -292,12 +365,22 @@ export type LabResult = {
   variants?: VariantResult[];
   /** A lab with `saves`: the text of each of those functions as this program defines them. Kept in the toolbox when the run passed. */
   saved?: Record<string, string>;
+  /** A lab with `log`: the logged variables as the program left them, in the case `checks` describes. */
+  logged?: Record<string, LoggedValue>;
+  /** What the lab's notes had to say about the case `checks` describes. */
+  notes?: string[];
+  /** The label of the case `checks` describes, in a lab with several. */
+  world?: string;
+  /** "project": a run of the lab's project (a race, ten rooms). "practice": an ordinary run of a lab that is passed by its project, which never passes the lab. */
+  run?: "project" | "practice";
 };
 
 export type VariantResult = {
   label: string;
   /** No error, and every check passed, in this case. */
   passed: boolean;
+  /** This case had `checks: []`: it was played, not judged, and is not part of the lab's pass. */
+  unjudged?: boolean;
   status: RunStatus;
   checks: CheckResult[];
   error?: LabError;
@@ -330,7 +413,11 @@ export type RunEvent =
   | { t: number; k: "hit"; x: number; y: number }
   | { t: number; k: "led"; r: number; g: number; b: number }
   | { t: number; k: "beep"; hz: number; seconds: number }
-  | { t: number; k: "scan"; x: number; y: number; theta: number; d: number[] };
+  | { t: number; k: "scan"; x: number; y: number; theta: number; d: number[] }
+  /** A lap of a track was finished at `t`: its number (1 for the first) and how long it took, s. */
+  | { t: number; k: "lap"; lap: number; seconds: number }
+  /** Something shoved the rover round by `angle` rad. */
+  | { t: number; k: "knock"; angle: number };
 
 export type RoverSample = {
   t: number;
@@ -413,6 +500,10 @@ export type RunRequest = {
   toolbox?: ToolboxEntry[];
   /** Names of top-level functions whose text comes back in the outcome's `saved`. */
   saves?: string[];
+  /** Names of top-level variables whose final values come back in the outcome's `logged`. */
+  log?: string[];
+  /** Remarks to make about a run when their condition holds. */
+  notes?: LabNote[];
   /** Hardware runs only. */
   robot?: { constants: RobotConstants; capabilities: RobotCapabilities; telemetry: RobotTelemetry | null };
 };

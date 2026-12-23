@@ -13,6 +13,7 @@ import {
   type BatchSummary,
   type BatchVariant,
   type BatchVary,
+  type LabNote,
   type LabWorld,
   type RoverScene,
   type RunHandle,
@@ -24,6 +25,7 @@ import {
   drivenAt,
   findBlanks,
   lengthText,
+  padWord,
   poseAt,
   recordingTrack,
   resolveScene,
@@ -38,6 +40,7 @@ import {
 import { type Behaviour, type Pose, worldAt } from "@/lib/sim";
 import { tidyCode } from "./code-lab";
 import { useDelayed, useLessonLabel, useStable, useWarmPython } from "./hooks";
+import { CodeText } from "./inline";
 import { ErrorCard } from "./output";
 import { findLab, useLabCode, useSharedLab } from "./registry";
 
@@ -68,6 +71,14 @@ export type BatchRunnerProps = {
   maxTime?: number;
   /** Copy i runs with seed + i, unless its variant names one. Defaults to 1. */
   seed?: number;
+  /** The seeds by name, one per run, in place of seed + i: `seeds={[4, 9, 15]}`. Without `variants` or `count`, one run per seed. */
+  seeds?: number[];
+  /**
+   * A line under each lane about that run, with a value from it: written as a code lab's `notes`, and for Python programs
+   * only. `when` is a Python expression over the program's own variables and `sim`; `text` fills in `{...}` as an f-string:
+   * `{ when: "reading < 0.3", text: "Stopped on a reading of {reading:.2f} m." }`. The first note that holds is shown.
+   */
+  notes?: LabNote[];
   /** "ran": hold the lesson's Continue button until the runs have been watched to the end. */
   gate?: "ran";
   /** Lengths in badges and readouts: metres (the default) or centimetres. */
@@ -278,14 +289,14 @@ const useBatchFrame = (batch: BatchController): number => useBatch(batch, (b) =>
  *   />
  */
 export function BatchRunner(props: BatchRunnerProps) {
-  const { scene: input, layout = "lanes", count, seed, narrow = false } = props;
+  const { scene: input, layout = "lanes", count, seed, seeds, narrow = false } = props;
   const variants = useStable(props.variants);
   const vary = useStable(props.vary);
   const sceneKey = typeof input === "string" ? input : JSON.stringify(input ?? null);
   const resolved = useMemo<{ scene: RoverScene; copies: LabWorld[] } | { problem: string }>(() => {
     try {
       const scene = resolveScene("rover", input) as RoverScene;
-      const copies = batchCopies(scene, { variants, count: count ?? (layout === "overlay" ? OVERLAY_COUNT : 1), vary, seed });
+      const copies = batchCopies(scene, { variants, count: count ?? (seeds ? undefined : layout === "overlay" ? OVERLAY_COUNT : 1), vary, seed, seeds });
       if (layout === "lanes" && copies.length > LANE_LIMIT) {
         return { problem: `Lanes show up to ${LANE_LIMIT} runs side by side, and this asks for ${copies.length}. Use layout="overlay" to see more of them in one picture.` };
       }
@@ -296,7 +307,7 @@ export function BatchRunner(props: BatchRunnerProps) {
     }
     // An inline scene object is new on every render; its JSON says whether it really changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sceneKey, variants, vary, count, seed, layout]);
+  }, [sceneKey, variants, vary, count, seed, seeds, layout]);
 
   if ("problem" in resolved) {
     return (
@@ -338,7 +349,8 @@ function Batch({
   measure,
   title,
   caption,
-}: Omit<BatchRunnerProps, "scene" | "variants" | "count" | "vary" | "seed" | "narrow" | "layout"> & { base: RoverScene; copies: LabWorld[]; layout: "lanes" | "overlay" }) {
+  notes,
+}: Omit<BatchRunnerProps, "scene" | "variants" | "count" | "vary" | "seed" | "seeds" | "narrow" | "layout"> & { base: RoverScene; copies: LabWorld[]; layout: "lanes" | "overlay" }) {
   const batch = useConst(() => new BatchController());
   const root = useRef<HTMLElement>(null);
   const lock = usePredictionLock();
@@ -402,7 +414,7 @@ function Batch({
       batch.compute(
         (done, loading) =>
           computeRuns(
-            { code: source, worlds: copies, maxTime: maxTime ?? PYTHON_SECONDS, lesson },
+            { code: source, worlds: copies, maxTime: maxTime ?? PYTHON_SECONDS, lesson, notes },
             ({ takes }) => {
               const failed = takes.find((take) => take.outcome?.status === "unavailable");
               done(failed ? (failed.outcome?.error?.message ?? "Python could not load. Check your connection and reload the page.") : takes.map((take, i) => recordingTrack(copies[i], take)));
@@ -420,6 +432,7 @@ function Batch({
   const error = tracks?.find((track) => track.error)?.error;
   const n = copies.length;
   const hasPads = copies.some((copy) => ((copy.scene as RoverScene).world.goals ?? []).length > 0);
+  const pad = padWord(base);
 
   let message: ReactNode = "";
   let tone = "text-ink-2";
@@ -438,7 +451,7 @@ function Batch({
     const parts: string[] = [];
     if (summary.errors > 0) parts.push(summary.errors === n ? "The program stopped with an error." : `The program stopped with an error in ${summary.errors} of ${n} runs.`);
     // An overlay says these in the strip above its picture; lanes have a strip each, so the count goes here.
-    else if (hasPads && layout === "lanes") parts.push(n === 1 ? (summary.onPad === 1 ? "It ended on the pad." : "It did not end on the pad.") : `${summary.onPad} of ${n} ended on the pad.`);
+    else if (hasPads && layout === "lanes") parts.push(n === 1 ? (summary.onPad === 1 ? `It ended on the ${pad}.` : `It did not end on the ${pad}.`) : `${summary.onPad} of ${n} ended on the ${pad}.`);
     if (summary.contact > 0 && layout === "lanes") parts.push(n === 1 ? "It touched something." : `${summary.contact} of ${n} touched something.`);
     if (ranSpare) parts.unshift(SPARE_RAN);
     message = parts.join(" ");
@@ -498,7 +511,7 @@ function Batch({
         <>
           <div className={cn("grid gap-3", n === 2 && "@xl/batch:grid-cols-2", n === 3 && "@4xl/batch:grid-cols-3", n === 4 && "@xl/batch:grid-cols-2 @5xl/batch:grid-cols-4")} data-batch-lanes>
             {copies.map((copy, i) => (
-              <Lane key={i} batch={batch} index={i} copy={copy} shown={shown} unit={unit} title={copy.label || title || (copy.scene as RoverScene).title} />
+              <Lane key={i} batch={batch} index={i} copy={copy} shown={shown} unit={unit} title={copy.label || title || (copy.scene as RoverScene).title} hasNotes={(notes?.length ?? 0) > 0} />
             ))}
           </div>
           <div className="mt-3 rounded-xl border-2 border-line bg-surface px-4 py-3.5">{controls}</div>
@@ -633,7 +646,7 @@ function Ruler({ start, offset, scene }: { start: Pose; offset: number; scene: R
 }
 
 /** One run in its own small picture: its name and how it ended in the strip above, the rover and its trail below. */
-function Lane({ batch, index, copy, shown, unit, title }: { batch: BatchController; index: number; copy: LabWorld; shown: Shown; unit: "m" | "cm"; title: string }) {
+function Lane({ batch, index, copy, shown, unit, title, hasNotes }: { batch: BatchController; index: number; copy: LabWorld; shown: Shown; unit: "m" | "cm"; title: string; hasNotes: boolean }) {
   useBatchFrame(batch);
   const scene = copy.scene as RoverScene;
   const params = useMemo(() => roverParams(scene), [scene]);
@@ -645,9 +658,11 @@ function Lane({ batch, index, copy, shown, unit, title }: { batch: BatchControll
   const status: StageStatus | null = verdict && t >= verdict.at - 1e-6 ? { tone: verdict.tone, text: verdict.text } : null;
   const reached = track ? track.goals.filter((goal) => goal.t <= t + 1e-9).map((goal) => goal.id) : [];
   const aspect = viewAspect(scene, 1.6, 2.8);
+  // What the batch's notes say about this run, once the picture has got to the end of it.
+  const note = track && t >= track.duration - 1e-6 ? track.notes?.[0] : undefined;
 
   return (
-    <div data-batch-lane={index} data-label={title} data-verdict={status?.text ?? ""} data-tone={status?.tone ?? ""}>
+    <div data-batch-lane={index} data-label={title} data-verdict={status?.text ?? ""} data-tone={status?.tone ?? ""} data-note={note ?? ""}>
       <Stage
         title={title}
         status={status}
@@ -655,11 +670,21 @@ function Lane({ batch, index, copy, shown, unit, title }: { batch: BatchControll
         // Stacked on a phone, three or four of these have to fit on about a screen: keep each one short.
         aspectMobile={Math.max(aspect, 2.2)}
         readouts={
-          shown.distances ? (
-            <div className="flex items-baseline gap-2 px-3.5 py-2 text-sm" data-batch-distance>
-              <span className="font-semibold text-ink-3">Distance</span>
-              <span className="tabular font-bold text-ink">{lengthText(track ? drivenAt(track, t) : 0, unit)}</span>
-            </div>
+          shown.distances || hasNotes ? (
+            <>
+              {shown.distances && (
+                <div className="flex items-baseline gap-2 px-3.5 py-2 text-sm" data-batch-distance>
+                  <span className="font-semibold text-ink-3">Distance</span>
+                  <span className="tabular font-bold text-ink">{lengthText(track ? drivenAt(track, t) : 0, unit)}</span>
+                </div>
+              )}
+              {/* The line keeps its place while it is empty, so the lanes do not change height when the runs end. */}
+              {hasNotes && (
+                <div className={cn("min-h-9 px-3.5 py-2 text-[0.8125rem] font-medium leading-snug text-ink", shown.distances && "border-t border-line")} data-batch-note>
+                  {note && <CodeText text={note} boxed />}
+                </div>
+              )}
+            </>
           ) : undefined
         }
       >
@@ -712,7 +737,7 @@ function Overlay({
 
   let status: StageStatus | null = null;
   if (result && result.contact > 0) status = { tone: "red", text: `${result.contact} of ${n} touched something` };
-  else if (result && (scene.world.goals ?? []).length > 0) status = { tone: result.onPad === n ? "green" : "ink", text: `${result.onPad} of ${n} on the pad` };
+  else if (result && (scene.world.goals ?? []).length > 0) status = { tone: result.onPad === n ? "green" : "ink", text: `${result.onPad} of ${n} on the ${padWord(scene)}` };
 
   const length = (metres: number | undefined): string => (metres === undefined || !Number.isFinite(metres) ? "–" : unit === "cm" ? String(Math.round(metres * 100)) : metres.toFixed(2));
   return (

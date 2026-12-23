@@ -41,6 +41,10 @@ export class Recording {
   readonly leds: Timed<{ r: number; g: number; b: number }>[] = [];
   readonly beeps: Timed<{ hz: number; seconds: number }>[] = [];
   readonly scans: Timed<{ x: number; y: number; theta: number; d: number[] }>[] = [];
+  /** Laps of a track finished so far: `t` is when the line was crossed, `seconds` how long the lap took. */
+  readonly laps: Timed<{ lap: number; seconds: number }>[] = [];
+  /** Shoves the scene gave the rover (`knock`). */
+  readonly knocks: Timed<{ angle: number }>[] = [];
 
   /** The rover's path, thinned to one point every centimetre or so, with the frame each point came from. */
   readonly trail: Vec2[] = [];
@@ -114,6 +118,12 @@ export class Recording {
       case "scan":
         this.scans.push({ t: event.t, x: event.x, y: event.y, theta: event.theta, d: event.d });
         break;
+      case "lap":
+        this.laps.push({ t: event.t, lap: event.lap, seconds: event.seconds });
+        break;
+      case "knock":
+        this.knocks.push({ t: event.t, angle: event.angle });
+        break;
     }
   }
 
@@ -140,6 +150,8 @@ export class Recording {
       hold(this.leds);
       hold(this.beeps);
       hold(this.scans);
+      hold(this.laps);
+      hold(this.knocks);
       for (const points of this.plots.values()) hold(points);
     }
     this.version += 1;
@@ -167,6 +179,8 @@ export class Recording {
     cut(this.leds);
     cut(this.beeps);
     cut(this.scans);
+    cut(this.laps);
+    cut(this.knocks);
     for (const points of this.plots.values()) cut(points);
     this.version += 1;
   }

@@ -8,8 +8,8 @@
  *
  *   https://.../replay#run=zH4sIAAAAA...
  */
-import type { RoverNoise } from "@/lib/sim";
-import { resolveScene, resolveWorlds } from "./scenes";
+import type { RoverNoise, RoverParams } from "@/lib/sim";
+import { resolveScene, resolveWorlds, withRover } from "./scenes";
 import type { LabKind, LabVariant, LabWorld, SceneInput } from "./types";
 
 /**
@@ -28,6 +28,10 @@ export type ReplaySpec = {
   /** The case the run was in, when the lab has several. */
   variant?: LabVariant;
   noise?: RoverNoise;
+  /** The lab's own rover, in every case: changes to the reference rover, or "cargo". */
+  rover?: Partial<RoverParams> | "cargo";
+  /** A race on generated tracks: the seeds of all its tracks, in order. The run in the link is on the one its `variant` names. */
+  tracks?: number[];
   /** Seeds the simulator's noise and Python's `random`. Left out, the simulator's own. */
   seed?: number;
   /** Cap on simulated seconds. */
@@ -160,7 +164,7 @@ export function readReplayLink(text: string): string | null {
  * Throws a SceneError when the link names a scene this version of the course does not have.
  */
 export function replayWorld(spec: ReplaySpec): LabWorld {
-  const scene = resolveScene(spec.kind, spec.scene);
+  const scene = withRover(resolveScene(spec.kind, spec.scene), spec.rover);
   const variant = spec.variant ? [{ ...spec.variant, label: spec.variant.label ?? spec.variant.call ?? "Replay" }] : undefined;
   const world = resolveWorlds(spec.kind, scene, variant, spec.noise)[0];
   const seed = spec.seed ?? world.seed;

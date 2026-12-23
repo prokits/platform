@@ -336,9 +336,13 @@ const facingDown: RoverScene = {
 /*  Chapter 5: tape tracks                                                    */
 /* -------------------------------------------------------------------------- */
 
-/** A track from `src/lib/sim/tracks.ts` as a lab scene. `cargo` puts the full crate on the rover (lessons 5.7 and 5.8). */
-function trackScene(title: string, track: Track, cargo = false): RoverScene {
-  return { kind: "rover", title, world: track.world, show: { range: false }, ...(cargo ? { rover: CARGO } : {}) };
+/**
+ * A track from `src/lib/sim/tracks.ts` as a lab scene. `cargo` puts the full crate on the rover (lessons 5.7 and 5.8).
+ * The scene carries the track's own numbers (`track`), so the lab can count laps on it and read its par.
+ */
+export function trackScene(title: string, track: Track, cargo = false): RoverScene {
+  const numbers = { centre: track.centre, along: track.along, length: track.length, ...(track.par !== undefined ? { par: track.par } : {}) };
+  return { kind: "rover", title, world: track.world, show: { range: false }, track: numbers, ...(cargo ? { rover: CARGO } : {}) };
 }
 
 export const COURSE_SCENES = {

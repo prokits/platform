@@ -8,7 +8,7 @@
  * - For hardware runs this is where robot commands leave the worker's world and reach the adapter.
  */
 import { KEEPALIVE_MS, type RobotAdapter, TELEMETRY_MS } from "./hardware";
-import type { Batch, CheckSpec, FrameLayout, FromWorker, LabError, LabWorld, RunOutcome, RunRequest, RunTarget, Scene, ToWorker } from "./types";
+import type { Batch, CheckSpec, FrameLayout, FromWorker, LabError, LabNote, LabWorld, RunOutcome, RunRequest, RunTarget, Scene, ToWorker } from "./types";
 import type { RoverNoise } from "@/lib/sim";
 import type { ToolboxEntry } from "./toolbox";
 
@@ -225,6 +225,10 @@ export type RunOptions = {
   toolbox?: ToolboxEntry[];
   /** Names of top-level functions to hand back as text in each outcome's `saved`. */
   saves?: string[];
+  /** Names of top-level variables whose final values come back in each outcome's `logged`. */
+  log?: string[];
+  /** Remarks to make about a run when their condition holds: see `LabNote`. */
+  notes?: LabNote[];
 };
 
 export type RunCallbacks = {
@@ -310,6 +314,8 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
       target: options.target,
       toolbox: options.toolbox,
       saves: options.saves,
+      log: options.log,
+      notes: options.notes,
     };
     let robotName: string | undefined;
 

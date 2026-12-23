@@ -1,6 +1,6 @@
 /** The in-browser Python runtime behind the code lab. UI lives in `@/components/codelab`. */
 export * from "./types";
-export { SCENES, SCENE_NAMES, SCENE_SUMMARIES, type SceneName, SceneError, resolveScene, resolveWorlds, roverParams, roverView, sceneNamesFor } from "./scenes";
+export { RACE_SEEDS, SCENES, SCENE_NAMES, SCENE_SUMMARIES, type SceneName, SceneError, generatedTrack, resolveScene, resolveWorlds, roverParams, roverView, sceneNamesFor, withRover } from "./scenes";
 export { describeCheck } from "./checks";
 export { Recording, countUntil, type ConsoleLine, type PlotSample } from "./recording";
 export { DEFAULT_MAX_TIME, HARDWARE_WATCHDOG_MS, MESSAGES, WATCHDOG_MS, runtime, startRun, type RunCallbacks, type RunHandle, type RunOptions, type RuntimeStatus } from "./runtime";

@@ -46,6 +46,7 @@ class _RunEnded(BaseException):
 
 _state = {"backend": "sim", "kind": "rover", "caps": {}, "max_time": None, "drove": False, "loops": [], "notes": set(), "tools": {}, "tool_problems": {}, "tool_names": None}
 _last_namespace = None
+_last_source = ""
 
 # The host functions never change identity, so look each one up once.
 _wheels = _h.wheels
@@ -499,6 +500,34 @@ _INDENT_WHY = {
 _CODE_WORDS = {"robot", "arm", "motor", "sleep", "clock", "plot", "print", "input"}
 
 
+# How an arithmetic sign reads in a sentence: (verb, joining word).
+_OPERATIONS = {
+    "/": ("divides", "by"),
+    "//": ("divides", "by"),
+    "%": ("takes the remainder of", "divided by"),
+    "*": ("multiplies", "by"),
+    "@": ("multiplies", "by"),
+    "+": ("adds", "to"),
+    "-": ("takes", "away from"),
+    "**": ("raises", "to the power of"),
+}
+
+_TYPE_WORDS = {
+    "list": "a list",
+    "tuple": "a tuple",
+    "dict": "a dictionary",
+    "set": "a set",
+    "int": "a number",
+    "float": "a number",
+    "bool": "True or False",
+    "str": "text",
+    "NoneType": "None",
+    "function": "a function",
+    "method": "a function",
+    "builtin_function_or_method": "a function",
+}
+
+
 def _sentence(text):
     """Finish a message with a full stop, and give it a capital unless it starts with a piece of code."""
     text = str(text).strip()
@@ -599,6 +628,43 @@ def _explain(exc, line, raw, full):
             given = int(counted.group(4)) - 1
             want = "no arguments" if takes == 0 else "1 argument" if takes == 1 else str(takes) + " arguments"
             return counted.group(1) + "." + counted.group(2) + "() takes " + want + ", but " + str(given) + (" was" if given == 1 else " were") + " given."
+        missing = _re.search(r"^(robot|arm|motor)\.(\w+)\(\) (missing \d+ required positional arguments?: .+)$", raw)
+        if missing:
+            # Say the call as it is written, with its arguments named: robot.drive(v, w).
+            owner = {"robot": robot, "arm": arm, "motor": motor}[missing.group(1)]
+            try:
+                names = ", ".join(_inspect.signature(getattr(owner, missing.group(2))).parameters)
+            except Exception:
+                names = ""
+            return missing.group(1) + "." + missing.group(2) + "(" + names + "): " + missing.group(3).rstrip(".") + "."
+        if "complex" in raw:
+            return (
+                At + " has a complex number where an ordinary number is needed. Python makes one when it takes the square root "
+                "of a negative number with " + _code("** 0.5") + ". Print the number under the root: it should not be negative."
+            )
+        operands = _re.search(r"unsupported operand type\(s\) for (\S+): '([\w.]+)' and '([\w.]+)'", raw, _re.I)
+        if operands:
+            op, left, right = operands.group(1), operands.group(2), operands.group(3)
+            op = {"**": "**", "pow()": "**"}.get(op, op.rstrip("="))
+            did = _OPERATIONS.get(op, "uses " + _code(op) + " on")
+            first, second = _TYPE_WORDS.get(left, "a " + left), _TYPE_WORDS.get(right, "a " + right)
+            if op == "-":
+                # "a - b" takes b away from a.
+                first, second = second, first
+            said = At + " " + did[0] + " " + first + " " + did[1] + " " + second + ". Python cannot do that."
+            kinds = (left, right)
+            if "list" in kinds or "tuple" in kinds:
+                return (
+                    said + " A list holds many values, and arithmetic works on one number at a time. Make one number from it first, "
+                    "for example " + _code("sum(readings) / len(readings)") + " for an average, or go through it with a " + _code("for") + " loop."
+                )
+            if "NoneType" in kinds:
+                return said + " None is what a function gives back when it has no " + _code("return") + " line, and what a name holds before it is given a value."
+            if "str" in kinds:
+                return said + " Turn text into a number first with " + _code("float()") + " or " + _code("int()") + "."
+            if "function" in kinds or "method" in kinds or "builtin_function_or_method" in kinds:
+                return said + " A function has to be called to give a value: add brackets after its name."
+            return said
     if isinstance(exc, ImportError) and getattr(exc, "name", None) == "toolbox":
         return _explain_toolbox(exc, raw)
     if isinstance(exc, ModuleNotFoundError):
@@ -690,7 +756,9 @@ def _describe(exc, source):
         message = _explain(exc, tool.lineno if tool else line, raw, full)
         error["title"] = kind + " on line " + str(line) if line else kind
         # Python's own wording is worth showing only when the explanation above rephrased it.
-        if raw and raw.rstrip(".").lower() not in message.lower():
+        # A call's argument names and a colon are not a rephrasing: "robot.drive(v, w): missing ..." says what Python said.
+        plain = lambda text: _re.sub(r"\([^)]*\)|:", "", text).lower()
+        if raw and raw.rstrip(".").lower() not in message.lower() and plain(raw.rstrip(".")) not in plain(message):
             error["detail"] = full
 
     if tool:
@@ -1087,8 +1155,9 @@ def _afterthoughts():
 
 def _run(source, config_json):
     """Run a learner program. Returns JSON: {"status": "ok" | "time-limit" | "error", "error": {...}}."""
-    global _last_namespace
+    global _last_namespace, _last_source
     config = _json.loads(config_json)
+    _last_source = source
     _configure(config)
     _random.seed(config.get("seed", 1))
     namespace = {
@@ -1187,11 +1256,48 @@ def _shape(name):
     return _json.dumps({"points": points})
 
 
+def _check_space(facts_json):
+    """What an 'expr' check, a note or a sentence with {...} in it can see: the learner's names, sim and math."""
+    namespace = dict(_last_namespace or {})
+    sim = _Sim(_json.loads(facts_json))
+    # The program's own text, for a lab that wants to remark on how something was written.
+    sim.source = _last_source
+    namespace["sim"] = sim
+    namespace.setdefault("math", _math)
+    return namespace
+
+
+def _values(names_json):
+    """The values of top-level variables, for the run log. Returns JSON: {name: number, truth value or text}."""
+    space = _last_namespace or {}
+    out = {}
+    for name in _json.loads(names_json):
+        if name not in space:
+            continue
+        value = space[name]
+        if isinstance(value, bool) or isinstance(value, str):
+            out[name] = value
+        elif isinstance(value, _numbers.Real) and _math.isfinite(value):
+            out[name] = value if isinstance(value, int) and abs(value) < 2**53 else float(value)
+        else:
+            try:
+                out[name] = repr(value)[:40]
+            except Exception:
+                pass
+    return _json.dumps(out)
+
+
+def _fill(text, facts_json):
+    """Fill in the {...} parts of a sentence, as an f-string would, from the learner's names. The text as written if that fails."""
+    try:
+        return str(eval(compile("f" + repr(text), "<text>", "eval"), _check_space(facts_json)))
+    except BaseException:
+        return text
+
+
 def _check(expression, facts_json):
     """Evaluate one 'expr' check. Returns JSON: {"ok": bool} or {"ok": false, "error": "..."}."""
-    namespace = dict(_last_namespace or {})
-    namespace["sim"] = _Sim(_json.loads(facts_json))
-    namespace.setdefault("math", _math)
+    namespace = _check_space(facts_json)
     try:
         value = eval(compile(expression, "<check>", "eval"), namespace)
         return _json.dumps({"ok": bool(value)})

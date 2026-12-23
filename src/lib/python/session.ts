@@ -8,7 +8,7 @@
  * Python reaches a session through the host object built by `createHost`.
  */
 import { type Vec2, clamp } from "@/lib/math/vec";
-import { DEFAULT_MOTOR, Motor, PAYLOAD, Rover, type RoverNoise, type RoverParams, clampJoints, insideGoal, tipOf } from "@/lib/sim";
+import { DEFAULT_MOTOR, LapTimer, Motor, OFF_TAPE, PAYLOAD, Rover, type RoverNoise, type RoverParams, type Track, barOffset, clampJoints, insideGoal, tipOf, trackPoint, trackProgress } from "@/lib/sim";
 import type { Facts, Trace } from "./checks";
 import {
   type ArmScene,
@@ -172,6 +172,18 @@ class RoverModel {
   readonly lineCount: number;
   readonly reached: { id: string; t: number }[] = [];
   readonly hits: { t: number; x: number; y: number }[] = [];
+  /** What the front sensor would read with nothing wrong with it, one value per recorded frame: the signal `range-true`. */
+  readonly truth: number[] = [];
+  /** A track scene: the laps finished so far (when each ended, and how long it took). */
+  readonly laps: { t: number; seconds: number }[] = [];
+  /** A scene with tape: the stretches the sensor bar has spent off it. The last one is still open while `offSince` is set. */
+  readonly offTape: { from: number; to: number; bend?: "left" | "right" | "straight" }[] = [];
+  readonly track: Track | null;
+  private readonly lapTimer: LapTimer | null;
+  private readonly taped: boolean;
+  private offSince: number | null = null;
+  private readonly knock: { t: number; angle: number } | null;
+  private knocked = false;
   /** A goal the rover starts inside only counts once it has left and come back. */
   private armed = new Map<string, boolean>();
   private pressed = false;
@@ -185,11 +197,47 @@ class RoverModel {
     this.lineCount = this.params.lineSensors.length;
     for (const goal of scene.world.goals ?? []) this.armed.set(goal.id, !insideGoal(goal, this.rover.pose));
     // The sim core keeps its own list; ours is the one with the leave-and-return rule.
+    this.track = scene.track ? { name: scene.title, world: scene.world, centre: scene.track.centre, along: scene.track.along, length: scene.track.length, startLine: [scene.world.start, scene.world.start], par: scene.track.par } : null;
+    this.lapTimer = this.track ? new LapTimer(this.track) : null;
+    this.taped = (scene.world.tapes ?? []).length > 0;
+    this.knock = scene.knock && Number.isFinite(scene.knock.t) && Number.isFinite(scene.knock.angle) ? scene.knock : null;
+  }
+
+  /** Which way the tape is turning where the rover is: read off the centre line 5 cm either side of the nearest point. */
+  private bend(): "left" | "right" | "straight" | undefined {
+    if (!this.track) return undefined;
+    const s = trackProgress(this.track, this.rover.pose).s;
+    const before = trackPoint(this.track, s - 0.05).theta;
+    const after = trackPoint(this.track, s + 0.05).theta;
+    const turn = Math.atan2(Math.sin(after - before), Math.cos(after - before));
+    // Under 0.05 rad in 10 cm is a bend wider than 2 m: a straight, as far as a learner can see.
+    return Math.abs(turn) < 0.05 ? "straight" : turn > 0 ? "left" : "right";
   }
 
   step(dt: number, t: number, emit: (event: RunEvent) => void): void {
     const rover = this.rover;
+    if (this.knock && !this.knocked && t >= this.knock.t - 1e-9) {
+      this.knocked = true;
+      rover.knock(this.knock.angle);
+      emit({ t, k: "knock", angle: this.knock.angle });
+    }
     rover.step(dt);
+    if (this.lapTimer && this.lapTimer.update(t, rover.pose)) {
+      const seconds = this.lapTimer.laps[this.lapTimer.laps.length - 1];
+      // The timer works out where between two steps the line was crossed: the lap ended then, not at the step.
+      const ended = this.laps.reduce((sum, lap) => sum + lap.seconds, 0) + seconds;
+      this.laps.push({ t: ended, seconds });
+      emit({ t, k: "lap", lap: this.laps.length, seconds });
+    }
+    if (this.taped) {
+      if (barOffset(rover.world, rover.pose, this.params) > OFF_TAPE) {
+        if (this.offSince === null) {
+          this.offSince = t;
+          this.offTape.push({ from: t, to: t, bend: this.bend() });
+        }
+        this.offTape[this.offTape.length - 1].to = t;
+      } else this.offSince = null;
+    }
     if (rover.bumper && !this.pressed) {
       this.hits.push({ t, x: rover.pose.x, y: rover.pose.y });
       emit({ t, k: "hit", x: rover.pose.x, y: rover.pose.y });
@@ -213,6 +261,7 @@ class RoverModel {
     out[o + 3] = rover.left;
     out[o + 4] = rover.right;
     out[o + 5] = rover.range();
+    this.truth.push(rover.trueRange());
     out[o + 6] = rover.bumper ? 1 : 0;
     out[o + 7] = rover.cmdLeft / this.params.maxWheelSpeed;
     out[o + 8] = rover.cmdRight / this.params.maxWheelSpeed;
@@ -362,6 +411,10 @@ export class SimSession extends Session {
   private programFrames = 0;
   private commandedStop = false;
   private timeUp = false;
+  /** A world judged on laps: the run is over when this many are done. 0 for no such rule. */
+  lapsWanted = 0;
+  /** True when the run ended because the laps asked for were done, not because time ran out. */
+  lapsDone = false;
   private traces = new Map<string, Trace | null>();
   private readonly seed: number | undefined;
 
@@ -460,6 +513,13 @@ export class SimSession extends Session {
         break;
       }
       this.step();
+      if (this.lapsWanted > 0 && this.rover && this.rover.laps.length >= this.lapsWanted) {
+        // The last lap is in: the race is over, and the program ends as it does at a time limit.
+        this.timeUp = true;
+        this.lapsDone = true;
+        this.carry = 0;
+        break;
+      }
     }
     if (this.count - this.sent >= FLUSH_FRAMES || now() - this.lastFlush >= FLUSH_MS) this.flush();
     return this.timeUp ? 1 : 0;
@@ -626,6 +686,12 @@ export class SimSession extends Session {
   private picker(signal: string): ((f: Float32Array, o: number) => number) | null {
     if (this.rover) {
       const base = this.rover.params.wheelBase;
+      if (signal === "range-true") {
+        // Not a column of the frame: kept beside it, one value per frame.
+        const truth = this.rover.truth;
+        const stride = this.layout.stride;
+        return (_, o) => truth[o / stride];
+      }
       const table: Record<string, (f: Float32Array, o: number) => number> = {
         x: (f, o) => f[o],
         y: (f, o) => f[o + 1],
@@ -681,6 +747,12 @@ export class SimSession extends Session {
         reached: this.rover.reached,
         goals: rover.world.goals ?? [],
       };
+      const end = facts.programTime;
+      // Laps and time off the tape are the program's own: the rover coasting to rest afterwards adds nothing.
+      if (this.rover.track) facts.rover.track = { laps: this.rover.laps.filter((lap) => lap.t <= end + 1e-9), par: this.rover.track.par };
+      if ((rover.world.tapes ?? []).length > 0) {
+        facts.rover.offTape = this.rover.offTape.filter((stretch) => stretch.from <= end + 1e-9).map((stretch) => ({ ...stretch, to: Math.min(stretch.to, end) }));
+      }
     }
     if (this.arm) {
       const arm = this.arm;
@@ -716,6 +788,9 @@ export class SimSession extends Session {
         collisions: r.hits.length,
         reached: r.reached.map((g) => g.id),
         stopped: r.commandedStop,
+        laps: (r.track?.laps ?? []).map((lap) => lap.seconds),
+        par: r.track?.par ?? null,
+        off_tape: (r.offTape ?? []).reduce((sum, stretch) => sum + (stretch.to - stretch.from), 0),
       });
     }
     if (facts.arm) {

@@ -62,7 +62,7 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 - The simulation is not real time. Python computes the whole run in a few milliseconds, at a fixed 100 steps per simulated second, and the lab then plays the recording back. The same code always gives the same run, noise included.
 - Time only passes inside `sleep()`. A loop that never sleeps is stopped with a message that says so (see [Messages](#messages-the-learner-sees)).
 - A run is capped at `maxTime` simulated seconds (60 unless you say otherwise). Reaching the cap is not an error: the program is cut off there and the checks still run.
-- The console, the plot and the checks stay in step with playback. A check's result appears when playback reaches the moment it was decided, and `onResult` fires when playback reaches the end. The learner can press Skip to end.
+- The console, the plot and the checks stay in step with playback. A check's result appears when playback reaches the moment it was decided, and `onResult` fires when playback reaches the end. Playback runs at 1×, 2×, 4× or 16×, and the learner can press "Skip to the result", which goes straight to the last frame, the whole trail and the checks.
 - Stop always works, even on a program that is stuck. A stopped run reports no checks and does not count as a failed run.
 
 ## Props
@@ -78,7 +78,13 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 | `maxTime` | `number` | `60` | Cap on simulated seconds. |
 | `noise` | `RoverNoise` | none | Rover only. `{ range, wheelSlip, wheelBias, gyro, gyroDrift, line }`, all optional. Seeded, so every run is the same. |
 | `variants` | `LabVariant[]` | none | Run the program once in each of these cases instead of once in `scene`. See [Variants](#variants-one-program-several-worlds). |
-| `require` | `number` | all of them | How many of the `variants` must pass. |
+| `require` | `number` | all of them | How many of the `variants` must pass. A case with `checks: []` is not counted. |
+| `rover` | `Partial<RoverParams> \| "cargo"` | the scene's | Rover labs: this lab's rover, in every case that names none of its own. `"cargo"` is the rover with the crate on: slower to answer, as lessons 5.7 and 5.8 need. |
+| `log` | `string[]` | none | Keep a run log under the code: one row per run with these variables' values and how the run did. See [The run log](#the-run-log). |
+| `notes` | `LabNote[]` | none | Things to say about a run beyond its checks. See [Notes](#notes-something-to-say-beyond-the-checks). |
+| `project` | `LabProject` | none | A second button that runs the program in many worlds at once, and is what passes the lab. See [Projects](#projects-one-press-many-worlds). |
+| `realism` | `{ label, noise }` | none | Rover labs: a switch in the bar that adds this noise to every case while it is on: `{ label: "Real sensors", noise: { line: 0.03 } }`. |
+| `consoleLines` | `number` | `5` | How many lines of console show without scrolling, from 3 to 30. The Plot tab is the same height. |
 | `hints` | `string[]` | none | Up to three hints, from a nudge to nearly the answer. See [Hints](#hints). |
 | `blankChoices` | `string[][]` | none | On a phone, a list to pick from for each `___` in the starter, in order. See [Blanks](#blanks). |
 | `recorder` | `Lane[]` | `["wheels"]` for a rover lab | The lanes of the strip under the picture. `[]` hides it. See [Recorder strip](#recorder-strip). |
@@ -122,8 +128,14 @@ type LabResult = {
     label: string; passed: boolean; status: string; checks: ...; error?: ...; time: number;
   }[];
   saved?: Record<string, string>; // only with `saves`: the text of each of those functions, as this program has them
+  logged?: Record<string, number | boolean | string>; // only with `log`: those variables as the program left them
+  notes?: string[];      // what the lab's `notes` said about the case `checks` describes
+  world?: string;        // with variants: the label of the case `checks` describes
+  run?: "project" | "practice"; // a lab with a `project`: which button this run came from
 };
 ```
+
+A case in `variants` that was played and not judged has `unjudged: true` and no checks.
 
 With `variants`, `passed` is true when at least `require` cases passed, and `status`, `checks`, `error` and `time` are those of one case: the first that passed when the run passed, otherwise the first that did not.
 
@@ -231,11 +243,15 @@ Pass an object instead of a name. It starts from `base` (a scene name; the plain
 
 To change one thing about a preset, name it as the base: `scene={{ base: "wall-stop", noise: { range: 0.02 } }}`.
 
+A goal is `{ id, x, y, r, label?, noun? }`. `label` is the word drawn on it. `noun` is what the lesson calls the thing when "pad" is the wrong word: with `noun: "mark"`, a missed `stopped-in` check reads "The rover ended 25 cm from the centre of the mark", and a `<BatchRunner>` says "On the mark" and "2 of 3 ended on the mark."
+
 A scene that cannot work (an unknown name, or a scene of another kind) shows a panel headed "This code lab is set up wrong" with the reason, in place of the lab.
 
 ## Checks
 
 Each check is an object with a `type`. All of them also take `label` (replaces the wording in the list; code between backticks is set in the code font), `hint` (replaces the line under it before the run) and `fail` (said when the check does not pass, in place of the lab's own sentence; code between backticks is set in the code font). Use `fail` when the lesson has a better word for the thing than the lab does. A check that is set up wrong ("This scene has no goal called ...") keeps its own words, so a typo in the lab is not hidden. Labels are written for you from the scene, so `{ type: "reach", goal: "stop" }` in `wall-stop` reads "Reach “Stop here”".
+
+A `fail` text can quote what the check measured. On the built-in checks, `{value}` is the number ("0.31"; `{value:1}` for one decimal), `{cm}` the same number as centimetres ("3.5"; `{cm:0}` for none after the point) and `{time}` the moment it was decided ("3.2 s"), on the checks that have them (`trace`, `settles`, `overshoot`, `laps`, `stays-on-line`). On an `expr` check, anything in braces is filled in by Python as in an f-string, so it can quote the learner's own values: `fail: "Your average was {round(average, 3)}."`.
 
 | Type | Lab | Fields | Passes when |
 | --- | --- | --- | --- |
@@ -248,7 +264,9 @@ Each check is an object with a `type`. All of them also take `label` (replaces t
 | `console` | any | `contains` or `matches` | Some printed line contains the text, or matches the regular expression. |
 | `settles` | any | `signal`, `target`, `tolerance`, `by` | The signal is within ±`tolerance` of `target` from time `by` until the program ends. |
 | `overshoot` | any | `signal`, `target`, `maxPercent`, `from?` | The signal never goes past `target` by more than `maxPercent` of the step from its starting value (or `from`). |
-| `trace` | any | `signal`, `stat`, then `min?` / `max?` or `near` + `tolerance`, `after?`, `before?` | A statistic of the signal (`"final"`, `"max"`, `"min"`, `"mean"`, `"abs-max"`), optionally over a time window, is in range. |
+| `trace` | any | `signal`, `stat`, then `min?` / `max?` or `near` + `tolerance`, `after?`, `before?` | A statistic of the signal (`"final"`, `"max"`, `"min"`, `"mean"`, `"abs-max"`, `"std"`), optionally over a time window, is in range. `"std"` is the spread: the standard deviation of the samples in the window. A distance held to under 10 cm is said in centimetres: "Largest y position is 3.5 cm. It should be at most 3 cm." |
+| `laps` | rover, on a track | `count`, `maxLapTime?` (seconds, or `"par"`) | The rover drives `count` laps, each within the limit. The run ends at the finish line. See [Tracks, laps and par](#tracks-laps-and-par). |
+| `stays-on-line` | rover, on tape | `maxOff?` (0.5 s) | The sensor bar is never off the tape for longer than `maxOff` seconds at a stretch. |
 | `tip-at` | arm | `target`, or `x` and `y`; `tolerance?` (0.02 m) | The tip ends on the target or the point. |
 | `placed` | arm | `object`, `zone` | The object ends inside the zone and the gripper has let go of it. |
 | `expr` | any | `python`, `label` (required) | The Python expression is true after the run. See below. |
@@ -270,6 +288,10 @@ One example of each:
 { type: "overshoot", signal: "angle", target: 1.5, maxPercent: 20 }
 { type: "trace", signal: "input", stat: "abs-max", max: 12 }
 { type: "trace", signal: "plot:error", stat: "final", near: 0, tolerance: 0.01, after: 3 }
+{ type: "trace", signal: "speed", stat: "std", after: 3, max: 0.05, label: "Wheels calm once parked", fail: "The wheel speed wobbled by about {value:1} m/s after parking." }
+{ type: "laps", count: 2, maxLapTime: 11.9 }
+{ type: "laps", count: 3, maxLapTime: "par" }
+{ type: "stays-on-line", maxOff: 0.5 }
 { type: "tip-at", target: "t3" }
 { type: "tip-at", x: 0.2, y: 0.4, tolerance: 0.01 }
 { type: "placed", object: "block", zone: "tray" }
@@ -284,7 +306,7 @@ One example of each:
 
 | Lab | Signals |
 | --- | --- |
-| rover | `x`, `y`, `heading`, `left`, `right` (wheel speeds, m/s), `left-command`, `right-command` (what the program asked for, -1 to 1), `speed`, `turn-rate`, `range` |
+| rover | `x`, `y`, `heading`, `left`, `right` (wheel speeds, m/s), `left-command`, `right-command` (what the program asked for, -1 to 1), `speed`, `turn-rate`, `range` (what the sensor said, noise and all), `range-true` (the real distance straight ahead of the rover's front, which no noise touches: the one to judge parking by) |
 | arm | `q1`, `q2`, ... (joint angles), `tip-x`, `tip-y` |
 | motor | `angle`, `speed`, `input` |
 | any | `plot:<name>` for whatever the program sent to `plot("<name>", value)` |
@@ -298,6 +320,8 @@ The escape hatch. `python` is one expression, evaluated after the run in the lea
 | `time`, `output`, `kind` | any | seconds the program ran, the list of printed lines, the lab's kind |
 | `x`, `y`, `theta`, `pose` | rover | where the rover ended |
 | `distance`, `collisions`, `reached`, `stopped` | rover | metres driven, number of hits, goal ids reached in order, whether the program left the wheels at zero |
+| `laps`, `par`, `off_tape` | rover | on a track: the seconds each finished lap took, and the track's par (`None` without one); on tape: the seconds spent off it in all |
+| `source` | any | the text of the program that ran, for a note about how it is written |
 | `joints`, `tip`, `holding`, `objects`, `reached` | arm | final joint angles, tip `(x, y)`, held object id or `None`, `{id: [x, y]}`, target ids touched |
 | `angle`, `speed`, `input` | motor | final values |
 | `trace(signal)`, `values(signal)`, `series(name)` | any | a recorded signal as `(time, value)` pairs, just its values, or a `plot()` series |
@@ -359,13 +383,17 @@ What a variant can set, all optional except that each needs a name:
 | `noise` | Rover only. Imperfections, on top of the scene's and the lab's. |
 | `seed` | Seeds the simulator's noise and Python's `random` for this case. Without it every case uses the same seeds as a lab without variants. |
 | `call` | One line of Python the case ends the program with. See below. |
+| `rover: "cargo"` | Rover only. The rover with the crate on, in this case alone. |
+| `knock` | Rover only. Something bumps the rover: at `t` seconds its heading jumps by `angle` radians, and the gyro feels it. `{ t: 4, angle: 0.35 }`. |
+| `checks` | This case's own checks, in place of the lab's. `[]` plays the case without judging it: its chip stays undecided, the checks list says it is there to watch, and it is no part of passing the lab. |
+| `maxTime` | This case's own cap on simulated seconds. |
 
 How it behaves:
 
 - Run works every case out, one after another, in a few milliseconds each. The picture plays the first case, or the one whose chip the learner chose before pressing Run.
 - A row of chips under the picture has one chip per case. They stay undecided until the run on screen has played to its end (or the learner skips to the end); then each shows a tick or a cross. Hovering a cross gives the reason.
 - Choosing a chip shows that case: its room before a run, its replay afterwards. The console, the plot, the recorder strip and the checks list follow the chosen case, and the checks list names it.
-- The checks apply to every case. The lab passes when every case passes, or `require` of them. `onResult` fires once per run, with one entry per case in `result.variants`.
+- The checks apply to every case that has none of its own. The lab passes when every judged case passes, or `require` of them. `onResult` fires once per run, with one entry per case in `result.variants`.
 - A syntax error, or anything else that stops the program, counts in the case it happened in. Stop ends the whole run and nothing is judged.
 - Three to five cases is the intended size. Three 4.4 s cases compute in well under a tenth of a second.
 - On a real robot there is one world: the variants are ignored.
@@ -397,6 +425,201 @@ A lab where the learner writes a function ends its starter with a marked block, 
 ```
 
 A case with a `call` runs the program up to the comment line that starts `# Try it`, then the call. If the learner has deleted the comment, the whole program runs and then the call. A case without a `call` runs the program as written. The chip shows the call next to its label.
+
+## Notes: something to say beyond the checks
+
+A check says whether the run did the job. A note says something the lesson noticed about how: a sign the wrong way round, a rate that was always zero, a function that works and is written in a way that will not last. Notes are for the lab, not for one check, and a run that passes can get one.
+
+```tsx
+notes={[
+  { when: "sim.off_tape > 0.5 and 's[0]-s[-1]' in sim.source.replace(' ', '')", on: "fail", text: "Your rover turned away from the darker side. Check the sign." },
+  { when: "'s[2]' in sim.source or 's[1]' in sim.source", text: "Use the outer pair, `s[0]` and `s[-1]`, so it works on any number of sensors." },
+  { when: "KP >= 10", on: "fail", text: "At `KP = {KP}`, a reading that is 1 cm out moves the speed command by {KP * 0.01:.2f} m/s." },
+]}
+```
+
+- `when` is a Python expression, evaluated after the run exactly as an [`expr`](#expr) check is: the learner's own variables and functions, `math`, and `sim`. `sim.source` is the program's text.
+- `text` is filled in by Python as an f-string, so it can quote values. Code between backticks is set in the code font.
+- `on: "fail"` says it only when the case did not pass, `on: "pass"` only when it did. Without `on`, whenever `when` is true.
+- Every note whose `when` holds is listed under the checks, in the order written, once the run has played to its end. With variants each case has its own. They come back in `result.notes`.
+- A `when` that raises says nothing. A note never changes whether the run passed.
+
+## The run log
+
+For a lab where the learner tunes numbers. `log={["KP", "KD"]}` puts a table under the code. Every run adds a row on top: the value each of those variables had when the program ended, each check in a few words with a tick or a cross ("laps 11.7 s and 11.4 s", "spread 0.02", "settled by 2.3 s"), and the case the row describes.
+
+```mdx
+<CodeLab
+  id="park-with-a-gain"
+  kind="rover"
+  scene="dock-wall"
+  log={["KP"]}
+  maxTime={6}
+  checks={[
+    { type: "settles", signal: "range-true", target: 0.3, tolerance: 0.02, by: 3 },
+    { type: "trace", signal: "speed", stat: "std", after: 3, max: 0.05, label: "Wheels calm once parked", fail: "The wheel speed wobbled by about {value:1} m/s after parking. Your gain multiplies the sensor's noise." },
+    { type: "no-collisions" },
+  ]}
+  variants={[
+    { label: "Empty" },
+    { label: "Package on", payload: true },
+    { label: "Box that moves", scene: "moving-box", maxTime: 12, checks: [{ type: "no-collisions" }, { type: "trace", signal: "range-true", stat: "final", near: 0.3, tolerance: 0.05, label: "Back at 0.30 m when the box stops" }] },
+  ]}
+  starter={`
+    KP = 4        # m/s of speed for each metre of error
+
+    while True:
+        error = robot.range() - 0.30
+        robot.drive(KP * error, 0)
+        plot("error", error)
+        sleep(0.05)
+  `}
+>
+  Park 0.30 m from the wall. Try a gain of 1, then 10, then 50.
+</CodeLab>
+```
+
+- A logged name is a variable the program sets at its top level to a number, `True`, `False` or a word. A name the program never sets has no column in that row, and a run that sets none of them adds no row.
+- Tapping a row puts its values back into the code: each name's top-level line gets the row's value, and a comment on the line stays. The row that matches the code on screen is marked.
+- Running the same program twice adds one row. The newest 20 rows are kept, in the browser, with the code: two labs that share a `storageKey` share a log.
+- A run stopped by hand adds nothing. A run that ended in an error adds a row with its values and no results.
+- With two or more names, three runs in a row that each changed more than one of them get a line above the table: "Your last 3 runs each changed more than one number." It goes when the next run changes one.
+- With variants, a row describes one case: the first that passed when the run passed, otherwise the first that did not. With a [project](#projects-one-press-many-worlds), a race's row carries a flag.
+- The log takes 156 px under the editor, out of the lab's height.
+
+## Tracks, laps and par
+
+A track is a closed loop of tape with a start line. The scenes `test-loop` (and `test-loop-clockwise`), `race-a` and `race-b` are tracks, and so is `track-<seed>` for any seed in the course's pool: `track-12` is the track the generator makes from seed 12, with the cargo rover on it. On a track:
+
+- The picture has a start line, and the strip above it is a stopwatch: the lap being driven ("Lap 2 7.1 s"), the lap before it, and the track's par where it has one. Every lap counts from the line, the first from a standing start.
+- `{ type: "laps", count: 2, maxLapTime: 11.9 }` asks for two laps, each of 11.9 s or less. `maxLapTime: "par"` uses the track's own par. The run ends when the last lap asked for crosses the line, so a program that loops for ever still finishes: the status is `ok` and the console says "All 2 laps are done, so the run ends here." Give `maxTime` room for a slow rover: a lap that is too slow should fail on its time, not on the cap.
+- `{ type: "stays-on-line", maxOff: 0.5 }` fails a run whose sensor bar is off the tape (its middle more than 6 cm from the tape's) for longer than half a second at a stretch.
+- Par is the first lap of the course's reference follower (`kp 3`, `kd 0.4`, 0.5 m/s, cargo rover, no noise) plus 5%, rounded to a tenth: 17.7 s on `race-a`, 20.4 s on `race-b`. A generated track's par is worked out the same way the first time the track is used, in about 15 ms.
+- The cargo rover is `rover="cargo"` on the lab, or `rover: "cargo"` on one case.
+
+```mdx
+<CodeLab
+  id="tune-the-cargo-rover"
+  kind="rover"
+  scene="test-loop"
+  lesson="5.7"
+  toolbox={["line_error"]}
+  log={["KP", "KD"]}
+  maxTime={26}
+  checks={[
+    { type: "laps", count: 2, maxLapTime: 11.9, label: "Two laps, each under 11.9 s" },
+    { type: "stays-on-line", maxOff: 0.5 },
+  ]}
+  variants={[
+    { label: "Anticlockwise", rover: "cargo" },
+    { label: "Clockwise", scene: "test-loop-clockwise", rover: "cargo" },
+    { label: "Crate off", checks: [] },
+  ]}
+  notes={[{ when: "max(sim.values('speed')) < 0.45", on: "fail", text: "Keep 0.5 m/s and calm the weave with `KD`." }]}
+  starter={`
+    from toolbox import line_error
+
+    KP = 3        # rad/s of turn for a full-strength error of 1
+    KD = 0        # rad/s of turn for each unit per second of change
+
+    prev = line_error()
+    while True:
+        error = line_error()
+        rate = (error - prev) / 0.02
+        robot.drive(0.5, KP * error + KD * rate)
+        plot("error", error)
+        prev = error
+        sleep(0.02)
+  `}
+  solution={`
+    from toolbox import line_error
+
+    KP = 3
+    KD = 0.4
+
+    prev = line_error()
+    while True:
+        error = line_error()
+        rate = (error - prev) / 0.02
+        robot.drive(0.5, KP * error + KD * rate)
+        plot("error", error)
+        prev = error
+        sleep(0.02)
+  `}
+>
+  Two laps each way, each under 11.9 s.
+</CodeLab>
+```
+
+What the lap checks say:
+
+| When | Text |
+| --- | --- |
+| Passed | Laps of 11.7 s and 11.4 s. (one lap: "A lap of 24.5 s."; three: "Laps of 16.8, 16.6 and 16.6 s.") |
+| A lap over the limit | Lap 1 took 13.5 s; the limit is 11.9 s. (against par: "Lap 2 took 21.1 s; par is 17.7 s.") |
+| A lap over by hundredths | Lap 1 took 11.94 s; the limit is 11.9 s. |
+| Too few laps by the cap | Finished 1 of 2 laps before the 26 s time limit. (none: "No lap was finished before the 26 s time limit.") |
+| On the tape | On the tape all the way. |
+| Off it for too long | Left the tape at 3.1 s, on a left-hand curve. ("on a right-hand curve", "on a straight") The time is when the bar left the tape, not when the half second ran out. |
+
+## Projects: one press, many worlds
+
+A project is a second button beside Run. Run practises in the lab's own cases. The project's button runs the program in the project's worlds, all of them, and only that passes the lab.
+
+```mdx
+<CodeLab
+  id="the-race"
+  kind="rover"
+  scene="race-a"
+  rover="cargo"
+  lesson="5.8"
+  toolbox={["line_error"]}
+  log={["KP", "KD"]}
+  maxTime={75}
+  checks={[
+    { type: "laps", count: 3, maxLapTime: "par" },
+    { type: "stays-on-line", maxOff: 0.5 },
+  ]}
+  variants={[{ label: "Race A" }, { label: "Race B", scene: "race-b" }]}
+  project={{ label: "Race", noun: "Track", tracks: 3 }}
+  realism={{ label: "Real sensors", noise: { line: 0.03 } }}
+  starter={`
+    from toolbox import line_error
+
+    KP = 4
+    KD = 0.6
+
+    prev = line_error()
+    while True:
+        error = line_error()
+        rate = (error - prev) / 0.02
+        robot.drive(0.5, KP * error + KD * rate)
+        plot("error", error)
+        prev = error
+        sleep(0.02)
+  `}
+>
+  Practise on the two tracks, then press Race.
+</CodeLab>
+```
+
+| Field | What it does |
+| --- | --- |
+| `label` | What the button says: "Race". |
+| `noun` | What one world is called. "Track" names the chips "Track 1", "Track 2" and words the progress line and the verdict. Defaults to "Case". |
+| `variants` | The worlds, written out as a lab's `variants` are: ten rooms, twenty seeds. Ten to twenty is the intended size. |
+| `tracks` | Instead of `variants`: this many generated tracks, drawn afresh from the pool each time the button is pressed, each with the cargo rover and its own par. |
+| `seeds` | The seeds `tracks` draws from. Defaults to the course's race pool, `RACE_SEEDS` in `src/lib/python/scenes.ts`: 30 of the 36 generated tracks. On each of them the reference pairs (kp 3 with kd 0.4, kp 4 with kd 0.6) lap three times inside par with at least 0.6 s to spare, and no follower without D does. The six left out are tracks where a P-only follower can just meet par. |
+| `checks`, `maxTime` | What a world of the project has to do, and its cap. Default to the lab's. |
+| `require` | How many of the worlds have to pass. Defaults to all of them. |
+
+How it behaves:
+
+- The worlds are worked out one after another in the background while the first plays. The status line counts them: "Running. Track 2 of 3". Stop cancels the whole run and nothing is judged.
+- The learner always sees a run played before a verdict: the chips and the checks are decided when playback of the world on screen reaches its end, at whatever speed, or at once with "Skip to the result".
+- The verdict is in the project's words: "Passed on all 3 tracks", "2 of 3 tracks passed."
+- An ordinary Run in a lab with a project is practice. It is checked and logged as usual, its result has `run: "practice"`, and it does not call `onPass`: the status line says "Passed in both cases. Now press Race." In a lesson, the Continue button asks for the project: "Press Race and pass all 3 tracks to continue."
+- A replay link made after a race carries the seeds of all its tracks and the one that was showing. No checks travel in a link, so the replay runs for the lab's `maxTime` where the race stopped at the finish line.
 
 ## Hints
 
@@ -489,7 +712,7 @@ Once a run in the simulator has played, the transport has a link button, "Copy a
 - `/replay` shows the program, read-only, over a `<FlightRecorder>` of the run. A link made by `<ExplainMoment>` also carries a time, and the page opens on that moment.
 - `<FlightRecorder source={{ replay: "…" }}>` and `<ClipQuiz>` use the same thing inside a lesson. Paste the whole address or only what follows `#run=`.
 - A link holds the simulator's version (`SIM_VERSION` in `src/lib/python/replay.ts`, now 1). Raise it whenever a change to the simulation would make an old program drive differently. `/replay` then says the link was made with an older version, shows the program, and runs it only when asked ("Run it on this version"). A link that cannot be read gets a plain message in place of the run.
-- A program too long to fit (about 8,000 characters of link) gets no link: the button does not change to "Link copied".
+- A program too long to fit (about 8,000 characters of link) gets no link, and the status line says so: "This program is too long for a link (a link holds about 8,000 characters once packed). Shorten it, or share the code itself."
 - The button is left out on a lab narrower than 448 px, and for a run on a real robot.
 
 ## Ghosts of earlier runs
@@ -584,7 +807,7 @@ What the learner reads when it does not pass ("your outline" when the corners ar
 | The learner's list is not there | Your program has no list called `corners`. Write your corners as `corners = [(0, 0), (1, 0), (1, 1)]`. | |
 | The list is not pairs of numbers | `corners` should be a list of (x, y) pairs, like `[(0, 0), (1, 0), (1, 1)]`. | |
 
-When the line both strays and misses, the bigger of the two distances is the one reported. In your own sentences `{distance}` becomes "0.75 m" and `{time}` "6.1 s"; `fail` replaces all three at once. A pass reads "Within 1 cm of the outline all the way, and it ended 1 cm from where it started." The check is decided at the moment the line first leaves the outline, so its row turns red in step with the playback. `result.checks[i].outline` holds the outline in world coordinates.
+When the line both strays and misses, the bigger of the two distances is the one reported. In your own sentences `{distance}` becomes "0.75 m" and `{time}` "6.1 s"; `fail` replaces all three at once. A pass reads "Within 1 cm of the outline all the way, and it ended 1 cm from where it started." Under half a centimetre it is said in millimetres ("Within 2 mm of the outline"), and under half a millimetre without a number ("On the outline all the way, and it ended where it started."), so it never says "0 cm". The check is decided at the moment the line first leaves the outline, so its row turns red in step with the playback. `result.checks[i].outline` holds the outline in world coordinates.
 
 Rules about the learner's shape itself (how many corners, how long the sides) are `expr` checks: the list is an ordinary variable there, `len(corners) <= 8`.
 
@@ -917,6 +1140,11 @@ These are the exact strings, so that lesson text can refer to them.
 | Passed, but a function in `saves` is not in the program | Passed, but your program has no function called `spin` to save to your toolbox. |
 | Passed, with variants | Passed in all 3 cases (two cases: "Passed in both cases"; with `require`: "Passed in 2 of 3 cases") |
 | Not passed, with variants | 1 of 3 cases passed. |
+| A project being worked out | Running. Track 2 of 3 |
+| A project passed | Passed on all 3 tracks (with `require`: "Passed on 10 of 12 rovers") |
+| A project not passed | 2 of 3 tracks passed. |
+| Practice that went well, in a lab with a project | Passed in both cases. Now press Race. |
+| A link that could not be made | This program is too long for a link (a link holds about 8,000 characters once packed). Shorten it, or share the code itself. |
 | Run pressed with a blank left | Fill in the blank on line 2 first. |
 | Opened from a "Send me a link" link | This is the code from your link. |
 | Inside a PredictPanel, before the prediction | The code runs once you have made your prediction. (The Run button reads "Make your prediction first".) |
@@ -936,6 +1164,8 @@ The checks list is headed "Checks". Next to the heading it says:
 | Some did not | 1 of 2 passed. Change the code and run it again. (A `readOnly` lab says only "1 of 2 passed.": there is no code to change.) |
 | With variants, enough cases passed | Passed in all 3 cases |
 | With variants, not enough | 1 of 3 cases passed. Change the code and run it again. |
+| Practice that went well, in a lab with a project | Both cases passed. This was practice: press Race to pass the lab. |
+| A case with `checks: []` | This case is here to watch. It is not checked, and it is no part of passing the lab. |
 | The run ended in an error | Not checked, because the program did not finish. |
 | Stop was pressed | Not checked, because the run was stopped. |
 | Running on a robot | Checks run in the simulator only. |
@@ -955,8 +1185,12 @@ Every error has a title, a plain explanation, and (when it adds something) Pytho
 | `math.pi` without `import math` | NameError on line 1 | Python does not know the name 'math'. Add 'import math' at the top of your program. |
 | `robot.wheel(0.5, 0.5)` | AttributeError on line 1 | robot has nothing called 'wheel'. Did you mean robot.wheels? |
 | `robot.wheels("fast", 1)` | TypeError on line 1 | robot.wheels(left, right): left must be a number, not the text 'fast'. |
-| `robot.wheels(0.5)` | TypeError on line 1 | robot.wheels() missing 1 required positional argument: 'right'. |
+| `robot.wheels(0.5)` | TypeError on line 1 | robot.wheels(left, right): missing 1 required positional argument: 'right'. |
 | `robot.stop(1)` | TypeError on line 1 | robot.stop() takes no arguments, but 1 was given. |
+| `readings / 50` with `readings` a list | TypeError on line 2 | Line 2 divides a list by a number. Python cannot do that. A list holds many values, and arithmetic works on one number at a time. Make one number from it first, for example `sum(readings) / len(readings)` for an average, or go through it with a `for` loop. |
+| `value * 2` where `value` is `None` | TypeError on line 3 | Line 3 multiplies None by a number. Python cannot do that. None is what a function gives back when it has no `return` line, and what a name holds before it is given a value. |
+| `"0.5" / 2` | TypeError on line 1 | Line 1 divides text by a number. Python cannot do that. Turn text into a number first with `float()` or `int()`. |
+| `round(total ** 0.5, 2)` with `total` negative | TypeError on line 2 | Line 2 has a complex number where an ordinary number is needed. Python makes one when it takes the square root of a negative number with `** 0.5`. Print the number under the root: it should not be negative. |
 | `1 / x` with `x = 0` | ZeroDivisionError on line 2 | Line 2 divides by zero. Check the value you divide by before dividing. |
 | `robot.line()[4]` | IndexError on line 2 | List index out of range. The position you asked for is past the end. A list of 4 items has positions 0 to 3. |
 | `import numpy` | ModuleNotFoundError on line 1 | There is no module called 'numpy' here. Python's standard library and setpoint are available. |

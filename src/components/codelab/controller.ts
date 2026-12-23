@@ -10,6 +10,7 @@ import { useSyncExternalStore } from "react";
 import {
   type CheckSpec,
   type LabKind,
+  type LabNote,
   type LabResult,
   type LabWorld,
   type RobotAdapter,
@@ -57,11 +58,31 @@ export type LabConfig = {
   /** The lesson the lab is in ("3.4"). It decides which version of a toolbox function the lab gets. */
   lesson?: string | null;
   hardware?: RobotAdapter | null;
+  /** Top-level variables whose values come back with each run, for the run log. */
+  log?: string[];
+  /** What the lab says about a run beyond its checks. */
+  notes?: LabNote[];
+  /** "project": only a project run passes this lab. An ordinary run is practice: judged and shown, never a pass. */
+  passBy?: "project";
   onResult?: (result: LabResult) => void;
   onPass?: (result: LabResult) => void;
 };
 
-export const SPEEDS = [1, 2, 4] as const;
+/**
+ * A run in worlds other than the lab's own: a race on tracks drawn when it starts, a project's ten rooms.
+ * What it leaves out is the lab's: its checks, its time limit, every world having to pass.
+ */
+export type ProjectRun = {
+  worlds: LabWorld[];
+  checks?: CheckSpec[];
+  maxTime?: number;
+  require?: number;
+  /** What one world is called while the run is worked out: "Track" gives "Track 2 of 3". */
+  noun: string;
+};
+
+/** Playback speeds. 16× is for runs a minute long: a three-lap race plays in a few seconds. */
+export const SPEEDS = [1, 2, 4, 16] as const;
 export type Speed = (typeof SPEEDS)[number];
 
 /** What a real robot was last told, for the robot view. */
@@ -82,6 +103,8 @@ export class LabController implements Playback {
   target: RunTarget = "sim";
   /** One recording per world of the run on screen. Empty before the first run. */
   takes: Recording[] = [];
+  /** Set while the run on screen is a project run: its worlds are in the picture, not the lab's own. */
+  project: ProjectRun | null = null;
   /** Earlier runs that finished, oldest first. Only kept when the lab asks for ghosts. */
   ghosts: Ghost[] = [];
   /** The ghost drawn boldly, by its run number, so it can be told from the others. */
@@ -145,15 +168,24 @@ export class LabController implements Playback {
     return this.phase === "ended" ? (this.recording?.outcome ?? null) : null;
   }
 
-  /** True when the lab runs its program in several named worlds. */
-  get hasVariants(): boolean {
-    return this.config.worlds.length > 1 || this.config.worlds[0]?.label !== "";
+  /** The worlds in the picture: those of the project run on screen, otherwise the lab's own. */
+  get worlds(): LabWorld[] {
+    return this.project?.worlds ?? this.config.worlds;
   }
 
-  /** How many worlds must pass for the run to pass. */
-  get needed(): number {
-    const total = this.config.worlds.length;
-    return Math.max(1, Math.min(total, Math.round(this.config.require ?? total)));
+  /** The checks a world is judged by: its own, else the project's, else the lab's. An empty list of its own means it is not judged. */
+  checksOf(index: number): CheckSpec[] {
+    return this.worlds[index]?.checks ?? this.project?.checks ?? this.config.checks;
+  }
+
+  /** True when the lab runs its program in several named worlds. */
+  get hasVariants(): boolean {
+    return this.worlds.length > 1 || this.worlds[0]?.label !== "";
+  }
+
+  /** How many worlds have reported how they ended, of how many: the progress of a run still being worked out. */
+  get progress(): { done: number; total: number } {
+    return { done: this.takes.filter((take) => take.done).length, total: this.takes.length };
   }
 
   /** True while there is something for Stop to stop. */
@@ -178,7 +210,7 @@ export class LabController implements Playback {
   /** The settings for the next run. Read when a run starts and when it ends. */
   configure(config: LabConfig): void {
     this.config = config;
-    if (this.shown >= config.worlds.length) this.shown = 0;
+    if (this.shown >= this.worlds.length) this.shown = 0;
   }
 
   /** Carry the count of failed runs over from an earlier visit. */
@@ -212,6 +244,7 @@ export class LabController implements Playback {
   /** Forget the run on screen. */
   private clear(): void {
     this.takes = [];
+    this.project = null;
     this.ghosts = [];
     this.emphasis = null;
     this.phase = "idle";
@@ -227,7 +260,7 @@ export class LabController implements Playback {
    * Choosing the one already on screen plays it again.
    */
   select(index: number): void {
-    if (index < 0 || index >= this.config.worlds.length || this.target !== "sim") return;
+    if (index < 0 || index >= this.worlds.length || this.target !== "sim") return;
     if (index === this.shown && this.phase !== "ended") return;
     this.shown = index;
     if (this.takes.length > 0) {
@@ -247,7 +280,8 @@ export class LabController implements Playback {
     const keep = this.config.ghosts ?? 0;
     const status = this.settled ? this.recording?.outcome?.status : undefined;
     let ghosts = this.ghosts;
-    if (keep > 0 && this.target === "sim" && (status === "ok" || status === "time-limit")) {
+    // A project run is in other worlds: its trails would lie over the wrong rooms.
+    if (keep > 0 && this.target === "sim" && !this.project && (status === "ok" || status === "time-limit")) {
       ghosts = [...ghosts.filter((ghost) => ghost.code !== this.code), { run: this.runs, code: this.code, takes: this.takes }];
     }
     ghosts = ghosts.filter((ghost) => ghost.code !== next).slice(-Math.max(0, keep));
@@ -275,15 +309,23 @@ export class LabController implements Playback {
     return names ? resolveToolbox(names, this.config.lesson ?? null, toolboxStore.get(), COURSE_TOOLBOX) : null;
   }
 
-  run(code: string, usedSolution = false): void {
+  /**
+   * Run a program: in the lab's own worlds, or with `project` in that run's (a race, a project's rooms).
+   * A project run only happens in the simulator.
+   */
+  run(code: string, usedSolution = false, project: ProjectRun | null = null): void {
     this.handle?.stop();
     this.handle = null;
 
     const target = this.target;
+    if (target !== "sim" || !project?.worlds.length) project = null;
     // A real robot is one world, whatever the lab's variants say.
-    const worlds = target === "sim" ? this.config.worlds : this.config.worlds.slice(0, 1);
+    const worlds = project ? project.worlds : target === "sim" ? this.config.worlds : this.config.worlds.slice(0, 1);
     const takes = worlds.map(() => new Recording());
     this.keepGhost(code);
+    if (project) this.ghosts = [];
+    if (project !== this.project) this.shown = 0;
+    this.project = project;
     this.takes = takes;
     this.code = code;
     this.usedSolution = usedSolution;
@@ -298,10 +340,12 @@ export class LabController implements Playback {
     this.phase = runtime.hasIdle() ? "live" : "starting";
     const current = () => this.takes === takes;
 
-    const { checks, maxTime, hardware, saves } = this.config;
+    const { hardware, saves, log, notes } = this.config;
+    const checks = project?.checks ?? this.config.checks;
+    const maxTime = project?.maxTime ?? this.config.maxTime;
     const toolbox = this.toolbox()?.entries;
     this.handle = startRun(
-      { code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks, maxTime, target, hardware: target === "hardware" ? this.observe(hardware ?? null) : null, toolbox, saves },
+      { code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks, maxTime, target, hardware: target === "hardware" ? this.observe(hardware ?? null) : null, toolbox, saves, log, notes },
       {
         onPhase: (phase) => {
           if (!current()) return;
@@ -329,12 +373,15 @@ export class LabController implements Playback {
         onFinished: (world, outcome, duration) => {
           if (!current()) return;
           takes[world]?.finish(outcome, duration);
+          // One more world is in: the progress line of a long run moves on.
+          if (takes.length > 1) this.emit();
         },
         onDone: (computeMs) => {
           if (!current()) return;
           this.handle = null;
           this.computeMs = computeMs;
-          this.phase = "live";
+          // Every world may have reported, and the run been played to its end, a frame before this arrives: an ended run stays ended.
+          if (this.phase !== "ended") this.phase = "live";
           // A run with no frames (a real robot, or one that never started) has nothing to play back.
           const recording = this.recording;
           if (recording && !recording.layout) {
@@ -443,17 +490,28 @@ export class LabController implements Playback {
     this.t = recording.duration;
 
     const sim = this.target === "sim";
+    const worlds = this.worlds;
     const outcomes = this.takes.map((take) => take.outcome as RunOutcome);
-    const passes = outcomes.map((outcome) => sim && (outcome.status === "ok" || outcome.status === "time-limit") && outcome.checks.every((check) => check.pass));
+    const ran = (outcome: RunOutcome) => outcome.status === "ok" || outcome.status === "time-limit";
+    // A world with an empty list of checks of its own is played and not judged: it is no part of the pass.
+    const open = outcomes.map((outcome, i) => outcome.unjudged === true || worlds[i]?.checks?.length === 0);
+    const passes = outcomes.map((outcome, i) => sim && !open[i] && ran(outcome) && outcome.checks.every((check) => check.pass));
     // Stopping a run by hand, or failing to start one, says nothing about the code.
     const judged = sim && !outcomes.some((outcome) => outcome.status === "stopped" || outcome.status === "unavailable");
-    const passed = judged && passes.filter(Boolean).length >= Math.min(this.needed, outcomes.length);
-    this.verdicts = passes.map((pass) => (!judged ? "-" : pass ? "p" : "f")).join("");
+    const counted = open.filter((skip) => !skip).length;
+    const needed = Math.max(1, Math.min(counted, Math.round((this.project ? this.project.require : this.config.require) ?? counted)));
+    // With nothing to judge, a run passes as a lab without checks does: by finishing.
+    const passed = judged && (counted === 0 ? outcomes.every(ran) : passes.filter(Boolean).length >= needed);
+    this.verdicts = passes.map((pass, i) => (!judged || open[i] ? "-" : pass ? "p" : "f")).join("");
+    // In a lab that is passed by its project, an ordinary run is practice: it can go well, and it never passes the lab.
+    const practice = this.config.passBy === "project" && !this.project;
     if (!passed && judged) this.failedRuns += 1;
-    if (passed) this.passedBefore = true;
+    if (passed && !practice) this.passedBefore = true;
 
     // The world that explains the result: the first that passed when the run passed, otherwise the first that did not.
-    const telling = outcomes[Math.max(0, passes.indexOf(passed))];
+    let tells = passes.findIndex((pass, i) => !open[i] && pass === passed);
+    if (tells < 0) tells = Math.max(0, open.indexOf(false));
+    const telling = outcomes[tells];
     const result: LabResult = {
       id: this.config.id,
       passed,
@@ -469,19 +527,25 @@ export class LabController implements Playback {
     };
     if (sim && this.hasVariants) {
       result.variants = outcomes.map((outcome, i) => ({
-        label: this.config.worlds[i]?.label ?? "",
+        label: worlds[i]?.label ?? "",
         passed: passes[i],
+        ...(open[i] ? { unjudged: true } : {}),
         status: outcome.status,
         checks: outcome.checks,
         error: outcome.error,
         time: outcome.programTime,
       }));
+      result.world = worlds[tells]?.label ?? "";
     }
     const saved = outcomes.find((outcome) => outcome.saved)?.saved;
     if (saved) result.saved = saved;
+    if (telling.logged) result.logged = telling.logged;
+    if (telling.notes?.length) result.notes = telling.notes;
+    if (this.project) result.run = "project";
+    else if (practice) result.run = "practice";
     this.result = result;
     this.config.onResult?.(result);
-    if (passed) this.config.onPass?.(result);
+    if (passed && !practice) this.config.onPass?.(result);
   }
 
   seek(t: number): void {

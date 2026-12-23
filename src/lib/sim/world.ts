@@ -22,8 +22,11 @@ export type Obstacle = RectObstacle | CircleObstacle | WallObstacle;
 /** A strip of dark tape on the floor, for line-following. `width` in metres. */
 export type Tape = { points: Vec2[]; width: number; closed?: boolean };
 
-/** A circular region the robot should reach. */
-export type Goal = { id: string; x: number; y: number; r: number; label?: string };
+/**
+ * A circular region the robot should reach. `noun` is what the lesson calls it when it is not a pad
+ * ("mark", "dock", "bay"): messages then say "on the mark" where they would say "on the pad".
+ */
+export type Goal = { id: string; x: number; y: number; r: number; label?: string; noun?: string };
 
 export type Bounds = { minX: number; maxX: number; minY: number; maxY: number };
 

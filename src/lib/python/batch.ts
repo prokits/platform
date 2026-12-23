@@ -33,6 +33,8 @@ export type BatchOptions = {
   vary?: BatchVary;
   /** Copy i uses seed + i unless its variant names one. Defaults to 1. */
   seed?: number;
+  /** The seeds by name, one per copy, in place of seed + i. Without `variants` or `count`, there is one copy per seed. */
+  seeds?: number[];
 };
 
 /** The most copies a batch draws. */
@@ -45,19 +47,21 @@ const sceneOf = (copy: LabWorld): RoverScene => copy.scene as RoverScene;
  * The same options always give the same copies. Throws a SceneError, written for the lesson's author, when they cannot work.
  */
 export function batchCopies(scene: RoverScene, options: BatchOptions = {}): LabWorld[] {
-  const { variants, vary, seed = 1 } = options;
+  const { variants, vary, seed = 1, seeds } = options;
+  if (seeds && seeds.some((one) => !Number.isInteger(one))) throw new SceneError(`seeds is [${seeds.join(", ")}]. Each seed is a whole number.`);
   let copies: LabWorld[];
   if (variants && variants.length > 0) {
     copies = resolveWorlds("rover", scene, variants);
   } else {
-    const count = options.count ?? 1;
+    const count = options.count ?? seeds?.length ?? 1;
     if (!Number.isInteger(count) || count < 1 || count > BATCH_LIMIT) throw new SceneError(`count is ${count}. Give a whole number from 1 to ${BATCH_LIMIT}.`);
     copies = Array.from({ length: count }, (_, i) => ({ label: count === 1 ? "" : `Rover ${i + 1}`, scene }));
   }
   if (copies.length > BATCH_LIMIT) throw new SceneError(`A batch draws at most ${BATCH_LIMIT} runs. This one has ${copies.length}.`);
+  if (seeds && seeds.length !== copies.length) throw new SceneError(`seeds names ${seeds.length} ${seeds.length === 1 ? "seed" : "seeds"} and there are ${copies.length} ${copies.length === 1 ? "run" : "runs"}. Give one seed for each run.`);
 
   return copies.map((copy, i) => {
-    const own = copy.seed ?? seed + i;
+    const own = copy.seed ?? seeds?.[i] ?? seed + i;
     if (!vary) return { ...copy, seed: own };
     // A separate random stream for the copy's build differences, so it does not echo the rover's own noise.
     const rng = createRng(Math.imul(own, 0x9e3779b1) ^ 0x5bd1e995);
@@ -106,6 +110,8 @@ export type Track = {
   distance: number;
   /** Set when the program stopped with an error in this copy. */
   error?: LabError;
+  /** What the batch's `notes` had to say about this run. Python programs only. */
+  notes?: string[];
 };
 
 const TRAIL_SPACING = 0.012;
@@ -157,13 +163,15 @@ export function recordingTrack(copy: LabWorld, recording: Recording): Track {
   const rover = recording.layout?.kind === "rover";
   const outcome = recording.outcome;
   const error = outcome && outcome.status !== "ok" && outcome.status !== "time-limit" ? outcome.error : undefined;
-  return makeTrack(
+  const track = makeTrack(
     copy,
     rover ? recording.count : 0,
     (i) => ({ x: recording.at(i, 0), y: recording.at(i, 1), theta: recording.at(i, 2), bumper: recording.at(i, 6) > 0.5 }),
     recording.goals.map((goal) => ({ id: goal.id, t: goal.t })),
     error,
   );
+  if (outcome?.notes && outcome.notes.length > 0) track.notes = outcome.notes;
+  return track;
 }
 
 function resultTrack(copy: LabWorld, result: RunResult): Track {
@@ -288,7 +296,8 @@ export type Verdict = {
 };
 
 /**
- * What to say about how a run ended, in a few words: "Contact", "On the pad", "0.20 m short".
+ * What to say about how a run ended, in a few words: "Contact", "On the pad", "0.20 m short". A goal that
+ * names its own word (`noun: "mark"`) is called that: "On the mark".
  * Null when there is nothing to say (no pads, nothing touched).
  */
 export function verdictOf(track: Track, unit: "m" | "cm" = "m"): Verdict | null {
@@ -301,7 +310,7 @@ export function verdictOf(track: Track, unit: "m" | "cm" = "m"): Verdict | null 
   let goal = goals[0];
   for (const one of goals) if (Math.hypot(one.x - end.x, one.y - end.y) < Math.hypot(goal.x - end.x, goal.y - end.y)) goal = one;
   const miss = Math.hypot(goal.x - end.x, goal.y - end.y);
-  if (miss <= goal.r) return { tone: "green", text: "On the pad", at: track.duration };
+  if (miss <= goal.r) return { tone: "green", text: `On the ${goal.noun ?? "pad"}`, at: track.duration };
   // Short of the pad or past it, measured along the line from the start to the pad. A miss to the side is just "off".
   const reach = Math.hypot(goal.x - start.x, goal.y - start.y);
   if (reach < 1e-6) return { tone: "ink", text: `${lengthText(miss, unit)} off`, at: track.duration };
@@ -312,6 +321,11 @@ export function verdictOf(track: Track, unit: "m" | "cm" = "m"): Verdict | null 
   const gap = Math.abs(reach - along);
   if (across > gap) return { tone: "ink", text: `${lengthText(miss, unit)} off`, at: track.duration };
   return { tone: "ink", text: `${lengthText(gap, unit)} ${along < reach ? "short" : "past"}`, at: track.duration };
+}
+
+/** What a scene's goals are called in a sentence: "pad", unless its first goal names its own word. */
+export function padWord(scene: RoverScene): string {
+  return scene.world.goals?.[0]?.noun ?? "pad";
 }
 
 /** True when the run ended with the rover on one of its world's pads. */

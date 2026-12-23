@@ -149,7 +149,7 @@ export function Transport({ lab, onCopyLink }: { lab: LabController; onCopyLink?
         <div className="ml-auto flex items-center gap-1 @5xl/lab:ml-0">
           {onCopyLink && <CopyLink copy={onCopyLink} disabled={!usable || phase !== "ended"} />}
           <Segmented size="sm" aria-label="Playback speed" value={String(speed)} onChange={(value) => lab.setSpeed(Number(value) as Speed)} options={SPEED_OPTIONS} />
-          <IconButton label="Skip to end" size="sm" disabled={!usable || atEnd} onClick={() => lab.skipToEnd()} className="-mr-1.5">
+          <IconButton label="Skip to the result" size="sm" disabled={!usable || atEnd} onClick={() => lab.skipToEnd()} className="-mr-1.5">
             <SkipForward strokeWidth={2.25} />
           </IconButton>
         </div>

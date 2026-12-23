@@ -6,8 +6,8 @@
  * Everything is in metres, +x right, +y up.
  */
 import type { Vec2 } from "@/lib/math/vec";
-import { DEFAULT_ROVER, type Obstacle, PAYLOAD, type RoverNoise, type RoverParams, type World, room } from "@/lib/sim";
-import { COURSE_SCENES, COURSE_SCENE_SUMMARIES } from "./course-scenes";
+import { CARGO, DEFAULT_ROVER, type Obstacle, PAYLOAD, type RoverNoise, type RoverParams, TRACK_SEEDS, type World, room, trackWorld } from "@/lib/sim";
+import { COURSE_SCENES, COURSE_SCENE_SUMMARIES, trackScene } from "./course-scenes";
 import type { ArmScene, LabKind, LabVariant, LabWorld, MotorScene, RoverScene, Scene, SceneInput } from "./types";
 
 const PI = Math.PI;
@@ -352,10 +352,37 @@ export class SceneError extends Error {}
  * `from`, when given, is what an object without `base` changes (a variant changes its lab's scene); otherwise that
  * is the plainest preset of the kind.
  */
+/** Tracks made from a seed, kept: making one runs the reference follower round it to find its par. */
+/**
+ * Pool seeds on which a follower with no D term meets par at some gain (kp 3.5 to 5, by 3% to 5% over the
+ * reference's first lap). A race is won by taming the weave, so its tracks are not drawn from these.
+ */
+const P_ONLY_MEETS_PAR: readonly number[] = [3, 8, 16, 20, 23, 30];
+
+/** The seeds a race draws its tracks from: the course's pool of generated tracks, less those a P-only follower can pass. */
+export const RACE_SEEDS: readonly number[] = TRACK_SEEDS.filter((seed) => !P_ONLY_MEETS_PAR.includes(seed));
+
+const generated = new Map<number, RoverScene | null>();
+
+/**
+ * The scene of a generated track, by name: "track-12" is the track `trackWorld(12)` makes, with the cargo rover on
+ * it and its par worked out. Null for a name that is not one, or a seed that makes no track.
+ */
+export function generatedTrack(name: string): RoverScene | null {
+  const match = /^track-(\d{1,9})$/.exec(name);
+  if (!match) return null;
+  const seed = Number(match[1]);
+  if (!generated.has(seed)) {
+    const track = trackWorld(seed);
+    generated.set(seed, track ? { ...trackScene(`Race track ${seed}`, track, true), track: { ...trackScene("", track).track!, seed } } : null);
+  }
+  return generated.get(seed) ?? null;
+}
+
 export function resolveScene(kind: LabKind, input: SceneInput | undefined, from?: Scene): Scene {
   if (input === undefined) return from ?? SCENES[DEFAULT_SCENE[kind]];
   if (typeof input === "string") {
-    const preset = (SCENES as Record<string, Scene>)[input];
+    const preset = (SCENES as Record<string, Scene>)[input] ?? generatedTrack(input);
     if (!preset) throw new SceneError(`There is no scene called "${input}". The ${kind} scenes are: ${sceneNamesFor(kind).join(", ")}.`);
     if (preset.kind !== kind) throw new SceneError(`The scene "${input}" is a ${preset.kind} scene, but this lab's kind is "${kind}".`);
     return preset;
@@ -365,12 +392,14 @@ export function resolveScene(kind: LabKind, input: SceneInput | undefined, from?
   // A scene built from nothing but a few goals should not inherit a preset's name. One built on a named scene keeps it.
   const untitled = base === undefined && !from && (rest as { title?: string }).title === undefined;
   if (start.kind === "rover") {
-    const overrides = rest as Partial<RoverScene> & Partial<World> & { world?: Partial<World> };
+    const overrides = rest as Partial<Omit<RoverScene, "rover">> & Partial<World> & { world?: Partial<World>; rover?: Partial<RoverParams> | "cargo" };
     const world: World = { ...start.world, ...(overrides.world ?? {}) };
     const scene: Record<string, unknown> = { ...start };
     for (const [key, value] of Object.entries(overrides)) {
       if (value === undefined || key === "world") continue;
       if ((WORLD_KEYS as readonly string[]).includes(key)) (world as Record<string, unknown>)[key] = value;
+      // "cargo" is the rover with a full crate on, by name.
+      else if (key === "rover") scene.rover = roverChanges(start.rover, value as Partial<RoverParams> | "cargo");
       else scene[key] = value;
     }
     if (untitled) scene.title = "Custom scene";
@@ -384,6 +413,21 @@ export function resolveScene(kind: LabKind, input: SceneInput | undefined, from?
     }
   }
   return merged;
+}
+
+/** A scene's changes to the rover with more put on top. "cargo" is the full crate; an object replaces what the scene had, as it always did. */
+function roverChanges(had: Partial<RoverParams> | undefined, more: Partial<RoverParams> | "cargo"): Partial<RoverParams> {
+  return more === "cargo" ? { ...(had ?? {}), ...CARGO } : more;
+}
+
+/**
+ * A lab's scene with the lab's own rover on it: changes to the reference rover on top of the scene's, or "cargo"
+ * for the rover with a full crate. Left out, the scene as it is.
+ */
+export function withRover(scene: Scene, rover: Partial<RoverParams> | "cargo" | undefined): Scene {
+  if (rover === undefined) return scene;
+  if (scene.kind !== "rover") throw new SceneError("rover only means something in a rover lab.");
+  return { ...scene, rover: { ...(scene.rover ?? {}), ...(rover === "cargo" ? CARGO : rover) } };
 }
 
 /** The region a rover scene shows when it does not say. */
@@ -414,15 +458,30 @@ export function resolveWorlds(kind: LabKind, scene: Scene, variants: LabVariant[
     if (seen.has(label)) throw new SceneError(`Two variants are both called "${label}". Give each its own label.`);
     seen.add(label);
     let world = resolveScene(kind, variant.scene, scene);
-    const roverOnly = variant.rover !== undefined || variant.payload !== undefined || variant.noise !== undefined;
+    const roverOnly = variant.rover !== undefined || variant.payload !== undefined || variant.noise !== undefined || variant.knock !== undefined;
     if (world.kind === "rover") {
       if (variant.rover !== undefined || variant.payload !== undefined) {
-        world = { ...world, rover: { ...(world.rover ?? {}), ...(variant.rover ?? {}) }, payload: variant.payload ?? world.payload };
+        world = { ...world, rover: { ...(world.rover ?? {}), ...(variant.rover === "cargo" ? CARGO : (variant.rover ?? {})) }, payload: variant.payload ?? world.payload };
+      }
+      if (variant.knock !== undefined) {
+        const { t, angle } = variant.knock;
+        if (!(typeof t === "number" && t >= 0) || typeof angle !== "number" || !Number.isFinite(angle)) throw new SceneError(`The knock of variant "${label}" needs a time in seconds, 0 or more, and an angle in radians: { t: 4, angle: 0.35 }.`);
+        world = { ...world, knock: variant.knock };
       }
     } else if (roverOnly) {
-      throw new SceneError(`The variant "${label}" sets rover, payload or noise. Only rover labs have those.`);
+      throw new SceneError(`The variant "${label}" sets rover, payload, noise or knock. Only rover labs have those.`);
     }
+    if (variant.checks !== undefined && !Array.isArray(variant.checks)) throw new SceneError(`The checks of variant "${label}" must be a list. An empty list plays the case without judging it.`);
+    if (variant.maxTime !== undefined && !(variant.maxTime > 0)) throw new SceneError(`The maxTime of variant "${label}" must be a number of seconds, more than 0.`);
     const mixed = noise || variant.noise ? { ...(noise ?? {}), ...(variant.noise ?? {}) } : undefined;
-    return { label, scene: world, noise: mixed, seed: variant.seed, call };
+    return {
+      label,
+      scene: world,
+      noise: mixed,
+      seed: variant.seed,
+      call,
+      ...(variant.checks !== undefined ? { checks: variant.checks } : {}),
+      ...(variant.maxTime !== undefined ? { maxTime: variant.maxTime } : {}),
+    };
   });
 }

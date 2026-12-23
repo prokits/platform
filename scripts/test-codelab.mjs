@@ -34,6 +34,7 @@ import { describeCheck, evaluateCheck } from "../src/lib/python/checks.ts";
 import { resolveScene, resolveWorlds, roverParams } from "../src/lib/python/scenes.ts";
 import { Rover } from "../src/lib/sim/rover.ts";
 import { SHARE_LIMIT, readShareLink, shareLink } from "../src/lib/python/share.ts";
+import { readReplayLink, unpackReplay } from "../src/lib/python/replay.ts";
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(`--${name}`);
@@ -107,7 +108,7 @@ async function open(name, { width = 1180, height = 900, query = "", path = `/dev
     close: () => context.close(),
     run: () => lab.locator("[data-lab-run]").click(),
     stop: () => lab.locator("[data-lab-stop]").click(),
-    skip: () => lab.getByRole("button", { name: "Skip to end" }).click(),
+    skip: () => lab.getByRole("button", { name: "Skip to the result" }).click(),
     speed: (label) => lab.getByRole("radio", { name: label, exact: true }).click(),
     phase: (phase, timeout) => until((p) => document.querySelector("[data-codelab]")?.dataset.phase === p, phase, timeout, `phase "${phase}"`),
     status: (status, timeout) => until((s) => document.querySelector("[data-codelab]")?.dataset.status === s, status, timeout, `status "${status}"`),
@@ -141,7 +142,7 @@ async function open(name, { width = 1180, height = 900, query = "", path = `/dev
         (count) => {
           if ((window.__labResults ?? []).length > count) return true;
           const root = document.querySelector("[data-codelab]");
-          const skip = root?.querySelector('button[aria-label="Skip to end"]:not(:disabled)');
+          const skip = root?.querySelector('button[aria-label="Skip to the result"]:not(:disabled)');
           if (root?.dataset.phase === "live" && skip) skip.click();
           return false;
         },
@@ -185,8 +186,12 @@ function docExamples() {
       return source === null ? undefined : new Function(`return (${source})`)();
     };
     const props = { id: text("id"), kind: text("kind"), scene: text("scene") ?? js("scene"), checks: js("checks"), starter: js("starter"), solution: js("solution"), maxTime: js("maxTime") };
-    for (const name of ["variants", "require", "hints", "blankChoices", "recorder", "noise", "ghosts", "saves", "toolbox"]) {
+    for (const name of ["variants", "require", "hints", "blankChoices", "recorder", "noise", "ghosts", "saves", "toolbox", "log", "notes", "project", "realism", "consoleLines"]) {
       const given = js(name);
+      if (given !== undefined) props[name] = given;
+    }
+    for (const name of ["rover", "lesson"]) {
+      const given = text(name) ?? js(name);
       if (given !== undefined) props[name] = given;
     }
     const measure = text("measure");
@@ -337,7 +342,7 @@ async function puzzle(order, { spec: extra = {}, ...options } = {}) {
         (count) => {
           if ((window.__labResults ?? []).length > count) return true;
           const node = document.querySelector("[data-order-run]");
-          const skip = node?.querySelector('button[aria-label="Skip to end"]:not(:disabled)');
+          const skip = node?.querySelector('button[aria-label="Skip to the result"]:not(:disabled)');
           if (node?.dataset.phase === "live" && skip) skip.click();
           return false;
         },
@@ -1775,7 +1780,7 @@ const tests = {
     same(describeCheck(circle).label, "Draw the outline, within 8 cm", "the label");
     // Once round the post from (0, -0.5), the way lesson 3.1's rover goes.
     let got = judge(circle, drawnFacts(arc(0, 0, 0.5, -Math.PI / 2, 2 * Math.PI)));
-    same([got.pass, got.message, got.outline.closed, got.outline.points.length], [true, "Within 0 cm of the outline all the way, and it ended 0 cm from where it started.", true, 36], "the whole circle");
+    same([got.pass, got.message, got.outline.closed, got.outline.points.length], [true, "Within 2 mm of the outline all the way, and it ended where it started.", true, 36], "the whole circle");
     // 0.5 / 0.25 the wrong way round: a tight circle beside the start that never goes round the post.
     const tight = drawnFacts(arc(0, -0.375, 0.125, -Math.PI / 2, 2 * Math.PI));
     got = judge(circle, tight);
@@ -1859,8 +1864,9 @@ const tests = {
     same([await t.lab.locator("[data-lab-outline]").count(), await t.lab.locator("[data-lab-pen]").count()], [0, 0], "before a run there is no outline and no line");
     let result = await t.runToEnd();
     check(result.passed, `the reference circle did not pass: ${JSON.stringify(result.checks)}`);
-    const said = /^Within (\d+) cm of the outline all the way, and it ended (\d+) cm from where it started\.$/.exec(result.checks[0].message);
-    check(said && Number(said[2]) <= 2, `the reference should end about 1 cm from its start: ${result.checks[0].message}`);
+    // A line this close is said in millimetres: "Within 0 cm" told the learner nothing.
+    const said = /^Within (\d+) (mm|cm) of the outline all the way, and it ended (?:(\d+) (mm|cm) from )?where it started\.$/.exec(result.checks[0].message);
+    check(said && (said[3] === undefined || Number(said[3]) * (said[4] === "cm" ? 10 : 1) <= 20) && !result.checks[0].message.includes(" 0 "), `the reference should end about 1 cm from its start: ${result.checks[0].message}`);
     measured["trail-near: lesson 3.1's reference circle"] = result.checks[0].message;
     // The outline is paint on the floor in the colour of plans; the pen line is ink, and as long as the lap.
     same(await t.lab.locator("[data-lab-outline]").getAttribute("data-lab-outline"), "36", "the outline in the picture");
@@ -2270,7 +2276,7 @@ const tests = {
       3_000,
       "the picture to scroll into view",
     );
-    await t.root.getByRole("button", { name: "Skip to end" }).click();
+    await t.root.getByRole("button", { name: "Skip to the result" }).click();
     await t.until(() => document.querySelector("[data-order-run]").dataset.solved === "true", null, 10_000, "the puzzle to be solved");
     await t.barOpens();
     check((await t.overflow()) <= 0, `after the run the page is ${await t.overflow()} px wider than the phone`);
@@ -2312,7 +2318,7 @@ const tests = {
         () => {
           const lab = document.querySelector("[data-codelab]");
           if (lab.dataset.phase !== "ended") window.__sawRun = true;
-          const skip = lab.querySelector('button[aria-label="Skip to end"]:not(:disabled)');
+          const skip = lab.querySelector('button[aria-label="Skip to the result"]:not(:disabled)');
           if (lab.dataset.phase === "live" && skip) skip.click();
           return window.__sawRun && lab.dataset.phase === "ended";
         },
@@ -2437,7 +2443,7 @@ const tests = {
     await t.until(
       () => {
         const lab = document.querySelector("[data-codelab]");
-        const skip = lab.querySelector('button[aria-label="Skip to end"]:not(:disabled)');
+        const skip = lab.querySelector('button[aria-label="Skip to the result"]:not(:disabled)');
         if (lab.dataset.phase === "live" && skip) skip.click();
         return lab.dataset.phase === "ended";
       },
@@ -2862,7 +2868,547 @@ const tests = {
     check((await t.page.locator("body").innerText()).includes("robot.wheels(0.5, 0.5)"), "the replay page should show the program");
     return t;
   },
+
+  /* ---- Chapter 5's labs, as docs/curriculum/chapters/05-feedback.md plans them. Each reference has to pass and each named wrong program has to fail in its own words. ---- */
+
+  "ch5 5.2: KP 4 parks in all three cases, KP 50 fails on the wobble with its number, and every run is logged": async () => {
+    const t = await open("ch5-park", { query: spec({ ...PARK_LAB, starter: PARK(4) }) });
+    let result = await t.runToEnd();
+    check(result.passed && result.variants.every((one) => one.passed), `KP 4 should pass every case: ${brief(result)}`);
+    same(result.variants.map((one) => one.checks.length), [3, 3, 2], "the moving box has two checks of its own");
+    same(result.logged, { KP: 4 }, "what the run logged");
+    measured["5.2, KP 4"] = brief(result);
+    same(await logRows(t), [{ text: "KP 4 settled by 2.3 s spread 0.02 no contact Empty", current: true }], "the log after one run");
+    // The same program again adds no row.
+    await t.runToEnd();
+    same((await logRows(t)).length, 1, "rows after running the same program twice");
+
+    await t.setCode(PARK(50));
+    result = await t.runToEnd();
+    check(!result.passed, "KP 50 should not pass");
+    same(result.world, "Empty", "the case the result describes");
+    same(result.checks[1].message, "The wheel speed wobbled by about 0.2 m/s after parking. Your gain multiplies the sensor's noise.", "the wobble, with its number");
+    measured["5.2, KP 50"] = brief(result);
+    const rows = await logRows(t);
+    same([rows.length, rows[0].text.startsWith("KP 50 "), rows[0].current, rows[1].current], [2, true, true, false], "two rows, newest first");
+    // Tapping the older row puts its number back, and keeps the comment on the line.
+    await t.lab.locator("[data-log-row]").nth(1).click();
+    same((await t.editorText()).split("\n")[0], "KP = 4", "the first line after tapping the KP 4 row");
+    same((await logRows(t)).map((row) => row.current), [false, true], "the row that matches the code");
+
+    // A weak gain never gets there with the package on, and the message says how close it came.
+    await t.setCode(PARK(1));
+    result = await t.runToEnd();
+    const loaded = result.variants[1].checks[0];
+    same(loaded.message, "Never got within 2 cm of 0.30 m. The closest was 0.35 m.", "KP 1 with the package on");
+    // KP 10 parks in time and still fails on the wobble: the two checks are separate.
+    await t.setCode(PARK(10));
+    result = await t.runToEnd();
+    same([result.checks[0].pass, result.checks[1].pass], [true, false], "KP 10: parked, not calm");
+    measured["5.2, KP 10"] = brief(result);
+    // One argument where robot.drive takes two: the message names the call, and Python's own wording is not shown.
+    await t.setCode(PARK(4, "robot.drive(KP * error)"));
+    result = await t.runToEnd();
+    same([result.status, result.error.message, result.error.detail ?? null], ["error", "`robot.drive(v, w)`: missing 1 required positional argument: 'w'.".replaceAll("`", ""), null], "robot.drive with one argument");
+    return t;
+  },
+
+  "ch5 run log: rows are kept with the code, and three runs that each change two numbers get the note": async () => {
+    const lab = {
+      kind: "rover",
+      scene: "open-floor",
+      log: ["A", "B"],
+      maxTime: 2,
+      checks: [{ type: "expr", python: "A < 5", label: "A is small", fail: "A is {A}, and B is {B:.1f}." }],
+    };
+    const program = (a, b) => `A = ${a}\nB = ${b}\nrobot.stop()\n`;
+    const t = await open("ch5-log", { query: spec({ ...lab, starter: program(1, 1) }) });
+    check((await t.lab.locator("[data-lab-log]").innerText()).includes("Each run adds a row here"), "an empty log should say what it is for");
+    await t.runToEnd();
+    for (const [a, b] of [[2, 2], [3, 3]]) {
+      await t.setCode(program(a, b));
+      await t.runToEnd();
+    }
+    same(await t.lab.locator("[data-lab-log-note]").count(), 0, "the note after two changes");
+    await t.setCode(program(6, 4));
+    const result = await t.runToEnd();
+    // An expr check's own failure text can quote the learner's values.
+    same(result.checks[0].message, "A is 6, and B is 4.0.", "the failure text of an expr check");
+    same(await t.lab.locator("[data-lab-log-note]").innerText(), "Your last 3 runs each changed more than one number.", "the note after three careless runs");
+    same((await logRows(t)).map((row) => row.text), ["A 6 B 4 A is small", "A 3 B 3 A is small", "A 2 B 2 A is small", "A 1 B 1 A is small"], "the rows, newest first");
+    same(await t.lab.locator("[data-log-row] [data-log-result]").evaluateAll((nodes) => nodes.map((node) => node.dataset.logResult)), ["fail", "pass", "pass", "pass"], "how each row's check went");
+    // One number changed: the note goes.
+    await t.setCode(program(6, 5));
+    await t.runToEnd();
+    same(await t.lab.locator("[data-lab-log-note]").count(), 0, "the note after a run that changed one number");
+    // The rows are kept in the browser with the code.
+    await t.page.reload({ waitUntil: "domcontentloaded" });
+    await t.lab.locator("[data-log-row]").first().waitFor({ timeout: 30_000 });
+    same((await logRows(t)).length, 5, "rows after a reload");
+    same((await t.editorText()).split("\n").slice(0, 2), ["A = 6", "B = 5"], "the code after a reload");
+    return t;
+  },
+
+  "ch5 5.3: a gain of 5 holds the centre line in all three cases, and the planned wrong programs fail as planned": async () => {
+    const t = await open("ch5-doorway", { query: spec({ ...DOOR_LAB, starter: DOOR(5) }) });
+    let result = await t.runToEnd();
+    check(result.passed && result.variants.length === 3, `KP 5 should pass: ${brief(result)}`);
+    measured["5.3, KP 5"] = brief(result);
+    // A small gain drifts further than 3 cm, and the message is in centimetres.
+    await t.setCode(DOOR(1));
+    result = await t.runToEnd();
+    same(result.checks[2].message, "Largest y position is 6.7 cm. It should be at most 3 cm.", "KP 1");
+    await t.setCode(DOOR(2));
+    result = await t.runToEnd();
+    measured["5.3, KP 2 (the plan says this passes)"] = brief(result);
+    same([result.passed, result.checks[2].message], [false, "Largest y position is 3.5 cm. It should be at most 3 cm."], "KP 2 misses by half a centimetre");
+    // The sign of the error swapped: the rover spins, and the lab says why.
+    await t.setCode(DOOR(5, { error: "robot.heading() - 0" }));
+    result = await t.runToEnd();
+    same([result.passed, result.checks[0].message, result.notes], [false, "Did not reach Through.", ["The rover turned the way it was already drifting. Check the sign of the error."]], "the sign swapped");
+    same(await t.lab.locator("[data-lab-note]").allInnerTexts(), ["The rover turned the way it was already drifting. Check the sign of the error."], "the note under the checks");
+    // Stopping the clock early: the rover is on the line and short of the doorway.
+    await t.setCode(DOOR(5, { until: 12 }));
+    result = await t.runToEnd();
+    same([result.variants.map((one) => one.passed), result.checks[0].message, result.checks[2].pass, result.notes ?? []], [[false, false, false], "Did not reach Through.", true, []], "clock() < 12");
+    return t;
+  },
+
+  "ch5 5.3: a knock turns the rover at its moment, and the loop brings the heading back": async () => {
+    const lab = {
+      ...DOOR_LAB,
+      variants: [{ label: "Knocked", knock: { t: 4, angle: 0.35 } }],
+      checks: [
+        { type: "expr", python: "abs(sim.theta) < 0.02 and 0.02 < sim.y < 0.04", label: "Back on its heading, a little to one side", fail: "heading {sim.theta:.3f}, y {sim.y:.3f}" },
+        { type: "trace", signal: "heading", stat: "max", after: 3.9, before: 4.2, min: 0.3, label: "Turned by the knock" },
+      ],
+      notes: [],
+    };
+    const t = await open("ch5-knock", { query: spec({ ...lab, starter: DOOR(5) }) });
+    const result = await t.runToEnd();
+    check(result.passed, `the knocked run: ${brief(result)}`);
+    // A knock in a lab that is not a rover's is the author's mistake, and is said in words.
+    const wrong = await open("ch5-knock-wrong", { query: spec({ kind: "rover", scene: "open-floor", starter: "robot.stop()\n", variants: [{ label: "A", knock: { t: -1, angle: 0.3 } }] }) });
+    check((await wrong.lab.innerText()).includes("knock"), `a knock at a negative time should be explained: ${await wrong.lab.innerText()}`);
+    await wrong.close();
+    return t;
+  },
+
+  "ch5 5.4: line_error comes from the toolbox, and the two-sensor programs lap or leave as planned": async () => {
+    // Task 1: two sensors, bang-bang.
+    const one = { kind: "rover", scene: "test-loop", maxTime: 32, variants: LOOP_BOTH, checks: [{ type: "laps", count: 1, maxLapTime: 30 }, { type: "stays-on-line" }] };
+    const t = await open("ch5-bang", { query: spec({ ...one, starter: BANG("s[-1] < 0.5") }) });
+    let result = await t.runToEnd();
+    check(result.passed, `task 1: ${brief(result)}`);
+    same(result.checks[0].message, "A lap of 24.5 s.", "task 1's lap");
+    measured["5.4 task 1"] = brief(result);
+    await t.setCode(BANG("s[0] < 0.5"));
+    result = await t.runToEnd();
+    measured["5.4 task 1, s[0] copied"] = brief(result);
+    check(!result.passed && result.variants.some((v) => v.checks.some((c) => /^Left the tape at \d+\.\d s, on a (left|right)-hand curve\.$/.test(c.message))), `the copied condition should leave the tape on a curve: ${brief(result)}`);
+    await t.close();
+
+    // Task 2: P on the line, with the function saved for 5.7.
+    const two = {
+      kind: "rover",
+      scene: "test-loop",
+      maxTime: 27,
+      variants: LOOP_BOTH,
+      saves: ["line_error"],
+      lesson: "5.4",
+      checks: [{ type: "laps", count: 1, maxLapTime: 25 }, { type: "stays-on-line" }],
+      notes: [
+        { when: "sim.off_tape > 0.5 and 's[0]-s[-1]' in sim.source.replace(' ', '')", on: "fail", text: "Your rover turned away from the darker side. Check the sign." },
+        { when: "'s[2]' in sim.source or 's[1]' in sim.source", text: "Use the outer pair, `s[0]` and `s[-1]`, so it works on any number of sensors." },
+      ],
+    };
+    const p = await open("ch5-p-line", { query: spec({ ...two, starter: P_LINE("s[-1] - s[0]") }) });
+    result = await p.runToEnd();
+    check(result.passed, `task 2: ${brief(result)}`);
+    same([result.checks[0].message, result.notes ?? []], ["A lap of 18.7 s.", []], "task 2's lap");
+    check(result.saved?.line_error?.includes("return s[-1] - s[0]"), `the function saved: ${JSON.stringify(result.saved)}`);
+    measured["5.4 task 2"] = brief(result);
+    await p.setCode(P_LINE("s[0] - s[-1]"));
+    result = await p.runToEnd();
+    same([result.passed, result.checks[1].message, result.notes], [false, "Left the tape at 2.2 s, on a left-hand curve.", ["Your rover turned away from the darker side. Check the sign."]], "the sign swapped");
+    // The inner pair passes, and still gets told: a note on a run that passes.
+    await p.setCode(P_LINE("s[2] - s[1]"));
+    result = await p.runToEnd();
+    same([result.passed, result.notes], [true, ["Use the outer pair, s[0] and s[-1], so it works on any number of sensors.".replace("s[0]", "`s[0]`").replace("s[-1],", "`s[-1]`,")]], "the inner pair");
+    same(await p.lab.locator("[data-lab-note]").allInnerTexts(), ["Use the outer pair, s[0] and s[-1], so it works on any number of sensors."], "the note on a passing run, with its code set as code");
+    await p.close();
+
+    // The course's own line_error is there for a learner who skipped 5.4.
+    const course = await open("ch5-toolbox-line", { query: spec({ kind: "rover", scene: "test-loop", maxTime: 3, lesson: "5.7", toolbox: ["line_error"], starter: "from toolbox import line_error\nprint(round(line_error(), 2))\n" }) });
+    result = await course.runToEnd();
+    same([result.status, (await course.consoleText()).includes("0.0")], ["ok", true], "the course's line_error");
+    return course;
+  },
+
+  "ch5 5.7: KD 0.4 laps the cargo rover inside the limit both ways, the lap timer runs, and Crate off is played and not judged": async () => {
+    const t = await open("ch5-loop", { query: spec({ ...PD_LAB, starter: PD(3, 0.4) }) });
+    same(await t.lab.locator("[data-lab-start-line]").count(), 1, "the start line in the picture");
+    same(await t.lab.locator("[data-lab-lap]").getAttribute("data-lab-lap"), "1", "the lap before a run");
+    await t.run();
+    await t.speed("16×");
+    // The stopwatch counts the lap being driven.
+    await t.until(() => Number(document.querySelector("[data-lab-lap]")?.dataset.labLapTime) > 2, null, 20_000, "the lap timer to run");
+    let result = await finish(t);
+    check(result.passed, `KP 3, KD 0.4: ${brief(result)}`);
+    same(result.checks[0].message, "Laps of 11.7 s and 11.4 s.", "the reference's laps");
+    same([result.status, result.variants.length, result.variants[2].unjudged, result.variants[2].checks.length], ["ok", 3, true, 0], "the race ends on the line, and the third case is not judged");
+    measured["5.7, KP 3 KD 0.4"] = brief(result);
+    // At the end the stopwatch stays on the lap that was finished.
+    same([await t.lab.locator("[data-lab-lap]").getAttribute("data-lab-lap"), await t.lab.locator("[data-lab-lap]").getAttribute("data-lab-lap-time")], ["2", "11.4"], "the lap timer at the finish");
+    same(await t.statusText(), "Passed in both cases", "the status line counts the two judged cases");
+    same(await t.chips(), ["pass", "pass", "pending"], "the chips");
+    same((await logRows(t))[0].text, "KP 3 KD 0.4 laps 11.7 s and 11.4 s on the tape Anticlockwise", "the log row");
+    await t.chip("Crate off").click();
+    check((await t.lab.locator("[data-lab-unjudged]").innerText()).startsWith("This case is here to watch."), "the unjudged case should say so");
+    same(await t.lab.locator("[data-check]").count(), 0, "checks shown for the unjudged case");
+
+    // P alone weaves: a lap time, not a crash.
+    await t.setCode(PD(3, 0));
+    result = await t.runToEnd();
+    same([result.passed, result.checks[0].message, result.checks[1].pass], [false, "Lap 1 took 13.5 s; the limit is 11.9 s.", true], "KD 0");
+    // The rate's sign swapped: off the tape within 4 s.
+    await t.setCode(PD(3, 0.4, { rate: "(prev - error) / 0.02" }));
+    result = await t.runToEnd();
+    same(result.checks[1].message, "Left the tape at 3.1 s, on a left-hand curve.", "the rate's sign swapped");
+    // prev updated too early: the rate is always 0, and the lab says so.
+    await t.setCode(PD(3, 0.4, { early: true }));
+    result = await t.runToEnd();
+    same([result.checks[0].message, result.notes], ["Lap 1 took 13.5 s; the limit is 11.9 s.", ["Your rate was 0 on every pass."]], "prev = error above the rate");
+    // A slower rover does not weave and misses the limit.
+    await t.setCode(PD(3, 0.4, { v: 0.35 }));
+    result = await t.runToEnd();
+    same([result.checks[0].message, result.notes], ["Lap 1 took 15.7 s; the limit is 11.9 s.", ["Keep 0.5 m/s and calm the weave with KD."]], "speed lowered to 0.35");
+    // KD 0.1 comes close and fails on the hundredths.
+    await t.setCode(PD(3, 0.1));
+    result = await t.runToEnd();
+    same([result.passed, result.checks[0].message], [false, "Lap 1 took 11.94 s; the limit is 11.9 s."], "KD 0.1");
+    return t;
+  },
+
+  "ch5 5.8: practice never passes the lab; Race draws three tracks, runs them all, and passes on par": async () => {
+    const t = await open("ch5-race", { query: spec({ ...RACE_LAB, starter: PD(4, 0.6) }) });
+    same(await t.lab.locator("[data-lab-par]").getAttribute("data-lab-par"), "17.7", "race-a's par in the picture");
+    same((await t.lab.locator("[data-check]").first().innerText()).split("\n")[0], "3 laps, each within par (17.7 s)", "the check names the track's par");
+    let result = await t.runToEnd();
+    // The result says how the run went, and that it was practice: it is onPass that a practice run never reaches.
+    same([result.run, result.passed, result.variants.map((one) => one.passed)], ["practice", true, [true, true]], "a practice run that goes well");
+    same(result.checks[0].message, "Laps of 16.8, 16.6 and 16.6 s.", "the reference on race-a");
+    measured["5.8 practice, KP 4 KD 0.6"] = brief(result);
+    same(await t.passes(), 0, "onPass after practice");
+    check((await t.statusText()).includes("press Race") || (await t.statusText()).includes("Press Race"), `the status line after practice: ${await t.statusText()}`);
+    check((await t.lab.locator("[data-checks], [data-lab-checks]").first().innerText().catch(() => t.lab.innerText())).includes("This was practice: press Race to pass the lab."), "the checks panel should say it was practice");
+
+    // The race: three tracks drawn now, with the progress line while they are worked out.
+    await t.page.evaluate(() => {
+      window.__lines = [];
+      const read = () => window.__lines.push(document.querySelector("[data-lab-status]")?.textContent ?? "");
+      new MutationObserver(read).observe(document.querySelector("[data-codelab]"), { subtree: true, childList: true, characterData: true });
+    });
+    result = await race(t);
+    same([result.run, result.passed, result.variants.length, result.variants.every((one) => one.passed)], ["project", true, 3, true], `the race: ${brief(result)}`);
+    measured["5.8 race, KP 4 KD 0.6"] = brief(result);
+    same(await t.passes(), 1, "onPass after the race");
+    same(await t.chips(), ["pass", "pass", "pass"], "the tracks' chips");
+    same(await t.lab.locator("[data-variant]").allInnerTexts(), ["Track 1", "Track 2", "Track 3"], "the tracks' names");
+    same(await t.statusText(), "Passed on all 3 tracks", "the status line");
+    const lines = await t.page.evaluate(() => [...new Set(window.__lines)]);
+    check(lines.some((line) => /Track [123] of 3/.test(line)), `the progress line should count tracks: ${JSON.stringify(lines.slice(0, 12))}`);
+    // Each track has a par of its own, worked out from the reference.
+    const par = Number(await t.lab.locator("[data-lab-par]").getAttribute("data-lab-par"));
+    check(par > 12 && par < 25 && result.variants[0].checks[0].label === `3 laps, each within par (${par.toFixed(1)} s)`, `the first track's par: ${par}, ${result.variants[0].checks[0].label}`);
+    same((await logRows(t))[0].text.endsWith("Track 1"), true, "the race's row in the log");
+
+    // The link to the race names its tracks, and opens on the replay page.
+    await t.page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await t.lab.locator("[data-lab-replay-link]").click();
+    await t.until(() => document.querySelector("[data-lab-replay-link]")?.dataset.labReplayLink === "copied", null, 5_000, "the link to be copied");
+    const link = await t.page.evaluate(() => navigator.clipboard.readText());
+    const packed = await unpackReplay(readReplayLink(link));
+    same([packed.tracks?.length, packed.rover, /^track-\d+$/.test(packed.variant?.scene ?? "")], [3, "cargo", true], `what the link carries: ${JSON.stringify({ ...packed, code: "…" })}`);
+
+    // P alone laps every track and misses par.
+    await t.setCode(PD(3, 0));
+    result = await t.runToEnd();
+    same([result.passed, result.checks[0].message], [false, "Lap 1 took 20.1 s; par is 17.7 s."], "P only, in practice");
+    result = await race(t);
+    // The tracks are drawn afresh, so what P alone does on them differs: it misses par on every one, and on a tight one it leaves the tape.
+    check(!result.passed && result.variants.every((one) => !one.passed && !one.checks[0].pass), `P only should miss par on every track: ${brief(result)}`);
+    measured["5.8 race, KP 3 KD 0"] = brief(result);
+    same(await t.passes(), 1, "onPass after a race that failed");
+    // A small KP runs wide on race-b's tight curve.
+    await t.setCode(PD(1.5, 0.4));
+    result = await t.runToEnd();
+    same(result.variants[1].checks[1].message, "Left the tape at 10.2 s, on a right-hand curve.", "KP 1.5 on race-b");
+    return t;
+  },
+
+  "ch5 project: a run of twelve worlds can be cancelled, 16× and Skip to the result go to the verdict, and the real-sensors switch adds noise": async () => {
+    const lab = {
+      kind: "rover",
+      scene: "dock-wall",
+      maxTime: 6,
+      checks: [{ type: "settles", signal: "range-true", target: 0.3, tolerance: 0.02, by: 3 }, { type: "no-collisions" }],
+      project: { label: "Test 12", noun: "Rover", require: 10, variants: Array.from({ length: 12 }, (_, i) => ({ label: `Rover ${i + 1}`, seed: 20 + i, payload: i % 3 === 0 })) },
+      realism: { label: "Real sensors", noise: { range: 0.05 } },
+      // The wobble of the wheel speed once parked, said as a note so the test can read it.
+      notes: [{ when: "True", text: "spread {(lambda v: (sum((x - sum(v) / len(v)) ** 2 for x in v) / len(v)) ** 0.5)([x for at, x in sim.trace('speed') if at >= 3]):.4f}" }],
+    };
+    const t = await open("ch5-project", { query: spec({ ...lab, starter: PARK(4) }) });
+    same(await t.lab.locator("[data-lab-project]").innerText(), "Test 12", "the project's button");
+    // 16× plays six seconds in well under one.
+    await t.run();
+    await t.speed("16×");
+    const started = Date.now();
+    await t.phase("ended", 5_000);
+    check(Date.now() - started < 1_500, `16× took ${Date.now() - started} ms to play 6 s`);
+    await t.speed("1×");
+    // The project: twelve rovers, of which ten have to pass.
+    let result = await race(t);
+    same([result.run, result.passed, result.variants.length], ["project", true, 12], `the project run: ${brief(result)}`);
+    same(await t.statusText(), "Passed on all 12 rovers", "the status line");
+    same(await t.passes(), 1, "onPass");
+    // Skip to the result: the last frame, the whole trail and the verdict, at once.
+    await t.lab.locator("[data-lab-project]").click();
+    await t.until(() => document.querySelector("[data-codelab]")?.dataset.phase === "live", null, 10_000, "the project to start playing");
+    await t.skip();
+    await t.phase("ended", 5_000);
+    check(Math.abs((await t.clock()) - 6) < 0.6, `the clock after Skip to the result: ${await t.clock()}`);
+    same(await t.passes(), 2, "onPass after a second project run");
+    // Cancel: Stop ends it, nothing is judged, and the lab stays passed.
+    const before = (await t.results()).length;
+    await t.lab.locator("[data-lab-project]").click();
+    await t.stop();
+    await t.status("stopped", 5_000);
+    await t.page.waitForTimeout(300);
+    same([(await t.results()).length - before <= 1, await t.chips()], [true, Array(12).fill("pending")], "after cancelling");
+    same(await t.passes(), 2, "onPass after cancelling");
+
+    // The switch: the same program with noisier readings wobbles more.
+    await t.runToEnd();
+    const quiet = await spreadOf(t);
+    await t.lab.locator("[data-lab-realism]").getByRole("switch").click();
+    same(await t.lab.locator("[data-lab-realism]").getAttribute("data-lab-realism"), "on", "the switch");
+    await t.runToEnd();
+    const noisy = await spreadOf(t);
+    check(noisy > quiet * 2, `the wheel speed should wobble more with real sensors: ${quiet.toFixed(3)} then ${noisy.toFixed(3)}`);
+    measured["wheel-speed spread after parking, realism off and on (range noise 0.05)"] = `${quiet.toFixed(3)} and ${noisy.toFixed(3)} m/s`;
+    return t;
+  },
+
+  "ch5 fix: errors on a list divided by a number and on round() of a complex number are said plainly": async () => {
+    let { t, result } = await ran("ch5-error-list", "readings = [1.0, 1.1, 0.9]\nprint(readings / 50)\n");
+    check(result.status === "error" && result.error.message.startsWith("Line 2 divides a list by a number. Python cannot do that.") && result.error.message.includes("sum(readings) / len(readings)"), `a list divided by a number: ${JSON.stringify(result.error)}`);
+    // Python's own line stays underneath, small, for whoever wants to look it up. The sentence above it is the lab's.
+    check(!/[Uu]nsupported operand/.test(result.error.message) && /unsupported operand/.test(result.error.detail ?? ""), `Python's wording belongs in the detail only: ${JSON.stringify(result.error)}`);
+    measured["a list divided by a number says"] = result.error.message;
+    await t.close();
+    ({ t, result } = await ran("ch5-error-complex", "total = -4\nprint(round(total ** 0.5, 2))\n"));
+    check(result.status === "error" && /complex number/.test(result.error.message) && !/__round__/.test(result.error.message), `round() of a complex number: ${JSON.stringify(result.error)}`);
+    measured["round() of a complex number says"] = result.error.message;
+    return t;
+  },
+
+  "ch5 fix: the console is as tall as consoleLines asks, and the Plot tab opens when a program first plots": async () => {
+    const program = 'for i in range(4):\n    print(i)\n    sleep(0.1)\nfor i in range(10):\n    plot("range", robot.range())\n    sleep(0.05)\n';
+    const height = async (t) => Math.round(await t.lab.locator("[data-lab-output]").evaluate((node) => node.getBoundingClientRect().height));
+    const five = await open("ch5-console-5", { query: spec({ kind: "rover", scene: "wall-1m", starter: program }) });
+    const plain = await height(five);
+    same(await five.lab.locator("[data-lab-output]").getAttribute("data-lab-output"), "console", "the tab before a run");
+    await five.close();
+    const t = await open("ch5-console-12", { query: spec({ kind: "rover", scene: "wall-1m", starter: program, consoleLines: 12 }) });
+    const tall = await height(t);
+    check(Math.abs(tall - plain - 7 * 20.8) < 3, `twelve lines should be seven lines taller than five: ${plain} px and ${tall} px`);
+    measured["console height, 5 and 12 lines"] = `${plain} px and ${tall} px`;
+    await t.run();
+    await t.until(() => document.querySelector("[data-lab-output]")?.dataset.labOutput === "plot", null, 10_000, "the Plot tab to open by itself");
+    await t.phase("ended", 10_000);
+    // The learner's own choice of tab stands on the next run.
+    await t.lab.getByRole("tab", { name: "Console" }).click();
+    await t.runToEnd();
+    same(await t.lab.locator("[data-lab-output]").getAttribute("data-lab-output"), "console", "the tab after choosing Console and running again");
+    check((await t.consoleText()).includes("3"), "the console should hold what was printed");
+    // An error still brings the console forward.
+    await t.lab.getByRole("tab", { name: /Plot/ }).click();
+    await t.setCode("plot('a', 1)\nsleep(0.1)\nnope()\n");
+    await t.runToEnd();
+    same(await t.lab.locator("[data-lab-output]").getAttribute("data-lab-output"), "console", "the tab after an error");
+    return t;
+  },
+
+  "ch5 fix: a goal's own word is used, trail-near passes without saying 0 cm, and a program too long for a link says so": async () => {
+    const lab = {
+      kind: "rover",
+      scene: { base: "pad-strip", goals: [{ id: "stop", x: -1, y: 0, r: 0.08, label: "the mark", noun: "mark" }] },
+      checks: [{ type: "stopped-in", goal: "stop" }],
+      maxTime: 6,
+    };
+    const t = await open("ch5-mark", { query: spec({ ...lab, starter: "robot.wheels(0.5, 0.5)\nsleep(1)\nrobot.stop()\n" }) });
+    const result = await t.runToEnd();
+    check(!result.passed && /mark/.test(result.checks[0].message) && !/\bpad\b/.test(result.checks[0].message), `a miss of a goal called a mark: ${result.checks[0].message}`);
+    measured["a missed goal with noun: mark"] = result.checks[0].message;
+    // A program longer than a link can hold: the button says so, and no link is made.
+    await t.page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await t.page.evaluate(() => navigator.clipboard.writeText("nothing yet"));
+    const long = `${Array.from({ length: 2500 }, (_, i) => `v${i} = ${Math.sin(i).toFixed(12)}`).join("\n")}\nrobot.stop()\n`;
+    await t.setCode(long);
+    await t.runToEnd();
+    await t.lab.locator("[data-lab-replay-link]").click();
+    await t.until(() => (document.querySelector("[data-lab-notice]")?.textContent ?? "").includes("too long"), null, 5_000, "the too-long notice");
+    measured["too long for a link says"] = await t.notice();
+    same(await t.page.evaluate(() => navigator.clipboard.readText()), "nothing yet", "the clipboard after a link that could not be made");
+    return t;
+  },
+
+  "ch5 fix: a read-only lab with autoRun starts by itself on a phone-sized screen": async () => {
+    const lab = { kind: "rover", scene: "wall-1m", readOnly: true, maxTime: 5, starter: "for i in range(5):\n    print(round(robot.range(), 3))\n    sleep(0.05)\n" };
+    for (const [width, height] of [[390, 844], [390, 500]]) {
+      const t = await open("ch5-auto", { width, height, query: `${spec(lab)}&auto=1` });
+      await t.phase("ended", 30_000);
+      same((await t.results()).at(-1)?.status, "ok", `autoRun at ${width} × ${height}`);
+      await t.close();
+    }
+    // A lab taller than three screens is never 30% in view: it starts once it fills half the screen.
+    const tall = await open("ch5-auto-tall", { width: 390, height: 300, query: `${spec({ ...lab, consoleLines: 30 })}&auto=1` });
+    await tall.phase("ended", 30_000);
+    return tall;
+  },
+
+  "ch5 fix: a batch lane can say a line about its run, and the seeds can be named": async () => {
+    const t = await batch({
+      scene: { base: "outlier-corridor", goals: [{ id: "stop", x: -0.4, y: 0, r: 0.05, noun: "mark" }] },
+      program: { type: "python", code: "reading = robot.range()\nwhile reading > 0.3:\n    robot.wheels(0.5, 0.5)\n    sleep(0.05)\n    reading = robot.range()\nrobot.stop()" },
+      seeds: [1, 2, 4],
+      notes: [{ when: "reading < 0.25", text: "Stopped on a reading of {reading:.2f} m." }],
+      show: { distances: true },
+      maxTime: 12,
+    });
+    same(await t.root.locator("[data-batch-lane]").evaluateAll((lanes) => lanes.map((lane) => lane.dataset.note)), ["", "", ""], "no line before the runs have played");
+    await t.runToEnd();
+    const lanes = await t.root.locator("[data-batch-lane]").evaluateAll((nodes) => nodes.map((node) => ({ label: node.dataset.label, note: node.dataset.note, said: node.querySelector("[data-batch-note]")?.textContent.trim() })));
+    same(lanes[0], { label: "Rover 1", note: "Stopped on a reading of 0.08 m.", said: "Stopped on a reading of 0.08 m." }, "the first lane's line");
+    check(lanes.length === 3 && lanes.every((lane) => lane.note === lane.said), `every lane: ${JSON.stringify(lanes)}`);
+    check((await t.message()).endsWith("ended on the mark."), `the summary uses the goal's word: ${await t.message()}`);
+    measured["batch lanes, seeds 1, 2, 4"] = lanes.map((lane) => lane.note || "(no line)").join(" | ");
+    return t;
+  },
 };
+
+/* ---- chapter 5's labs: programs and settings ---- */
+
+const PARK = (kp, drive = "robot.drive(KP * error, 0)") => `KP = ${kp}\n\nwhile True:\n    error = robot.range() - 0.30\n    ${drive}\n    plot("error", error)\n    sleep(0.05)\n`;
+const PARK_LAB = {
+  kind: "rover",
+  scene: "dock-wall",
+  maxTime: 6,
+  log: ["KP"],
+  checks: [
+    { type: "settles", signal: "range-true", target: 0.3, tolerance: 0.02, by: 3 },
+    { type: "trace", signal: "speed", stat: "std", after: 3, max: 0.05, label: "Wheels calm once parked", fail: "The wheel speed wobbled by about {value:1} m/s after parking. Your gain multiplies the sensor's noise." },
+    { type: "no-collisions" },
+  ],
+  variants: [
+    { label: "Empty" },
+    { label: "Package on", payload: true },
+    { label: "Box that moves", scene: "moving-box", maxTime: 12, checks: [{ type: "no-collisions" }, { type: "trace", signal: "range-true", stat: "final", near: 0.3, tolerance: 0.05, label: "Back at 0.30 m when the box stops" }] },
+  ],
+};
+
+const DOOR = (kp, { error = "0 - robot.heading()", until = 16 } = {}) => `KP = ${kp}\n\nwhile clock() < ${until}:\n    error = ${error}\n    robot.drive(0.25, KP * error)\n    sleep(0.05)\nrobot.stop()\n`;
+const DOOR_LAB = {
+  kind: "rover",
+  scene: "doorway",
+  maxTime: 20,
+  checks: [
+    { type: "reach", goal: "through", fail: "Did not reach Through." },
+    { type: "no-collisions" },
+    { type: "trace", signal: "y", stat: "abs-max", max: 0.03, label: "Never more than 3 cm off the centre line" },
+  ],
+  variants: [{ label: "Right tyre 1% large" }, { label: "Left tyre 1% large", noise: { wheelBias: -0.01 } }, { label: "Package on", payload: true }],
+  notes: [{ when: "abs(sim.theta) > 1", on: "fail", text: "The rover turned the way it was already drifting. Check the sign of the error." }],
+};
+
+const LOOP_BOTH = [{ label: "Anticlockwise" }, { label: "Clockwise", scene: "test-loop-clockwise" }];
+const BANG = (blank) => `while True:\n    s = robot.line()\n    if s[0] < 0.5:\n        robot.drive(0.2, 2.0)\n    elif ${blank}:\n        robot.drive(0.2, -2.0)\n    else:\n        robot.drive(0.2, 0)\n    sleep(0.02)\n`;
+const P_LINE = (returns, kp = 3) => `KP = ${kp}\n\ndef line_error():\n    s = robot.line()\n    return ${returns}\n\n# Try it\nwhile True:\n    robot.drive(0.25, KP * line_error())\n    sleep(0.02)\n`;
+
+const PD = (kp, kd, { v = 0.5, rate = "(error - prev) / 0.02", early = false } = {}) =>
+  `from toolbox import line_error\n\nKP = ${kp}\nKD = ${kd}\n\nprev = line_error()\nwhile True:\n    error = line_error()\n${early ? "    prev = error\n" : ""}    rate = ${rate}\n    robot.drive(${v}, KP * error + KD * rate)\n    plot("error", error)\n${early ? "" : "    prev = error\n"}    sleep(0.02)\n`;
+const PD_LAB = {
+  kind: "rover",
+  scene: "test-loop",
+  maxTime: 26,
+  toolbox: ["line_error"],
+  lesson: "5.7",
+  log: ["KP", "KD"],
+  checks: [
+    { type: "laps", count: 2, maxLapTime: 11.9, label: "Two laps, each under 11.9 s" },
+    { type: "stays-on-line", maxOff: 0.5 },
+  ],
+  variants: [{ label: "Anticlockwise", rover: "cargo" }, { label: "Clockwise", scene: "test-loop-clockwise", rover: "cargo" }, { label: "Crate off", checks: [] }],
+  notes: [
+    { when: "0 <= sim.source.find('prev = error') < sim.source.find('rate =')", on: "fail", text: "Your rate was 0 on every pass." },
+    { when: "max(sim.values('speed')) < 0.45", on: "fail", text: "Keep 0.5 m/s and calm the weave with KD." },
+  ],
+};
+const RACE_LAB = {
+  kind: "rover",
+  scene: "race-a",
+  rover: "cargo",
+  maxTime: 75,
+  toolbox: ["line_error"],
+  lesson: "5.8",
+  log: ["KP", "KD"],
+  checks: [{ type: "laps", count: 3, maxLapTime: "par" }, { type: "stays-on-line", maxOff: 0.5 }],
+  variants: [{ label: "Race A" }, { label: "Race B", scene: "race-b" }],
+  project: { label: "Race", noun: "Track", tracks: 3 },
+};
+
+/** A result in a line: each case, and each of its checks in the lab's own words. */
+function brief(result) {
+  const cases = result.variants ?? [{ label: "", checks: result.checks, error: result.error }];
+  return cases.map((one) => `${one.label ? `${one.label}: ` : ""}${one.error ? one.error.message : one.unjudged ? "not judged" : one.checks.map((c) => `${c.pass ? "✓" : "✗"} ${c.message}`).join(" ")}`).join(" | ");
+}
+
+/** The rows of a lab's run log, newest first. */
+function logRows(t) {
+  return t.lab.locator("[data-log-row]").evaluateAll((rows) => rows.map((row) => ({ text: row.innerText.replace(/\s+/g, " ").trim(), current: row.hasAttribute("data-log-current") })));
+}
+
+/** Wait for the run that is playing to report its result, skipping to it. */
+async function finish(t, before, timeout = 60_000) {
+  const count = before ?? (await t.results()).length;
+  await t.until(
+    (n) => {
+      if ((window.__labResults ?? []).length > n) return true;
+      const root = document.querySelector("[data-codelab]");
+      const skip = root?.querySelector('button[aria-label="Skip to the result"]:not(:disabled)');
+      if (root?.dataset.phase === "live" && skip) skip.click();
+      return false;
+    },
+    count,
+    timeout,
+    "the run to end",
+  );
+  return (await t.results()).at(-1);
+}
+
+/** Press the lab's project button and wait for the whole project's result. */
+async function race(t) {
+  const before = (await t.results()).length;
+  await t.lab.locator("[data-lab-project]").click();
+  return finish(t, before, 120_000);
+}
+
+/** How much the wheel speed wobbled once parked in the last run, as the lab's own note measured it. */
+async function spreadOf(t) {
+  const note = (await t.results()).at(-1)?.notes?.[0] ?? "";
+  return Number(note.replace("spread ", ""));
+}
 
 /** Press Run on the lab of a widget page and wait until its playback is over. */
 async function playThrough(t) {
@@ -2872,7 +3418,7 @@ async function playThrough(t) {
     () => {
       const lab = document.querySelector("[data-codelab]");
       if (lab.dataset.phase !== "ended") window.__sawRun = true;
-      const skip = lab.querySelector('button[aria-label="Skip to end"]:not(:disabled)');
+      const skip = lab.querySelector('button[aria-label="Skip to the result"]:not(:disabled)');
       if (lab.dataset.phase === "live" && skip) skip.click();
       return window.__sawRun && lab.dataset.phase === "ended";
     },

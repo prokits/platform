@@ -21,7 +21,7 @@ import { withCall } from "./call";
 import { evaluateCheck } from "./checks";
 import { HardwareSession, type Session, SimSession, createHost } from "./session";
 import { SETPOINT_PY } from "./setpoint-py";
-import type { CheckResult, FromWorker, LabError, LabWorld, RunRequest, ToWorker } from "./types";
+import type { CheckResult, CheckSpec, FromWorker, LabError, LabNote, LabWorld, LoggedValue, RunRequest, ToWorker } from "./types";
 
 /** The few parts of the worker global scope this file uses (the project compiles against the DOM lib only). */
 type WorkerScope = {
@@ -40,6 +40,8 @@ let session: Session | null = null;
 let runProgram: PyFunction | null = null;
 let checkExpression: PyFunction | null = null;
 let readShape: PyFunction | null = null;
+let readValues: PyFunction | null = null;
+let fillText: PyFunction | null = null;
 
 async function init(baseUrl: string): Promise<void> {
   const started = performance.now();
@@ -55,10 +57,12 @@ async function init(baseUrl: string): Promise<void> {
     pyodide.registerJsModule("_setpoint_host", createHost(() => session));
     const sitePackages = String(pyodide.runPython("import site; site.getsitepackages()[0]"));
     pyodide.FS.writeFile(`${sitePackages}/setpoint.py`, SETPOINT_PY);
-    const setpoint = pyodide.pyimport("setpoint") as { _run: PyFunction; _check: PyFunction; _shape: PyFunction };
+    const setpoint = pyodide.pyimport("setpoint") as { _run: PyFunction; _check: PyFunction; _shape: PyFunction; _values: PyFunction; _fill: PyFunction };
     runProgram = setpoint._run;
     readShape = setpoint._shape;
     checkExpression = setpoint._check;
+    readValues = setpoint._values;
+    fillText = setpoint._fill;
     post({
       type: "ready",
       loadMs: Math.round(performance.now() - started),
@@ -85,7 +89,19 @@ function crashed(error: unknown): ProgramResult {
   };
 }
 
-function runChecks(request: RunRequest, sim: SimSession, status: "ok" | "time-limit"): CheckResult[] {
+type Judged = { checks: CheckResult[]; notes: string[] };
+
+/** A sentence with `{...}` in it, filled in by Python from the learner's own values. Left as written when that fails. */
+function filled(text: string, simJson: string): string {
+  if (!text.includes("{")) return text;
+  try {
+    return String(fillText?.(text, simJson) ?? text);
+  } catch {
+    return text;
+  }
+}
+
+function runChecks(specs: CheckSpec[], notes: LabNote[], scene: RunRequest["scene"], sim: SimSession, status: "ok" | "time-limit"): Judged {
   const facts = sim.facts(status);
   // A check that compares the run with a list in the learner's program asks Python for the list.
   facts.shape = (variable) => {
@@ -96,20 +112,44 @@ function runChecks(request: RunRequest, sim: SimSession, status: "ok" | "time-li
     }
   };
   let simJson: string | null = null;
-  return request.checks.map((spec, index) => {
-    if (spec.type !== "expr") return evaluateCheck(spec, index, facts, request.scene);
+  const simText = (): string => (simJson ??= JSON.stringify(sim.simObject(facts)));
+  const checks = specs.map((spec, index) => {
+    if (spec.type !== "expr") return evaluateCheck(spec, index, facts, scene);
     let pass = false;
     let message: string;
     try {
-      simJson ??= JSON.stringify(sim.simObject(facts));
-      const verdict = JSON.parse(String(checkExpression?.(spec.python, simJson))) as { ok: boolean; error?: string };
+      const verdict = JSON.parse(String(checkExpression?.(spec.python, simText()))) as { ok: boolean; error?: string };
       pass = verdict.ok;
-      message = verdict.error ? `This could not be checked. ${verdict.error}.` : pass ? "Yes." : (spec.fail ?? "This was not true when the program ended.");
+      // The lesson's own sentence may quote the learner's values: "Your average was {round(average, 3)}".
+      message = verdict.error ? `This could not be checked. ${verdict.error}.` : pass ? "Yes." : spec.fail !== undefined ? filled(spec.fail, simText()) : "This was not true when the program ended.";
     } catch (error) {
       message = `This could not be checked. ${error instanceof Error ? error.message : String(error)}`;
     }
     return { index, label: spec.label, pass, message, at: facts.programTime };
   });
+  // Notes: what the lab has to say about this run beyond its checks. One that cannot be worked out says nothing.
+  const passed = checks.every((check) => check.pass);
+  const said: string[] = [];
+  for (const note of notes) {
+    if ((note.on === "fail" && passed) || (note.on === "pass" && !passed)) continue;
+    try {
+      const verdict = JSON.parse(String(checkExpression?.(note.when, simText()))) as { ok: boolean; error?: string };
+      if (verdict.ok && !verdict.error) said.push(filled(note.text, simText()));
+    } catch {
+      // Not worth a message: the note is the lab's, not the learner's.
+    }
+  }
+  return { checks, notes: said };
+}
+
+/** The values the lab logs: what each named top-level variable held when the program ended. */
+function loggedValues(names: string[] | undefined): Record<string, LoggedValue> | undefined {
+  if (!names || names.length === 0) return undefined;
+  try {
+    return JSON.parse(String(readValues?.(JSON.stringify(names)))) as Record<string, LoggedValue>;
+  } catch {
+    return undefined;
+  }
 }
 
 async function run(request: RunRequest): Promise<void> {
@@ -149,7 +189,12 @@ async function run(request: RunRequest): Promise<void> {
   const worlds: LabWorld[] = request.worlds?.length ? request.worlds : [{ label: "", scene: request.scene, noise: request.noise }];
   for (let index = 0; index < worlds.length && !broken; index++) {
     const world = worlds[index];
-    const sim = new SimSession(runId, world.scene, request.maxTime, world.noise, post, world.seed, index);
+    const maxTime = world.maxTime ?? request.maxTime;
+    const sim = new SimSession(runId, world.scene, maxTime, world.noise, post, world.seed, index);
+    // A world with checks of its own is judged by those; one with an empty list is played and not judged.
+    const specs = world.checks ?? request.checks;
+    // Laps are a race: the run is over when the last one asked for is done.
+    sim.lapsWanted = specs.reduce((most, spec) => (spec.type === "laps" && spec.count >= 1 ? Math.max(most, Math.round(spec.count)) : most), 0);
     session = sim;
     post({ type: "started", runId, world: index, layout: sim.layout });
     try {
@@ -158,12 +203,33 @@ async function run(request: RunRequest): Promise<void> {
       result = crashed(error);
       broken = true;
     }
-    if (result.status === "time-limit") sim.out("system", `The run reached its ${request.maxTime} s time limit and was stopped.`);
+    if (result.status === "time-limit" && sim.lapsDone) {
+      // Ending at the finish line is finishing, not running out of time.
+      result = { ...result, status: "ok" };
+      sim.out("system", sim.lapsWanted === 1 ? "The lap is done, so the run ends here." : `All ${sim.lapsWanted} laps are done, so the run ends here.`);
+    } else if (result.status === "time-limit") sim.out("system", `The run reached its ${maxTime} s time limit and was stopped.`);
     sim.finish();
     const programTime = sim.facts("ok").programTime;
-    const checks = result.status === "error" ? [] : runChecks({ ...request, scene: world.scene }, sim, result.status);
+    const judged: Judged = result.status === "error" ? { checks: [], notes: [] } : runChecks(specs, request.notes ?? [], world.scene, sim, result.status);
+    const logged = loggedValues(request.log);
     session = null;
-    post({ type: "finished", runId, world: index, duration: sim.duration(), outcome: { status: result.status, error: result.error, checks, programTime, saved: result.saved, used: [...sim.used] } });
+    post({
+      type: "finished",
+      runId,
+      world: index,
+      duration: sim.duration(),
+      outcome: {
+        status: result.status,
+        error: result.error,
+        checks: judged.checks,
+        programTime,
+        saved: result.saved,
+        used: [...sim.used],
+        ...(judged.notes.length > 0 ? { notes: judged.notes } : {}),
+        ...(logged ? { logged } : {}),
+        ...(world.checks !== undefined && world.checks.length === 0 ? { unjudged: true } : {}),
+      },
+    });
   }
   post({ type: "done", runId, broken });
 }

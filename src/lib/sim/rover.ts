@@ -386,6 +386,25 @@ export class Rover {
     return this.rangeHeld;
   }
 
+  /**
+   * What the front sensor would read with nothing wrong with it: the distance straight ahead from the front of the
+   * body to the nearest thing, this instant, with no noise, no wrong readings, no lateness and no cone. The
+   * simulator's truth, for checks. It uses no random numbers, so reading it changes nothing about the run.
+   */
+  trueRange(): number {
+    const { rangeMax, bodyRadius } = this.params;
+    return raycast(this.cw, robotToWorld(this.pose, { x: bodyRadius, y: 0 }), this.pose.theta, rangeMax);
+  }
+
+  /**
+   * A shove: the rover's heading jumps by `angle` (rad, positive to the left) without its centre moving.
+   * The gyro feels the turn, so `heading()` reads the change.
+   */
+  knock(angle: number): void {
+    this.pose = { ...this.pose, theta: this.pose.theta + angle };
+    this.gyroHeading += angle;
+  }
+
   /** A ring of `count` distance readings from the centre of the body, starting straight ahead and going counter-clockwise. Glass is invisible to it. */
   scan(count = 36, maxRange = this.params.rangeMax): number[] {
     const { light } = this.views();

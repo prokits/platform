@@ -44,7 +44,15 @@ function RanLab({ hint, ...lab }: CodeLabProps & { hint?: string }) {
 function GatedLab({ hint, ...lab }: CodeLabProps & { hint?: string }) {
   // What the bar asks for is what the lab asks for: every check, in every case, or in as many cases as `require` says.
   const cases = lab.variants?.length ?? 0;
-  const asked = cases === 0 ? "Get every check to pass to continue." : lab.require !== undefined && lab.require < cases ? `Pass ${lab.require} of the ${cases} cases to continue.` : `Pass all ${cases} cases to continue.`;
+  let asked = cases === 0 ? "Get every check to pass to continue." : lab.require !== undefined && lab.require < cases ? `Pass ${lab.require} of the ${cases} cases to continue.` : `Pass all ${cases} cases to continue.`;
+  // A lab with a project is passed by the project: its own button, and its own worlds.
+  const project = lab.project;
+  if (project) {
+    const n = project.tracks ?? project.variants?.length ?? 0;
+    const noun = (project.noun?.trim() || "case").toLowerCase();
+    const some = project.require !== undefined && project.require < n;
+    asked = `Press ${project.label} and pass ${some ? `${project.require} of the ${n} ${noun}s` : n === 1 ? `the ${noun}` : n === 2 ? `both ${noun}s` : `all ${n} ${noun}s`} to continue.`;
+  }
   const gate = useGate({ hint: hint ?? asked });
   return <CodeLab {...lab} onPass={gate.pass} />;
 }

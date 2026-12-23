@@ -41,7 +41,7 @@ export function ErrorCard({ error, onGoToLine }: { error: LabError; onGoToLine?:
   );
 }
 
-function Console({ lab, onGoToLine }: { lab: LabController; onGoToLine?: (line: number) => void }) {
+function Console({ lab, onGoToLine, shown }: { lab: LabController; onGoToLine?: (line: number) => void; shown: boolean }) {
   // Re-render when the number of visible lines changes, not on every frame.
   const count = useLab(lab, (l) => (l.recording ? countUntil(l.recording.console, l.t) : 0));
   // A new run, or another world of the same run: either way a different console.
@@ -63,7 +63,8 @@ function Console({ lab, onGoToLine }: { lab: LabController; onGoToLine?: (line: 
     const card = error ? el.querySelector<HTMLElement>("[data-lab-error]") : null;
     if (card) el.scrollTop = Math.max(0, card.offsetTop - 8);
     else if (pinned.current) el.scrollTop = el.scrollHeight;
-  }, [count, error, run]);
+    // `shown`: the console keeps its lines while the Plot tab is open, and finds its place again when it comes back.
+  }, [count, error, run, shown]);
 
   const empty = lines.length === 0 && !error;
   return (
@@ -179,17 +180,31 @@ const tabClass =
 /** What the program printed, and what it plotted, in step with playback. A fixed height, so nothing below it moves. */
 export function OutputPanel({ lab, onGoToLine, className }: { lab: LabController; onGoToLine?: (line: number) => void; className?: string }) {
   const [tab, setTab] = useState("console");
+  // Once the learner has picked a tab, it is theirs: only an error moves it after that.
+  const [byHand, setByHand] = useState(false);
   const plots = useLab(lab, (l) => l.recording?.plots.size ?? 0);
   const error = useLab(lab, (l) => Boolean(l.outcome?.error));
-  // An error is always worth seeing, whichever tab was open.
-  const [hadError, setHadError] = useState(false);
-  if (error !== hadError) {
-    setHadError(error);
-    if (error) setTab("console");
+  // The whole program has run and it plotted nothing.
+  const bare = useLab(lab, (l) => Boolean(l.recording?.done) && l.recording?.plots.size === 0);
+  const plotted = plots > 0;
+  const [seen, setSeen] = useState({ plotted: false, error: false, bare: false });
+  if (seen.plotted !== plotted || seen.error !== error || seen.bare !== bare) {
+    setSeen({ plotted, error, bare });
+    // An error is always worth seeing, whichever tab was open.
+    if (error && !seen.error) setTab("console");
+    else if (!byHand && !error) {
+      // A program that starts to plot is asking for its chart to be looked at. One that plots nothing has only its console.
+      if (plotted && !seen.plotted) setTab("plot");
+      else if (bare && !seen.bare) setTab("console");
+    }
   }
+  const pick = (value: string) => {
+    setByHand(true);
+    setTab(value);
+  };
 
   return (
-    <Tabs.Root value={tab} onValueChange={setTab} className={cn("flex min-h-0 flex-col border-t border-line bg-surface", className)}>
+    <Tabs.Root value={tab} onValueChange={pick} data-lab-output={tab} className={cn("flex min-h-0 flex-col border-t border-line bg-surface", className)}>
       <Tabs.List className="flex shrink-0 items-center gap-4 border-b border-line px-3" aria-label="Program output">
         <Tabs.Trigger value="console" className={tabClass}>
           Console
@@ -199,8 +214,9 @@ export function OutputPanel({ lab, onGoToLine, className }: { lab: LabController
           {plots > 0 && <span className="tabular rounded-full bg-sunken px-1.5 text-2xs font-bold leading-4 text-ink-2">{plots}</span>}
         </Tabs.Trigger>
       </Tabs.List>
-      <Tabs.Content value="console" className="relative min-h-0 flex-1 outline-none" tabIndex={-1}>
-        <Console lab={lab} onGoToLine={onGoToLine} />
+      {/* Kept in the page while the plot is showing: what was printed is still there to be read, and searched for. */}
+      <Tabs.Content value="console" forceMount className="relative min-h-0 flex-1 outline-none data-[state=inactive]:hidden" tabIndex={-1}>
+        <Console lab={lab} onGoToLine={onGoToLine} shown={tab === "console"} />
       </Tabs.Content>
       <Tabs.Content value="plot" className="relative min-h-0 flex-1 outline-none" tabIndex={-1}>
         <Plots lab={lab} />

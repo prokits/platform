@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Circle, CircleCheck, CircleX, Pencil } from "lucide-react";
+import { Check, Circle, CircleCheck, CircleX, Info, Pencil } from "lucide-react";
 import { type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -38,13 +38,20 @@ export function ChecksPanel({
   checks,
   scene,
   caseLabel = "",
+  noun,
+  practiceFor,
   toCode,
   readOnly = false,
 }: {
   lab: LabController;
+  /** The checks of the case in the picture. Empty for a case that is played and not judged. */
   checks: CheckSpec[];
   scene: Scene;
   caseLabel?: string;
+  /** A project run: what one of its worlds is called ("Track"), for the verdict. */
+  noun?: string;
+  /** The run on screen was practice in a lab that is passed by its project: what the project's button says. */
+  practiceFor?: string;
   toCode?: { label: string; go: () => void };
   /** The code cannot be changed, so a miss is not followed by advice to change it. */
   readOnly?: boolean;
@@ -55,15 +62,26 @@ export function ChecksPanel({
   const result = useLab(lab, (l) => l.result);
   const robot = useLab(lab, (l) => l.target === "hardware");
   const results = outcome?.checks ?? lab.recording?.outcome?.checks ?? [];
+  // What the lab has to say about this run beyond its checks, once the run has played to its end.
+  const notes = phase === "ended" ? (outcome?.notes ?? []) : [];
+  // A case with no checks of its own in a lab that has some: it is there to watch.
+  const unjudged = checks.length === 0;
 
   const ended = phase === "ended" && outcome !== null;
   const ran = ended && (outcome.status === "ok" || outcome.status === "time-limit") && !robot;
   const passedCount = [...states].filter((s) => s === "p").length;
-  const cases = !robot && ended ? result?.variants : undefined;
+  // The cases that count: one that is only played is not one of them.
+  const counted = !robot && ended ? result?.variants?.filter((one) => !one.unjudged) : undefined;
+  const cases = counted && counted.length > 0 ? counted : undefined;
   const total = cases?.length ?? 0;
   const good = cases?.filter((one) => one.passed).length ?? 0;
+  const one = noun ? noun.toLowerCase() : "case";
+  const many = `${one}s`;
+  const where = noun ? "on" : "in";
   // One case: every check holds. Several: as many cases pass as the lab asks for.
-  const passed = cases ? (result?.passed ?? false) : ran && passedCount === checks.length;
+  const held = cases ? (result?.passed ?? false) : ran && passedCount === checks.length && !unjudged;
+  // Practice that goes well is not a pass: the lab is passed by its project.
+  const passed = held && practiceFor === undefined;
 
   // The button stands in for the advice where the lab is one column wide; side by side, the code is already there.
   const offer = toCode !== undefined && ended && !passed && !robot ? toCode : null;
@@ -72,10 +90,12 @@ export function ChecksPanel({
   if (robot) verdict = "Checks run in the simulator only.";
   else if (phase === "starting" || phase === "live") verdict = "Checking as it runs.";
   else if (ended && outcome.status === "stopped") verdict = "Not checked, because the run was stopped.";
+  else if (cases && held && practiceFor !== undefined) verdict = `${total === 1 ? "Passed" : total === 2 ? "Both cases passed" : `All ${total} cases passed`}. This was practice: press ${practiceFor} to pass the lab.`;
+  else if (ran && held && practiceFor !== undefined) verdict = `Every check passed. This was practice: press ${practiceFor} to pass the lab.`;
   else if (cases)
     verdict = (
       <>
-        {good} of {total} {total === 1 ? "case" : "cases"} passed.{advice}
+        {good} of {total} {total === 1 ? one : many} passed.{advice}
       </>
     );
   else if (ended && !ran) verdict = "Not checked, because the program did not finish.";
@@ -87,12 +107,12 @@ export function ChecksPanel({
     );
   const praise = cases
     ? good < total
-      ? `Passed in ${good} of ${total} cases`
+      ? `Passed ${where} ${good} of ${total} ${many}`
       : total === 1
         ? "Passed"
         : total === 2
-          ? "Passed in both cases"
-          : `Passed in all ${total} cases`
+          ? `Passed ${where} both ${many}`
+          : `Passed ${where} all ${total} ${many}`
     : checks.length === 1
       ? "Passed"
       : "All checks passed";
@@ -125,7 +145,12 @@ export function ChecksPanel({
           </Button>
         )}
       </div>
-      <div role="list" className={cn("mt-2 grid gap-x-8 gap-y-2.5", checks.length > 1 && "@3xl/lab:grid-cols-2")}>
+      {unjudged && (
+        <div className="mt-2 text-[0.8125rem] font-medium leading-snug text-ink-3" data-lab-unjudged>
+          {caseLabel !== "" ? "This case is here to watch. It is not checked, and it is no part of passing the lab." : "Nothing is checked here."}
+        </div>
+      )}
+      <div role="list" className={cn("mt-2 grid gap-x-8 gap-y-2.5", checks.length > 1 && "@3xl/lab:grid-cols-2", unjudged && "hidden")}>
         {checks.map((spec, i) => {
           const state = states[i];
           const result = results.find((check) => check.index === i);
@@ -163,6 +188,19 @@ export function ChecksPanel({
           );
         })}
       </div>
+      {notes.length > 0 && (
+        // Not a check: something the lab noticed about how the run went, or how the program is written.
+        <div className="fade-enter mt-3 flex flex-col gap-1.5 border-t border-line pt-3" data-lab-notes>
+          {notes.map((note, i) => (
+            <div key={i} className="flex min-w-0 gap-2.5 text-[0.8125rem] font-medium leading-snug text-ink" role="note" data-lab-note>
+              <Info className="mt-px size-[1.125rem] shrink-0 text-accent" strokeWidth={2.5} aria-hidden />
+              <div className="min-w-0 flex-1">
+                <CodeText text={note} boxed />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

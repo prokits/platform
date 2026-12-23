@@ -121,6 +121,7 @@ function RoverView({ lab, scene, reads, behind, over }: { lab: Playback; scene: 
   return (
     <World view={roverView(scene)} grid={false} scaleBar={false} label={`Top view of the rover in the scene “${scene.title}”.`}>
       <WorldScene world={world} reached={reached} grid={scene.grid ?? 0.1} />
+      {scene.track && <StartLine at={scene.world.start} />}
       {/* Earlier runs, faint, under the one on screen. The one picked out in the row below is drawn boldly. */}
       {(behind?.ghosts ?? []).map((ghost) => {
         const take = ghostTake(ghost, behind?.shown ?? 0);
@@ -159,6 +160,23 @@ function RoverView({ lab, scene, reads, behind, over }: { lab: Playback; scene: 
       {led && led.r + led.g + led.b > 0 && <Led at={robotToWorld(sample.pose, { x: -params.bodyRadius * 0.42, y: 0 })} color={[led.r, led.g, led.b]} />}
       {over}
     </World>
+  );
+}
+
+/** Where laps are counted from: a bar across the tape at the place the rover starts. */
+function StartLine({ at }: { at: { x: number; y: number; theta: number } }) {
+  const reach = 0.11;
+  const nx = -Math.sin(at.theta);
+  const ny = Math.cos(at.theta);
+  const ends = [
+    { x: at.x + nx * reach, y: at.y + ny * reach },
+    { x: at.x - nx * reach, y: at.y - ny * reach },
+  ];
+  return (
+    <g data-lab-start-line>
+      <Path points={ends} tone="surface" width={5} />
+      <Path points={ends} tone="ink" width={2.5} dashed />
+    </g>
   );
 }
 
@@ -444,6 +462,9 @@ function Value({ label, value, unit, tone, width, className }: { label: string; 
   );
 }
 
+/** A rover that crossed the line this long before its run ended is shown at the finish, s: it covers the moment the wheels take to stop. */
+const FINISH_SECONDS = 1.5;
+
 /** Two or three numbers that tie the picture to what the program can read. */
 export function ViewportValues({ lab, scene, reads }: { lab: LabController; scene: Scene; reads?: string }) {
   useLabFrame(lab);
@@ -458,6 +479,31 @@ export function ViewportValues({ lab, scene, reads }: { lab: LabController; scen
     const shown = sensorsShown(scene, lab, reads);
     // The gyro's own number: the turn since the program started, which is what robot.heading() gives the program.
     const turned = (sample?.pose.theta ?? scene.world.start.theta) - scene.world.start.theta;
+    if (scene.track) {
+      // A track: the stopwatch is the number to watch. Each lap counts from the line, the first from a standing start.
+      const laps = recording?.laps ?? [];
+      const finished = countUntil(laps, t);
+      const last = finished > 0 ? laps[finished - 1] : undefined;
+      // A run that ends just past the line stays on the lap it finished, where the first moments of another would show.
+      const atLine = last !== undefined && recording !== null && recording !== undefined && recording.done && t >= recording.duration - 1e-6 && recording.duration - last.t < FINISH_SECONDS;
+      const lap = atLine ? last.lap : finished + 1;
+      const seconds = atLine ? last.seconds : Math.max(0, t - (last?.t ?? 0));
+      const par = scene.track.par;
+      const before = atLine ? (finished > 1 ? laps[finished - 2] : undefined) : last;
+      return (
+        <>
+          {before && <Value label={`Lap ${before.lap}`} value={before.seconds.toFixed(1)} unit="s" width={6} className="@max-xl/lab:hidden" />}
+          <span data-lab-lap={lap} data-lab-lap-time={seconds.toFixed(1)} data-lab-lap-done={atLine ? "" : undefined} className="contents">
+            <Value label={`Lap ${lap}`} value={seconds.toFixed(1)} unit="s" tone="blue" width={6} />
+          </span>
+          {par !== undefined && (
+            <span data-lab-par={par} className="contents">
+              <Value label="Par" value={par.toFixed(1)} unit="s" width={6} />
+            </span>
+          )}
+        </>
+      );
+    }
     return (
       <>
         {shown.heading && <Value label="Heading" value={fmt(turned, 2)} unit="rad" width={8} className="@max-md/lab:hidden" />}

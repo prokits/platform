@@ -27,7 +27,15 @@ export type Facts = {
     distance: number;
     hits: { t: number; x: number; y: number }[];
     reached: { id: string; t: number }[];
-    goals: { id: string; x: number; y: number; r: number; label?: string }[];
+    goals: { id: string; x: number; y: number; r: number; label?: string; noun?: string }[];
+    /** A scene with a track: the laps driven during the program. */
+    track?: {
+      /** When each finished lap ended, s, and how long it took. */
+      laps: { t: number; seconds: number }[];
+      par?: number;
+    };
+    /** A scene with tape: each stretch the sensor bar spent off it. `to` is the program's end for one it never came back from. `bend` is which way the tape was turning where it left, on a track. */
+    offTape?: { from: number; to: number; bend?: "left" | "right" | "straight" }[];
   };
   arm?: {
     q: number[];
@@ -61,10 +69,12 @@ function nameOf(thing: { id: string; label?: string } | undefined, noun: string,
  * `short` is for a message under a check whose label has already named the pad: a pad with a word on it is then
  * just "the pad", which keeps the message on one line.
  */
-function padName(goal: { id: string; label?: string } | undefined, id: string, short = false): string {
+function padName(goal: { id: string; label?: string; noun?: string } | undefined, id: string, short = false): string {
   const label = goal?.label ?? id;
-  if (/^[\p{L}\p{N}]$/u.test(label)) return `pad ${label}`;
-  return short || label.toLowerCase() === "pad" ? "the pad" : `the “${label}” pad`;
+  // A lesson that calls it a mark or a dock gets its own word.
+  const noun = goal?.noun?.trim() || "pad";
+  if (/^[\p{L}\p{N}]$/u.test(label)) return `${noun} ${label}`;
+  return short || label.toLowerCase() === noun.toLowerCase() ? `the ${noun}` : `the “${label}” ${noun}`;
 }
 
 /** A distance in whole centimetres, or to a millimetre when whole centimetres would read the same as `beside`. */
@@ -89,6 +99,7 @@ const SIGNAL_NAMES: Record<string, string> = {
   y: "y position",
   heading: "heading",
   range: "range reading",
+  "range-true": "distance ahead",
   left: "left wheel speed",
   right: "right wheel speed",
   "turn-rate": "turn rate",
@@ -102,7 +113,43 @@ function signalName(signal: string): string {
   return SIGNAL_NAMES[signal] ?? signal;
 }
 
+/** What each signal is measured in, where the lab knows. */
+const SIGNAL_UNITS: Record<string, string> = {
+  x: "m",
+  y: "m",
+  range: "m",
+  "range-true": "m",
+  left: "m/s",
+  right: "m/s",
+  speed: "m/s",
+  heading: "rad",
+  "turn-rate": "rad/s",
+};
+
+const unitOf = (signal: string, kind?: LabKind): string => (kind === "motor" ? "" : (SIGNAL_UNITS[signal] ?? ""));
+
+/** A value of a signal with its unit: "0.30 m", or the bare number for a signal without one. */
+function amount(value: number, signal: string, kind?: LabKind, decimals = 2): string {
+  const unit = unitOf(signal, kind);
+  return unit ? `${value.toFixed(decimals)} ${unit}` : fmt(value, decimals);
+}
+
+/** A small distance as a learner would say it: "2 cm" for a signal in metres, "0.02" otherwise. */
+function margin(value: number, signal: string, kind?: LabKind): string {
+  const unit = unitOf(signal, kind);
+  if (unit === "m" && value < 0.1) return `${num(value * 100, 1)} cm`;
+  return unit ? `${num(value, 3)} ${unit}` : num(value, 3);
+}
+
 const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+const STAT_WORDS: Record<string, string> = { final: "final", "abs-max": "largest", std: "spread of", max: "max", min: "min", mean: "mean" };
+
+/** "17.2 s", "11.7 s and 11.4 s", "19.5, 19.2 and 19.2 s". */
+function seconds(values: number[]): string {
+  if (values.length === 2) return `${fmt(values[0], 1)} s and ${fmt(values[1], 1)} s`;
+  return `${list(values.map((v) => fmt(v, 1)))} s`;
+}
 
 type Places = {
   goals: { id: string; label?: string }[];
@@ -172,7 +219,7 @@ export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; 
       hint = `How far the ${signalName(spec.signal)} goes past ${num(spec.target)}, as a share of the step.`;
       break;
     case "trace": {
-      const what = `${spec.stat === "final" ? "Final" : spec.stat === "abs-max" ? "Largest" : cap(spec.stat)} ${signalName(spec.signal)}`;
+      const what = `${cap(STAT_WORDS[spec.stat] ?? spec.stat)} ${signalName(spec.signal)}`;
       if (spec.near !== undefined) label = `${what} within ±${num(spec.tolerance ?? 0, 3)} of ${num(spec.near)}`;
       else if (spec.min !== undefined && spec.max !== undefined) label = `${what} between ${num(spec.min)} and ${num(spec.max)}`;
       else if (spec.min !== undefined) label = `${what} at least ${num(spec.min)}`;
@@ -192,6 +239,19 @@ export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; 
       label = spec.label;
       hint = "";
       break;
+    case "laps": {
+      const par = scene?.kind === "rover" ? scene.track?.par : undefined;
+      const laps = `${num(spec.count, 0)} ${spec.count === 1 ? "lap" : "laps"}`;
+      if (spec.maxLapTime === "par") label = `${cap(laps)}, ${spec.count === 1 ? "within" : "each within"} par${par !== undefined ? ` (${fmt(par, 1)} s)` : ""}`;
+      else if (spec.maxLapTime !== undefined) label = `${cap(laps)}, ${spec.count === 1 ? "in under" : "each under"} ${num(spec.maxLapTime, 1)} s`;
+      else label = `Drive ${laps} of the track`;
+      hint = "A lap counts when the rover crosses the start line, having been all the way round.";
+      break;
+    }
+    case "stays-on-line":
+      label = `Never off the tape for more than ${num(spec.maxOff ?? DEFAULT_MAX_OFF, 2)} s`;
+      hint = "Off the tape means the middle of the sensor bar is more than 6 cm from the middle of the tape.";
+      break;
     case "trail-near": {
       const yours = !Array.isArray(spec.shape);
       label = `${spec.closed ? "Draw" : "Follow"} ${yours ? "your outline" : "the outline"}, within ${num(spec.tolerance * 100, 1)} cm`;
@@ -206,17 +266,31 @@ export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; 
 /*  Evaluation                                                                */
 /* -------------------------------------------------------------------------- */
 
+/** How long the sensor bar may be off the tape at a stretch, s, when a `stays-on-line` check does not say. */
+const DEFAULT_MAX_OFF = 0.5;
+
 type Verdict = {
   pass: boolean;
   message: string;
   at?: number;
+  /** The number the check measured, for `{value}` in the lesson's own `fail` text. */
+  value?: number;
+  /** The result in a few words, for the run log. */
+  short?: string;
   /** The check itself is set up wrong, or the message is already the lesson's own: `fail` does not replace it. */
   final?: boolean;
   outline?: CheckResult["outline"];
 };
 
-const ok = (message: string, at?: number): Verdict => ({ pass: true, message, at });
-const no = (message: string, at?: number): Verdict => ({ pass: false, message, at });
+const ok = (message: string, at?: number, more?: Partial<Verdict>): Verdict => ({ pass: true, message, at, ...more });
+const no = (message: string, at?: number, more?: Partial<Verdict>): Verdict => ({ pass: false, message, at, ...more });
+
+/** A small distance for a sentence: "3 cm", "4 mm", or null when it is nothing worth a number. */
+function gapText(metres: number): string | null {
+  if (metres >= 0.005) return `${fmt(metres * 100, 0)} cm`;
+  if (metres >= 0.0005) return `${fmt(metres * 1000, 0)} mm`;
+  return null;
+}
 /** The lab is set up wrong: a sentence for its author, which the lesson's own `fail` text must not hide. */
 const wrong = (message: string): Verdict => ({ pass: false, message, final: true });
 
@@ -314,8 +388,11 @@ function trailNear(spec: Extract<CheckSpec, { type: "trail-near" }>, facts: Fact
   if (strays && (!misses || off >= missed)) return { ...say(spec.messages?.off, `Your line is ${fmt(off, 2)} m from ${whose} at ${fmt(offAt, 1)} s.`, off, offAt), at: firstOff ?? offAt };
   if (misses) return say(spec.messages?.missed, `Part of ${whose} was never drawn. Your line stayed ${fmt(missed, 2)} m away from it.`, missed);
   if (closed && gap > limit + 1e-9) return say(spec.messages?.open, `It ended ${fmt(gap, 2)} m from where it started.`, gap);
-  const within = `Within ${fmt(Math.max(off, missed) * 100, 0)} cm of ${whose} all the way`;
-  return { pass: true, message: closed ? `${within}, and it ended ${fmt(gap * 100, 0)} cm from where it started.` : `${within}.`, outline };
+  // A line that is on the outline to the millimetre is "on" it: "Within 0 cm" says nothing.
+  const far = gapText(Math.max(off, missed));
+  const within = far ? `Within ${far} of ${whose} all the way` : `On ${whose} all the way`;
+  const ended = gapText(gap);
+  return { pass: true, message: closed ? `${within}, and it ended ${ended ? `${ended} from where it started` : "where it started"}.` : `${within}.`, outline, short: far ? `within ${far}` : "on the outline" };
 }
 
 function closestApproach(facts: Facts, x: number, y: number): number | null {
@@ -365,7 +442,7 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
           const gap = closestApproach(facts, place.x, place.y);
           const who = arm ? "The tip" : "The rover";
           const near = gap === null ? "" : ` It came within ${fmt(Math.max(0, gap - place.r) * 100, 0)} cm of it.`;
-          return no(`${who} never reached ${nameOf(place, noun, id)}.${near}`);
+          return no(`${who} never reached ${nameOf(place, noun, id)}.${near}`, undefined, { short: "not reached" });
         }
         times.push(hit.t);
       }
@@ -379,8 +456,8 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
         }
       }
       const last = Math.max(...times);
-      if (spec.by !== undefined && last > spec.by) return no(`Reached at ${fmt(last, 1)} s. The limit is ${num(spec.by)} s.`, last);
-      return ok(ids.length > 1 ? `All reached, the last at ${fmt(last, 1)} s.` : `Reached at ${fmt(last, 1)} s.`, last);
+      if (spec.by !== undefined && last > spec.by) return no(`Reached at ${fmt(last, 1)} s. The limit is ${num(spec.by)} s.`, last, { value: last, short: `reached at ${fmt(last, 1)} s` });
+      return ok(ids.length > 1 ? `All reached, the last at ${fmt(last, 1)} s.` : `Reached at ${fmt(last, 1)} s.`, last, { value: last, short: `reached at ${fmt(last, 1)} s` });
     }
     case "stopped-in": {
       const rover = facts.rover;
@@ -404,9 +481,9 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
     }
     case "no-collisions": {
       const hits = facts.rover?.hits ?? [];
-      if (hits.length === 0) return ok("Nothing was hit.");
+      if (hits.length === 0) return ok("Nothing was hit.", undefined, { short: "no contact" });
       const more = hits.length > 1 ? `, and ${hits.length - 1} more ${hits.length === 2 ? "time" : "times"} after that` : "";
-      return no(`The rover hit something at ${fmt(hits[0].t, 1)} s${more}.`, hits[0].t);
+      return no(`The rover hit something at ${fmt(hits[0].t, 1)} s${more}.`, hits[0].t, { value: hits[0].t, short: `contact at ${fmt(hits[0].t, 1)} s` });
     }
     case "finish-within": {
       if (facts.status === "time-limit") return no(`The program was still running at the ${num(facts.maxTime)} s time limit.`);
@@ -449,16 +526,34 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       const name = signalName(spec.signal);
       if (end < spec.by - 1e-6) return no(`The program ended at ${fmt(end, 1)} s, before the ${num(spec.by)} s mark. Let it run longer.`);
       let lastOutside = -1;
-      for (let i = 0; i < trace.v.length; i++) if (Math.abs(trace.v[i] - spec.target) > spec.tolerance) lastOutside = i;
+      let closest = Infinity;
+      let closestAt = 0;
+      for (let i = 0; i < trace.v.length; i++) {
+        const off = Math.abs(trace.v[i] - spec.target);
+        if (off > spec.tolerance) lastOutside = i;
+        if (off < closest) {
+          closest = off;
+          closestAt = i;
+        }
+      }
+      if (closest > spec.tolerance) {
+        // It never came inside the band at all: say how close it got, which is the number to work on.
+        const band = margin(spec.tolerance, spec.signal, facts.kind);
+        const target = amount(spec.target, spec.signal, facts.kind);
+        return no(`Never got within ${band} of ${target}. The closest was ${amount(trace.v[closestAt], spec.signal, facts.kind)}.`, undefined, { value: trace.v[closestAt], short: "never settled" });
+      }
       if (lastOutside === trace.v.length - 1) {
         const final = trace.v[lastOutside];
-        return no(`The ${name} ended at ${fmt(final, 2)}, which is ${fmt(Math.abs(final - spec.target), 2)} away from ${num(spec.target)}.`);
+        return no(`The ${name} ended at ${fmt(final, 2)}, which is ${fmt(Math.abs(final - spec.target), 2)} away from ${num(spec.target)}.`, undefined, { value: final, short: "not settled" });
       }
       const settledAt = lastOutside < 0 ? 0 : trace.t[lastOutside + 1];
       if (settledAt > spec.by + 1e-6) {
-        return no(`The ${name} only stayed within ±${num(spec.tolerance, 3)} of ${num(spec.target)} from ${fmt(settledAt, 2)} s on. It has to get there by ${num(spec.by)} s.`);
+        return no(`The ${name} only stayed within ±${num(spec.tolerance, 3)} of ${num(spec.target)} from ${fmt(settledAt, 2)} s on. It has to get there by ${num(spec.by)} s.`, undefined, {
+          value: settledAt,
+          short: `settled by ${fmt(settledAt, 1)} s`,
+        });
       }
-      return ok(`Within ±${num(spec.tolerance, 3)} from ${fmt(settledAt, 2)} s on.`);
+      return ok(`Within ±${num(spec.tolerance, 3)} from ${fmt(settledAt, 2)} s on.`, undefined, { value: settledAt, short: `settled by ${fmt(settledAt, 1)} s` });
     }
     case "overshoot": {
       const trace = facts.trace(spec.signal);
@@ -483,15 +578,26 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       else if (spec.stat === "max") value = Math.max(...values);
       else if (spec.stat === "min") value = Math.min(...values);
       else if (spec.stat === "abs-max") value = Math.max(...values.map(Math.abs));
-      else value = values.reduce((s, v) => s + v, 0) / values.length;
-      const what = `${spec.stat === "final" ? "final" : spec.stat === "abs-max" ? "largest" : spec.stat} ${signalName(spec.signal)}`;
+      else {
+        const mean = values.reduce((s, v) => s + v, 0) / values.length;
+        // The spread is the standard deviation: how far a typical sample is from the mean of the window.
+        value = spec.stat === "std" ? Math.sqrt(values.reduce((s, v) => s + (v - mean) ** 2, 0) / values.length) : mean;
+      }
+      const what = `${STAT_WORDS[spec.stat] ?? spec.stat} ${signalName(spec.signal)}`;
+      // A distance held to a few centimetres is said in centimetres: "3.5 cm" against "3 cm", where metres to two places would say 0.03 against 0.03.
+      const fine = unitOf(spec.signal, facts.kind) === "m" && Math.abs(spec.near !== undefined ? (spec.tolerance ?? 0) : (spec.max ?? spec.min ?? 1)) < 0.1 && (spec.near === undefined || (spec.tolerance ?? 0) > 0);
+      const shown = (v: number): string => (fine ? `${fmt(v * 100, 1)} cm` : fmt(v, 2));
+      const bound = (v: number): string => (fine ? `${num(v * 100, 1)} cm` : num(v));
+      const more = { value, short: `${STAT_WORDS[spec.stat] === "spread of" ? "spread" : (STAT_WORDS[spec.stat] ?? spec.stat)} ${shown(value)}` };
       if (spec.near !== undefined) {
         const off = Math.abs(value - spec.near);
-        return off <= (spec.tolerance ?? 0) ? ok(`${cap(what)} is ${fmt(value, 2)}.`) : no(`${cap(what)} is ${fmt(value, 2)}, which is ${fmt(off, 2)} away from ${num(spec.near)}.`);
+        return off <= (spec.tolerance ?? 0)
+          ? ok(`${cap(what)} is ${shown(value)}.`, undefined, more)
+          : no(`${cap(what)} is ${shown(value)}, which is ${shown(off)} away from ${bound(spec.near)}.${fine ? ` It has to be within ${bound(spec.tolerance ?? 0)}.` : ""}`, undefined, more);
       }
-      if (spec.min !== undefined && value < spec.min) return no(`${cap(what)} is ${fmt(value, 2)}. It should be at least ${num(spec.min)}.`);
-      if (spec.max !== undefined && value > spec.max) return no(`${cap(what)} is ${fmt(value, 2)}. It should be at most ${num(spec.max)}.`);
-      return ok(`${cap(what)} is ${fmt(value, 2)}.`);
+      if (spec.min !== undefined && value < spec.min) return no(`${cap(what)} is ${shown(value)}. It should be at least ${bound(spec.min)}.`, undefined, more);
+      if (spec.max !== undefined && value > spec.max) return no(`${cap(what)} is ${shown(value)}. It should be at most ${bound(spec.max)}.`, undefined, more);
+      return ok(`${cap(what)} is ${shown(value)}.`, undefined, more);
     }
     case "tip-at": {
       const arm = facts.arm;
@@ -525,7 +631,52 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       return no("Not evaluated.");
     case "trail-near":
       return trailNear(spec, facts);
+    case "laps": {
+      const track = facts.rover?.track;
+      if (!track) return wrong("This check needs a track scene, such as “test-loop”.");
+      if (!(spec.count >= 1)) return wrong("This check needs a count of 1 or more laps.");
+      const par = spec.maxLapTime === "par";
+      if (par && track.par === undefined) return wrong("This track has no par. Give `maxLapTime` as a number of seconds.");
+      const limit: number | undefined = spec.maxLapTime === "par" ? track.par : spec.maxLapTime;
+      const laps = track.laps.slice(0, spec.count);
+      const times = laps.map((lap) => lap.seconds);
+      if (limit !== undefined) {
+        const slow = laps.findIndex((lap) => lap.seconds > limit + 1e-9);
+        if (slow >= 0) {
+          // A lap that misses by less than the tenth both numbers are written to gets one more digit: "11.94 s; the limit is 11.9 s".
+          const close = fmt(laps[slow].seconds, 1) === fmt(limit, 1);
+          const which = `Lap ${slow + 1} took ${fmt(laps[slow].seconds, close ? 2 : 1)} s`;
+          return no(par ? `${which}; par is ${fmt(limit, 1)} s.` : `${which}; the limit is ${num(limit, 1)} s.`, laps[slow].t, { value: laps[slow].seconds, short: `${laps.length === 1 ? "lap" : "laps"} ${seconds(times)}` });
+        }
+      }
+      if (laps.length < spec.count) {
+        const done = laps.length === 0 ? "No lap was finished" : `Finished ${laps.length} of ${num(spec.count, 0)} laps`;
+        const when = facts.status === "time-limit" ? ` before the ${num(facts.maxTime)} s time limit` : " before the program ended";
+        return no(`${done}${when}.`, undefined, { value: laps.length, short: laps.length === 0 ? "no lap" : `${laps.length} of ${num(spec.count, 0)} laps, ${seconds(times)}` });
+      }
+      return ok(`${laps.length === 1 ? "A lap" : "Laps"} of ${seconds(times)}.`, laps[laps.length - 1].t, { value: Math.max(...times), short: `${laps.length === 1 ? "lap" : "laps"} ${seconds(times)}` });
+    }
+    case "stays-on-line": {
+      const stretches = facts.rover?.offTape;
+      if (!stretches) return wrong("This check needs a rover scene with tape on the floor.");
+      const maxOff = spec.maxOff ?? DEFAULT_MAX_OFF;
+      const lost = stretches.find((stretch) => stretch.to - stretch.from > maxOff + 1e-9);
+      if (lost) {
+        const where = lost.bend === undefined ? "" : lost.bend === "straight" ? ", on a straight" : `, on a ${lost.bend}-hand curve`;
+        return no(`Left the tape at ${fmt(lost.from, 1)} s${where}.`, lost.from, { value: lost.from, short: `left the tape at ${fmt(lost.from, 1)} s` });
+      }
+      const longest = stretches.reduce((most, stretch) => Math.max(most, stretch.to - stretch.from), 0);
+      return ok(longest > 0 ? `Off the tape for ${fmt(longest, 1)} s at most.` : "On the tape all the way.", undefined, { value: longest, short: "on the tape" });
+    }
   }
+}
+
+/** The lesson's own `fail` text, with the check's number and time put in where it asks for them. */
+function failText(text: string, verdict: Verdict): string {
+  return text
+    .replace(/\{value(?::(\d))?\}/g, (_, decimals: string | undefined) => (verdict.value === undefined ? "" : decimals !== undefined ? verdict.value.toFixed(Number(decimals)) : fmt(verdict.value, 2)))
+    .replace(/\{cm(?::(\d))?\}/g, (_, decimals: string | undefined) => (verdict.value === undefined ? "" : (verdict.value * 100).toFixed(Number(decimals ?? 1))))
+    .replace(/\{time\}/g, verdict.at === undefined ? "" : `${fmt(verdict.at, 1)} s`);
 }
 
 /** Decide one built-in check. `expr` checks are decided separately, in Python. */
@@ -541,8 +692,9 @@ export function evaluateCheck(spec: CheckSpec, index: number, facts: Facts, scen
     label: describeCheck(spec, scene).label,
     pass: verdict.pass,
     // A lesson can say it its own way, unless the check itself is set up wrong.
-    message: verdict.pass || verdict.final || spec.fail === undefined ? verdict.message : spec.fail,
+    message: verdict.pass || verdict.final || spec.fail === undefined ? verdict.message : failText(spec.fail, verdict),
     at: Math.min(verdict.at ?? facts.programTime, facts.programTime),
     ...(verdict.outline ? { outline: verdict.outline } : {}),
+    ...(verdict.short ? { short: verdict.short } : {}),
   };
 }

@@ -6,7 +6,7 @@ import { COURSE_TOOLBOX } from "./course-toolbox";
 import { Recording } from "./recording";
 import { DEFAULT_MAX_TIME, type RunHandle, startRun } from "./runtime";
 import { type ToolboxEntry, resolveToolbox, toolboxImports, toolboxStore, usesToolbox } from "./toolbox";
-import type { CheckSpec, LabWorld } from "./types";
+import type { CheckSpec, LabNote, LabWorld } from "./types";
 
 export type HeadlessOptions = {
   code: string;
@@ -22,6 +22,8 @@ export type HeadlessOptions = {
   lesson?: string | null;
   /** The toolbox to run with, instead of working it out from the program's imports and `lesson`. */
   toolbox?: ToolboxEntry[];
+  /** Things to say about each run, as a code lab's `notes`: they come back in each recording's outcome. */
+  notes?: LabNote[];
 };
 
 export type HeadlessResult = {
@@ -48,7 +50,7 @@ export function computeRuns(options: HeadlessOptions, done: (result: HeadlessRes
   // A program that imports from the toolbox gets what it asks for: the learner's own functions, or the course's.
   const toolbox = options.toolbox ?? (usesToolbox(options.code) ? resolveToolbox(toolboxImports(options.code), options.lesson ?? null, toolboxStore.get(), COURSE_TOOLBOX).entries : undefined);
   return startRun(
-    { code: options.code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks: options.checks ?? [], maxTime: options.maxTime ?? DEFAULT_MAX_TIME, target: "sim", toolbox },
+    { code: options.code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks: options.checks ?? [], maxTime: options.maxTime ?? DEFAULT_MAX_TIME, target: "sim", toolbox, notes: options.notes },
     {
       onPhase: (now) => phase?.(now),
       onStarted: (world, layout) => takes[world]?.start(layout),

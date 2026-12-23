@@ -83,4 +83,13 @@ def turn(degrees):
     return s[len(s) // 2]
 `,
   },
+  // 5.4: the steering signal for a line follower. Right minus left, so it is positive when the tape is to the left.
+  {
+    name: "line_error",
+    lesson: "5.4",
+    source: `def line_error():
+    s = robot.line()
+    return s[-1] - s[0]
+`,
+  },
 ];
