@@ -45,4 +45,6 @@ export type { MotorBenchGate, MotorBenchProps } from "./motor-bench";
 export { OdometryView } from "./odometry-view";
 export { BeliefBars } from "./belief-bars";
 export type { BeliefBarsProps, BeliefBarsGate } from "./belief-bars";
+export { ParticleView } from "./particle-view";
+export type { ParticleViewProps, ParticleViewGate } from "./particle-view";
 export type { OdometryViewProps, OdometryGate } from "./odometry-view";

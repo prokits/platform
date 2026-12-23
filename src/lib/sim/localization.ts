@@ -287,8 +287,11 @@ export function effectiveSampleSize(particles: Particles): number {
  * weight (low-variance resampling), then make the weights equal again. With `inject`, a `fraction` (0..1) of the new cloud
  * is thrown down at random over the free floor instead. Those few strays are what lets the filter find the robot again
  * after it has been picked up and put down somewhere else.
+ *
+ * Give `picked` (one slot per particle) to learn where the new cloud came from: slot m gets the index of the old
+ * particle that new particle m copies, or -1 for a stray.
  */
-export function resample(particles: Particles, rng: Rng, inject?: { fraction: number; world: CompiledWorld; clearance?: number }): void {
+export function resample(particles: Particles, rng: Rng, inject?: { fraction: number; world: CompiledWorld; clearance?: number }, picked?: Int32Array): void {
   const { n, x, y, theta, weight } = particles;
   const s = scratchOf(particles);
   let total = 0;
@@ -310,6 +313,7 @@ export function resample(particles: Particles, rng: Rng, inject?: { fraction: nu
       s.x[m] = x[i];
       s.y[m] = y[i];
       s.theta[m] = theta[i];
+      if (picked) picked[m] = i;
       pick += stride;
     }
   }
@@ -318,7 +322,10 @@ export function resample(particles: Particles, rng: Rng, inject?: { fraction: nu
   theta.set(s.theta);
   if (inject && strays > 0) {
     const rw = packWorld(inject.world);
-    for (let m = keep; m < n; m++) scatter(particles, m, inject.world, rw, inject.clearance ?? DEFAULT_ROVER.bodyRadius, rng);
+    for (let m = keep; m < n; m++) {
+      scatter(particles, m, inject.world, rw, inject.clearance ?? DEFAULT_ROVER.bodyRadius, rng);
+      if (picked) picked[m] = -1;
+    }
   }
   weight.fill(1 / n);
 }

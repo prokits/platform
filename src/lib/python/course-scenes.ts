@@ -186,6 +186,26 @@ const glassDoor: RoverScene = {
   },
 };
 
+/**
+ * Lessons 7.3 and 7.5. A room with a sofa, a cabinet and a post, laid out so that no two places look alike to a
+ * scanner: a nearly symmetric room lets a particle filter settle on the mirror image of the true pose.
+ */
+const particleRoom: RoverScene = {
+  kind: "rover",
+  title: "Living room",
+  world: {
+    bounds: room(2.4, 2.0),
+    obstacles: [
+      { kind: "rect", x: 0.5, y: 0.7, w: 0.8, h: 0.3, label: "Sofa" },
+      { kind: "rect", x: -0.95, y: -0.3, w: 0.3, h: 0.5, label: "Cabinet" },
+      { kind: "circle", x: 0.45, y: -0.45, r: 0.06, label: "Post" },
+    ],
+    start: { x: -0.6, y: -0.6, theta: 0.524 },
+  },
+  scanner: 36,
+  noise: { range: 0.01 },
+};
+
 /** Lesson 4.4. One box 0.6 m from the rover at this bearing (degrees), one face square to it, and a safe spot 0.5 m away on the far side. */
 function oneBox(bearing: number): RoverScene {
   const a = (bearing * Math.PI) / 180;
@@ -324,6 +344,7 @@ export const COURSE_SCENES = {
   "test-loop-cargo": trackScene("Test loop", testLoop(), true),
   "test-loop-cargo-clockwise": trackScene("Test loop", testLoop("clockwise"), true),
   "station-loop": trackScene("Station loop", stationLoop()),
+  "particle-room": particleRoom,
   "race-a": trackScene("Race A", raceA(), true),
   "race-b": trackScene("Race B", raceB(), true),
   "box-on-line": trackScene("Box on the line", boxOnLine(), true),
@@ -361,6 +382,7 @@ export const COURSE_SCENE_SUMMARIES: Record<CourseSceneName, string> = {
   "test-loop-cargo": "The test loop with the cargo rover: a full crate on board, and motors ten times slower to respond.",
   "test-loop-cargo-clockwise": "The test loop, clockwise, with the cargo rover.",
   "station-loop": "The test loop with four stripes across the tape, a quarter of a lap (1.17 m) apart, the first at the start.",
+  "particle-room": "A 2.4 by 2.0 m room with a sofa, a cabinet and a post, and a 36-reading scanner. No two places in it look alike.",
   "race-a": "The line race's first practice track: a rounded rectangle 2.2 by 1.6 m, 7.08 m round. Cargo rover. Par 17.7 s.",
   "race-b": "The second practice track: 7.76 m, with a bay of 25 cm curves both ways pushed into its top side. Cargo rover. Par 20.4 s.",
   "box-on-line": "The test loop with a box across the tape on the top straight, and marks `east` and `west` on its faces. Cargo rover.",

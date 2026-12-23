@@ -586,6 +586,7 @@ the scene a `view` that shows only the part where things happen.
 | `race-a`, `race-b` | The line race's practice tracks, cargo rover: 7.08 m (par 17.7 s), and 7.76 m with a bay of 25 cm curves (par 20.4 s). |
 | `box-on-line` | The test loop, cargo rover, with a box across the top straight (goals `east` and `west` on its faces). |
 | `station-loop` | The test loop with a 2 cm stripe across the tape at the start line and at every quarter of a lap: 0, 1.17, 2.34 and 3.51 m round. All four line sensors read dark over a stripe. Standard rover. No goals. |
+| `particle-room` | Lesson 7.5's living room, 2.4 by 2.0 m, with a sofa against the top wall, a cabinet by the left wall and a post, placed so that no two parts of the room look alike to a scanner. The rover starts at (-0.6, -0.6) facing 30° and carries a scanner of 36 readings with 1 cm of noise. No goals. |
 
 The code lab's scenes (`open-floor`, `corridor`, `wall-stop`, `square-course`, `slalom`, `line-loop`,
 `line-s-curve`, `maze-simple`, `parking`, `obstacle-field`) work here too, and these rooms work in a code lab.
@@ -1456,6 +1457,87 @@ place, with 0.00 over the place it is really at. Every bar reaches 0 only when t
 With reduced motion the bars jump from one state to the next; a Sense still pauses on the multiplied bars. The
 model, with no React, is `src/components/robot/belief-bars/model.ts`: `sense()` and `move()` return a step with its
 parts (factors, the total before rescaling, where each share went).
+
+### A cloud of guesses: `<ParticleView>`
+
+Lesson 7.5's widget: a particle filter worked by hand. A room seen from above holds a few hundred violet arrows,
+each a guess of where the rover is and which way it faces. The rover itself is hidden. Three buttons light in
+turn. **Move**: the rover drives on a little, and every guess moves as the wheels say, each with its own small
+wobble. **Weigh**: the rover scans, and each guess gets a disc as big as its share of the weight, which is how
+well the scan fits what that guess would see. **Resample**: 300 new guesses are picked by weight, so heavy
+guesses are copied many times and light ones are dropped. When the guesses have gathered in one place, the rover
+is shown, under them or somewhere else.
+
+```mdx
+<ParticleView gate={{ type: "rounds", count: 3 }} />
+
+<ParticleView spread={0.1} seed={2} />
+
+<ParticleView spread={0.1} seed={2} fresh={15} />
+```
+
+| Prop | Default | |
+| --- | --- | --- |
+| `scene` | `"particle-room"` | A room by name, or a scene object. It needs a `scanner`. |
+| `count` | `300` | How many guesses, 10 to 1000. |
+| `spread` | `0.2` | The width, m, of the bell-shaped score: how far a reading may be from what a guess expects and still score well. The lesson's code calls it `SPREAD`. |
+| `beams` | every fourth | Which of the scanner's readings a guess is scored against, as indexes. With 36 readings the default is 0, 4, 8 … 32: nine readings, 40° apart. |
+| `fresh` | `0` | Guesses replaced by fresh random ones at every resample. |
+| `rover` | the scene's start | `{ x, y, theta }` for the hidden rover, metres and radians. |
+| `step` | `0.25` | Seconds the rover drives between rounds, at 0.25 m/s: about 6 cm. |
+| `reveal` | `0.1` | The cloud has gathered, and the rover is shown, when nine guesses in ten are within this far, m, of the cloud's middle. |
+| `seed` | `102` | Which scatter of guesses the run starts from. Reset replays the same one. |
+| `gate` | | `{ type: "rounds", count }`: that many full rounds done. `{ type: "ran" }`: the cloud has gathered. |
+| `title`, `caption` | the scene's title | |
+
+**What is drawn.** Guesses are small violet arrows on the floor. After Weigh, a guess that holds more than a
+sliver of the weight sits in a pale disc whose area grows with its weight; the heaviest guess always has the
+largest. During Resample the guesses that were not picked
+fade, and the copies of each picked guess fan out round it, so a clump's size is the number of copies. Beside the
+room (under it on a phone), "What the scanner sees" draws the rover's latest scan round a rover that faces up the
+page, with the readings used for scoring in bold; it shows what the rover knows without giving away where it is.
+The readouts are the rounds done, the spread of the guesses (the distance from their middle that holds nine in
+ten), the share of the weight on the heaviest guess (0.3% when 300 are equal), and, once the rover is shown, how
+far the cloud's middle is from it. A line under the buttons says what the last press did, with its numbers. The
+status reads "Gathered on the rover" when the middle is within 10 cm of it and "Gathered in the wrong place"
+otherwise.
+
+**Auto** presses the three buttons in turn, twice as fast as by hand. It switches itself off the first time the
+cloud gathers and the first time it is on the rover, so neither moment is missed; switch it on again to carry on.
+
+**Inside a `<PredictPanel>`** the buttons are locked until the learner commits, the outcome shows after the first
+full round, and a `guess` with `answer: "measured"` is marked against the spread of the guesses, in metres.
+
+**The hidden rover** drives straight at 0.25 m/s and turns on the spot, toward the more open side, when its scan
+shows something within 35 cm in the strip of floor ahead of it. It never touches anything (`pnpm test:particles`
+drives it 2,400 moves to check). That matters: a rover pushing on the sofa turns its wheels without moving, every
+guess drives on through the sofa, and the cloud leaves the rover for good.
+
+**Numbers the lesson can quote** (`pnpm test:particles` holds the first, fourth and fifth rows).
+
+| | |
+| --- | --- |
+| The default run, rounds 1 to 5 | Spread of the guesses 75, 76, 93, 12, 4 cm. At the first Weigh the heaviest guess holds 43% of the weight, and the first Resample keeps 6 of the 300. The cloud gathers at round 5 with its middle 2 cm from the rover, and stays within 3 cm of it as it drives on. |
+| 300 guesses, `spread` 0.2, 200 other scatters | On the rover after 5 rounds in 40, after 10 rounds in 84. |
+| 1000 guesses, `spread` 0.3, 120 scatters | On the rover after 5 rounds in 49, after 10 rounds in 92. |
+| 300 guesses, `spread` 0.1 (the lesson's code), 120 scatters | Gathered after one round in 101. On the rover after 5 rounds in 25, after 10 rounds in 57. |
+| `spread={0.1} seed={2}` | Gathered after one round, 1.26 m from the rover, and never closer than 38 cm in 40 rounds. With `fresh={15}` it is on the rover at round 22. |
+| 300 guesses, `spread` 0.1, 60 scatters, 60 rounds | On the rover at the end in 39 with no fresh guesses and in 57 with 15. |
+
+This differs from the plan for 7.5, which asks for 300 guesses and a spread of 0.10 m and says the scene is set so
+that the cloud gathers on the rover within about five rounds. With those numbers the first Weigh puts nearly all
+the weight on one or two guesses, the first Resample copies only those, and the cloud is sure after one round, at
+the wrong place four times in five. A wider score keeps several clumps alive for a few rounds, which is the
+picture the step needs, but most scatters still end at the wrong place: 300 guesses is few for a room this size
+and three unknowns. So the default `seed` is a picked one, and the lesson should not say or imply that any
+scatter would have worked. `spread={0.1} seed={2}` is the honest failure to show next to it, and `fresh` is the
+repair.
+
+With reduced motion each press jumps to its result. The model, with no React, is
+`src/components/robot/particle-view/model.ts`: `ParticleRun` has `move()`, `weigh()`, `resample()`, `reach()`,
+`miss()` and, after a resample, `parents` (which old guess each new one copies, -1 for a fresh one). The arithmetic
+is `predict`, `weigh` and `resample` from `@/lib/sim`; `resample` takes an optional `picked` array to report where
+each new particle came from.
 
 ### Tape tracks: `src/lib/sim/tracks.ts`
 
