@@ -1,0 +1,351 @@
+import { FiveReadings } from "./five-readings";
+
+<Lesson>
+
+<Step>
+
+## Four glitchy rovers
+
+Lesson 4.2 ended with one rover whose sensor glitches. It stopped 0.52 m short, because one reading said 0.08 m. Was that bad luck?
+
+Here are four rovers with that sensor: about 1 reading in 30 is a false short one, and each rover gets its own. All run the stop loop: drive at half speed while the reading is more than 0.30 m, then stop. The pad marks the right place to stop.
+
+<Try>Press Run and watch where each rover stops.</Try>
+
+<BatchRunner
+  scene={{ base: "outlier-corridor", goals: [{ id: "stop", x: -0.4, y: 0, r: 0.05 }] }}
+  program={{ type: "python", code: "while robot.range() > 0.3:\n    robot.wheels(0.5, 0.5)\n    sleep(0.05)\nrobot.stop()" }}
+  variants={[
+    { label: "Rover 1", seed: 1 },
+    { label: "Rover 2", seed: 2 },
+    { label: "Rover 3", seed: 3 },
+    { label: "Rover 4", seed: 4 },
+  ]}
+  show={{ distances: true }}
+  maxTime={12}
+  gate="ran"
+/>
+
+All four stop early, 0.52 to 1.03 m short of the pad. The trip takes about 100 readings, so a false short one is almost sure to turn up. One is enough to end the loop.
+
+</Step>
+
+<Step>
+
+## Five readings, one of them wrong
+
+A loop that tests one reading believes whatever it says. So take the last five together and sum them up in one number.
+
+Below are two sets of five readings in a row. In the first, the wall is 1.00 m away and one reading is a false short one. In the second, the wall is 0.30 m away and one reading is a missed echo: 2.00 m.
+
+There are two simple ways to sum up five numbers. Take their average. Or sort them and take the middle one.
+
+<PredictPanel
+  question="Which summary ignores the glitch?"
+  options={[
+    { label: "Their average", feedback: "For that, the wild reading would have to count for nothing in the sum. It counts as much as any other. In the first set it drags the average down to 0.82 m." },
+    { label: "The middle one, once they are sorted", correct: true },
+    { label: "Both ignore it equally", feedback: "For that, the two would have to give the same number. In the first set the average is 0.82 m and the middle one is 1.00 m." },
+  ]}
+  explain="Sorted, the first set is 0.12, 0.99, 1.00, 1.00, 1.01. A wild reading lands at one end of the sorted list, so it is never the middle one. The middle one is 1.00 m. The average is 0.82 m: the glitch drags it 18 cm. Near the wall the average is 0.64 m, so a rover told to stop under 0.30 m would drive on. The middle one is 0.30 m."
+>
+  <FiveReadings />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Try both on a signal that jumps
+
+Now a stream of readings. The rover is parked 1.00 m from a wall. Every few seconds a box slides in front of the sensor, half way to the wall, then slides away. About 1 reading in 20 is a false short one.
+
+The violet line is the summary of the latest readings. The Window slider sets how many it uses.
+
+<Try>Choose Average, then Median, and watch the violet line at each spike and each jump. Then move the Window slider up.</Try>
+
+<FilterScope
+  signal="step"
+  filters={["none", "average", "median"]}
+  outliers={0.05}
+  sliders={["window"]}
+  gate={{ type: "tried", filters: ["average", "median"], window: 5 }}
+/>
+
+The average flinches at every spike. The median does not. Both reach the new distance late, and later still as the window grows. With the median, the Lag readout says about 0.10 s at 5 readings and about 0.35 s at 15.
+
+</Step>
+
+<Step>
+
+## Names for what you tried
+
+A calculation that turns raw readings into a cleaner signal is a <Term def="A calculation that turns raw readings into a cleaner signal.">filter</Term>. The latest readings it works from are its <Term def="The latest readings a filter works from. A window of 5 is the last five readings.">window</Term>.
+
+You tried two filters. A <Term def="The mean of the latest few readings, worked out again each time a new reading arrives.">moving average</Term> is the mean of the window, worked out again each time a new reading arrives. A <Term def="The middle value of a set of numbers once they are sorted.">median</Term> is the middle value of the window once it is sorted.
+
+Both made the violet line run behind the real distance. How long it runs behind is the <Term def="How long a filtered signal runs behind the real one.">filter lag</Term>.
+
+<Callout tone="math" title="How much lag">
+
+A window of N readings lags by about (N − 1) ÷ 2 readings. That is the age of the reading in the middle of the window.
+
+A median of 5 lags 2 readings. At 20 readings a second, each takes 0.05 s, so that is 0.10 s.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Work out a lag
+
+<NumericAnswer answer={0.2} unit="s" tolerance={0.01} hint="First find (N − 1) ÷ 2 for a window of 9. Each reading takes 0.05 s." explain="(9 − 1) ÷ 2 = 4 readings, and 4 × 0.05 s = 0.2 s.">
+
+A median works from the last 9 readings, and the sensor takes 20 readings a second. How long is its lag?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: the middle one
+
+The rover needs the median as a function. Three pieces of Python are new.
+
+`sorted(values)` gives a new list with the same values, smallest first. `s[0]` is the first item of a list `s`: positions count from 0, so five items sit at positions 0 to 4. And `//` divides and drops the remainder: `5 // 2` is 2, where `5 / 2` is 2.5. A list has no position 2.5.
+
+<CodeLab
+  id="smoothing-median-of"
+  kind="rover"
+  scene={{ base: "open-floor", title: "Open floor", start: { x: 0, y: 0, theta: 0 }, view: { x: [-0.8, 0.8], y: [-0.5, 0.5] } }}
+  show={{ range: false }}
+  recorder={[]}
+  saves={["median_of"]}
+  checks={[
+    { type: "expr", python: "median_of([3, 1, 2]) == 2", label: "`median_of([3, 1, 2])` gives 2", fail: "Sorted, the list is 1, 2, 3 and the middle one is 2. The first line in the console is what your function gave." },
+    { type: "expr", python: "median_of([5]) == 5", label: "`median_of([5])` gives 5", fail: "A list with one value has its middle at position 0. Work the position out from `len(s)`." },
+    { type: "expr", python: "median_of([1.0, 1.01, 0.12, 0.99, 1.0]) == 1.0", label: "`median_of([1.0, 1.01, 0.12, 0.99, 1.0])` gives 1.0", fail: "Sorted, the middle of these five is 1.0. The second line in the console is what your function gave. If it is 0.12, the function took the middle of the list as it arrived. Use `s`, the sorted one." },
+    { type: "expr", python: "median_of([0.31, 0.3, 2.0, 0.29, 0.3]) == 0.3", label: "`median_of([0.31, 0.3, 2.0, 0.29, 0.3])` gives 0.3", fail: "Sorted, these are 0.29, 0.3, 0.3, 0.31 and 2.0. The middle one is 0.3. The missed echo sits at the end." },
+    { type: "expr", python: "callable(globals().get('median_of'))", label: "Keep the function called median_of", fail: "The program needs a function called `median_of`, so it can go in your toolbox." },
+  ]}
+  hint="Make median_of() pass every check to continue."
+  maxTime={5}
+  blankChoices={[["s[2]", "s[len(s) / 2]", "s[len(s) // 2]", "values[len(s) // 2]"]]}
+  hints={[
+    "After sorting, where is the middle value? Count the positions from 0.",
+    "For 5 values the middle is position 2. For 3 values it is position 1. `len(s) // 2` gives both.",
+    "The last item of `s` would be `s[len(s) - 1]`. The middle one is found the same way, with a different sum inside the brackets.",
+  ]}
+  starter={`
+    def median_of(values):
+        # a new list, smallest first
+        s = sorted(values)
+        return ___
+
+    print(median_of([3, 1, 2]))
+    five = [1.0, 1.01, 0.12, 0.99, 1.0]
+    print(median_of(five))
+  `}
+  solution={`
+    def median_of(values):
+        # a new list, smallest first
+        s = sorted(values)
+        # the middle position, counting from 0
+        return s[len(s) // 2]
+
+    print(median_of([3, 1, 2]))
+    five = [1.0, 1.01, 0.12, 0.99, 1.0]
+    print(median_of(five))
+  `}
+>
+  Fill the gap so `median_of()` returns the middle value of the sorted list. It has to work for any list with an odd number of values. The rover stays where it is: this lab is all in the console.
+</CodeLab>
+
+When every check passes, `median_of()` goes into your toolbox. The next step uses it.
+
+</Step>
+
+<Step>
+
+## Code it: a stop loop that doubts
+
+Now put the median in the stop loop. This loop keeps every reading in a list, as lesson 4.2 did.
+
+One piece of Python is new. `readings[-5:]` is the last five items of a list, or all of them if there are fewer than five.
+
+<CodeLab
+  id="smoothing-stop"
+  kind="rover"
+  scene={{ base: "outlier-corridor", goals: [{ id: "stop", x: -0.4, y: 0, r: 0.05 }] }}
+  toolbox={["median_of"]}
+  show={{ range: true }}
+  recorder={["wheels", "range"]}
+  variants={[
+    { label: "Rover 1", seed: 1 },
+    { label: "Rover 2", seed: 2 },
+    { label: "Rover 3", seed: 3 },
+    { label: "Rover 4", seed: 4 },
+    { label: "Rover 5", seed: 5 },
+  ]}
+  checks={[
+    { type: "trace", signal: "range-true", stat: "final", min: 0.25, max: 0.35, label: "Stop with the front 0.25 to 0.35 m from the wall" },
+    { type: "no-collisions", label: "Touch nothing", fail: "The rover drove into the wall. The loop was still looking at readings from far away. Give `median_of()` only the latest ones: `readings[-5:]`." },
+    { type: "finish-within", seconds: 15 },
+  ]}
+  hint="Stop all five rovers 0.25 to 0.35 m from the wall to continue."
+  maxTime={20}
+  blankChoices={[["robot.range()", "median_of(readings)", "median_of(readings[:5])", "median_of(readings[-5:])"]]}
+  hints={[
+    "The loop should keep driving while the filtered distance is large. Which function filters?",
+    "Give `median_of()` the latest readings, not all of them. The last five are `readings[-5:]`.",
+    "For a list called `speeds`, the median of its last three values would be `median_of(speeds[-3:])`.",
+  ]}
+  starter={`
+    from toolbox import median_of
+
+    readings = [robot.range()]
+    robot.wheels(0.5, 0.5)
+    while ___ > 0.3:
+        sleep(0.05)
+        readings.append(robot.range())
+    robot.stop()
+  `}
+  solution={`
+    from toolbox import median_of
+
+    readings = [robot.range()]
+    robot.wheels(0.5, 0.5)
+    # the middle one of the last five readings
+    while median_of(readings[-5:]) > 0.3:
+        sleep(0.05)
+        readings.append(robot.range())
+    robot.stop()
+  `}
+>
+  Fill the gap so the rover stops when the median of the last five readings is under 0.30 m. Five rovers run your program, each with its own glitches.
+</CodeLab>
+
+With the median of the last five, the rovers stop 0.26 to 0.27 m from the wall. The plain loop, on a sensor with no glitches, stopped at about 0.29 m. The median knows about the wall 0.10 s late.
+
+</Step>
+
+<Step>
+
+## Break it: smoother still
+
+Five readings kept the glitches out. Would fifteen be safer? Here is your loop again, with one change: the median is taken over the last 15 readings.
+
+<Try>Lock in your prediction, then press Run code. Press each rover's chip to see where it stopped.</Try>
+
+<PredictPanel
+  question="With the last 15 readings in the median, where do the rovers stop?"
+  options={[
+    { label: "About 0.27 m from the wall, as before", feedback: "For that, a longer window would have to cost nothing. But the middle one of 15 readings is about 7 readings old." },
+    { label: "Later, closer to the wall", correct: true },
+    { label: "Earlier, further from the wall", feedback: "For that, the median would have to run ahead of the readings. A filter only has past readings, so it can only be late." },
+  ]}
+  explain="They stop 0.18 to 0.21 m from the wall: closer than the 0.25 m the check allows. A window of 15 lags 7 readings, which is 0.35 s. At 0.25 m/s the rover drives about 9 cm in that time, before the loop knows. A window of 5 cost it 2.5 cm. Smoothing costs time."
+>
+  <CodeLab
+    id="smoothing-fifteen"
+    kind="rover"
+    scene={{ base: "outlier-corridor", goals: [{ id: "stop", x: -0.4, y: 0, r: 0.05 }] }}
+    toolbox={["median_of"]}
+    show={{ range: true }}
+    recorder={["wheels", "range"]}
+    readOnly
+    gate={false}
+    variants={[
+      { label: "Rover 1", seed: 1 },
+      { label: "Rover 2", seed: 2 },
+      { label: "Rover 3", seed: 3 },
+      { label: "Rover 4", seed: 4 },
+      { label: "Rover 5", seed: 5 },
+    ]}
+    checks={[
+      { type: "trace", signal: "range-true", stat: "final", min: 0.25, max: 0.35, label: "Stop with the front 0.25 to 0.35 m from the wall" },
+      { type: "no-collisions", label: "Touch nothing" },
+    ]}
+    maxTime={20}
+    starter={`
+      from toolbox import median_of
+
+      readings = [robot.range()]
+      robot.wheels(0.5, 0.5)
+      while median_of(readings[-15:]) > 0.3:
+          sleep(0.05)
+          readings.append(robot.range())
+      robot.stop()
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: the middle one
+
+<NumericAnswer answer={0.5} unit="m" tolerance={0.001} hint="Sort the five readings, smallest first. Which one is in the middle?" explain="Sorted: 0.05, 0.49, 0.50, 0.51, 0.52. The middle one is 0.50 m. Their average is 0.414 m, dragged down by the glitch.">
+
+Five readings: 0.52, 0.50, 0.05, 0.51 and 0.49 m. What is their median?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: fifty readings, all the same
+
+<Quiz>
+
+A loop calls `robot.range()` 50 times with no `sleep()` in it. All 50 readings come out the same. Why?
+
+<Option correct>The sensor makes a new reading every 0.05 s. No time passed, so the loop read the same one 50 times</Option>
+<Option feedback="The noise is part of each new reading, and it does not switch off. Here there was only one reading to look at.">Noise switches off when you read quickly</Option>
+<Option feedback="Python keeps every digit of a reading. The 50 values really were one reading, seen 50 times.">Python rounds the readings</Option>
+
+<Explain>
+
+Time only passes inside `sleep()`, and the sensor takes 20 readings a second. A median of five copies of one reading is that reading, glitch or not. So the stop loop sleeps 0.05 s before each new one.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: two kinds of lag
+
+<Quiz>
+
+Filter lag and motor lag both delay things. Which is right?
+
+<Option correct>Filter lag delays what the robot knows. Motor lag delays what it does. Both make it stop later</Option>
+<Option feedback="Both delays push the same way: the rover stops later. They add up. Neither can make up for the other.">They cancel each other out</Option>
+<Option feedback="At 0.25 m/s, a filter lag of 0.35 s is 9 cm of driving. The motors take about 0.01 s to brake, which is a few millimetres.">Only motor lag matters</Option>
+
+<Explain>
+
+One delay sits between the world and the program, the other between the program and the wheels. The rover keeps moving through both. Lesson 4.5 adds them up.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A moving average calms noise but is dragged by outliers. A median ignores a single outlier.
+- Every window costs time: about (N − 1) ÷ 2 readings of lag.
+- `median_of()` is in your toolbox. `readings[-5:]` is the last five readings.
+
+</Recap>
+
+</Step>
+
+</Lesson>
