@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   pageExtensions: ["ts", "tsx", "md", "mdx"],
   devIndicators: false,
+  // The firmware download reads these from disk when asked (src/app/hardware/setpoint-firmware.zip/route.ts).
+  outputFileTracingIncludes: {
+    "/hardware/setpoint-firmware.zip": ["./firmware/**/*", "./docs/hardware/protocol.md"],
+  },
   turbopack: {
     rules: {
       "*.css": {
