@@ -811,6 +811,8 @@ Add these to the code lab's `SCENES` under these names so every widget and lab c
 
 **Built so far** (in `src/lib/python/course-scenes.ts`, pinned by `scripts/test-rover.mjs`): `first-room`, `dark-room`, `pad-strip`, `wall-corridor` (+ `-near`, `-far`), `sliding-box` (+ `-slow`, `-fast`), `doorway`. Where the table below differs from that file, the file wins.
 
+**Widgets built so far (2026-12-23).** `DriveRoom` (W2), `NumbersOnlyDriver` (W3), `PredictPanel` and `WiringBoard` (the Braitenberg board for 1.3) are globals in lesson files, documented in `docs/authoring/lesson-authoring.md`. `<CodeLab>` is a global too: it runs wide and holds a step until its checks pass (`docs/authoring/codelab.md`, "In a lesson file"); requests C1 to C15 above are not built yet. `ArcPad` and `DrawPrediction` exist but are not reviewed. Lesson 1.1 is written (`content/what-is-a-robot/sense-think-act/`) and is the model for the rest. Explainer videos are on hold: plan lessons so that none depends on one.
+
 **Room size (decided after the first builds, 2026-12-23).** Rooms are table-top arenas about 2 m across. The rover is 18 cm wide, and in a 3 m room it is a speck on a phone: the first two rooms were shrunk for that reason, and their rows below carry the new numbers. Rooms not yet built (`circle-post` onward) should be sized the same way when they are: as small as the exercise allows, and where the exercise needs length (a corridor, a 4 m run) keep the room but give the scene a `view` that shows only the part where things happen.
 
 | Name | Used in | Definition |
