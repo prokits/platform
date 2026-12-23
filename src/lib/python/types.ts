@@ -73,6 +73,8 @@ export type MotorScene = {
   params?: Partial<MotorParams>;
   /** The value the learner is asked to reach (rad or rad/s). Drawn as the reference line. */
   target: number;
+  /** What the reference line is called on the plot. Defaults to "Target". `false` leaves the line out, for a lab that asks the learner to read the value off the plot. */
+  targetLabel?: string | false;
   /** Half-width of the band drawn around the target. */
   tolerance?: number;
   /** Seconds of plot to show before the run has any data. Defaults to 4. */

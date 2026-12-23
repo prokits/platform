@@ -1,0 +1,308 @@
+<Lesson>
+
+<Step>
+
+Last lesson ended here. Two rovers run the same three lines, and one of them carries a package.
+
+```python
+robot.wheels(0.5, 0.5)
+sleep(2)
+robot.stop()
+```
+
+<Try>Press Run and compare where the two rovers stop.</Try>
+
+<BatchRunner
+  scene={{ base: "pad-strip", goals: [{ id: "A", x: -0.5, y: 0, r: 0.05, label: "A" }] }}
+  program={{ type: "timed", steps: [[0.5, 0.5, 2]] }}
+  variants={[{ label: "Empty" }, { label: "With the package", payload: true }]}
+  show={{ ruler: true, distances: true }}
+  gate="ran"
+/>
+
+</Step>
+
+<Step>
+
+## Where did the 10 cm go?
+
+The empty rover drove 0.50 m and stopped on the pad. The loaded one drove 0.40 m.
+
+<Quiz>
+
+Same program, same commands. Why did the loaded rover stop 10 cm short?
+
+<Option feedback="Same code, line for line. The difference comes after the code.">The code ran differently on the loaded rover</Option>
+<Option correct>Its wheels turned more slowly under the extra weight</Option>
+<Option feedback="Nothing here is random. Run it again and you get 0.40 m every time.">The simulator adds some randomness</Option>
+<Option feedback="There is no slip in this room. The wheels gripped the floor. They turned less.">Its wheels slipped on the floor</Option>
+
+<Explain>
+
+The command asks the motor for a speed. What the motor delivers depends on what it is pushing.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## One motor on a test stand
+
+To see what the motor delivers, take one wheel motor off the rover and bolt it to a test stand. The dashed line on the chart is the speed the command asks for. The solid line is the speed of the wheel's rim.
+
+The switch clamps a weighted flywheel onto the wheel. It loads the motor as the package does.
+
+<Try>Press Step to 50%. Then switch Package load on and press it again.</Try>
+
+<MotorBench
+  mode="speed"
+  payloadSwitch
+  stepButton={0.5}
+  gate={{ type: "stepped-both" }}
+/>
+
+</Step>
+
+<Step>
+
+## A command is a request
+
+The command jumped to 0.25 m/s in an instant. The wheel never jumps. It curves up to its speed, and with the load it curves up more slowly and levels off lower, at 0.21 m/s.
+
+The time a motor takes to get about two thirds of the way to a new speed is its <Term def="The time a motor takes to get about two thirds of the way (63%) from its old speed to a new one.">motor lag</Term>. What a robot carries is its <Term def="Whatever a robot carries that is not part of the robot itself.">payload</Term>.
+
+<Try>Step to 50% with the package off and on. Read the lag off the marker each time.</Try>
+
+<MotorBench
+  mode="speed"
+  payloadSwitch
+  stepButton={0.5}
+  lagMarker
+  title="Motor lag"
+/>
+
+The lag is 0.03 s with only the wheel to turn and 0.10 s with the load. The program knew none of this. It sent its command and never checked what happened. A program like that is <Term def="Running without checking the result: the program sends commands and never measures what they did.">open loop</Term>.
+
+</Step>
+
+<Step>
+
+## Measure it in code
+
+A program can take the same measurement. Two calls are new. `clock()` gives the seconds since the program started. `plot("speed", value)` adds a point to a chart called speed, under the Plot tab. On the stand, `motor.set()` takes volts and `motor.speed()` gives the shaft's speed in rad/s.
+
+<Try>Run it and watch the stand's chart. Then open the Plot tab: those points are the ones your program recorded.</Try>
+
+<CodeLab
+  id="same-command-measure"
+  kind="motor"
+  scene={{ title: "Test stand", mode: "speed", params: { gain: 2.5, tau: 0.03, maxInput: 6, deadband: 0.6, load: 0 }, target: 7.5, targetLabel: false, tolerance: 0, duration: 1 }}
+  maxTime={3}
+  starter={`
+    motor.set(3.0)   # half of 6 V
+    while clock() < 1.0:
+        plot("speed", motor.speed())
+        sleep(0.02)
+    motor.set(0)
+  `}
+/>
+
+<NumericAnswer answer={7.5} unit="rad/s" tolerance={0.3} hint="Read the height of the flat part of the line." explain="7.5 rad/s at the shaft. The wheel's radius is 0.033 m, so its rim moves at 7.5 × 0.033 = 0.25 m/s: the rover's half speed.">
+
+What speed does the motor settle at?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Half of what?
+
+That motor ran on a 6.0 V battery, and the command was half of it. A fresh set of cells gives 6.4 V. A tired set gives 5.2 V. The command is still "half".
+
+<CodeLab
+  id="same-command-battery"
+  kind="motor"
+  scene={{ title: "Test stand", mode: "speed", params: { gain: 2.5, tau: 0.03, maxInput: 6.4, deadband: 0.6, load: 0 }, target: 7.5, targetLabel: "6.0 V", tolerance: 0, duration: 1 }}
+  maxTime={3}
+  ghosts={3}
+  blankChoices={[["5.2", "6.0", "6.4"]]}
+  starter={`
+    battery = ___   # volts
+    motor.set(0.5 * battery)
+    while clock() < 1.0:
+        plot("speed", motor.speed())
+        sleep(0.02)
+    motor.set(0)
+  `}
+>
+  Fill the blank with 6.0 and run it. Then run it with 5.2 and with 6.4. The dashed line marks where the 6.0 V battery puts the motor.
+</CodeLab>
+
+<NumericAnswer answer={6.5} unit="rad/s" tolerance={0.2} hint="Run the program with battery = 5.2 and read where the line levels off." explain="Half of 5.2 V is 2.6 V, and 2.6 × 2.5 = 6.5 rad/s. The fresh battery gives 8.0 rad/s. The code asks for a fraction of whatever the battery has, so a tired battery slows the rover as much as the package does.">
+
+What speed does the motor settle at on the tired 5.2 V battery?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## A very small command
+
+Back on the stand, with the battery at 6 V. This time the command is 5%, which is 0.3 V.
+
+<PredictPanel
+  question="What does the wheel do at a 5% command?"
+  options={[
+    { label: "It turns at 5% of full speed", feedback: "For that, the motor would have to start moving at any voltage, however small. Something holds a motor still until the push is big enough." },
+    { label: "It does not turn at all", correct: true },
+    { label: "It turns at full speed for a moment, then stops", feedback: "For that, something would have to give the motor more than the 0.3 V it was sent. Nothing does." },
+  ]}
+  explain="Below about 0.6 V this motor cannot overcome the friction that holds it still. Every real motor has a dead zone like this. It will matter in chapter 5, when a controller asks for tiny corrections."
+>
+  <MotorBench mode="speed" stepButton={0.05} title="Small command" />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Fix the delivery
+
+Now the loaded rover. It has to stop on the pad 0.5 m ahead, and this is the program that left it short.
+
+<CodeLab
+  id="same-command-fix"
+  kind="rover"
+  scene={{ base: "pad-strip", goals: [{ id: "A", x: -0.5, y: 0, r: 0.05, label: "A" }] }}
+  variants={[{ label: "With the package", payload: true }]}
+  checks={[{ type: "stopped-in", goal: "A", label: "Stop with the rover's centre on pad A" }]}
+  hint="Stop the loaded rover on pad A to continue."
+  ghosts={3}
+  maxTime={10}
+  hints={[
+    "The loaded rover is slower than 0.25 m/s at this command. The test stand showed its speed.",
+    "With the package the wheels settle at 0.21 m/s. Time = distance ÷ speed.",
+    "To cover 0.5 m at 0.21 m/s: 0.5 ÷ 0.21 = 2.4 s, and a little more, because the loaded motors are slow to get going.",
+  ]}
+  starter={`
+    robot.wheels(0.5, 0.5)
+    sleep(2)
+    robot.stop()
+  `}
+  solution={`
+    robot.wheels(0.5, 0.5)
+    sleep(2.46)
+    robot.stop()
+  `}
+>
+  Change one number so the loaded rover stops on the pad.
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## Take the package off
+
+The delivery is done and the rover drives home empty. These two lanes run the program in your editor above, as it stands.
+
+<Try>Press Run and see what your number does without the package.</Try>
+
+<BatchRunner
+  scene={{ base: "pad-strip", goals: [{ id: "A", x: -0.5, y: 0, r: 0.05, label: "A" }] }}
+  program={{ lab: "same-command-fix", fallback: "robot.wheels(0.5, 0.5)\nsleep(2.46)\nrobot.stop()" }}
+  variants={[{ label: "With the package", payload: true }, { label: "Package removed" }]}
+  show={{ ruler: true, distances: true }}
+  gate="ran"
+/>
+
+A time that suits one load is wrong for the other. A fix that depends on knowing the load is no fix. The rover needs to measure how far its wheels have turned, and that arrives in chapter 3.
+
+</Step>
+
+<Step>
+
+## Check: a slow command
+
+<NumericAnswer answer={0.06} unit="m/s" tolerance={0.002} hint="The package takes the same 0.04 m/s off every command." explain="0.10 − 0.04 = 0.06 m/s. The package costs 40% of this slow command and only 16% of a 0.25 m/s one. Slow commands suffer most.">
+
+On the empty rover, `robot.wheels(0.2, 0.2)` drives at 0.10 m/s. The package costs 0.04 m/s at every command. What speed does the loaded rover reach with the same command?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: the loop and the load
+
+<Quiz>
+
+Your stop-before-the-wall loop from the last lesson runs on the loaded rover. Does it still stop near 0.30 m?
+
+<Option correct>Yes, roughly: it watches the distance, so it does not care how fast the wheels turn</Option>
+<Option feedback="The timed program had no idea where it was. The loop reads the distance and stops when it is small enough, whatever the speed.">No, it stops 10 cm early, like the timed program</Option>
+<Option feedback="The loaded rover is slower than the empty one, and it brakes to a stop within about a centimetre.">No, it hits the wall</Option>
+
+<Explain>
+
+Sensing the result made the loop cope with the load. That is the theme of the whole course.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: two wires and a heavy battery
+
+<Quiz>
+
+A Braitenberg vehicle carrying a heavy battery still turns away from the light, only more slowly. Why does its behaviour survive the extra load when the timed program's did not?
+
+<Option correct>Its wheels react to the light all the time, so slower wheels only stretch out the same turn</Option>
+<Option feedback="The motors are the same kind. The difference is that the vehicle never stops sensing.">Braitenberg vehicles have stronger motors</Option>
+<Option feedback="The sensors only steer. The battery powers the motors.">Light gives it more power</Option>
+
+<Explain>
+
+The vehicle's sensors are wired to its motors the whole time it runs. The timed program stopped looking the moment you pressed Run.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A command is a request. The motor's real speed lags behind, and it depends on the load and the battery.
+- Measure what happened. `plot()` makes the gap visible.
+- A small command can do nothing at all: motors have a dead zone.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: a bottle and a rug">
+
+The code lab on this page drives the simulator only, so on a real rover you are the program.
+
+Mark a start line with tape on a hard floor, with 1 m of clear space ahead. Connect the rover in the panel below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Leave the top speed at 50%, hold the pad straight forward, count two seconds and let go. Measure from the tape to the rover's centre. Do it four times: on the hard floor and on a rug, each with and without a full 500 ml water bottle on board.
+
+The simulator says 0.50 m empty and 0.40 m loaded. Your four distances will differ from those and from each other. Most people find the rug costs more than the bottle. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>

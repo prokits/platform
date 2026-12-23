@@ -317,11 +317,11 @@ function MotorView({ lab, scene }: { lab: LabController; scene: MotorScene }) {
           y={[lo - pad, hi + pad]}
           yLabel={scene.mode === "position" ? "Angle (rad)" : "Speed (rad/s)"}
           series={series}
-          lines={[{ y: scene.target, label: "Target", tone: "ink-3" }]}
+          lines={scene.targetLabel === false ? [] : [{ y: scene.target, label: scene.targetLabel ?? "Target", tone: "ink-3" }]}
           bands={tolerance > 0 ? [{ from: scene.target - tolerance, to: scene.target + tolerance, tone: "green" }] : []}
           cursor={recording ? t : undefined}
           legend={false}
-          label={scene.mode === "position" ? "Shaft angle over time, with the target." : "Shaft speed over time, with the target."}
+          label={`Shaft ${scene.mode === "position" ? "angle" : "speed"} over time${scene.targetLabel === false ? "" : `, with ${scene.targetLabel ? `a line at ${scene.targetLabel}` : "the target"}`}.`}
         />
       </div>
     </div>
