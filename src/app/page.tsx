@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ArmDemo } from "@/components/demos/arm-demo";
 import { CodeBlock } from "@/components/lesson/code-block";
 import { Explain, Option, Quiz } from "@/components/lesson/quiz";
-import { Video } from "@/components/lesson/video";
 import { HeroRover } from "@/components/site/hero-rover";
 import { SiteShell } from "@/components/site/shell";
 import { buttonClass } from "@/components/ui/button";
@@ -126,10 +125,8 @@ export default function Home() {
             something new, and ends when you have fixed it.
           </p>
         </div>
-        <div className="mt-10 max-w-[960px]">
-          <Video src="/media/video/course-trailer.mp4" poster="/media/video/course-trailer.jpg" caption="The whole course in 45 seconds. No sound needed." />
-        </div>
-        <ol className="mt-12 border-t-2 border-line">
+        {/* The course trailer goes back here once the films are redrawn in the arena style (public/media/video/course-trailer.mp4). */}
+        <ol className="mt-10 border-t-2 border-line">
           {course.chapters.map((chapter, index) => {
             const tone = chapterTone(index);
             const minutes = chapter.lessons.reduce((sum, lesson) => sum + lesson.minutes, 0);

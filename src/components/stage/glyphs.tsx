@@ -163,6 +163,8 @@ export type ArmGlyphProps = {
   tone?: Tone;
   /** Draw a floor mount under the base. */
   mount?: boolean;
+  /** Cast a short shadow down the screen, for an arm seen from above lying over a floor mat. */
+  shadow?: boolean;
   /** Gripper opening 0 (closed) .. 1 (open). Omit for no gripper. */
   gripper?: number;
   /** Colour of one specific joint, by index, to tie it to a slider. */
@@ -174,7 +176,7 @@ export type ArmGlyphProps = {
  * A planar arm in the same chunky style as the rover: solid links with a strip of their side showing below,
  * and round joints whose centres take a colour so a joint can be tied to its slider.
  */
-export function ArmGlyph({ points, thickness = 14, ghost, tone = "accent", mount = true, gripper, jointTones, opacity }: ArmGlyphProps) {
+export function ArmGlyph({ points, thickness = 14, ghost, tone = "accent", mount = true, shadow, gripper, jointTones, opacity }: ArmGlyphProps) {
   const w = useWorld();
   const px = points.map((p) => w.p(p));
   if (px.length < 2) return null;
@@ -214,6 +216,8 @@ export function ArmGlyph({ points, thickness = 14, ghost, tone = "accent", mount
 
   return (
     <g opacity={opacity} strokeLinecap="round" strokeLinejoin="round">
+      {/* one stroke for the whole arm, so the shadow is not darker where two links meet */}
+      {shadow && <polyline points={px.map((p) => `${p.x},${p.y + lift + Math.max(3, thickness * 0.3)}`).join(" ")} fill="none" stroke="var(--scene-shadow)" strokeWidth={thickness} />}
       {mount && (
         <g>
           <path

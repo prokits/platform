@@ -634,12 +634,77 @@ global.
 | Prop | What it does |
 | --- | --- |
 | `scene` | The room, as a code lab takes it. |
-| `program` | What the rover does: a behaviour (`timed`, `wander`, `stop-at`, `follow-line`). A `timed` behaviour is a list of `[left, right, seconds]`, where the first two are wheel commands from −1 to 1 (1 is 0.5 m/s). `{ lab: "id" }` and `python` behaviours are not available yet, and the stage says so in place of a path. |
+| `program` | What the rover does: a behaviour (`timed`, `wander`, `stop-at`, `follow-line`). A `timed` behaviour is a list of `[left, right, seconds]`, where the first two are wheel commands from −1 to 1 (1 is 0.5 m/s). `{ lab: "id" }` takes the program of a code lab or an `<OrderAndRun>` on the same page, as it stands, and `{ type: "python", code }` a program of your own; both run out of sight and the real path is ready a moment later. |
 | `closeWithin` | The drawing counts as close when it is, on average, nearer than this to the real path. Default 0.1 m. |
 | `gate` | `"ran"` (default): the step opens once the real path has been shown. `"drawn"`: as soon as the drawing is locked in. |
 | `seconds`, `seed` | The longest the run lasts (a timed behaviour runs to its end; the others run 10 s); the seed for a scene with noise. |
 
 Try both at `/dev/widgets-b`.
+
+### One program, many runs: `<BatchRunner>`
+
+The course's answer to "it worked once". One program runs on several rovers or in several rooms at the same time:
+side by side to compare a few (`lanes`), or laid over each other to see how far they spread (`overlay`). A global.
+
+```mdx
+<BatchRunner
+  scene="pad-strip"
+  program={{ type: "timed", steps: [[0.5, 0.5, 2]] }}
+  variants={[{ label: "Empty" }, { label: "Loaded", payload: true }]}
+  show={{ ruler: true, distances: true }}
+  gate="ran"
+/>
+```
+
+That is lesson 2.1's opening: the same two seconds at half speed, once on an empty rover and once with the
+package on board. Each lane is a small stage named by its `label`, and once the run in it has ended its strip
+carries the result: "On the pad", "0.10 m short", "0.30 m past", "Contact", or "0.12 m off" when the miss is
+sideways.
+
+Twenty rovers from the same box, each a little different, drawn in one picture:
+
+```mdx
+<BatchRunner
+  layout="overlay"
+  scene="square-course"
+  program={{ lab: "square-with-functions" }}
+  count={20}
+  vary={{ wheelBias: 0.005, wheelSlip: 0.02 }}
+  show={{ spread: true }}
+  unit="cm"
+  miss="start"
+/>
+```
+
+| Prop | What it does |
+| --- | --- |
+| `scene` | The room, as a code lab takes it: a name or an override object. Rover scenes only. |
+| `program` | What every rover runs. A behaviour (`timed`, `wander`, `stop-at`, `follow-line`; a `timed` behaviour is a list of `[left, right, seconds]`), or `{ lab: "id" }` for the program of a code lab or an `<OrderAndRun>` on the same page, as it stands when Run is pressed. |
+| `layout` | `"lanes"` (default): up to four small stages, side by side where there is room and stacked on a phone. `"overlay"`: one stage with a thin trail and an end point for every run. |
+| `variants` | The runs, when they differ by more than chance. Each has a `label` and any of: `scene` (a name, or an override object on top of the batch's scene), `payload: true` (the package on board), `rover`, `noise`, `seed`, `call`. |
+| `count`, `vary` | Instead of `variants`: this many copies (20 in an overlay; 100 at most), each built a little differently. `vary` takes standard deviations: `wheelBias` (a constant mismatch between the wheels; 0.005 is half a percent), `wheelSlip`, `maxWheelSpeed`, and `start: [metres, radians]`. No copy is ever more than two of them from the middle, and the same `seed` always gives the same copies. |
+| `show` | `ruler`: a tape printed on the floor along the rover's heading, a tick every 10 cm. `distances`: under each lane, how far its rover has driven. `endpoints` (overlay, on by default): a dot where each run ended, red if it touched something. `spread` (overlay): the smallest circle round every end point, with "End points up to … apart". |
+| `miss` | What a miss is measured from: `"goal"`, the pad nearest the end points (the default when the room has a pad), or `"start"`, where the rover began. Use `"start"` for a lap that should come home. |
+| `unit` | `"m"` (default) or `"cm"` for the lengths in badges and readouts. |
+| `gate` | `"ran"`: hold Continue until the runs have been watched to the end. Without it the widget does not hold the step. |
+| `measure` | Inside a `<PredictPanel>` whose guess is `answer: "measured"`: the number handed back to it, in `unit`. `"worst-miss"`, `"average-miss"` or `"spread"`. |
+| `maxTime`, `seed` | The cap on each run in simulated seconds (a timed behaviour runs to its end; other behaviours 10 s; Python 30 s). Copy i runs with `seed + i`; the default is 1. |
+| `title`, `caption` | The name in the strip above an overlay (the scene's own by default), and one line under the widget. |
+| `narrow` | Three or four lanes run wider than the text column. This keeps them inside it, stacked. |
+
+Three things to know when you write a step with it:
+
+- **A different room in each lane** is a `scene` on each variant. To give each lane its own pad, override `goals`
+  there: `{ label: "Wall at 1.0 m", scene: { base: "wall-corridor-near", goals: [{ id: "stop", x: -0.9, y: 0, r: 0.05 }] } }`.
+  A lane's badge is measured against the pad in that lane.
+- **`{ lab }` runs Python**, once for each copy, out of sight; the first press of Run on a page waits a few
+  seconds for Python to start, and twenty runs of an 18 s program take about a second after that. A Python error
+  is shown under the Run button in the code lab's own words. Inside a `<PredictPanel>`, Run waits for the
+  prediction as a code lab's does.
+- **Playback is one clock.** Every lane plays from the same moment, the slider scrubs all of them, and a badge
+  appears when the run in its lane ends. With reduced motion the runs are shown finished.
+
+Try it at `/dev/batch`.
 
 ### Frames, the first time: `<FrameExplorer>`
 
@@ -816,7 +881,7 @@ Children are shapes, all positioned in metres with sizes of strokes and text in 
 | `Handle` | `at`, `onDrag(point)`, `label` (required), `tone`, `shape`, `hint`: a draggable point. You own its position: clamp or snap inside `onDrag`. Works with touch and arrow keys. |
 
 Glyphs: `RoverGlyph` (`pose`, `wheelSpeeds`, `ghost`, `tone`, `lineSensors`, `bumper`), `ArmGlyph` (`points` from
-`forwardKinematics()`, `ghost`, `gripper`, `jointTones`), and `WorldScene` (`world`, `reached`, `noBounds`), which
+`forwardKinematics()`, `ghost`, `gripper`, `jointTones`, `mount={false}` and `shadow` for an arm seen from above on a mat), and `WorldScene` (`world`, `reached`, `noBounds`), which
 draws a simulation world's walls, obstacles, tape and goals.
 
 For thousands of points (particles, occupancy grids, point clouds) put a

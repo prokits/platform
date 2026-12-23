@@ -1,86 +1,147 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Segmented } from "@/components/ui/segmented";
-import { AngleArc, ArmGlyph, Disc, Handle, Line, Readout, Readouts, Stage, World } from "@/components/stage";
-import { type Vec2, add, deg, fmt, fromAngle, len, norm, scale } from "@/lib/math/vec";
-import { forwardKinematics, inverseKinematics2 } from "@/lib/sim";
+import { AngleArc, ArmGlyph, Dot, Handle, Readout, Readouts, Stage, World, WorldScene, useWorld } from "@/components/stage";
+import { tidy } from "@/components/robot/frame-explorer/geometry";
+import { type Vec2, clamp, deg, len } from "@/lib/math/vec";
+import { type World as SimWorld, forwardKinematics, inverseKinematics2 } from "@/lib/sim";
 
 const L1 = 0.42;
 const L2 = 0.34;
 const REACH = L1 + L2;
-const INNER = Math.abs(L1 - L2);
+const START: Vec2 = { x: 0.3, y: 0.5 };
+
+// A table seen from above, with the arm's shoulder bolted near its front edge.
+const TABLE: SimWorld = {
+  bounds: { minX: -0.95, maxX: 0.95, minY: -0.25, maxY: 0.9 },
+  obstacles: [],
+  start: { x: 0, y: 0, theta: 0 },
+};
+const SHAPE = (TABLE.bounds.maxX - TABLE.bounds.minX) / (TABLE.bounds.maxY - TABLE.bounds.minY);
+
+type Bend = "left" | "right";
+
+/** The arm for a spot on the table, with its elbow on the chosen side of the line from shoulder to hand. */
+function solve(target: Vec2, bend: Bend) {
+  const a = inverseKinematics2(target, L1, L2, 1);
+  const b = inverseKinematics2(target, L1, L2, -1);
+  const elbowOf = (q: [number, number]) => forwardKinematics(q, [L1, L2])[1];
+  const ea = elbowOf(a.q);
+  // Positive when the elbow lies to the left of the line, as seen from the shoulder.
+  const aIsLeft = target.x * ea.y - target.y * ea.x > 0;
+  const [chosen, other] = aIsLeft === (bend === "left") ? [a, b] : [b, a];
+  return { chosen, other };
+}
 
 /**
- * Reference widget: drag the target and a two-link arm solves inverse kinematics to follow it.
- * Shows the pattern for direct manipulation: state is the thing being dragged; everything else is derived from it.
+ * A two-joint arm on a table, seen from above: drag the spot and the two joint angles are solved to put the hand
+ * on it. The pattern for direct manipulation: the state is the thing being dragged, and the rest follows from it.
  */
 export function ArmDemo({ caption }: { caption?: string }) {
-  const [target, setTarget] = useState<Vec2>({ x: 0.46, y: 0.36 });
-  const [elbow, setElbow] = useState<"up" | "down">("up");
+  const [target, setTarget] = useState<Vec2>(START);
+  const [bend, setBend] = useState<Bend>("left");
 
-  const sign = elbow === "up" ? 1 : -1;
-  // Elbow "up" on screen means the elbow sits above the line from base to target.
-  const side = (target.x >= 0 ? -1 : 1) * sign;
-  const solution = inverseKinematics2(target, L1, L2, side as 1 | -1);
-  const other = inverseKinematics2(target, L1, L2, -side as 1 | -1);
-  const points = forwardKinematics(solution.q, [L1, L2]);
-  const otherPoints = forwardKinematics(other.q, [L1, L2]);
-  const [q1, q2] = solution.q;
+  const { chosen, other } = solve(target, bend);
+  const points = forwardKinematics(chosen.q, [L1, L2]);
+  const twin = forwardKinematics(other.q, [L1, L2]);
+  const [q1, q2] = chosen.q;
+  const reachable = chosen.reachable;
+  // Stretched out straight, the two answers are the same pose.
+  const two = reachable && len(target) < REACH - 0.01;
 
   const drag = (p: Vec2) => {
-    // Keep the target above the floor and let it leave the workspace a little, so "out of reach" is discoverable.
-    const d = len(p);
-    const limited = d > REACH * 1.25 ? scale(norm(p), REACH * 1.25) : p;
-    setTarget({ x: limited.x, y: Math.max(-0.05, limited.y) });
+    // Anywhere on the table, which is a little bigger than the arm's reach, so "too far" can be found.
+    const b = TABLE.bounds;
+    setTarget({ x: clamp(p.x, b.minX + 0.08, b.maxX - 0.08), y: clamp(p.y, b.minY + 0.08, b.maxY - 0.08) });
   };
 
   return (
     <Stage
-      aspect={16 / 9}
-      title="Two-link arm"
+      aspect={SHAPE}
+      aspectMobile={SHAPE}
+      title="Two-joint arm"
+      status={reachable ? null : { tone: "red", text: "Too far" }}
       caption={caption}
       onReset={() => {
-        setTarget({ x: 0.46, y: 0.36 });
-        setElbow("up");
+        setTarget(START);
+        setBend("left");
       }}
       readouts={
         <Readouts>
-          <Readout label="Shoulder" value={fmt(deg(q1), 0)} unit="°" tone="red" />
-          <Readout label="Elbow" value={fmt(deg(q2), 0)} unit="°" tone="blue" />
-          <Readout label="Tip x" value={fmt(points[2].x, 2)} unit="m" />
-          <Readout label="Tip y" value={fmt(points[2].y, 2)} unit="m" />
+          <Readout label="Shoulder" value={tidy(deg(q1), 0)} unit="°" tone="orange" />
+          <Readout label="Elbow" value={tidy(deg(q2), 0)} unit="°" tone="violet" />
         </Readouts>
       }
       controls={
         <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
-          <p className="text-sm text-ink-2">
-            {solution.reachable ? "Two different poses put the tip on the same point." : "Out of reach. The arm stretches toward the target."}
+          <p className="text-sm font-medium text-ink-2">
+            {!reachable ? "The arm stretches toward the spot and stops short." : two ? "Two poses put the hand on the same spot." : "At full stretch there is only one pose."}
           </p>
           <Segmented
-            aria-label="Elbow configuration"
-            value={elbow}
-            onChange={setElbow}
+            aria-label="Which way the elbow bends"
+            value={bend}
+            onChange={setBend}
             options={[
-              { value: "up", label: "Elbow up" },
-              { value: "down", label: "Elbow down" },
+              { value: "left", label: "Bend left" },
+              { value: "right", label: "Bend right" },
             ]}
           />
         </div>
       }
     >
-      <World view={{ x: [-0.95, 0.95], y: [-0.12, 0.9] }} grid={0.1} label="A two-link robot arm reaching for a draggable target.">
-        <Line a={{ x: -2, y: 0 }} b={{ x: 2, y: 0 }} tone="ink-3" width={1.5} />
-        <Disc at={{ x: 0, y: 0 }} radius={REACH} tone="ink-4" dashed />
-        <Disc at={{ x: 0, y: 0 }} radius={INNER} tone="ink-4" dashed />
-        {solution.reachable && <ArmGlyph points={otherPoints} ghost mount={false} />}
-        <Line a={points[0]} b={add(points[0], fromAngle(0, 0.16))} tone="ink-3" width={1.25} dashed />
-        <Line a={points[1]} b={add(points[1], fromAngle(q1, 0.16))} tone="ink-3" width={1.25} dashed />
-        <AngleArc at={points[0]} from={0} to={q1} radius={34} tone="red" label="θ₁" />
-        <AngleArc at={points[1]} from={q1} to={q1 + q2} radius={26} tone="blue" label="θ₂" />
-        <ArmGlyph points={points} jointTones={["red", "blue"]} />
-        <Handle at={target} onDrag={drag} label="Target position" tone={solution.reachable ? "accent" : "red"} hint shape="diamond" r={8} />
+      <World
+        view={{ x: [TABLE.bounds.minX, TABLE.bounds.maxX], y: [TABLE.bounds.minY, TABLE.bounds.maxY] }}
+        grid={false}
+        scaleBar={false}
+        padding={14}
+        label="A two-joint robot arm on a table, seen from above, reaching for a spot you can drag."
+      >
+        <WorldScene world={TABLE} grid={0.1} />
+        <Reach />
+        <Arm points={points} twin={two ? twin : null} q1={q1} q2={q2} />
+        <Dot at={target} r={15} tone={reachable ? "accent" : "red"} opacity={0.16} />
+        <Handle at={target} onDrag={drag} label="The spot the hand goes to" tone={reachable ? "accent" : "red"} r={8} hint step={0.05} />
       </World>
     </Stage>
+  );
+}
+
+/** Everywhere the hand can get to, printed on the mat as a soft patch. */
+function Reach() {
+  const w = useWorld();
+  const id = useId().replace(/:/g, "");
+  const b = TABLE.bounds;
+  return (
+    <g>
+      <defs>
+        <clipPath id={`reach-${id}`}>
+          <rect x={w.x(b.minX)} y={w.y(b.maxY)} width={w.s(b.maxX - b.minX)} height={w.s(b.maxY - b.minY)} rx={3} />
+        </clipPath>
+      </defs>
+      <circle cx={w.x(0)} cy={w.y(0)} r={w.s(REACH)} fill="var(--accent)" fillOpacity={0.07} clipPath={`url(#reach-${id})`} />
+    </g>
+  );
+}
+
+/** The arm on its turntable, its two angles marked, and the other pose that reaches the same spot shown faintly. */
+function Arm({ points, twin, q1, q2 }: { points: Vec2[]; twin: Vec2[] | null; q1: number; q2: number }) {
+  const w = useWorld();
+  // Links as thick as a real arm of this size would be, within what reads on a phone and a laptop.
+  const thickness = clamp(w.s(0.052), 11, 18);
+  const c = w.p(points[0]);
+  const r = thickness * 1.25;
+  const rise = Math.min(5, r * 0.25);
+  return (
+    <g>
+      {/* the turntable the shoulder sits on: its shadow, its near side, its top */}
+      <circle cx={c.x} cy={c.y + rise + 3} r={r} fill="var(--scene-shadow)" />
+      <circle cx={c.x} cy={c.y + rise / 2} r={r} fill="var(--wall-edge)" />
+      <circle cx={c.x} cy={c.y - rise / 2} r={r} fill="var(--wall)" />
+      {twin && <ArmGlyph points={twin} thickness={thickness} mount={false} opacity={0.16} />}
+      <AngleArc at={points[0]} from={0} to={q1} radius={thickness * 2.5} tone="orange" width={2.5} />
+      <AngleArc at={points[1]} from={q1} to={q1 + q2} radius={thickness * 1.9} tone="violet" width={2.5} />
+      <ArmGlyph points={points} thickness={thickness} mount={false} shadow jointTones={["orange", "violet"]} />
+    </g>
   );
 }
