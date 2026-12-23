@@ -4,6 +4,8 @@ import { ConnectButton, DevicePanel, LiveEncoders, LiveLine, LiveRange, Unsuppor
 import { ArcPad, DrawPrediction, DriveRoom, FrameExplorer, MotorBench, NumbersOnlyDriver, PredictPanel, WiringBoard } from "@/components/robot";
 import { CodeBlock } from "@/components/lesson/code-block";
 import { LessonLab } from "@/components/codelab/lesson-lab";
+import { BatchRunner } from "@/components/codelab/batch-runner";
+import { OrderAndRun } from "@/components/codelab/order-and-run";
 
 /** Everything a lesson file can use without importing it. */
 const components: MDXComponents = {
@@ -31,6 +33,10 @@ const components: MDXComponents = {
   MotorBench,
   // Write Python and run it on the simulated robot. Wide, and holds Continue until its checks pass.
   CodeLab: LessonLab,
+  // Put the lines of a program in order, then run it on the robot. Holds Continue until a run works.
+  OrderAndRun,
+  // One program on several rovers or in several rooms at once: side by side, or drawn over each other.
+  BatchRunner,
   Term,
   Callout,
   Try,

@@ -12,8 +12,9 @@
  *
  * Every test opens one lab from /dev/codelab/fixtures?lab=<name> in a fresh browser context, so Python
  * starts cold each time and nothing is remembered between tests. A test fails on a wrong result, on a
- * timeout, and on any error the page logs. Two tests look elsewhere: one runs the examples written in
- * docs/authoring/codelab.md, and one drives /playground.
+ * timeout, and on any error the page logs. Some tests look elsewhere: one runs the examples written in
+ * docs/authoring/codelab.md, one drives /playground, and the tests of OrderAndRun, BatchRunner and DrawPrediction
+ * open /dev/codelab/widget?spec=<JSON>, which holds one widget, alone or as the first step of a lesson.
  *
  * The dev server is shared. While someone else's half-saved file does not build, it answers 500 on every
  * route. The runner waits for the server to be well before each test (up to three minutes), runs a test once
@@ -24,6 +25,8 @@ import { chromium } from "playwright";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 // The lab's own text handling, tested here without a browser. These are TypeScript sources: hence ts-hooks.
 import { fillBlanks, findBlanks, readFills } from "../src/lib/python/blanks.ts";
+import { runLabels } from "../src/lib/python/ghosts.ts";
+import { BATCH_LIMIT, batchCopies, enclosingCircle, endOf, lengthText, runBehaviour, summarize, verdictOf } from "../src/lib/python/batch.ts";
 import { findTryLine, withCall } from "../src/lib/python/call.ts";
 import { resolveScene, resolveWorlds } from "../src/lib/python/scenes.ts";
 import { SHARE_LIMIT, readShareLink, shareLink } from "../src/lib/python/share.ts";
@@ -178,7 +181,7 @@ function docExamples() {
       return source === null ? undefined : new Function(`return (${source})`)();
     };
     const props = { id: text("id"), kind: text("kind"), scene: text("scene") ?? js("scene"), checks: js("checks"), starter: js("starter"), solution: js("solution"), maxTime: js("maxTime") };
-    for (const name of ["variants", "require", "hints", "blankChoices", "recorder", "noise"]) {
+    for (const name of ["variants", "require", "hints", "blankChoices", "recorder", "noise", "ghosts"]) {
       const given = js(name);
       if (given !== undefined) props[name] = given;
     }
@@ -201,6 +204,202 @@ async function ran(name, program, props = {}) {
 function same(got, wanted, what) {
   check(JSON.stringify(got) === JSON.stringify(wanted), `${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(wanted)}`);
 }
+
+/**
+ * The props of the first `<Tag ...>` in a piece of MDX, worked out the way MDX would, and the text between its tags.
+ * A prop is `name="text"`, `name={JavaScript}` or a bare `name`.
+ */
+function tagProps(mdx, tag) {
+  const at = mdx.indexOf(`<${tag}`);
+  if (at < 0) return null;
+  const props = {};
+  let i = at + tag.length + 1;
+  for (;;) {
+    while (/\s/.test(mdx[i])) i += 1;
+    if (mdx[i] === ">" || mdx.startsWith("/>", i)) break;
+    const name = /^[A-Za-z]+/.exec(mdx.slice(i))?.[0];
+    if (!name) throw new Failure(`cannot read the props of <${tag}> at: ${mdx.slice(i, i + 40)}`);
+    i += name.length;
+    if (mdx[i] !== "=") {
+      props[name] = true;
+      continue;
+    }
+    if (mdx[i + 1] === '"') {
+      const end = mdx.indexOf('"', i + 2);
+      props[name] = mdx.slice(i + 2, end);
+      i = end + 1;
+      continue;
+    }
+    const source = attribute(mdx.slice(i - name.length), name);
+    if (source === null) throw new Failure(`cannot read ${name} of <${tag}>`);
+    props[name] = new Function(`return (${source})`)();
+    i += source.length + 3;
+  }
+  const children = mdx[i] === ">" ? mdx.slice(i + 1, mdx.indexOf(`</${tag}>`, i)).trim() : "";
+  return { props, children };
+}
+
+/** Every ```mdx block of an authoring doc that holds `<Tag`. */
+function docBlocks(file, tag) {
+  const doc = readFileSync(new URL(`../docs/authoring/${file}`, import.meta.url), "utf8");
+  return [...doc.matchAll(/```mdx\n([\s\S]*?)```/g)].map((match) => match[1]).filter((block) => block.includes(`<${tag}`));
+}
+
+/**
+ * Open /dev/codelab/widget with what `specification` describes: `order`, `batch` or `draw`, with `lab` for a code
+ * lab above it, `predict` for a <PredictPanel> round it, and `step: true` to make it the first step of a lesson.
+ */
+async function widget(specification, { width = 1180, height = 900, phone = false, context: contextOptions = {} } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, ...(phone ? { isMobile: true, hasTouch: true } : {}), ...contextOptions });
+  const page = await context.newPage();
+  const problems = [];
+  const log = [];
+  page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(`console.error: ${message.text()}`);
+    log.push(`${message.type()}: ${message.text().replace(/\s+/g, " ").slice(0, 200)}`);
+    if (log.length > 40) log.shift();
+  });
+  await page.goto(`${BASE}/dev/codelab/widget?spec=${encodeURIComponent(JSON.stringify(specification))}`, { waitUntil: "domcontentloaded" });
+  const selector = specification.order ? "[data-order-run], [data-codelab-problem]" : specification.batch ? "[data-batch], [data-batch-problem]" : "[data-stage], .not-prose";
+  const root = page.locator(selector).first();
+  await root.waitFor({ timeout: 60_000 });
+  const until = (predicate, arg, timeout = 15_000, what = "condition") =>
+    page.waitForFunction(predicate, arg, { timeout, polling: 50 }).catch(() => {
+      throw new Failure(`timed out after ${timeout} ms waiting for ${what}`);
+    });
+  /** The lesson bar's main button: its words, and whether it can be pressed. */
+  const bar = () =>
+    page.evaluate(() => {
+      const button = [...document.querySelectorAll("button")].find((b) => /^(Continue|Finish lesson)$/.test(b.textContent.trim()));
+      return button ? { label: button.textContent.trim(), open: !button.disabled } : null;
+    });
+  return (current = {
+    page,
+    root,
+    problems,
+    until,
+    bar,
+    /** The gate reaches the lesson bar a render after the widget itself knows: wait for Continue to open. */
+    barOpens: (what = "the lesson bar to open") =>
+      until(() => [...document.querySelectorAll("button")].some((b) => /^(Continue|Finish lesson)$/.test(b.textContent.trim()) && !b.disabled), null, 3_000, what),
+    close: () => context.close(),
+    describe: async () => {
+      const state = await page
+        .evaluate(() => {
+          const node = document.querySelector("[data-order-run], [data-batch]");
+          return `phase: ${node?.dataset.phase ?? "no widget on the page"}, message: "${document.querySelector("[data-lab-status], [data-batch-message]")?.textContent?.trim() ?? ""}", Python: ${window.__python?.getStatus?.() ?? "?"}`;
+        })
+        .catch((error) => `page not readable: ${error.message}`);
+      return `${state}\n      page log: ${log.filter((line) => !line.includes("React DevTools")).slice(-6).join(" | ") || "(empty)"}`;
+    },
+    /** How much wider than the screen the page is, px. */
+    overflow: () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+  });
+}
+
+/** One <OrderAndRun> on the widget page. An arrangement is the list of line numbers from the top, with -1 for the "left out" row. */
+async function puzzle(order, { spec: extra = {}, ...options } = {}) {
+  const t = await widget({ order, ...extra }, options);
+  const root = t.page.locator("[data-order-run]").first();
+  const read = async () => (await root.getAttribute("data-order")).split(",").map(Number);
+  const press = async (position, name) => {
+    const before = await root.getAttribute("data-order");
+    const now = before.split(",").map(Number);
+    const divider = now.indexOf(-1);
+    await root.locator("[data-order-lines] [role=listitem]").nth(position - (divider >= 0 && divider < position ? 1 : 0)).getByRole("button", { name }).click();
+    await t.until((was) => document.querySelector("[data-order-run]").dataset.order !== was, before, 3_000, "the line to move");
+  };
+  return Object.assign(t, {
+    root,
+    read,
+    attr: (key) => root.getAttribute(`data-${key}`),
+    statusText: () => root.locator("[data-lab-status]").innerText(),
+    /** Move the lines with their Move up and Move down buttons until they read `target`. */
+    arrange: async (target) => {
+      for (let i = 0; i < target.length; i++) {
+        const from = (await read()).indexOf(target[i]);
+        // The "left out" row has no buttons of its own: the lines above it step down past it.
+        if (target[i] === -1) for (let k = from; k > i; k--) await press(k - 1, "Move down");
+        else for (let k = from; k > i; k--) await press(k, "Move up");
+      }
+      same(await read(), target, "the arrangement after moving the lines");
+    },
+    /** Run, jump to the end, and return the result the puzzle reported. */
+    runToEnd: async () => {
+      const before = await t.page.evaluate(() => (window.__labResults ?? []).length);
+      await root.locator("[data-lab-run]").click();
+      await t.until(
+        (count) => {
+          if ((window.__labResults ?? []).length > count) return true;
+          const node = document.querySelector("[data-order-run]");
+          const skip = node?.querySelector('button[aria-label="Skip to end"]:not(:disabled)');
+          if (node?.dataset.phase === "live" && skip) skip.click();
+          return false;
+        },
+        before,
+        50_000,
+        "the run to end",
+      );
+      return t.page.evaluate(() => window.__labResults.at(-1));
+    },
+  });
+}
+
+/** One <BatchRunner> on the widget page. */
+async function batch(props, { spec: extra = {}, ...options } = {}) {
+  const t = await widget({ batch: props, ...extra }, options);
+  const root = t.page.locator("[data-batch]").first();
+  return Object.assign(t, {
+    root,
+    attr: (key) => root.getAttribute(`data-${key}`),
+    message: () => root.locator("[data-batch-message]").innerText(),
+    button: () => root.locator("[data-batch-run]"),
+    /** Each lane's badge, with the distance under it when that is shown. */
+    lanes: () =>
+      root.locator("[data-batch-lane]").evaluateAll((lanes) =>
+        lanes.map((lane) => ({ label: lane.dataset.label, verdict: lane.dataset.verdict, tone: lane.dataset.tone, distance: [...lane.querySelectorAll("[data-batch-distance] span")].map((part) => part.textContent.trim()).join(" ") })),
+      ),
+    /** Press Run, wait for the first frame, then go to the end with the slider, the way a learner who scrubs would. */
+    runToEnd: async () => {
+      const clicked = Date.now();
+      await root.locator("[data-batch-run]").click();
+      await t.until(() => ["playing", "done"].includes(document.querySelector("[data-batch]")?.dataset.phase) || document.querySelector("[data-batch-message]")?.className.includes("text-red"), null, 60_000, "the runs to be worked out");
+      const waited = Date.now() - clicked;
+      if ((await root.getAttribute("data-phase")) === "playing") {
+        await root.getByRole("slider").focus();
+        await t.page.keyboard.press("End");
+        await t.until(() => document.querySelector("[data-batch]")?.dataset.phase === "done", null, 10_000, "the batch to be done");
+      }
+      return waited;
+    },
+  });
+}
+
+/** Lesson 1.5's three corridors, each with a pad 0.30 m short of its wall. */
+const WALL_LANES = [
+  { label: "Wall at 1.0 m", scene: { base: "wall-corridor-near", goals: [{ id: "stop", x: -0.9, y: 0, r: 0.05 }] } },
+  { label: "Wall at 1.4 m", scene: { base: "wall-corridor", goals: [{ id: "stop", x: -0.5, y: 0, r: 0.05 }] } },
+  { label: "Wall at 1.8 m", scene: { base: "wall-corridor-far", goals: [{ id: "stop", x: -0.1, y: 0, r: 0.05 }] } },
+];
+/** Lesson 1.4's first program, as lines to put in order. Pad B is 0.75 m from the start. */
+const PAD_LINES = ["speed = 0.5", "seconds = 3", "robot.wheels(speed, speed)", "sleep(seconds)", "robot.stop()"];
+const PAD_PUZZLE = { kind: "rover", scene: "pad-strip", lines: PAD_LINES, checks: [{ type: "stopped-in", goal: "B" }], text: "Put these in order so the rover stops on pad B." };
+const SQUARE_PROGRAM = `def forward(metres):
+    robot.wheels(0.5, 0.5)
+    sleep(metres / 0.25)
+    robot.stop()
+
+def turn(degrees):
+    rate = robot.MAX_SPEED / robot.WHEEL_BASE
+    robot.wheels(-0.5, 0.5)
+    sleep(degrees * 3.1416 / 180 / rate + 0.02)
+    robot.stop()
+
+for side in range(4):
+    forward(1.0)
+    turn(90)
+`;
 
 const WALLS = [
   { label: "Wall at 1.0 m", scene: "wall-corridor-near" },
@@ -1056,6 +1255,625 @@ const tests = {
     const t = await open("bad-scene");
     const text = await t.lab.innerText();
     check(text.includes('The scene "position-step" is a motor scene, but this lab\'s kind is "rover".'), `text: ${text}`);
+    return t;
+  },
+
+  /* ---------------------------------------------------------------------- */
+  /*  Ghosts of earlier runs                                                 */
+  /* ---------------------------------------------------------------------- */
+
+  "ghosts logic: an earlier run is called by the one number that changed": () => {
+    const pd = (kp, kd = 0) => `TARGET = 5.0\nKP = ${kp}  # try others\nKD = ${kd}\nwhile clock() < 3:\n    motor.set(KP * (TARGET - motor.angle()) - KD * motor.speed())\n    sleep(0.01)\n`;
+    same(runLabels([pd(3), pd(30)], pd(10)), { earlier: ["KP 3", "KP 30"], current: "KP 10" }, "one gain tried at three values");
+    same(runLabels([pd(3), pd(3, 0.25)], pd(3, 0.5)), { earlier: ["KD 0", "KD 0.25"], current: "KD 0.5" }, "the other gain");
+    // Two different numbers changed across the earlier runs: each is named, the current run is not.
+    same(runLabels([pd(3, 0.1), pd(5, 0.5)], pd(3, 0.5)), { earlier: ["KD 0.1", "KP 5"], current: null }, "two numbers");
+    // Two numbers at once, or anything that is not a number, gets no name.
+    same(runLabels([pd(4, 0.1), pd(3, 0.5).replace("clock() < 3", "True")], pd(3, 0.5)), { earlier: [null, null], current: null }, "more than one change");
+    const drive = (seconds, right = 0.5) => `robot.wheels(0.5, ${right})\nsleep(${seconds})  # how long\nrobot.stop()\n`;
+    same(runLabels([drive(2), drive(2.4), drive(3, 0.3)], drive(3)).earlier, ["sleep(2)", "sleep(2.4)", "robot.wheels(0.5, 0.3)"], "a number in a call, and one with no name");
+    same(runLabels(["motor.set(gain=-3)\n", "KP = -3\n"], "motor.set(gain=-4)\n"), { earlier: ["gain -3", null], current: "gain -4" }, "a keyword argument and a minus sign");
+    // A number inside a string or a comment is not a number of the program; white space is not a change.
+    same(runLabels(['print("step 3")\nKP = 2\n', "KP = 2  # was 3\n", "KP   =   2\n"], 'print("step 4")\nKP = 2\n').earlier, [null, null, null], "strings, comments and spacing");
+    same(runLabels(["KP = 3\n"], "KP = 3\n"), { earlier: [null], current: null }, "the same program");
+    // A typo in the current program does not take the earlier runs' names away: they keep them among themselves.
+    same(runLabels([pd(3), pd(30), pd(10)], pd(10).replace("KP = 10", "KP = oops")), { earlier: ["KP 3", "KP 30", "KP 10"], current: null }, "the current program has a typo");
+  },
+
+  "ghosts: earlier runs of a motor lab stay on the chart, named by the gain that changed": async () => {
+    const t = await open("ghosts-motor");
+    const row = t.lab.locator("[data-lab-ghosts]");
+    const names = () => row.locator("[data-ghost]").evaluateAll((chips) => chips.map((chip) => chip.dataset.ghost));
+    const lines = () => t.lab.locator("[data-lab-ghost-lines]").getAttribute("data-lab-ghost-lines");
+    const edit = async (from, to) => t.setCode((await t.editorText()).replace(from, to));
+    // The row is there before the first run and says what it is for, so the lab never changes height.
+    same(await row.getAttribute("data-lab-ghosts"), "0", "ghosts before the first run");
+    same((await row.innerText()).trim(), "Earlier runs stay in the picture, faint.", "the empty row");
+    const before = await t.lab.boundingBox();
+    await t.runToEnd();
+    same([await names(), await lines()], [[], "0"], "after one run there is nothing earlier to show");
+    // The same program again is not a second picture of itself.
+    await t.runToEnd();
+    same(await names(), [], "after the same program twice");
+    await edit("KP = 2", "KP = 6");
+    await t.runToEnd();
+    same([await names(), await row.locator("[data-ghost-current]").innerText(), await lines()], [["KP 2"], "KP 6", "1"], "after a second value");
+    await edit("KP = 6", "KP = 20");
+    await t.runToEnd();
+    await edit("KP = 20", "KP = 60");
+    await t.runToEnd();
+    same([await names(), await row.locator("[data-ghost-current]").innerText(), await lines()], [["KP 2", "KP 6", "KP 20"], "KP 60", "3"], "after four values");
+    // The lab asked for three: a fifth value pushes the oldest out.
+    await edit("KP = 60", "KP = 40");
+    await t.runToEnd();
+    same(await names(), ["KP 6", "KP 20", "KP 60"], "after five values, with three kept");
+    // Going back to a value that is already a ghost takes that ghost away: it would only hide under the new run.
+    await edit("KP = 40", "KP = 20");
+    await t.runToEnd();
+    same([await names(), await row.locator("[data-ghost-current]").innerText()], [["KP 6", "KP 60", "KP 40"], "KP 20"], "after going back to an earlier value");
+    // A run that ends in an error is not kept, and takes nothing away.
+    await edit("KP = 20", "KP = oops");
+    const broken = await t.runToEnd();
+    same([broken.status, await names(), await row.locator("[data-ghost-current]").innerText()], ["error", ["KP 60", "KP 40", "KP 20"], "This run"], "after a run that ended in an error");
+    await edit("KP = oops", "KP = 8");
+    await t.runToEnd();
+    same(await names(), ["KP 60", "KP 40", "KP 20"], "the run with the error was not kept");
+    // The values the program plotted are there too, in the Plot tab, under this run's.
+    await t.lab.getByRole("tab", { name: /Plot/ }).click();
+    const plotted = await t.lab.locator("[data-lab-plots]").getAttribute("data-lab-plot-ghosts");
+    same(plotted, "3", "ghost lines in the Plot tab");
+    // Pressing a name picks that run out; pressing it again lets go.
+    const chip = row.locator("[data-ghost]").first();
+    await chip.click();
+    same(await chip.getAttribute("aria-pressed"), "true", "the chip once pressed");
+    await chip.click();
+    same(await chip.getAttribute("aria-pressed"), "false", "the chip pressed again");
+    const after = await t.lab.boundingBox();
+    check(Math.abs(after.height - before.height) < 1, `the lab changed height: ${before.height} to ${after.height}`);
+    await row.locator("[data-ghost-clear]").click();
+    same([await row.getAttribute("data-lab-ghosts"), await lines()], ["0", "0"], "after clearing");
+    return t;
+  },
+
+  "ghosts: a rover's earlier trails stay on the floor, and a lab that did not ask has none": async () => {
+    let t = await open("ghosts-rover");
+    const row = t.lab.locator("[data-lab-ghosts]");
+    await t.runToEnd();
+    await t.setCode((await t.editorText()).replace("0.5, 0.3", "0.5, 0.4"));
+    await t.runToEnd();
+    await t.setCode((await t.editorText()).replace("sleep(2)", "sleep(3)"));
+    await t.runToEnd();
+    // Two changes back is more than one number away from now, so that run goes by its number.
+    same(await row.locator("[data-ghost]").evaluateAll((chips) => chips.map((chip) => chip.dataset.ghost)), ["Run 1", "sleep(2)"], "the names");
+    same(await row.locator("[data-ghost-current]").innerText(), "sleep(3)", "the current run");
+    const trails = await t.lab.locator("[data-lab-ghost] path").evaluateAll((paths) => paths.map((path) => path.getTotalLength()));
+    check(trails.length === 2 && trails.every((length) => length > 20), `the earlier trails on the floor: ${JSON.stringify(trails)}`);
+    await t.close();
+
+    t = await open("edit");
+    same(await t.lab.locator("[data-lab-ghosts]").count(), 0, "the ghost row in a lab without ghosts");
+    return t;
+  },
+
+  /* ---------------------------------------------------------------------- */
+  /*  Many runs of one program: the arithmetic, without a browser            */
+  /* ---------------------------------------------------------------------- */
+
+  "batch logic: the copies are the same every time, and each is a little different": () => {
+    const floor = resolveScene("rover", "open-floor");
+    const options = { count: 20, vary: { wheelBias: 0.01, maxWheelSpeed: 0.05, start: [0.01, 0.02] }, seed: 7 };
+    const copies = batchCopies(floor, options);
+    same(JSON.stringify(copies), JSON.stringify(batchCopies(floor, options)), "the same options twice");
+    same(copies.map((copy) => copy.seed), Array.from({ length: 20 }, (_, i) => 7 + i), "seeds");
+    same(copies.slice(0, 2).map((copy) => copy.label), ["Rover 1", "Rover 2"], "labels");
+    const biases = copies.map((copy) => copy.noise.wheelBias);
+    check(new Set(biases).size === 20, "two copies drew the same wheel bias");
+    check(biases.every((bias) => Math.abs(bias) <= 0.02 + 1e-12), `a wheel bias is more than two standard deviations out: ${Math.max(...biases.map(Math.abs))}`);
+    check(biases.some((bias) => bias > 0) && biases.some((bias) => bias < 0), "every wheel bias has the same sign");
+    const starts = copies.map((copy) => copy.scene.world.start);
+    check(starts.every((start) => Math.abs(start.x - floor.world.start.x) <= 0.02 + 1e-12 && Math.abs(start.theta - floor.world.start.theta) <= 0.04 + 1e-12), "a start pose is more than two standard deviations out");
+    check(new Set(copies.map((copy) => copy.scene.rover.maxWheelSpeed)).size === 20, "the top speeds are not all different");
+    check(JSON.stringify(batchCopies(floor, { ...options, seed: 8 })[0]) !== JSON.stringify(copies[0]), "another seed gave the same first copy");
+    // Without vary, a copy is the scene itself.
+    same(batchCopies(floor, { count: 2 }).map((copy) => [copy.seed, copy.scene === floor]), [[1, true], [2, true]], "plain copies");
+
+    const pads = batchCopies(resolveScene("rover", "pad-strip"), { variants: [{ label: "Empty" }, { label: "Loaded", payload: true }, { label: "Again", seed: 40 }] });
+    same(pads.map((copy) => [copy.label, copy.seed, copy.scene.payload === true]), [["Empty", 1, false], ["Loaded", 2, true], ["Again", 40, false]], "variants");
+    for (const count of [0, 1.5, BATCH_LIMIT + 1]) {
+      let said = "";
+      try {
+        batchCopies(floor, { count });
+      } catch (error) {
+        said = error.message;
+      }
+      check(said.includes(`Give a whole number from 1 to ${BATCH_LIMIT}`), `count ${count} was accepted, or refused with: "${said}"`);
+    }
+  },
+
+  "batch logic: a timed program ends where the lessons say it does": () => {
+    const half = { type: "timed", steps: [[0.5, 0.5, 2]] };
+    // Lesson 2.1: the same two seconds, empty and with the package on board.
+    const strip = resolveScene("rover", "pad-strip");
+    const [empty, loaded] = runBehaviour(batchCopies(strip, { variants: [{ label: "Empty" }, { label: "Loaded", payload: true }] }), half);
+    same(verdictOf(empty), { tone: "green", text: "On the pad", at: empty.duration }, "the empty rover");
+    same([verdictOf(loaded).text, verdictOf(loaded, "cm").text, verdictOf(loaded).tone], ["0.10 m short", "10 cm short", "ink"], "the loaded rover");
+    check(Math.abs(empty.distance - 0.5) < 0.01 && Math.abs(loaded.distance - 0.4) < 0.01, `distances: ${empty.distance}, ${loaded.distance}`);
+    check(empty.duration > 2 && empty.duration < 2.5, `the run should end when the rover has come to rest, and lasted ${empty.duration} s`);
+    // Lesson 1.5: half speed for four seconds in three corridors, with a pad 0.30 m short of each wall.
+    const walls = runBehaviour(batchCopies(resolveScene("rover", "wall-corridor"), { variants: WALL_LANES }), { type: "timed", steps: [[0.5, 0.5, 4]] });
+    same(walls.map((track) => verdictOf(track).text), ["0.30 m past", "0.10 m short", "0.50 m short"], "three walls");
+    const total = summarize(walls, null);
+    same([total.count, total.onPad, total.contact, total.errors, Number.isNaN(total.worstMiss)], [3, 0, 0, 0, true], "the three walls added up");
+    // Full speed into the near wall: contact, at the moment it happens.
+    const [crash] = runBehaviour(batchCopies(resolveScene("rover", "wall-corridor-near")), { type: "timed", steps: [[1, 1, 4]] });
+    same([verdictOf(crash).text, verdictOf(crash).tone], ["Contact", "red"], "driving into the wall");
+    check(verdictOf(crash).at > 1.5 && verdictOf(crash).at < 3, `contact was at ${verdictOf(crash).at} s`);
+    // A sideways miss is "off", not short or past: the right distance, pointed 0.3 rad to one side.
+    const [aside] = runBehaviour(batchCopies(resolveScene("rover", { base: "pad-strip", start: { ...strip.world.start, theta: 0.3 } })), half);
+    same(verdictOf(aside).text, "0.15 m off", "driving the right distance to one side of the pad");
+  },
+
+  "batch logic: spread, the circle round the end points, and lengths": () => {
+    same(enclosingCircle([{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 0.2 }]), { x: 1, y: 0, r: 1 }, "the circle round four points");
+    same(enclosingCircle([{ x: 3, y: 4 }]), { x: 3, y: 4, r: 0 }, "the circle round one point");
+    same([lengthText(0.2, "m"), lengthText(0.2, "cm"), lengthText(0.337, "cm")], ["0.20 m", "20 cm", "34 cm"], "lengths");
+    const floor = resolveScene("rover", "open-floor");
+    const tracks = runBehaviour(batchCopies(floor, { count: 12, vary: { wheelBias: 0.01, start: [0.01, 0.02] }, seed: 3 }), { type: "timed", steps: [[0.6, 0.6, 3]] });
+    const start = floor.world.start;
+    const total = summarize(tracks, { x: start.x, y: start.y });
+    check(total.spread > 0.02 && total.spread < 0.5, `twelve rovers a little different ended ${total.spread} m apart`);
+    check(Math.abs(total.circle.r * 2 - total.spread) < total.spread * 0.2, `the circle (r ${total.circle.r}) does not fit the spread (${total.spread})`);
+    for (const end of total.ends) check(Math.hypot(end.x - total.circle.x, end.y - total.circle.y) <= total.circle.r + 1e-9, "an end point is outside the circle");
+    check(total.worstMiss >= total.averageMiss && total.averageMiss > 0.8, `misses from the start: worst ${total.worstMiss}, average ${total.averageMiss}`);
+    same(tracks.map((track) => endOf(track).x), runBehaviour(batchCopies(floor, { count: 12, vary: { wheelBias: 0.01, start: [0.01, 0.02] }, seed: 3 }), { type: "timed", steps: [[0.6, 0.6, 3]] }).map((track) => endOf(track).x), "the same batch twice");
+    // Without differences between the copies, and without noise in the room, every run is the same run.
+    check(summarize(runBehaviour(batchCopies(floor, { count: 5 }), { type: "timed", steps: [[0.6, 0.6, 3]] }), null).spread < 1e-9, "identical rovers ended in different places");
+  },
+
+  /* ---------------------------------------------------------------------- */
+  /*  OrderAndRun                                                            */
+  /* ---------------------------------------------------------------------- */
+
+  "order and run: holds a lesson step until the program works, then opens it": async () => {
+    const t = await puzzle(PAD_PUZZLE, { spec: { step: true } });
+    same(await t.bar(), { label: "Continue", open: false }, "the lesson bar before anything ran");
+    const first = await t.read();
+    check(first.join() !== "0,1,2,3,4", "the lines started out in order");
+    same([...first].sort(), [0, 1, 2, 3, 4], "the lines on show");
+    // Wheels before the numbers they read: Python stops on line 1, and that tile is the one marked.
+    await t.arrange([2, 3, 4, 0, 1]);
+    let result = await t.runToEnd();
+    same([result.status, result.error?.line], ["error", 1], "the run of a wrong order");
+    same([await t.attr("solved"), await t.attr("misses")], ["false", "1"], "after a wrong order");
+    check(/NameError on line 1/.test(await t.statusText()), `status: ${await t.statusText()}`);
+    const marked = await t.root.locator("[data-order-lines] [role=listitem]").evaluateAll((tiles) => tiles.map((tile) => tile.className.includes("border-red")));
+    same(marked, [true, false, false, false, false], "which tile is marked wrong");
+    check(await t.root.locator("[data-order-error]").isVisible(), "the error is not explained under the picture");
+    same((await t.bar()).open, false, "the lesson bar after a wrong order");
+    // Moving a line takes the marks away: they were about the old arrangement.
+    await t.arrange([0, 1, 2, 3, 4]);
+    same(await t.root.locator("[data-order-lines] [role=listitem].border-red").count(), 0, "tiles still marked after moving");
+    result = await t.runToEnd();
+    same([result.status, result.passed], ["ok", true], "the run of the right order");
+    same([await t.attr("solved"), await t.attr("misses")], ["true", "1"], "after the right order");
+    check(/^Correct\. Finished in 3\.\d\d s\.$/.test((await t.statusText()).trim()), `status: ${await t.statusText()}`);
+    await t.barOpens("the lesson bar to open once the puzzle is solved");
+    await t.page.getByRole("button", { name: "Continue", exact: true }).click();
+    await t.page.locator("[data-next-step]").waitFor({ timeout: 3_000 });
+    return t;
+  },
+
+  "order and run: another order that passes the checks counts too": async () => {
+    const t = await puzzle(PAD_PUZZLE, { spec: { step: true } });
+    await t.arrange([1, 0, 2, 3, 4]);
+    const result = await t.runToEnd();
+    same([result.passed, await t.attr("solved")], [true, "true"], "the two numbers swapped");
+    check((await t.statusText()).includes("That order works too"), `status: ${await t.statusText()}`);
+    await t.barOpens();
+    return t;
+  },
+
+  "order and run: without checks only the order as written opens the step": async () => {
+    const t = await puzzle({ ...PAD_PUZZLE, checks: undefined }, { spec: { step: true } });
+    await t.arrange([1, 0, 2, 3, 4]);
+    let result = await t.runToEnd();
+    same([result.status, await t.attr("solved"), await t.attr("misses")], ["ok", "false", "1"], "a program that runs, in another order");
+    check((await t.statusText()).includes("Not yet"), `status: ${await t.statusText()}`);
+    same((await t.bar()).open, false, "the lesson bar");
+    await t.arrange([0, 1, 2, 3, 4]);
+    result = await t.runToEnd();
+    same([result.status, await t.attr("solved")], ["ok", "true"], "the order as written");
+    await t.barOpens("the lesson bar to open once the puzzle is solved");
+    return t;
+  },
+
+  "order and run: lines that do not belong go under the row, and three misses offer the order": async () => {
+    const t = await puzzle({ ...PAD_PUZZLE, distractors: ["robot.wheels(-speed, -speed)", "sleep(1)"] });
+    const first = await t.read();
+    same([first.length, first.at(-1)], [8, -1], "every line starts above the row");
+    check((await t.root.innerText()).includes("Lines below here are left out"), "the row is not named");
+    check((await t.root.locator("[data-order-show]").count()) === 0, "Show the order was there from the start");
+    for (let miss = 1; miss <= 3; miss++) {
+      const result = await t.runToEnd();
+      check(!result.passed, `the shuffled lines, extras included, passed: ${JSON.stringify(first)}`);
+      same(await t.attr("misses"), String(miss), "misses");
+    }
+    await t.root.locator("[data-order-show]").click();
+    same(await t.read(), [0, 1, 2, 3, 4, -1, 5, 6], "the order that was shown");
+    same(await t.attr("solved"), "false", "showing the order must not solve the puzzle");
+    const result = await t.runToEnd();
+    same([result.passed, await t.attr("solved")], [true, "true"], "running the order that was shown");
+    check(!result.code.includes("-speed") && result.code.split("\n").filter(Boolean).length === 5, `the lines under the row ran too:\n${result.code}`);
+    check((await t.root.locator("[data-order-show]").count()) === 0, "Show the order stayed after the puzzle was solved");
+    return t;
+  },
+
+  "order and run: fixed lines run before and after the tiles (the turn function of lesson 3.4)": async () => {
+    const t = await puzzle({
+      kind: "rover",
+      scene: "open-floor",
+      before: "rate = robot.MAX_SPEED / robot.WHEEL_BASE",
+      lines: ["def turn(degrees):", "    robot.wheels(-0.5, 0.5)", "    sleep(degrees * 3.1416 / 180 / rate + 0.02)", "    robot.stop()"],
+      after: "turn(90)",
+      checks: [{ type: "final-heading", angle: 1.571, tolerance: 0.05 }],
+      recorder: ["wheels", "heading"],
+    });
+    same(await t.root.locator("[data-order-fixed]").allInnerTexts().then((texts) => texts.map((text) => text.replace(/^\d+\s*/, "").trim())), ["rate = robot.MAX_SPEED / robot.WHEEL_BASE", "turn(90)"], "the fixed lines");
+    // The body before the def line: the error is on the program's line 2, which is the first tile.
+    await t.arrange([1, 0, 2, 3]);
+    let result = await t.runToEnd();
+    same([result.status, result.error?.line], ["error", 2], "an indented line with nothing above it");
+    same(await t.root.locator("[data-order-lines] [role=listitem]").evaluateAll((tiles) => tiles.map((tile) => tile.className.includes("border-red"))), [true, false, false, false], "which tile is marked");
+    await t.arrange([0, 1, 2, 3]);
+    result = await t.runToEnd();
+    same([result.passed, await t.attr("solved")], [true, "true"], "the function in order");
+    same(result.code.trim().split("\n").length, 6, "lines in the program that ran");
+    return t;
+  },
+
+  "order and run: on a phone the lines sit above the picture and nothing spills sideways": async () => {
+    // The first line is longer than a tile on a phone is wide.
+    const t = await puzzle({ ...PAD_PUZZLE, lines: ["speed = 0.5  # half of robot.MAX_SPEED, which is 0.25 m/s", ...PAD_LINES.slice(1)] }, { width: 390, height: 844, phone: true, spec: { step: true } });
+    check((await t.overflow()) <= 0, `the page is ${await t.overflow()} px wider than the phone`);
+    const lines = await t.root.locator("[data-order-lines]").boundingBox();
+    const picture = await t.root.locator("[data-lab-viewport]").boundingBox();
+    check(lines.y + lines.height <= picture.y + 1, "the picture is not below the lines");
+    check(picture.width > 300 && picture.height > 120, `the picture is ${picture.width} by ${picture.height} px`);
+    const handle = await t.root.locator("[data-order-lines] [role=listitem] button").first().boundingBox();
+    check(handle.width >= 44 && handle.height >= 44, `a line's handle is ${handle.width} by ${handle.height} px`);
+    const tile = await t.root.locator("[data-order-lines] [role=listitem]").first().boundingBox();
+    check(tile.width <= 390 && tile.x >= 0, "a line is wider than the screen");
+    // A line too long for its tile wraps inside it: none is cut off or has to be scrolled sideways.
+    const cut = await t.root.locator("[data-order-lines] [role=listitem] > span:first-of-type").evaluateAll((spans) => spans.filter((span) => span.scrollWidth > span.clientWidth + 1).map((span) => span.textContent));
+    same(cut, [], "lines cut off inside their tiles");
+    await t.arrange([0, 1, 2, 3, 4]);
+    await t.root.locator("[data-lab-run]").click();
+    await t.until(() => document.querySelector("[data-order-run]").dataset.phase === "live", null, 40_000, "the run to start");
+    // Pressing Run brings the picture into view, above the lesson bar.
+    await t.until(
+      () => {
+        const box = document.querySelector("[data-lab-viewport]").getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= window.innerHeight;
+      },
+      null,
+      3_000,
+      "the picture to scroll into view",
+    );
+    await t.root.getByRole("button", { name: "Skip to end" }).click();
+    await t.until(() => document.querySelector("[data-order-run]").dataset.solved === "true", null, 10_000, "the puzzle to be solved");
+    await t.barOpens();
+    check((await t.overflow()) <= 0, `after the run the page is ${await t.overflow()} px wider than the phone`);
+    return t;
+  },
+
+  "order and run: the example in the authoring doc is solved by the order it gives": async () => {
+    const blocks = docBlocks("codelab.md", "OrderAndRun");
+    check(blocks.length >= 1, "docs/authoring/codelab.md has no <OrderAndRun> example");
+    let t;
+    for (const [index, mdx] of blocks.entries()) {
+      const { props, children } = tagProps(mdx, "OrderAndRun");
+      check(children.length > 0, `example ${index + 1} has no question`);
+      t = await puzzle({ ...props, text: children });
+      const extras = (props.distractors ?? []).map((_, i) => props.lines.length + i);
+      await t.arrange(extras.length ? [...props.lines.keys(), -1, ...extras] : [...props.lines.keys()]);
+      const result = await t.runToEnd();
+      check(result.passed && (await t.attr("solved")) === "true", `example ${index + 1} is not solved by its own order: ${await t.statusText()}`);
+      check(!props.explain || (await t.root.innerText()).includes(props.explain), `example ${index + 1} does not show its explanation once solved`);
+      if (index < blocks.length - 1) await t.close();
+    }
+    return t;
+  },
+
+  "order and run: a scene of the wrong kind says so instead of breaking": async () => {
+    const t = await widget({ order: { kind: "rover", scene: "position-step", lines: ["sleep(1)", "robot.stop()"] } });
+    const text = await t.root.innerText();
+    check(text.includes("This puzzle is set up wrong") && text.includes('"position-step" is a motor scene'), `text: ${text}`);
+    return t;
+  },
+
+  /* ---------------------------------------------------------------------- */
+  /*  BatchRunner                                                            */
+  /* ---------------------------------------------------------------------- */
+
+  "batch runner: three walls in lanes, and the lesson step waits for the runs (lesson 1.5)": async () => {
+    const t = await batch({ scene: "wall-corridor", program: { type: "timed", steps: [[0.5, 0.5, 4]] }, variants: WALL_LANES, gate: "ran" }, { spec: { step: true } });
+    same([await t.attr("batch"), await t.attr("phase"), await t.attr("runs")], ["lanes", "idle", "3"], "before the run");
+    same(await t.lanes(), WALL_LANES.map((lane) => ({ label: lane.label, verdict: "", tone: "", distance: "" })), "the lanes before the run");
+    same(await t.bar(), { label: "Continue", open: false }, "the lesson bar before the run");
+    await t.button().click();
+    await t.until(() => document.querySelector("[data-batch]").dataset.phase === "playing", null, 5_000, "playback to start");
+    // Playback runs in real time by itself, and the step stays held while it does.
+    await t.until(() => parseFloat(document.querySelector("[data-batch-clock]").textContent) > 0.3, null, 3_000, "the clock to move");
+    same((await t.bar()).open, false, "the lesson bar while the runs play");
+    check((await t.lanes()).every((lane) => lane.verdict === ""), "a lane showed how it ended before it ended");
+    await t.root.getByRole("slider").focus();
+    await t.page.keyboard.press("End");
+    await t.until(() => document.querySelector("[data-batch]").dataset.phase === "done", null, 5_000, "the batch to be done");
+    same((await t.lanes()).map((lane) => [lane.verdict, lane.tone]), [["0.30 m past", "ink"], ["0.10 m short", "ink"], ["0.50 m short", "ink"]], "how each lane ended");
+    same(await t.message(), "0 of 3 ended on the pad.", "the sentence under the button");
+    await t.barOpens("the lesson bar to open after the runs");
+    check((await t.button().innerText()).includes("Run again"), `the button reads: ${await t.button().innerText()}`);
+    // Scrubbing back takes the badges away again; the step stays open.
+    await t.page.keyboard.press("Home");
+    await t.until(() => [...document.querySelectorAll("[data-batch-lane]")].every((lane) => lane.dataset.verdict === ""), null, 3_000, "the badges to go when scrubbed back to the start");
+    same((await t.bar()).open, true, "the lesson bar after scrubbing back");
+    return t;
+  },
+
+  "batch runner: empty against loaded, with a ruler and distances (lesson 2.1)": async () => {
+    const t = await batch({ scene: "pad-strip", program: { type: "timed", steps: [[0.5, 0.5, 2]] }, variants: [{ label: "Empty" }, { label: "Loaded", payload: true }], show: { ruler: true, distances: true } });
+    same((await t.lanes()).map((lane) => lane.distance), ["Distance 0.00 m", "Distance 0.00 m"], "distances before the run");
+    await t.runToEnd();
+    same(await t.lanes(), [
+      { label: "Empty", verdict: "On the pad", tone: "green", distance: "Distance 0.50 m" },
+      { label: "Loaded", verdict: "0.10 m short", tone: "ink", distance: "Distance 0.40 m" },
+    ], "the two lanes");
+    same(await t.message(), "1 of 2 ended on the pad.", "the sentence under the button");
+    const marks = await t.root.locator("[data-batch-lane]").first().locator("svg text").allTextContents();
+    check(marks.includes("0") && marks.includes("0.5 m"), `the ruler's numbers: ${marks.join(", ")}`);
+    // Each lane names itself and its result in the strip above its picture, not on the artwork.
+    const strip = await t.root.locator("[data-batch-lane]").first().locator("[data-stage]").innerText();
+    check(strip.includes("Empty") && strip.includes("On the pad"), `the first lane's stage reads: ${strip}`);
+    return t;
+  },
+
+  "batch runner: runs the program of a code lab on the page, as it stands (lesson 1.4)": async () => {
+    const t = await batch(
+      { scene: "pad-strip", program: { lab: "pads" }, variants: [{ label: "Empty" }, { label: "Loaded", payload: true }], show: { distances: true } },
+      { spec: { lab: { id: "pads", kind: "rover", scene: "pad-strip", starter: "robot.wheels(0.5, 0.5)\nsleep(2)\nrobot.stop()\n" }, probe: "pads" } },
+    );
+    same(await t.message(), "Runs the program from the code lab as it stands now.", "the sentence before the run");
+    const probe = t.page.locator("[data-probe]");
+    same([await probe.getAttribute("data-found"), await probe.getAttribute("data-code"), await probe.getAttribute("data-run-status")], ["true", "robot.wheels(0.5, 0.5)\nsleep(2)\nrobot.stop()\n", ""], "what another widget can read of the lab");
+    measured["batch from a code lab: click to first frame (Python cold)"] = `${await t.runToEnd()} ms`;
+    same((await t.lanes()).map((lane) => [lane.verdict, lane.distance]), [["On the pad", "Distance 0.50 m"], ["0.10 m short", "Distance 0.40 m"]], "the lab's program in two lanes");
+    // The batch ran out of sight: the lab itself has not run, and has nothing recorded.
+    same([await t.page.locator("[data-codelab]").getAttribute("data-phase"), await probe.getAttribute("data-run-status")], ["idle", ""], "the lab after the batch ran its program");
+
+    // The learner edits the program: the next batch runs the new one, without the lab being run first.
+    const editor = t.page.locator("[data-codelab] .cm-content:visible").first();
+    await editor.click();
+    await t.page.keyboard.press("ControlOrMeta+a");
+    await editor.evaluate((node, text) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    }, "robot.wheels(0.5, 0.5)\nsleep(3)\nrobot.stop()\n");
+    await t.until(() => document.querySelector("[data-probe]").dataset.code.includes("sleep(3)"), null, 3_000, "the edit to reach other widgets");
+    const warm = await t.runToEnd();
+    measured["batch from a code lab: click to first frame (Python warm)"] = `${warm} ms`;
+    const edited = await t.lanes();
+    same(edited[0], { label: "Empty", verdict: "On the pad", tone: "green", distance: "Distance 0.75 m" }, "the empty rover with the edited program");
+    // Three seconds with the package on board come to 0.6 m, which is where pad C is.
+    check(edited[1].verdict === "On the pad" && /^Distance 0\.6[01] m$/.test(edited[1].distance), `the loaded rover with the edited program: ${JSON.stringify(edited[1])}`);
+
+    // And the lab's own last run is there for other widgets once the lab has played it to the end.
+    await t.page.locator("[data-codelab] [data-lab-run]").click();
+    await t.until(
+      () => {
+        const lab = document.querySelector("[data-codelab]");
+        const skip = lab.querySelector('button[aria-label="Skip to end"]:not(:disabled)');
+        if (lab.dataset.phase === "live" && skip) skip.click();
+        return lab.dataset.phase === "ended";
+      },
+      null,
+      30_000,
+      "the lab's own run to end",
+    );
+    await t.until(() => document.querySelector("[data-probe]").dataset.runStatus === "ok", null, 3_000, "the lab's run to reach other widgets");
+    same([await probe.getAttribute("data-run-takes"), (await probe.getAttribute("data-run-code")).includes("sleep(3)")], ["1", true], "the recorded run");
+    check(Number(await probe.getAttribute("data-run-frames")) > 300 && Math.abs(Number(await probe.getAttribute("data-run-seconds")) - 3) < 0.2, `the recorded run: ${await probe.getAttribute("data-run-frames")} frames, ${await probe.getAttribute("data-run-seconds")} s`);
+    return t;
+  },
+
+  "batch runner: a program with an error says so in every lane, in the lab's own words": async () => {
+    const t = await batch(
+      { scene: "pad-strip", program: { lab: "broken" }, variants: [{ label: "Empty" }, { label: "Loaded", payload: true }] },
+      { spec: { lab: { id: "broken", kind: "rover", scene: "pad-strip", starter: "robot.wheels(0.5, 0.5)\nsleep(1)\nprint(distnce)\n" } } },
+    );
+    await t.runToEnd();
+    same((await t.lanes()).map((lane) => [lane.verdict, lane.tone]), [["Stopped with an error", "red"], ["Stopped with an error", "red"]], "the lanes");
+    same(await t.message(), "The program stopped with an error.", "the sentence under the button");
+    const card = await t.root.locator("[data-batch-error]").innerText();
+    check(/NameError/.test(card) && /line 3/.test(card) && /distnce/.test(card), `the error card: ${card}`);
+    return t;
+  },
+
+  "batch runner: a lab that is not on the page, and too many lanes, are said in words": async () => {
+    let t = await batch({ scene: "pad-strip", program: { lab: "nowhere" }, variants: [{ label: "One" }] });
+    await t.until(() => document.querySelector("[data-batch-message]").textContent.includes("There is no code lab called"), null, 5_000, "the missing lab to be reported");
+    same(await t.message(), 'There is no code lab called "nowhere" on this page.', "the sentence");
+    check(await t.button().isDisabled(), "Run can be pressed with no program to run");
+    await t.close();
+
+    t = await widget({ batch: { scene: "pad-strip", program: { type: "timed", steps: [[0.5, 0.5, 1]] }, variants: ["A", "B", "C", "D", "E"].map((label) => ({ label })) } });
+    const text = await t.root.innerText();
+    check(text.includes("This batch of runs is set up wrong") && text.includes('Lanes show up to 4 runs side by side, and this asks for 5. Use layout="overlay"'), `text: ${text}`);
+    return t;
+  },
+
+  "batch runner: twenty rovers overlaid, the same every time": async () => {
+    const props = { layout: "overlay", scene: "open-floor", program: { type: "timed", steps: [[0.6, 0.6, 3]] }, count: 20, vary: { wheelBias: 0.01, start: [0.01, 0.02] }, show: { spread: true }, seed: 7, unit: "cm", miss: "start", title: "Twenty rovers" };
+    const t = await batch(props, { spec: { step: true } });
+    same([await t.attr("batch"), await t.attr("runs"), await t.attr("spread")], ["overlay", "20", ""], "before the run");
+    // Without gate="ran" the widget does not hold the step.
+    same((await t.bar()).open, true, "the lesson bar, with no gate asked for");
+    const stage = t.root.locator("[data-stage]");
+    same(await stage.count(), 1, "stages in an overlay");
+    let text = (await stage.innerText()).replace(/\s+/g, " ");
+    check(text.includes("Twenty rovers") && /Worst miss –\s*cm/.test(text) && /End points up to –\s*cm apart/.test(text), `the stage before the run: ${text}`);
+    await t.runToEnd();
+    const spread = Number(await t.attr("spread"));
+    const worst = Number(await t.attr("worst-miss"));
+    check(spread > 0.03 && spread < 0.6, `twenty rovers ended ${spread} m apart`);
+    // A command of 0.6 is 0.3 m/s: three seconds of it end 0.9 m from the start.
+    check(worst > 0.85 && worst < 1, `the worst miss from the start after 0.9 m of driving was ${worst} m`);
+    text = (await stage.innerText()).replace(/\s+/g, " ");
+    const shown = { spread: Number(/End points up to (\d+)\s*cm apart/.exec(text)?.[1]), worst: Number(/Worst miss (\d+)\s*cm/.exec(text)?.[1]) };
+    check(Math.abs(shown.spread - spread * 100) <= 0.51 && Math.abs(shown.worst - worst * 100) <= 0.51, `the readouts: ${text} (spread ${spread} m, worst miss ${worst} m)`);
+    // One thin trail and one end point for each run, and the circle round the end points.
+    const drawn = await stage.locator("svg").first().evaluate((svg) => ({ trails: svg.querySelectorAll("[data-batch-trail]").length, ends: svg.querySelectorAll("[data-batch-end]").length, circle: svg.querySelectorAll("[data-batch-circle]").length }));
+    same(drawn, { trails: 20, ends: 20, circle: 1 }, "what is drawn");
+    await t.button().click();
+    await t.until(() => document.querySelector("[data-batch]").dataset.phase === "playing", null, 5_000, "the second batch to start");
+    await t.root.getByRole("slider").focus();
+    await t.page.keyboard.press("End");
+    await t.until(() => document.querySelector("[data-batch]").dataset.phase === "done", null, 5_000, "the second batch to be done");
+    same(Number(await t.attr("spread")), spread, "the spread of the same batch run again");
+    return t;
+  },
+
+  "batch runner: twenty squares from a code lab's program, overlaid (lesson 3.5)": async () => {
+    const t = await batch(
+      { layout: "overlay", scene: "square-course", program: { lab: "square" }, count: 20, vary: { wheelBias: 0.005, wheelSlip: 0.02 }, show: { spread: true }, seed: 7, unit: "cm", miss: "start" },
+      { spec: { lab: { id: "square", kind: "rover", scene: "square-course", readOnly: true, starter: SQUARE_PROGRAM } } },
+    );
+    await t.until(() => window.__python?.getStatus?.() === "ready", null, 60_000, "Python to be ready");
+    const waited = await t.runToEnd();
+    measured["batch: 20 Python runs of an 18 s square, click to first frame (Python warm)"] = `${waited} ms`;
+    same([await t.attr("phase"), await t.attr("runs")], ["done", "20"], "after the run");
+    const spread = Number(await t.attr("spread"));
+    check(spread > 0.05 && spread < 1.2, `twenty squares ended ${spread} m apart`);
+    check((await t.root.locator("[data-batch-error]").count()) === 0, "the square program stopped with an error");
+    check(parseFloat(await t.root.locator("[data-batch-clock]").innerText()) > 15, `the clock at the end reads ${await t.root.locator("[data-batch-clock]").innerText()}`);
+    return t;
+  },
+
+  "batch runner: on a phone the lanes stack and stay short": async () => {
+    const t = await batch({ scene: "wall-corridor", program: { type: "timed", steps: [[0.5, 0.5, 4]] }, variants: WALL_LANES, gate: "ran" }, { width: 390, height: 844, phone: true, spec: { step: true } });
+    check((await t.overflow()) <= 0, `the page is ${await t.overflow()} px wider than the phone`);
+    const boxes = await t.root.locator("[data-batch-lane]").evaluateAll((lanes) => lanes.map((lane) => lane.getBoundingClientRect().toJSON()));
+    check(boxes.every((box, i) => Math.abs(box.left - boxes[0].left) < 1 && (i === 0 || box.top >= boxes[i - 1].bottom)), `the lanes are not stacked: ${JSON.stringify(boxes.map((box) => [box.left, box.top]))}`);
+    check(boxes.every((box) => box.height < 230), `a lane is ${Math.max(...boxes.map((box) => box.height))} px tall`);
+    const whole = await t.root.boundingBox();
+    check(whole.height < 844, `three lanes and their controls are ${whole.height} px tall, more than one phone screen`);
+    measured["batch: three lanes and controls on a 390 px phone"] = `${Math.round(whole.height)} px tall`;
+    const button = await t.button().boundingBox();
+    check(button.height >= 44, `the Run button is ${button.height} px tall`);
+    await t.runToEnd();
+    same((await t.lanes()).map((lane) => lane.verdict), ["0.30 m past", "0.10 m short", "0.50 m short"], "how each lane ended");
+    // Every badge fits in its lane's strip beside the name.
+    const strips = await t.root.locator("[data-batch-lane]").evaluateAll((lanes) => lanes.map((lane) => lane.scrollWidth - lane.clientWidth));
+    check(strips.every((extra) => extra <= 0), `a lane's contents are wider than the lane: ${strips.join(", ")}`);
+    check((await t.overflow()) <= 0, `after the run the page is ${await t.overflow()} px wider than the phone`);
+    await t.barOpens();
+    return t;
+  },
+
+  "batch runner: with reduced motion the runs are shown finished": async () => {
+    const t = await batch({ scene: "pad-strip", program: { type: "timed", steps: [[0.5, 0.5, 2]] }, variants: [{ label: "Empty" }, { label: "Loaded", payload: true }], gate: "ran" }, { context: { reducedMotion: "reduce" }, spec: { step: true } });
+    await t.button().click();
+    await t.until(() => document.querySelector("[data-batch]").dataset.phase === "done", null, 3_000, "the runs to be shown at once");
+    same((await t.lanes()).map((lane) => lane.verdict), ["On the pad", "0.10 m short"], "the lanes");
+    await t.barOpens();
+    return t;
+  },
+
+  "batch runner: inside a PredictPanel, Run waits for the prediction and hands back the spread": async () => {
+    const t = await batch(
+      { layout: "overlay", scene: "open-floor", program: { type: "timed", steps: [[0.6, 0.6, 3]] }, count: 20, vary: { wheelBias: 0.01, start: [0.01, 0.02] }, show: { spread: true }, seed: 7, unit: "cm", measure: "spread" },
+      { spec: { predict: { question: "How far apart do the end points finish?", guess: { label: "Spread", unit: "cm", min: 0, max: 60, step: 1, answer: "measured", tolerance: 5 } } } },
+    );
+    check(await t.button().isDisabled(), "Run can be pressed before the prediction");
+    check((await t.button().innerText()).includes("Make your prediction first"), `the locked button reads: ${await t.button().innerText()}`);
+    const panel = t.page.locator("[data-predict]");
+    await panel.getByRole("slider").first().focus();
+    for (let i = 0; i < 10; i++) await t.page.keyboard.press("ArrowRight");
+    await panel.getByRole("button", { name: "Lock it in" }).click();
+    await t.until(() => !document.querySelector("[data-batch-run]").disabled, null, 3_000, "Run to unlock");
+    await t.runToEnd();
+    await t.until(() => document.querySelector("[data-predict]")?.dataset.predict === "done", null, 3_000, "the panel to hear that the runs are over");
+    const spread = Number(await t.attr("spread")) * 100;
+    const said = (await panel.innerText()).replace(/\s+/g, " ");
+    const measuredSpread = Number(/Measured: ([\d.]+) cm/.exec(said)?.[1]);
+    check(Math.abs(measuredSpread - spread) <= 0.51 && said.includes("Your guess: 10 cm"), `the panel (the end points finished ${spread.toFixed(2)} cm apart): ${said}`);
+    return t;
+  },
+
+  "batch runner: the examples in the authoring doc run": async () => {
+    const blocks = docBlocks("lesson-authoring.md", "BatchRunner");
+    check(blocks.length >= 2, `docs/authoring/lesson-authoring.md has ${blocks.length} <BatchRunner> example(s), expected at least 2`);
+    let t;
+    for (const [index, mdx] of blocks.entries()) {
+      const { props } = tagProps(mdx, "BatchRunner");
+      // An example that borrows a lab's program gets a lab with that id: a square, driven with functions.
+      const lab = props.program.lab ? { id: props.program.lab, kind: "rover", scene: props.scene, readOnly: true, starter: SQUARE_PROGRAM } : undefined;
+      t = await batch(props, { spec: lab ? { lab } : {} });
+      await t.runToEnd();
+      check((await t.attr("phase")) === "done", `example ${index + 1} did not run: ${await t.message()}`);
+      check((await t.root.locator("[data-batch-error]").count()) === 0, `example ${index + 1} stopped with an error`);
+      if (props.layout === "overlay") check(Number(await t.attr("spread")) > 0, `example ${index + 1}: no spread was measured`);
+      else same((await t.lanes()).map((lane) => lane.verdict), ["On the pad", "0.10 m short"], `example ${index + 1}, which the text beside it describes`);
+      if (index < blocks.length - 1) await t.close();
+    }
+    return t;
+  },
+
+  /* ---------------------------------------------------------------------- */
+  /*  DrawPrediction, with a program that comes from Python                  */
+  /* ---------------------------------------------------------------------- */
+
+  "draw prediction: the real path is the one a code lab's program takes": async () => {
+    const draw = async (program, shape) => {
+      const t = await widget({ lab: { id: "path", kind: "rover", scene: "open-floor", starter: program }, draw: { scene: "open-floor", program: { lab: "path" } } });
+      const stage = t.page.locator("[data-stage]").last();
+      await stage.getByRole("button", { name: "Or pick a shape instead of drawing" }).click();
+      await stage.getByRole("radio", { name: shape }).click();
+      await stage.getByRole("button", { name: "Lock it in" }).click();
+      const run = stage.getByRole("button", { name: "Run", exact: true });
+      await run.waitFor({ timeout: 5_000 });
+      // Run waits until the program's real path has been worked out, out of sight.
+      await t.until(() => [...[...document.querySelectorAll("[data-stage]")].at(-1).querySelectorAll("button:not(:disabled)")].some((button) => button.textContent.trim() === "Run"), null, 60_000, "the real path to be worked out");
+      await run.click();
+      await t.until(() => /Average distance from the real path/.test([...document.querySelectorAll("[data-stage]")].at(-1).textContent), null, 30_000, "the real path to be drawn");
+      const text = (await stage.innerText()).replace(/\s+/g, " ");
+      const mean = Number(/Average distance from the real path ([\d.]+)/.exec(text)?.[1]);
+      // The lab itself was never run: the path came from a run of its own.
+      same(await t.page.locator("[data-codelab]").getAttribute("data-phase"), "idle", "the code lab after its program was borrowed");
+      return { t, text, mean };
+    };
+    const straight = await draw("robot.wheels(0.5, 0.5)\nsleep(3)\nrobot.stop()\n", "Straight ahead");
+    check(straight.mean <= 0.05 && straight.text.includes("Close. Your path stayed near the real one."), `a straight guess for a straight program: ${straight.text}`);
+    await straight.t.close();
+    const curve = await draw("robot.wheels(0.3, 0.6)\nsleep(3)\nrobot.stop()\n", "Straight ahead");
+    check(curve.mean > 0.1 && curve.text.includes("The real path is drawn over yours."), `a straight guess for a program that curves: ${curve.text}`);
+    return curve.t;
+  },
+
+  "draw prediction: a python behaviour runs, and a lab that is missing is said in words": async () => {
+    let t = await widget({ draw: { scene: "open-floor", program: { type: "python", code: "robot.wheels(0.5, 0.5)\nsleep(3)\nrobot.stop()\n" } } });
+    const stage = t.page.locator("[data-stage]").first();
+    await stage.getByRole("button", { name: "Or pick a shape instead of drawing" }).click();
+    await stage.getByRole("radio", { name: "Straight ahead" }).click();
+    await stage.getByRole("button", { name: "Lock it in" }).click();
+    await t.until(() => [...document.querySelectorAll("[data-stage] button:not(:disabled)")].some((button) => button.textContent.trim() === "Run"), null, 60_000, "the real path to be worked out");
+    await stage.getByRole("button", { name: "Run", exact: true }).click();
+    await t.until(() => /Average distance from the real path/.test(document.querySelector("[data-stage]").textContent), null, 30_000, "the real path to be drawn");
+    check((await stage.innerText()).includes("Close. Your path stayed near the real one."), `the stage: ${(await stage.innerText()).replace(/\s+/g, " ")}`);
+    await t.close();
+
+    t = await widget({ draw: { scene: "open-floor", program: { lab: "nowhere" } } });
+    await t.until(() => document.body.textContent.includes("There is no code lab called"), null, 6_000, "the missing lab to be reported");
     return t;
   },
 };

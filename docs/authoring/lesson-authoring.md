@@ -697,10 +697,10 @@ Three things to know when you write a step with it:
 - **A different room in each lane** is a `scene` on each variant. To give each lane its own pad, override `goals`
   there: `{ label: "Wall at 1.0 m", scene: { base: "wall-corridor-near", goals: [{ id: "stop", x: -0.9, y: 0, r: 0.05 }] } }`.
   A lane's badge is measured against the pad in that lane.
-- **`{ lab }` runs Python**, once for each copy, out of sight; the first press of Run on a page waits a few
-  seconds for Python to start, and twenty runs of an 18 s program take about a second after that. A Python error
-  is shown under the Run button in the code lab's own words. Inside a `<PredictPanel>`, Run waits for the
-  prediction as a code lab's does.
+- **`{ lab }` runs Python**, once for each copy, out of sight. Python starts loading when the widget comes near
+  the screen, so the first press of Run on a page may wait a second or two; after that, twenty runs of an 18 s
+  program are ready in about a tenth of a second. A Python error is shown under the Run button in the code lab's
+  own words. Inside a `<PredictPanel>`, Run waits for the prediction as a code lab's does.
 - **Playback is one clock.** Every lane plays from the same moment, the slider scrubs all of them, and a badge
   appears when the run in its lane ends. With reduced motion the runs are shown finished.
 

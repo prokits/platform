@@ -2,6 +2,12 @@
 export { CodeLab, tidyCode } from "./code-lab";
 export type { CodeLabProps, Measure } from "./code-lab";
 export type { Lane } from "./recorder";
+export { BatchRunner } from "./batch-runner";
+export type { BatchRunnerProps } from "./batch-runner";
+export { OrderAndRun } from "./order-and-run";
+export type { OrderAndRunProps } from "./order-and-run";
+export { findLab, registerLab, useLabCode, useLabRun, useSharedLab } from "./registry";
+export type { SharedLab, SharedRun } from "./registry";
 export { LessonLab } from "./lesson-lab";
 export type { LessonLabProps } from "./lesson-lab";
 export { API_DOCS } from "./api-docs";

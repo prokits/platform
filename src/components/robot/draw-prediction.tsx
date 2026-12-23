@@ -17,7 +17,7 @@ import { usePrediction, usePredictionLock } from "./prediction";
 export type DrawPredictionProps = {
   /** The room, exactly as a code lab takes it: a scene name or an override object. */
   scene: SceneInput;
-  /** What the rover does: a behaviour, or `{ lab: "id" }` for the code of a code lab on the page (not available yet). */
+  /** What the rover does: a behaviour, or `{ lab: "id" }` for the program of a code lab on the page, as it stands when this is run. */
   program: PathProgram;
   /** The drawing counts as close when it is, on average, nearer than this to the real path, m. Defaults to 0.1. */
   closeWithin?: number;
@@ -49,10 +49,10 @@ export function DrawPrediction({ scene: input, program, closeWithin = 0.1, gate 
 function Sourced({ scene, program, seconds, seed, ...rest }: Omit<DrawPredictionProps, "scene"> & { scene: RoverScene; closeWithin: number; gate: "drawn" | "ran" }) {
   const source = usePathSource(scene, program, seconds, seed);
   if (source.status !== "ready") return <AuthorNotice title={source.title}>{source.detail}</AuthorNotice>;
-  return <DrawStage scene={scene} run={source.run} {...rest} />;
+  return <DrawStage scene={scene} run={source.run} pending={source.pending ?? false} {...rest} />;
 }
 
-function DrawStage({ scene, run, closeWithin, gate }: { scene: RoverScene; run: RecordedRun; closeWithin: number; gate: "drawn" | "ran" }) {
+function DrawStage({ scene, run, pending, closeWithin, gate }: { scene: RoverScene; run: RecordedRun; pending: boolean; closeWithin: number; gate: "drawn" | "ran" }) {
   const prediction = usePrediction();
   const lock = usePredictionLock();
   // Inside a <PredictPanel> the panel locks the prediction in; alone, this widget does.
@@ -104,15 +104,17 @@ function DrawStage({ scene, run, closeWithin, gate }: { scene: RoverScene; run: 
           ? "Draw again to change it."
           : "Draw again to change it, or lock it in."
         : "Draw on the picture, starting at the rover."
-    : playing
-      ? "Watch the real path."
-      : ran
-        ? close
-          ? "Close. Your path stayed near the real one."
-          : "The real path is drawn over yours."
-        : inPanel
-          ? ""
-          : "Locked in. Run it and watch.";
+    : pending
+      ? "Working out the real path."
+      : playing
+        ? "Watch the real path."
+        : ran
+          ? close
+            ? "Close. Your path stayed near the real one."
+            : "The real path is drawn over yours."
+          : inPanel
+            ? ""
+            : "Locked in. Run it and watch.";
 
   return (
     <>
@@ -132,7 +134,7 @@ function DrawStage({ scene, run, closeWithin, gate }: { scene: RoverScene; run: 
                   <Check className="size-4" strokeWidth={3} /> Lock it in
                 </Button>
               ) : (
-                <Button variant="primary" disabled={!committed || playing} onClick={start}>
+                <Button variant="primary" disabled={!committed || playing || pending} onClick={start}>
                   {!committed ? (
                     lock.reason
                   ) : playing ? (

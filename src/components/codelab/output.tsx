@@ -4,8 +4,9 @@ import { Tabs } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import { Plot, type PlotSeries, type PlotTone } from "@/components/stage";
 import { cn } from "@/lib/cn";
-import { type LabError, countUntil } from "@/lib/python";
+import { type LabError, type PlotSample, countUntil } from "@/lib/python";
 import { type LabController, useLab, useLabFrame } from "./controller";
+import { ghostTake } from "./ghosts";
 import { CodeText } from "./inline";
 
 /** The most lines kept in the page at once. Older ones are still in the recording. */
@@ -13,7 +14,7 @@ const SHOWN_LINES = 400;
 const PLOT_TONES: PlotTone[] = ["blue", "orange", "violet", "green", "cyan", "red"];
 const PLOT_POINTS = 1500;
 
-function ErrorCard({ error, onGoToLine }: { error: LabError; onGoToLine?: (line: number) => void }) {
+export function ErrorCard({ error, onGoToLine }: { error: LabError; onGoToLine?: (line: number) => void }) {
   return (
     <div className="mx-3 my-1 rounded-md bg-red-soft px-3 py-2.5 font-sans" role="alert" data-lab-error={error.type}>
       <div className="text-[0.8125rem] font-bold leading-snug text-red">{error.title}</div>
@@ -111,6 +112,14 @@ function thin<T>(points: T[]): T[] {
   return out;
 }
 
+const thinned = new WeakMap<PlotSample[], PlotSample[]>();
+/** An earlier run's plotted values, thinned once: they never change. */
+function ghostPlot(points: PlotSample[]): PlotSample[] {
+  let out = thinned.get(points);
+  if (!out) thinned.set(points, (out = thin(points)));
+  return out;
+}
+
 function Plots({ lab }: { lab: LabController }) {
   useLabFrame(lab);
   const recording = lab.recording;
@@ -124,21 +133,43 @@ function Plots({ lab }: { lab: LabController }) {
   }
   let lo = Infinity;
   let hi = -Infinity;
-  const series: PlotSeries[] = names.map((name, i) => {
-    const points = recording.plots.get(name) ?? [];
-    // The axis is fitted to the whole run, so it holds still while the line is drawn.
+  let span = recording.duration;
+  const fit = (points: PlotSample[]) => {
     for (const point of points) {
       if (point.y < lo) lo = point.y;
       if (point.y > hi) hi = point.y;
     }
-    return { id: name, label: name, tone: PLOT_TONES[i % PLOT_TONES.length], points: thin(points.slice(0, countUntil(points, lab.t))), width: 2 };
+  };
+  // The same names as plotted by earlier runs, as thin grey lines under this run's.
+  const series: PlotSeries[] = [];
+  for (const ghost of lab.ghosts) {
+    const take = ghostTake(ghost, lab.shown);
+    if (!take) continue;
+    const bold = ghost.run === lab.emphasis;
+    for (const name of names) {
+      const points = take.plots.get(name);
+      if (!points || points.length === 0) continue;
+      fit(points);
+      span = Math.max(span, take.duration);
+      series.push({ id: `ghost-${ghost.run}-${name}`, tone: bold ? "ink" : "ink-3", points: ghostPlot(points), width: bold ? 2 : 1.25 });
+    }
+  }
+  names.forEach((name, i) => {
+    const points = recording.plots.get(name) ?? [];
+    // The axis is fitted to the whole run, so it holds still while the line is drawn.
+    fit(points);
+    series.push({ id: name, label: name, tone: PLOT_TONES[i % PLOT_TONES.length], points: thin(points.slice(0, countUntil(points, lab.t))), width: 2 });
   });
   if (!Number.isFinite(lo)) {
     lo = 0;
     hi = 1;
   }
   const pad = (hi - lo || Math.abs(hi) || 1) * 0.12;
-  return <Plot x={[0, Math.max(1, recording.duration)]} y={[lo - pad, hi + pad]} series={series} cursor={lab.t} label="The values your program plotted, over time." />;
+  return (
+    <div className="contents" data-lab-plots data-lab-plot-ghosts={series.length - names.length}>
+      <Plot x={[0, Math.max(1, span)]} y={[lo - pad, hi + pad]} series={series} cursor={lab.t} label="The values your program plotted, over time." />
+    </div>
+  );
 }
 
 const tabClass =

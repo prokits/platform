@@ -43,6 +43,8 @@ export type LabConfig = {
   maxTime: number;
   /** Hints the learner has open, for the result. */
   hints?: number;
+  /** How many earlier runs to keep, faint, behind the one on screen. */
+  ghosts?: number;
   hardware?: RobotAdapter | null;
   onResult?: (result: LabResult) => void;
   onPass?: (result: LabResult) => void;
@@ -54,12 +56,25 @@ export type Speed = (typeof SPEEDS)[number];
 /** What a real robot was last told, for the robot view. */
 export type RobotCommands = { left: number; right: number; led: [number, number, number] | null; beepUntil: number };
 
+/** A run that came before the one on screen, kept to compare with it. */
+export type Ghost = {
+  /** Which run of this lab it was, counted from 1. */
+  run: number;
+  code: string;
+  /** One recording per world, as the run had them. */
+  takes: Recording[];
+};
+
 export class LabController {
   config: LabConfig;
   phase: Phase = "idle";
   target: RunTarget = "sim";
   /** One recording per world of the run on screen. Empty before the first run. */
   takes: Recording[] = [];
+  /** Earlier runs that finished, oldest first. Only kept when the lab asks for ghosts. */
+  ghosts: Ghost[] = [];
+  /** The ghost drawn boldly, by its run number, so it can be told from the others. */
+  emphasis: number | null = null;
   /** Which world the picture shows: before a run its scene, afterwards its recording. */
   shown = 0;
   /** Playback time, seconds into the recording on screen. */
@@ -181,6 +196,8 @@ export class LabController {
   /** Forget the run on screen. */
   private clear(): void {
     this.takes = [];
+    this.ghosts = [];
+    this.emphasis = null;
     this.phase = "idle";
     this.result = null;
     this.verdicts = "";
@@ -205,6 +222,37 @@ export class LabController {
     this.emit();
   }
 
+  /**
+   * The run on screen is about to be replaced: keep it as a ghost if the program ran to its end, whether or not
+   * playback had got there. A run that was stopped, or that ended in an error, is half a picture and is not kept.
+   * No program is kept twice, and none that is the same as the program about to run, which would only hide under it.
+   */
+  private keepGhost(next: string): void {
+    const keep = this.config.ghosts ?? 0;
+    const status = this.settled ? this.recording?.outcome?.status : undefined;
+    let ghosts = this.ghosts;
+    if (keep > 0 && this.target === "sim" && (status === "ok" || status === "time-limit")) {
+      ghosts = [...ghosts.filter((ghost) => ghost.code !== this.code), { run: this.runs, code: this.code, takes: this.takes }];
+    }
+    ghosts = ghosts.filter((ghost) => ghost.code !== next).slice(-Math.max(0, keep));
+    if (ghosts.length !== this.ghosts.length || ghosts.some((ghost, i) => ghost !== this.ghosts[i])) this.ghosts = ghosts;
+    if (this.emphasis !== null && !this.ghosts.some((ghost) => ghost.run === this.emphasis)) this.emphasis = null;
+  }
+
+  /** Draw one ghost boldly (by its run number), or none. */
+  emphasise(run: number | null): void {
+    if (this.emphasis === run) return;
+    this.emphasis = run;
+    this.emit();
+  }
+
+  forgetGhosts(): void {
+    if (this.ghosts.length === 0) return;
+    this.ghosts = [];
+    this.emphasis = null;
+    this.emit();
+  }
+
   run(code: string, usedSolution = false): void {
     this.handle?.stop();
     this.handle = null;
@@ -213,6 +261,7 @@ export class LabController {
     // A real robot is one world, whatever the lab's variants say.
     const worlds = target === "sim" ? this.config.worlds : this.config.worlds.slice(0, 1);
     const takes = worlds.map(() => new Recording());
+    this.keepGhost(code);
     this.takes = takes;
     this.code = code;
     this.usedSolution = usedSolution;

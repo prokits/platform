@@ -3,11 +3,12 @@
 import { Bot } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { cn } from "@/lib/cn";
-import { ArmGlyph, Box, Disc, Label, Plot, type PlotSeries, Ray, RoverGlyph, Trail, World, WorldScene, useFrame, useRedraw, useWorld } from "@/components/stage";
+import { ArmGlyph, Box, Disc, Dot, Label, Path, Plot, type PlotSeries, Ray, RoverGlyph, Trail, World, WorldScene, useFrame, useRedraw, useWorld } from "@/components/stage";
 import { type Vec2, fmt } from "@/lib/math/vec";
 import { type ArmScene, type MotorScene, type RoverSample, type RoverScene, type Scene, countUntil, roverParams, roverView } from "@/lib/python";
 import { DEFAULT_MOTOR, Rover, forwardKinematics, robotToWorld, worldAt } from "@/lib/sim";
 import { type LabController, useLab, useLabFrame } from "./controller";
+import { ghostSignal, ghostTake, ghostTrail } from "./ghosts";
 
 /* -------------------------------------------------------------------------- */
 /*  Rover                                                                     */
@@ -86,6 +87,19 @@ function RoverView({ lab, scene }: { lab: LabController; scene: RoverScene }) {
   return (
     <World view={roverView(scene)} grid={false} scaleBar={false} label={`Top view of the rover in the scene “${scene.title}”.`}>
       <WorldScene world={world} reached={reached} grid={scene.grid ?? 0.1} />
+      {/* Earlier runs, faint, under the one on screen. The one picked out in the row below is drawn boldly. */}
+      {lab.ghosts.map((ghost) => {
+        const take = ghostTake(ghost, lab.shown);
+        if (take?.layout?.kind !== "rover") return null;
+        const bold = ghost.run === lab.emphasis;
+        const trail = ghostTrail(take);
+        return (
+          <g key={ghost.run} data-lab-ghost={ghost.run}>
+            <Path points={trail} tone={bold ? "ink" : "ink-3"} width={bold ? 2.25 : 1.5} opacity={bold ? 0.85 : 0.55} />
+            {trail.length > 0 && <Dot at={trail[trail.length - 1]} r={bold ? 4 : 3} tone={bold ? "ink" : "ink-3"} />}
+          </g>
+        );
+      })}
       {recording && <Trail points={recording.trailUntil(t)} tone="accent" width={2.5} />}
       {scan && <ScanPoints scan={scan} rangeMax={params.rangeMax} />}
       <Ray from={sensor} angle={sample.pose.theta} length={sample.range} hit={sees} dashed={!sees} opacity={sees ? 1 : 0.45} />
@@ -222,19 +236,33 @@ function MotorView({ lab, scene }: { lab: LabController; scene: MotorScene }) {
   const tolerance = scene.tolerance ?? 0;
   const all = recording ? recording.motorSeries(column, recording.duration) : [];
   const shown = recording ? recording.motorSeries(column, t) : [];
-  const span = Math.max(scene.duration ?? 4, recording?.duration ?? 0);
+  let span = Math.max(scene.duration ?? 4, recording?.duration ?? 0);
 
   let lo = Math.min(0, scene.target - tolerance);
   let hi = Math.max(0, scene.target + tolerance);
-  for (const point of all) {
-    if (point.y < lo) lo = point.y;
-    if (point.y > hi) hi = point.y;
+  const fit = (points: { y: number }[]) => {
+    for (const point of points) {
+      if (point.y < lo) lo = point.y;
+      if (point.y > hi) hi = point.y;
+    }
+  };
+  fit(all);
+  // Earlier runs, as thin grey lines under the one on screen. The axes hold all of them, so nothing jumps.
+  const series: PlotSeries[] = [];
+  for (const ghost of lab.ghosts) {
+    const take = ghostTake(ghost, lab.shown);
+    if (take?.layout?.kind !== "motor") continue;
+    const bold = ghost.run === lab.emphasis;
+    const points = ghostSignal(take, column);
+    fit(points);
+    span = Math.max(span, take.duration);
+    series.push({ id: `ghost-${ghost.run}`, tone: bold ? "ink" : "ink-3", points, width: bold ? 2 : 1.25 });
   }
   const pad = (hi - lo || 1) * 0.14;
-  const series: PlotSeries[] = [{ id: "signal", tone: "blue", points: shown, width: 2.25 }];
+  series.push({ id: "signal", tone: "blue", points: shown, width: 2.25 });
 
   return (
-    <div className="absolute inset-0 flex items-stretch">
+    <div className="absolute inset-0 flex items-stretch" data-lab-ghost-lines={series.length - 1}>
       <div className="flex w-[30%] min-w-[6.5rem] max-w-[12rem] shrink-0 items-center justify-center border-r border-line p-3">
         <Dial angle={sample.angle} scene={scene} />
       </div>

@@ -1,0 +1,54 @@
+"use client";
+
+import { type RefObject, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type RuntimeStatus, runtime } from "@/lib/python";
+
+/** True once `value` has been true for `ms`. Keeps a spinner from flashing up for an instant. */
+export function useDelayed(value: boolean, ms: number): boolean {
+  // One token for each stretch of `value` being true, and the token whose wait is over.
+  const token = useMemo(() => (value ? {} : null), [value]);
+  const [waited, setWaited] = useState<object | null>(null);
+  useEffect(() => {
+    if (!token) return;
+    const timer = setTimeout(() => setWaited(token), ms);
+    return () => clearTimeout(timer);
+  }, [token, ms]);
+  return token !== null && waited === token;
+}
+
+/** Whether Python is loaded: "cold" until something asks for it. */
+export function useRuntimeStatus(): RuntimeStatus {
+  return useSyncExternalStore(runtime.subscribe, runtime.getStatus, () => "cold" as const);
+}
+
+/**
+ * The same value until its contents change: for arrays and objects written inline in a lesson file,
+ * which are new objects on every render.
+ */
+export function useStable<T>(value: T): T {
+  const key = JSON.stringify(value ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => value, [key]);
+}
+
+/** Start loading Python a little before the element is on screen, so the first Run does not wait for all of it. */
+export function useWarmPython(ref: RefObject<Element | null>, enabled = true): void {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !enabled) return;
+    if (typeof IntersectionObserver === "undefined") {
+      runtime.warm();
+      return;
+    }
+    const near = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        runtime.warm();
+        near.disconnect();
+      },
+      { rootMargin: "400px" },
+    );
+    near.observe(el);
+    return () => near.disconnect();
+  }, [ref, enabled]);
+}

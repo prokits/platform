@@ -252,6 +252,36 @@ const FIXTURES: Record<string, Fixture> = {
   edit: { kind: "rover", scene: "open-floor", starter: `print("starter")\n` },
   readonly: { kind: "rover", scene: "square-course", readOnly: true, starter: EXAMPLES[0].code },
   "bad-scene": { kind: "rover", scene: "position-step", starter: `sleep(1)\n` },
+  // Earlier runs stay in the picture, faint: change one number and compare.
+  "ghosts-motor": {
+    kind: "motor",
+    scene: "position-step",
+    ghosts: 3,
+    maxTime: 4,
+    text: "Try a few values of KP and compare the runs.",
+    starter: `
+      TARGET = 2.0
+      KP = 2
+      KD = 0.2
+
+      while clock() < 3:
+          error = TARGET - motor.angle()
+          motor.set(KP * error - KD * motor.speed())
+          plot("error", error)
+          sleep(0.01)
+    `,
+  },
+  "ghosts-rover": {
+    kind: "rover",
+    scene: "open-floor",
+    ghosts: 2,
+    maxTime: 10,
+    starter: `
+      robot.wheels(0.5, 0.3)
+      sleep(2)
+      robot.stop()
+    `,
+  },
   speed: {
     kind: "motor",
     scene: "speed-step",

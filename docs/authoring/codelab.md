@@ -79,6 +79,7 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 | `blankChoices` | `string[][]` | none | On a phone, a list to pick from for each `___` in the starter, in order. See [Blanks](#blanks). |
 | `recorder` | `Lane[]` | `["wheels"]` for a rover lab | The lanes of the strip under the picture. `[]` hides it. See [Recorder strip](#recorder-strip). |
 | `measure` | `string` | none | Inside a `<PredictPanel>` whose answer is `"measured"`: the number of the run to hand back. See [Inside a PredictPanel](#inside-a-predictpanel). |
+| `ghosts` | `number` | 0 | Keep this many earlier runs in the picture, faint, to compare with the newest. See [Ghosts of earlier runs](#ghosts-of-earlier-runs). |
 | `height` | `number` | `500`, plus the strips | Height in pixels of the editor and the simulation column when they sit side by side. Left out, it is 500 plus the height of the recorder strip and the row of variant chips, so the picture keeps its size. |
 | `readOnly` | `boolean` | `false` | The code can be run but not changed, and nothing is saved. Use it for demonstrations. |
 | `autoRun` | `boolean` | `false` | Run once, by itself, the first time the lab scrolls into view. |
@@ -439,6 +440,38 @@ Under the picture, a strip of thin lanes shows what happened over the time of th
 
 A rover lab shows `["wheels"]` unless you say otherwise. `recorder={["wheels", "range"]}` asks for more, top to bottom; `recorder={[]}` hides the strip. Arm and motor labs have no strip unless they ask for `plot:` lanes. `state` is reserved for a later round and is not drawn yet.
 
+## Ghosts of earlier runs
+
+For a lab where the learner tries values: a gain, a time, a speed. With `ghosts={3}` the last three runs that finished stay in the picture behind the newest one, as thin grey lines: a rover's trail with a dot where it ended, a motor's angle or speed on its chart, and everything the program sent to `plot()` in the Plot tab. The axes are fitted to all of them, so nothing jumps when a run is added.
+
+```mdx
+<CodeLab
+  id="position-gain-compare"
+  kind="motor"
+  scene="position-step"
+  ghosts={3}
+  maxTime={4}
+  starter={`
+    TARGET = 2.0
+    KP = 2
+    KD = 0.2
+
+    while clock() < 3:
+        error = TARGET - motor.angle()
+        motor.set(KP * error - KD * motor.speed())
+        sleep(0.01)
+  `}
+>
+  Run it, then try `KP = 6` and `KP = 20`. Which one gets there first, and which one goes past?
+</CodeLab>
+```
+
+- A row under the picture names each run. When an earlier program differs from the current one by a single number, the run is called by that number as it was then: `KP 2`, `KP 6`, and the current run `KP 20`. A number passed alone to a call reads `sleep(2)`; a number with no name of its own is called by its line when that is short. A run that differs in any other way is "Run 1", "Run 2".
+- Pressing a name draws that run boldly, so it can be told from the others. The cross at the end of the row clears them all.
+- Only runs whose program ran to its end are kept. A run that was stopped by hand or ended in an error is not, and the same program is never kept twice.
+- Switching between the simulator and a real robot clears them, and so does a change of scene. They are not saved: a reload starts clean.
+- The row is there from the start (it says what will happen), so the lab keeps its height. Up to 8 runs are kept, whatever the number; more than five grey lines are hard to tell apart.
+
 ## Inside a PredictPanel
 
 Wrap a lab in `<PredictPanel>` and the lab's Run button reads "Make your prediction first" and is disabled until the learner locks a prediction in. The keyboard shortcut waits too. After that, running the code is what reveals the answer.
@@ -469,6 +502,58 @@ Wrap a lab in `<PredictPanel>` and the lab's Run button reads "Make your predict
 - The panel shows its feedback when a run has shown its outcome: it finished, or hit the time limit. A run stopped by hand does not count. Nor does a run of the learner's own edits that ends in an error (a typo should not give the answer away); they fix it and run again. When the program that ran is the one the lesson gave (a `readOnly` lab, or an untouched starter), an error is an outcome like any other and does count.
 - For a slider guess with `answer: "measured"`, give the lab `measure` and it hands that number to the panel when the run ends: `"time"` (the program's seconds), `"plot:<name>"` (the last value sent to that plot), and for a rover `"distance"` (metres driven), `"x"`, `"y"`, `"heading"` or `"range"`; for a motor `"angle"` or `"speed"`. With variants it is measured in the case on screen.
 - On a narrow lab the button reads "Predict first"; the status line gives the sentence in full.
+
+## Put the lines in order: `<OrderAndRun>`
+
+The step between reading code and writing it. The learner drags the lines of a short program into order and runs it on the robot, so a wrong order has something to show for itself: the rover stops early, or Python names the line it could not read. There is no editor. A global in lesson files.
+
+```mdx
+<OrderAndRun
+  id="first-program-order"
+  kind="rover"
+  scene="pad-strip"
+  lines={[
+    "speed = 0.5",
+    "seconds = 3",
+    "robot.wheels(speed, speed)",
+    "sleep(seconds)",
+    "robot.stop()",
+  ]}
+  checks={[{ type: "stopped-in", goal: "B" }]}
+  explain="The two numbers have to exist before the wheels line reads them, and stop() only means something after the wait."
+>
+  Put these in order so the rover stops on pad B.
+</OrderAndRun>
+```
+
+| Prop | What it does |
+| --- | --- |
+| children | The question, above the lines. |
+| `lines` | The program, in the right order, one string per line. Keep each line's own indentation: `"    sleep(0.05)"`. The learner sees them shuffled, the same way every visit, and never already in order. |
+| `distractors` | Lines that do not belong. With any, a row "Lines below here are left out" joins the list and every tile starts above it: the learner drags the extras under the row. |
+| `before`, `after` | Code that always runs first or last. Shown above and below the tiles, numbered with them, but not movable. Use them for a function call that tries the lines out: `after="turn(90)"`. |
+| `kind`, `scene`, `noise`, `maxTime` | As a code lab takes them. `maxTime` defaults to 20 s. |
+| `checks` | What a working program does, in the code lab's own [checks](#checks). |
+| `recorder` | The lanes of the [recorder strip](#recorder-strip) under the picture. A rover puzzle shows `["wheels"]`. |
+| `explain` | Shown once the puzzle is solved. |
+| `hint` | The sentence on the lesson bar while the step is held. |
+| `id` | A name for the puzzle. Needed only when another widget uses its program (see below). |
+| `narrow` | Keep it inside the text column, lines above picture. Without it the puzzle runs wide, lines beside picture. |
+
+**The gate.** Inside a `<Step>` the puzzle holds Continue until one of two things happens: a run passes every check, or the lines are in exactly the order you wrote them and that program has run. So with `checks`, two lines that may swap can swap ("That order works too"), and with no `checks` only your order counts. Give checks whenever the program does something you can measure. A run that fails or ends in an error counts as a miss; after three, a "Show the order" button appears, and the learner still has to run the program it gives.
+
+**What the learner sees.** A line too long for its tile wraps inside it, with the later rows set in, so nothing is cut off; a tile on a phone holds about 24 characters in a row, so short lines read best. A Python error marks the tile it happened on in red and says what is wrong in the same plain words as a code lab. The console only appears when the lines contain `print(` or `plot(`. On a phone each tile has a handle to drag and Move up and Move down buttons, as `<Order>` has.
+
+## One program, used by other widgets
+
+A code lab or an `<OrderAndRun>` with an `id` can lend its program to other widgets on the same page. They read the code as it stands at that moment, edits included:
+
+- `<BatchRunner program={{ lab: "that-id" }}>` runs it once in each of its lanes, or twenty times with small differences. See lesson-authoring.md.
+- `<DrawPrediction program={{ lab: "that-id" }}>` asks the learner to draw the path first, then shows the path the program really takes.
+
+The two must be on the same page and the lab must be a rover lab. If the id is wrong the widget says "There is no code lab called …" in place of a picture, so a typo cannot go unnoticed. Runs made this way happen out of sight in the same Python, with the same 100 Hz clock, and never change what the lab itself shows.
+
+In a component, the same thing is three hooks from `@/components/codelab`: `useLabCode(id)` (the current program, or null while the lab is not on the page), `useLabRun(id)` (the last run that played to its end: `{ code, worlds, takes, shown, result }`, or null) and `useSharedLab(id)` for both.
 
 ## On a phone
 

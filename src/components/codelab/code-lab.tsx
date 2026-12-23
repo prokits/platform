@@ -33,11 +33,14 @@ import { ChecksPanel } from "./checks-panel";
 import { Cell, LabController, TextStore, useLab } from "./controller";
 import { CodeEditor, type EditorError, type EditorHandle } from "./editor";
 import { Hints } from "./hints";
+import { useDelayed, useRuntimeStatus } from "./hooks";
 import { OutputPanel } from "./output";
 import { LaptopStrip, PhoneCode, type PhoneCodeHandle, useNarrowScreen } from "./phone";
 import { type Lane, RecorderStrip, lanesFor, recorderHeight } from "./recorder";
+import { type SharedRun, registerLab } from "./registry";
 import { Transport } from "./transport";
 import { VariantChips } from "./variants";
+import { GhostChips } from "./ghosts";
 import { LabViewport, ViewportValues } from "./viewports";
 
 /**
@@ -79,6 +82,11 @@ export type CodeLabProps = {
   recorder?: Lane[];
   /** Inside a `<PredictPanel>` whose answer is measured: the number of the run to hand back to it. */
   measure?: Measure;
+  /**
+   * Keep this many earlier runs in the picture, faint, behind the newest: their trails and their plot lines. A row
+   * under the picture names them by the number that changed ("KP 3", "KP 30"). For labs where the learner tries values.
+   */
+  ghosts?: number;
   /**
    * Height of the editor and the simulation, in pixels, when they sit side by side. Defaults to 500, plus the
    * height of the recorder strip and the row of variant chips when the lab has them, so the picture keeps its size.
@@ -146,19 +154,6 @@ function useIsMac(): boolean {
   );
 }
 
-/** True once `value` has been true for `ms`. Keeps a spinner from flashing up for an instant. */
-function useDelayed(value: boolean, ms: number): boolean {
-  // One token for each stretch of `value` being true, and the token whose wait is over.
-  const token = useMemo(() => (value ? {} : null), [value]);
-  const [waited, setWaited] = useState<object | null>(null);
-  useEffect(() => {
-    if (!token) return;
-    const timer = setTimeout(() => setWaited(token), ms);
-    return () => clearTimeout(timer);
-  }, [token, ms]);
-  return token !== null && waited === token;
-}
-
 /** A "Send me a link" address this page was opened with, read before anything else can change the address. */
 let arrived: SharedLab | null = typeof window === "undefined" ? null : readShareLink(window.location.hash);
 
@@ -224,6 +219,7 @@ function Lab({
   blankChoices,
   recorder,
   measure,
+  ghosts: rawGhosts = 0,
   height,
   readOnly = false,
   autoRun = false,
@@ -236,6 +232,8 @@ function Lab({
 }: Omit<CodeLabProps, "scene" | "variants" | "noise"> & { worlds: LabWorld[] }) {
   const starter = useMemo(() => tidyCode(rawStarter), [rawStarter]);
   const solution = useMemo(() => (rawSolution === undefined ? undefined : tidyCode(rawSolution)), [rawSolution]);
+  // More than a handful of grey lines cannot be told apart.
+  const ghosts = Math.max(0, Math.min(8, Math.floor(rawGhosts)));
   const checksKey = JSON.stringify(rawChecks ?? []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const checks = useMemo<CheckSpec[]>(() => rawChecks ?? [], [checksKey]);
@@ -258,6 +256,9 @@ function Lab({
   const saved = useRef<Saved>({});
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fromLink = useRef(false);
+  /** What the lab shares with the other widgets on the page: see registry.ts. */
+  const lastRun = useRef<SharedRun | null>(null);
+  const shared = useRef<{ changed: () => void } | null>(null);
 
   const [file, setFile] = useState<"main" | "solution">("main");
   const [solutionOpen, setSolutionOpen] = useState(false);
@@ -327,6 +328,7 @@ function Lab({
       checks,
       maxTime,
       hints: open,
+      ghosts,
       hardware: robot,
       onPass,
       onResult: (result) => {
@@ -342,6 +344,8 @@ function Lab({
           if (Number.isFinite(value)) lock.report(value);
           lock.finish();
         }
+        lastRun.current = { code: result.code, worlds: lab.config.worlds, takes: lab.takes, shown: lab.shown, result };
+        shared.current?.changed();
         onResult?.(result);
       },
     });
@@ -425,6 +429,18 @@ function Lab({
   }, [persist]);
 
   useEffect(() => () => lab.dispose(), [lab]);
+
+  // Other widgets on the page can ask for this lab by its id: the program as it stands, and the last run.
+  useEffect(() => {
+    const entry = registerLab({ id, kind, code: () => doc.value, worlds: () => lab.config.worlds, lastRun: () => lastRun.current });
+    shared.current = entry;
+    const off = doc.subscribe(entry.changed);
+    return () => {
+      off();
+      shared.current = null;
+      entry.remove();
+    };
+  }, [id, kind, doc, lab]);
 
   // New worlds make the recording on screen a picture of somewhere else.
   const shownWorlds = useRef(worlds);
@@ -541,7 +557,7 @@ function Lab({
 
   const unlocked = solution !== undefined && (failedRuns >= UNLOCK_AFTER || passedBefore || passed || solutionOpen);
   // The strips under the picture get room of their own, whichever target is chosen, so the lab never changes height.
-  const extras = (cases ? CHIPS_HEIGHT : 0) + recorderHeight(lanes);
+  const extras = (cases ? CHIPS_HEIGHT : 0) + (ghosts > 0 ? CHIPS_HEIGHT : 0) + recorderHeight(lanes);
   const vars = { "--lab-height": `${height ?? DEFAULT_HEIGHT + extras}px`, "--pane-height": `${Math.min(height ?? DEFAULT_HEIGHT, 340) + extras}px` } as CSSProperties;
   const hasText = children != null && children !== false;
 
@@ -715,6 +731,7 @@ function Lab({
                 <Badges lab={lab} />
               </div>
               {onSim && cases && <VariantChips lab={lab} worlds={worlds} />}
+              {onSim && ghosts > 0 && <GhostChips lab={lab} kind={kind} />}
               {onSim && <RecorderStrip lab={lab} lanes={lanes} scene={scene} />}
               <Transport lab={lab} />
             </div>
@@ -821,10 +838,6 @@ function SolutionButton({ unlocked, open, failedRuns, onToggle }: { unlocked: bo
       </Popover.Portal>
     </Popover.Root>
   );
-}
-
-function useRuntimeStatus() {
-  return useSyncExternalStore(runtime.subscribe, runtime.getStatus, () => "cold" as const);
 }
 
 /** One line that says what the lab is doing right now. */
