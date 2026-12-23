@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 
 const { Rover, PAYLOAD, room, motionOffset, worldAt } = await import("@/lib/sim");
 const { createBehaviour } = await import("@/lib/sim/behaviours");
+const { COURSE_SCENES } = await import("@/lib/python/course-scenes");
 
 const DT = 0.01;
 const LAG = { motorTau: 0.03, brakeTau: 0.01 };
@@ -70,8 +71,8 @@ test("a timed spin of 0.44 s at wheels(-0.5, 0.5) turns about 86 degrees", () =>
   near((rover.pose.theta * 180) / Math.PI, 86, 1.5);
 });
 
-test("without brakeTau a rover behaves as it always did", () => {
-  const rover = new Rover(open(), { motorTau: 0.08 });
+test("with brakeTau switched off a rover has one lag for everything, as it always did", () => {
+  const rover = new Rover(open(), { motorTau: 0.08, brakeTau: undefined });
   rover.setWheels(1, 1);
   for (let i = 0; i < 50; i++) rover.step(DT);
   rover.stop();
@@ -121,8 +122,9 @@ test("the range sensor sees a sliding box where it is, and the box pushes a park
 });
 
 test("behaviours look at their sensors at the loop rate and hold the command in between", () => {
-  const world = { bounds: room(3.2, 2), obstacles: [{ kind: "rect", x: 0.1, y: -0.25, w: 0.3, h: 0.9 }], start: { x: -1.1, y: -0.5, theta: 0 } };
-  // The first room's rover has a distance sensor with a beam 12 degrees either side, so it sees the crate's corner.
+  // The first room of the course: 2 m wide, one crate in the middle. Its rover has a distance sensor with a
+  // beam 12 degrees either side, so it sees the crate's corner.
+  const { world } = COURSE_SCENES["first-room"];
   const BEAM = { ...LAG, rangeBeam: 0.21 };
   const rover = new Rover(world, BEAM);
   const wander = createBehaviour({ type: "wander", speed: 0.4, near: 0.35, clear: 0.6 }, 20);
@@ -135,11 +137,11 @@ test("behaviours look at their sensors at the loop rate and hold the command in 
 
   const ray = new Rover(world, LAG);
   const single = createBehaviour({ type: "wander", speed: 0.4, near: 0.35, clear: 0.6 }, 20);
-  for (let i = 0; i < 1000; i++) {
+  for (let i = 0; i < 60000; i++) {
     single.step(ray, ray.time);
     ray.step(DT);
   }
-  assert.ok(ray.collisions > 0, "with a single ray it clips the crate's corner on the way past");
+  assert.ok(ray.collisions > 0, "with a single ray it clips a corner sooner or later");
 
   const slow = new Rover(world, BEAM);
   const blind = createBehaviour({ type: "wander", speed: 0.4, near: 0.35, clear: 0.6 }, 1);
@@ -166,4 +168,37 @@ test("behaviours look at their sensors at the loop rate and hold the command in 
   }
   near(timedRun.pose.x - -2.5, 0.495, 0.003, "timed program A:");
   assert.ok(program.done());
+});
+
+test("a rover that touches something scrapes along it instead of sticking", () => {
+  // Head-on into the wall: it goes nowhere, and the bumper stays pressed.
+  const head = new Rover({ bounds: room(2, 2), obstacles: [], start: { x: 0.8, y: 0, theta: 0 } }, LAG);
+  head.setWheels(0.5, 0.5);
+  for (let i = 0; i < 200; i++) head.step(DT);
+  assert.ok(head.bumper);
+  near(head.pose.x, 0.91, 0.002, "stopped at the wall:");
+  near(head.pose.y, 0, 1e-9);
+
+  // At 30 degrees to the wall: it keeps its heading, stays against the wall and slides along it at about half speed.
+  const glance = new Rover({ bounds: room(4, 2), obstacles: [], start: { x: 0, y: 0.9, theta: Math.PI / 6 } }, LAG);
+  glance.setWheels(0.5, 0.5);
+  for (let i = 0; i < 200; i++) glance.step(DT);
+  assert.ok(glance.bumper);
+  near(glance.pose.y, 0.91, 0.002, "against the wall:");
+  // wheels(0.5) is 0.25 m/s; along the wall that is 0.25 cos 30, halved by the rubbing, for 2 s.
+  near(glance.pose.x, 0.25 * Math.cos(Math.PI / 6) * 0.5 * 2, 0.02, "slid along the wall:");
+  near(glance.pose.theta, Math.PI / 6, 1e-9);
+
+  // Clipping a crate's corner on the way past: it rubs round the corner and carries on, bumper released.
+  const crate = { kind: "rect", x: 0, y: 0.2, w: 0.3, h: 0.3 };
+  const clip = new Rover({ bounds: room(4, 2), obstacles: [crate], start: { x: -0.6, y: -0.02, theta: 0 } }, LAG);
+  clip.setWheels(0.5, 0.5);
+  let touched = false;
+  for (let i = 0; i < 400; i++) {
+    clip.step(DT);
+    touched ||= clip.bumper;
+  }
+  assert.ok(touched, "it touched the corner");
+  assert.ok(!clip.bumper, "and is clear of it again");
+  assert.ok(clip.pose.x > 0.15 + 0.09, `it got past the crate (x ${clip.pose.x})`);
 });

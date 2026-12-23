@@ -1,6 +1,6 @@
 import { type Vec2, clamp } from "@/lib/math/vec";
 import { type Pose, robotToWorld, stepUnicycle, wheelsToTwist, twistToWheels } from "./diffdrive";
-import { type CompiledWorld, type World, compileWorld, discCollides, hasMotion, insideGoal, motionOffset, raycast, reflectanceAt, worldAt } from "./world";
+import { type CompiledWorld, type World, compileWorld, discCollides, hasMotion, insideGoal, motionOffset, nearestPoint, raycast, reflectanceAt, worldAt } from "./world";
 import { type Rng, createRng } from "./rng";
 
 /** Physical description of the course's reference rover (a small two-wheeled robot). */
@@ -27,8 +27,9 @@ export type RoverParams = {
   /** Motor time constant while speeding up, s. 0 means the wheels reach the commanded speed instantly. */
   motorTau: number;
   /**
-   * Motor time constant while a wheel's command is nearer zero than its speed (slowing, stopping, or reversing
-   * until it passes zero), s. Small motor drivers short-brake, so this is shorter than `motorTau`. Defaults to `motorTau`.
+   * Motor time constant while a wheel is slowing, stopping, or being told to go the other way, s. Small motor
+   * drivers short-brake, so this is shorter than `motorTau`: a wheel told to reverse brakes to a stop with this,
+   * then speeds up the other way with `motorTau`. Pass `undefined` for a rover with one lag for everything.
    */
   brakeTau?: number;
   /** Speed each wheel loses to what the rover carries, m/s, in the direction it turns. A wheel commanded slower than this does not turn. */
@@ -53,8 +54,12 @@ export const DEFAULT_ROVER: RoverParams = {
     { x: 0.08, y: -0.01 },
     { x: 0.075, y: -0.03 },
   ],
-  motorTau: 0.08,
+  motorTau: 0.03,
+  brakeTau: 0.01,
 };
+
+/** How much of its sideways speed a rover keeps while scraping along something it is pressed against. */
+const SCRAPE = 0.5;
 
 /** Imperfections. All default to zero: a perfect robot in a perfect world. */
 export type RoverNoise = {
@@ -184,11 +189,19 @@ export class Rover {
     const { motorTau, wheelBase, wheelRadius, bodyRadius } = this.params;
     const brakeTau = this.params.brakeTau ?? motorTau;
     const load = this.params.load ?? 0;
+    const legacy = this.params.brakeTau === undefined;
+    const ease = (from: number, to: number, tau: number): number => from + (to - from) * (tau > 0 ? 1 - Math.exp(-dt / tau) : 1);
     const follow = (command: number, speed: number): number => {
       const target = load > 0 ? Math.sign(command) * Math.max(0, Math.abs(command) - load) : command;
-      const braking = speed !== 0 && (Math.sign(target) !== Math.sign(speed) || Math.abs(target) < Math.abs(speed));
-      const tau = braking ? brakeTau : motorTau;
-      return speed + (target - speed) * (tau > 0 ? 1 - Math.exp(-dt / tau) : 1);
+      // One time constant for everything: how the rover behaved before motors could brake.
+      if (legacy) return ease(speed, target, motorTau);
+      if (speed !== 0 && target !== 0 && Math.sign(target) !== Math.sign(speed)) {
+        // Told to go the other way: the driver brakes the wheel to a stop first, and only then speeds it up again.
+        const slowed = ease(speed, 0, brakeTau);
+        return Math.abs(slowed) < 0.001 ? 0 : slowed;
+      }
+      // Slowing toward a smaller command of the same sign brakes; anything else (speeding up, starting from rest) is the motor's own lag.
+      return ease(speed, target, Math.abs(target) < Math.abs(speed) ? brakeTau : motorTau);
     };
     this.left = follow(this.cmdLeft, this.left);
     this.right = follow(this.cmdRight, this.right);
@@ -206,9 +219,29 @@ export class Rover {
     const { v, w } = wheelsToTwist(groundLeft, groundRight, wheelBase);
     const next = stepUnicycle(this.pose, v, w, dt);
     if (discCollides(this.cw, next, bodyRadius)) {
-      // Blocked: the robot can still pivot, but it cannot push through.
-      const pivot = { x: this.pose.x, y: this.pose.y, theta: next.theta };
-      this.pose = pivot;
+      // Blocked: the robot cannot push through, but it can still pivot, and it scrapes along whatever it is
+      // touching. The part of its motion that runs along the surface survives, slowed by the rubbing, so a
+      // glancing touch on a corner slides off it and a head-on push goes nowhere.
+      let { x, y } = this.pose;
+      // What it would have run into, and which way that surface faces from where the robot is now. Measuring
+      // from the present position (not the blocked one) keeps the slide exactly along the surface, so it can
+      // round a corner instead of wedging on it.
+      const hit = nearestPoint(this.cw, next).point;
+      const gap = Math.hypot(x - hit.x, y - hit.y);
+      if (gap > 1e-9 && Number.isFinite(gap)) {
+        const nx = (x - hit.x) / gap;
+        const ny = (y - hit.y) / gap;
+        const dx = next.x - x;
+        const dy = next.y - y;
+        const into = Math.min(0, dx * nx + dy * ny);
+        const slid = { x: x + (dx - into * nx) * SCRAPE, y: y + (dy - into * ny) * SCRAPE };
+        if (!discCollides(this.cw, slid, bodyRadius)) {
+          this.odometer += Math.hypot(slid.x - x, slid.y - y);
+          x = slid.x;
+          y = slid.y;
+        }
+      }
+      this.pose = { x, y, theta: next.theta };
       this.bumper = true;
       this.collisions += 1;
     } else {

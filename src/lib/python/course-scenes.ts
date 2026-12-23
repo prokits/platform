@@ -3,6 +3,10 @@
  * Pure data. Everything is in metres with the room centred on the origin, +x right, +y up, angles in radians.
  *
  * The reference rover's body radius is 9 cm, so its front is 9 cm ahead of its start point.
+ *
+ * Rooms are table-top arenas, about two metres across. The rover is 18 cm wide, and it is the thing the learner
+ * watches: in a room much wider than this it is a speck on a phone. Where a lesson needs a long room, `view`
+ * shows only the part where things happen.
  */
 import { type Obstacle, room } from "@/lib/sim";
 import type { RoverScene } from "./types";
@@ -14,10 +18,10 @@ const firstRoom: RoverScene = {
   kind: "rover",
   title: "First room",
   world: {
-    bounds: room(3.2, 2),
-    obstacles: [{ kind: "rect", x: 0.1, y: -0.25, w: 0.3, h: 0.9, label: "Crate" }],
-    goals: [{ id: "pad", x: 1.1, y: 0.45, r: 0.2, label: "Pad" }],
-    start: { x: -1.1, y: -0.5, theta: 0 },
+    bounds: room(2, 1.25),
+    obstacles: [{ kind: "rect", x: 0.05, y: -0.12, w: 0.22, h: 0.55, label: "Crate" }],
+    goals: [{ id: "pad", x: 0.68, y: 0.3, r: 0.15, label: "Pad" }],
+    start: { x: -0.7, y: -0.32, theta: 0 },
   },
   // A real ultrasonic sensor hears a cone, not a line: without it the rover looks past the crate's corner and clips it.
   rover: { rangeBeam: 0.21 },
@@ -28,11 +32,11 @@ const darkRoom: RoverScene = {
   kind: "rover",
   title: "Dark room",
   world: {
-    bounds: room(3, 2),
-    obstacles: [{ kind: "wall", a: { x: -0.3, y: -1.0 }, b: { x: -0.3, y: 0.3 } }],
-    // One short, fat stroke of tape: a rounded patch of dark floor 38 cm by 30 cm, centred on (1.1, 0.6).
-    tapes: [{ points: [{ x: 1.06, y: 0.6 }, { x: 1.14, y: 0.6 }], width: 0.3 }],
-    start: { x: -1.1, y: -0.6, theta: 0 },
+    bounds: room(2.4, 1.6),
+    obstacles: [{ kind: "wall", a: { x: -0.25, y: -0.8 }, b: { x: -0.25, y: 0.25 } }],
+    // One short, fat stroke of tape: a rounded patch of dark floor 36 cm by 28 cm, centred on (0.85, 0.45).
+    tapes: [{ points: [{ x: 0.81, y: 0.45 }, { x: 0.89, y: 0.45 }], width: 0.28 }],
+    start: { x: -0.9, y: -0.5, theta: 0 },
   },
   rover: { rangeBeam: 0.21 },
 };
@@ -65,6 +69,8 @@ function wallCorridor(gap: number): RoverScene {
       obstacles: [{ kind: "rect", x: startX + FRONT + gap + 0.05, y: 0, w: 0.1, h: 1.0, label: "Wall" }],
       start: { x: startX, y: 0, theta: 0 },
     },
+    // The corridor runs on past the wall; the picture stops just behind the farthest one.
+    view: { x: [-2, 0.6], y: [-0.5, 0.5] },
     noise: { range: 0.005 },
   };
 }
@@ -85,6 +91,7 @@ function slidingBox(speed: number): RoverScene {
     kind: "rover",
     title: "Sliding box",
     world: { bounds: room(3, 1.2), obstacles: [box], start: { x: startX, y: 0, theta: 0 } },
+    view: { x: [-1.5, 1], y: [-0.6, 0.6] },
   };
 }
 
@@ -123,8 +130,8 @@ export const COURSE_SCENES: Record<string, RoverScene> = {
 
 /** One line about each, for the authoring docs and scene pickers. */
 export const COURSE_SCENE_SUMMARIES: Record<string, string> = {
-  "first-room": "A 3.2 m by 2 m room with a crate between the rover and a round pad. The range sensor hears a 24° cone.",
-  "dark-room": "A 3 m by 2 m room with a wall to get round and a dark patch of floor, about 35 cm across, to find.",
+  "first-room": "A 2 m by 1.25 m arena with a crate between the rover and a round pad. The range sensor hears a 24° cone.",
+  "dark-room": "A 2.4 m by 1.6 m arena with a wall to get round and a dark patch of floor, about 35 cm across, to find.",
   "pad-strip": "A bare strip with three 5 cm pads: A is 0.5 m ahead of the rover, C 0.6 m, B 0.75 m.",
   "wall-corridor": "A corridor with a wall across it 1.4 m ahead of the rover's front. Range readings carry 5 mm of noise.",
   "wall-corridor-near": "The wall corridor with the wall 1.0 m ahead.",

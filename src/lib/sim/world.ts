@@ -137,6 +137,20 @@ export function discCollides(cw: CompiledWorld, p: Vec2, radius: number): boolea
   return false;
 }
 
+/** The point on the nearest solid thing to `p`, and how far away it is (Infinity in an empty, unwalled world). */
+export function nearestPoint(cw: CompiledWorld, p: Vec2): { point: Vec2; distance: number } {
+  let best = { point: p, distance: Infinity };
+  for (const s of cw.segments) {
+    const c = closestOnSegment(p, s.a, s.b);
+    if (c.distance < best.distance) best = { point: c.point, distance: c.distance };
+  }
+  for (const c of cw.circles) {
+    const d = dist(p, c);
+    if (d - c.r < best.distance && d > 1e-12) best = { point: { x: c.x + ((p.x - c.x) / d) * c.r, y: c.y + ((p.y - c.y) / d) * c.r }, distance: d - c.r };
+  }
+  return best;
+}
+
 /** Distance from a point to the nearest solid thing. */
 export function clearance(cw: CompiledWorld, p: Vec2): number {
   let best = Infinity;
