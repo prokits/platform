@@ -1,0 +1,333 @@
+<Lesson>
+
+<Step>
+
+## The wall it never heard
+
+In lesson 3.5 the rover counted its wheel turns down this corridor, drifted left and scraped the wall. Its front sensor was no help. It only listens ahead.
+
+Here is that run again, stopped at three moments. This rover carries one more sensor, which measures the distance in every direction. Each line leaving the rover is one of its readings.
+
+<Try>Press each moment in turn. Compare the front sensor with the reading to the left.</Try>
+
+<ScanView
+  scene={{ base: "encoder-corridor", rover: { rangeModel: "sonar", rangeRate: 20 } }}
+  poses={[
+    { label: "1.0 m along", x: -1, y: 0.04, theta: 0.07 },
+    { label: "2.0 m along", x: -0.01, y: 0.14, theta: 0.14 },
+    { label: "2.5 m along", x: 0.49, y: 0.22, theta: 0.18 },
+  ]}
+  views={["rays"]}
+  view={{ x: [-1.3, 2.25], y: [-0.45, 0.45] }}
+  readouts={["front", "left"]}
+  gate={{ type: "moved" }}
+  title="Long corridor"
+/>
+
+The front sensor says 2.00 m, 2.00 m, then 1.62 m. That is nothing in reach, twice, and then the wall at the far end: plenty of room. The reading to the left says 0.35 m, 0.25 m, then 0.17 m. The rover's side is 0.09 m from its centre, so by the third moment the wall is 8 cm away.
+
+</Step>
+
+<Step>
+
+## Which number points where
+
+The new sensor hands your program its readings as a list of 36 numbers. Call the list `scan`. The strip in the last step named one of them: the reading to the left is `scan[9]`.
+
+Here is the rover at the third moment again.
+
+<Try>Lock in your prediction. Then tap the ray that points at the wall on the rover's right.</Try>
+
+<PredictPanel
+  question="Reading 9 of the 36 points to the rover's left. Which reading points to its right?"
+  options={[
+    { label: "scan[18]", feedback: "For that, the list would have to jump from the left side straight across to the right. It keeps going round instead. Reading 18 is half way round the list: straight behind." },
+    { label: "scan[27]", correct: true },
+    { label: "scan[35]", feedback: "For that, the right would have to be the last direction the list reaches. Reading 35 is the last one, a single step short of a full circle. It points almost straight ahead." },
+  ]}
+  explain="The list starts straight ahead and goes round counter-clockwise. A full circle is 360°, shared between 36 readings, so each step is 10°. Left is 90° round: reading 9. Straight behind is 180°: reading 18. Right is 270°: reading 27. Tap the ray that points at the wall on the right to check."
+>
+  <ScanView
+    scene={{ base: "encoder-corridor", start: { x: 0.49, y: 0.22, theta: 0.18 }, rover: { rangeModel: "sonar", rangeRate: 20 } }}
+    views={["rays"]}
+    view={{ x: [-1.3, 2.25], y: [-0.45, 0.45] }}
+    draggableRover={false}
+    title="2.5 m along"
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Find the doorway
+
+A new room, cut in two by a wall with a doorway in it. The rover faces up the screen.
+
+Under the picture are the same 36 readings twice more: as a row of bars, and as the list your program gets.
+
+<Try>Tap the reading that points at the doorway. Then drag the rover, or turn it by the diamond at its nose, and watch the bars.</Try>
+
+<ScanView
+  scene="scan-room"
+  ask={{ prompt: "Tap the reading that points at the doorway", angle: 270, within: 15, at: { x: 0.5, y: 0.2 } }}
+  gate={{ type: "tapped", angle: 270, within: 15, at: { x: 0.5, y: 0.2 } }}
+/>
+
+Nothing in the list says "doorway". From where the rover starts, the wall either side of it reads about 0.9 m. Between those, `scan[26]` to `scan[28]` run on to about 1.5 m: the far wall of the next room. To a program, a gap is a run of long readings between short ones.
+
+</Step>
+
+<Step>
+
+## Names for the ring
+
+A sensor that measures distance in many directions around the robot is a <Term def="A sensor that measures distance in many directions around the robot.">scanner</Term>. The rover's is a lidar that spins: one laser beam, swept through a full circle. One full ring of its readings, as a list, is a <Term def="One full ring of a scanner's readings, as a list of distances.">scan</Term>.
+
+<Callout tone="math" title="Which way a reading points">
+
+Reading i points i × 360° ÷ (number of readings) round from straight ahead, counter-clockwise. With 36 readings, that is 10° a step.
+
+The angles are in the robot's frame. `scan[9]` is the robot's left, whichever way it faces.
+
+</Callout>
+
+The two sensors start measuring in different places. The scanner measures from the centre of the rover. The front sensor measures from the front of its body, 9 cm further on. Facing a wall, `scan[0]` reads about 0.09 m more than `robot.range()`.
+
+</Step>
+
+<Step>
+
+## Work out a position
+
+<NumericAnswer answer={33} tolerance={0} hint="The list goes round counter-clockwise, so a direction on the right is most of the way round. How many degrees round is this one?" explain="Right is clockwise, so 30° to the right is 330° round counter-clockwise. Each step is 10°, and 330 ÷ 10 = 33.">
+
+A scan has 36 readings. Which position in the list points 30° to the right of straight ahead?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: turn your back on the nearest thing
+
+The rover stands in a room with one box close by. Its job: find the nearest reading, turn its back on it and drive 0.5 m, onto the pad marked Safe.
+
+Two pieces of Python are new. `min(scan)` is the smallest number in a list, and `max(scan)` is the largest. `scan.index(x)` is the position of `x` in the list.
+
+`turn()` and `forward()` are yours from chapter 3. A negative number of degrees turns right.
+
+<CodeLab
+  id="scans-turn-away"
+  kind="rover"
+  scene="one-box"
+  toolbox={["turn", "forward"]}
+  show={{ range: false }}
+  variants={[
+    { label: "40°", scene: "one-box" },
+    { label: "160°", scene: "one-box-160" },
+    { label: "290°", scene: "one-box-290" },
+    { label: "72 readings", scene: { base: "one-box-290", scanner: 72 } },
+  ]}
+  checks={[
+    { type: "stopped-in", goal: "safe", label: "Stop on the pad marked Safe" },
+    { type: "no-collisions", label: "Touch nothing", fail: "The rover drove into something. It should end with its back to the nearest thing. Check `angle`, and keep `turn(angle - 180)` as it was." },
+    { type: "finish-within", seconds: 15 },
+  ]}
+  notes={[
+    { when: "nearest > 0.8", on: "fail", text: "Your `nearest` is {round(nearest, 2)} m. The box is about 0.45 m away, so that is not the nearest thing in the scan. `min(scan)` finds the smallest reading." },
+    { when: "nearest < 0.8 and abs(angle - i * 360 / len(scan)) > 0.01 and not (len(scan) == 72 and abs(angle - i * 10) < 0.01)", on: "fail", text: "This scan has {len(scan)} readings, so reading {i} points {i * 360 / len(scan):g}° round. Your `angle` was {angle:g}." },
+    { when: "len(scan) == 72 and abs(angle - i * 10) < 0.01", on: "fail", text: "Ten degrees a step is right for 36 readings. This scanner gives 72, so reading {i} points {i * 360 / len(scan):g}° round, not {angle:g}°. Work the step out from `len(scan)`, and the code works with any scanner." },
+  ]}
+  hint="End on the Safe pad in all four rooms to continue."
+  maxTime={20}
+  blankChoices={[["i", "i * 10", "i * 360 / len(scan)", "i * len(scan) / 360"]]}
+  hints={[
+    "Reading 0 points straight ahead, and the readings go round counter-clockwise. How many degrees apart are they?",
+    "A full circle is 360°, shared between `len(scan)` readings. Reading `i` is `i` of those steps round.",
+    "For a clock face, the hour hand at hour `h` points `h * 360 / 12` degrees round. A scan works the same way, with `len(scan)` steps in the circle.",
+  ]}
+  starter={`
+    from toolbox import turn, forward
+
+    scan = robot.scan()
+    nearest = min(scan)
+    i = scan.index(nearest)
+    # which way reading i points
+    angle = ___
+    print(round(nearest, 2), "m away")
+    print("at", angle, "degrees")
+    # turn your back on it
+    turn(angle - 180)
+    forward(0.5)
+  `}
+  solution={`
+    from toolbox import turn, forward
+
+    scan = robot.scan()
+    nearest = min(scan)
+    i = scan.index(nearest)
+    # a full circle, in len(scan) steps
+    angle = i * 360 / len(scan)
+    print(round(nearest, 2), "m away")
+    print("at", angle, "degrees")
+    # turn your back on it
+    turn(angle - 180)
+    forward(0.5)
+  `}
+>
+  Fill the gap so `angle` is the direction reading `i` points, in degrees. Four rovers run your program. Each chip gives the direction of the box in that room. The last room has a scanner that gives 72 readings.
+</CodeLab>
+
+Press each chip and read the console. With the box at 40° it says 30 degrees, and at 160° it says 150. Both are one reading out, and the rovers still end on the pad. The next step shows why.
+
+</Step>
+
+<Step>
+
+## Code it: every close direction
+
+A box is wider than one ray. So this time, print every direction in which something is closer than 0.6 m. The room is the first one again, with the box at 40°.
+
+One piece of Python is new. `enumerate(scan)` lets a `for` loop walk the list two things at a time: each position, together with its reading. The loop below calls them `i` and `d`.
+
+<CodeLab
+  id="scans-close-directions"
+  kind="rover"
+  scene="one-box"
+  show={{ range: false }}
+  recorder={[]}
+  checks={[
+    { type: "console", matches: "^40\\.0 ", label: "Print the direction of the box: 40.0", fail: "No line starts with 40.0. The reading at 40° sees the box, about 0.45 m away, so the test should let it through." },
+    { type: "expr", python: "len(sim.output) == 3", label: "Print the three directions that see the box, and no others", fail: "Your program printed {len(sim.output)} {'line' if len(sim.output) == 1 else 'lines'}. Three readings see the box, and nothing else in the room is closer than 0.6 m." },
+  ]}
+  notes={[
+    { when: "len(sim.output) == len(scan) - 3", on: "fail", text: "Those are the directions with nothing close. Keep the small readings, not the large ones." },
+    { when: "len(sim.output) == len(scan)", on: "fail", text: "Every reading passed your test. Readings are in metres, and the furthest corner of this room is about 1.4 m away." },
+    { when: "len(sim.output) == 1 and sim.output[0].startswith('0.0')", on: "fail", text: "`i` is the position in the list: 0, 1, 2 and so on. Only position 0 is less than 0.6. The distance is `d`." },
+  ]}
+  hint="Print the three directions that see the box to continue."
+  maxTime={5}
+  blankChoices={[["d < 0.6", "d > 0.6", "i < 0.6", "d < 60"]]}
+  hints={[
+    "Which readings do you want to keep: the small ones or the large ones?",
+    "`d` is the distance, in metres. `i` is only its position in the list. Compare the distance with 0.6.",
+    "To keep every reading further than 1.5 m, the line would be `if d > 1.5:`.",
+  ]}
+  starter={`
+    scan = robot.scan()
+    # degrees between readings
+    step = 360 / len(scan)
+    for i, d in enumerate(scan):
+        if ___:
+            print(i * step, round(d, 2))
+  `}
+  solution={`
+    scan = robot.scan()
+    # degrees between readings
+    step = 360 / len(scan)
+    for i, d in enumerate(scan):
+        # keep the close ones
+        if d < 0.6:
+            print(i * step, round(d, 2))
+  `}
+>
+  Fill the gap so the program prints a direction and its distance only where something is closer than 0.6 m. The rover stays where it is.
+</CodeLab>
+
+The box fills three readings: 30°, 40° and 50°, at 0.45, 0.46 and 0.46 m. They are closer together than the 1 cm wobble, so chance decides which is smallest. That is why step 6 said 30°.
+
+The other 33 directions are open for at least 0.6 m. Turn the test round and this loop lists those. A run of open directions is a gap the rover might fit through.
+
+</Step>
+
+<Step>
+
+## The door that is not there
+
+Back to the room with the doorway. The rover now faces it. The list under the picture is its scan, and the strip gives the front sensor's reading.
+
+The two disagree. `scan[0]` says the way ahead is open for 1.50 m. The front sensor says something is 0.80 m away. The 9 cm between where they start measuring does not cover that.
+
+<Try>Lock in your prediction to see what is in the doorway.</Try>
+
+<PredictPanel
+  question="The scan says the way ahead is open for 1.5 m. The front sensor says something is 0.80 m away. Which is right?"
+  options={[
+    { label: "The scan: it has 36 readings and the front sensor has one", feedback: "For that, more readings would have to mean fewer blind spots. All 36 are made the same way, so they all miss the same kind of thing." },
+    { label: "The front sensor: there is something the scan cannot see", correct: true },
+    { label: "Neither: they should agree, so the robot is broken", feedback: "For that, two sensors would have to measure in the same way. These two do not, and both are working as they should." },
+  ]}
+  explain="There is a glass door in the doorway, now drawn in cyan. The scanner times light, which passes through glass. The front sensor times sound, which bounces off it. In lesson 4.1 you met these blind spots one at a time. Here they give two answers about one doorway, and the sensor with a single reading is right. Robots that must not bump into glass carry both kinds."
+>
+  <ScanView scene="glass-door" views={["rays", "list"]} readouts={["front"]} draggableRover={false} title="The doorway" />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: a finer scanner
+
+<NumericAnswer answer={18} tolerance={0} hint="First find how many degrees apart the readings are. Left is 90° round from straight ahead." explain="72 readings are 360 ÷ 72 = 5° apart. Left is 90° round, and 90 ÷ 5 = 18.">
+
+A scanner gives 72 readings in each ring. Which position in the list points straight to the robot's left?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: the slanted wall
+
+<Quiz>
+
+A flat, painted wall is 1 m from the rover and turned 40° from square-on. The front sonar reads 2.00 m. What does the scan reading that points at the wall say?
+
+<Option correct>About 1 m: a painted wall scatters laser light back from almost any angle</Option>
+<Option feedback="The sonar reads 2.00 m because its echo bounces off to one side, like a ball off a cushion. A laser spot on a painted wall scatters every way, so some of the light comes back.">2.00 m, the same as the sonar</Option>
+<Option feedback="The beam still meets the wall 1 m away. The slant decides whether anything comes back. It does not change how far the wall is.">About 1.3 m, because the wall is at a slant</Option>
+
+<Explain>
+
+You saw this in the corridor. The scan read the side wall at 0.17 m, and the sonar never heard it. Sound glances off a slanted wall. Light from a laser spot does not.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the rover's left, again
+
+<Quiz>
+
+The rover faces the left side of your screen. Which way on your screen does `scan[9]` point?
+
+<Option correct>Down the screen</Option>
+<Option feedback="That would be its left if it faced the right side of your screen. This rover faces the other way.">Up the screen</Option>
+<Option feedback="That is straight ahead for this rover, which is `scan[0]`.">To the left of the screen</Option>
+
+<Explain>
+
+`scan[9]` is the rover's own left, 90° counter-clockwise from the way it faces. Facing your left, its left is down your screen.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A scan is a list. Reading i points i × 360° ÷ `len(scan)` round from straight ahead, counter-clockwise, in the robot's frame.
+- `min` and `.index` find the nearest thing and its direction. `enumerate` walks every reading with its position.
+- The scanner uses light, and sees through glass that the front sensor's sound bounces off. Different sensors have different blind spots.
+
+</Recap>
+
+</Step>
+
+</Lesson>
