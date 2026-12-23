@@ -1,0 +1,352 @@
+<Lesson>
+
+<Step>
+
+## Four sides, four turns
+
+Your toolbox now holds a `forward()` and a `turn()` that count encoder ticks. Put them in a loop and the rover drives a square: 1 m forward, a quarter turn left, four times over. It should finish on the mark it started from.
+
+The `for` line runs the two indented lines under it four times.
+
+<Try>Lock in your prediction, then press Run and watch where the rover ends.</Try>
+
+<PredictPanel
+  question="The rover drives the 1 m square. How far from its start mark does it end?"
+  options={[
+    { label: "Within 1 cm of the mark", correct: true },
+    { label: "About 5 cm off", feedback: "For that, each move would have to be off by a centimetre or more. In lesson 3.4 your counted moves landed within a few millimetres." },
+    { label: "About 20 cm off", feedback: "For that, the turns would have to be several degrees out. Your turn() stops 4 ticks early to allow for the coast, and lands within half a degree." },
+  ]}
+  explain="It ends 7 mm from the mark, facing half a degree past the way it started. Every counted side and every counted turn is off by a hair, and four of each still close the square. On a perfect rover, counting works."
+>
+  <CodeLab
+    id="square-closed"
+    kind="rover"
+    scene={{ title: "Square floor", bounds: { minX: -1, maxX: 1.5, minY: -1, maxY: 1 }, walled: true, obstacles: [], goals: [{ id: "start", x: -0.5, y: -0.5, r: 0.05 }], start: { x: -0.5, y: -0.5, theta: 0 }, pen: true }}
+    toolbox={["forward", "turn"]}
+    readOnly
+    checks={[
+      { type: "trail-near", shape: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]], closed: true, tolerance: 0.05, label: "Drive the square and end where it started" },
+    ]}
+    maxTime={40}
+    starter={`
+      from toolbox import forward, turn
+
+      for side in range(4):
+          forward(1.0)
+          turn(90)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Twenty rovers from the same box
+
+That rover was perfect: two tyres exactly the same size, and wheels that never slip. No real rover is. Take twenty from the same box and each has its own small difference between its tyres, most within 1%, and wheels that slip a little.
+
+All twenty run your square program, each from the same mark.
+
+<Try>Guess how far from the mark the worst of the twenty ends, then press Run.</Try>
+
+<PredictPanel
+  question="Twenty rovers run the same square. How far from the start mark does the worst one end?"
+  guess={{ label: "Worst miss", unit: "cm", min: 0, max: 50, step: 1, answer: "measured", tolerance: 6 }}
+  explain="The worst rover ends 23 cm from the mark. On average the twenty miss by 9 cm, the two that finish furthest from each other are 40 cm apart, and only 9 of the 20 stop on the mark. Every one of them ran the same program and counted the same ticks. Look at the trails: they stay together along the first side and fan out further at every corner."
+>
+  <BatchRunner
+    layout="overlay"
+    scene={{ title: "Square floor", bounds: { minX: -1, maxX: 1.5, minY: -1, maxY: 1 }, walled: true, obstacles: [], goals: [{ id: "start", x: -0.5, y: -0.5, r: 0.05 }], start: { x: -0.5, y: -0.5, theta: 0 } }}
+    program={{ lab: "square-closed", fallback: "from toolbox import forward, turn\n\nfor side in range(4):\n    forward(1.0)\n    turn(90)" }}
+    count={20}
+    vary={{ wheelBias: 0.005, wheelSlip: 0.02 }}
+    show={{ endpoints: true, spread: true }}
+    unit="cm"
+    miss="start"
+    measure="worst-miss"
+    seed={7}
+    maxTime={40}
+    gate="ran"
+  />
+</PredictPanel>
+
+When a wheel turns and the rover does not move the matching distance, that is <Term def="When a wheel turns without the robot moving the matching distance over the floor.">wheel slip</Term>. Your functions are open loop, as in lesson 2.1: they count turns and trust that the floor agreed.
+
+</Step>
+
+<Step>
+
+## Measure the miss
+
+To put a number on one rover's miss, ask the simulator. `robot.pose()` gives the rover's true x, y and heading in the room.
+
+<Callout tone="warning" title="For measuring, never for steering">
+
+`robot.pose()` is the simulator telling you the truth. A real robot cannot call it: on hardware it raises an error. Use it to measure a run, never to steer one.
+
+</Callout>
+
+<CodeLab
+  id="square-miss"
+  kind="rover"
+  scene={{ title: "Square floor", bounds: { minX: -1, maxX: 1.5, minY: -1, maxY: 1 }, walled: true, obstacles: [], goals: [{ id: "start", x: -0.5, y: -0.5, r: 0.05 }], start: { x: -0.5, y: -0.5, theta: 0 }, pen: true }}
+  toolbox={["forward", "turn"]}
+  variants={[
+    { label: "Realistic 1", noise: { wheelBias: 0.006, wheelSlip: 0.02, gyroDrift: 0.0003, gyro: 0.001 }, seed: 1 },
+    { label: "Realistic 2", noise: { wheelBias: -0.003, wheelSlip: 0.02, gyroDrift: 0.0003, gyro: 0.001 }, seed: 2 },
+    { label: "Realistic 3", noise: { wheelBias: 0.009, wheelSlip: 0.02, gyroDrift: 0.0003, gyro: 0.001 }, seed: 3 },
+  ]}
+  checks={[
+    { type: "expr", python: "abs(miss - ((sim.x + 0.5) ** 2 + (sim.y + 0.5) ** 2) ** 0.5) < 0.005", label: "miss is the distance from the start to where the rover ended, in metres", fail: "`miss` is not the straight-line distance from the start to where the rover ended. Compare the number you printed with the gap in the picture between the rover and its start mark." },
+    { type: "console", matches: "cm", label: "Print the miss in centimetres" },
+    { type: "finish-within", seconds: 40 },
+  ]}
+  hint="Measure the miss on all three rovers to continue."
+  maxTime={45}
+  blankChoices={[["(x - x0) + (y - y0)", "((x - x0) ** 2 + (y - y0) ** 2) ** 0.5", "(x ** 2 + y ** 2) ** 0.5"]]}
+  hints={[
+    "The rover moved `x - x0` across and `y - y0` up. How do you combine two sides of a right triangle into the long side?",
+    "Pythagoras: the long side is the square root of across² + up². In Python, `** 2` squares a number and `** 0.5` takes its square root.",
+    "The distance from (1, 2) to (4, 6) is `((4 - 1) ** 2 + (6 - 2) ** 2) ** 0.5`, which is 5.",
+  ]}
+  starter={`
+    from toolbox import forward, turn
+
+    x0, y0, theta0 = robot.pose()    # the start
+
+    for side in range(4):
+        forward(1.0)
+        turn(90)
+
+    x, y, theta = robot.pose()       # the end
+    miss = ___    # from the start to the end, in metres
+    print(round(miss * 100, 1), "cm")
+  `}
+  solution={`
+    from toolbox import forward, turn
+
+    x0, y0, theta0 = robot.pose()    # the start
+
+    for side in range(4):
+        forward(1.0)
+        turn(90)
+
+    x, y, theta = robot.pose()       # the end
+    # Pythagoras: across and up, into one distance
+    miss = ((x - x0) ** 2 + (y - y0) ** 2) ** 0.5
+    print(round(miss * 100, 1), "cm")
+  `}
+>
+  Fill the gap so `miss` holds how far the rover ended from where it started, in metres. The program runs on three realistic rovers. Press a chip under the picture to see each one.
+</CodeLab>
+
+With the gap filled, Realistic 1 ends 12.8 cm from its start, Realistic 2 7.4 cm and Realistic 3 20.3 cm. Their right tyres are 0.6% larger, 0.3% smaller and 0.9% larger than their left, and all three slip a little. You will meet these three rovers again.
+
+</Step>
+
+<Step>
+
+## Where the miss comes from
+
+Take one rover whose right tyre is 1% larger than its left, with no slip at all. Its square ends 22 cm from the mark.
+
+The program below prints two numbers for each side of the square: how many degrees the heading turned during the straight drive, and how many during the turn that followed. Its last lines measure the miss the way you just did.
+
+<Try>Lock in your prediction, then run it and read the four lines in the console.</Try>
+
+<PredictPanel
+  question="The square ends 22 cm from its mark. Where does most of that come from?"
+  options={[
+    { label: "The four straight sides", correct: true },
+    { label: "The four turns", feedback: "For that, each turn(90) would have to come out several degrees off. Read the console: every turn is counted on the wheels and lands close to 90°." },
+    { label: "Both equally", feedback: "For that, the sides and the turns would each have to add the same extra angle. The console shows which one adds more." },
+  ]}
+  explain="Each straight side turns the rover 4.1°, and each turn comes out at 90.6°, only 0.6° too much. The four sides add 16.4° and the four turns add 2.4°, so the rover ends facing about 19° past the way it started. A tyre 1% larger turns the rover 4.1° for every metre it drives: lesson 3.1's circle of radius 14.1 m. By the start of the last side the heading is 14° off, and across and up from lesson 3.3 turns that into most of the 22 cm."
+>
+  <CodeLab
+    id="square-one-percent"
+    kind="rover"
+    scene={{ title: "Square floor", bounds: { minX: -1, maxX: 1.5, minY: -1, maxY: 1 }, walled: true, obstacles: [], goals: [{ id: "start", x: -0.5, y: -0.5, r: 0.05 }], start: { x: -0.5, y: -0.5, theta: 0 }, pen: true }}
+    toolbox={["forward", "turn"]}
+    noise={{ wheelBias: 0.01 }}
+    recorder={["wheels", "heading"]}
+    readOnly
+    maxTime={40}
+    starter={`
+      from toolbox import forward, turn
+
+      def deg(radians):
+          return round(radians * 180 / 3.1416, 1)
+
+      x0, y0, theta0 = robot.pose()
+
+      for side in range(4):
+          a = robot.heading()
+          forward(1.0)
+          b = robot.heading()
+          turn(90)
+          c = robot.heading()
+          print("side:", deg(b - a), "  turn:", deg(c - b))
+
+      x, y, theta = robot.pose()
+      miss = ((x - x0) ** 2 + (y - y0) ** 2) ** 0.5
+      print("miss:", round(miss * 100, 1), "cm")
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Fix the square
+
+This program was meant to drive the square. Instead the rover drives straight into the wall.
+
+<CodeLab
+  id="square-fix"
+  kind="rover"
+  scene={{ title: "Square floor", bounds: { minX: -1, maxX: 1.5, minY: -1, maxY: 1 }, walled: true, obstacles: [], goals: [{ id: "start", x: -0.5, y: -0.5, r: 0.05 }], start: { x: -0.5, y: -0.5, theta: 0 }, pen: true }}
+  toolbox={["forward", "turn"]}
+  checks={[
+    { type: "trail-near", shape: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]], closed: true, tolerance: 0.05, label: "Drive the square and end where it started" },
+    { type: "no-collisions", label: "Touch nothing" },
+    { type: "finish-within", seconds: 40 },
+  ]}
+  hint="Make the program drive the square to continue."
+  maxTime={45}
+  hints={[
+    "Which lines repeat four times? Only the indented ones.",
+    "Each side needs a drive and a turn, so both lines belong inside the loop.",
+    "Indent `turn(90)` by four spaces, to line up with `forward(1.0)`.",
+  ]}
+  starter={`
+    from toolbox import forward, turn
+
+    for side in range(4):
+        forward(1.0)
+    turn(90)
+  `}
+  solution={`
+    from toolbox import forward, turn
+
+    for side in range(4):
+        forward(1.0)
+        turn(90)
+  `}
+>
+  Run it and watch what goes wrong. Then change the program so the rover drives the square.
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## The corridor
+
+One last run. A corridor 0.8 m wide, with a pad 4 m ahead. The rover with the 1% larger right tyre starts in the middle and runs `forward(4)`. The last line prints both encoder counts.
+
+<Try>Lock in your prediction, then run it. Read the two counts in the console.</Try>
+
+<PredictPanel
+  question="The rover runs forward(4) down the middle of the corridor. What happens?"
+  options={[
+    { label: "It reaches the pad at the far end", feedback: "For that, both tyres would have to cover the same ground on every turn. One of them is 1% larger." },
+    { label: "It scrapes the left wall", correct: true },
+    { label: "It scrapes the right wall", feedback: "For that, the left wheel would have to cover more ground. The larger tyre is on the right, and a rover turns away from its faster wheel." },
+  ]}
+  explain="It touches the left wall 2.9 m along, and scrapes along it from there. This is the curve that missed the doorway: a tyre 1% larger on the right turns the rover left by 4.1° for every metre. The console prints (6949, 6949). forward(4) kept driving until the count was reached, pressed against the wall, and stopped about half a metre short of the pad."
+>
+  <CodeLab
+    id="square-corridor"
+    kind="rover"
+    scene="encoder-corridor"
+    toolbox={["forward"]}
+    recorder={["encoders", "bumper"]}
+    readOnly
+    maxTime={25}
+    starter={`
+      from toolbox import forward
+
+      forward(4)
+      print(robot.encoders())
+    `}
+  />
+</PredictPanel>
+
+Both wheels counted the same, tick for tick. The walls were right there, and the rover never looked at them. Chapter 4 gives it eyes, and shows what they get wrong.
+
+</Step>
+
+<Step>
+
+## Check: a heading error on a long side
+
+<NumericAnswer answer={0.17} unit="m" tolerance={0.01} hint="Sideways is the up part of the drive: distance × the sine of the angle. The sine of 5° is 0.087." explain="2 × sin 5° = 2 × 0.087 = 0.17 m. Five degrees does not look like much, and it is 17 cm after 2 m.">
+
+At the start of a 2 m straight side, the rover's heading is 5° off. It drives the side dead straight. How far to the side of the corner it was aiming for does it end?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: ticks for half a metre
+
+<NumericAnswer answer={868} unit="ticks" tolerance={5} hint="One tick is 0.000576 m of wheel rim." explain="0.5 ÷ 0.000576 = 868 ticks.">
+
+How many ticks does each wheel count in `forward(0.5)`?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: holding a straight line
+
+<Quiz>
+
+The servo in lesson 2.4 held its angle because it measured its angle. What would the rover need to measure to hold a straight line?
+
+<Option correct>Its heading, from a gyro</Option>
+<Option feedback="It already counts those, and both wheels read the same while it curves.">Its wheel ticks</Option>
+<Option feedback="That changes how fast it drives, not which way it points.">Its battery voltage</Option>
+
+<Explain>
+
+Feedback needs a measurement of the thing you want to hold. Chapter 5 uses the gyro to hold the heading.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- On a perfect rover, counted moves close a square.
+- On real rovers, small tyre differences and slip turn the heading on every straight side, and a heading error becomes a position error.
+- The same open-loop program on twenty slightly different rovers ends in twenty different places.
+- Counting is not looking. A rover that never checks the world drifts into it.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: your own square">
+
+This needs a rover with wheel encoders and 2 m by 2 m of clear, hard floor. The code labs on this page drive the simulator only, so on a real rover you are the program again.
+
+Stick an L of tape on the floor under the rover's nose, to mark where it starts and which way it faces. Work out your kit's ticks for 1 m and for a quarter turn, as in lesson 3.4, then connect the rover below.
+
+<DevicePanel />
+
+Drive the square by the counts: forward by 1 m of ticks, left by a quarter turn of ticks, four times over. Mark where the rover stops. Drive four squares in a row without touching the rover, and measure each mark from the tape.
+
+Expect misses of 5 to 30 cm, more on carpet than on a hard floor. Compare them with the twenty simulated rovers. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
