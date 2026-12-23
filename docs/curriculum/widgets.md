@@ -38,8 +38,8 @@ Status words used below:
 | 13 | `RangeProbe`, `FilterScope`, `ScanView`, `ClipQuiz` | widget | 4.1 to 4.6 | Core interactives of chapter 4. |
 | 14 | `LineSensorZoom`, `GainSweep`, `GainMap` | widget | 5.2 to 5.7 | Core interactives of chapter 5. |
 | 15 | Line-race checks, track generator, project runner (C8, C9, S15, S16) | code lab, sim | 5.8 | The chapter 5 project. |
-| 16 | `StateMachineView`, string values in `plot` (C10) | widget, API | 6.1 | Chapter 6 is about states. |
-| 17 | Coverage, stuck check, room generator (S14, S16) | sim, code lab | 6.5 | The launch slice ends with this project. |
+| 16 | `StateMachineView`, string values in `plot`, state checks (C10, C18) | widget, API, code lab | 6.1 | Chapter 6 is about states. |
+| 17 | Coverage, the stuck and fall checks, drops, room generator (S14, S16) | sim, code lab | 6.5 | The launch slice ends with this project. |
 
 Everything else in this file is needed later or nice to have.
 
@@ -55,6 +55,7 @@ Everything else in this file is needed later or nice to have.
     | { type: "wander"; speed: number; near: number; clear: number; turn?: "left" | "right" } // 1.1's autopilot
     | { type: "stop-at"; speed: number; distance: number }                     // drive until range < distance
     | { type: "follow-line"; speed: number; gain: number }                     // turn toward the darker outer sensor
+    | { type: "hold-distance"; law: "on-off" | "proportional"; target: number; speed: number; gain?: number } // 5.1: forward or back only, to hold a gap
     | { type: "python"; code: string };                                        // run in the code lab worker
   ```
 
@@ -62,7 +63,7 @@ Everything else in this file is needed later or nice to have.
 - **Gating.** Widgets call the lesson's `useGate`. Each spec below lists its gate options as a `gate` prop. A widget never gates on being right: predictions gate on committing and running, never on the answer. Skip stays available on every gated step.
 - **Determinism.** Every random draw comes from a seed (`seed` prop, default 1), so a run can be replayed and an author can promise what the learner will see.
 - **Phones.** Every shared widget except code editing works at 360 px wide with touch: no hover-only controls, hit targets at least 44 px, sliders full width, a stage above its controls.
-- **Colour.** As the design system: yellow for the thing being controlled (rover, arm, motor shaft), cyan for sensing (rays, readings), orange for commands (wheel commands, motor effort), violet for beliefs and estimates (filtered values, believed poses, particles, predictions), red, green and blue for x, y and z axes, green and red for right and wrong. Ghosts of earlier runs are the same colour at low opacity.
+- **Colour.** As the design system: blue for the thing being controlled (rover, arm, motor shaft), yellow for goals (pads), cyan for sensing (rays, readings), orange for commands (wheel commands, motor effort), violet for beliefs and estimates (filtered values, believed poses, particles, predictions), red, green and blue for x, y and z axes, green and red for right and wrong. Ghosts of earlier runs are the same colour at low opacity.
 - **Reduced motion.** With reduced motion on, animations jump to their end state and runs show the final frame with a scrub bar.
 - **Wording.** Sentence case, no all-caps, no middle dots, units on every number (`0.25 m/s`, not `0.25`).
 
@@ -81,9 +82,20 @@ A starter may contain `___` (three underscores) where the learner must write som
 ### C3. Variants: one program, several worlds. Must-have (R1)
 
 ```ts
-variants?: { label: string; scene?: SceneInput; rover?: Partial<RoverParams>; noise?: RoverNoise; payload?: boolean; seed?: number }[];
+variants?: { label: string; scene?: SceneInput; rover?: Partial<RoverParams> | "cargo"; noise?: RoverNoise; payload?: boolean; seed?: number; call?: string; checks?: Check[]; knock?: { t: number; angle: number } }[];
 require?: number;   // how many variants must pass; default all
 ```
+
+**`call`: the same function, tested with different arguments.** Labs where the learner writes a function (`turn(degrees)` in 3.4, `approach(speed)` in 4.5) end their starter with a marked block:
+
+```python
+# Try it (each check run replaces the lines below with its own test):
+approach(0.5)
+```
+
+A variant with `call` runs the learner's program up to that comment line and then runs `call` instead of the lines below it, so the chip "0.25 m/s" really runs `approach(0.25)`. The chip shows the call. If the learner deletes the comment, the whole program runs and then `call`. A variant without `call` runs the program as written. 3.4 ("One left turn": `turn(90)`, "One right turn": `turn(-90)`), 4.5 and later function labs use this.
+
+**`checks` on a variant (chapter 5).** A variant with its own `checks` is judged by those instead of the lab's. `checks: []` plays the variant and shows its chip but does not judge it, and it does not count toward `require`. 5.2 needs this: its "Box that moves" variant cannot settle within 2 cm by a fixed time, so it asks only for no contact and the right gap at the end. 5.7's "Crate off" variant is there to be watched in step 7, not passed. `rover: "cargo"` names the S2 preset; `knock` is S13's.
 
 Run executes every variant. The viewport plays the first (or the one the learner picks); the rest run without drawing. A row of chips under the viewport shows each result ("Wall at 1.0 m: passed", "Wall at 1.8 m: stopped 0.52 m short"); tapping one plays its replay. Checks apply to each variant. The whole set should finish within about 10 seconds on a mid-range laptop; labs use 3 to 5 variants. `seed` also seeds Python's `random` module for that variant (`random.seed(seed)` before the program runs), so programs that use randomness are checked fairly.
 
@@ -125,11 +137,13 @@ Passes when (a) every point of the path after the rover first moves lies within 
 ### C8. Line-race checks. Must-have (R2, 5.8)
 
 ```ts
-{ type: "laps"; count: number; maxLapTime?: number }       // forward crossings of the world's start line
-{ type: "stays-on-line"; maxOff: number }                   // both outer line sensors brighter than 0.5 for longer than maxOff s fails
+{ type: "laps"; count: number; maxLapTime?: number | "par" }  // forward crossings of the world's start line; "par" reads the track world's par
+{ type: "stays-on-line"; maxOff: number }                      // off the tape (S15) for longer than maxOff s fails
 ```
 
-A lap timer in the viewport shows each lap's time against par ("Lap 2: 14.1 s, par 15.3 s").
+A lap timer in the viewport shows each lap's time against par ("Lap 2: 16.6 s, par 17.7 s"). Every lap counts, including the first from a standing start, so par is based on the reference's first lap. A track world carries `par` in seconds: section 6 gives it for the named practice tracks, and the generator (S16) works it out for each generated track by running the reference solution headless (S18), line noise off, and multiplying its first lap by 1.05. Why 1.05: on the practice tracks and eight generated test tracks, every PD pair tried from 5.7's valley lapped within 3.1% of the reference, while no P-only follower came within 6%.
+
+Messages: "Left the tape at 3.2 s" (the moment the run went off, for an excursion that lasted past `maxOff`), "Lap 1 took 13.5 s; the limit is 11.9 s", "Lap 2 took 21.1 s; par is 17.7 s".
 
 ### C9. Long runs and project runs. Must-have (R2)
 
@@ -165,8 +179,62 @@ On screens narrower than 640 px a lab shows the task, the starter in read-only f
 
 These extend `RoverScene` and `MotorScene`; the simulator side is in section 5.
 
-- Rover: `payload?: boolean` (S2), moving obstacles (S3), `rover.brakeTau` (S1), `rover.rangeRate`, `rover.rangeLatency`, `rover.rangeOutliers`, `rover.rangeModel` (S10). `scanner: 36` on every chapter 4 to 11 rover that uses `robot.scan()`.
-- Motor: `params.brakeTau`; `params.loadVolts` (a constant load expressed as the volts it costs, 0.485 for the package); `visual: "wheel" | "dial" | "weight" | "spool"` ("wheel" draws the rover wheel turning, with rim speed in m/s; "spool" draws a 2 cm spool and a hanging mass); `commanded?: boolean` (plots the commanded speed as a dashed stepped line next to the actual speed).
+- Rover: `payload?: boolean` (S2), `rover: "cargo"` (S2), moving obstacles (S3), `knock` (S13), `rover.brakeTau` (S1), `rover.rangeRate`, `rover.rangeLatency`, `rover.rangeOutliers`, `rover.rangeModel` (S10). `scanner: 36` on every chapter 4 to 11 rover that uses `robot.scan()`. `drops` (S14, 6.5). `start: "random"` and `pickup: { at }` (S24, 7.5, 7.6). `appear` (S26, 8.5) and `plan-flat`'s `shelf` (section 6, 8.5).
+- Arm (S27): `start`, `pad`, `items` and `holding` on `arm-bench`; `feed` on `sorting-bench`.
+- Motor: `params.brakeTau`; `params.load` (built: a constant load expressed as the volts it costs; 0.485 for the package on the bench motor, 1.5 for 5.6's lift package); `params.maxInput` at 6 for the course's motors (the built default is 12); `visual: "wheel" | "dial" | "weight" | "spool"` (built: "dial" and "weight"; "wheel" draws the rover wheel turning, with rim speed in m/s; "spool" draws a 2 cm spool lifting a platform on a cord past a 10 cm shelf mark, with the plot labelled in centimetres, height = angle × 2); `commanded?: boolean` (plots the commanded speed as a dashed stepped line next to the actual speed).
+
+### C16. A spread statistic and the true range. Must-have (R2, 5.2)
+
+- `trace` gains `stat: "std"`: the standard deviation of the signal over the check's window (`after` and `before`). 5.2's "Wheels calm once parked" is `{ type: "trace", signal: "speed", stat: "std", after: 3, max: 0.05 }`; a gain of 4 gives about 0.02 to 0.03 m/s, a gain of 50 about 0.3.
+- Signal `range-true`: what the front sensor would read with no noise, glitches or delay (the simulator's truth along its centre line). Checks that must not pass or fail on one noisy reading use it: 5.2 judges where the rover really parked, not what its sensor said.
+
+### C17. A run log. Must-have (R2, 5.2)
+
+`log?: string[]` names top-level variables of the learner's program (`["KP", "KD"]`). After each run a row is added under the code: those variables' values and the run's headline results, one per check, each a tick or cross with its number ("settled by 2.0 s", "laps 11.7 s and 11.4 s"). Rows are kept with the code in the browser, newest first, the last 20. Tapping a row puts its values back into the code. When three runs in a row have each changed more than one logged value, a note under the log says "Your last 3 runs each changed more than one number." (5.7 teaches changing one number per run). Used in 5.2, 5.3, 5.7 and 5.8, and in later tuning steps.
+
+### C18. State checks. Must-have (R2, 6.1)
+
+Checks that read the `"state"` series (C10):
+
+- `{ type: "visited"; states: string[] }`: every listed state appeared at least once (6.1).
+- `{ type: "state-changes"; max: number; until?: string }`: changes of state, counted from the start until the goal named in `until` is reached, or to the end of the run (6.2: at most 30 in one lap of `edge-room`; a single threshold gives 61 to 83, two thresholds 22).
+- `{ type: "state-count"; state: string; max: number }`: how many times the program changed into `state` from another state (6.4: "escape" at most once in a minute of open floor).
+
+Notes under a failed run, worked out from the same series: "Your rover spent 31 s in 'turn around' and never left it. Every state needs a way out." (one state held for the last 20 s of a run that failed another check); "Your rover changed state 3 times a second." (more than 2 changes a second, averaged over the run); "Your rover never left 'back up'." The notes name the states in the learner's own words, because they are the learner's strings.
+
+### C19. The estimate check. Needed later (R3, 7.1)
+
+Compares the pose a program believes (its `est_x`, `est_y` and `est_theta` series, api-requests.md A9) with the true pose.
+
+```ts
+{ type: "estimate"; within: number; heading?: number; at?: number; label?: string }
+```
+
+- Without `at`, it is judged at every moment the program plotted an estimate: the largest gap between ghost and rover must stay within `within` metres, and the largest heading gap within `heading` radians when given. 7.1 uses `within: 0.02`; 7.3 `within: 0.05`.
+- With `at`, it is judged once, on the last estimate plotted at or before `at` seconds: "found by then". 7.5 uses `at: 60, within: 0.15, heading: 0.26`; 7.6 `at: 60, within: 0.20, heading: 0.35`.
+- Heading gaps are wrapped to ±180° before they are compared.
+- Messages. Passed: "Your estimate stayed within 0.3 cm of the truth." or "Found at 60 s: 3 cm and 1° from the truth." Failed: "Your estimate was 37 cm from the truth at 30 s." (the first moment it went outside), "At 60 s your estimate was 1.2 m from the rover.", or, with no series, "No estimate was plotted. Plot est_x and est_y in the loop." Lessons list further messages for their own likely mistakes.
+- The gap is the number shown on the variant's chip ("3 cm") and on `BatchRunner` tiles (W7).
+- Recorder lane `est` (7.1 on): the gap between ghost and rover over time, in cm, with the `within` line drawn across it.
+
+### C20. Labs with no robot: `kind="python"`. Needed later (R3, 7.4)
+
+A code lab for a program that works with numbers rather than driving: the editor, Run, the console and the checks list, with no stage and no recorder. Hints, blanks, variants with `call` and `seed`, `saves` and the toolbox work as in any lab. Checks are `console` and `expr`; in `expr`, `sim` has only `output` and `time`. `maxTime` is a wall-clock limit (default 5 s): "Your program ran for 5 s without finishing. Is a loop missing its way out?" The name `robot` is absent; using it raises "This lab has no robot: it is about the numbers." First used in 7.4 (a belief over ten places).
+
+### C21. A rover the lesson drives: `autopilot`. Needed later (R3, 7.3)
+
+```ts
+autopilot?: Behaviour;   // a built-in behaviour (section 0): "wander", "follow-line", "timed", "stop-at"
+```
+
+The behaviour drives the rover while the learner's program runs beside it, reading the sensors and plotting, so a lab can be about what the robot believes without being about how it drives. The program's own `robot.drive` and `robot.wheels` calls are ignored, with one line in the console: "The lesson is driving in this lab. Your drive commands are ignored." Everything else works as usual (sensors, `sleep`, `clock`, `plot`); the run ends at `maxTime` or when the program ends.
+
+Two additions to the built-in `wander` (`src/lib/sim/behaviours.ts`), so that it matches 6.3's program:
+
+- `turn: "random"`: each turn goes left or right at random, for a random 0.8 to 2.4 s at 2 rad/s, drawn from the run's seed (api-requests.md A2), and ends only when the range reads more than `clear`.
+- `backOff: number`: after a bump, reverse at 0.2 m/s for this many seconds, then turn.
+
+7.3, 7.5 and `ScanView`'s grid mode in 8.1 use `{ type: "wander", speed: 0.3, near: 0.30, clear: 0.45, turn: "random", backOff: 0.3 }`.
 
 ## 4. Shared widgets
 
@@ -205,29 +273,34 @@ type PredictPanelProps = {
 
 **Purpose.** A top-down room with the rover in it, driven by hand or by a built-in behaviour. The first thing a learner touches (1.1 step 1), and the base of `NumbersOnlyDriver`. When a chapter file says "`JogPad` + world `first-room`", build it as a `DriveRoom` with `control="jog"`.
 
-**Used in.** 1.1 (steps 1 to 4), 1.2, 3.1 (opener replay), 4.1, 5.1, and wherever a chapter file says a learner drives by hand.
+**Used in.** 1.1 (steps 1 to 4), 1.2, 3.1 (opener replay), 4.1, 5.1 (throttle, gap trace, `held` gate, `hold-distance` behaviour), and wherever a chapter file says a learner drives by hand.
 
 ```ts
 type DriveRoomProps = {
   scene: SceneInput;
   control?: "jog" | "auto" | "none";            // default "jog"
-  jog?: { forward?: number; spin?: number };      // wheel commands; defaults 0.6 forward, 0.5 each way when spinning
+  jog?: { forward?: number; spin?: number } | "throttle"; // wheel commands; defaults 0.6 forward, 0.5 each way when spinning. "throttle": see below
   behaviour?: Behaviour;                          // for "auto"
   loopRate?: number;                              // passes per second for the behaviour; default 20
-  sliders?: { loopRate?: [number, number]; near?: [number, number] }; // live-tunable autopilot numbers (1.1)
+  sliders?: { loopRate?: [number, number]; near?: [number, number]; speed?: [number, number] }; // live-tunable autopilot numbers (1.1, 5.1)
+  duration?: number;                              // seconds an "auto" run lasts before it stops itself
   payload?: boolean;
   show?: { range?: boolean; line?: boolean; trail?: boolean; turningCentre?: boolean };
-  readouts?: ("range" | "bumper" | "line" | "encoders" | "speed" | "heading" | "contacts")[];
+  readouts?: ("range" | "bumper" | "line" | "encoders" | "speed" | "heading" | "contacts" | "rule" | "reversals")[];
+  trace?: { signal: "range"; setpoint?: number; band?: number };  // a live strip of the reading under the stage (5.1)
   hideWorld?: boolean;                            // used by NumbersOnlyDriver
   gate?: { type: "reach"; goal: string } | { type: "stopped-in"; goal: string } | { type: "drove"; metres: number }
-       | { type: "contact" } | { type: "no-contact"; seconds: number };
+       | { type: "contact" } | { type: "no-contact"; seconds: number }
+       | { type: "held"; target: number; within: number; seconds: number };  // range inside target ± within for this many seconds in total
   badge?: string;                                 // StageBadge text when the gate passes, such as "On the pad"
 };
 ```
 
 **Learner does.** Drives with the arrow keys or WASD on a laptop, or a touch pad on a phone. Releasing the keys or the pad stops the rover. In `auto` mode: Run, Pause, Reset, and any sliders offered.
 
-**Shows.** The rover (yellow), the range ray (cyan) when `show.range`, line sensor dots, an optional trail, a red contact badge and a small cross where it touched anything, readouts as listed.
+**Chapter 5 additions.** `jog: "throttle"` replaces the pad with one vertical slider: full forward at the top, full reverse at the bottom, a detent at zero; the up and down arrow keys move it on a laptop. The rover cannot turn, and the slider does not spring back. `trace` draws a 10 s strip of the range under the stage, with the setpoint as an ink line and the band in pale green. `held` counts the seconds the range has spent inside the band, in total, shown as a ring that fills in the strip. The `hold-distance` behaviour drives forward and back only: `on-off` sends ±`speed` by the sign of (range − target); `proportional` sends `gain` × (range − target), limited to ±`speed`. The "reversals" readout counts changes of wheel direction per second over the last 3 s (on-off at full speed: 7 to 9).
+
+**Shows.** The rover (blue), the range ray (cyan) when `show.range`, line sensor dots, an optional trail, a red contact badge and a small cross where it touched anything, readouts as listed.
 
 **Reports and gates.** Goals reached, contact count, time, pose. Gates as listed.
 
@@ -272,7 +345,7 @@ type WiringBoardProps = {
 };
 ```
 
-**Model.** Sensors and light from `sensors.ts` (`lightSensors` with `DEFAULT_LIGHT_SENSORS`: two eyes at the front turned 30° outward; `lightAt` adds intensity ÷ distance² and saturates at 1). Vehicle 2 is excitatory: each motor's command = 0.1 + 0.5 × its sensor reading. Vehicle 3 is inhibitory: command = 0.6 − 0.5 × reading. "a" wires each sensor to the wheel on its own side; "b" crosses them. Result: 2a turns away and speeds off, 2b turns toward and rams the lamp, 3a turns toward and slows to a stop facing it, 3b turns away and wanders.
+**Model.** Sensors and light from `sensors.ts` (`lightSensors` with `DEFAULT_LIGHT_SENSORS`: two eyes at the front turned 30° outward; `lightAt` adds intensity ÷ distance² and saturates at 1). Vehicle 2 is excitatory: each motor's command = 0.2 + 0.5 × its sensor reading, so it idles at 0.1 m/s in the dark (as built; at 0.1 + 0.5 × reading the dark command sat in the motor's dead zone and vehicle 2a stopped a third of a metre into its escape). Vehicle 3 is inhibitory: command = 0.6 − 0.5 × reading. "a" wires each sensor to the wheel on its own side; "b" crosses them. Result: 2a turns away and slows to a crawl once the lamp is behind it (it is fastest at the start, so start it near the lamp), 2b turns toward and rams the lamp, 3a turns toward and slows to a stop facing it, 3b turns away and wanders.
 
 **Learner does.** Watches; switches wiring; runs; drags lamps when `draggable`.
 
@@ -289,7 +362,8 @@ type WiringBoardProps = {
 ```ts
 type Lane = "wheels" | "speed" | "range" | "line" | "encoders" | "heading" | "bumper" | "state" | `plot:${string}`;
 type FlightRecorderProps = {
-  source: { lab: string } | { replay: string } | { video: string };   // a CodeLab on the page, a replay link or recording, or a video stand-in
+  source: { lab: string } | { room: string } | { replay: string } | { video: string };   // a CodeLab or DriveRoom on the page, a replay link or recording, or a video stand-in
+  overlay?: { label: string; source: { lab: string } | { room: string } | { replay: string } }[];  // more recordings drawn over the first, faded, with a legend
   mode?: "strip" | "full" | "replay";
   lanes?: Lane[];
   marks?: { t: number; label: string; x?: number; y?: number }[];       // author notes on the timeline and in the world
@@ -297,7 +371,9 @@ type FlightRecorderProps = {
 };
 ```
 
-**Lanes.** `wheels`: left and right commands as orange stepped lines. `speed`: actual wheel speeds as yellow lines. `range`: readings as cyan dots, with the true distance as a faint line when the source is the simulator. `line`: one row per sensor, dark where it sees tape. `encoders`: tick counts. `heading`: gyro heading. `bumper`: red bands while pressed. `state`: coloured bands per state name (C10). `plot:<name>`: any series the program plotted.
+**Lanes.** `wheels`: left and right commands as orange stepped lines. `speed`: actual wheel speeds as blue lines. `range`: readings as cyan dots, with the true distance as a faint line when the source is the simulator. `line`: one row per sensor, dark where it sees tape. `encoders`: tick counts. `heading`: gyro heading. `bumper`: red bands while pressed. `state`: coloured bands per state name (C10). `plot:<name>`: any series the program plotted.
+
+**Overlay.** 5.1 compares the learner's hand driving (a `DriveRoom`) with the on-off rule's run on the same box; on a real robot, 5.7 overlays the real error trace on the simulated one. Overlaid recordings share the time axis; the world replay shows the first.
 
 **Modes.** `strip`: lanes only, thin, under a code lab's viewport. `full`: the world replay above, lanes below, one shared scrub bar and a time readout, play and step buttons (one step = 0.05 s). `replay`: world only with a scrub bar, autoplay, muted.
 
@@ -311,7 +387,7 @@ type FlightRecorderProps = {
 
 **Purpose.** The `Order` puzzle, but the learner's order really runs on the robot, so a wrong order has a visible consequence. The rung between reading code and typing it.
 
-**Used in.** 1.4, 1.5, 2.2, 3.2, 4.3, 5.2, 6.1 (any chapter file step that says `OrderAndRun`).
+**Used in.** 1.4, 1.5, 2.2, 3.2, 4.3, 5.2, 6.1, 8.2, 9.5 (any chapter file step that says `OrderAndRun`).
 
 ```ts
 type OrderAndRunProps = {
@@ -336,29 +412,31 @@ type OrderAndRunProps = {
 
 **Purpose.** Run the same program on several rovers or worlds at once: side by side to compare a few, or overlaid to see a spread. The course's answer to "it worked once".
 
-**Used in.** 1.4 (three pads), 1.5 (three walls), 2.1 (empty and loaded), 3.5 (twenty squares), 4.2 (noise), 11.1 (one hundred rooms, provisional).
+**Used in.** 1.4 (three pads), 1.5 (three walls), 2.1 (empty and loaded), 3.5 (twenty squares), 4.2 (noise), 7.2 (twenty rovers with drifting gyros), 7.5 (tiles: three spreads; rovers picked up), 11.1 (one hundred rooms, provisional).
 
 ```ts
 type BatchRunnerProps = {
   scene: SceneInput;
   program: Behaviour | { lab: string };     // a behaviour, or the current code of a CodeLab on the page
-  layout?: "lanes" | "overlay";            // default "lanes"
-  variants?: { label: string; scene?: SceneInput; payload?: boolean; rover?: Partial<RoverParams>; noise?: RoverNoise; seed?: number }[];
+  layout?: "lanes" | "overlay" | "tiles";  // default "lanes"; "tiles" from 7.5
+  variants?: { label: string; scene?: SceneInput; payload?: boolean; rover?: Partial<RoverParams>; noise?: RoverNoise; seed?: number; call?: string }[];
   count?: number;                           // overlay: number of rovers, when variants are not listed
-  vary?: { wheelBias?: number; wheelSlip?: number; maxWheelSpeed?: number; start?: [metres: number, radians: number] }; // standard deviations per copy
+  vary?: { wheelBias?: number; wheelSlip?: number; maxWheelSpeed?: number; gyroDrift?: number; start?: [metres: number, radians: number] }; // standard deviations per copy
   show?: { ruler?: boolean; endpoints?: boolean; spread?: boolean; distances?: boolean };
   maxTime?: number;
   gate?: "ran";
 };
 ```
 
-**Layouts.** `lanes`: up to 4 small stages side by side (stacked on a phone), each with its label and result badge ("On the pad", "0.20 m short", red contact). `overlay`: one stage, every rover's trail in thin yellow at low opacity, end points as dots; `spread` draws the smallest circle containing all end points and a readout "End points up to 0.19 m apart".
+**Layouts.** `lanes`: up to 4 small stages side by side (stacked on a phone), each with its label and result badge ("On the pad", "0.20 m short", red contact). `overlay`: one stage, every rover's trail in thin blue at low opacity, end points as dots; `spread` draws the smallest circle containing all end points and a readout "End points up to 0.19 m apart".
+
+**Tiles (7.5).** One small square per run, in a grid. Variants that share a `call` share a row, labelled with the call (`localise(0.02, 0)`); otherwise rows of ten. With `program={{ lab }}` each tile shows the lab's checks for its run: a tick or a cross, and under it the number the first check measured ("3 cm", "1.2 m"). Tiles fill in as runs finish, under a progress line ("Run 12 of 30"); each row ends with its count ("7 of 10"). Tapping a tile plays that run in a stage above the grid. Up to 30 tiles on a phone, 100 (the batch limit) on a laptop.
 
 **Learner does.** Taps Run; may scrub all lanes together.
 
 **Reports.** Each run's outcome (goal reached, contact, final pose, distance driven) and the spread.
 
-**Notes.** For behaviours, `runner.ts` `fleet()` with `jitter` and `vary` fits. For `{ lab }`, run the learner's Python once per variant in the code lab worker (as C3).
+**Notes.** For behaviours, `runner.ts` `fleet()` with `jitter` and `vary` fits. `vary.gyroDrift` (7.2) gives each copy's gyro its own steady drift, drawn with this standard deviation in rad/s (0.0003 is about 1° a minute). For `{ lab }`, run the learner's Python once per variant in the code lab worker (as C3).
 
 ### W8. `MotorBench`. Must-have (R1)
 
@@ -379,7 +457,7 @@ type MotorBenchProps = {
 
 **The bench motor** (the rover's wheel motor with its gearbox, as seen at the wheel). Inputs 0 to 6 V. Steady speed = 2.5 rad/s per volt of net input, so 6 V gives 15 rad/s, which is 0.495 m/s at the rover's 0.033 m wheel rim. Below 0.6 V of net input a stopped motor does not start (stiction). Lag: 0.03 s speeding up, 0.01 s braking; with the "Package load" flywheel on, 0.10 s and 0.02 s, and a constant load equal to 0.485 V of input, so 3 V gives 6.3 rad/s (0.21 m/s at the rim) instead of 7.5 rad/s (0.25 m/s). Torque and speed: a straight line from 0.10 N·m at stall to 15 rad/s with no load, at 6 V (ω = 15 − 150 τ); lower voltage moves the line down in parallel (ω = 2.5 V − 150 τ). Use `actuators.ts` with `{ ratedVoltage: 6, motorStallTorque: 0.10, motorNoLoadSpeed: 15, gearRatio: 1, gearEfficiency: 1 }`.
 
-**Speed mode.** Controls: command slider 0 to 100%, shown with volts (0 to 6 V); "Package load" switch; step button. Plot: commanded rim speed (orange, dashed, stepped) and actual rim speed (yellow, solid) against time, 3 s window. Readouts "Commanded" and "Actual" in m/s. Gate `stepped-both`: one step with the load off and one with it on.
+**Speed mode.** Controls: command slider 0 to 100%, shown with volts (0 to 6 V); "Package load" switch; step button. Plot: commanded rim speed (orange, dashed, stepped) and actual rim speed (blue, solid) against time, 3 s window. Readouts "Commanded" and "Actual" in m/s. Gate `stepped-both`: one step with the load off and one with it on.
 
 **Load mode.** A 2 cm spool on the shaft and a hanging mass (slider, grams). Right panel: the torque and speed line (x: torque 0 to 0.12 N·m; y: speed 0 to 16 rad/s) with a dot at the operating point (`operatingPoint`). Readouts: load torque (N·m), speed (rad/s), lifting speed (cm/s). The motor stalls at about 510 g (0.10 N·m ÷ (9.81 × 0.02 m)). Gate `found-stall`: mass within `within` grams of the stall mass while stalled.
 
@@ -411,7 +489,7 @@ type ArcPadProps = {
 
 **Learner does.** Sets the left and right wheel speeds with two sliders (−0.5 to 0.5 m/s, step 0.01, also shown as wheel commands −1 to 1); the ghost arc updates live; taps Run to drive it for `ghostSeconds`, Reset to return.
 
-**Shows.** The ghost (violet, dashed), the turning centre (a dot) with a radius dimension, the rover's trail (yellow). Readouts: forward speed v (m/s), turn rate ω (rad/s and °/s), radius R (m, "straight" when equal, "on the spot" when opposite).
+**Shows.** The ghost (violet, dashed), the turning centre (a dot) with a radius dimension, the rover's trail (blue). Readouts: forward speed v (m/s), turn rate ω (rad/s and °/s), radius R (m, "straight" when equal, "on the spot" when opposite).
 
 **Reports and gates.** `tried`: the learner has run each listed kind. `reach`: rover centre inside the target after one run. `heading`: a run ended within `within` degrees of `degrees` (3.2 uses 90 and 5). A heading readout in degrees is shown whenever `runFor` is set.
 
@@ -434,19 +512,20 @@ type DrawPredictionProps = {
 
 **Learner does.** Draws one stroke with finger or mouse (at least 0.2 m long in world units), taps "Lock it in", taps Run.
 
-**Shows.** The drawing in violet, the real path in yellow, and readouts "On average your path was 0.14 m from the real one; at most 0.31 m."
+**Shows.** The drawing in violet, the real path in blue, and readouts "On average your path was 0.14 m from the real one; at most 0.31 m."
 
 ### W11. `FrameExplorer`. Must-have (R1)
 
 **Purpose.** One point, two addresses: where it is in the room (x, y) and where it is from the rover (ahead, left). And the across-and-up rule: driving d metres at heading θ moves d·cos θ across and d·sin θ up.
 
-**Used in.** 3.3 (a riskiest lesson), 7.3 (provisional).
+**Used in.** 3.3 (a riskiest lesson), 7.3 (`reading` and `direction` modes).
 
 ```ts
 type FrameExplorerProps = {
-  mode: "across-and-up" | "two-addresses";
+  mode: "across-and-up" | "two-addresses" | "reading" | "direction";
   rover?: { x: number; y: number; theta: number; draggable?: boolean; rotatable?: boolean };
   point?: { x: number; y: number; draggable?: boolean };
+  beam?: { distance: number; angle: number };  // reading: one scanner reading, m, and degrees from the heading (left positive)
   distance?: [number, number];        // across-and-up: slider range for d, m; default [0, 1.5]
   angleStep?: number;                 // degrees; default 5
   hide?: ("across" | "up" | "ahead" | "left" | "x" | "y")[];  // readouts hidden until a question is answered
@@ -454,9 +533,13 @@ type FrameExplorerProps = {
 };
 ```
 
-**Across-and-up mode.** The world axes (red x, green y) at the origin, the rover (yellow) at a pose, and a right triangle from the rover: the hypotenuse is the move (d along the heading), the legs are "across" (parallel to x) and "up" (parallel to y), labelled with their lengths. Controls: heading (drag the rover's nose or a slider, −180° to 180°), distance slider. Readouts: θ, d, across = d·cos θ, up = d·sin θ (each to 2 decimals), signs shown in words too ("0.50 m to the left": negative across).
+**Across-and-up mode.** The world axes (red x, green y) at the origin, the rover (blue) at a pose, and a right triangle from the rover: the hypotenuse is the move (d along the heading), the legs are "across" (parallel to x) and "up" (parallel to y), labelled with their lengths. Controls: heading (drag the rover's nose or a slider, −180° to 180°), distance slider. Readouts: θ, d, across = d·cos θ, up = d·sin θ (each to 2 decimals), signs shown in words too ("0.50 m to the left": negative across).
 
 **Two-addresses mode.** The rover with its own small axes (ahead, left) and a draggable point. Readouts: "In the room: x, y" and "From the rover: ahead, left". Dragging or turning the rover changes the second address only.
+
+**Reading mode (7.3).** The rover at a pose and one scanner reading drawn as a cyan beam to a point. Readouts: "From the scanner: 0.80 m at 60°", "From the rover: 0.40 m ahead, 0.69 m left", "In the room: (0.50, 1.00)". With the rover draggable and rotatable, the point stays fixed in the room and the beam follows it, so the first two readouts change and the third never does. `hide: ["x", "y"]` keeps the room address back for a `PredictPanel` guess.
+
+**Direction mode (7.3).** The rover fixed at the origin facing 0°, and a draggable point. Readouts: across, up, up ÷ across, and `atan2(up, across)` in degrees, with the quarter of the plane the point is in shaded. Dragging the point between up-left and down-right shows up ÷ across giving the same number for opposite directions while `atan2` tells them apart.
 
 **Learner does.** Drags and turns. Questions in the lesson hide readouts (`hide`) until answered.
 
@@ -471,7 +554,8 @@ type FrameExplorerProps = {
 ```ts
 type RangeProbeProps = {
   sensor: "sonar" | "lidar" | "both";
-  objects?: ("wall" | "post" | "glass" | "cushion" | "corner")[];   // which objects are on the table
+  objects?: ("wall" | "post" | "glass" | "cushion" | "corner" | "doorway")[];   // which objects are on the table
+  distance?: [number, number];    // a slider for how far the sensor is from the objects, m; default none (drag instead)
   wallAngle?: [number, number];   // degrees from square-on; slider range; default [-80, 80]
   draggable?: boolean;            // drag objects and the sensor; default true
   showRays?: boolean;             // draw each sampled sound ray and its bounce; default true for sonar
@@ -486,13 +570,15 @@ type RangeProbeProps = {
 
 **Reports and gates.** `found`: each listed blind spot has been produced at least once (for example "angled-wall": the sonar reads no echo while the wall is within 2 m). The sonar stops hearing a flat wall once it is turned about 20° from square-on (`DEFAULT_ULTRASONIC`); the lesson's numbers use that.
 
+`doorway` is a wall with a 0.5 m gap, the sensor aimed at the middle of the gap (4.1's twist): from 1.5 m the 30° cone is 0.8 m across and the frame answers; closer than about 0.93 m the cone fits through and the sonar reads the room beyond; the lidar's beam passes the gap from any distance.
+
 **Notes.** `sensors.ts` `ultrasonic()` with `maxRange: 2`, `lidarWorld` for glass. Cushions need the "soft" material (S11).
 
 ### W13. `FilterScope`. Must-have (R2)
 
 **Purpose.** A noisy reading over time, and what averaging and medians do to it: less wobble, more delay.
 
-**Used in.** 4.2, 4.3, 4.5; 5.5 (noise on the D term).
+**Used in.** 4.2, 4.3, 4.5; 5.2 (what a gain does to noise); 6.2 (a threshold light).
 
 ```ts
 type FilterScopeProps = {
@@ -505,7 +591,11 @@ type FilterScopeProps = {
   sliders?: ("window" | "noise" | "outliers" | "rate")[];
   histogram?: boolean;           // show a histogram of raw readings with mean and spread marked
   truth?: boolean;               // show the true distance; default true
-  gate?: { type: "std-below"; value: number } | { type: "delay-above"; seconds: number } | { type: "tried"; filters: string[] };
+  gain?: [number, number];       // 5.2: a second trace, gain × (reading − true distance) as a speed in m/s (orange), with a gain slider over this range and its spread as a readout
+  distance?: number;             // "still": the parked distance in m; default 1 (6.2 parks at 0.30)
+  threshold?: { on: number; gap?: [number, number] };  // 6.2: a status light, red below `on`; with `gap`, a "Two thresholds" switch and a gap slider over this range
+  gate?: { type: "std-below"; value: number } | { type: "delay-above"; seconds: number } | { type: "tried"; filters: string[] }
+       | { type: "tried-thresholds" };  // at least 5 s with one threshold and 5 s with two
 };
 ```
 
@@ -513,13 +603,15 @@ type FilterScopeProps = {
 
 **Learner does.** Switches filters, moves the window and other sliders, taps "Restart".
 
-**Notes.** `filters.ts` has `MovingAverage`, `MovingMedian`, `ExpSmoother`, `histogram`, `stdDev`. A window of N samples delays a step by about (N − 1) ÷ 2 samples: 5 samples at 20 Hz is 0.1 s.
+**Notes.** `filters.ts` has `MovingAverage`, `MovingMedian`, `ExpSmoother`, `histogram`, `stdDev`, and a hysteresis switch. A window of N samples delays a step by about (N − 1) ÷ 2 samples: 5 samples at 20 Hz is 0.1 s.
+
+**Threshold light (6.2).** With `threshold`, the threshold is drawn as a dashed ink line across the trace and a light lane runs under it, red while the light is on and green while it is off, with a readout of changes ("Light changes: 9.8 a second" over the last 3 s, or "1 change in the last 60 s" when they are rare). With two thresholds on, the light turns red below `on` − gap ÷ 2 and green again only above `on` + gap ÷ 2, and both lines are drawn. Parked at 0.30 m with noise 0.01 m and 20 readings a second, one threshold at 0.30 m changes about 10 times a second (each reading has an even chance of landing either side); a gap of 6 cm (0.27 and 0.33 m) changes about once every 37 s on average (a reading 3 spreads out, 0.13% of readings).
 
 ### W14. `ScanView`. Must-have (R2)
 
 **Purpose.** A 360° scanner as both a picture and a list: which reading points where.
 
-**Used in.** 4.4, 6.5, 7.5, 8.5 (provisional beyond chapter 6).
+**Used in.** 4.4 (corridor moments, the doorway, the glass door), 7.3, 7.5, 8.1.
 
 ```ts
 type ScanViewProps = {
@@ -528,8 +620,14 @@ type ScanViewProps = {
   draggableRover?: boolean;       // default true
   views?: ("rays" | "ring" | "list")[];   // default all three
   noise?: number;                 // std, m; default 0.01
+  poses?: { label: string; x: number; y: number; theta: number }[];  // fixed moments to step through instead of dragging
+  view?: { x: [number, number]; y: [number, number] };            // the part of a long room to show
+  readouts?: ("front" | "left" | "right" | "behind" | "nearest")[];  // values in the stage's strip; "front" is robot.range()
   ask?: { prompt: string; angle: number; within: number };  // "Tap the reading that points at the doorway"
-  gate?: { type: "tapped"; angle: number; within: number } | { type: "moved" };
+  mode?: "readings" | "grid";    // default "readings"; "grid": scans fill in a map (8.1)
+  autopilot?: Behaviour;          // grid mode: the rover wanders by itself (C21)
+  duration?: number;              // grid mode: seconds of wandering; default 30
+  gate?: { type: "tapped"; angle: number; within: number } | { type: "moved" } | { type: "ran" };  // with poses, "moved" means every pose seen
 };
 ```
 
@@ -539,13 +637,19 @@ type ScanViewProps = {
 
 **Reports and gates.** `tapped`: the learner tapped a reading within `within` degrees of `angle` in the rover's frame.
 
+**With `poses`.** The rover cannot be dragged; chips under the stage ("1.0 m along", "2.0 m along", ...) jump between the moments, and the readouts update. 4.4 opens with three moments of the 3.5 corridor run: the front reading stays at 2.00 m while the reading to the left shrinks from 0.37 to 0.18 m.
+
+**Glass.** The scanner uses `lidarWorld`, so glass is invisible to it; glass panels are drawn cyan. With `readouts: ["front"]` the strip also shows the front sensor, which hears glass (4.4's twist: "Front sensor: 0.80 m" against "`scan[0]`: 1.50 m").
+
+**Grid mode (8.1).** The rover wanders the scene by itself (`autopilot`, C21: 7.3's wander) over an empty 10 cm grid, scanning once a second from its true pose. The cell where each reading ends is shaded: light grey after one hit, dark grey after two or more, so one stray reading does not block a cell. Readings that end outside the map are not drawn. Readouts: "Cells marked" (two hits or more), "Of the map's 80 blocked cells, found" and "Marked where the map says free". Most of the last are along the walls: the walls are the map's edge, and with 1 cm of noise about half the readings at a wall end a few millimetres inside it. `ran`: the wander finished.
+
 **Notes.** Scan rays start at the robot's centre while `robot.range()` starts at the front of the body (see api-requests.md); the list view says so in one line.
 
 ### W15. `LineSensorZoom`. Must-have (R2)
 
 **Purpose.** A close-up of the rover's nose over tape: what each line sensor reads as the rover drifts sideways, and why the steering signal has a dead zone, a useful slope, a flat top and a cliff.
 
-**Used in.** 5.4, 5.8; 7.2 (floor stripes as landmarks, provisional).
+**Used in.** 5.4; 7.2 (floor stripes as landmarks, provisional).
 
 ```ts
 type LineSensorZoomProps = {
@@ -568,7 +672,7 @@ type LineSensorZoomProps = {
 
 **Purpose.** A controller you can tune by hand, with every run kept as a ghost so you can compare. The workhorse of chapter 5.
 
-**Used in.** 5.1 (on-off), 5.2, 5.3, 5.5, 5.6, 5.7.
+**Used in.** 5.2 (park), 5.3 (heading), 5.5 (lift; park with a D slider), 5.6 (lift with the package).
 
 ```ts
 type GainSweepProps = {
@@ -577,7 +681,9 @@ type GainSweepProps = {
   gains?: { kp?: [number, number]; ki?: [number, number]; kd?: [number, number] };  // which sliders appear, with ranges
   initial?: { kp?: number; ki?: number; kd?: number };
   log?: boolean;                          // logarithmic sliders; default false
-  payload?: boolean;                      // park and line plants: the loaded rover
+  payload?: boolean;                      // park and line plants: the loaded rover; lift plant: the package (1.5 V of load)
+  rover?: "standard" | "cargo";           // line plant: which rover (S2)
+  show?: ("slope" | "area" | "terms")[];  // extra drawing on the plot, see below
   disturbance?: string;                   // label of a "Push" button, e.g. "Add 100 g", "Knock it 20°"
   spec?: { overshoot?: number; settle?: number; band?: number; error?: number };  // drawn as a target box on the plot
   ghosts?: number;                        // default 5
@@ -588,12 +694,14 @@ type GainSweepProps = {
 
 **Plants.**
 
-- `park`: the rover starts 1.5 m from a wall and must hold 0.30 m. Error = range − 0.30. Command: forward speed = controller output, limited to ±0.5 m/s (±0.46 with the payload). Range sampled at 20 Hz, loop at 20 Hz. Plot: range against time, setpoint line at 0.30 m, a red band at 0 (contact).
+- `park`: `dock-wall`, the wall's face 1.31 m from the rover's front; hold 0.30 m. Error = range − 0.30. Command: forward speed = controller output, limited to ±0.5 m/s (±0.46 with the payload). Range noise 0.01 m, sampled at 20 Hz, loop at 20 Hz. The D term is kd × (this error − the last) ÷ 0.05 s on the raw readings, unsmoothed, so 5.5 can show it shaking: with kp 4 the wheel speed's spread after parking is about 0.02 m/s at kd 0, 0.05 at kd 0.3, 0.07 at 0.5 and 0.11 at 1.0 (kp 10 alone: 0.06; kp 20: 0.13). Plot: range against time, setpoint line at 0.30 m, a red band at 0 (contact).
 - `heading`: drive at 0.25 m/s holding heading 0 with a 1% motor mismatch; turn rate = controller output on the gyro heading. Plot: heading (degrees) and sideways drift (cm).
 - `line`: follow a test loop of 4 cm tape at a speed slider (0.1 to 0.5 m/s); turn rate = controller output on `right - left` of the outer sensors. Plot: distance of the rover's centre from the tape (from the simulator's truth, labelled as such) and a lap time.
-- `lift`: the package lift: a motor and a 2 cm spool raising the package 0.10 m (5 rad of spool turn). The package's weight is a constant load worth 1.5 V of input. Effort = controller output in volts, limited to ±6 V. Plot: height (cm) against time with the 10 cm setpoint.
+- `lift`: the package lift, as the motor scenes `lift-empty` and `lift-package` (section 6): a 2 cm spool raising a platform to 10 cm (5 rad of spool turn), gain 2.2 rad/s per volt, lag 0.25 s. With `payload`, the package's weight is a constant load worth 1.5 V. Error in cm; gains in V/cm, V per cm/s and V per cm·s. Loop at 50 Hz: rate = (error − last error) ÷ 0.02 s; the I term adds error × 0.02 only while the command is inside ±6 V (as 5.6 task 2), so the sweep never shows windup and 5.6's own code can. Effort = controller output in volts, limited to ±6 V. Each run is 3 s (4 s with the package). Plot: height (cm) against time with the 10 cm setpoint. Reference points: P 1.5 peaks at 12.0 cm and settles (±2 mm) by 1.8 s; P 0.5 peaks at 10.6 cm, 2.0 s; PD 1.5 and 0.25 peaks at 10.1 cm, 0.9 s; kd 0.5 takes 1.7 s, kd 1.0 3.0 s. With the package: PD 1.5 and 0.25 sits at 9.0 cm; kp 5 with kd 0.25 sits at 9.7 cm after a 10.5 cm peak; adding ki 1 gives a 10.1 cm peak and settles by 1.0 s.
 
-**Shows.** The plot (signal yellow, setpoint ink, ghosts faded and labelled with their gains), the stage when `view` includes it, and metrics: overshoot (%), settling time (s, to within `band`), steady-state error, and badges for contact and "still oscillating at the end".
+**Shows.** The plot (signal blue, setpoint ink, ghosts faded and labelled with their gains), the stage when `view` includes it, and metrics: overshoot (%), settling time (s, to within `band`), steady-state error, and badges for contact and "still oscillating at the end".
+
+**`show`.** `slope`: the learner scrubs the plot; a short violet line touches the error curve at that moment, labelled with its slope (cm/s on the lift: about −22 cm/s at 3 cm short under P 1.5). `area`: the error between the curve and the setpoint is shaded as it builds up, with the running total as a readout. `terms`: one bar each for P, I and D in the command's units (V on the lift), live during a run and at the scrubbed moment afterwards; 5.6 relies on the I bar standing at 1.5 V while the P bar shrinks to nothing.
 
 **Learner does.** Moves sliders, taps Run (each run is 6 s unless the plant says otherwise), taps the disturbance button during a run.
 
@@ -608,10 +716,13 @@ type GainSweepProps = {
 **Used in.** 5.7; 10.4 (provisional).
 
 ```ts
+type Axis = { gain: "kp" | "kd" | "ki"; values: number[] } | { gain: "kp" | "kd" | "ki"; range: [number, number]; steps: number };
 type GainMapProps = {
   plant: "line" | "park";
-  axes: { x: { gain: "kp" | "kd" | "ki"; range: [number, number]; steps: number }; y: { gain: "kp" | "kd" | "ki"; range: [number, number]; steps: number } };
-  score: "lap-time" | "settle-time" | "overshoot";
+  rover?: "standard" | "cargo";   // line plant; 5.7 uses "cargo"
+  speed?: number;                 // line plant: forward speed, m/s; default 0.5
+  axes: { x: Axis; y: Axis };     // explicit values are preferred: the interesting gains are not evenly spaced
+  score: "lap-time" | "settle-time" | "overshoot";   // lap-time: the second lap on the test loop (the first starts from rest)
   budget?: number;            // tests allowed before the whole map is revealed; default 12
   reveal?: "after-budget" | "on-request";
   seed?: number;
@@ -619,9 +730,11 @@ type GainMapProps = {
 };
 ```
 
-**Shows.** A grid (8 × 8 by default) of hidden cells. Tapping a cell runs that gain pair (a 6 s run plays in a small stage) and colours the cell by score; failed runs (left the line, hit the wall) are hatched. After the budget, the whole map is revealed with the best cell outlined and the learner's path through it drawn in order.
+**Shows.** A grid (8 × 8 by default) of hidden cells. Tapping a cell runs that gain pair (for the line plant its second lap plays at 4× in a small stage, about 3 s; for park a 6 s run) and colours the cell by score; failed runs (left the line, hit the wall) are hatched red. After the budget, the whole map is revealed with the best cell outlined and the learner's path through it drawn in order.
 
 **Reports and gates.** `within`: the learner found a cell scoring within `percent` of the best. Every cell is scored headless in advance with `runner.ts` so the reveal is instant.
+
+**5.7's map, as modelled.** Cargo rover, `test-loop`, 0.5 m/s, kp values 1, 2, 3, 4, 6, 8, 12, 16 and kd values 0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8, 1.2. Best: 11.26 s at kp 8, kd 1.2. Within 2% (11.49 s or less): 34 of 64 cells, every one with kd 0.3 or more. Every failure sits in the kd 0 row (kp 1 and 2) or the kp 1 column (kd 0.6 or less). The kd 0 row's best is 12.64 s at kp 4. Re-measure with the built simulator and adjust the chapter's numbers if they move.
 
 ### W18. `StateMachineView`. Must-have (R2)
 
@@ -639,17 +752,17 @@ type StateMachineViewProps = {
 };
 ```
 
-**Shows.** Rounded boxes for states; the current one filled yellow; the arrow most recently taken flashes for 0.5 s; a lane of coloured bands underneath shows the history (the same colours as the recorder's `state` lane).
+**Shows.** Rounded boxes for states; the current one filled blue; the arrow most recently taken flashes for 0.5 s; a lane of coloured bands underneath shows the history (the same colours as the recorder's `state` lane).
 
 **Reports and gates.** States visited and arrows taken.
 
-**Notes.** `fsm.ts` exists for built-in machines. In code labs it is fed by `plot("state", name)` (C10).
+**Notes.** `fsm.ts` exists for built-in machines. In code labs it is fed by `plot("state", name)` (C10). The built-in `box-on-line` machine (6.1) is the lesson's reference program: states follow, back up and turn around; follow is P on the outer pair of line sensors at 0.3 m/s with a gain of 3 rad/s; back up runs 0.5 s at −0.2 m/s; turn around spins at 2 rad/s and ends when a line sensor reads under 0.5, after at least 1 s; cargo rover on `box-on-line`. It meets the box's east face at 8.8 s and its west face at 29 s.
 
 ### W19. `ClipQuiz`. Must-have (R2)
 
 **Purpose.** "What went wrong?" A short replay of a failing run, a question, and then the same replay with the cause marked.
 
-**Used in.** 4.6, 8.6; 6.4; 10.3 and 11.1 (provisional).
+**Used in.** 4.6, 8.6, 9.6; 6.4 (two clips), 6.5 (a fall); 10.3 and 11.1 (provisional).
 
 ```ts
 type ClipQuizProps = {
@@ -689,21 +802,217 @@ type ExplainMomentProps = {
 
 **Reports and gates.** `written`: at least `minWords` words and a chosen moment. No marking: the course does not grade writing.
 
+### W21. `OdometryView`. Needed later (R3, 7.1)
+
+**Purpose.** Dead reckoning made visible: the true rover (blue) and where its wheel counts say it is (violet ghost), one move at a time, then over a long drive.
+
+**Used in.** 7.1 (`step`), 7.2 (`straight`, `track`).
+
+```ts
+type OdometryViewProps = {
+  mode: "step" | "straight" | "track";
+  pose?: [x: number, y: number, theta: number];   // step: the start, default (1.00, 0.50, 30°)
+  wheels?: [left: number, right: number];          // step: each wheel's roll for the next move, m; sliders −0.10 to 0.10
+  hide?: ("x" | "y" | "theta")[];                  // step: new-pose readouts held back until a question is answered
+  distance?: number;                               // straight: metres driven, default 2
+  wheelBias?: number;                              // straight: the right tyre larger by this fraction, default 0.006
+  scene?: SceneInput;                              // track: default "station-loop"
+  rover?: { seed?: number; noise?: RoverNoise };   // track: "Realistic 1" by default
+  laps?: number;                                   // track: default 20, played at up to 50×
+  resets?: boolean;                                // track: the "Reset at the stripes" switch's starting position
+  gate?: { type: "moved" } | { type: "tried-both" } | { type: "ran" };
+};
+```
+
+**Step mode.** The rover at `pose` with a short trail, two wheel sliders and a Move button. A move uses the lesson's own formula, so its numbers match `update_pose()`: the middle moves the average of the two wheels along the old heading (across d·cos θ, up d·sin θ), then the rover turns by their difference over the wheel base (0.14 m). Readouts: d, the turn in radians and degrees, across, up, and the new x, y and θ. Each move is listed ("Move 3: 0.04 m, turned 8.2°"), so the learner sees moves add up.
+
+**Straight mode.** The rover drives `distance` metres on equal wheel commands with its right tyre larger by `wheelBias`, so it curves gently left while its counts say straight. Two violet ghosts: "distance error only" (the true heading, the counted distance: 0.6 cm behind after 2 m) and "heading error only" (the counted heading, the true distance: 8.6 cm to the side). Readouts give each ghost's gap. A second run of twice the distance shows the heading ghost's gap growing four times (34 cm at 4 m).
+
+**Track mode.** `station-loop` with the built-in `follow-line` at 0.25 m/s. A violet tick on the tape marks where the count says the rover is (the counted distance, round the lap). Readouts: lap, "Count says … m", "Truly … m" (the distance along the tape to the point nearest the rover), "Off by … cm". The switch "Reset at the stripes" sets the count to a stripe's known distance whenever the middle line sensors cross it (S22). Without resets, Realistic 1 ends 62 cm behind after 20 laps; even the clean rover ends 25 cm behind, because it cuts the corners. With resets it stays within 2.5 cm.
+
+**Reports and gates.** `moved`: any move in step mode. `tried-both`: a full lap with each setting of the switch. `ran`: one full run.
+
+**Built on.** `localization.ts` `odometryStep` (straight and track), `ticksToDistance`; the step formula as above.
+
+### W22. `BeliefBars`. Needed later (R3, 7.4)
+
+**Purpose.** A belief over places that the learner updates by hand: sense, multiply, rescale, move, blur.
+
+**Used in.** 7.4.
+
+```ts
+type BeliefBarsProps = {
+  places?: number;                         // default 10, numbered from 0
+  doorways?: number[];                     // default [1, 4, 5, 8]
+  loop?: boolean;                          // the corridor joins up, so moving off place 9 lands on 0; default true
+  sensorRight?: number;                    // how often the doorway sensor is right; default 0.9
+  sensorSlider?: boolean;                  // a slider for sensorRight, 0.5 to 1
+  trustSwitch?: boolean;                   // the switch "Trust the sensor completely" (sensorRight = 1)
+  moveNoise?: { exact: number; short: number; long: number };  // default 0.8, 0.1, 0.1
+  reading?: "doorway" | "wall";            // what Sense reads when there is no hidden robot
+  robot?: { start: number; wrongAt?: number[] };  // play mode: a hidden robot whose readings feed Sense
+  mode?: "manual" | "play";
+  gate?: { type: "sensed" } | { type: "one-above"; value: number };
+};
+```
+
+**Shows.** The corridor as a strip of places with the doorways drawn as gaps, and a violet bar above each place, its value to two decimals. Sense plays in two parts: Multiply (each bar times how likely the reading is there, with the total shown: 0.42 after one "doorway" from even bars) and Rescale (every bar divided by that total). Move shifts every bar one place along, with the spill to the places either side drawn as it happens. In play mode the readings come from the hidden robot, which is revealed (blue) when a bar passes the gate's value; `wrongAt` makes the sensor lie at those places. With the trust switch on, one wrong reading makes every bar 0, and the widget says "Every place is now impossible."
+
+**Reports and gates.** `sensed`: one Sense. `one-above`: some bar above `value` (7.4: 0.5).
+
+**Built on.** `localization.ts` `uniformBelief`, `senseUpdate` (given hit and miss chances of 0.9 and 0.1, not its defaults), `moveUpdate` (0.8, 0.1, 0.1, joined up), `normalise`.
+
+### W23. `ParticleView`. Needed later (R3, 7.5)
+
+**Purpose.** A particle filter that the learner steps through: move every guess, weigh each against the scan, resample.
+
+**Used in.** 7.5 (step mode). The code labs of 7.5 and 7.6 draw their clouds the same way (api-requests.md A12).
+
+```ts
+type ParticleViewProps = {
+  scene: SceneInput;                       // "particle-room"
+  count?: number;                          // guesses, default 300
+  spread?: number;                         // the score's spread, m; default 0.10
+  beams?: number[];                        // scan readings scored; default every fourth of 36
+  fresh?: number;                          // fresh guesses per round; default 0
+  rover?: { x: number; y: number; theta: number };  // the hidden rover's start
+  step?: number;                           // seconds the hidden rover wanders between rounds; default 0.25
+  reveal?: number;                         // show the true rover once the cloud is this tight, m; default 0.10
+  gate?: { type: "rounds"; count: number } | { type: "ran" };
+};
+```
+
+**Shows.** The room, the guesses as small violet arrows spread over the open floor, and the buttons Move, Weigh and Resample, lit in turn, with Auto to repeat the three. Move: the hidden rover wanders for `step` seconds; every arrow moves by the same counts, each with its own wobble (0.01 m, 0.01 m and 0.02 rad, as 7.5's code), so the cloud fans out a little. Weigh: each arrow gets a dot whose area follows its weight; an inset, "What the scanner sees", draws the real scan as cyan rays. Resample: small dots fade out and big ones split into copies. Readouts: round, "Guesses spread over … m" (the radius round the cloud's middle that holds 90% of them), the best weight. When the spread falls below `reveal`, the true rover fades in under the cloud. The author picks `rover` so the cloud gathers within about five rounds (check when built).
+
+**Reports and gates.** `rounds`: that many full rounds of move, weigh and resample.
+
+**Built on.** `localization.ts` `createParticles`, `predict`, `weigh` (with 7.5's bell-shaped score), `resample` (its `inject` option for `fresh`), `estimate`.
+
+### W24. `GridSearch`. Needed later (R3, 8.1)
+
+**Purpose.** A grid you can search by hand: see a room become cells, check one cell at a time, and compare searches by how many cells they check.
+
+**Used in.** 8.1 (map mode), 8.2 (step mode on the small room; the flat with "Take the newest cell first"; a replay), 8.3 (a replay; A* in step mode; greedy; diagonal steps), 8.4 (the inflate slider).
+
+```ts
+type GridSearchProps = {
+  mode: "map" | "step" | "run";
+  grid?: "scene" | string[];          // "scene": the scene's map (S25); or rows as strings, top row first, "#" blocked
+  scene?: SceneInput;                 // "plan-flat"; drawn under the grid in map mode
+  cellSizes?: number[];               // map mode: the switch; default [0.05, 0.10, 0.20]; other modes use 0.10
+  start?: [number, number];           // (col, row); default the cell holding the scene's start
+  goal?: [number, number];            // (col, row); default the cell holding the scene's first goal
+  algorithm?: "bfs" | "astar" | "greedy";                     // default "bfs"
+  switches?: ("newest-first" | "algorithm" | "diagonal")[];  // controls shown under the grid
+  inflate?: number | { max: number }; // grow blocked cells by this many cells; { max } shows a slider from 0
+  numbers?: "none" | "steps" | "steps+guess";  // what found cells show; default "steps" in step mode
+  speed?: number;                     // cells checked per second in run mode; default 60
+  gate?: { type: "tried-sizes" } | { type: "steps"; count: number } | { type: "ran" } | { type: "tried"; values: number[] };
+};
+```
+
+**Modes.**
+
+- `map`: the scene from above with the grid laid over it at the chosen size, blocked cells dark grey (S25's rule). Readouts: "26 × 22 = 572 cells, 80 blocked". For `plan-flat`: 5 cm, 52 × 44 = 2,288 cells, 280 blocked; 10 cm, 572 and 80; 20 cm, 13 × 11 = 143 and 28. Tapping a cell shows its (col, row) and the room position of its middle.
+- `step`: Step checks one cell (takes one off the frontier); Play repeats. Found cells show `numbers`; the frontier is ringed in cyan; checked cells are pale violet, their order shown on request; when the goal is checked the route is drawn as a yellow line. Readouts: cells checked, cells on the frontier, route length.
+- `run`: the search plays at `speed` with a counter climbing; at the end the route is drawn and the readouts give its length in steps and metres and the cells checked. Running again with a switch changed keeps the last route as a faint ghost.
+
+**The rules, exactly as the course's code**, so its counts match the console's:
+
+- Neighbours in the order right, up, left, down (`STEPS`). A cell is free if it is on the map and ".".
+- Breadth-first: a queue; a cell is recorded (`came_from`) when first found. "Take the newest cell first" pops from the back instead, cells still recorded when first found. Flat, start (3, 2) to dock (22, 18): 35 steps, 469 checked; newest first, 209 steps, 298 checked. Small room, (0, 5) to (4, 3): 6 steps, 20 checked.
+- A*: a heap of (steps + guess, guess, cell), compared in that order, so ties go to the smaller guess and then to the smaller (col, row). An entry is skipped when its cell has since been reached in fewer steps, and a neighbour is entered again only when reached in strictly fewer. The guess is across plus up. Flat to the dock: 35 steps, 206 checked; to (15, 20): 30 steps, 31 checked; small room: 6 and 11.
+- Greedy: a heap of (guess, cell); a cell is recorded when first found and never entered again. Flat to the dock: 61 steps, 169 checked; to (15, 20): 30 and 31. Ties decide this: breaking them first come, first served gives 35 steps after 36 checks, so the heap must compare (guess, col, row).
+- Diagonal steps (switch): eight neighbours, the four straight ones first, then right-up, left-up, left-down, right-down, each costing √2; a diagonal step is allowed only if both cells beside it are free, so it never cuts a corner. The guess becomes max(dx, dy) + (√2 − 1) × min(dx, dy). The flat's route to the dock: 3.21 m. Lengths are shown in metres.
+- Inflate: a cell becomes blocked if any cell within `n` across and `n` up (a square) is blocked or off the map, as 8.4's code. `plan-flat`: 310, 151 and 22 free cells at 1, 2 and 3; A* routes of 43 and 47 steps, then "No route" (the bay is closed). Grown cells are light grey.
+- Cells checked: the number taken off the frontier, the goal included. Entries A* skips are not counted.
+
+**Learner does.** Switches the cell size, taps Step or Play, flips switches, drags the inflate slider.
+
+**Reports and gates.** `tried-sizes`: every cell size shown at least once. `steps`: at least `count` Steps. `ran`: a run finished. `tried`: each listed inflate value tried.
+
+**Built on.** `grid.ts`: `gridFromWorld` (rows flipped to top first, S25), `inflate` (it grows round; add a square option, or use 8.4's few lines), `createSearch` (add newest-first and the tie rules above, or write the searches here: each is about 20 lines). Tests pin every number above.
+
+### W25. `ArmExplorer`. Needed later (R4, 9.1)
+
+**Purpose.** The two-joint arm seen from the side, to pose by hand: set the angles and see where the hand goes, drag the hand and see the angles, paint every place it can reach, see a pose as a point in joint space, and read the joint speeds and efforts a motion asks for.
+
+**Used in.** 9.1 (sliders; the workspace sweep), 9.2 (drag, with both answers; elbow down at table height), 9.3 (joint space with obstacles; a joint move, the lab's straight line, the swing over the top), 9.4 (stretch: joint speeds).
+
+```ts
+type ArmExplorerProps = {
+  mode: "sliders" | "drag" | "stretch";
+  scene?: SceneInput;                  // "arm-bench" (default) or "sorting-bench", with S27's options (start, pad, items, holding)
+  elbow?: -1 | 1;                      // drag mode: which answer the arm takes; default -1 (elbow up on the right)
+  showOther?: boolean;                 // drag mode: the other answer as a pale blue ghost, with a switch to flip
+  workspace?: boolean;                 // a "Sweep" button that paints every wrist position the arm can reach
+  jointSpace?: boolean;                // the joint-space square beside the side view
+  obstacles?: boolean;                 // shade poses in the square where the arm, fingers or a held item would touch something
+  play?: { from: [number, number]; to: [number, number]; elbowFrom?: -1 | 1; elbowTo?: -1 | 1; how: "joint" | "straight"; speed?: number };
+  replay?: { lab: string };            // the last run of a CodeLab on the page, in both views
+  stretch?: { y: number; from: number; to: number; speed: number };  // default { y: 0, from: 0.20, to: 0.349, speed: 0.10 }
+  load?: number;                       // newtons in the fingers: effort bars for both joints against their limits
+  pad?: [number, number];              // a yellow target
+  readouts?: ("angles" | "hand" | "distance" | "speeds" | "efforts")[];
+  gate?: { type: "moved" } | { type: "swept" } | { type: "dragged"; to: [number, number]; bothElbows?: boolean } | { type: "ran" };
+};
+```
+
+**Views.**
+
+- Side view: the bench (pedestal, table, items, bins), the arm blue, the gripper hanging level, the hand's path a thin blue line during a move. With "angles", each joint's angle is drawn at the joint in degrees.
+- `sliders`: shoulder −20° to 200°, elbow −149° to 149°, in steps of 1°.
+- `drag`: the hand follows the pointer, solved with the chapter's formulas (9.2) for `elbow`. Outside the workspace it stops at the reachable point nearest the pointer, and a readout says "Out of reach". A target the chosen answer can't use (past a limit, or the elbow under the table) shows that answer's ghost through the table and the readout "Shoulder past its limit".
+- `workspace`: "Sweep" runs both joints through their ranges in about 3 s and paints the wrist positions where nothing touches the table: a ring from 0.105 m to 0.35 m round the shoulder, cut off above the table.
+- `jointSpace`: a square with the shoulder angle across and the elbow angle up and a dot for the pose; dragging the dot poses the arm. With `obstacles`, poses that touch something are shaded grey, computed on a 2° grid when the widget loads (about 16,500 poses). A joint move draws a straight line in the square; a straight move, a curve.
+- `stretch`: the hand moves straight out at height `y` at `speed`, exactly, with orange bars for the joint speeds the motion asks for and the 2 rad/s limit marked. Here the hand keeps up even past the limit: the widget shows what the motion asks of the joints; the code lab shows what the arm does (S27).
+- `load`: two effort bars, the shoulder's W × x against 0.6 N·m and the elbow's against 0.5 N·m, red past a limit. Readouts only: the widget's arm does not sink.
+
+**Numbers to test.** Hand at (90°, −90°): (0.20, 0.15); (60°, −60°): (0.275, 0.130); (−16.3°, 90°): (0.20, 0.15). (0.30, 0) solves to (36.3°, −62.7°); (0.25, −0.04) elbow down needs the shoulder at −61.2°. Inside of the ring 0.105 m. The tall-box joint move, (0.20, 0.15) to (0.20, −0.04): (90°, −90°) to (55.5°, −110.4°), bowing 2.2 cm right, touching the tall box at 0.11 s; the straight line's curve in the square bows up to 12° from the joint move's line. The swing from (0.23, 0.05) elbow −1 to (−0.12, 0.05) elbow 1: 2.06 s, the arm straight at 68° at 0.84 s, the hand up to 0.339 m. Stretch at 0.10 m/s: 0.20 m, shoulder 0.52 and elbow 0.72 rad/s; 0.30 m, 0.67 and 1.13; 0.34 m, 1.40 and 2.43; 0.349 m, 4.37 and 7.64; the elbow passes 2 rad/s at 0.335 m.
+
+**Learner does.** Moves sliders, the hand or the dot; taps Sweep, Play and the elbow switch.
+
+**Reports and gates.** `moved`: both sliders, or the dot, moved. `swept`. `dragged`: the hand within 1 cm of `to`, with both elbows if `bothElbows`. `ran`: a play, replay or stretch finished.
+
+**Built on.** `arm.ts` (forward kinematics, limits, joint speed) and S27's side view and contact rules.
+
+### W26. `GripLab`. Needed later (R4, 9.5)
+
+**Purpose.** Two fingertips on an item, seen from the side, to find out what holds: whether friction can carry the weight, and whether each finger's push lies inside the friction cone where it touches.
+
+**Used in.** 9.5 (a box with squeeze and μ; the lying bottle at several heights; μ raised to 1.0).
+
+```ts
+type GripLabProps = {
+  item: "box" | "can" | "bottle";                     // S27's items: box 3 cm square, can standing 3 × 4 cm, bottle lying, 4 cm across
+  squeeze?: number | { min: number; max: number };    // N per finger; default 5; a range shows a slider
+  mu?: number | { min: number; max: number };         // default the item's own (box 0.5, can 0.4, bottle 0.3)
+  weight?: number;                                    // N; default the item's own (0.5, 1, 2)
+  height?: number | { min: number; max: number };     // grasp height above the table, m; default 0.01
+  readouts?: ("weight" | "carry" | "tilt" | "cone")[];
+  gate?: { type: "lifted"; outcomes?: ("held" | "slid" | "squirted")[]; heights?: number };
+};
+```
+
+**Shows.** The item on the table and the two fingers closing on it at the grasp height. Each finger's push is an orange arrow, straight across; at each contact a grey friction cone, half-angle tan⁻¹ μ, sits on the line square to the surface there, turning green when the push lies inside it and red when it does not. Readouts: the weight; "friction can carry" 2 × μ × squeeze; the tilt of the surface under each fingertip; the cone's half-angle.
+
+**Lift.** "Lift" runs S28 and plays the result: "Held" (the item rises with the fingers), "Slid out" (friction can't carry the weight; the item stays on the table) or "Squirted out" (the push is outside the cone; the item pops out of the fingers and, if round, rolls off the table). Numbers to test: the bottle at 1 cm with μ = 0.3: tilt 30°, cone 16.7°, squirted; held from 1.43 cm to 2.57 cm; at 2 cm with a squeeze under 3.33 N, slid out; μ = 1.0 at 1 cm: held. The box slides out below a squeeze of 0.5 N.
+
+**Learner does.** Moves the sliders and taps Lift.
+
+**Reports and gates.** `lifted`: at least one lift with each listed outcome, and at `heights` different grasp heights if given.
+
+**Built on.** S28.
+
 ## 4b. Shared widgets for chapters 7 to 11 (provisional)
 
-These are sketched so the platform can plan. Full specs arrive with their chapter files.
+These are sketched so the platform can plan. Full specs arrive with their chapter files: `OdometryView`, `BeliefBars`, `ParticleView`, `GridSearch`, `ArmExplorer` and `GripLab` are now W21 to W26 in section 4.
 
 | Widget | Purpose | Lessons | Built on | Priority |
 |---|---|---|---|---|
-| `OdometryView` | The true rover (yellow) and where its wheel counts say it is (violet ghost), drifting apart; floor stripes that snap the ghost back when crossed. | 7.1, 7.2 | `localization.ts` `odometryStep` | Needed later (R3) |
-| `BeliefBars` | A corridor of cells with doors and a bar chart of belief; "Sense" and "Move" buttons; a slider for how often the door sensor is right. | 7.4 | `uniformBelief`, `senseUpdate`, `moveUpdate`, `entropy` | Needed later (R3); prototype early |
-| `ParticleView` | Particles as violet arrows; step through predict, weigh (dot size), resample; a count slider; spread readout. | 7.5, 7.6 | `createParticles`, `predict`, `weigh`, `resample`, `estimate` | Needed later (R3) |
-| `GridSearch` | Tap to draw walls, drag start and goal; breadth-first, greedy or A*; step or play; visited and frontier cells shaded; an inflation slider. | 8.1 to 8.4 | `grid.ts` `createSearch`, `inflate` | Needed later (R3) |
-| `ArmExplorer` | The two-joint arm with joint sliders or a draggable tip (elbow up or down); reachable area shaded; a linked joint-space square; awkward poses flagged. | 9.1 to 9.4 | `arm.ts` | Needed later (R4) |
-| `GripLab` | Side view of the gripper and an object (box, standing cylinder, lying cylinder); grip width and squeeze; a shake test; the friction cone drawn at each contact. | 9.5 | new grasp model (S28) | Needed later (R4) |
 | `TeachRecorder` | Drive with the `JogPad` to record examples, train a small network in the page, test it, take over when it drifts to add recovery examples. | 10.2, 10.3, 10.6 | new trainer (S30) | Needed later (R4); prototype early |
 | `RewardLab` | The learner writes `reward(s)` in Python; a search improves a line follower's settings over generations; the best behaviour plays. | 10.4 | new optimiser (S31) | Needed later (R4) |
-| `FleetReport` | Success rate over many seeds: a grid of thumbnails, failures grouped by cause, each opening its replay. | 11.1, 11.2 | `runner.ts` `fleet` | Needed later (R4) |
+| `FleetReport` | Success rate over many seeds: a grid of thumbnails, failures grouped by cause, each opening its replay. | 11.1, 11.2 | `runner.ts` `fleet`; can grow out of `BatchRunner`'s tiles (W7, 7.5) | Needed later (R4) |
 
 ## 5. Simulator features
 
@@ -716,6 +1025,8 @@ Give `RoverParams` a second time constant, `brakeTau`. Rules per wheel, each ste
 ### S2. Payload preset. Must-have (R1)
 
 `payload: true` on a scene or widget puts the package on the rover: each wheel loses 0.04 m/s in the direction it is turning (the bench motor's 0.485 V load), `motorTau` becomes 0.10 s and `brakeTau` 0.02 s, and the rover glyph shows a box. A wheel commanded slower than 0.04 m/s does not turn. Results the chapters quote: program A stops at 0.40 m loaded against 0.50 m empty (10 cm short); half-speed cruise is 0.21 m/s instead of 0.25 m/s; full speed is 0.46 m/s. Used in 1.5, 2.1, and the loaded-rover steps of chapters 4 and 5.
+
+**`cargo` (5.7, 5.8).** The rover carrying a full crate: the same 0.04 m/s loss per wheel, `motorTau` 0.30 s and `brakeTau` 0.10 s, and the glyph shows a crate. It can be written today as `rover: { load: 0.04, motorTau: 0.3, brakeTau: 0.1, payload: true }`; the request is the name `rover: "cargo"` and the crate glyph. Results the chapter quotes (test loop, 0.5 m/s): the 5.4 P follower with gain 3 weaves through about 20° on the straights and laps in 13.5 and 14.3 s (10.3 s empty); gain 2 leaves the line on the third curve; PD with kp 3 and kd 0.4 laps in 11.7 and 11.4 s.
 
 ### S3. Scripted moving obstacles. Must-have (R1)
 
@@ -759,23 +1070,27 @@ Scenes set `scanner: 36` (10° apart) wherever `robot.scan()` is used, from 4.4 
 
 ### S13. Gyro. Exists (R2)
 
-`noise.gyro` and `noise.gyroDrift`. Chapter 5 uses a small drift to show that a gyro also needs checking against something else (numbers in chapter 5).
+`noise.gyro` and `noise.gyroDrift`. Chapter 5 uses the gyro without drift; drift is 7.2's subject.
 
-### S14. Coverage. Must-have (R2)
+**Knock (5.3).** A scene or variant may carry `knock: { t: number; angle: number }`: at time `t` the rover's heading jumps by `angle` (radians, positive to the left), as if shoved, without moving its centre, and the gyro reads the change. 5.3's twist uses `{ t: 4, angle: 0.35 }`: with heading hold at a gain of 5 the rover turns back to its old heading and ends about 2.5 cm to the side of its old path.
 
-A 5 cm grid over the floor. Reachable cells: those whose centre the rover's centre could reach, found by flood fill from the start over the obstacles grown by the body radius (0.09 m). A reachable cell is covered once its centre has been inside the rover's body disc. Coverage = covered ÷ reachable. The viewport tints covered cells pale yellow and shows "Covered: 63%". Check: `{ type: "coverage"; min: number; by?: number }` (fraction, seconds), and `{ type: "never-stuck"; window: number; minMove: number }` (the rover's centre moves at least `minMove` metres in every `window`-second span; 6.5 uses 20 s and 0.05 m).
+### S14. Coverage, stuck, and floor that ends. Must-have (R2)
+
+A 5 cm grid over the floor. Reachable cells: those whose centre the rover's centre could reach, found by flood fill from the start over the obstacles grown by the body radius (0.09 m). A reachable cell is covered once its centre has been inside the rover's body disc. Coverage = covered ÷ reachable. The viewport tints covered cells pale green and shows "Covered: 63%". Check: `{ type: "coverage"; min: number; by?: number }` (fraction, seconds), and `{ type: "never-stuck"; window: number; minMove: number }` (the rover's centre moves at least `minMove` metres in every `window`-second span; 6.3 and 6.5 use 20 s and 0.05 m).
+
+**Drops (6.5).** A rover scene may list `drops: { x: number; y: number; w: number; h: number }[]`: rectangles of floor that end, such as the top of a staircase. Drawn as a dark hatched area with a step edge on the floor side, labelled "Stairs". Line sensors over a drop read 0, as a real downward-facing sensor reads no reflection; the range sensor and the scanner do not see a drop and read past it to whatever lies beyond. When the rover's centre crosses into a drop the run ends, the stage's strip shows "Fell down the stairs at 30.6 s", and the check `{ type: "no-falls" }` fails. Drops are not reachable floor. The flight recorder keeps the last frames, so the fall can be replayed (6.5's `ClipQuiz`).
 
 ### S15. Laps and leaving the line. Must-have (R2)
 
-A track world has a `startLine` (two points). A lap counts when the rover's centre crosses it in the track's direction after passing the far half of the track. Leaving the line: both outer line sensors read brighter than 0.5 for longer than the check's `maxOff`. Feeds C8.
+A track world has a `startLine` (two points) and, for the race, a `par` (C8). A lap counts when the rover's centre crosses the start line in the track's direction after passing the far half of the track. Leaving the line is judged from the simulator's truth: the midpoint of the line-sensor bar (7.75 cm ahead of the wheel axle) is more than 6 cm from the tape's centre line. An earlier draft used "both outer sensors brighter than 0.5", but with 4 cm tape and the outer sensors 3 cm either side, both read bright when the rover is perfectly centred, so that rule would fail a perfect run. Feeds C8.
 
 ### S16. World generators. Must-have (R2)
 
-`trackWorld(seed, { length: [5, 8], minRadius: 0.25, tape: 0.04 })`: a closed, smooth, non-crossing tape loop inside a room with 0.3 m clear around it, a start pose on the tape and a start line (5.8). `vacuumRoom(seed)`: 3 × 3 m to 4 × 5 m, 2 to 5 rectangular furniture pieces (0.3 to 1.2 m sides), at least one 0.3 m gap the rover fits through, and one corner trap (a nook 0.25 m wide and 0.35 m deep that the rover can enter nose first but must reverse out of) (6.5). Both seeded and checked solvable, as `randomRoom` already is.
+`trackWorld(seed, { length: [5, 8], minRadius: 0.25, tape: 0.04 })`: a closed, smooth, non-crossing tape loop with both left and right turns, in a room up to 2.8 × 2.2 m with 0.3 m clear around the tape. Any two parts of the tape more than 0.8 m apart along it are at least 0.25 m apart on the floor, so the sensors never see two tapes at once. A plain oval that fits is only about 6.7 m long, so longer tracks need bays and bends (`race-b` is an example). Each track has a start pose on its straightest part, a start line, a random direction, and its `par` (C8), computed when the track is generated. 5.8 draws three seeds each time the learner presses Race (from a pool of checked seeds, so no track is unlapable); the replay link records them (5.8). `vacuumRoom(seed)` (6.5), remade small after the room-size decision: a walled room W × H, W from 2.4 to 3.0 m and H from 2.0 to 2.4 m in 0.2 m steps. One box 0.6 to 1.0 m long and 0.25 to 0.4 m deep, parallel to a wall and 0.3 m from it, so the gap behind it is floor the rover fits into; 0 or 1 more box (sides 0.3 to 0.6 m) at least 0.5 m from the walls; 1 or 2 stools (four legs of radius 0.02 m at the corners of a 0.19 m square, so the 0.15 m gaps between legs are narrower than the 0.18 m rover, and the range cone can pass between them); furniture at least 0.3 m apart. One drop (S14), the top of the stairs, along a wall: 0.6 to 0.9 m long and 0.3 m deep, at least 0.35 m from any furniture and 0.6 m from the start. The start is also the dock: (−W/2 + 0.35, −H/2 + 0.35), heading 0.5 rad. A room is kept only if at least 97% of its free floor can be reached from the start. The earlier "corner trap" (a nook 0.25 m wide) was dropped: a round rover can turn on the spot anywhere it fits, so in our model no nook trapped it; the stools and the gap behind the box make the traps instead. The pool holds seeds on which the reference solution passes (run headless, S18). In our model of 60 such rooms the reference passed 59, never fell, and covered 80% at a median of 327 s (slowest 527 s). Both generators are seeded and checked solvable, as `randomRoom` already is.
 
 ### S17. Wheels that spin against a wall. Exists (R2)
 
-Encoders keep counting while the rover is pressed against something. 6.3 depends on this: the wheels turn, the rover does not, and a stuck detector must use the distance reading or the gyro instead. Keep it.
+Encoders keep counting while the rover is pressed against something. 6.3 depends on this: wedged between stool legs, the wheels turn at 0.4 m/s and the rover does not move, so the encoders cannot tell it that it is stuck; its detectors are the bumper and a timeout on progress, and a recall question asks why the encoders report 12 m in 30 s. Keep it.
 
 ### S18. Running Python many times. Must-have (R1 labs, R2 projects)
 
@@ -789,17 +1104,38 @@ The same code, scene, variant and seed give the same run on every machine. A sim
 
 `commandDelay` (s): wheel commands take effect after this delay. Useful to show why high gains oscillate on slow hardware. No lesson depends on it.
 
-### S21 to S33. Chapters 7 to 11 (provisional)
+### S21 to S33. Chapters 7 to 11
 
-- **S21 Odometry reference** (7.1): `localization.ts` `odometryStep` exists; used to check `update_pose()`.
-- **S22 Floor stripes** (7.2): tapes across the floor at known positions, listed in `task.marks`; the line sensors see them.
-- **S23 Corridor with doors** (7.4): a corridor of 0.5 m cells with door openings on one side, read through `robot.scan()` to the side.
-- **S24 Map raycasting from Python** (7.5): `task.ray(x, y, angle)` backed by `sensors.ts` `rayRange` on the known map, fast enough for 200 particles × 6 beams per step.
-- **S25 Grid maps from worlds** (8.1): `grid.ts` `gridFromWorld` exists; `task.map` exposes it.
-- **S26 Search, inflation, pure pursuit** (8.2 to 8.5): exist in `grid.ts`; used as references for checks.
-- **S27 Arm extras** (9.x): joint speed exists (`jointSpeed`); add a self-levelling gripper, gravity load on the joints for 9.4, link collisions with bin walls, boxes and cylinders as objects.
-- **S28 Grasp model** (9.5, 9.6): friction at two contacts; a lying cylinder rolls out of a grasp that is not centred.
-- **S29 Dock and pick** (8.5, 11.2): the arm can act when the rover is within 0.15 m and 0.2 rad of a station's dock pose; a side-view inset shows the arm.
+S21 to S28 are firm now that chapters 7 to 9 are written; S29 to S33 are provisional.
+
+- **S21 Odometry reference** (7.1): `localization.ts` `odometryStep` exists; `OdometryView` (W21) and the tests for the estimate check (C19) use it.
+- **S22 Stripes on a taped loop** (7.2): `station-loop`'s four cross stripes (section 6). The line sensors see a stripe as all four dark at once; `OdometryView`'s track mode resets its count there. No Python reads them, so `task.marks` is dropped.
+- **S23** (dropped): 7.4's corridor is drawn by `BeliefBars` (W22), so no world is needed, and `task.doors` is dropped.
+- **S24 Random starts, picking the rover up, and scans from any pose** (7.5, 7.6):
+  - `start: "random"`: the rover starts at a pose drawn from the run's seed, anywhere on open floor with its centre at least 0.15 m from walls and objects, facing anywhere. The same seed gives the same start.
+  - `pickup: { at: number }`: at that time the rover is lifted and set down at another such pose. The encoders do not count the move; `robot.heading()` jumps by the change of heading, as a real gyro would feel the turn. A "Picked up" mark on the recorder strip and a short fade on the stage show when.
+  - `task.scan_at(pose)` and `task.random_pose()` (api-requests.md A8): a noise-free scan from any pose on the known map, and a free pose drawn as `start: "random"` draws one, from a generator seeded per run.
+  - Speed: 7.6's reference calls `task.scan_at` 500 times per filter update, 4 updates a second: 120,000 calls in a 60 s run. 7.5's tiles run 30 programs of 300 guesses. Compute it in JavaScript; a table of ranges per room at 1 cm and 1° is accurate enough for a 0.10 m spread. Aim for a 60 s run of 7.6's reference in under 5 s.
+- **S25 Grid maps from worlds** (8.1 to 8.5): `task.map` is `grid.ts` `gridFromWorld` at 0.10 m, as a list of strings with the top row first (grid.ts counts rows from the bottom), "#" blocked and "." free, with `task.cell` and `task.top_left` (api-requests.md A8). A cell is blocked when an obstacle overlaps it by more than a touch: `plan-flat`'s bookshelf ends at y = 0.50, on a cell edge, and the row above it stays free. Walls are the map's edge, not cells. `plan-flat` at 0.10 m: 26 × 22 cells, 80 blocked; `GridSearch`'s other sizes are in W24.
+- **S26 An obstacle that appears** (8.5): `appear: { at: number; x: number; y: number; w: number; h: number }` (or a list of them) puts a box of that size, centred at (x, y), on the floor at time `at`: it drops in over 0.3 s, is solid from `at`, and the range sensor, scanner and bumper all meet it. It is not in `task.map`. 8.5's boxes are 0.20 × 0.20 m at 3 s. The searches and the square inflate the chapter's numbers rely on are in W24; `grid.ts`'s `purePursuit` is not used (8.5's follower is the learner's).
+- **S27 The side-view arm** (9.1 to 9.6; 11.2 reuses it). The arm in an upright plane, seen from the side. The built top-down scenes (`reach-targets`, `pick-and-place`, links [0.3, 0.25]) stay as they are; chapter 9 uses only these.
+  - Geometry: links [0.15, 0.20]; the shoulder at (0, 0) on a pedestal 0.06 m wide and 0.10 m tall; the table top at y = −0.10, from x = −0.45 to 0.45. Limits as built: shoulder −0.35 to π + 0.35 rad, elbow ±2.6 rad. Start (π/2, 0), straight up, unless the scene's `start` says otherwise.
+  - Motion: each joint turns at up to 2 rad/s. When a commanded move needs one joint to turn further than the other, both are scaled to arrive together, so a joint move is a straight line in joint space, and a stream of small `set_joints` steps (9.3's `move_straight`) keeps the hand on its line when a joint reaches its speed limit, falling behind instead of off it. A target past a limit stops that joint at the limit, and the console says so once per run: "The shoulder can turn from −20° to 200°; it stopped at 200°."
+  - The gripper hangs straight down from the wrist (self-levelling; no joint of its own). Two fingers 8 mm thick reach from 1 cm to 5.5 cm below the wrist, with rounded tips that meet at the grasp point, 5 cm below the wrist; open, 5 cm between them; the palm is 1 cm below the wrist. `arm.grip(True)` closes them over 0.2 s, squeezing 5 N each; `arm.grip(False)` opens them over 0.2 s. `arm.tip()` stays the wrist.
+  - Items, standing on the table: `box` (3 × 3 cm, 0.5 N, μ 0.5), `can` (standing, 3 cm wide and 4 cm tall, 1 N, μ 0.4), `bottle` (lying, a circle 4 cm across, 2 N, μ 0.3), `package` (a 4 cm box, 2 N, μ 0.5) and `tall box` (4 cm wide, 12 cm tall, fixed: an obstacle, never picked up); colours red, blue and yellow. A held item hangs from the grasp point at the height it was gripped. Let go, an item falls straight down: over a bin's opening it drops through and counts for that bin; onto the table or the pad it lands and stays, and counts as dropped; onto a lip or another item, it lands on the table beside it.
+  - Contacts: the links (capsules 2.4 cm and 2 cm thick), the fingers and a held item, against the table, the lips, fixed items and items not held. A move that would make them overlap stops where they touch, as the rover stops at a wall, and moves away are allowed. Each new contact counts against `no-collisions`, and the console names it: "The arm touched the tall box." The pedestal is part of the arm and never counts; nor does an item resting on the table while it is gripped or let go.
+  - Effort: the links weigh nothing. A held weight W hanging x across from the shoulder needs W × x at the shoulder, and W × its distance across from the elbow at the elbow. Limits: shoulder 0.6 N·m, elbow 0.5 N·m. A joint asked for more gives way: it turns the way the load pulls at 1 rad/s, ignoring its command, until the load is within its limit again or the item rests on something, and the console says once: "The shoulder gave way: holding 2 N 0.30 m out needs more than its 0.6 N·m." 9.4's run (2 N, the hand from (0.20, 0.05) to (0.34, 0.05) at 0.10 m/s): the limit at 1.0 s, 0.30 m out; the package on the table at about 1.7 s, 0.34 m out.
+  - Scene options on `arm-bench`: `start: [q1, q2]`; `pad: [x, y]`, a yellow target that `tip-at` can name as "pad"; `items: { kind, colour?, x }[]`; `holding: kind`, which starts the scene with that item in the fingers, gripped 1 cm above its bottom (9.4's package).
+  - `sorting-bench`: the three bins (section 6) and `feed: { seed: number; count?: number; bottle?: number }`. `count` items (default 10), each a box or a can of a random colour, its middle at a random x from 0.20 m to 0.26 m, all drawn from the seed; with `bottle: n`, the n-th item (counting from 1) is a blue bottle lying on its side at x = 0.24 m instead. The first item is on the pad at the start; each next one appears 1 s after the last has landed somewhere and the pad is clear. Results for checks: `sim.sorted` (items in the bin of their colour), `sim.wrong` (in another bin) and `sim.dropped` (anywhere else, off the table included).
+  - Numbers to test: the chapter's shared setup; the tall-box joint move first touches at 0.11 s with the wrist at (0.221, 0.078); 9.5's picks take 3.6 to 3.8 s with the fingertips 5 mm above the table; 9.6's reference sorts ten of ten in 62.4 s, 61.0 s and 61.3 s for feeds 1 to 3, and nine of ten with the bottle, in 57.6 s.
+- **S28 Grasp model** (9.5, 9.6). Two point contacts at the fingertips, in the plane.
+  - When the fingers finish closing, the item between them is gripped if the grasp point is inside its outline, above its bottom and at least 5 mm below its top; otherwise they close on nothing, and `arm.holding()` is `None`.
+  - The tilt at each contact is the angle between the line square to the surface there and the horizontal: 0 for boxes, standing cans and the tall box (upright sides); for the lying bottle, asin(|h − r| ÷ r), where h is the grasp height above the table and r = 0.02 m.
+  - Squirt: if the tilt is more than tan⁻¹ μ, the item squirts out as the fingers close, upward if gripped below its middle and downward if above; a round item then rolls away from the arm and off the end of the table (dropped, S27). The bottle at 1 cm: 30° against 16.7°.
+  - Slide: if 2 × μ × squeeze is less than the weight, the item stays on the table as the fingers rise, or slides out of them if already lifted.
+  - Otherwise held: it moves with the gripper until `arm.grip(False)`. No dynamics: lifting, swinging and stopping never shake an item loose.
+  - `arm.holding()` names the item, colour then kind ("red box"), from the moment it is gripped until it is let go, squirts or slides out.
+- **S29 Dock and pick** (11.2): the arm can act when the rover is within 0.15 m and 0.2 rad of a station's dock pose; a side-view inset shows the arm.
 - **S30 Behaviour cloning trainer** (10.2): a 5-16-1 network trained in the page in under 3 s from recorded examples.
 - **S31 Settings search** (10.4): cross-entropy search over a line follower's settings, scored by the learner's reward function.
 - **S32 Randomised worlds for sim-to-real** (10.5): friction, mass, sensor noise and delay drawn per run.
@@ -807,7 +1143,7 @@ The same code, scene, variant and seed give the same run on every machine. A sim
 
 ## 6. World registry
 
-Add these to the code lab's `SCENES` under these names so every widget and lab can use them. Coordinates in metres, room centred on the origin, angles in radians. Worlds for chapters 3 to 6 are added here as those chapter files are written.
+Add these to the code lab's `SCENES` under these names so every widget and lab can use them. Coordinates in metres, room centred on the origin, angles in radians. Worlds are added here as each chapter file is written (chapters 3 to 9 so far).
 
 **Built so far** (in `src/lib/python/course-scenes.ts`, pinned by `scripts/test-rover.mjs`): `first-room`, `dark-room`, `pad-strip`, `wall-corridor` (+ `-near`, `-far`), `sliding-box` (+ `-slow`, `-fast`), `doorway`. Where the table below differs from that file, the file wins.
 
@@ -822,7 +1158,7 @@ Add these to the code lab's `SCENES` under these names so every widget and lab c
 | `pad-strip` | 1.4, 2.1 | 3.0 × 1.2 m, walled, no obstacles. Start (−1.0, 0, 0). Goals A (−0.5, 0), B (−0.25, 0), C (−0.4, 0), radius 0.05 each. Noise off. The picture is a close-up: view x −1.3 to 0.1, y ±0.32. |
 | `wall-corridor` | 1.5 | 4.0 × 1.0 m, walled. Start (−1.6, 0, 0). A wall across the corridor (rect, 0.1 m thick, 1.0 m long) whose near face is 1.0, 1.4 or 1.8 m from the rover's front (three variants). Range noise 0.005 m. |
 | `sliding-box` | 1.5 | 3 × 1.2 m, walled. Start (−0.8, 0, 0). A box 0.3 × 0.6 m with its near face 1.16 m from the rover's front, sliding toward the rover at 0.12, 0.15 or 0.18 m/s (three variants) for 7 s, then stopping (S3). |
-| `doorway` | 2.4, 3.1 | 5 × 2 m, walled. Start (−2.0, 0, 0). A wall across the room at x = 1.0 with a 0.5 m gap centred on y = 0. Wheel bias 0.01 (right wheel 1% fast). |
+| `doorway` | 2.4, 3.1, 5.3 | 5 × 2 m, walled. Start (−2.0, 0, 0). A wall across the room at x = 1.0 with a 0.5 m gap centred on y = 0. Wheel bias 0.01 (right wheel 1% fast). |
 | `bench-wheel` | 2.1 | Motor scene, speed mode, visual "wheel". Gain 2.5, max input 6 V, deadband 0.6 V, lag 0.03 s, braking 0.01 s. |
 | `bench-wheel-loaded` | 2.1, 2.2 | As `bench-wheel` with the flywheel and package: lag 0.10 s, braking 0.02 s, load 0.485 V. |
 | `bench-dial` | 2.4 | Motor scene, position mode, visual "dial". As `bench-wheel` but deadband 0.3 V. Target 1.0 rad, tolerance 0.15 rad, duration 3 s. |
@@ -832,6 +1168,35 @@ Add these to the code lab's `SCENES` under these names so every widget and lab c
 | `square-floor` | 3.5 | 3 × 3 m, walled. Start (−0.5, −0.5, 0). Goal "start" (a start mark) at (−0.5, −0.5), radius 0.05. Pen on. |
 | `encoder-corridor` | 3.5, 4.1 | 4.4 × 0.8 m, walled. Start (−2.0, 0, 0). Goal "end" at (2.0, 0), radius 0.1. Wheel bias 0.01. `forward(4)` touches the left wall after 2.9 m. |
 | `drawing-floor` | 3.6 | 3 × 3 m, walled, empty. Start (−1.2, −1.2, 0). Pen on. Learner corners are given relative to the start, within a 2.4 × 2.4 m square. |
+| `wall-1m` | 4.2 | 2.0 × 1.0 m, walled. Start (−0.6, 0, 0). A wall across the room (rect 0.1 × 1.0 m centred at (0.54, 0)), so its near face is 1.00 m from the rover's front. Range noise 0.01 m, 20 readings a second. Variants are seeds 1 to 3. |
+| `outlier-corridor` | 4.2, 4.3, 4.6 | As `wall-corridor`, with the wall's near face 1.5 m from the rover's front (face at x = −0.01). Range noise 0.01 m, 20 readings a second, glitches on (`rangeOutliers: { short: 0.03, dropout: 0.03 }`). View x −1.75 to 0.15, y ±0.5. With glitches on, the 1.5 stop loop stops early (1.2 to 1.5 m from the wall) in 9 seeds of 10; a median of 5 stops at 0.25 to 0.28 m in all. 4.2's twist and 4.6's clip use the seed that stops 1.34 m from the wall after a 0.12 m glitch (author: find it once the generator is built). |
+| `encoder-corridor` + sonar | 4.1 | 4.1's opener runs `encoder-corridor` with `rangeModel: "sonar"`: the front reading stays at 2.00 m the whole way while the rover scrapes the left wall. View x −2.2 to 1.0. |
+| `scan-room` | 4.4 | 2.2 × 1.6 m, walled. An internal wall (0.06 m thick) at x = 0.5 from wall to wall, with a doorway open from y = −0.05 to 0.45 (0.5 m, centred on y = 0.2). Start (−0.4, 0.2, π/2): facing up the screen, the doorway to its right. Scanner 36, noise 0.01. `scan[26]` to `scan[28]` pass through the doorway and read about 1.5 m; the wall either side reads about 0.9 m. |
+| `one-box` | 4.4 | 2.0 × 2.0 m, walled. Start (0, 0, 0). A box 0.3 × 0.3 m with its centre 0.6 m from the rover's centre, turned so one face is square to the rover (near face 0.45 m from the centre). Goal "safe" (radius 0.15) 0.5 m from the start on the far side from the box. Variants: box at 40° (box centre (0.46, 0.39), safe (−0.38, −0.32)), 160° (box (−0.56, 0.21), safe (0.47, −0.17)), 290° (box (0.21, −0.56), safe (−0.17, 0.47)), and 290° with `scanner: 72`. Scanner 36, noise 0.01. The box fills three readings (its bearing and 10° either side). |
+| `glass-door` | 4.4 | As `scan-room` with a glass panel (`glass: true`, 0.02 m thick) filling the doorway at x = 0.5, and the start at (−0.4, 0.2, 0), facing the door. The front sensor reads 0.80 m (sound bounces off glass); `scan[0]` reads 1.50 m (the scanner's light passes through to the far wall). |
+| `dock-wall` | 4.5, 5.2, 5.5 | 2.4 × 1.0 m, walled. Start (−0.8, 0, 0). A wall across the room (rect 0.1 × 1.0 m centred at (0.65, 0)): near face 1.31 m from the rover's front. Goal "dock" at (0.21, 0), radius 0.05 (the rover's front 0.25 to 0.35 m from the wall). Range noise 0.01 m, 20 readings a second. The 4.3 median loop stops 0.28 to 0.30 m from the wall at 0.1 m/s, 0.25 to 0.29 m at 0.25 m/s and 0.22 to 0.255 m at 0.5 m/s; with `stop_distance()` it stops 0.30 to 0.34 m at every speed, loaded or not. |
+| `moving-box` | 4.5, 5.1, 5.2 | 2.4 × 1.0 m, walled. Start (−0.8, 0, 0). A box 0.3 × 0.5 m centred at (0.44, 0) (near face 1.0 m from the rover's front) that moves on a loop (S3): keys `[[0, 0, 0], [4, 0, 0], [8, -0.6, 0], [12, 0, 0]]`, `loop: true` (still for 4 s, then 0.6 m toward the rover over 4 s at 0.15 m/s, then back over 4 s). Range noise 0.01 m, 20 readings a second. The 4.5 program at 0.25 m/s stops 0.31 m from the box at about 3 s and is touched at about 6 s. |
+| `angled-wall` | 4.6 | 2.0 × 1.2 m, walled. Start (−0.7, 0, 0). A wall slanting across the room's right end from (0.0, −0.6) to (1.0, 0.6), about 50° to the rover's path, 1.1 m ahead along it. `rangeModel: "sonar"`. The 1.5 stop loop at half speed reads 2.00 m until contact (author: confirm at `/dev` that no echo comes back off the side walls). |
+| `facing-down` | 4.6 | 2.0 × 2.0 m, walled. Start (0, 0.5, −π/2): facing down the screen. Goal "pad" at (−0.6, 0.5), radius 0.1, to the left on the screen. A left turn and 0.6 m forward ends at (0.6, 0.5), on the wrong side. |
+| `pushed-box` | 5.1 | 2.4 × 1.0 m, walled. Start (−0.8, 0, 0). A box 0.3 × 0.5 m centred at (0.44, 0) (near face 1.0 m from the rover's front) on a loop (S3): keys `[[0, 0, 0], [2, 0, 0], [5, -0.45, 0], [7, -0.45, 0], [10, 0.15, 0], [12, 0.15, 0], [14, 0, 0]]`, `loop: true`: still, then 0.45 m toward the rover, held, then back past its start, held, and home, every 14 s. Range noise 0.01 m, 20 readings a second. The on-off rule holds 0.27 to 0.34 m, reversing 7 to 9 times a second. |
+| `test-loop` | 5.4, 5.7 | 2.0 × 1.4 m, walled. A closed loop of 4 cm tape: a rounded rectangle 1.6 × 1.0 m centred on the origin, corners of radius 0.3 m (lap 4.69 m: straights of 1.0 and 0.4 m). Start (0, −0.5), on the middle of the bottom straight; start line there. Line noise off. Variants "Anticlockwise" (start heading 0) and "Clockwise" (start heading π). P at 0.25 m/s laps in 18.7 s with any gain from 1 to 12; at 0.5 m/s gain 1 leaves the line at about 2 s and gain 3 laps in 10.3 s. 5.7 runs it with the cargo rover. |
+| `race-a` | 5.8 | 2.8 × 2.2 m, walled. 4 cm tape: a rounded rectangle 2.2 × 1.6 m centred on the origin, corners of radius 0.3 m (7.08 m). Start (0, −0.8, 0), anticlockwise; start line there. Cargo rover. Par 17.7 s (the reference's first lap, 16.87 s, × 1.05). P-only followers lap in 18.3 to 21.6 s. |
+| `race-b` | 5.8 | 2.8 × 2.0 m, walled. 4 cm tape, 2.2 × 1.4 m overall, with a bay pushed into the top side. From the start (0, −0.7, 0), heading along +x, the tape runs: straight 0.8, left arc of radius 0.3 through 90°, straight 0.8, left arc 0.3, straight 0.3, left arc of radius 0.25, straight 0.25, right arc 0.25, right arc 0.25, straight 0.25, left arc 0.25, straight 0.3, left arc 0.3, straight 0.8, left arc 0.3, straight 0.8 (7.76 m, closing on the start). The bay reaches down to y = −0.05 and holds the only right turns and the tightest curves. Cargo rover. Par 20.3 s (19.37 s × 1.05). With kd 0.4, kp 1.5 leaves the tape in the bay; kp 2 laps. |
+| `box-on-line` | 5.8, 6.1, 6.4 | `test-loop`, anticlockwise, cargo rover, with a fixed box 0.2 × 0.3 m (0.3 m across the tape) centred on the top straight at (0, 0.5). A tuned race program reaches it at about 5 s and stays pressed against it, wheels turning, bumper pressed. For 6.1, goals "east" (0.19, 0.5) and "west" (−0.19, 0.5), radius 0.04 m, drawn as small marks on the box's faces: where the rover's centre sits when its bumper meets each face. 6.1's three-state follower meets the east face at 8.8 s and the west face at 29 s; without its one-second guard it rattles against the east face, three changes of state a second. In our model of the simulator's scraping, the race program stayed pressed (it slid less than 1 cm in 20 s), so the bay below should not be needed. Check when built: the follower should hold itself there, because sliding along the box's face moves the tape off-centre under its sensors and it steers back. If the simulator's scraping lets it slide clear and pick up the line beyond, set the box in a shallow bay of three walls (0.3 m wide inside) so it is a dead end. |
+| `lift-empty` | 5.5 | Motor scene, position mode, `visual: "spool"`. `params: { gain: 2.2, tau: 0.25, maxInput: 6, deadband: 0, load: 0 }`. Target 5 rad (10 cm), tolerance 0.1 rad (2 mm), duration 3 s. Plot labelled in cm (height = angle × 2). P at 1.5 V/cm peaks at 12.0 cm and settles by 1.8 s. |
+| `lift-package` | 5.6 | As `lift-empty` with `load: 1.5` and the package drawn on the platform. PD (1.5, 0.25) sits at 9.0 cm. |
+| `edge-room` | 6.2, 6.4 | 2.0 × 1.4 m, walled, empty. Start (−0.5, −0.5, 0): 0.20 m from the bottom wall, facing along it. Scanner 36 (noise 0.01 m); range noise 0.01 m, 20 readings a second, the `first-room` cone (`rangeBeam: 0.21`). Checkpoints (goals, radius 0.15 m, faint ticks): `right` (0.8, 0), `top` (0, 0.5), `left` (−0.8, 0), `home` (−0.5, −0.5). The wall follower alone (side `scan[27]` held at 0.20 m, gain 3, 0.25 m/s) touches the end wall at 5.7 s and stays pressed; with avoid checked first it is home at about 22 s with 61 to 83 changes of state; with hysteresis at 0.30 and 0.45 m, about 22 s and 22 changes; switch-backs up to 0.8 m still go round, 1.0 m and over lose the wall. |
+| `stool-room` | 6.3, 6.4 | 2.0 × 1.6 m, walled. A stool: four legs (circles, radius 0.02 m) at (0.205, ±0.095) and (0.395, ±0.095), a 0.19 m square centred on (0.3, 0), 0.15 m between legs. Start (−0.5, 0, 0), facing the stool. Range as `edge-room`. 6.3's starter wedges between the two near legs at 1.65 s (centre at (0.15, 0), range reading 0.76 m) and is stuck from then on; with the bumper rule it backs off and wanders on. |
+| `pocket-room` | 6.3, 6.4 | 2.0 × 1.6 m, walled. A box 0.26 × 0.66 m centred at (−0.57, 0.14) (x −0.70 to −0.44, y −0.19 to 0.47), leaving 0.30 m to the left wall and 0.33 m to the top wall. Start (−0.62, 0.63, 2.5): in the gap above the box, facing up and to the left. Range as `edge-room`. Variants are seeds 1 to 3. 6.3's task 1 program repeats a 3.6 s cycle by the box's top-right corner (explore for 0.2 s, clip the corner, back up, turn back to the same heading, where the range reads about 1.4 m) and is stuck by 22 to 36 s in 19 of 20 seeds; with the 10 s timeout it is never stuck (20 of 20). Check when built: the trap needs the turn to end at the first clear heading, where the cone slips past the corner and the body does not. Confirm at `/dev` that task 1's reference is stuck in at least 2 of the 3 variant seeds and task 2's in none; if not, move the box a centimetre or two. |
+| `open-room` | 6.4 | 2.4 × 2.0 m, walled, empty. Start (−0.85, −0.65, 0.5). Range as `edge-room`. 6.3's task 2 reference never enters "escape" here in 60 s (8 seeds of 8); with its progress line removed it escapes at 10, 20, 30, 40 and 50 s. |
+| `vacuum-practice` | 6.5 | 2.6 × 2.0 m, walled. A box 0.32 × 0.70 m centred at (0.84, 0), 0.30 m from the right wall. Stools as in `stool-room`, centred at (−0.27, 0.58) and (0.18, 0.26). A drop (S14), the top of the stairs, along the left wall: x −1.3 to −1.0, y 0.18 to 0.78. Start and dock (−0.95, −0.65, 0.5). Range as `edge-room`; line sensors as chapter 5. In our model: 6.3's program falls in 10 of 10 seeds (14 to 229 s, half by 48 s); with a floor check added it falls in 4 of 10, each time in "escape"; the reference never falls, passes 9 of 10 seeds (80% covered by 245 to 530 s, about 300 s in the middle) and is stuck once, beside the stairs, where its range sensor sees open floor past the edge. |
+| `dock-room` | 7.1, 7.2 | 2.4 × 2.0 m, walled, empty (`open-room`). The dock: goal "dock", a yellow pad of radius 0.06 m at (−0.85, −0.65); the rover starts on it facing 0.5 rad. |
+| `station-loop` | 7.2 | `test-loop` (the 4.69 m taped loop) with four stripes across the tape, 2 cm wide and 0.12 m long, so all four line sensors cross one even when the rover is a little off the line; a quarter of a lap apart (1.17 m), the first at the start. Used by `OdometryView`'s track mode (S22). |
+| `particle-room` | 7.3, 7.5 | 2.4 × 2.0 m, walled. A sofa (rectangle 0.80 × 0.30 m centred at (0.50, 0.70)), a cabinet (0.30 × 0.50 m centred at (−0.95, −0.30)) and a post (radius 0.06 m at (0.45, −0.45)). Start (−0.60, −0.60), facing 0.524 rad; 7.5 uses `start: "random"` (S24). Scanner 36, noise 0.01 m. Laid out so no two places look alike: an earlier, nearly symmetric room let the filter settle on the mirror-image pose. |
+| `lost-flat` | 7.6 | 2.6 × 2.2 m, walled. A bookshelf (rectangle 0.25 × 1.60 m centred at (0.55, −0.30), from the bottom wall to y = 0.50); a cabinet (0.30 × 0.50 m centred at (−1.10, −0.65)); a table, as four legs of radius 0.025 m at (−0.65, 0.45), (−0.25, 0.45), (−0.65, 0.80) and (−0.25, 0.80); a pillar (radius 0.07 m at (−0.20, −0.55)); the dock (goal "dock", radius 0.08 m, at (1.00, −0.75), in the bay right of the bookshelf). `start: "random"`. Scanner 36, noise 0.01 m. Sent straight at the dock from most places left of the bookshelf, the rover ends pinned against the bookshelf's side (14 of 20 places in our runs): the chapter's closing failure. |
+| `plan-flat` | 8.1 to 8.6 | `lost-flat` with its map given and a fixed start in the top-left corner, (−0.95, 0.85), facing −1.571 rad (down the page): the middle of cell (3, 2). `task.map` is the flat at 0.10 m (S25): 26 × 22 cells, 80 blocked, the dock in cell (22, 18). Scanner 36, noise 0.01 m. Option `shelf: true` (8.5): a package, a 5 cm box on the bookshelf's bottom shelf with its middle at (0.64, −0.30), drawn as seen from above through the shelf, and a second goal, "shelf" (radius 0.08 m, at (0.85, −0.30), in the bay). Option `appear` (S26) for 8.5's boxes. |
+| `arm-bench` | 9.1 to 9.5 | The side-view arm on its bench (S27): the shoulder at (0, 0) on a pedestal 0.10 m tall, the table top at y = −0.10 from x = −0.45 to 0.45, links 0.15 m and 0.20 m, the arm straight up at the start. Options `start`, `pad`, `items` and `holding` (S27). 9.3's tall-box items: a box at x = 0.20 and a tall box (4 × 12 cm) at x = 0.265, with `start` (1.571, −1.571), the hand at (0.20, 0.15). |
+| `sorting-bench` | 9.6 | `arm-bench` with a pad on the table from x = 0.18 to 0.28 m, drawn yellow, and three bins on the left: red, blue and yellow, centred at x = −0.12, −0.21 and −0.30, each a 7 cm opening in the table between two lips 1 cm thick and 6 cm tall (tops at y = −0.04). `task.bins` is {"red": (−0.12, −0.04), "blue": (−0.21, −0.04), "yellow": (−0.30, −0.04)}. `feed` (S27): seeds 1 to 3 for the project, `bottle: 4` for its last step. |
 
 ## 7. Lesson-local widgets
 
@@ -847,5 +1212,7 @@ Built inside one lesson's folder by that lesson's author. Listed so nobody build
 | `GearRace` | 2.3 | Two rovers with chosen gear ratios race over a ramp course; times from the S5 model. |
 | `EncoderWheel` | 3.4 | A wheel of radius 0.033 m on a ruler, with a 360-slot disc, a light gate and a tick counter; drag to roll it; an "Ice" switch makes it spin in place so the ticks climb while the distance does not. |
 | `ShapePlanner` | 3.6 | A 2.4 × 2.4 m grid with 0.1 m snapping; tap corners (the first fixed at (0, 0), the second on the x axis); lists side lengths and inside angles, warns about short sides and corner counts, and copies the `corners` list as Python. It does not show turn angles. |
+| `StopTimeline` | 4.5 | A strip of floor from above: the rover glides toward a line 0.30 m from a wall and stops. Under it, a timeline from "the wall crosses 0.30 m" to "standing still" in four coloured segments: waiting for the next reading (half a reading period on average), the median catching up ((N − 1) ÷ 2 readings), waiting for the loop's next check (half a loop period on average), braking (0.01 s, 0.02 s loaded). Sliders: speed 0.1 to 0.5 m/s, readings per second 5 to 50, median window 1 to 15; a "Package on" switch. Readout: distance travelled after the line (speed × total). Defaults give 0.16 s and 8 cm at 0.5 m/s. |
+| `BlendLine` | 7.2 | A number line with two measurements of one position, each a dot with a bar for its wobble: the count (violet, 1.10 m, wobble 0.06 m) and the stripe (cyan, 1.00 m, wobble 0.02 m). Sliders for each value and wobble. The blend, weighted by 1 ÷ wobble², is a violet ring with its own, narrower bar; readouts give both weights and the blend's wobble (278, 2,500 and 0.019 m at the start). `localization.ts` `fuseGaussians` does the sum. |
 
 Chapters 3 to 11 add their own rows here as they are written.

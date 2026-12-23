@@ -17,7 +17,7 @@ Chapter slug `sensing`. Six items (two lessons, three labs, one checkpoint), 81 
 - **Glitches.** Where a lesson says "glitches on": `rangeOutliers: { short: 0.03, dropout: 0.03 }`: 3% of readings are a false short reading between 0.03 and 0.30 m, and 3% are a missed echo that reads 2.00 m.
 - **Numbers used all chapter.** Sound travels 343 m/s; 1 m there and back takes 5.83 ms. The rover's sensor reads 2.00 m when it hears nothing (`robot.RANGE_MAX`). The 1.5 stop loop (`while robot.range() > 0.3`, half speed, `sleep(0.05)`) stops at about 0.29 m with no glitches; with glitches on it stops early (1.2 to 1.5 m from the wall) in 9 runs out of 10. With a median of the last 5 readings it stops between 0.25 and 0.28 m in all of them. At full speed (0.5 m/s) that median loop stops at about 0.23 m: reaction about 0.15 s, braking 0.01 s.
 - **Widgets.** `RangeProbe`, `FilterScope`, `ScanView`, `ClipQuiz`, `BatchRunner`, `DriveRoom`, `PredictPanel`, `CodeLab` (widgets.md); `Sort`. Lesson-local: `StopTimeline` (4.5).
-- **Worlds** (definitions also in widgets.md section 6): `encoder-corridor`, `wall-1m`, `outlier-corridor`, `scan-room`, `one-box`, `glass-door`, `dock-wall`, `moving-box`.
+- **Worlds** (definitions also in widgets.md section 6): `encoder-corridor`, `wall-1m`, `outlier-corridor`, `scan-room`, `one-box`, `glass-door`, `dock-wall`, `moving-box`; for the checkpoint clips also `pad-strip`, `doorway`, `open-floor`, `l-route`, `angled-wall`, `facing-down`.
 
 ---
 
@@ -120,7 +120,7 @@ Any robot with a distance sensor (tier 1). Open `<LiveRange seconds={8} title="D
 
 **Task 1 (step 5): the mean of 50 readings.**
 
-World `wall-1m`: a 3 × 1.2 m room, walled. Start (−0.5, 0, 0). A wall across the room (rect, 0.1 m thick) whose near face is 1.00 m from the rover's front. Range noise 0.01 m, 20 readings a second. Variants: seeds 1 to 3.
+World `wall-1m`: a 2.0 × 1.0 m room, walled. Start (−0.6, 0, 0). A wall across the room (rect, 0.1 m thick) whose near face is 1.00 m from the rover's front. Range noise 0.01 m, 20 readings a second. Variants: seeds 1 to 3.
 
 Starter:
 
@@ -291,3 +291,250 @@ Reference solution: the blank is `median_of(readings[-5:])`.
 ### Media
 
 - None beyond the interactives.
+
+---
+
+## 4.4 `scans`: A ring of distances
+
+- **Kind** lesson. **Minutes** 13. **Hardware** no (no supported kit has a 360° scanner).
+- **Summary** Read a 360-degree scan, find the nearest thing and the open gaps, and spot the wall it cannot see.
+- **Objective.** The learner can say which direction any reading of a scan points (index × 360° ÷ count, counter-clockwise from straight ahead, in the robot's frame), find the nearest reading and its direction with `min` and `.index`, list every close reading with `enumerate`, and explain why a scanner and the front sensor can disagree.
+- **Prerequisites.** `blind-spots`, `whose-left`, `counting-turns` (the toolbox `turn()` and `forward()`).
+- **Python introduced.** `min`, `max`, `list.index`, `enumerate` in a `for` loop.
+
+### Steps
+
+1. **Watch it fail.** "In 3.5 the encoder rover scraped the corridor wall, and its front sensor never noticed: it only looks ahead. Here is the same run with a sensor that looks all the way round."
+   Interactive: `ScanView` (`scene="encoder-corridor"`, `poses`: three moments of the 3.5 run, labelled "1.0 m along" at (−1.00, 0.04, 0.07), "2.0 m along" at (−0.01, 0.14, 0.14), "2.5 m along" at (0.49, 0.22, 0.18); `views: ["rays"]`; `draggableRover: false`; `view: { x: [-1.5, 1.0], y: [-0.45, 0.45] }`; `readouts: ["front", "left"]`). The stage's strip shows "Front sensor" and "Reading to the left". The learner steps through the three moments: the front sensor reads 2.00 m at all three, while the reading to the left shrinks from 0.37 to 0.26 to 0.18 m. Gate: `moved` (all three moments seen).
+2. **Predict.** "The scanner hands your program a list of 36 numbers. Which one points at the left wall?"
+   Interactive: `PredictPanel` (stands alone; shows the rover at the third moment with the list hidden). Options: (a) "`scan[0]`" — feedback: "`scan[0]` points straight ahead, like the front sensor." (b) "`scan[9]`" (correct) (c) "`scan[18]`" — feedback: "`scan[18]` points straight behind." (d) "`scan[27]`" — feedback: "`scan[27]` points to the right. The list goes counter-clockwise, so it reaches the left first." Explain: "Reading i points i × 10° counter-clockwise from straight ahead. Left is 90°, so it is reading 9."
+3. **Play.** "Drag and turn the rover. Tap any ray, bar or list entry to light up the same reading in all three views."
+   Interactive: `ScanView` (`scene="scan-room"`, all three views, `ask: { prompt: "Tap the reading that points at the doorway", angle: 270, within: 15 }`). The rover starts facing up the screen with the doorway to its right. Gate: `tapped` angle 270 within 15° (in the rover's frame). Surprise: a doorway is not a thing the scanner sees; it is a run of long readings between short ones. A gap is where the numbers jump.
+4. **Name it.** A sensor that measures distances in many directions around the robot is a <Term>scanner</Term>. One full ring of its readings, as a list, is a <Term>scan</Term>.
+   `Callout tone="math"`: "Reading i points at i × 360° ÷ (number of readings), counter-clockwise from straight ahead. With 36 readings they are 10° apart. The angles are in the robot's frame: `scan[9]` is always the robot's left, wherever it faces."
+   One line under it: "The scanner measures from the centre of the rover; the front sensor measures from the front of the body, 9 cm further on. Facing a wall, `scan[0]` reads about 0.09 m more than `robot.range()`."
+5. **Numbers.**
+   Interactive: `NumericAnswer` "With 36 readings, which index points 30° to the right of straight ahead?" answer 33, tolerance 0. Explain: "Right is clockwise, so 30° to the right is 330° counter-clockwise. 330 ÷ 10 = 33."
+6. **Code it: turn your back on the nearest thing.** "Find the nearest reading, work out which way it points, turn away from it and drive 0.5 m."
+   Two sentences introduce the tools: "`min(scan)` is the smallest number in the list. `scan.index(x)` is the position of `x` in the list."
+   Interactive: `CodeLab` task 1 (see Code), four variants.
+7. **Code it: every close direction.** "A box is not one reading wide. Print every direction where something is closer than 0.6 m."
+   One sentence introduces `enumerate`: "`for i, d in enumerate(scan):` walks the list and hands you each position `i` with its reading `d`."
+   Interactive: `CodeLab` task 2 (see Code). After it passes: "The box fills three readings, 30° to 50°. A wider gap between close readings is somewhere the rover might fit through."
+8. **Twist: the door that is not there.** "Same room, but someone has put a glass door in the doorway. The rover faces it."
+   Interactive: `PredictPanel` wrapping `ScanView` (`scene="glass-door"`, the rover facing the doorway, `views: ["rays", "list"]`, `readouts: ["front"]`, the strip showing "Front sensor: 0.80 m" beside the list's "`scan[0]`: 1.50 m"). Question: "The scan says the way ahead is open for 1.5 m. The front sensor says something is 0.80 m away. Which is right?" Options: (a) "The scan: it has 36 readings and the front sensor has one" — feedback: "Number of readings does not decide this. Each sensor has its own blind spots." (b) "The front sensor: there is something the scan cannot see" (correct) (c) "Neither: they should agree, so the robot is broken" — feedback: "Both work. They measure in different ways." Run: the glass panel appears, drawn cyan. Explain: "The scanner times light, which passes through glass. The front sensor times sound, which bounces off it. In 4.1 you met their blind spots one at a time; here they disagree about the same doorway. Robots that must not bump glass carry both kinds."
+9. **Recall question 1** (this lesson).
+10. **Recall question 2** (brings back `blind-spots`).
+11. **Recall question 3** (brings back `whose-left`).
+
+### Code
+
+**Task 1 (step 6): turn your back on the nearest thing.**
+
+World `one-box`: 2.0 × 2.0 m, walled. Start (0, 0, 0). A box 0.3 × 0.3 m whose centre is 0.6 m from the rover's centre, turned so one face is square to the rover (its near face 0.45 m from the centre). Goal "safe" (radius 0.15) 0.5 m from the start on the side away from the box. Scanner 36, range noise 0.01. Variants: "Box at 40°" (box centre (0.46, 0.39), safe (−0.38, −0.32)); "Box at 160°" (box (−0.56, 0.21), safe (0.47, −0.17)); "Box at 290°" (box (0.21, −0.56), safe (−0.17, 0.47)); "Box at 290°, 72-reading scanner" (as the third, `scanner: 72`). `toolbox: ["turn", "forward"]`.
+
+Starter:
+
+```python
+from toolbox import turn, forward
+
+scan = robot.scan()
+nearest = min(scan)
+i = scan.index(nearest)
+angle = ___              # which way reading i points, in degrees
+print("nearest:", round(nearest, 2), "m at", angle, "degrees")
+turn(angle - 180)        # turn your back on it
+forward(0.5)
+```
+
+Reference solution: the blank is `i * 360 / len(scan)`.
+
+- **Pass criteria.** In all four variants: `stopped-in` goal "safe"; `no-collisions`; finishes within 15 s. The reference prints `nearest: 0.45 m at 40.0 degrees` (or 30 or 50 when noise makes a neighbouring reading the smallest; the safe circle allows for that: a 10° error lands 9 cm from its centre).
+- **Hints.** (1) "Reading 0 points straight ahead, and the readings go round counter-clockwise. How many degrees apart are they?" (2) "360° shared between `len(scan)` readings. Reading i is i of those steps round." (3) "`angle = i * 360 / len(scan)`"
+- **Likely wrong programs and what the learner sees.**
+  - `angle = i * 10`: passes the three 36-reading variants and fails the 72-reading one, where the rover turns 400° and drives off the wrong way; the chip says "Box at 290°, 72-reading scanner: reading 58 points at 290°, not 580°." This is why the variant exists: "Use `len(scan)` so the code works with any scanner."
+  - `angle = i`: turns almost all the way round every time and misses the safe circle; the note says "Reading 4 points at 40°, not 4°."
+  - `turn(angle)`: faces the box and drives into it (contact).
+  - `max(scan)` instead of `min(scan)`: turns its back on the farthest corner of the room and ends near the box.
+
+**Task 2 (step 7): every close direction.**
+
+World `one-box`, variant "Box at 40°" only. Noise 0.01.
+
+Starter:
+
+```python
+scan = robot.scan()
+for i, d in enumerate(scan):
+    if ___:
+        print(i * 360 / len(scan), round(d, 2))
+```
+
+Reference solution: the blank is `d < 0.6`.
+
+- **Pass criteria.** `console` contains "40.0"; `expr` `len(sim.output) == 3`, label "Prints exactly the three directions that see the box" (30°, 40° and 50°; the walls are at least 1 m from the centre).
+- **Hints.** (1) "Which readings do you want to keep: the small ones or the large ones?" (2) "`d` is the distance. Compare it with 0.6." (3) "`if d < 0.6:`"
+- **Likely wrong programs.** `if d > 0.6:` prints the 33 other directions; the check says "Printed 33 lines; expected 3." `if i < 0.6:` prints only direction 0 (the index, not the distance); the check names the difference between `i` and `d`.
+
+### Questions
+
+1. (This lesson) "A scanner gives 72 readings per ring. Which index points straight to the robot's left?" `NumericAnswer` answer 18, tolerance 0. Explain: "72 readings are 5° apart. Left is 90°, and 90 ÷ 5 = 18."
+2. (Brings back `blind-spots`) "A flat wall 1 m from the rover is turned 40° from square-on. The front sonar reads 2.00 m. What does the scan reading that points at the wall say?"
+   - "About 1 m: light scatters back from a matte wall at almost any angle" (correct)
+   - "2.00 m, the same as the sonar" — feedback: "The sonar's echo bounces away like a ball. A laser spot on a matte wall scatters in all directions, so some light comes back."
+   - "About 1.3 m, because the wall is at an angle" — feedback: "The beam still meets the wall 1 m away. The angle changes whether the echo returns, not how far the wall is."
+3. (Brings back `whose-left`) "The rover faces the left side of your screen. Which way on your screen does `scan[9]` point?"
+   - "Down the screen" (correct)
+   - "Up the screen" — feedback: "That would be its left if it faced the right side of your screen."
+   - "To the left of the screen" — feedback: "That is straight ahead for this rover: `scan[0]`."
+   Explain: "`scan[9]` is the rover's own left. Facing your left, its left is down your screen."
+
+### Recap
+
+- A scan is a list: reading i points i × 360° ÷ `len(scan)` counter-clockwise from straight ahead, in the robot's frame.
+- `min` and `.index` find the nearest thing and its direction; `enumerate` walks every reading with its position.
+- The scanner (light) sees through glass that the front sensor (sound) hears. Different sensors, different blind spots.
+
+### Media
+
+- Video idea (later): a spinning lidar from above, its ring of points filling in one sweep, then the same ring drawn as a list of 36 numbers.
+
+---
+
+## 4.5 `too-late`: Seeing the wall is not stopping
+
+- **Kind** lab. **Minutes** 14. **Hardware** yes.
+- **Summary** Work out how far the rover travels between seeing a wall and standing still.
+- **Objective.** The learner can list what makes up a robot's reaction time (waiting for a reading, the filter's lag, waiting for the loop, braking), compute a stopping distance as speed × (reaction time + braking time), and move the stop point with speed so the rover stops in the same place at any speed and load.
+- **Prerequisites.** `smoothing` (the toolbox `median_of()`), `same-command`, `turning` (functions with parameters).
+- **Python introduced.** None new: a function with a parameter (3.2) called with different values.
+
+### Steps
+
+1. **Watch it fail.** "The dock wants the rover's front between 0.25 and 0.35 m from the wall. Here is your stop loop from 4.3 at three speeds."
+   Interactive: `BatchRunner` (`scene="dock-wall"`, program: the 4.3 reference loop with `robot.drive(speed, 0)`, three lanes "0.1 m/s", "0.25 m/s", "0.5 m/s"; `show: { distances: true }`). Typical stops: 0.29 m, 0.27 m, 0.23 m. The fast lane's badge reads "Outside the dock". The slow lane stops on the line; the fast one goes 7 cm past it, with no glitch anywhere.
+2. **Predict.** "At full speed, how far past the 0.30 m line does the rover get before it stands still? Give your guess in centimetres."
+   Interactive: `PredictPanel` (`guess: { answer: "measured", unit: "cm", tolerance: 3 }`, wrapping one lane at 0.5 m/s with a ruler from the 0.30 m line). The run measures it: about 7 cm (author: quote the seed's value). Explain: "No reading was wrong. Between the wall crossing 0.30 m and the wheels standing still, time passes, and at 0.5 m/s every tenth of a second is 5 cm."
+3. **Play: where the time goes.** "Move the sliders and watch which part of the delay grows."
+   Interactive: `StopTimeline` (lesson-local; see section 7 of widgets.md). A strip of floor seen from above with the rover sliding along it, and a timeline under it that starts when the wall crosses 0.30 m and ends when the rover stands still, in four coloured segments: "waiting for the next reading" (0 to 0.05 s, shown as its average 0.025 s), "the median catching up" (2 readings, 0.10 s), "waiting for the loop's next check" (0 to 0.05 s, average 0.025 s), "braking" (0.01 s; 0.02 s loaded). Sliders: speed (0.1 to 0.5 m/s), readings per second (5 to 50), median window (1 to 15), and a "Package on" switch. Readout: "Travelled after the line: 7.9 cm". Gate: the speed and window sliders have both moved. Surprise: the braking segment, the motors' part, is the smallest; the waiting and the filter are most of it.
+4. **Name it.** The time from something happening to the robot's command changing is its <Term>reaction time</Term>. The distance it covers from the moment it should stop until it stands still is its <Term>stopping distance</Term>.
+   `Callout tone="math"`: "Stopping distance ≈ speed × (reaction time + braking time). For this rover with a median of 5: reaction about 0.15 s, braking 0.01 s, so about speed × 0.16. At 0.5 m/s that is 8 cm; at 0.1 m/s, under 2 cm."
+5. **Numbers.**
+   Interactive: `NumericAnswer` "The rover drives at 0.4 m/s. Its reaction time is 0.15 s and braking takes 0.01 s. How far does it travel after the wall crosses 0.30 m?" answer 0.064, unit m, tolerance 0.002. Explain: "0.4 × (0.15 + 0.01) = 0.064 m, about 6 cm. It stops about 0.24 m from the wall."
+6. **Code it: stop on the line at any speed.** "Start braking early by the stopping distance, so the rover stops at 0.30 m whatever its speed."
+   Interactive: `CodeLab` (see Code), four variants, `saves: ["stop_distance"]`.
+7. **Break it: a smoother filter.** "Change the median window from 5 to 15 and run it again."
+   Interactive: `PredictPanel` wrapping the lab with `readings[-15:]`. Options: "Still stops in the dock"; "Stops closer to the wall" (correct); "Stops further from the wall". Run: at 0.5 m/s it stops about 0.19 m from the wall, outside the dock. Explain: "A median of 15 lags 7 readings, 0.35 s, so the reaction time is now about 0.40 s. The number in `stop_distance` was measured for one filter. Change the filter and you must measure again." The learner sets `REACTION = 0.40` and the stop returns to the dock (0.31 to 0.33 m).
+8. **The failure that leads on: a box that moves.** "The rover stops 0.30 m from a box. A few seconds later someone pushes the box toward it."
+   Interactive: `PredictPanel` wrapping a read-only `CodeLab` (`scene="moving-box"`, the reference program with `approach(0.25)`, `recorder: ["wheels", "range"]`, `maxTime: 12`). Options: (a) "The rover backs away to keep 0.30 m" — feedback: "Look at the program: once the loop ends it calls `robot.stop()` and finishes. Nothing is left running to back away." (b) "The box runs into the rover" (correct) (c) "The rover stops the box" — feedback: "The rover weighs less than the box and is not pushing. The box shoves it back." Run: the rover stops 0.31 m from the box at about 3 s; the box starts moving at 4 s and touches the rover at about 6 s, then shoves it back 0.3 m. Explain: "The program stopped once and finished. Holding a distance means measuring and correcting for as long as the job lasts. That is the next chapter."
+9. **Recall question 1** (this lesson).
+10. **Recall question 2** (brings back `smoothing`).
+11. **Recall question 3** (brings back `same-command`).
+12. **Optional hardware** (callout; see below).
+
+### Code
+
+World `dock-wall`: 2.4 × 1.0 m, walled. Start (−0.8, 0, 0). A wall across the room (rect 0.1 × 1.0 m centred at (0.65, 0)), so its near face is 1.31 m from the rover's front. Goal "dock" at (0.21, 0), radius 0.05: the rover's centre is inside it exactly when its front is 0.25 to 0.35 m from the wall. Range noise 0.01, 20 readings a second. `toolbox: ["median_of"]`. Variants, using the `call` field (widgets.md C3): "0.1 m/s" (`approach(0.1)`), "0.25 m/s" (`approach(0.25)`), "0.5 m/s" (`approach(0.5)`), "0.5 m/s, package on" (`approach(0.5)`, `payload: true`), seeds 1 to 4.
+
+Starter:
+
+```python
+from toolbox import median_of
+
+REACTION = 0.15   # seconds from the wall crossing the line to the stop (measured)
+BRAKING = 0.01    # seconds the wheels take to stop after robot.stop()
+
+def stop_distance(speed):
+    return ___
+
+def approach(speed):
+    readings = [robot.range()]
+    robot.drive(speed, 0)
+    while median_of(readings[-5:]) > 0.30 + stop_distance(speed):
+        sleep(0.05)
+        readings.append(robot.range())
+    robot.stop()
+    sleep(0.2)
+
+# Try it (each check run replaces the lines below with its own test):
+approach(0.5)
+```
+
+Reference solution: the blank is `speed * (REACTION + BRAKING)`.
+
+- **Pass criteria.** In all four variants: `stopped-in` goal "dock"; `no-collisions`; finishes within 15 s. The reference stops 0.30 to 0.34 m from the wall at every speed, loaded or not. With the blank as `0` (the 4.3 loop), the 0.5 m/s variants stop at 0.22 to 0.25 m and fail.
+- **Hints.** (1) "How far does the rover travel during the reaction time and the braking time, at this speed?" (2) "Distance = speed × time. The time is `REACTION + BRAKING`." (3) "`return speed * (REACTION + BRAKING)`"
+- **Likely wrong programs and what the learner sees.**
+  - `return REACTION + BRAKING` (a time, not a distance): the stop line moves 0.16 m at every speed, so the slow variants stop about 0.45 m from the wall; the chip says "0.1 m/s: stopped 0.10 m before the dock."
+  - `return speed * REACTION` (no braking): passes empty; the loaded variant stops at about 0.31 m, still inside the dock. The braking part is small, which the lesson says in step 3.
+  - `0.30 - stop_distance(speed)` in the loop (subtracting): the rover brakes later, not earlier, and the fast variant touches the wall.
+  - Editing `approach(0.5)` to `approach(0.1)` to make it pass: each check run replaces those lines with its own test, so the 0.5 m/s chips still fail.
+
+### Questions
+
+1. (This lesson) "A delivery rover drives at 1.2 m/s with a reaction time of 0.25 s and a braking time of 0.15 s. What is its stopping distance?" `NumericAnswer` answer 0.48, unit m, tolerance 0.01. Explain: "1.2 × (0.25 + 0.15) = 0.48 m. A rover that wants to stop 0.5 m from a person has to start stopping when it is about a metre away."
+2. (Brings back `smoothing`) "Which change shortens this rover's stopping distance the most at 0.5 m/s?"
+   - "Taking the median of 3 readings instead of 5" (correct)
+   - "Brakes that stop the wheels in 0.005 s instead of 0.01 s" — feedback: "That saves 0.005 s × 0.5 m/s = 2.5 mm. The filter is a far bigger part of the delay."
+   - "A sensor with less noise" — feedback: "Less noise alone does not shorten the delay; it would let you use a shorter window, which does."
+   Explain: "A median of 3 lags 1 reading instead of 2: 0.05 s less, which is 2.5 cm at 0.5 m/s."
+3. (Brings back `same-command`) "The package makes the rover slower to stop (braking 0.02 s instead of 0.01 s). Why does the loaded rover still stop in the dock?"
+   - "The extra braking time at 0.46 m/s is under 5 mm, and the dock is 10 cm wide" (correct)
+   - "The package makes the sensor react faster" — feedback: "The sensor does not know about the package."
+   - "Loaded rovers do not need braking" — feedback: "They need a little more, as 2.1 showed. Here it is too little to matter."
+
+### Recap
+
+- Reaction time is waiting for a reading, plus the filter's lag, plus waiting for the loop. Braking comes after it.
+- Stopping distance ≈ speed × (reaction time + braking time); for this rover with a median of 5, about speed × 0.16.
+- Start stopping earlier when going faster. Measure again whenever the filter, the loop or the sensor changes.
+- `stop_distance()` is in your toolbox.
+
+### Media
+
+- Video idea (later): the stop at 0.5 m/s in slow motion, with the four parts of the delay lighting up on a timeline under it.
+
+### Optional hardware
+
+Any robot with a distance sensor (tier 1). Switch the code lab to "Robot", put a box 1.5 m ahead and run `approach()` with `stop_distance` returning 0, at three speeds. Measure the gap with a tape measure each time. Then put your `stop_distance()` back and repeat. Real reaction times are longer than the simulator's (a cheap ultrasonic sensor often makes 10 to 15 readings a second, and the radio link adds a little), so you may need a larger `REACTION`: measure it from your three runs as (0.30 − gap) ÷ speed.
+
+---
+
+## 4.6 `checkpoint`: Checkpoint: what went wrong?
+
+- **Kind** checkpoint. **Minutes** 12. **Hardware** no.
+- **Summary** Watch short runs that fail and name the cause: motors, driving, or sensing.
+- **Objective.** Given a short replay of a failing run, the learner can say which part of the robot failed (the motors, the way it drives, or what it sensed) and name the specific cause, practising course outcome 1.
+- **Prerequisites.** Chapters 2 to 4.
+- **No pass mark.** Every answer shows its replay again with the cause marked; wrong answers link to the lesson to revisit. Nothing is gated.
+
+### Steps
+
+1. **Intro.** "Eight short runs from chapters 2 to 4. Each one fails. Watch it, then say what went wrong. You can scrub back and forth as often as you like. The categories are always the same three: the motors (chapter 2), the way it drives (chapter 3), and what it sensed (chapter 4)."
+2. to 9. **One `ClipQuiz` per step**, in this order (mixed chapters, so neighbouring clips never test the same lesson). Every clip: `lanes: ["wheels", "range"]` unless stated, autoplay once, then scrub. Options are always one per category, worded for the clip; the correct one's feedback confirms the cause, and each wrong one's feedback names the lesson that explains it (`lesson` slug). Authors set `cause.t` from the replay.
+
+   - **Clip 1 (`same-command`).** Scene `pad-strip`, `payload: true`, code `robot.wheels(0.5, 0.5)`, `sleep(2)`, `robot.stop()`. The rover stops 10 cm short of pad A. Question: "The program parks on pad A when the rover is empty. Today it stops short. Why?" Options: "The package slows the wheels, and the program only counts seconds" (correct, `same-command`); "The rover drives at an angle" (`whose-left`); "The distance sensor misjudged the pad" (`blind-spots`). Cause: t = 2.0, ring at the stop, label "0.40 m, not 0.50 m: the package slowed the wheels, and a timed program cannot notice."
+   - **Clip 2 (`blind-spots`).** Scene `angled-wall` (a wall slanting across the room about 50° to the rover's path, `rangeModel: "sonar"`), code: the 1.5 stop loop at half speed. The range lane stays at 2.00 m until contact. Question: "The loop stops 0.30 m from walls. Why did it hit this one?" Options: "The echo bounced away from the slanted wall, so the sensor heard nothing" (correct, `blind-spots`); "The motors could not stop in time" (`same-command`); "The rover curved into it" (`arcs`). Cause: at contact, label "Range 2.00 m right up to the touch: no echo means 'heard nothing', not 'nothing there'."
+   - **Clip 3 (`arcs`).** Scene `doorway`, code `robot.wheels(1, 1)`, `sleep(6.2)`, `robot.stop()`. The rover curves left and clips the frame. Question: "Both wheels got the same command. Why did it miss the doorway?" Options: "One wheel covers slightly more ground, so the path is an arc" (correct, `arcs`); "The sensor steered it left" (`scans`); "The command was too weak to drive straight" (`strong-or-fast`). Cause: at the touch, label "32 cm left over 3 m: the right wheel covers 1% more ground."
+   - **Clip 4 (`pulses`).** Scene `open-floor`, code: `for i in range(8):` `robot.wheels(1, 1)`, `sleep(0.25)`, `robot.stop()`, `sleep(0.25)`. The rover lurches forward in jerks. Question: "This program was meant to drive smoothly at half speed using pulses. Why does it lurch?" Options: "The pulses are so slow that the wheels speed up and stop inside each one" (correct, `pulses`); "The rover is turning on the spot" (`turning`); "The loop is waiting for the sensor" (`too-late`). Lanes: `["wheels"]` with commanded and actual speed. Cause: t = 0.3, label "Each pulse lasts 0.25 s, eight times the motors' 0.03 s lag. A motor only averages pulses that are much shorter than its lag."
+   - **Clip 5 (`smoothing`).** Scene `outlier-corridor`, glitches on, the 1.5 stop loop, the seed that stops 1.34 m from the wall. Question: "Nothing is in front of the rover. Why did it stop?" Options: "One wild reading said 0.12 m, and the loop believed it" (correct, `smoothing`); "The motors stalled" (`strong-or-fast`); "It finished its turn early" (`counting-turns`). Cause: the glitch's time, label "One reading of 0.12 m. A median of the last five would have ignored it."
+   - **Clip 6 (`whose-left`).** Scene `facing-down` (a 2 × 2 m room, rover at (0, 0.5) facing down the screen, a pad at (−0.6, 0.5)), code: the timed `turn(90)` from 3.2 then `forward(0.6)`. The rover goes to the right of the screen. Question: "The pad is to the left on your screen. The program turned left and drove. Why did it miss?" Options: "It turned to its own left, which is your right while it faces down the screen" (correct, `whose-left`); "The left motor is weaker" (`same-command`); "The sensor lost the pad" (`blind-spots`). Cause: at the end of the turn, label "Left means the robot's left. Facing down your screen, that is your right."
+   - **Clip 7 (`strong-or-fast`).** Scene `pad-strip`, `payload: true`, code `robot.wheels(0.06, 0.06)`, `sleep(5)`, `robot.stop()`. Nothing moves; the wheel lane shows a command and zero speed. Question: "Empty, this program creeps 15 cm. With the package on, the rover does not move. Why?" Options: "At this small command the motors push less than the load resists, so they stall" (correct, `strong-or-fast`); "The rover is facing a wall" (`whose-left`); "The distance sensor sees something too close to start" (`blind-spots`). Cause: t = 1.0, label "Command 0.06, wheel speed 0. Loaded, the wheels need a command above about 0.08 before they turn at all."
+   - **Clip 8 (`turning`).** Scene `l-route`, `payload: true`, code: the timed turn from 3.2 (`robot.wheels(-0.5, 0.5)`, `sleep(0.46)`, `robot.stop()`) between two forward moves. The rover turns about 66° and misses the pad. Question: "This route lands on the pad when the rover is empty. Why does the corner come out short today?" Options: "The package slows the wheels, so a turn timed for an empty rover turns less" (correct, `turning`); "The scanner misread the corner" (`scans`); "The motors were pulsed too slowly" (`pulses`). Cause: at the end of the turn, label "66°, not 90°: the timed turn assumed the empty rover's speed."
+
+   Note: clips 7 and 8 both have the package on; they are separated from clip 1 on purpose, and their causes differ (a stall against a short timed turn).
+10. **Your answers by chapter.** A summary card: how many of the eight the learner named, grouped as motors (clips 1, 4, 7), driving (3, 6, 8) and sensing (2, 5), each with a link to its lesson. Text: "This is the question the rest of the course keeps asking: which part failed? From chapter 5 on, the answer is often 'the controller' or 'the decision'."
+
+### Questions
+
+None: the checkpoint is all review.
+
+### Recap
+
+- Motors: a command is a request; load and lag change what you get.
+- Driving: small wheel differences become arcs; left is the robot's left.
+- Sensing: a reading has blind spots, wobble, outliers and delay.
+
+### Media
+
+- None beyond the clips.

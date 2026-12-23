@@ -99,7 +99,7 @@ Mark a start line with tape. Run `robot.wheels(0.5, 0.5)`, `sleep(2)`, `robot.st
 ### Steps
 
 1. **Hook.** "Your code says 50%. A battery is either connected or not. How does a motor get half?" A trace of the voltage at the motor shows a square wave switching between 0 and 6 V at 10 Hz, while the motor's speed ripples up and down.
-   Interactive: `PwmScope` (lesson-local): top lane voltage (orange, stepped), bottom lane motor speed (yellow, the controlled thing). Defaults: duty 50%, frequency 10 Hz. Playing, no controls yet.
+   Interactive: `PwmScope` (lesson-local): top lane voltage (orange, stepped), bottom lane motor speed (blue, the controlled thing). Defaults: duty 50%, frequency 10 Hz. Playing, no controls yet.
 2. **Predict.** "Switch it on half the time and off half the time, much faster. What will the motor's speed settle at?"
    Interactive: `Quiz`. Options: (a) "Full speed: the pulses are full voltage" — feedback: "Full voltage, but only half the time. In between, the motor coasts." (b) "About half of full speed" (correct) (c) "It jerks between full speed and stopped" — feedback: "At 10 per second it does wobble. Faster switching gives it no time to slow down." (d) "A quarter of full speed".
 3. **Play.** "Speed up the switching until the wobble disappears."
