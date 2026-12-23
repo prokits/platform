@@ -25,3 +25,5 @@ export { FrameExplorer } from "./frame-explorer";
 export type { FrameExplorerGate, FrameExplorerProps, FrameReadout } from "./frame-explorer";
 export { WiringBoard } from "./wiring-board";
 export type { WiringBoardGate, WiringBoardLamp, WiringBoardProps } from "./wiring-board";
+export { MotorBench } from "./motor-bench";
+export type { MotorBenchGate, MotorBenchProps } from "./motor-bench";

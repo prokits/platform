@@ -518,6 +518,77 @@ speed up and 10 ms to brake, and brake to a stop before reversing. A rover that 
 stick: it scrapes along the surface at about half speed, so a glancing touch on a corner slides off it and a
 head-on push goes nowhere. The bumper reads pressed for as long as it is touching.
 
+### One motor on a test stand: `<MotorBench>`
+
+One of the rover's wheel motors bolted to a board, with a chart beside it. Three modes, one for each thing
+chapter 2 asks of a motor. A global.
+
+```mdx
+<MotorBench mode="speed" payloadSwitch stepButton={0.5} gate={{ type: "stepped-both" }} />
+
+<MotorBench mode="load" massRange={[0, 600]} gate={{ type: "found-stall", within: 10 }} />
+
+<MotorBench mode="servo" gate={{ type: "dragged", degrees: 20 }} />
+```
+
+| Prop | Mode | What it does |
+| --- | --- | --- |
+| `mode` | | `"speed"`, `"load"` or `"servo"`. |
+| `payloadSwitch` | speed | Adds the "Package load" switch: a weighted flywheel that clamps onto the wheel. |
+| `stepButton` | speed | A command from 0 to 1. Adds a "Step to 50%" button: the stand stops the wheel, waits a quarter of a second, then jumps to that command, so every step starts from rest and two of them can be compared. |
+| `lagMarker` | speed | After each button step, marks the moment the wheel reached 63% of the speed it levelled off at ("63% in 0.10 s"). |
+| `timeWindow` | speed | Seconds of history on the chart. Default 3. |
+| `massRange` | load | `[lightest, heaviest]` in grams for the "Hanging mass" slider, in 10 g steps. Default `[0, 600]`. |
+| `voltageSlider` | load | `[lowest, highest]` in volts. Adds a "Voltage" slider; without it the motor is at 6 V. Below 6 V the 6 V line stays on the chart, dashed, to compare with. |
+| `lineLabels` | load | Names the two ends of the line on the chart: "No-load speed" and "Stall torque". |
+| `gate` | | One of the three below. A gate for another mode is ignored. |
+| `title`, `caption` | | The name in the strip ("Test stand", "Servo") and a line under the stage. |
+
+**Speed.** A wheel with a white mark, a "Command" slider from 0 to 100% (it shows the volts too), and a chart
+of rim speed against time: the commanded speed as a dashed orange staircase, the actual speed in blue, and the
+last button step as a faint ghost lined up under the new one. Readouts: Commanded and Actual in m/s, Shaft speed
+in rad/s. A strip under the controls keeps what each button step levelled off at, with the package off and on.
+The gate `{ type: "stepped-both" }` opens when the button has been pressed with the package off and with it on
+and both steps have levelled off (give it `payloadSwitch` and `stepButton`; with no button it opens when the
+learner has held a steady speed both ways). Inside a `<PredictPanel>` the step button stays locked until the
+prediction is made.
+
+**Load.** The same motor with a 2 cm spool in place of the wheel, a string and a stack of brass weights, one
+disc for each 100 g. "Lift" switches the motor on: it winds the mass up 12 cm at the speed the model gives, the
+stand lowers it again and the motor lifts once more, until "Stop". The chart is the motor's line, speed against
+load torque, with a dot at where it is running now; the dot is a ring while the motor is off and turns red at
+the foot of the line in a stall. Readouts: Load torque, Speed, Lift speed (the last two read 0 while the motor
+is off). The gate `{ type: "found-stall", within }` opens when the motor is on, stalled, and the mass has
+rested for about a second within `within` grams of the lightest mass that stalls it. With the slider's 10 g
+steps, `within: 10` accepts only 510 g at 6 V; a heavier mass stalls too, but it is not the answer.
+
+**Servo.** A servo with a blue horn on a half dial from 0° to 180°, a "Setpoint" slider with its orange pointer
+on the dial, and a round handle at the horn's tip. Drag the handle (or focus it and use the arrow keys; Shift
+moves 10 times as far) and an orange arrow at the tip shows the motor pushing back, longer the further the horn
+is from the setpoint. Let go and the horn springs back, swings a little past and settles; a blue tick stays on
+the dial at the furthest point of that swing. Readouts: Setpoint, Angle, Effort in volts. The gate
+`{ type: "dragged", degrees }` opens when the horn has been pulled at least that far from the setpoint and let
+go.
+
+**Numbers you may quote.** All of them come from `src/lib/sim/bench-motor.ts` and are pinned by
+`scripts/test-bench-motor.mjs`; the page shows them as written here.
+
+| What | Value |
+| --- | --- |
+| The motor | 2.5 rad/s for each volt, a 6 V supply, a wheel of 3.3 cm radius. Full command is 15 rad/s, which the page shows as 0.50 m/s at the rim. |
+| Half command | 3.0 V: 7.5 rad/s, 0.25 m/s. With the package 6.3 rad/s, 0.21 m/s. |
+| The package | Costs 1.2 rad/s, 0.04 m/s at the rim, at every command. Quote it at half command (0.25 against 0.21): at full command the page rounds 0.495 up to 0.50 and 0.455 down to 0.45, which looks like 0.05. |
+| Lag | 0.03 s to reach 63% of the new speed, 0.10 s with the package. Braking is quicker: 0.01 s and 0.02 s. |
+| Dead zone | Below 0.6 V (10%) the wheel does not start: 5% is 0.3 V and nothing moves ("Too weak to turn"). With the package the first command that turns it is 19%; quote the percent, because 18% and 19% both read 1.1 V. |
+| The line | speed = 2.5 × volts − 150 × torque. At 6 V: 15 rad/s with no load, stalled at 0.10 N·m. At 3 V: 7.5 rad/s and 0.05 N·m. |
+| Hanging mass | Each 10 g on the 2 cm spool is 0.002 N·m and costs 0.29 rad/s. 100 g: 0.020 N·m, 12.1 rad/s, 24.1 cm/s. 250 g: 0.049 N·m, 7.6 rad/s, 15.3 cm/s. 500 g: 0.3 rad/s, 0.6 cm/s. |
+| Stall | 510 g at 6 V (500 g still creeps up). 390 g at 4.5 V. 260 g at 3 V, where 100 g lifts at 4.6 rad/s, 9.1 cm/s. |
+| Servo | 0.5 V for each degree of error, up to 6 V, which it reaches 12° away. Held 10° away it pushes with 5.0 V. |
+| Release | Let go 30° away, it passes the setpoint by 3.3° (2.9° from 20°, 1.7° from 10°) and is still within about 0.15 s. Say "about 3°" and "a fraction of a second". |
+
+Try every configuration at `/dev/motor-bench` before you write about it: one step for each mode and option
+chapter 2 uses, each with its gate.
+
 ### Two wheel speeds and the path they give: `<ArcPad>`
 
 Two sliders, one for each wheel, and the arc those speeds give: drawn as a ghost before the run and as a trail
