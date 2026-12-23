@@ -1,19 +1,20 @@
 "use client";
 
-import { useId } from "react";
-import { Handle, Label, useWorld } from "@/components/stage";
+import { useId, useMemo } from "react";
+import { Handle, Label, WorldScene, useWorld } from "@/components/stage";
 import { type Vec2, clamp } from "@/lib/math/vec";
 import { type Pose, robotToWorld } from "@/lib/sim/diffdrive";
 import { DEFAULT_LIGHT_SENSORS, type Light } from "@/lib/sim/sensors";
+import { type World as SimWorld, room } from "@/lib/sim/world";
 import { type Floor, LAMP_RADIUS } from "./vehicle";
 
-/** How far a lamp's pool of light is drawn, m. A sensor 1.5 m away still reads 0.09. */
-const POOL = 1.5;
+/**
+ * A lamp's light is drawn as flat rings, one for each of these sensor readings, so the picture shows what a
+ * sensor would read there: the reading is intensity ÷ distance², so each ring's radius is √(intensity ÷ reading).
+ */
+const RINGS = [0.12, 0.25, 0.5, 1];
 
-/** Brightness a sensor would read at each fraction of the pool's radius: intensity ÷ distance², flat once it saturates at 1. */
-const POOL_STOPS = [0, 0.15, 0.3, 0.4, 0.5, 0.65, 0.8, 1].map((f) => ({ f, level: f >= 1 ? 0 : Math.min(1, 0.2 / (f * POOL) ** 2) - 0.2 / POOL ** 2 }));
-
-/** The dim floor, its walls, and a pool of light around each lamp that fades the way the sensors read it. */
+/** The arena with its lights down, and a pool of light round each lamp. */
 export function FloorLayer({ floor, lamps }: { floor: Floor; lamps: Light[] }) {
   const w = useWorld();
   const id = useId().replace(/:/g, "");
@@ -21,25 +22,39 @@ export function FloorLayer({ floor, lamps }: { floor: Floor; lamps: Light[] }) {
   const y = w.y(floor.height / 2);
   const width = w.s(floor.width);
   const height = w.s(floor.height);
+  const world = useMemo<SimWorld>(() => ({ bounds: room(floor.width, floor.height), obstacles: [], start: { x: 0, y: 0, theta: 0 } }), [floor.width, floor.height]);
   return (
     <g aria-hidden>
+      <WorldScene world={world} grid={0.1} />
       <defs>
         <clipPath id={`floor-${id}`}>
-          <rect x={x} y={y} width={width} height={height} rx={5} />
+          <rect x={x} y={y} width={width} height={height} rx={3} />
         </clipPath>
-        <radialGradient id={`pool-${id}`}>
-          {POOL_STOPS.map((stop) => (
-            <stop key={stop.f} offset={stop.f} stopColor="var(--yellow)" stopOpacity={0.62 * Math.max(0, stop.level)} />
-          ))}
-        </radialGradient>
       </defs>
-      <rect x={x} y={y} width={width} height={height} rx={5} fill="var(--line-strong)" fillOpacity={0.6} />
       <g clipPath={`url(#floor-${id})`}>
-        {lamps.map((lamp, i) => (
-          <circle key={i} cx={w.x(lamp.x)} cy={w.y(lamp.y)} r={w.s(POOL * Math.sqrt(lamp.intensity / 0.2))} fill={`url(#pool-${id})`} />
-        ))}
+        <rect x={x} y={y} width={width} height={height} fill="var(--dusk)" />
+        {/* Light from two lamps adds up, as the readings do: the rings are see-through and stack. */}
+        {RINGS.map((reading) =>
+          lamps.map((lamp, i) => <circle key={`${reading}-${i}`} cx={w.x(lamp.x)} cy={w.y(lamp.y)} r={w.s(Math.sqrt(lamp.intensity / reading))} fill="var(--lamp-light)" opacity={0.2} />),
+        )}
       </g>
-      <rect x={x} y={y} width={width} height={height} rx={5} fill="none" stroke="var(--ink)" strokeWidth={2.5} />
+    </g>
+  );
+}
+
+/** A lamp standing on the floor: a dark base with a lit bulb on it. */
+function LampArt({ x, y, r, bulb }: { x: number; y: number; r: number; bulb: boolean }) {
+  return (
+    <g aria-hidden>
+      <circle cx={x} cy={y + 5} r={r + 3} fill="var(--scene-shadow)" />
+      <circle cx={x} cy={y + 2.5} r={r + 3} fill="var(--wall-edge)" />
+      <circle cx={x} cy={y} r={r + 3} fill="var(--wall)" />
+      {bulb && (
+        <>
+          <circle cx={x} cy={y} r={r} fill="var(--yellow)" />
+          <circle cx={x - r * 0.3} cy={y - r * 0.32} r={r * 0.28} fill="#fff" opacity={0.75} />
+        </>
+      )}
     </g>
   );
 }
@@ -62,7 +77,7 @@ export function Lamp({ lamp, index, count, floor, keepClear, onMove }: { lamp: L
   if (!lamp.draggable) {
     return (
       <g>
-        <circle cx={w.x(lamp.x)} cy={w.y(lamp.y)} r={r} fill="var(--yellow)" stroke="var(--ink)" strokeWidth={1.75} />
+        <LampArt x={w.x(lamp.x)} y={w.y(lamp.y)} r={r} bulb />
         {label}
       </g>
     );
@@ -72,6 +87,8 @@ export function Lamp({ lamp, index, count, floor, keepClear, onMove }: { lamp: L
   return (
     <g>
       {label}
+      {/* the bulb is the handle itself */}
+      <LampArt x={w.x(lamp.x)} y={w.y(lamp.y)} r={r} bulb={false} />
       <Handle
         at={at}
         label={`${name}. Drag it, or use the arrow keys.`}
@@ -97,18 +114,21 @@ export function Lamp({ lamp, index, count, floor, keepClear, onMove }: { lamp: L
   );
 }
 
-/** The vehicle's two eyes, drawn on top of the rover glyph. Each fills in as its reading rises. */
+/** The vehicle's two light sensors, drawn over the rover's own eyes. Each fills with light as its reading rises. */
 export function Eyes({ pose, readings }: { pose: Pose; readings: readonly number[] }) {
   const w = useWorld();
-  const r = Math.max(2.75, w.s(0.022));
+  const r = Math.max(3, w.s(0.024));
   return (
     <g aria-hidden>
       {DEFAULT_LIGHT_SENSORS.map((sensor, i) => {
         const p = robotToWorld(pose, sensor);
+        // Lifted with the rover's top face.
+        const cy = w.y(p.y) - 1.5;
         return (
           <g key={i}>
-            <circle cx={w.x(p.x)} cy={w.y(p.y)} r={r} fill="var(--surface)" stroke="var(--ink)" strokeWidth={1.25} />
-            <circle cx={w.x(p.x)} cy={w.y(p.y)} r={r - 0.6} fill="var(--cyan)" fillOpacity={0.25 + 0.75 * clamp(readings[i] ?? 0, 0, 1)} />
+            <circle cx={w.x(p.x)} cy={cy} r={r} fill="var(--cyan)" />
+            <circle cx={w.x(p.x)} cy={cy} r={r * 0.66} fill="var(--visor)" />
+            <circle cx={w.x(p.x)} cy={cy} r={r * 0.66} fill="var(--eye)" opacity={0.3 + 0.7 * clamp((readings[i] ?? 0) * 1.6, 0, 1)} />
           </g>
         );
       })}

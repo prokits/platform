@@ -3,11 +3,11 @@
 import { Play, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGate } from "@/components/lesson";
-import { Readout, Readouts, RoverGlyph, Stage, StageBadge, Trail, World } from "@/components/stage";
+import { RoverGlyph, Stage, type StageStatus, Trail, World } from "@/components/stage";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
-import { type Vec2, fmt } from "@/lib/math/vec";
+import { type Vec2 } from "@/lib/math/vec";
 import { type Pose } from "@/lib/sim/diffdrive";
 import { lightSensors } from "@/lib/sim/sensors";
 import { usePredictionLock } from "./prediction";
@@ -74,6 +74,8 @@ export type WiringBoardProps = {
   maxTime?: number;
   /** One line under the stage. */
   caption?: string;
+  /** The name in the stage's strip. Defaults to "Lamp room". */
+  title?: string;
 };
 
 const DEFAULT_FLOOR: Floor = { width: 3, height: 2 };
@@ -129,6 +131,7 @@ export function WiringBoard({
   speed = 1,
   maxTime = 20,
   caption,
+  title = "Lamp room",
 }: WiringBoardProps) {
   const lock = usePredictionLock();
   const inPanel = lock.reason !== "";
@@ -240,9 +243,9 @@ export function WiringBoard({
   const badge = ending ? ENDINGS[ending] : null;
 
   const floorView = (
-    <World view={roomView(world)} grid={false} padding={10} label={describeFloor(vehicle, lamps.length, alive)}>
+    <World view={roomView(world)} grid={false} scaleBar={false} label={describeFloor(vehicle, lamps.length, alive)}>
       <FloorLayer floor={floor} lamps={lamps} />
-      <Trail points={sim.trail} tone="ink-2" />
+      <Trail points={sim.trail} tone="accent" width={3} />
       {lamps.map((lamp, i) => (
         <Lamp key={i} lamp={lamp} index={i} count={lamps.length} floor={floor} keepClear={rover.pose} onMove={moveLamp} />
       ))}
@@ -251,13 +254,8 @@ export function WiringBoard({
     </World>
   );
   const diagramView = <WiringDiagram vehicle={vehicle} readings={readings} commands={[commands.left, commands.right]} pose={rover.pose} lamps={lamps} />;
-  const status = stuckNow ? (
-    <StageBadge tone="green">Stuck between the lamps</StageBadge>
-  ) : touching && alive ? (
-    <StageBadge tone="red">Touching the lamp</StageBadge>
-  ) : badge ? (
-    <StageBadge tone={badge.tone}>{badge.text}</StageBadge>
-  ) : null;
+  // What the run has come to, shown in the stage's strip: nothing sits on top of the picture.
+  const status: StageStatus | null = stuckNow ? { tone: "green", text: "Stuck between the lamps" } : touching && alive ? { tone: "red", text: "Touching the lamp" } : badge;
 
   const ratio = width / height;
   const aspect = view === "watch" ? ratio : view === "both" ? ratio / 0.6 : 1.6;
@@ -266,6 +264,8 @@ export function WiringBoard({
   return (
     <div ref={frame}>
     <Stage
+      title={title}
+      status={status}
       aspect={aspect}
       aspectMobile={aspectMobile}
       caption={caption}
@@ -274,16 +274,6 @@ export function WiringBoard({
         toStart("idle");
       }}
       controlColumns={1}
-      readouts={
-        view === "watch" ? undefined : (
-          <Readouts>
-            <Readout label="Left sensor" value={fmt(readings[0], 2)} tone="cyan" />
-            <Readout label="Right sensor" value={fmt(readings[1], 2)} tone="cyan" />
-            <Readout label="Left motor" value={fmt(commands.left * 100, 0)} unit="%" tone="orange" />
-            <Readout label="Right motor" value={fmt(commands.right * 100, 0)} unit="%" tone="orange" />
-          </Readouts>
-        )
-      }
       controls={
         <div className="flex flex-col gap-4">
           {gate?.type === "ran-all" && <GatePass hint={gate.vehicles.length > 2 ? "Run every combination to continue." : "Run both wirings to continue."} done={gate.vehicles.every((v) => results[v] !== undefined)} />}
@@ -319,17 +309,11 @@ export function WiringBoard({
     >
       {view === "both" ? (
         <div className="absolute inset-0 flex flex-col sm:flex-row">
-          <div className="relative min-h-0 flex-[52] sm:flex-[3]">
-            {floorView}
-            {status}
-          </div>
+          <div className="relative min-h-0 flex-[52] sm:flex-[3]">{floorView}</div>
           <div className="relative min-h-0 flex-[48] border-t-2 border-line sm:flex-[2] sm:border-l-2 sm:border-t-0">{diagramView}</div>
         </div>
       ) : (
-        <>
-          {view === "watch" ? floorView : diagramView}
-          {status}
-        </>
+        <>{view === "watch" ? floorView : diagramView}</>
       )}
     </Stage>
     </div>

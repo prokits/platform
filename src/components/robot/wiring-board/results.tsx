@@ -39,7 +39,7 @@ export function Results({ vehicles, current, results, naming, names, onName, onS
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm font-bold text-ink">What each one did</p>
-      <ul className="flex flex-col overflow-hidden rounded-lg border-2 border-line">
+      <div role="list" className="flex flex-col overflow-hidden rounded-lg border-2 border-line">
         {vehicles.map((vehicle, i) => {
           const result = results[vehicle];
           const name = names[vehicle];
@@ -47,7 +47,7 @@ export function Results({ vehicles, current, results, naming, names, onName, onS
           const asking = naming && selected && result?.text !== undefined && !allNamed;
           const match = name === USUAL_NAME[vehicle];
           return (
-            <li key={vehicle} className={cn("flex flex-col gap-2 px-3.5 py-3", i > 0 && "border-t border-line", selected && "bg-accent-soft")}>
+            <div role="listitem" key={vehicle} className={cn("flex flex-col gap-2 px-3.5 py-3", i > 0 && "border-t border-line", selected && "bg-accent-soft")}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <button
                   type="button"
@@ -98,10 +98,10 @@ export function Results({ vehicles, current, results, naming, names, onName, onS
                   })}
                 </div>
               )}
-            </li>
+            </div>
           );
         })}
-      </ul>
+      </div>
     </div>
   );
 }
