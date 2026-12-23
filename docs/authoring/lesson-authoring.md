@@ -457,6 +457,9 @@ sensor readings, and the room is revealed when the gate is met or they give up.
 `rows` are the readings to show (`"range"`, `"bumper"`, `"line"`, `"encoders"`, `"heading"`, `"speed"`).
 `gate` is `{ type: "stopped-on-dark", sensors, below }`, `{ type: "reach", goal }` or `{ type: "contact" }`.
 `revealAfter` is how many seconds of driving pass before "Give up and show me" is offered (default 180).
+`codeNames` shows the call that reads each number in a program (`robot.range()`) beside its name. The room is
+revealed in place, with the learner's path on it, when the gate is met or they give up: a "reveal" in the plan is
+the end of the same step, not a second widget.
 
 ### Two sensors wired to two motors: `<WiringBoard>`
 

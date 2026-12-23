@@ -49,7 +49,7 @@ export default function Page() {
         </Step>
         <Step>
           <p>Find the dark patch of floor and stop on it.</p>
-          <NumbersOnlyDriver scene="dark-room" rows={["range", "bumper", "line", "encoders"]} revealAfter={15} gate={{ type: "stopped-on-dark", sensors: 3, below: 0.3 }} badge="On the dark patch" />
+          <NumbersOnlyDriver scene="dark-room" rows={["range", "bumper", "line", "encoders"]} revealAfter={15} codeNames gate={{ type: "stopped-on-dark", sensors: 3, below: 0.3 }} badge="On the dark patch" />
         </Step>
         <Step>
           <PredictPanel

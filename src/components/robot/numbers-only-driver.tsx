@@ -42,6 +42,8 @@ export type NumbersOnlyDriverProps = {
   hint?: string;
   /** Wheel commands for the keys, and the most the stick can ask for. */
   jog?: { forward?: number; spin?: number };
+  /** Show, beside each reading's name, the call that reads it in a program: `robot.range()`. */
+  codeNames?: boolean;
   /** What the revealed room shows, for people who cannot see it. */
   label?: string;
 };
@@ -93,31 +95,31 @@ class DriveClock {
   }
 }
 
-type Reading = { key: string; label: string; value: ReactNode; big: ReactNode; unit?: string; alert?: boolean; tone?: "cyan" | "red"; gauge?: number };
+type Reading = { key: string; label: string; value: ReactNode; big: ReactNode; unit?: string; alert?: boolean; tone?: "cyan" | "red"; gauge?: number; /** The call that reads this in a program. */ code?: string };
 
 function readingsFor(rows: NumbersRow[], rover: Rover, watch: DriveWatch): Reading[] {
   return rows.flatMap((row): Reading[] => {
     switch (row) {
       case "range": {
         const text = fmt(watch.range, 2);
-        return [{ key: row, label: "Distance ahead", value: text, big: text, unit: "m", tone: "cyan", gauge: watch.range / rover.params.rangeMax }];
+        return [{ key: row, label: "Distance ahead", value: text, big: text, unit: "m", tone: "cyan", gauge: watch.range / rover.params.rangeMax, code: "robot.range()" }];
       }
       case "bumper": {
         const text = rover.bumper ? "Pressed" : "Not pressed";
-        return [{ key: row, label: "Bumper", value: text, big: text, alert: rover.bumper, tone: rover.bumper ? "red" : undefined }];
+        return [{ key: row, label: "Bumper", value: text, big: text, alert: rover.bumper, tone: rover.bumper ? "red" : undefined, code: "robot.bumper()" }];
       }
       case "line":
-        return [{ key: row, label: "Floor brightness", value: <FloorSensors values={watch.line} />, big: <FloorSensors values={watch.line} size="lg" numbers onPanel /> }];
+        return [{ key: row, label: "Floor brightness", value: <FloorSensors values={watch.line} />, big: <FloorSensors values={watch.line} size="lg" numbers onPanel />, code: "robot.line()" }];
       case "encoders": {
         const [left, right] = rover.encoders();
         return [
-          { key: "ticks-left", label: "Left wheel ticks", value: String(left), big: String(left) },
-          { key: "ticks-right", label: "Right wheel ticks", value: String(right), big: String(right) },
+          { key: "ticks-left", label: "Left wheel ticks", value: String(left), big: String(left), code: "robot.encoders()" },
+          { key: "ticks-right", label: "Right wheel ticks", value: String(right), big: String(right), code: "robot.encoders()" },
         ];
       }
       case "heading": {
         const text = headingDegrees(rover.heading());
-        return [{ key: row, label: "Heading", value: text, big: text, unit: "°" }];
+        return [{ key: row, label: "Heading", value: text, big: text, unit: "°", code: "robot.heading()" }];
       }
       case "speed": {
         const text = fmt(wheelsToTwist(rover.left, rover.right, rover.params.wheelBase).v, 2);
@@ -128,13 +130,17 @@ function readingsFor(rows: NumbersRow[], rover: Rover, watch: DriveWatch): Readi
 }
 
 /** One instrument on the dark panel: a label, a large reading, and a bar under it when the reading has a range. */
-function Instrument({ reading, className }: { reading: Reading; className?: string }) {
+function Instrument({ reading, className, code = false }: { reading: Reading; className?: string; code?: boolean }) {
   const text = typeof reading.big === "string";
   return (
     <div className={cn("flex min-h-[5.25rem] min-w-0 flex-col justify-between gap-2 rounded-lg border-[1.5px] bg-panel-raised px-3 py-2.5 sm:min-h-28 sm:px-4 sm:py-3.5", reading.alert ? "border-panel-red" : "border-panel-line", className)}>
-      <dt className="flex items-center gap-1.5 text-xs font-semibold text-panel-ink-2 sm:text-sm">
-        {reading.tone && <span className={cn("size-2 shrink-0 rounded-full", reading.tone === "red" ? "bg-panel-red" : "bg-panel-cyan")} />}
-        <span className="truncate">{reading.label}</span>
+      <dt className="min-w-0 text-xs font-semibold text-panel-ink-2 sm:text-sm">
+        <span className="flex items-center gap-1.5">
+          {reading.tone && <span className={cn("size-2 shrink-0 rounded-full", reading.tone === "red" ? "bg-panel-red" : "bg-panel-cyan")} />}
+          <span className="truncate">{reading.label}</span>
+        </span>
+        {/* how a program reads this number */}
+        {code && reading.code && <span className="mt-0.5 block truncate font-mono text-[0.6875rem] font-medium opacity-70 sm:text-xs">{reading.code}</span>}
       </dt>
       <dd className="min-w-0">
         <span className={cn("tabular block truncate font-bold leading-none", text ? (String(reading.big).length > 8 ? "text-lg sm:text-2xl" : "text-2xl sm:text-4xl") : "", reading.alert ? "text-panel-red" : "text-panel-ink")}>
@@ -165,7 +171,7 @@ export function NumbersOnlyDriver(props: NumbersOnlyDriverProps) {
   return <NumbersOnlyDriverInner key={sceneKey(props.scene)} {...props} />;
 }
 
-function NumbersOnlyDriverInner({ scene: sceneInput, rows, revealAfter = 180, gate, badge, hint, jog, label }: NumbersOnlyDriverProps) {
+function NumbersOnlyDriverInner({ scene: sceneInput, rows, revealAfter = 180, gate, badge, hint, jog, codeNames = false, label }: NumbersOnlyDriverProps) {
   const sceneId = sceneKey(sceneInput);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the scene's value
   const scene = useMemo(() => roverScene(sceneInput), [sceneId]);
@@ -267,7 +273,7 @@ function NumbersOnlyDriverInner({ scene: sceneInput, rows, revealAfter = 180, ga
             <dl className={cn("grid grid-cols-2 gap-2 sm:gap-3", wide && "sm:grid-cols-3")}>
               {readings.map((r, i) => (
                 // The first reading takes two columns whenever that fills the last row.
-                <Instrument key={r.key} reading={r} className={cn(i === 0 && readings.length % 2 === 1 && "col-span-2", i === 0 && wide && (readings.length % 3 === 2 ? "sm:col-span-2" : "sm:col-span-1"))} />
+                <Instrument key={r.key} reading={r} code={codeNames} className={cn(i === 0 && readings.length % 2 === 1 && "col-span-2", i === 0 && wide && (readings.length % 3 === 2 ? "sm:col-span-2" : "sm:col-span-1"))} />
               ))}
             </dl>
           </div>
