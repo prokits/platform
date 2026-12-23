@@ -385,8 +385,9 @@ function LessonBar({
           feedback?.tone === "wrong" && "bg-red-soft opacity-100",
         )}
       />
-      <div className="relative mx-auto flex min-h-[5.25rem] max-w-[720px] items-center gap-4 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
-        <div className="min-w-0 flex-1" aria-live="polite">
+      {/* On a phone the message gets a row to itself above the buttons: beside them it had a column a few words wide. */}
+      <div className="relative mx-auto flex min-h-[5.25rem] max-w-[720px] flex-wrap items-center gap-x-4 gap-y-2.5 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-nowrap sm:px-6">
+        <div className={cn("min-w-0 basis-full sm:flex-1 sm:basis-0", !feedback && !disabled && "max-sm:hidden")} aria-live="polite">
           {feedback ? (
             <p key={feedback.tone} className={cn("rise-enter flex items-start gap-3 text-[1.0625rem] font-bold leading-snug", feedback.tone === "correct" ? "text-green" : "text-red")}>
               <span className={cn("-mt-px inline-flex size-7 shrink-0 items-center justify-center rounded-full text-bg", feedback.tone === "correct" ? "bg-green" : "bg-red")}>
@@ -407,7 +408,7 @@ function LessonBar({
             Skip
           </Button>
         )}
-        <Button variant="primary" size="lg" disabled={disabled} onClick={onPrimary} className="min-w-[9.5rem]">
+        <Button variant="primary" size="lg" disabled={disabled} onClick={onPrimary} className="min-w-[9.5rem] max-sm:flex-1">
           {label}
         </Button>
       </div>
