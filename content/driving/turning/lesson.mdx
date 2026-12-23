@@ -1,0 +1,438 @@
+import { RadianDial } from "./radian-dial";
+
+<Lesson>
+
+<Step>
+
+## Half a turn
+
+In lesson 1.4 the rover drove out to pad A and stopped there. Now it has to come home: drive to the pad, turn round, and drive back to the Start pad.
+
+Every line is written except one number. How long does half a turn take?
+
+<Try>Fill the blank with your best guess and press Run. Change it and run again, until the rover gets home or you have had enough.</Try>
+
+<CodeLab
+  id="turning-half-turn"
+  kind="rover"
+  scene={{
+    base: "pad-strip",
+    title: "There and back",
+    goals: [
+      { id: "home", x: -1.0, y: 0, r: 0.05, label: "Start" },
+      { id: "A", x: -0.5, y: 0, r: 0.05, label: "A" },
+    ],
+    view: { x: [-1.3, 0.1], y: [-0.4, 0.4] },
+  }}
+  checks={[{ type: "stopped-in", goal: "home", label: "Stop with the rover's centre back on the Start pad" }]}
+  gate="ran"
+  hint="Run the program with a guess to continue."
+  ghosts={3}
+  maxTime={10}
+  starter={`
+    robot.wheels(0.5, 0.5)    # out to pad A
+    sleep(2)
+    robot.wheels(-0.5, 0.5)   # spin left
+    sleep(___)                # half a turn?
+    robot.wheels(0.5, 0.5)    # and back
+    sleep(2)
+    robot.stop()
+  `}
+/>
+
+Guessing works eventually. Working it out works first time.
+
+</Step>
+
+<Step>
+
+## A quarter turn first
+
+`robot.wheels(-0.5, 0.5)` runs the left wheel backwards and the right wheel forwards, both at 0.25 m/s. The rover spins on the spot, to its left.
+
+<Try>Lock in your guess. Then set Run for to the same time, press Run, and read how far the rover turned.</Try>
+
+<PredictPanel
+  question="How long must the rover spin to make a quarter turn, 90°?"
+  guess={{ label: "Seconds for a quarter turn", unit: "s", min: 0.1, max: 2, step: 0.01, answer: 0.46, tolerance: 0.05 }}
+  explain="On this rover a quarter turn takes 0.46 s. A whole second turns it 201°, more than half way round."
+>
+  <ArcPad
+    scene={{ base: "open-floor", title: "Spin on the spot", start: { x: 0, y: 0, theta: 0 }, view: { x: [-0.4, 0.4], y: [-0.25, 0.25] } }}
+    initial={[-0.25, 0.25]}
+    presets={[{ label: "Spin left", left: -0.25, right: 0.25 }]}
+    runFor={[0.1, 2]}
+    ghostSeconds={1}
+    ghost={false}
+    showCentre={false}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Find the time by hand
+
+Now find it yourself. The Turned number says how far each run went.
+
+<Try>Change Run for and run again, until the rover has turned as close to 90° as you can get it.</Try>
+
+<ArcPad
+  scene={{ base: "open-floor", title: "Spin on the spot", start: { x: 0, y: 0, theta: 0 }, view: { x: [-0.4, 0.4], y: [-0.25, 0.25] } }}
+  initial={[-0.25, 0.25]}
+  presets={[{ label: "Spin left", left: -0.25, right: 0.25 }]}
+  runFor={[0.1, 2]}
+  ghostSeconds={1}
+  ghost={false}
+  showCentre={false}
+  gate={{ type: "turned", min: 85, max: 95 }}
+/>
+
+A quarter turn is over in less than half a second. Each 0.01 s more on the slider is another 2° of turn, so a timed turn needs its time to the hundredth.
+
+</Step>
+
+<Step>
+
+## Angles as arcs
+
+The pad gives the turn rate in rad/s. To work a time out, you need the angle in the same unit.
+
+A <Term def="The angle at which the arc is as long as the radius. A full turn is 2π radians, about 6.28.">radian</Term> is the angle at which the arc is as long as the radius.
+
+<Try>Drag the dot round the circle until the arc is as long as the radius.</Try>
+
+<RadianDial />
+
+A full turn is 2π radians, about 6.28. A quarter turn is about 1.571. To turn degrees into radians, multiply by 3.1416 and divide by 180.
+
+<NumericAnswer answer={0.785} unit="rad" tolerance={0.005} hint="Multiply by 3.1416, then divide by 180." explain="45 × 3.1416 ÷ 180 = 0.785 rad. That is half of a quarter turn: 1.571 ÷ 2.">
+
+Turn 45° into radians.
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## From an angle to a time
+
+<Callout tone="math" title="Time for a turn">
+
+Time = angle in radians ÷ turn rate.
+
+At `robot.wheels(-0.5, 0.5)` each wheel runs at 0.25 m/s, in opposite directions. So $\omega$ = 0.5 ÷ 0.14 = 3.571 rad/s, and a quarter turn takes 1.571 ÷ 3.571 = 0.44 s.
+
+</Callout>
+
+So why did the pad need 0.46 s? The motors take 0.03 s to spin up and only 0.01 s to brake, so about 0.02 s of every move is lost. That is worth 4° in a spin.
+
+<NumericAnswer answer={0.22} unit="s" tolerance={0.01} hint="First turn 45° into radians. Then divide by the turn rate." explain="45° is 0.785 rad, and 0.785 ÷ 3.571 = 0.22 s. The half turn in the first step is 3.1416 ÷ 3.571 = 0.88 s. Go back and try it.">
+
+How long does a 45° spin take at 3.571 rad/s, before adding anything for the motors?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Your first function
+
+A <Term def="A named piece of code that you can run again and again, with different inputs each time.">function</Term> is a named piece of code you can run with different inputs.
+
+`def` names the function. `degrees` is its <Term def="A name inside a function for whatever value is passed in when the function is called.">parameter</Term>: a name for whatever number you pass in. The indented lines run each time you call `turn()`. Two numbers come from the rover's own spec sheet: `robot.MAX_SPEED` is 0.5 m/s and `robot.WHEEL_BASE` is 0.14 m.
+
+<OrderAndRun
+  id="turning-order"
+  kind="rover"
+  scene={{ base: "open-floor", title: "Open floor", start: { x: 0, y: 0, theta: 0 }, view: { x: [-0.8, 0.8], y: [-0.5, 0.5] } }}
+  after="turn(90)"
+  checks={[{ type: "final-heading", angle: 1.571, tolerance: 0.05, label: "End facing 90° to the left" }]}
+  recorder={["wheels", "heading"]}
+  maxTime={5}
+  lines={[
+    "def turn(degrees):",
+    "    radians = degrees * 3.1416 / 180",
+    "    rate = robot.MAX_SPEED / robot.WHEEL_BASE",
+    "    robot.wheels(-0.5, 0.5)",
+    "    sleep(radians / rate + 0.02)",
+    "    robot.stop()",
+  ]}
+  explain="Each line needs what the lines above it made: the sleep uses radians and rate, so both come first. The wheels start before the wait and stop after it. This run ended at 88°, not 90°: the time works out as 0.4598 s, and the simulator moves in steps of 0.01 s, so the wheels ran for 0.45 s."
+>
+  Put this function in order, then run `turn(90)`.
+</OrderAndRun>
+
+</Step>
+
+<Step>
+
+## Forward, and a route
+
+`turn(degrees)` is done. Now write `forward(metres)` the same way, and use the two to drive to the pad: 0.6 m forward, a left turn, then 0.4 m.
+
+When the lab passes, both functions are saved to your toolbox. Later lessons use them.
+
+<CodeLab
+  id="turning-route"
+  kind="rover"
+  scene={{
+    title: "L route",
+    bounds: { minX: -1, maxX: 1, minY: -0.8, maxY: 0.8 },
+    walled: true,
+    obstacles: [],
+    goals: [{ id: "pad", x: 0, y: 0, r: 0.06, label: "Pad" }],
+    start: { x: -0.6, y: -0.4, theta: 0 },
+    view: { x: [-1.05, 0.75], y: [-0.85, 0.3] },
+  }}
+  saves={["forward", "turn"]}
+  checks={[
+    { type: "stopped-in", goal: "pad", label: "Stop with the rover's centre on the pad" },
+    { type: "no-collisions", label: "Touch nothing" },
+    { type: "finish-within", seconds: 15 },
+    { type: "expr", python: "callable(globals().get('forward')) and callable(globals().get('turn'))", label: "Keep both functions, forward and turn", fail: "The program needs a function called `forward` and one called `turn`, so they can go in your toolbox." },
+  ]}
+  hint="Drive the route with your two functions to continue."
+  maxTime={20}
+  hints={[
+    "`turn` shows the pattern: work out a time, set the wheels, sleep, stop. What time does a distance need?",
+    "Time = distance ÷ speed. At `robot.wheels(0.5, 0.5)` the speed is half of `robot.MAX_SPEED`, which is 0.25 m/s.",
+    "Four lines: `speed = 0.5 * robot.MAX_SPEED`, then `robot.wheels(0.5, 0.5)`, then `sleep(metres / speed)`, then `robot.stop()`.",
+  ]}
+  starter={`
+    def turn(degrees):
+        radians = degrees * 3.1416 / 180
+        rate = robot.MAX_SPEED / robot.WHEEL_BASE   # 3.571 rad/s
+        robot.wheels(-0.5, 0.5)
+        sleep(radians / rate + 0.02)                # 0.02 s for the motors
+        robot.stop()
+
+    def forward(metres):
+        # Drive at robot.wheels(0.5, 0.5): half of robot.MAX_SPEED.
+        ___
+
+    forward(0.6)
+    turn(90)
+    forward(0.4)
+  `}
+  solution={`
+    def turn(degrees):
+        radians = degrees * 3.1416 / 180
+        rate = robot.MAX_SPEED / robot.WHEEL_BASE   # 3.571 rad/s
+        robot.wheels(-0.5, 0.5)
+        sleep(radians / rate + 0.02)                # 0.02 s for the motors
+        robot.stop()
+
+    def forward(metres):
+        speed = 0.5 * robot.MAX_SPEED               # 0.25 m/s
+        robot.wheels(0.5, 0.5)
+        sleep(metres / speed + 0.02)
+        robot.stop()
+
+    forward(0.6)
+    turn(90)
+    forward(0.4)
+  `}
+>
+  Replace the blank with the body of `forward(metres)`. Indent each line to match the comment above it.
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## Turning right
+
+A negative angle should mean a turn to the right. This program asks for `turn(-90)`, then `turn(90)` to come back.
+
+<Try>Run it as it stands and read the error. Then change `turn` so both calls work.</Try>
+
+<CodeLab
+  id="turning-right"
+  kind="rover"
+  scene={{ base: "open-floor", title: "Open floor", start: { x: 0, y: 0, theta: 0 }, view: { x: [-0.8, 0.8], y: [-0.5, 0.5] } }}
+  show={{ heading: true }}
+  recorder={["wheels", "heading"]}
+  saves={["turn"]}
+  checks={[
+    { type: "trace", signal: "heading", stat: "min", near: -1.571, tolerance: 0.05, label: "turn(-90) turns the rover 90° to its right", fail: "`turn(-90)` did not leave the rover facing 90° to its right." },
+    { type: "final-heading", angle: 0, tolerance: 0.1, label: "turn(90) turns it back to face the way it started", fail: "`turn(90)` did not bring the rover back to the way it started." },
+    { type: "finish-within", seconds: 5 },
+  ]}
+  hint="Make both turns work to continue."
+  maxTime={10}
+  hints={[
+    "Which way should each wheel turn for a right turn?",
+    "An `if` can choose the wheel commands: one pair when `degrees > 0`, the other pair otherwise.",
+    "The time must not be negative: `abs(degrees)` is the size of the angle without its sign. `abs(-90)` is 90.",
+  ]}
+  starter={`
+    def turn(degrees):
+        radians = degrees * 3.1416 / 180
+        rate = robot.MAX_SPEED / robot.WHEEL_BASE
+        robot.wheels(-0.5, 0.5)
+        sleep(radians / rate + 0.02)
+        robot.stop()
+
+    turn(-90)     # to the right
+    sleep(0.5)
+    turn(90)      # and back
+  `}
+  solution={`
+    def turn(degrees):
+        radians = abs(degrees) * 3.1416 / 180   # the size of the angle, without its sign
+        rate = robot.MAX_SPEED / robot.WHEEL_BASE
+        if degrees > 0:
+            robot.wheels(-0.5, 0.5)             # spin left
+        else:
+            robot.wheels(0.5, -0.5)             # spin right
+        sleep(radians / rate + 0.02)
+        robot.stop()
+
+    turn(-90)     # to the right
+    sleep(0.5)
+    turn(90)      # and back
+  `}
+/>
+
+</Step>
+
+<Step>
+
+## Carry the package
+
+The same route and the same two functions. This time the rover carries the package from chapter 2.
+
+<PredictPanel
+  question="Where does the loaded rover stop?"
+  options={[
+    { label: "On the pad, as before", feedback: "For that, the loaded wheels would have to turn as fast as the empty ones. They lose 0.04 m/s each." },
+    { label: "A little short, about 2 cm", feedback: "For that, only the straight parts would have to come up short. The turn comes up short too, and that points the last leg the wrong way." },
+    { label: "Well off the pad: the turn comes up short", correct: true },
+  ]}
+  explain="The rover turns only 77° and ends 9 cm from the pad's centre. Loaded, the spinning wheels reach 0.21 m/s instead of 0.25, so the turn rate drops from 3.57 to 3.0 rad/s, and the motors take 0.10 s to spin up. Your timed turn cannot know. You met the same problem with distance in lesson 2.1."
+>
+  <CodeLab
+    id="turning-loaded"
+    kind="rover"
+    scene={{
+      title: "L route",
+      bounds: { minX: -1, maxX: 1, minY: -0.8, maxY: 0.8 },
+      walled: true,
+      obstacles: [],
+      goals: [{ id: "pad", x: 0, y: 0, r: 0.06, label: "Pad" }],
+      start: { x: -0.6, y: -0.4, theta: 0 },
+      view: { x: [-1.05, 0.75], y: [-0.85, 0.3] },
+    }}
+    variants={[{ label: "With the package", payload: true }]}
+    checks={[{ type: "stopped-in", goal: "pad", label: "Stop with the rover's centre on the pad" }]}
+    show={{ heading: true }}
+    readOnly
+    gate={false}
+    maxTime={20}
+    starter={`
+      def turn(degrees):
+          radians = degrees * 3.1416 / 180
+          rate = robot.MAX_SPEED / robot.WHEEL_BASE
+          robot.wheels(-0.5, 0.5)
+          sleep(radians / rate + 0.02)
+          robot.stop()
+
+      def forward(metres):
+          speed = 0.5 * robot.MAX_SPEED
+          robot.wheels(0.5, 0.5)
+          sleep(metres / speed + 0.02)
+          robot.stop()
+
+      forward(0.6)
+      turn(90)
+      forward(0.4)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: half a turn
+
+<NumericAnswer answer={1.57} unit="s" tolerance={0.02} hint="Half a turn is 180°. Turn it into radians first." explain="180° is 3.1416 rad, and 3.1416 ÷ 2.0 = 1.57 s.">
+
+A rover turns at 2.0 rad/s. How long does a half turn (180°) take?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: spinning right
+
+<Quiz>
+
+Which wheel speeds spin the rover on the spot to the right?
+
+<Option correct>Left 0.25 m/s, right −0.25 m/s</Option>
+<Option feedback="That spins it to the left: the right wheel drives forward and the left backward.">Left −0.25 m/s, right 0.25 m/s</Option>
+<Option feedback="That is a right turn, but it pivots around the stopped right wheel instead of turning on the spot.">Left 0.25 m/s, right 0</Option>
+
+<Explain>
+
+Opposite speeds spin on the spot. The rover turns away from the wheel that drives forward.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: half speed, both ways
+
+<Quiz>
+
+`robot.wheels(-0.5, 0.5)` asks for half speed on both motors, in opposite directions. How does the motor driver do it?
+
+<Option correct>It switches each motor fully on and off with a 50% duty cycle, and the H-bridge sets each motor's direction</Option>
+<Option feedback="That would waste half the power as heat. The driver switches instead, as in lesson 2.2.">It halves the battery voltage with a resistor</Option>
+<Option feedback="Negative means the H-bridge reverses the current, so the wheel turns backwards.">A negative command switches the left motor off</Option>
+
+<Explain>
+
+Pulses set how much power each motor gets. The H-bridge sets which way the current flows.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A radian is the angle whose arc equals the radius. A full turn is about 6.28 radians.
+- Time for a turn = angle in radians ÷ turn rate, plus a little for the motors to spin up.
+- A function names a piece of code and takes inputs. `turn(degrees)` and `forward(metres)` are now in your toolbox.
+- Timed moves only work with the load and the battery you timed them with.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: find your own robot's turn rate">
+
+The code lab on this page drives the simulator only, so on a real rover you are the program.
+
+Put the rover on a hard floor with its back edge along a floor-tile line or a strip of tape. Connect it in the panel below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Leave the top speed at 50% and hold the pad fully to the left. That is `robot.wheels(-0.5, 0.5)`. Time four full turns with a stopwatch, then divide 25.13 rad by your seconds. The simulator takes 7.0 s, which is 3.571 rad/s. Your wheel base, tyres and floor differ, so expect anything from 2.8 to 4.4 rad/s. That number is the `rate` line of your own `turn()`.
+
+Then put a full 500 ml water bottle on board and time it again. It will take longer, as the loaded rover did here. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>

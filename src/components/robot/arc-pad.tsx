@@ -151,6 +151,13 @@ function Pad({
 
   const { setDrawn } = prediction;
   useEffect(() => setDrawn(stroke.valid), [setDrawn, stroke.valid]);
+  // What a readout says while its number would give a prediction away.
+  const unseen = (
+    <>
+      {"?"}
+      <Sub>run it to see</Sub>
+    </>
+  );
 
   // What the learner has done so far, for the gate and for the trails of earlier runs.
   const [tried, setTried] = useState<MoveKind[]>([]);
@@ -260,18 +267,24 @@ function Pad({
               <Readout
                 label={symbols ? "Turn rate, ω" : "Turn rate"}
                 value={
-                  <>
-                    {num(w, Math.abs(w) > 0 && Math.abs(w) < 0.1 ? 3 : 2)}
-                    <Unit>rad/s</Unit>
-                    <Sub>{centre ? `${num(Math.abs(deg(w)), Math.abs(deg(w)) < 10 ? 1 : 0)} °/s to the ${side}` : "not turning"}</Sub>
-                  </>
+                  secret ? (
+                    unseen
+                  ) : (
+                    <>
+                      {num(w, Math.abs(w) > 0 && Math.abs(w) < 0.1 ? 3 : 2)}
+                      <Unit>rad/s</Unit>
+                      <Sub>{centre ? `${num(Math.abs(deg(w)), Math.abs(deg(w)) < 10 ? 1 : 0)} °/s to the ${side}` : "not turning"}</Sub>
+                    </>
+                  )
                 }
               />
               <Readout
                 label={symbols ? "Radius, R" : "Turn radius"}
                 tone="violet"
                 value={
-                  kind === "arc" || kind === "backwards-arc" ? (
+                  secret ? (
+                    unseen
+                  ) : kind === "arc" || kind === "backwards-arc" ? (
                     <>
                       {num(radius)}
                       <Unit>m</Unit>

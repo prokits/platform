@@ -108,7 +108,7 @@ export function PredictPanel({ children, scene, behaviour, payload, question, op
   const status = useStepStatus();
   const step = useContext(StepApiContext);
   const lesson = useContext(LessonInfoContext);
-  const gate = useGate({ hint: "Pick what you think will happen, then run it." });
+  const gate = useGate({ hint: draw ? "Draw the path you expect, then run it." : guess ? "Set your guess, then run it." : "Pick what you think will happen, then run it." });
   const setFeedback = useStepFeedback();
   const onBar = status?.current ?? false;
 

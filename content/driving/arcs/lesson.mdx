@@ -1,35 +1,240 @@
-import { DriveDemo } from "@/components/demos/drive-demo";
-import { ReachPad } from "./reach-pad";
-
 <Lesson>
 
 <Step>
 
-## No steering wheel
+Chapter 2 ended here. The doorway is 3 m straight ahead and 0.5 m wide. The program tells both wheels the same thing.
 
-Look under a robot vacuum and you will find two drive wheels and no way to turn them. It still goes wherever it likes.
+```python
+robot.wheels(0.5, 0.5)
+sleep(12)
+robot.stop()
+```
 
-A robot built this way is called a <Term def="A robot that steers by running its two drive wheels at different speeds, with no steering mechanism.">differential drive</Term>. It steers by running its two wheels at different speeds. That one idea is enough to trace any path on a floor.
+<Try>Press Run and watch where the rover meets the wall.</Try>
 
-<Try>Move the two sliders. Find a setting that drives straight, and one that spins on the spot.</Try>
+<DriveRoom
+  scene="doorway"
+  control="auto"
+  behaviour={{ type: "timed", steps: [[0.5, 0.5, 12]] }}
+  show={{ trail: true }}
+  readouts={["speed", "contacts"]}
+  gate={{ type: "contact" }}
+  hint="Run the program and watch it to the wall to continue."
+/>
 
-<DriveDemo />
+Both wheels were told the same thing. The right one covered 1% more ground each second. Over 3 m, that 1% becomes 32 cm. To see how, you need to know what two different wheel speeds do.
 
 </Step>
 
 <Step>
 
+## Two speeds, one path
+
+This rover is on an open floor. Its wheels are 0.14 m apart.
+
+<PredictPanel
+  draw
+  question="The left wheel turns at 0.2 m/s and the right wheel at 0.4 m/s, for 6 seconds. Draw the path you expect."
+  explain="A difference of 0.2 m/s between wheels only 0.14 m apart turns the rover fast: 1.43 radians, about 82°, every second. So it drives a tight circle to its left, 0.21 m in radius, and goes round more than once. You will meet radians properly next lesson."
+>
+  <DrawPrediction scene={{ title: "Open floor", start: { x: 0, y: -0.3, theta: 0 } }} program={{ type: "timed", steps: [[0.4, 0.8, 6]] }} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Four kinds of path
+
+Now the sliders are yours. The dashed line shows the path before you run it.
+
+<Try>Find each kind of path and run it: straight, a spin on the spot, an arc, and an arc driven backwards.</Try>
+
+<ArcPad gate={{ type: "tried", kinds: ["straight", "spin", "arc", "backwards-arc"] }} />
+
+Then stop one wheel and run the other. The rover pivots around the stopped wheel, on a circle of radius 0.07 m. That is half the distance between the wheels.
+
+</Step>
+
+<Step>
+
+## The circle behind every path
+
+A robot that steers by running two side-by-side wheels at different speeds is a <Term def="A robot that steers by running two side-by-side wheels at different speeds, with no steering mechanism.">differential drive</Term>. At every moment it is circling a point, its <Term def="The point a turning robot is circling at this moment. It lies on the line through the two wheels.">turning centre</Term>. How fast its heading changes is its <Term def="How fast a robot's heading changes, in radians per second. Positive is a turn to the left.">turn rate</Term>, in radians per second.
+
+<Figure
+  src="/media/driving/arcs/roomba-underside.webp"
+  alt="The underside of a round robot vacuum: one drive wheel on each side, a small caster wheel at the front, and brushes between them."
+  caption="A robot vacuum is a differential drive: two wheels, and a caster to lean on."
+  credit="https://commons.wikimedia.org/wiki/File:IRobot-Roomba-Bottom-view-01.jpg"
+  width={1200}
+  height={1118}
+  maxWidth={420}
+/>
+
+<Callout tone="math" title="Two speeds in, three numbers out">
+
+Forward speed is the average of the wheel speeds: $v = \frac{v_R + v_L}{2}$.
+
+Turn rate is their difference divided by the wheel base, the distance between the wheels: $\omega = \frac{v_R - v_L}{b}$, with $b$ = 0.14 m.
+
+The radius of the circle is $R = v / \omega$. A positive $\omega$ turns left (counter-clockwise).
+
+</Callout>
+
+<Try>Set the left wheel to 0.10 m/s and the right to 0.20 m/s. Work out $v$ yourself, then check it against the readout.</Try>
+
+<ArcPad symbols initial={[0.2, 0.3]} />
+
+</Step>
+
+<Step>
+
+## From two speeds to a circle
+
+<NumericAnswer answer={0.28} unit="m" tolerance={0.01} hint="Turn rate first: (0.5 − 0.3) ÷ 0.14. Then the forward speed, then R = v ÷ ω." explain="The turn rate is (0.5 − 0.3) ÷ 0.14 = 1.43 rad/s. The forward speed is (0.5 + 0.3) ÷ 2 = 0.4 m/s, and 0.4 ÷ 1.43 = 0.28 m. Check it in the pad above.">
+
+The left wheel turns at 0.3 m/s and the right at 0.5 m/s. What is the radius of the circle the rover drives?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## A circle round the post
+
+`robot.drive(v, w)` takes a forward speed in m/s and a turn rate in rad/s, and works out the wheel speeds for you.
+
+The rover starts 0.5 m from a post, facing along the circle it has to drive. Its pen is down, so its path stays on the floor. One lap at 0.25 m/s takes 12.6 s.
+
+<CodeLab
+  id="arcs-circle-post"
+  kind="rover"
+  scene={{
+    title: "Circle the post",
+    bounds: { minX: -1.2, maxX: 1.2, minY: -1.2, maxY: 1.2 },
+    walled: true,
+    obstacles: [{ kind: "circle", x: 0, y: 0, r: 0.05 }],
+    start: { x: 0, y: -0.5, theta: 0 },
+    pen: true,
+  }}
+  checks={[
+    {
+      type: "trail-near",
+      shape: Array.from({ length: 36 }, (_, k) => [0.5 * Math.cos((k * Math.PI) / 18), 0.5 * Math.sin((k * Math.PI) / 18)]),
+      closed: true,
+      tolerance: 0.08,
+      label: "Draw a circle round the post, 0.5 m from its centre, and close it",
+      messages: { missed: "Your line never went round the post: the far side of the circle was {distance} from it." },
+    },
+    { type: "no-collisions" },
+    { type: "finish-within", seconds: 15 },
+  ]}
+  hint="Drive once round the post to continue."
+  maxTime={15}
+  blankChoices={[["-0.5", "0.125", "0.5", "2"]]}
+  hints={[
+    "You know the speed and the radius you want. Which of the three formulas links speed, radius and turn rate?",
+    "R = v ÷ ω, so ω = v ÷ R.",
+    "0.25 ÷ 0.5 = 0.5 rad/s. A positive turn rate circles to the left, which is round the post from where the rover starts.",
+  ]}
+  starter={`
+    # Once round the post, at 0.25 m/s.
+    # drive(forward speed, turn rate)
+    robot.drive(0.25, ___)
+    sleep(12.6)   # one lap
+    robot.stop()
+  `}
+  solution={`
+    # Once round the post, at 0.25 m/s.
+    # turn rate = speed / radius = 0.25 / 0.5
+    robot.drive(0.25, 0.5)
+    sleep(12.6)   # one lap
+    robot.stop()
+  `}
+>
+  Fill the blank with the turn rate that takes the rover once round the post, 0.5 m from its centre.
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## One per cent
+
+Back to the doorway. Both wheels were told 0.25 m/s, and the right one ran 1% fast: 0.2500 and 0.2525 m/s.
+
+<NumericAnswer answer={14.1} unit="m" tolerance={0.3} hint="The difference is 0.0025 m/s. Divide it by 0.14 for ω, then R = v ÷ ω." explain="ω = 0.0025 ÷ 0.14 = 0.0179 rad/s and v = 0.251 m/s, so R = 14.1 m: a circle 28 m across.">
+
+What is the radius of the circle this rover drives?
+
+</NumericAnswer>
+
+<Try>Press "1% difference", then Run. Read the drift where the rover has driven 3 m.</Try>
+
+<ArcPad
+  scene={{ title: "Three metres ahead", bounds: { minX: -2, maxX: 2, minY: -1, maxY: 1 }, start: { x: -1.7, y: -0.4, theta: 0 } }}
+  presets={[
+    { label: "Equal speeds", left: 0.25, right: 0.25 },
+    { label: "1% difference", left: 0.25, right: 0.2525 },
+  ]}
+  initial={[0.25, 0.25]}
+  ruler={3}
+  speed={4}
+  showCentre={false}
+/>
+
+That is the doorway: 32 cm over 3 m.
+
+</Step>
+
+<Step>
+
+## Break it: slow down
+
+A common fix is to drive more slowly. Halve both speeds, so the wheels are still 1% apart: 0.125 and 0.12625 m/s.
+
+<PredictPanel
+  question="Over the same 3 m, the drift is..."
+  options={[
+    { label: "Half as much", feedback: "The rover takes twice as long to drive 3 m, and turns half as fast. The two cancel." },
+    { label: "The same", correct: true },
+    { label: "Twice as much", feedback: "Slower is not worse here. It is exactly the same." },
+  ]}
+  explain="Halving both speeds halves v and ω together, so R = v ÷ ω stays 14.1 m. The path is the same circle, driven more slowly. Drift depends on the ratio of the wheel speeds, not on how fast they turn."
+>
+  <ArcPad
+    scene={{ title: "Three metres ahead", bounds: { minX: -2, maxX: 2, minY: -1, maxY: 1 }, start: { x: -1.7, y: -0.4, theta: 0 } }}
+    presets={[
+      { label: "Half speed, still 1% apart", left: 0.125, right: 0.12625 },
+      { label: "1% difference", left: 0.25, right: 0.2525 },
+    ]}
+    initial={[0.125, 0.12625]}
+    ruler={3}
+    speed={4}
+    showCentre={false}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: which way?
+
 <Quiz>
 
-The left wheel turns faster than the right wheel. Which way does the robot curve?
+The left wheel runs at 0.40 m/s and the right at 0.20 m/s. What does the rover do?
 
-<Option feedback="The faster wheel covers more ground, so it swings around the slower one.">To the left</Option>
-<Option correct>To the right</Option>
-<Option feedback="It only goes straight when both wheels match.">It goes straight</Option>
+<Option correct>Arcs to the right</Option>
+<Option feedback="The left wheel covers more ground, so the rover swings away from it, to the right.">Arcs to the left</Option>
+<Option feedback="Spinning on the spot needs the wheels to turn in opposite directions. Both are going forward.">Spins on the spot</Option>
+<Option feedback="Different wheel speeds always mean a turn.">Drives straight, only slower</Option>
 
 <Explain>
 
-The left wheel covers more ground each second, so the left side gets ahead and the robot swings toward the slower wheel: to the right.
+$\omega$ = (0.20 − 0.40) ÷ 0.14 = −1.43 rad/s. Negative means clockwise, to the right, on a circle of radius 0.3 ÷ 1.43 = 0.21 m.
 
 </Explain>
 
@@ -39,52 +244,41 @@ The left wheel covers more ground each second, so the left side gets ahead and t
 
 <Step>
 
-## The circle behind every turn
+## Check: who corrected the error?
 
-Whenever the wheel speeds differ, the robot is driving around a circle. The dashed circle in the first demo is that circle, and its centre always sits on the line through the two wheels.
+<Quiz>
 
-With wheel speeds $v_L$ and $v_R$ and a distance $b$ between the wheels, the robot moves forward at speed $v$ and turns at rate $\omega$:
+The servo in the last chapter and the doorway rover both had an error. Which one corrected it?
 
-$$
-v = \frac{v_R + v_L}{2} \qquad \omega = \frac{v_R - v_L}{b}
-$$
+<Option correct>The servo: it measured its angle and pushed back in proportion to the error</Option>
+<Option feedback="Nothing on the rover measures which way it is heading, so nothing pushes it back. The drift only grows.">Both: the rover drifts back toward the middle by itself</Option>
+<Option feedback="The servo did. It reads its angle sensor many times a second and pushes toward the setpoint.">Neither</Option>
 
-<Callout tone="tip">
+<Explain>
 
-Equal speeds give $\omega = 0$, a straight line. Equal and opposite speeds give $v = 0$, a spin on the spot.
+Feedback needs a measurement of the thing that matters. The rover has nothing that measures its heading yet. It gets a gyro in chapter 5.
 
-</Callout>
+</Explain>
 
-<NumericAnswer answer={0.3} unit="m/s" tolerance={0.005} explain="The forward speed is the average of the two wheel speeds: (0.4 + 0.2) / 2 = 0.3 m/s.">
-
-The right wheel runs at 0.4 m/s and the left at 0.2 m/s. How fast does the robot move forward?
-
-</NumericAnswer>
+</Quiz>
 
 </Step>
 
 <Step>
 
-## Your turn to drive
+## Check: a load on one side
 
-A crate blocks the direct route. Get the rover onto the pad using only the two wheel speeds.
+<NumericAnswer answer={-0.29} unit="rad/s" tolerance={0.01} hint="Right minus left, divided by 0.14. Mind the sign: a turn to the right is negative." explain="(0.21 − 0.25) ÷ 0.14 = −0.29 rad/s. It turns right, toward the slower, loaded side, about 16° every second. A load on one side is a speed difference.">
 
-<ReachPad />
+Suppose only the right motor had to carry the package, so it lost 0.04 m/s while the left did not. With `robot.wheels(0.5, 0.5)` the wheels run at 0.25 m/s on the left and 0.21 m/s on the right. What is the turn rate?
 
-```python
-# The same thing in code, which is where this course is heading
-robot.wheels(0.6, 0.6)   # both wheels forward
-sleep(1.5)
-robot.wheels(0.2, 0.6)   # curve left
-sleep(2.0)
-robot.stop()
-```
+</NumericAnswer>
 
 <Recap>
 
-- A differential drive steers with wheel speed alone.
-- Forward speed is the average of the wheel speeds; turn rate is their difference divided by the wheel spacing.
-- Every curve is part of a circle centred on the axle line.
+- Forward speed is the average of the wheel speeds. Turn rate is their difference divided by the wheel base. The radius is speed ÷ turn rate.
+- Equal speeds drive straight, opposite speeds spin on the spot, and the rover turns away from the faster wheel.
+- A small difference drives a large circle, and the drift depends on the ratio of the speeds, not on how fast you go.
 
 </Recap>
 
