@@ -1,7 +1,7 @@
 import type { MDXComponents } from "mdx/types";
 import { Callout, Columns, Explain, Figure, Lesson, NumericAnswer, Option, Order, Quiz, Recap, Reveal, Sort, Step, Term, Try, Video, Wide } from "@/components/lesson";
 import { ConnectButton, DevicePanel, LiveEncoders, LiveLine, LiveRange, UnsupportedNotice } from "@/components/hardware";
-import { DriveRoom, NumbersOnlyDriver, PredictPanel, WiringBoard } from "@/components/robot";
+import { DriveRoom, FrameExplorer, NumbersOnlyDriver, PredictPanel, WiringBoard } from "@/components/robot";
 import { CodeBlock } from "@/components/lesson/code-block";
 import { LessonLab } from "@/components/codelab/lesson-lab";
 
@@ -21,6 +21,8 @@ const components: MDXComponents = {
   NumbersOnlyDriver,
   // Two light sensors wired straight to two motors (Braitenberg vehicles).
   WiringBoard,
+  // One point with two addresses (the room's and the rover's), and one drive split into across and up.
+  FrameExplorer,
   // Write Python and run it on the simulated robot. Wide, and holds Continue until its checks pass.
   CodeLab: LessonLab,
   Term,

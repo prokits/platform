@@ -518,6 +518,56 @@ speed up and 10 ms to brake, and brake to a stop before reversing. A rover that 
 stick: it scrapes along the surface at about half speed, so a glancing touch on a corner slides off it and a
 head-on push goes nowhere. The bumper reads pressed for as long as it is touching.
 
+### Frames, the first time: `<FrameExplorer>`
+
+Nothing runs here: the learner moves things and reads numbers. It has two modes, and a lesson usually uses both.
+A global.
+
+```mdx
+<FrameExplorer
+  mode="two-addresses"
+  rover={{ x: -0.9, y: -0.5, heading: 20, draggable: true, rotatable: true }}
+  point={{ x: 0.6, y: 0.55, draggable: true }}
+  gate={{ type: "match", ahead: 0.5, left: 0, tolerance: 0.05 }}
+/>
+
+<PredictPanel
+  question="The rover faces 30° and drives 1 m. How far across does it end up?"
+  guess={{ label: "Across", unit: "m", min: 0, max: 1, step: 0.01, answer: 0.87, tolerance: 0.05 }}
+>
+  <FrameExplorer mode="across-and-up" rover={{ heading: 30 }} hide={["across", "up"]} />
+</PredictPanel>
+```
+
+`two-addresses` draws one pad and addresses it twice: along the room's x and y from the middle of the mat (ink,
+dotted), and ahead and left from the rover (blue). Turning the rover changes the second pair and not the first,
+which is the point. `across-and-up` draws one drive and the right triangle that splits it into its share across
+the room and its share up.
+
+| Prop | What it does |
+| --- | --- |
+| `mode` | `"two-addresses"` or `"across-and-up"`. |
+| `rover` | `{ x, y, heading }` in metres and degrees (`theta` in radians also works). In `two-addresses`, add `draggable` and `rotatable` for what the learner may change. Keep it at least 0.4 m from the middle of the mat, where the room's axes are drawn. |
+| `point` | `two-addresses`: the pad, `{ x, y, draggable? }`. |
+| `distance`, `initialDistance` | `across-and-up`: the distance slider's range (default 0 to 1 m) and where it starts. The mat grows to fit the range, so a long range makes a small rover. |
+| `angleStep` | Headings snap to this many degrees (default 5). Use 1 when the learner has to aim. |
+| `hide` | Readouts held back, with the lines that go with them: any of `across`, `up`, `ahead`, `left`, `x`, `y`. Inside a `<PredictPanel>` the picture also holds still, and both come back when the guess is locked in. |
+| `compare` | `across-and-up`: a heading in degrees. The same drive at that heading is drawn dotted, and the gap between the two ends is drawn and measured in red. The triangle steps aside. |
+| `floor` | `{ width, height, x?, y? }` in metres, when the default mat does not suit (a long thin one for `compare`). |
+| `gate` | `{ type: "match", ahead?, left?, x?, y?, tolerance }` or `{ type: "moved" }`. |
+| `badge`, `title`, `caption` | What the strip says when a `match` gate is met (default "That is it"; two or three words, the strip is narrow on a phone); the name in the strip; a line under the stage. |
+
+A `match` gate reads the numbers as the learner does, rounded to two decimals, and it wants every address it
+names at the same moment. So `tolerance: 0` means "the readout shows exactly this", and reaching it once is
+enough. Check the tolerance against the step: with the rover at (−1, −0.6) and the pad at (−0.4, 0.2), `left`
+reads 0.00 at 53° and ±0.02 a degree either side, so a tolerance of 0.01 opens at 53° only and 0.02 opens three
+degrees wide.
+
+The numbers a lesson quotes (0.87 across and 0.50 up for 1 m at 30°; 0.10 m apart for 3 m at 2° against 0°) are
+pinned by `scripts/test-frames.mjs`. On a phone a 4 m mat is about 270 px wide, so a 0.10 m gap is 7 px: the
+number carries it there, and a second example with a wider angle shows it. The colours are the course's usual
+ones, not red x and green y: the room's frame is ink, the rover's is blue. Try it at `/dev/frames`.
+
 ### Your own rover widget: `useRoverSim`, `RoverRoom`, `DrivePad`
 
 When the lesson needs a rule or a gate the shared widgets do not have, write a small client component.

@@ -17,5 +17,7 @@ export { PredictPanel } from "./predict";
 export type { PredictGuess, PredictOption, PredictPanelProps } from "./predict";
 export { usePrediction, usePredictionLock } from "./prediction";
 export type { Prediction, PredictionLock, PredictionPhase } from "./prediction";
+export { FrameExplorer } from "./frame-explorer";
+export type { FrameExplorerGate, FrameExplorerProps, FrameReadout } from "./frame-explorer";
 export { WiringBoard } from "./wiring-board";
 export type { WiringBoardGate, WiringBoardLamp, WiringBoardProps } from "./wiring-board";
