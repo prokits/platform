@@ -1,11 +1,14 @@
 import { Lesson, Step } from "@/components/lesson";
 import { LessonLab } from "@/components/codelab";
 
-/** Development page: a code lab inside a lesson step, to exercise the gate and the wide layout. */
+/** Development page: a code lab inside a lesson step, to exercise the gate, the wide layout and a link that opens the lab's step. */
 export default function Page() {
   return (
     <main className="mx-auto w-full max-w-[720px] px-5 py-14">
-      <Lesson>
+      <Lesson labs={{ "dev-lesson-lab": 1 }}>
+        <Step>
+          <p>A step before the lab, so a link to the lab has somewhere to jump from.</p>
+        </Step>
         <Step>
           <p>Park the rover on pad C, 0.6 m straight ahead.</p>
           <LessonLab

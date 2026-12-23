@@ -181,6 +181,8 @@ export function Option({ children, correct = false, feedback }: OptionProps) {
 
   useEffect(() => {
     if (!quiz) return;
+    // Registering is what gives this option its place in the quiz, so the place can only be known here.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setOrder(quiz.register(id, correct, feedback));
     return () => quiz.unregister(id);
     // Registration must not re-run on every quiz state change.

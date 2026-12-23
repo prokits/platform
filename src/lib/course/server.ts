@@ -1,7 +1,8 @@
 import "server-only";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { lessons } from "./index";
+import { labStepsIn } from "./lab-steps";
 
 const CONTENT_DIR = join(process.cwd(), "content");
 
@@ -14,4 +15,14 @@ export function lessonIsPublished(chapter: string, lesson: string): boolean {
 /** Ids of every published lesson, in course order. */
 export function publishedLessonIds(): string[] {
   return lessons.filter((ref) => lessonIsPublished(ref.chapter.slug, ref.lesson.slug)).map((ref) => ref.id);
+}
+
+/** Which step each code lab of a published lesson is in, by lab id. Empty when the file cannot be read. */
+export function labSteps(chapter: string, lesson: string): Record<string, number> {
+  if (!lessonIsPublished(chapter, lesson)) return {};
+  try {
+    return labStepsIn(readFileSync(join(CONTENT_DIR, chapter, lesson, "lesson.mdx"), "utf8"));
+  } catch {
+    return {};
+  }
 }

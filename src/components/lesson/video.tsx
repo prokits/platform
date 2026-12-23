@@ -2,6 +2,7 @@
 
 import { Maximize, Pause, Play, RotateCcw } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "@/components/stage/use-frame";
 import { cn } from "@/lib/cn";
 
 export type VideoProps = {
@@ -33,6 +34,7 @@ export function Video({ src, poster, caption, loop = false, aspect = 16 / 9, lab
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [loopHeld, setLoopHeld] = useState(false);
+  const reduced = useReducedMotion();
 
   const playing = state === "playing";
 
@@ -80,8 +82,8 @@ export function Video({ src, poster, caption, loop = false, aspect = 16 / 9, lab
     const el = video.current;
     const box = frame.current;
     if (!el || !box) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setLoopHeld(true);
+    if (reduced) {
+      el.pause();
       return;
     }
     const observer = new IntersectionObserver(
@@ -93,7 +95,7 @@ export function Video({ src, poster, caption, loop = false, aspect = 16 / 9, lab
     );
     observer.observe(box);
     return () => observer.disconnect();
-  }, [loop]);
+  }, [loop, reduced]);
 
   // The metadata may have loaded before React attached its listeners, so read it once on mount too.
   useEffect(() => {
@@ -154,7 +156,7 @@ export function Video({ src, poster, caption, loop = false, aspect = 16 / 9, lab
           />
 
           {/* The big button: start, or play again. */}
-          {((!loop && (state === "idle" || state === "ended")) || (loop && loopHeld)) && (
+          {((!loop && (state === "idle" || state === "ended")) || (loop && (loopHeld || reduced))) && (
             <button
               type="button"
               onClick={play}

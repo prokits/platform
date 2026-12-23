@@ -22,7 +22,10 @@ export function LessonLab({ gate, hint, narrow = false, ...lab }: LessonLabProps
   return narrow ? body : <Wide>{body}</Wide>;
 }
 
-function GatedLab({ hint = "Get every check to pass to continue.", ...lab }: CodeLabProps & { hint?: string }) {
-  const gate = useGate({ hint });
+function GatedLab({ hint, ...lab }: CodeLabProps & { hint?: string }) {
+  // What the bar asks for is what the lab asks for: every check, in every case, or in as many cases as `require` says.
+  const cases = lab.variants?.length ?? 0;
+  const asked = cases === 0 ? "Get every check to pass to continue." : lab.require !== undefined && lab.require < cases ? `Pass ${lab.require} of the ${cases} cases to continue.` : `Pass all ${cases} cases to continue.`;
+  const gate = useGate({ hint: hint ?? asked });
   return <CodeLab {...lab} onPass={gate.pass} />;
 }

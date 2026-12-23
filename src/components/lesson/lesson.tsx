@@ -83,8 +83,10 @@ function isEditable(target: EventTarget | null): boolean {
 
 /**
  * The root of every lesson file. Its children are <Step>s; they are revealed one at a time as the learner continues.
+ * `labs` is for pages that are not lesson files (the lesson route works it out from the file): which step each code
+ * lab is in, by lab id.
  */
-export function Lesson({ children }: { children: ReactNode }) {
+export function Lesson({ children, labs }: { children: ReactNode; labs?: Record<string, number> }) {
   const info = useContext(LessonInfoContext);
   const steps = useMemo(() => Children.toArray(children).filter(isValidElement), [children]);
   const count = steps.length;
@@ -102,28 +104,39 @@ export function Lesson({ children }: { children: ReactNode }) {
   // Author preview: /learn/<chapter>/<lesson>?preview=all lays out every step at once, with no gating and no
   // progress saved. It exists so a whole lesson can be read and screenshotted in one pass.
   const [previewAll, setPreviewAll] = useState(false);
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("preview") === "all") setPreviewAll(true);
-  }, []);
+  // The step a link asked for, once that has been worked out.
+  const [linked, setLinked] = useState<number | null>(null);
 
-  // Pick up where the learner left off, once, after the stored progress is readable.
-  useEffect(() => {
-    if (!ready || restored) return;
+  // Once, as soon as the stored progress is readable (which is after hydration, so the address can be read as well):
+  // pick up where the learner left off, honour ?preview=all, and follow a link to a code lab. A link a learner sent
+  // themselves from a phone names a lab ("#lab=<id>&code=..."), and the lesson opens at the step that holds it, even
+  // on a laptop that has never seen this lesson. The lab picks its code up when it mounts.
+  if (ready && !restored) {
     setRestored(true);
-    if (stored) {
-      if (stored.done) {
-        setCurrent(Math.max(0, count - 1));
-        setFinished(true);
-      } else {
-        setCurrent(Math.min(stored.step, Math.max(0, count - 1)));
-      }
+    if (new URLSearchParams(window.location.search).get("preview") === "all") setPreviewAll(true);
+    const last = Math.max(0, count - 1);
+    const done = stored?.done ?? false;
+    let step = stored ? (done ? last : Math.min(stored.step, last)) : 0;
+    const lab = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("lab");
+    const holder = lab && !done ? Math.min(labs?.[lab] ?? info?.labs?.[lab] ?? -1, last) : -1;
+    if (holder >= 0) {
+      step = Math.max(step, holder);
+      setLinked(holder);
     }
-  }, [ready, restored, stored, count]);
+    setCurrent(step);
+    setFinished(done);
+  }
 
   useEffect(() => {
     if (!restored || !info || previewAll) return;
     progress.reach(lessonId, current, count);
   }, [restored, info, lessonId, current, count, previewAll]);
+
+  // Bring the step a link asked for into view.
+  useEffect(() => {
+    if (linked === null) return;
+    stepRefs.current[linked]?.scrollIntoView({ behavior: "auto", block: "start" });
+  }, [linked]);
 
   // Bring a newly revealed step into view.
   useEffect(() => {

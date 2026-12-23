@@ -9,7 +9,7 @@ import { useGate, useStepAction, useStepFeedback, useStepStatus } from "./contex
 import { Explanation } from "./quiz";
 
 /** A small deterministic hash, so a shuffle is the same on the server and in the browser. */
-function hash(text: string): number {
+export function hash(text: string): number {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
@@ -19,7 +19,7 @@ function hash(text: string): number {
 }
 
 /** Shuffle indexes 0..n-1 from a seed, never returning them already in order (when n > 1). */
-function shuffled(n: number, seed: number): number[] {
+export function shuffled(n: number, seed: number): number[] {
   const order = Array.from({ length: n }, (_, i) => i);
   let s = seed || 1;
   const next = () => {
@@ -163,7 +163,7 @@ export function Order({ children, lines, code = false, explain, hint }: OrderPro
   );
 }
 
-function OrderLine({
+export function OrderLine({
   value,
   text,
   code,

@@ -126,6 +126,8 @@ export type LessonInfo = {
   hardware: boolean;
   backHref: string;
   next: { title: string; href: string; chapterTitle: string; newChapter: boolean } | null;
+  /** Which step each code lab is in, by lab id, so a link to a lab can open the lesson at its step. */
+  labs?: Record<string, number>;
 };
 
 export const LessonInfoContext = createContext<LessonInfo | null>(null);
