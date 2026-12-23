@@ -33,7 +33,7 @@ import {
 import { tags as t } from "@lezer/highlight";
 import { type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
-import type { LabKind } from "@/lib/python";
+import { type LabKind, findBlanks } from "@/lib/python";
 import { type ApiDoc, type ApiOwner, BARE_NAMES, OWNER_OF, findApiDoc, membersOf } from "./api-docs";
 
 /* -------------------------------------------------------------------------- */
@@ -69,6 +69,9 @@ const theme = EditorView.theme({
   ".cm-selectionMatch": { backgroundColor: "var(--yellow-soft)" },
   ".cm-snippetField": { backgroundColor: "var(--accent-soft)", borderRadius: "3px" },
   ".cm-snippetFieldPosition": { borderLeft: "1.5px solid var(--accent)" },
+
+  // A blank the learner has to fill in: ___ in the starter.
+  ".cm-lab-blank": { backgroundColor: "var(--accent-soft)", borderRadius: "4px", boxShadow: "0 0 0 1.5px var(--accent)", padding: "1px 0" },
 
   // The line Python stopped on.
   ".cm-lab-error-line": { backgroundColor: "var(--red-soft) !important" },
@@ -118,7 +121,8 @@ const theme = EditorView.theme({
   ".cm-lab-doc-error .cm-lab-doc-signature": { color: "var(--red)", fontFamily: "var(--font-sans)", fontWeight: "700" },
 });
 
-const highlight = HighlightStyle.define([
+/** What each kind of token looks like. The read-only code view in static-code.tsx colours with the same list. */
+export const HIGHLIGHT_RULES = [
   { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.definitionKeyword, t.moduleKeyword], color: "var(--violet)" },
   { tag: [t.string, t.special(t.string), t.docString], color: "var(--green)" },
   { tag: [t.number, t.bool, t.null, t.atom, t.escape], color: "var(--orange)" },
@@ -127,7 +131,34 @@ const highlight = HighlightStyle.define([
   { tag: [t.className, t.definition(t.className), t.typeName, t.self, t.standard(t.variableName)], color: "var(--cyan)" },
   { tag: [t.operator, t.punctuation, t.bracket, t.separator, t.derefOperator], color: "var(--ink-2)" },
   { tag: t.invalid, color: "var(--red)" },
-]);
+];
+
+const highlight = HighlightStyle.define(HIGHLIGHT_RULES);
+
+/* -------------------------------------------------------------------------- */
+/*  Blanks                                                                    */
+/* -------------------------------------------------------------------------- */
+
+const blankMark = Decoration.mark({ class: "cm-lab-blank" });
+const blankMarks = (text: string): DecorationSet => Decoration.set(findBlanks(text).map((blank) => blankMark.range(blank.from, blank.to)));
+
+/** Every ___ that still stands where code should go, marked so it is easy to find. */
+const blankField = StateField.define<DecorationSet>({
+  create: (state) => blankMarks(state.doc.toString()),
+  update: (value, tr) => (tr.docChanged ? blankMarks(tr.state.doc.toString()) : value),
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/** A click on a blank selects all of it, so the next thing typed takes its place. */
+const blankClicks = EditorView.domEventHandlers({
+  click: (event, view) => {
+    const cursor = view.state.selection.main;
+    if (!cursor.empty || event.detail !== 1 || view.state.readOnly) return false;
+    const blank = findBlanks(view.state.doc.toString()).find((b) => cursor.head >= b.from && cursor.head <= b.to);
+    if (blank) view.dispatch({ selection: { anchor: blank.from, head: blank.to } });
+    return false;
+  },
+});
 
 /* -------------------------------------------------------------------------- */
 /*  API docs: completion and hover                                            */
@@ -299,6 +330,8 @@ export type EditorHandle = {
   focus: () => void;
   /** Put the cursor on a line (1-based) and scroll it into view. */
   goToLine: (line: number) => void;
+  /** Select a stretch of the text (offsets into it), scroll it into view and take focus. */
+  select: (from: number, to: number) => void;
 };
 
 export type CodeEditorProps = {
@@ -397,6 +430,8 @@ export function CodeEditor({ initialDoc, kind, onChange, onRun, readOnly = false
           // Escape closes the completion list first (its own keymap runs earlier); pressed again, it lets Tab leave the editor.
           keymap.of([{ key: "Escape", run: temporarilySetTabFocusMode }, ...closeBracketsKeymap, ...historyKeymap, indentWithTab, ...defaultKeymap]),
           errorField,
+          blankField,
+          blankClicks,
           hoverDocs,
           // Floating cards mount on <body>: the lab frame clips its overflow.
           tooltips({ parent: document.body }),
@@ -458,6 +493,14 @@ export function CodeEditor({ initialDoc, kind, onChange, onRun, readOnly = false
         if (!view) return;
         const target = view.state.doc.line(Math.max(1, Math.min(view.state.doc.lines, line)));
         view.dispatch({ selection: { anchor: target.from }, effects: EditorView.scrollIntoView(target.from, { y: "center" }) });
+        view.focus();
+      },
+      select: (from, to) => {
+        const view = viewRef.current;
+        if (!view) return;
+        const end = view.state.doc.length;
+        const anchor = Math.max(0, Math.min(end, from));
+        view.dispatch({ selection: { anchor, head: Math.max(anchor, Math.min(end, to)) }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
         view.focus();
       },
     }),

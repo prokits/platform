@@ -5,8 +5,8 @@ import { type ReactNode, useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { ArmGlyph, Box, Disc, Label, Plot, type PlotSeries, Ray, RoverGlyph, Trail, World, WorldScene, useFrame, useRedraw, useWorld } from "@/components/stage";
 import { type Vec2, fmt } from "@/lib/math/vec";
-import { type ArmScene, type MotorScene, type RoverSample, type RoverScene, type Scene, countUntil, roverView } from "@/lib/python";
-import { DEFAULT_MOTOR, DEFAULT_ROVER, Rover, forwardKinematics, robotToWorld } from "@/lib/sim";
+import { type ArmScene, type MotorScene, type RoverSample, type RoverScene, type Scene, countUntil, roverParams, roverView } from "@/lib/python";
+import { DEFAULT_MOTOR, Rover, forwardKinematics, robotToWorld, worldAt } from "@/lib/sim";
 import { type LabController, useLab, useLabFrame } from "./controller";
 
 /* -------------------------------------------------------------------------- */
@@ -59,7 +59,7 @@ const idleRanges = new WeakMap<RoverScene, number>();
 function idleRange(scene: RoverScene): number {
   let range = idleRanges.get(scene);
   if (range === undefined) {
-    range = new Rover(scene.world, scene.rover ?? {}).range();
+    range = new Rover(scene.world, roverParams(scene)).range();
     idleRanges.set(scene, range);
   }
   return range;
@@ -67,8 +67,8 @@ function idleRange(scene: RoverScene): number {
 
 function RoverView({ lab, scene }: { lab: LabController; scene: RoverScene }) {
   useLabFrame(lab);
-  const params = useMemo(() => ({ ...DEFAULT_ROVER, ...scene.rover }), [scene]);
-  const idle: RoverSample = { t: 0, pose: scene.world.start, left: 0, right: 0, range: idleRange(scene), bumper: false, line: [] };
+  const params = useMemo(() => roverParams(scene), [scene]);
+  const idle: RoverSample = { t: 0, pose: scene.world.start, left: 0, right: 0, cmdLeft: 0, cmdRight: 0, range: idleRange(scene), bumper: false, line: [] };
 
   const recording = lab.recording?.layout?.kind === "rover" ? lab.recording : null;
   const t = lab.t;
@@ -80,10 +80,12 @@ function RoverView({ lab, scene }: { lab: LabController; scene: RoverScene }) {
   const scan = lastScan && t - lastScan.t < 0.35 ? lastScan : undefined;
   const sensor = robotToWorld(sample.pose, { x: params.bodyRadius, y: 0 });
   const sees = sample.range < params.rangeMax - 1e-3;
+  // Obstacles that move on a script are drawn where they have got to. A world without any comes back as it is.
+  const world = worldAt(scene.world, recording ? t : 0);
 
   return (
     <World view={roverView(scene)} grid={false} scaleBar={false} label={`Top view of the rover in the scene “${scene.title}”.`}>
-      <WorldScene world={scene.world} reached={reached} grid={scene.grid ?? 0.1} />
+      <WorldScene world={world} reached={reached} grid={scene.grid ?? 0.1} />
       {recording && <Trail points={recording.trailUntil(t)} tone="accent" width={2.5} />}
       {scan && <ScanPoints scan={scan} rangeMax={params.rangeMax} />}
       <Ray from={sensor} angle={sample.pose.theta} length={sample.range} hit={sees} dashed={!sees} opacity={sees ? 1 : 0.45} />
@@ -359,7 +361,7 @@ export function ViewportValues({ lab, scene }: { lab: LabController; scene: Scen
   if (scene.kind === "rover") {
     const sample = recording?.rover(t);
     const range = sample ? sample.range : idleRange(scene);
-    const max = scene.rover?.rangeMax ?? DEFAULT_ROVER.rangeMax;
+    const max = roverParams(scene).rangeMax;
     return (
       <>
         <Value label="Heading" value={fmt(sample?.pose.theta ?? scene.world.start.theta, 2)} unit="rad" width={8} className="@max-md/lab:hidden" />

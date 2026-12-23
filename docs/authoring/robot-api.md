@@ -52,6 +52,13 @@ Semantics that both backends must honour:
 - Sensor calls return the latest reading and take no (simulated) time.
 - `robot.wheels` clamps to ±1. `robot.drive` scales both wheels down together when a wheel would exceed full speed, so the commanded curvature is preserved.
 
+What the code lab adds around a program, without changing what any call means (the exact wording is in [codelab.md](./codelab.md#beginner-slips)):
+
+- When `robot.wheels` clamps, the console says so once per run, with the line: "Wheel commands go from -1 to 1, so 50 was treated as 1 (full speed)."
+- A `sleep()` longer than the lab's time limit runs until the limit, and the console says how long was asked for.
+- A function named on a line by itself but not called (`robot.stop` without brackets) does nothing, as in any Python; the console points at the line and shows the call.
+- In the simulator Python's `random` module starts from the same seed on every run (1, or the `seed` of the variant being run), so a program that uses it behaves the same each time it is checked. A run on a real robot starts from seed 1 too.
+
 ## Arm (planar arm used in the manipulation chapters; simulator only in v1)
 
 ```python

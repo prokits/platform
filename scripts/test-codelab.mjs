@@ -2,7 +2,7 @@
 /**
  * End-to-end test of the code lab, in a real browser, against the running dev server.
  *
- *   node scripts/test-codelab.mjs [options]
+ *   node --import ./scripts/ts-hooks.mjs scripts/test-codelab.mjs [options]
  *
  * Options:
  *   --only=text      run only the tests whose name contains this
@@ -22,6 +22,11 @@
  */
 import { chromium } from "playwright";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
+// The lab's own text handling, tested here without a browser. These are TypeScript sources: hence ts-hooks.
+import { fillBlanks, findBlanks, readFills } from "../src/lib/python/blanks.ts";
+import { findTryLine, withCall } from "../src/lib/python/call.ts";
+import { resolveScene, resolveWorlds } from "../src/lib/python/scenes.ts";
+import { SHARE_LIMIT, readShareLink, shareLink } from "../src/lib/python/share.ts";
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(`--${name}`);
@@ -45,8 +50,8 @@ function check(condition, message) {
 }
 
 /** Open one fixture and return helpers for driving it. */
-async function open(name, { width = 1180, height = 900, query = "", path = `/dev/codelab/fixtures?lab=${name}${query}` } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
+async function open(name, { width = 1180, height = 900, query = "", path = `/dev/codelab/fixtures?lab=${name}${query}`, context: contextOptions = {} } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, ...contextOptions });
   const page = await context.newPage();
   const problems = [];
   /** Everything the page said, newest last, and how many times it loaded: for explaining a failure. */
@@ -104,6 +109,10 @@ async function open(name, { width = 1180, height = 900, query = "", path = `/dev
     statusText: () => lab.locator("[data-lab-status]").innerText(),
     consoleText: () => lab.locator("[data-lab-console]").innerText(),
     checks: () => lab.locator("[data-check]").evaluateAll((nodes) => nodes.map((node) => node.dataset.check)),
+    /** The state of each variant chip: "pass", "fail" or "pending". */
+    chips: () => lab.locator("[data-variant]").evaluateAll((nodes) => nodes.map((node) => node.dataset.variant)),
+    chip: (label) => lab.locator("[data-variant]").filter({ hasText: label }).first(),
+    notice: () => lab.locator("[data-lab-notice]").count().then((n) => (n ? lab.locator("[data-lab-notice]").innerText() : "")),
     results: () => page.evaluate(() => window.__labResults ?? []),
     passes: () => page.evaluate(() => (window.__labPasses ?? []).length),
     editorText: () => editor().evaluate((node) => [...node.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\n")),
@@ -117,13 +126,22 @@ async function open(name, { width = 1180, height = 900, query = "", path = `/dev
         node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
       }, code);
     },
-    /** Run, check that playback moves, jump to the end, and return the result the lab reported. */
+    /** Run, jump to the end, and return the result the lab reported. A run with nothing to play back is over at once. */
     runToEnd: async function () {
       const before = (await this.results()).length;
       await this.run();
-      await this.phase("live", 30_000);
-      await this.skip();
-      await this.phase("ended", 20_000);
+      await until(
+        (count) => {
+          if ((window.__labResults ?? []).length > count) return true;
+          const root = document.querySelector("[data-codelab]");
+          const skip = root?.querySelector('button[aria-label="Skip to end"]:not(:disabled)');
+          if (root?.dataset.phase === "live" && skip) skip.click();
+          return false;
+        },
+        before,
+        50_000,
+        "the run to end",
+      );
       const results = await this.results();
       check(results.length === before + 1, `expected one new onResult call, got ${results.length - before}`);
       return results[results.length - 1];
@@ -159,9 +177,36 @@ function docExamples() {
       const source = attribute(mdx, name);
       return source === null ? undefined : new Function(`return (${source})`)();
     };
-    return { id: text("id"), kind: text("kind"), scene: text("scene") ?? js("scene"), checks: js("checks"), starter: js("starter"), solution: js("solution"), maxTime: js("maxTime") };
+    const props = { id: text("id"), kind: text("kind"), scene: text("scene") ?? js("scene"), checks: js("checks"), starter: js("starter"), solution: js("solution"), maxTime: js("maxTime") };
+    for (const name of ["variants", "require", "hints", "blankChoices", "recorder", "noise"]) {
+      const given = js(name);
+      if (given !== undefined) props[name] = given;
+    }
+    const measure = text("measure");
+    return measure ? { ...props, measure } : props;
   });
 }
+
+/** The query string that describes a lab on the spot. */
+const spec = (props) => `&spec=${encodeURIComponent(JSON.stringify(props))}`;
+
+/** A lab made on the spot from a program: run it to the end and hand back the lab, its result and its console. */
+async function ran(name, program, props = {}) {
+  const t = await open(name, { query: spec({ kind: "rover", scene: "open-floor", maxTime: 10, ...props, starter: program }) });
+  const result = await t.runToEnd();
+  return { t, result, text: await t.consoleText() };
+}
+
+/** Plain equality for the logic tests, with both sides in the message. */
+function same(got, wanted, what) {
+  check(JSON.stringify(got) === JSON.stringify(wanted), `${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(wanted)}`);
+}
+
+const WALLS = [
+  { label: "Wall at 1.0 m", scene: "wall-corridor-near" },
+  { label: "Wall at 1.4 m", scene: "wall-corridor" },
+  { label: "Wall at 1.8 m", scene: "wall-corridor-far" },
+];
 
 /** A program that is known to be right: playback advances, every check passes, onPass fires once. */
 function passes(name, { minTime = 0.3 } = {}) {
@@ -461,10 +506,439 @@ const tests = {
     return t;
   },
 
+  "logic: blanks are found, filled and read back": async () => {
+    const code = 'speed = 0.5\nseconds = ___      # how long ___\nname = "___"\n__init__ = a___b\nrobot.wheels(____, ___)\n';
+    same(findBlanks(code).map((b) => [b.index, b.line, b.column, code.slice(b.from, b.to)]), [[0, 2, 11, "___"], [1, 5, 14, "____"], [2, 5, 20, "___"]], "blanks");
+    const filled = fillBlanks(code, ["3", "", " 0.5 "]).split("\n");
+    same(filled[1], "seconds = 3      # how long ___", "a filled blank");
+    same(filled[4], "robot.wheels(____, 0.5)", "an empty fill leaves its blank");
+    same(readFills(code, fillBlanks(code, ["3", "", "0.5"])), ["3", "", "0.5"], "fills read back");
+    same(readFills(code, code.replace("speed", "pace")), null, "a rewritten program is not the starter filled in");
+    same(readFills("print(1)\n", "print(1)\n"), [], "a starter without blanks");
+  },
+
+  "logic: a variant's call replaces the lines after the Try it comment": async () => {
+    const program = "def go(s):\n    sleep(s)\n\n# Try it (each check run replaces the lines below with its own test):\ngo(1)\ngo(5)\n";
+    same(findTryLine(program), 4, "the comment's line");
+    same(withCall(program, "go(2)"), "def go(s):\n    sleep(s)\n\n# Try it (each check run replaces the lines below with its own test):\ngo(2)\n", "with the comment");
+    same(withCall("def go(s):\n    sleep(s)\ngo(1)\n\n", " go(2) "), "def go(s):\n    sleep(s)\ngo(1)\ngo(2)\n", "without the comment the call is added");
+    same(withCall(program, undefined), program, "no call, no change");
+  },
+
+  "logic: a share link carries the lab and its code, and nothing else reads as one": async () => {
+    const code = 'print("héllo ✓")\nseconds = 3\n';
+    const link = shareLink("https://example.test/learn/a/b?step=3#old", "first-program-b", code);
+    check(link.startsWith("https://example.test/learn/a/b?step=3#lab=first-program-b&code="), `link: ${link}`);
+    same(readShareLink(new URL(link).hash), { lab: "first-program-b", code }, "round trip");
+    same(readShareLink("#step-3"), null, "another fragment");
+    same(readShareLink("#lab=x&code=%%%"), null, "a code that is not one");
+    same(shareLink("https://example.test/", "x", "a".repeat(SHARE_LIMIT + 1)), null, "a program too long for a link");
+  },
+
+  "logic: variants become worlds, and an author's mistakes are named": async () => {
+    const base = resolveScene("rover", "wall-corridor");
+    const worlds = resolveWorlds("rover", base, [{ label: "Near", scene: "wall-corridor-near" }, { label: "Loaded", payload: true, seed: 3, noise: { range: 0.02 } }, { call: "go(2)" }], { wheelSlip: 0.1 });
+    same(worlds.map((world) => world.label), ["Near", "Loaded", "go(2)"], "labels");
+    check(worlds[0].scene.world.obstacles[0].x < base.world.obstacles[0].x, "the near wall is not nearer");
+    check(worlds[1].scene.payload === true && worlds[1].seed === 3 && worlds[1].scene.world === base.world, "payload, seed and the lab's own world");
+    same(worlds[1].noise, { wheelSlip: 0.1, range: 0.02 }, "noise is the lab's with the variant's on top");
+    same(worlds[2].call, "go(2)", "call");
+    same(resolveWorlds("rover", base, undefined).map((world) => world.label), [""], "a lab without variants is one unnamed world");
+    const refused = (kind, scene, variants, said) => {
+      let message = "";
+      try {
+        resolveWorlds(kind, scene, variants);
+      } catch (error) {
+        message = error.message;
+      }
+      check(message.includes(said), `expected a message with "${said}", got "${message}"`);
+    };
+    refused("rover", base, [{ scene: "wall-corridor" }], "needs a label");
+    refused("rover", base, [{ label: "A" }, { label: "A" }], 'both called "A"');
+    refused("rover", base, [{ label: "A", scene: "position-step" }], "is a motor scene");
+    refused("motor", resolveScene("motor", "position-step"), [{ label: "Heavy", payload: true }], "Only rover labs have those");
+  },
+
+  "variants: one run covers every case, chips show each result, and choosing one replays it": async () => {
+    const t = await open("walls-timed");
+    same(await t.chips(), ["pending", "pending", "pending"], "chips before a run");
+    const before = await t.lab.boundingBox();
+    // Before a run a chip shows its world.
+    await t.chip("Wall at 1.8 m").click();
+    check((await t.chip("Wall at 1.8 m").getAttribute("aria-pressed")) === "true", "choosing a chip before a run did not take");
+    await t.chip("Wall at 1.0 m").click();
+    await t.run();
+    await t.phase("live", 30_000);
+    check((await t.chips()).every((chip) => chip === "pending"), "chips were decided before the run had been watched");
+    await t.skip();
+    await t.phase("ended");
+    const [result] = await t.results();
+    same(await t.chips(), ["fail", "pass", "fail"], "chips");
+    same(result.variants?.map((one) => [one.label, one.passed, one.status]), [["Wall at 1.0 m", false, "ok"], ["Wall at 1.4 m", true, "ok"], ["Wall at 1.8 m", false, "ok"]], "result.variants");
+    check(result.passed === false && result.checks.some((one) => !one.pass), "the result should be that of the first case that did not pass");
+    check((await t.statusText()).includes("1 of 3 cases passed."), `status: ${await t.statusText()}`);
+    check((await t.attr("failed-runs")) === "1" && (await t.passes()) === 0, "one run, one failed run, no pass");
+    const panel = t.lab.locator("[data-lab-checks]");
+    same(await panel.locator("[data-lab-case]").innerText(), "Wall at 1.0 m", "the case the checks describe");
+    same(await t.checks(), ["fail", "fail"], "checks of the first case");
+    check((await t.chip("Wall at 1.0 m").getAttribute("title"))?.includes("should be at least 0.25"), "a failed chip does not say why");
+    // Choosing a chip replays that case from the start.
+    await t.chip("Wall at 1.4 m").click();
+    await t.until(() => {
+      const now = Number(document.querySelector("[data-lab-clock]")?.dataset.t);
+      return now > 0.05 && now < 3;
+    }, null, 4_000, "the chosen case to replay from the start");
+    same(await panel.locator("[data-lab-case]").innerText(), "Wall at 1.4 m", "the case the checks describe");
+    same(await t.checks(), ["pass", "pass"], "checks of the chosen case");
+    check((await t.results()).length === 1 && (await t.attr("phase")) === "ended", "replaying a case must not be a new run");
+    const after = await t.lab.boundingBox();
+    check(Math.abs(after.height - before.height) < 1 && Math.abs(after.y - before.y) < 1, `the lab changed size: ${before.height} to ${after.height}`);
+    measured["variants: Python compute for three cases of 4.4 s"] = `${await t.attr("compute-ms")} ms`;
+    return t;
+  },
+
+  "variants: a program that reads the sensor passes everywhere, and require lowers the bar": async () => {
+    let t = await open("walls");
+    const result = await t.runToEnd();
+    same(await t.chips(), ["pass", "pass", "pass"], "chips");
+    check(result.passed && result.variants.every((one) => one.passed) && (await t.passes()) === 1, `result: ${JSON.stringify(result.variants)}`);
+    check((await t.statusText()).includes("Passed in all 3 cases"), `status: ${await t.statusText()}`);
+    check((await t.lab.locator("[data-lab-checks]").innerText()).includes("Passed in all 3 cases"), "the checks panel does not say so");
+    check(result.variants[0].time < result.variants[1].time && result.variants[1].time < result.variants[2].time, "a farther wall should take longer to reach");
+    await t.close();
+
+    // The timed program suits one wall only. Asked for one case out of three, that is a pass.
+    const timed = { kind: "rover", scene: "wall-corridor", variants: WALLS, maxTime: 15, checks: [{ type: "trace", signal: "range", stat: "final", min: 0.25, max: 0.35, label: "Stop near the wall" }], starter: "robot.wheels(0.5, 0.5)\nsleep(4.4)\nrobot.stop()\n" };
+    t = await open("require", { query: spec({ ...timed, require: 1 }) });
+    const lenient = await t.runToEnd();
+    check(lenient.passed === true && lenient.variants.filter((one) => one.passed).length === 1, `result: ${JSON.stringify(lenient.variants)}`);
+    check(lenient.checks.every((one) => one.pass), "a passing result should carry the checks of a case that passed");
+    check((await t.statusText()).includes("Passed in 1 of 3 cases"), `status: ${await t.statusText()}`);
+    await t.close();
+
+    t = await open("require-bad", { query: spec({ ...timed, require: 4 }) });
+    check((await t.lab.innerText()).includes("require is 4, but this lab has 3 variants"), `text: ${await t.lab.innerText()}`);
+    return t;
+  },
+
+  "variants: a case's seed seeds Python's random, the same on every run": async () => {
+    const program = "import random\nprint('roll', random.randint(1, 1000000))\nsleep(2)\n";
+    const t = await open("seeds", { query: spec({ kind: "rover", scene: "open-floor", variants: [{ label: "First", seed: 1 }, { label: "Second", seed: 2 }, { label: "Third", seed: 1 }], starter: program }) });
+    const rolls = async () => {
+      await t.runToEnd();
+      const seen = [];
+      for (const label of ["First", "Second", "Third"]) {
+        await t.chip(label).click();
+        await t.skip();
+        seen.push(/roll (\d+)/.exec(await t.consoleText())?.[1]);
+      }
+      return seen;
+    };
+    const first = await rolls();
+    const second = await rolls();
+    check(first.every(Boolean), `the console did not show a roll in every case: ${first}`);
+    same(second, first, "the same seeds on a second run");
+    check(first[0] === first[2] && first[0] !== first[1], `seed 1, seed 2, seed 1 gave ${first.join(", ")}`);
+    return t;
+  },
+
+  "variants: a case with a call runs the learner's function its own way": async () => {
+    const program = 'def go(seconds):\n    print("go", seconds)\n    robot.wheels(0.5, 0.5)\n    sleep(seconds)\n    robot.stop()\n\n# Try it (each check run replaces the lines below with its own test):\ngo(4)\n';
+    const variants = [{ label: "One second", call: "go(1)" }, { call: "go(2)" }, { label: "As written" }];
+    const t = await open("calls", { query: spec({ kind: "rover", scene: "open-floor", maxTime: 20, variants, checks: [{ type: "distance", max: 0.6 }], starter: program }) });
+    const result = await t.runToEnd();
+    same(result.variants.map((one) => [one.label, Math.round(one.time), one.passed]), [["One second", 1, true], ["go(2)", 2, true], ["As written", 4, false]], "cases");
+    check((await t.chip("One second").innerText()).includes("go(1)"), "a chip with a label does not show its call");
+    await t.chip("go(2)").click();
+    await t.skip();
+    check((await t.consoleText()).includes("go 2"), `console of the second case: ${await t.consoleText()}`);
+    return t;
+  },
+
+  "hints: they open one at a time, stay open, cost nothing, and are remembered": async () => {
+    const t = await open("walls");
+    const hints = t.lab.locator("[data-lab-hint]");
+    const button = t.lab.locator("[data-lab-hint-button]");
+    check((await hints.count()) === 0 && (await button.innerText()).trim() === "Hint", "no hint should be open at first");
+    await button.click();
+    check((await hints.count()) === 1 && (await button.innerText()).trim() === "Another hint", "the first hint did not open");
+    await button.click();
+    await button.click();
+    check((await hints.count()) === 3 && (await button.count()) === 0, "all three hints should be open and the button gone");
+    check((await t.lab.locator("[data-lab-hints]").innerText()).includes("That is the last hint."), "the lab does not say that was the last hint");
+    // Code in a hint is set as code, without the backticks it was written with.
+    const second = await hints.nth(1).innerText();
+    check(second.includes("A while line repeats") && !second.includes("`"), `second hint: ${second}`);
+    same(await hints.nth(1).locator(".font-mono").first().innerText(), "while", "the code in the second hint");
+    const result = await t.runToEnd();
+    check(result.hints === 3 && result.passed && result.failedRuns === 0, `hints must not cost anything: ${JSON.stringify({ hints: result.hints, passed: result.passed, failedRuns: result.failedRuns })}`);
+    await t.page.waitForTimeout(100);
+    await t.page.reload({ waitUntil: "domcontentloaded" });
+    await t.until(() => document.querySelectorAll("[data-lab-hint]").length === 3, null, 10_000, "the open hints to come back after a reload");
+    return t;
+  },
+
+  "blanks: a blank is marked, Run asks for it instead of running, and filling it runs": async () => {
+    const t = await open("blank");
+    await t.until(() => document.querySelector(".cm-lab-blank"), null, 10_000, "the blank to be marked in the editor");
+    same(await t.lab.locator(".cm-lab-blank").innerText(), "___", "the marked text");
+    await t.run();
+    await t.until(() => document.querySelector("[data-lab-notice]"), null, 3_000, "the lab to ask for the blank");
+    same((await t.statusText()).trim(), "Fill in the blank on line 2 first.", "the notice");
+    check((await t.attr("phase")) === "idle" && (await t.results()).length === 0 && (await t.attr("failed-runs")) === "0", "a program with a blank must not run or count as a failed run");
+    // The blank is selected, so typing replaces it.
+    await t.page.waitForTimeout(150);
+    await t.page.keyboard.type("3");
+    check((await t.editorText()).includes("seconds = 3 "), `after typing: ${await t.editorText()}`);
+    same(await t.notice(), "", "the notice after the edit");
+    const result = await t.runToEnd();
+    check(result.passed && result.code.includes("seconds = 3"), `result: ${JSON.stringify(result.checks)}`);
+    return t;
+  },
+
+  "messages: beginner mistakes get a plain line in the console": async () => {
+    const loop = (condition) => `while ${condition}:\n    robot.wheels(0.5, 0.5)\n    sleep(0.05)\nrobot.stop()\n`;
+    const cases = [
+      { name: "stop without brackets", program: "robot.wheels(0.5, 0.5)\nsleep(1)\nrobot.stop\n", status: "ok", says: "Line 3 names robot.stop but does not run it. Add brackets to run it: robot.stop()." },
+      { name: "wheels out of range", program: "robot.wheels(50, 50)\nsleep(0.5)\nrobot.wheels(50, 50)\nsleep(0.5)\nrobot.stop()\n", status: "ok", says: "Line 1: Wheel commands go from -1 to 1, so 50 was treated as 1 (full speed).", once: "Wheel commands go from" },
+      { name: "sleep in milliseconds", program: "robot.wheels(0.5, 0.5)\nsleep(2400)\nrobot.stop()\n", status: "time-limit", says: "Line 2: sleep(2400) waits 2,400 seconds, which is 40 minutes. sleep() takes seconds: did you mean sleep(2.4)?" },
+      { name: "no time passes", program: "robot.wheels(0.5, 0.5)\nrobot.stop()\n", status: "ok", says: "No time passed while the wheels were on. Time only passes inside sleep()." },
+      { name: "condition backwards", scene: "wall-corridor", program: loop("robot.range() < 0.3"), status: "ok", says: "Line 1: Your loop's condition was false the first time it was checked, so its body never ran." },
+      { name: "centimetres", scene: "wall-corridor", program: loop("robot.range() > 30"), status: "ok", says: "so its body never ran. robot.range() is in metres." },
+      { name: "a clean program", scene: "wall-corridor", program: loop("robot.range() > 0.3"), status: "ok", quiet: true },
+    ];
+    let last = null;
+    for (const one of cases) {
+      if (last) {
+        check(last.problems.length === 0, `the page logged errors: ${last.problems.join(" | ")}`);
+        await last.close();
+      }
+      const { t, result, text } = await ran(`note-${cases.indexOf(one)}`, one.program, one.scene ? { scene: one.scene } : {});
+      last = t;
+      check(result.status === one.status, `${one.name}: status ${result.status}, ${result.error?.message ?? ""}`);
+      if (one.quiet) check(!/Line \d|No time passed/.test(text), `${one.name}: the lab had something to say: ${text}`);
+      else check(text.includes(one.says), `${one.name}: console: ${text}`);
+      if (one.once) check(text.split(one.once).length === 2, `${one.name}: said more than once: ${text}`);
+    }
+    return last;
+  },
+
+  "messages: indentation that empties a loop, or leaves sleep outside it, is explained": async () => {
+    const first = await ran("indent-empty", "while True:\nrobot.wheels(0.5, 0.5)\nsleep(0.05)\n");
+    check(first.result.error?.type === "IndentationError" && first.result.error.line === 2, `error: ${JSON.stringify(first.result.error)}`);
+    same(first.result.error.message, "Line 2 should be indented under the `while` on line 1, so it repeats.", "an empty loop");
+    check(first.text.includes("Line 2 should be indented under the while on line 1, so it repeats."), `console: ${first.text}`);
+    await first.t.close();
+
+    const second = await ran("indent-sleep", "while robot.range() > 0.3:\n    robot.wheels(0.5, 0.5)\nsleep(0.05)\nrobot.stop()\n", { scene: "wall-corridor" });
+    const message = second.result.error?.message ?? "";
+    check(second.result.error?.type === "NoSleep", `error: ${JSON.stringify(second.result.error)}`);
+    // The detector's own message stays word for word (lessons quote it); the reason comes after it.
+    check(message.startsWith("Your program made 300,000 robot calls in a row without calling sleep(), so time stood still. Time only moves forward inside sleep(). Add sleep(0.02) inside the loop around line"), `message: ${message}`);
+    check(message.endsWith("Your sleep() on line 3 comes after the loop. Line 3 should be indented under the `while` on line 1, so it repeats."), `message: ${message}`);
+    return second.t;
+  },
+
+  "prediction: inside a PredictPanel, Run waits for the prediction and reports back": async () => {
+    let t = await open("predict");
+    const run = t.lab.locator("[data-lab-run]");
+    await t.lab.locator(".cm-content").first().waitFor({ timeout: 30_000 });
+    check(await run.isDisabled(), "Run should be disabled until the prediction is made");
+    same(await run.getAttribute("aria-label"), "Make your prediction first", "the locked button's name");
+    check((await run.innerText()).includes("Make your prediction first"), `the locked button reads: ${await run.innerText()}`);
+    check((await t.statusText()).includes("The code runs once you have made your prediction."), `status: ${await t.statusText()}`);
+    // The keyboard shortcut is locked too.
+    await t.lab.locator(".cm-content").press("ControlOrMeta+Enter");
+    await t.page.waitForTimeout(300);
+    check((await t.attr("phase")) === "idle", "Cmd/Ctrl+Enter ran the code before the prediction");
+    const panel = t.page.locator("[data-predict]");
+    await panel.getByRole("radio", { name: /It does not move at all/ }).click();
+    await panel.getByRole("button", { name: "Lock it in" }).click();
+    await t.until(() => document.querySelector("[data-predict]")?.dataset.predict === "ready", null, 3_000, "the prediction to lock in");
+    check(await run.isEnabled(), "Run did not unlock after the prediction");
+    check((await panel.innerText()).includes("Locked in. Now run it and watch.") && !(await panel.innerText()).includes("You predicted it"), "the panel gave the answer away before the run");
+    await t.runToEnd();
+    await t.until(() => document.querySelector("[data-predict]")?.dataset.predict === "done", null, 3_000, "the panel to hear that the run is over");
+    check((await panel.innerText()).includes("You predicted it."), `panel: ${await panel.innerText()}`);
+    check((await t.consoleText()).includes("No time passed while the wheels were on."), `console: ${await t.consoleText()}`);
+    await t.close();
+
+    // A guess on a slider, judged against a number the run measures.
+    t = await open("predict-guess");
+    const guess = t.page.locator("[data-predict]");
+    await guess.getByRole("slider").focus();
+    for (let i = 0; i < 10; i++) await t.page.keyboard.press("ArrowRight");
+    await guess.getByRole("button", { name: "Lock it in" }).click();
+    await t.runToEnd();
+    await t.until(() => document.querySelector("[data-predict]")?.dataset.predict === "done", null, 3_000, "the panel to hear that the run is over");
+    const said = await guess.innerText();
+    check(/Measured: 0\.(49|50) m/.test(said) && said.includes("Your guess: 0.50 m"), `panel: ${said}`);
+    return t;
+  },
+
+  "prediction: a stopped run, or an edit that ends in an error, does not give the answer away": async () => {
+    const t = await open("predict");
+    const panel = t.page.locator("[data-predict]");
+    await t.lab.locator(".cm-content").first().waitFor({ timeout: 30_000 });
+    await panel.getByRole("radio", { name: /It drives forever/ }).click();
+    await panel.getByRole("button", { name: "Lock it in" }).click();
+    await t.setCode("robot.wheels(0.5, 0.5\n");
+    await t.run();
+    await t.status("error", 30_000);
+    await t.page.waitForTimeout(200);
+    check((await panel.getAttribute("data-predict")) !== "done", "a typo revealed the answer");
+    await t.setCode("robot.wheels(0.5, 0.5)\nsleep(8)\n");
+    await t.run();
+    await t.phase("live", 10_000);
+    await t.until(() => Number(document.querySelector("[data-lab-clock]")?.dataset.t) > 0.3, null, 5_000, "playback to start");
+    await t.stop();
+    await t.status("stopped", 2_000);
+    check((await panel.getAttribute("data-predict")) !== "done", "a stopped run revealed the answer");
+    await t.runToEnd();
+    await t.until(() => document.querySelector("[data-predict]")?.dataset.predict === "done", null, 3_000, "a run that finishes to reveal the answer");
+    return t;
+  },
+
+  "phone: the code is to read and run, a blank is a field, and a link carries the code to a laptop": async () => {
+    const phone = { width: 390, height: 844, context: { hasTouch: true, isMobile: true, permissions: ["clipboard-read", "clipboard-write"] } };
+    let t = await open("blank", phone);
+    await t.until(() => document.querySelector("[data-codelab]")?.dataset.phone === "true", null, 10_000, "the phone view");
+    check((await t.lab.locator(".cm-content").count()) === 0, "there should be no editor on a phone");
+    const code = t.lab.locator("[data-lab-static-code]");
+    check((await code.innerText()).includes("robot.wheels(speed, speed)"), `the code is not shown: ${await code.innerText()}`);
+    const overflow = await t.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(overflow <= 0, `the page scrolls sideways by ${overflow} px`);
+    const strip = t.lab.locator("[data-lab-laptop]");
+    check((await strip.isVisible()) && (await strip.innerText()).includes("Continue this lab on a laptop"), "the laptop strip is not showing");
+    const field = t.lab.locator('input[data-blank="0"]');
+    const size = await field.boundingBox();
+    check(size.height >= 44, `the blank's field is ${size.height} px tall: too small to tap`);
+    // Run with the blank empty: the lab asks for it and puts the cursor there.
+    const before = await t.lab.boundingBox();
+    await t.run();
+    await t.until(() => document.querySelector("[data-lab-notice]")?.textContent.includes("Fill in the blank on line 2 first."), null, 3_000, "the lab to ask for the blank");
+    await t.until(() => document.activeElement?.matches("[data-blank]"), null, 3_000, "the blank's field to take focus");
+    await field.fill("3");
+    await t.run();
+    await t.lab.locator("[data-lab-viewport]").waitFor({ state: "visible", timeout: 30_000 });
+    await t.skip();
+    await t.phase("ended");
+    const [result] = await t.results();
+    check(result.passed && result.code.includes("seconds = 3 "), `result: ${JSON.stringify(result.checks)} ${result.code}`);
+    const after = await t.lab.boundingBox();
+    check(Math.abs(after.height - before.height) < 1, `the lab changed height: ${before.height} to ${after.height}`);
+    // What was filled in is still there after a reload.
+    await t.page.waitForTimeout(500);
+    await t.page.reload({ waitUntil: "domcontentloaded" });
+    await t.until(() => document.querySelector('input[data-blank="0"]')?.value === "3", null, 10_000, "the filled blank after a reload");
+    // Send me a link. This browser has no share sheet, so the link is copied.
+    await t.page.evaluate(() => {
+      Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+    });
+    await strip.locator("[data-lab-send]").click();
+    await t.until(() => document.querySelector("[data-lab-sent]")?.dataset.labSent === "copied", null, 5_000, "the link to be copied");
+    const link = await t.page.evaluate(() => navigator.clipboard.readText());
+    check(link.includes("#lab=fixture-blank&code="), `link: ${link}`);
+    // Editing on the phone after all.
+    await strip.locator("[data-lab-edit-here]").click();
+    await t.until(() => document.querySelector(".cm-content")?.textContent.includes("seconds = 3"), null, 10_000, "the editor, with the code as it stands");
+    check(t.problems.length === 0, `the page logged errors: ${t.problems.join(" | ")}`);
+    await t.close();
+
+    // The same link on a laptop: the code is in the editor, the lab says where it came from, and the address is clean again.
+    t = await open("blank", { path: new URL(link).pathname + new URL(link).search + new URL(link).hash });
+    await t.until(() => document.querySelector(".cm-content")?.textContent.includes("seconds = 3"), null, 15_000, "the code from the link");
+    same((await t.statusText()).trim(), "This is the code from your link.", "the notice");
+    same(new URL(t.page.url()).hash, "", "the address after the code was taken out of it");
+    check((await t.lab.locator("[data-lab-laptop]").isVisible()) === false, "the laptop strip shows on a laptop");
+    const onLaptop = await t.runToEnd();
+    check(onLaptop.passed, "the code from the link did not pass");
+    return t;
+  },
+
+  "phone: blanks with choices are lists to pick from, and the lab fits the screen": async () => {
+    const t = await open("box", { width: 390, height: 844, context: { hasTouch: true, isMobile: true } });
+    await t.until(() => document.querySelector("[data-codelab]")?.dataset.phone === "true", null, 10_000, "the phone view");
+    const picks = t.lab.locator("select[data-blank]");
+    same(await picks.count(), 3, "lists to pick from");
+    check((await t.lab.innerText()).includes("Fill in the blanks"), "the code pane does not say what to do");
+    const inside = await t.lab.evaluate((node) => {
+      const frame = node.getBoundingClientRect();
+      return [...node.querySelectorAll("button, [role=radio], [data-lab-status]")].filter((el) => el.offsetParent && el.getBoundingClientRect().right > frame.right + 0.5).length;
+    });
+    check(inside === 0, `${inside} controls stick out of the lab`);
+    const overflow = await t.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(overflow <= 0, `the page scrolls sideways by ${overflow} px`);
+    await picks.nth(0).selectOption("0.3");
+    await picks.nth(1).selectOption("-0.5");
+    await picks.nth(2).selectOption("-0.5");
+    const result = await t.runToEnd();
+    check(result.code.includes("if robot.range() < 0.3:") && result.code.includes("robot.wheels(-0.5, -0.5)"), `code: ${result.code}`);
+    check(result.passed && result.variants.length === 3, `result: ${JSON.stringify(result.variants.map((one) => [one.label, one.passed, one.checks.filter((c) => !c.pass).map((c) => c.message)]))}`);
+    check(await t.lab.locator("[data-lab-variants]").isVisible(), "the chips are not showing beside the picture");
+    return t;
+  },
+
+  "recorder: the strip shows wheel commands in step with playback, and a press on it seeks": async () => {
+    let t = await open("drive-square");
+    const strip = t.lab.locator("[data-lab-recorder]");
+    same(await strip.locator("[data-lane]").evaluateAll((nodes) => nodes.map((node) => node.dataset.lane)), ["wheels"], "a rover lab's lanes when it does not say");
+    const before = await t.lab.boundingBox();
+    const result = await t.runToEnd();
+    const lane = strip.locator('[data-lane="wheels"]');
+    same((await lane.locator("[data-lane-value]").innerText()).replace(/\s+/g, " ").trim(), "L 0.00 R 0.00", "the commands when the program has ended");
+    // Press the lane a third of the way along: playback goes there and the readout follows.
+    const track = await lane.locator("canvas").boundingBox();
+    await t.page.mouse.click(track.x + track.width / 3, track.y + track.height / 2);
+    const at = await t.clock();
+    check(Math.abs(at - result.time / 3) < 0.6, `pressed a third of the way into ${result.time.toFixed(1)} s, playback went to ${at} s`);
+    check(/L 0\.\d\d R -?0\.\d\d/.test((await lane.locator("[data-lane-value]").innerText()).replace(/\s+/g, " ")), "the readout did not follow");
+    const after = await t.lab.boundingBox();
+    check(Math.abs(after.height - before.height) < 1, `the lab changed height: ${before.height} to ${after.height}`);
+    await t.close();
+
+    // Asked for, in order. A lane the lab cannot draw is left out; an empty list hides the strip.
+    const program = "robot.wheels(1, 1)\nwhile robot.range() > 0.4:\n    plot('gap', robot.range())\n    sleep(0.02)\nrobot.stop()\n";
+    t = await open("lanes", { query: spec({ kind: "rover", scene: "wall-stop", recorder: ["wheels", "speed", "range", "bumper", "plot:gap", "state"], starter: program }) });
+    await t.runToEnd();
+    same(await t.lab.locator("[data-lane]").evaluateAll((nodes) => nodes.map((node) => node.dataset.lane)), ["wheels", "speed", "range", "bumper", "plot:gap"], "lanes");
+    await t.close();
+    t = await open("no-lanes", { query: spec({ kind: "rover", scene: "wall-stop", recorder: [], starter: program }) });
+    check((await t.lab.locator("[data-lab-recorder]").count()) === 0, "an empty recorder list should hide the strip");
+    await t.close();
+    t = await open("motor-step");
+    check((await t.lab.locator("[data-lab-recorder]").count()) === 0, "a motor lab has no strip unless it asks for plot lanes");
+    return t;
+  },
+
+  "phone: a lab at 390 px keeps its controls inside and its height through a run": async () => {
+    const t = await open("wall-stop", { width: 390, height: 844, context: { hasTouch: true, isMobile: true } });
+    await t.until(() => document.querySelector("[data-codelab]")?.dataset.phone === "true", null, 10_000, "the phone view");
+    const overflow = await t.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(overflow <= 0, `the page scrolls sideways by ${overflow} px`);
+    const inside = await t.lab.evaluate((node) => {
+      const frame = node.getBoundingClientRect();
+      return [...node.querySelectorAll("button, [role=radio], [data-lab-status]")].filter((el) => el.offsetParent && el.getBoundingClientRect().right > frame.right + 0.5).length;
+    });
+    check(inside === 0, `${inside} controls stick out of the lab`);
+    check(await t.lab.locator("[data-lab-static-code]").isVisible(), "the code is not showing");
+    const before = await t.lab.boundingBox();
+    await t.run();
+    await t.lab.locator("[data-lab-viewport]").waitFor({ state: "visible", timeout: 30_000 });
+    await t.skip();
+    await t.phase("ended");
+    const after = await t.lab.boundingBox();
+    check(Math.abs(after.height - before.height) < 1, `the lab changed height: ${before.height} to ${after.height}`);
+    check((await t.results())[0].passed, "the run did not pass");
+    return t;
+  },
+
   "layout: 340 px wide, no sideways scroll, and the simulation takes over on Run": async () => {
-    const t = await open("wall-stop", { width: 372, height: 800, query: "&w=340" });
+    // A narrow lab on a wide screen (a lab kept in the text column). A narrow screen is the phone view, tested below.
+    const t = await open("wall-stop", { width: 900, height: 800, query: "&w=340" });
     const box = await t.lab.boundingBox();
     check(Math.abs(box.width - 340) <= 1, `the lab is ${box.width} px wide`);
+    check((await t.attr("phone")) === "false", "a narrow lab on a wide screen is not the phone view");
     const overflow = await t.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(overflow <= 0, `the page scrolls sideways by ${overflow} px`);
     const inside = await t.lab.evaluate((node) => {
@@ -501,22 +975,30 @@ const tests = {
 
   "docs: every <CodeLab> example in docs/authoring/codelab.md runs, and its solution passes": async () => {
     const examples = docExamples();
-    check(examples.length >= 4, `expected the three complete examples and the custom scene, found ${examples.length}`);
+    check(examples.length >= 10, `expected the complete examples, the custom scene and one for each feature, found ${examples.length}`);
     let t = null;
     for (const example of examples) {
       const { id, solution, ...props } = example;
-      check(id && props.kind && props.starter && props.checks?.length, `could not read the example "${id}" out of the docs`);
-      const spec = (starter) => `&spec=${encodeURIComponent(JSON.stringify({ ...props, starter }))}`;
-      // The starter is where the learner begins: it has to run, though it need not pass.
+      check(id && props.kind && props.starter !== undefined, `could not read the example "${id}" out of the docs`);
+      const withStarter = (starter) => spec({ ...props, starter });
       if (t) await t.close();
-      t = await open(`doc-${id}`, { query: spec(props.starter) });
-      const first = await t.runToEnd();
-      check(first.status === "ok" || first.status === "time-limit", `${id}: the starter ended with ${first.error?.title}: ${first.error?.message}`);
-      check(solution === undefined ? first.passed : true, `${id}: the example has no solution, so its starter should pass: ${JSON.stringify(first.checks)}`);
+      t = await open(`doc-${id}`, { query: withStarter(props.starter) });
+      if (findBlanks(props.starter).length > 0) {
+        // A starter with a gap in it is not meant to run: the lab has to say so.
+        await t.run();
+        await t.until(() => document.querySelector("[data-lab-notice]")?.textContent.includes("Fill in the blank"), null, 5_000, `${id}: the lab to ask for its blank`);
+        check(solution !== undefined, `${id}: an example with a blank needs a solution`);
+      } else {
+        // The starter is where the learner begins: it has to run, though it need not pass.
+        const first = await t.runToEnd();
+        const failure = first.error ?? first.variants?.find((one) => one.error)?.error;
+        check(!failure, `${id}: the starter ended with ${failure?.title}: ${failure?.message}`);
+        check(solution === undefined ? first.passed : true, `${id}: the example has no solution, so its starter should pass: ${JSON.stringify(first.checks)}`);
+      }
       if (solution === undefined) continue;
       check(t.problems.length === 0, `${id}: the page logged errors: ${t.problems.join(" | ")}`);
       await t.close();
-      t = await open(`doc-${id}-solution`, { query: spec(solution) });
+      t = await open(`doc-${id}-solution`, { query: withStarter(solution) });
       const result = await t.runToEnd();
       check(result.passed, `${id}: the solution did not pass: ${result.error?.title ?? ""} ${JSON.stringify(result.checks.filter((c) => !c.pass))}`);
     }
@@ -579,7 +1061,7 @@ const tests = {
 };
 
 /** What the page logs when the dev server itself could not build something. */
-const BUILD_NOISE = /status of 500|Turbopack|turbopack|subprocess crashed|globals\.css|Module not found|doesn't exist in target module|Build Error/;
+const BUILD_NOISE = /status of 500|Turbopack|turbopack|subprocess crashed|globals\.css|Module not found|doesn't exist in target module|Build Error|Parsing ecmascript source code failed|Import trace/;
 
 /*
  * The dev server is shared. While somebody else's half-saved file does not build, it answers 500 on every route,

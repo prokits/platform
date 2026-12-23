@@ -24,6 +24,8 @@ export type RoverScene = {
   grid?: number;
   /** Changes to the reference rover. */
   rover?: Partial<RoverParams>;
+  /** Put the package on the rover: slower wheels, a slower response, and a box drawn on top. */
+  payload?: boolean;
   /** Rays in the 360° scanner. 0 or missing means this rover has no scanner and robot.scan() raises. */
   scanner?: number;
   noise?: RoverNoise;
@@ -82,6 +84,41 @@ export type SceneInput =
   | (Partial<Omit<RoverScene, "kind" | "world">> & Partial<World> & { base?: string; world?: Partial<World> })
   | (Partial<Omit<ArmScene, "kind">> & { base?: string })
   | (Partial<Omit<MotorScene, "kind">> & { base?: string });
+
+/**
+ * One of several worlds the same program is run in (`variants` on a code lab).
+ * Everything but the label is optional: what is left out is the lab's own.
+ */
+export type LabVariant = {
+  /** Names the case on its chip: "Wall at 1.0 m". Start it with a capital. May be left out when the case has a `call`. */
+  label?: string;
+  /** A scene name, or an object. An object without `base` changes the lab's own scene, not the plainest preset. */
+  scene?: SceneInput;
+  /** Rover only: changes to the rover itself, on top of the scene's. */
+  rover?: Partial<RoverParams>;
+  /** Rover only: imperfections, on top of the scene's and the lab's. */
+  noise?: RoverNoise;
+  /** Rover only: put the package on the rover (true) or take it off (false). */
+  payload?: boolean;
+  /** Seeds the simulator's noise and Python's `random` module for this case. */
+  seed?: number;
+  /**
+   * One line of Python this case ends the program with, such as `approach(0.25)`: the same function, tried with
+   * different arguments. It replaces whatever follows the program's `# Try it` comment line.
+   */
+  call?: string;
+};
+
+/** A variant with everything worked out: what the worker runs and the page draws. */
+export type LabWorld = {
+  /** Empty for a lab without variants. */
+  label: string;
+  scene: Scene;
+  noise?: RoverNoise;
+  seed?: number;
+  /** See `LabVariant.call`. */
+  call?: string;
+};
 
 /* -------------------------------------------------------------------------- */
 /*  Checks                                                                    */
@@ -190,7 +227,7 @@ export type RunOutcome = {
 export type LabResult = {
   /** The lab's `id`. */
   id: string;
-  /** True when the program ran without an error and every check passed. */
+  /** True when the program ran without an error and every check passed. With `variants`: in as many cases as `require` asks for. */
   passed: boolean;
   status: RunStatus;
   checks: CheckResult[];
@@ -205,6 +242,23 @@ export type LabResult = {
   usedSolution: boolean;
   /** "sim" or "hardware". */
   target: RunTarget;
+  /** How many hints the learner had open when this run ended. */
+  hints: number;
+  /**
+   * Labs with `variants` only: how the program did in each case, in the order they were given.
+   * `status`, `checks`, `error` and `time` above then describe the first case that did not pass (the first case, if all did).
+   */
+  variants?: VariantResult[];
+};
+
+export type VariantResult = {
+  label: string;
+  /** No error, and every check passed, in this case. */
+  passed: boolean;
+  status: RunStatus;
+  checks: CheckResult[];
+  error?: LabError;
+  time: number;
 };
 
 export type RunTarget = "sim" | "hardware";
@@ -218,7 +272,7 @@ export const SIM_DT = 0.01;
 
 /**
  * Frame layouts (Float32, one frame per simulation step, frame i is at t = i * SIM_DT).
- * rover: x, y, theta, left, right, range, bumper, line[0..n)
+ * rover: x, y, theta, left, right, range, bumper, left command, right command (-1..1), line[0..n)
  * arm:   q[0..n), gripper (0 closed .. 1 open), held object index or -1, then x, y per object
  * motor: angle, speed, input
  */
@@ -238,8 +292,12 @@ export type RunEvent =
 export type RoverSample = {
   t: number;
   pose: Pose;
+  /** Actual wheel rim speeds, m/s. */
   left: number;
   right: number;
+  /** What the program last told each wheel, -1..1. */
+  cmdLeft: number;
+  cmdRight: number;
   range: number;
   bumper: boolean;
   line: number[];
@@ -305,6 +363,8 @@ export type RunRequest = {
   /** Cap on simulated (or, on hardware, real) seconds. */
   maxTime: number;
   noise?: RoverNoise;
+  /** Simulated runs of a lab with variants: the worlds to run the program in, one after another. `scene` and `noise` are then ignored. */
+  worlds?: LabWorld[];
   target: RunTarget;
   /** Hardware runs only. */
   robot?: { constants: RobotConstants; capabilities: RobotCapabilities; telemetry: RobotTelemetry | null };
@@ -323,6 +383,8 @@ export type HardwareCommand =
 export type Batch = {
   type: "batch";
   runId: number;
+  /** Which of the request's worlds this belongs to. 0 for a run without variants. */
+  world: number;
   /** New frames, `count` of them, back to back. */
   frames: Float32Array | null;
   count: number;
@@ -336,8 +398,10 @@ export type Batch = {
 export type FromWorker =
   | { type: "ready"; loadMs: number; jspi: boolean; python: string }
   | { type: "init-error"; message: string }
-  | { type: "started"; runId: number; layout: FrameLayout | null }
+  | { type: "started"; runId: number; world: number; layout: FrameLayout | null }
   | Batch
   | { type: "hw"; runId: number; command: HardwareCommand }
-  /** `broken` means Python itself crashed and this worker must not be reused. */
-  | { type: "done"; runId: number; outcome: RunOutcome; duration: number; broken?: boolean };
+  /** The program has finished in one world. */
+  | { type: "finished"; runId: number; world: number; outcome: RunOutcome; duration: number }
+  /** Every world is done. `broken` means Python itself crashed and this worker must not be reused. */
+  | { type: "done"; runId: number; broken?: boolean };

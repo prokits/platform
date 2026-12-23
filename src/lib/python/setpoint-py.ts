@@ -10,8 +10,10 @@
 export const SETPOINT_PY = String.raw`
 """setpoint: the robot API used throughout the course. See docs/authoring/robot-api.md."""
 
+import ast as _ast
 import builtins as _builtins
 import difflib as _difflib
+import inspect as _inspect
 import json as _json
 import math as _math
 import numbers as _numbers
@@ -39,7 +41,7 @@ class _RunEnded(BaseException):
     """Raised inside sleep() when the run is over. It is not an error."""
 
 
-_state = {"backend": "sim", "kind": "rover", "caps": {}}
+_state = {"backend": "sim", "kind": "rover", "caps": {}, "max_time": None, "drove": False, "loops": [], "notes": set()}
 _last_namespace = None
 
 # The host functions never change identity, so look each one up once.
@@ -113,6 +115,66 @@ def _unknown(owner, obj, name):
     return AttributeError(owner + " has nothing called " + repr(name) + "." + hint)
 
 
+# --------------------------------------------------------------------------
+#  Notes: advice about a beginner's mistake, as a line in the console
+# --------------------------------------------------------------------------
+
+
+def _code(text):
+    """Mark a piece of code inside a message. The console shows it in the code font."""
+    return chr(96) + text + chr(96)
+
+
+def _plain(value):
+    """A number the way a learner would have typed it: 50, not 50.0."""
+    value = float(value)
+    if value == int(value) and abs(value) < 1e15:
+        return str(int(value))
+    return repr(round(value, 6))
+
+
+def _grouped(value):
+    value = float(value)
+    if value == int(value) and abs(value) < 1e15:
+        return format(int(value), ",")
+    return format(round(value, 3), ",")
+
+
+def _user_line():
+    """The line of the learner's program that is running right now, or None."""
+    frame = _sys._getframe(1)
+    while frame is not None:
+        if frame.f_code.co_filename == _FILE:
+            return frame.f_lineno
+        frame = frame.f_back
+    return None
+
+
+def _note(key, text, line=None):
+    """Say something once per run. Shown in the console as a line from the lab, not from the program."""
+    if key in _state["notes"]:
+        return
+    _state["notes"].add(key)
+    _out("system", ("Line " + str(line) + ": " if line else "") + text)
+
+
+def _long_sleep(seconds, limit):
+    text = _code("sleep(" + _plain(seconds) + ")") + " waits " + _grouped(seconds) + " seconds"
+    if seconds >= 120:
+        minutes = seconds / 60
+        if minutes >= 120:
+            hours = minutes / 60
+            text += ", which is " + ("" if hours == int(hours) else "about ") + _grouped(round(hours)) + " hours."
+        else:
+            text += ", which is " + ("" if minutes == int(minutes) else "about ") + str(round(minutes)) + " minutes."
+    else:
+        text += ", but this lab stops after " + _plain(limit) + "."
+    # Thousands of seconds are almost always milliseconds from another language.
+    if seconds >= 100 and seconds / 1000 <= limit:
+        return text + " " + _code("sleep()") + " takes seconds: did you mean " + _code("sleep(" + _plain(seconds / 1000) + ")") + "?"
+    return text + " " + _code("sleep()") + " takes seconds."
+
+
 class _Rover:
     """A two-wheeled differential-drive robot."""
 
@@ -133,7 +195,21 @@ class _Rover:
     def wheels(self, left, right):
         """Wheel commands as a fraction of full speed, each -1.0 .. 1.0."""
         _need("rover")
-        _wheels(_num(left, "robot.wheels(left, right)", "left"), _num(right, "robot.wheels(left, right)", "right"))
+        left = _num(left, "robot.wheels(left, right)", "left")
+        right = _num(right, "robot.wheels(left, right)", "right")
+        if abs(left) > 1.000001 or abs(right) > 1.000001:
+            over = left if abs(left) > 1.000001 else right
+            _note(
+                "wheels-range",
+                "Wheel commands go from -1 to 1, so "
+                + _plain(over)
+                + " was treated as "
+                + ("1 (full speed)." if over > 0 else "-1 (full speed backwards)."),
+                _user_line(),
+            )
+        if left != 0 or right != 0:
+            _state["drove"] = True
+        _wheels(left, right)
 
     def drive(self, v, w):
         """Forward speed in m/s and turn rate in rad/s (positive turns left)."""
@@ -310,6 +386,9 @@ def sleep(seconds):
     seconds = _num(seconds, "sleep(seconds)", "seconds")
     if seconds < 0:
         raise ValueError("sleep(seconds): seconds cannot be negative.")
+    limit = _state["max_time"]
+    if limit and seconds > limit:
+        _note("long-sleep", _long_sleep(seconds, limit), _user_line())
     if _state["backend"] == "sim":
         ended = _sleep(seconds)
     else:
@@ -381,6 +460,10 @@ def _configure(config):
     _state["backend"] = config["backend"]
     _state["kind"] = config["kind"]
     _state["caps"] = config.get("caps") or {}
+    _state["max_time"] = config.get("maxTime")
+    _state["drove"] = False
+    _state["loops"] = []
+    _state["notes"] = set()
     # Forget anything a previous program stored on the objects.
     robot.__dict__.clear()
     arm.__dict__.clear()
@@ -399,6 +482,15 @@ def _configure(config):
 # --------------------------------------------------------------------------
 
 _PAIRS = {"(": ")", "[": "]", "{": "}"}
+
+_INDENT_WHY = {
+    "while": "so it repeats",
+    "for": "so it repeats",
+    "if": "so it only runs when the condition is true",
+    "elif": "so it only runs when the condition is true",
+    "else": "so it runs in that case",
+    "def": "so it is part of the function",
+}
 
 
 _CODE_WORDS = {"robot", "arm", "motor", "sleep", "clock", "plot", "print", "input"}
@@ -429,6 +521,11 @@ def _explain(exc, line, raw, full):
         return At + " mixes tabs and spaces. Use spaces only: four for each level of indentation."
     if isinstance(exc, IndentationError):
         if "expected an indented block" in raw:
+            opener = _re.search(r"after (?:'(\w+)' statement|(function|class) definition) on line (\d+)", raw)
+            if opener and line:
+                word = opener.group(1) or ("def" if opener.group(2) == "function" else "class")
+                why = _INDENT_WHY.get(word, "so it belongs to that block")
+                return At + " should be indented under the " + _code(word) + " on line " + opener.group(3) + ", " + why + "."
             return (
                 At + " should be indented. The lines inside an if, while, for or def "
                 "start four spaces further in than the line that opens the block."
@@ -554,6 +651,12 @@ def _describe(exc, source):
         kind = str(exc.name)[len("Setpoint"):]
         error["type"] = kind
         message = str(exc.message).replace("{line}", "line " + str(line) if line else "your loop")
+        outside = _sleep_after_loop(source, line) if kind == "NoSleep" and line else None
+        if outside:
+            message += (
+                " Your sleep() on line " + str(outside[0]) + " comes after the loop. Line " + str(outside[0])
+                + " should be indented under the " + _code(outside[1]) + " on line " + str(outside[2]) + ", so it repeats."
+            )
         error["title"] = "Stopped on line " + str(line) if line else "Stopped"
     elif isinstance(exc, _JsException):
         message = "Something went wrong inside the simulator. " + _sentence(getattr(exc, "message", raw))
@@ -578,11 +681,164 @@ def _describe(exc, source):
 # --------------------------------------------------------------------------
 
 
+# --------------------------------------------------------------------------
+#  Reading the program before it runs
+# --------------------------------------------------------------------------
+
+
+def _dotted(node):
+    """'robot.stop' for the expression robot.stop, None for anything that is not a plain dotted name."""
+    if isinstance(node, _ast.Name):
+        return node.id
+    if isinstance(node, _ast.Attribute):
+        owner = _dotted(node.value)
+        return owner + "." + node.attr if owner else None
+    return None
+
+
+def _is_sleep(node):
+    if not isinstance(node, _ast.Call):
+        return False
+    name = _dotted(node.func)
+    return name == "sleep" or (name is not None and name.endswith(".sleep"))
+
+
+def _range_in_centimetres(test):
+    """True when a condition compares robot.range() with a number no reading can reach."""
+    for node in _ast.walk(test):
+        if not isinstance(node, _ast.Compare):
+            continue
+        sides = [node.left] + list(node.comparators)
+        reads = any(isinstance(side, _ast.Call) and _dotted(side.func) == "robot.range" for side in sides)
+        big = any(
+            isinstance(side, _ast.Constant) and isinstance(side.value, (int, float)) and not isinstance(side.value, bool) and side.value > 5
+            for side in sides
+        )
+        if reads and big:
+            return True
+    return False
+
+
+def _hidden(name, args, like):
+    call = _ast.Call(func=_ast.Name(id=name, ctx=_ast.Load()), args=args, keywords=[])
+    return _ast.copy_location(call, like)
+
+
+class _Lint(_ast.NodeTransformer):
+    """
+    Adds two quiet observers to a learner program. Neither changes what it does.
+    A line that only names something (robot.stop without brackets) reports itself when it is reached,
+    and every while loop counts how often its condition was checked and whether it was ever true.
+    """
+
+    def __init__(self):
+        self.loops = []
+
+    def visit_Expr(self, node):
+        self.generic_visit(node)
+        name = _dotted(node.value)
+        if name is None:
+            return node
+        node.value = _hidden("__setpoint_named__", [_ast.Constant(node.lineno), _ast.Constant(name), node.value], node.value)
+        return node
+
+    def visit_While(self, node):
+        self.generic_visit(node)
+        self.loops.append({"line": node.lineno, "tests": 0, "ran": False, "metres": _range_in_centimetres(node.test)})
+        node.test = _hidden("__setpoint_test__", [_ast.Constant(len(self.loops) - 1), node.test], node.test)
+        return node
+
+
+def _named(line, name, value):
+    if callable(value):
+        try:
+            needed = [
+                p.name
+                for p in _inspect.signature(value).parameters.values()
+                if p.default is p.empty and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
+            ]
+        except (TypeError, ValueError):
+            needed = []
+        _note(
+            "named-" + str(line),
+            "Line " + str(line) + " names " + _code(name) + " but does not run it. Add brackets to run it: "
+            + _code(name + "(" + ", ".join(needed) + ")") + ".",
+        )
+    return value
+
+
+def _tested(index, value):
+    record = _state["loops"][index]
+    record["tests"] += 1
+    if value:
+        record["ran"] = True
+    return value
+
+
+def _prepare(source):
+    """Compile a learner program, with the observers above when they can be added."""
+    tree = _ast.parse(source, _FILE, "exec")
+    try:
+        lint = _Lint()
+        code = compile(_ast.fix_missing_locations(lint.visit(tree)), _FILE, "exec")
+        _state["loops"] = lint.loops
+        return code
+    except SyntaxError:
+        raise
+    except Exception:
+        _state["loops"] = []
+        return compile(source, _FILE, "exec")
+
+
+def _sleep_after_loop(source, line):
+    """
+    For a loop that never sleeps: is there a sleep() straight after it, one level too far out?
+    Returns (line of the sleep, "while" or "for", line of the loop) for the innermost loop round the given line.
+    """
+    try:
+        tree = _ast.parse(source)
+    except Exception:
+        return None
+    found = None
+    for parent in _ast.walk(tree):
+        for field in ("body", "orelse", "finalbody"):
+            block = getattr(parent, field, None)
+            if not isinstance(block, list):
+                continue
+            for i, stmt in enumerate(block[:-1]):
+                if not isinstance(stmt, (_ast.While, _ast.For)) or not stmt.lineno <= line <= (stmt.end_lineno or stmt.lineno):
+                    continue
+                after = block[i + 1]
+                if not (isinstance(after, _ast.Expr) and _is_sleep(after.value)):
+                    continue
+                if any(_is_sleep(inner) for inner in _ast.walk(stmt)):
+                    continue
+                if found is None or stmt.lineno > found[2]:
+                    found = (after.lineno, "while" if isinstance(stmt, _ast.While) else "for", stmt.lineno)
+    return found
+
+
+def _afterthoughts():
+    """The program ended without any time passing. Say why, when the reason is one of the usual two."""
+    if _state["backend"] != "sim" or _clock() > 0:
+        return
+    for record in _state["loops"]:
+        if record["tests"] == 1 and not record["ran"]:
+            text = "Your loop's condition was false the first time it was checked, so its body never ran."
+            if record["metres"]:
+                text += " " + _code("robot.range()") + " is in metres."
+            _note("loop-never-ran", text, record["line"])
+            return
+    if _state["drove"]:
+        _note("no-time", "No time passed while the wheels were on. Time only passes inside " + _code("sleep()") + ".")
+
+
 def _run(source, config_json):
     """Run a learner program. Returns JSON: {"status": "ok" | "time-limit" | "error", "error": {...}}."""
     global _last_namespace
-    _configure(_json.loads(config_json))
-    _random.seed(1)
+    config = _json.loads(config_json)
+    _configure(config)
+    _random.seed(config.get("seed", 1))
     namespace = {
         "__name__": "__main__",
         "__builtins__": _builtins,
@@ -593,6 +849,8 @@ def _run(source, config_json):
         "clock": clock,
         "plot": plot,
         "input": _no_input,
+        "__setpoint_named__": _named,
+        "__setpoint_test__": _tested,
     }
     _last_namespace = namespace
     out = _Stream("stdout")
@@ -601,7 +859,7 @@ def _run(source, config_json):
     _sys.stderr = err
     result = {"status": "ok"}
     try:
-        exec(compile(source, _FILE, "exec"), namespace)
+        exec(_prepare(source), namespace)
     except _RunEnded:
         result["status"] = "time-limit"
     except SystemExit:
@@ -609,6 +867,11 @@ def _run(source, config_json):
     except BaseException as exc:
         result = {"status": "error", "error": _describe(exc, source)}
     finally:
+        if result["status"] == "ok":
+            try:
+                _afterthoughts()
+            except Exception:
+                pass
         out.finish()
         err.finish()
         _sys.stdout = _Quiet()

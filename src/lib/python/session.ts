@@ -8,7 +8,7 @@
  * Python reaches a session through the host object built by `createHost`.
  */
 import { type Vec2, clamp } from "@/lib/math/vec";
-import { DEFAULT_MOTOR, Motor, Rover, type RoverNoise, type RoverParams, clampJoints, insideGoal, tipOf } from "@/lib/sim";
+import { DEFAULT_MOTOR, Motor, PAYLOAD, Rover, type RoverNoise, type RoverParams, clampJoints, insideGoal, tipOf } from "@/lib/sim";
 import type { Facts, Trace } from "./checks";
 import {
   type ArmScene,
@@ -56,9 +56,14 @@ const now = (): number => performance.now();
 /*  Shared: clock, console, plots, events, batching                           */
 /* -------------------------------------------------------------------------- */
 
+/** The noise seed of a lab that does not name one. Lessons quote numbers measured with it, so it stays. */
+const DEFAULT_SEED = 7;
+
 export abstract class Session {
   readonly runId: number;
   readonly maxTime: number;
+  /** Which of the run's worlds this is. Stamped on everything sent to the page. */
+  world = 0;
   protected readonly post: Post;
   /** stdout lines, for `console` checks. */
   readonly console: string[] = [];
@@ -142,7 +147,7 @@ export abstract class Session {
         this.seriesSent.set(name, flat.length);
       }
     }
-    const batch: Batch = { type: "batch", runId: this.runId, frames, count, events: this.events, plots, time: this.clock() };
+    const batch: Batch = { type: "batch", runId: this.runId, world: this.world, frames, count, events: this.events, plots, time: this.clock() };
     this.events = [];
     const transfer: Transferable[] = plots.map(([, data]) => data.buffer as ArrayBuffer);
     if (frames) transfer.push(frames.buffer as ArrayBuffer);
@@ -154,6 +159,9 @@ export abstract class Session {
 /* -------------------------------------------------------------------------- */
 /*  Simulated rover, arm and motor                                            */
 /* -------------------------------------------------------------------------- */
+
+/** Columns of a rover frame before the line sensors. See FrameLayout in types.ts. */
+const ROVER_COLUMNS = 9;
 
 class RoverModel {
   readonly rover: Rover;
@@ -167,8 +175,8 @@ class RoverModel {
   private pressed = false;
   private scanStep = -1;
 
-  constructor(scene: RoverScene, noise: RoverNoise | undefined) {
-    this.rover = new Rover(scene.world, scene.rover ?? {}, { ...(scene.noise ?? {}), ...(noise ?? {}) });
+  constructor(scene: RoverScene, noise: RoverNoise | undefined, seed: number | undefined) {
+    this.rover = new Rover(scene.world, { ...(scene.payload ? PAYLOAD : {}), ...(scene.rover ?? {}) }, { ...(scene.noise ?? {}), ...(noise ?? {}) }, seed ?? DEFAULT_SEED);
     this.params = this.rover.params;
     this.scanner = scene.scanner ?? 0;
     this.lineCount = this.params.lineSensors.length;
@@ -203,8 +211,10 @@ class RoverModel {
     out[o + 4] = rover.right;
     out[o + 5] = rover.range();
     out[o + 6] = rover.bumper ? 1 : 0;
+    out[o + 7] = rover.cmdLeft / this.params.maxWheelSpeed;
+    out[o + 8] = rover.cmdRight / this.params.maxWheelSpeed;
     const line = rover.line();
-    for (let i = 0; i < this.lineCount; i++) out[o + 7 + i] = line[i];
+    for (let i = 0; i < this.lineCount; i++) out[o + ROVER_COLUMNS + i] = line[i];
   }
 
   scan(step: number, t: number, emit: (event: RunEvent) => void): number[] {
@@ -347,13 +357,16 @@ export class SimSession extends Session {
   private commandedStop = false;
   private timeUp = false;
   private traces = new Map<string, Trace | null>();
+  private readonly seed: number | undefined;
 
-  constructor(runId: number, scene: Scene, maxTime: number, noise: RoverNoise | undefined, post: Post) {
+  constructor(runId: number, scene: Scene, maxTime: number, noise: RoverNoise | undefined, post: Post, seed?: number, world = 0) {
     super(runId, maxTime, post);
     this.scene = scene;
+    this.seed = seed;
+    this.world = world;
     if (scene.kind === "rover") {
-      this.rover = new RoverModel(scene, noise);
-      this.layout = { kind: "rover", stride: 7 + this.rover.lineCount, lineSensors: this.rover.lineCount };
+      this.rover = new RoverModel(scene, noise, seed);
+      this.layout = { kind: "rover", stride: ROVER_COLUMNS + this.rover.lineCount, lineSensors: this.rover.lineCount };
     } else if (scene.kind === "arm") {
       this.arm = new ArmModel(scene);
       this.layout = { kind: "arm", stride: scene.links.length + 2 + 2 * scene.objects.length, joints: scene.links.length, objects: scene.objects.length };
@@ -367,7 +380,8 @@ export class SimSession extends Session {
 
   /** What Python needs to know before the program starts. */
   config(): Record<string, unknown> {
-    const config: Record<string, unknown> = { backend: "sim", kind: this.scene.kind };
+    const config: Record<string, unknown> = { backend: "sim", kind: this.scene.kind, maxTime: this.maxTime };
+    if (this.seed !== undefined) config.seed = this.seed;
     if (this.rover) {
       const p = this.rover.params;
       config.constants = { WHEEL_BASE: p.wheelBase, WHEEL_RADIUS: p.wheelRadius, TICKS_PER_REV: p.ticksPerRev, MAX_SPEED: p.maxWheelSpeed, RANGE_MAX: p.rangeMax };
@@ -608,6 +622,8 @@ export class SimSession extends Session {
         speed: (f, o) => (f[o + 3] + f[o + 4]) / 2,
         "turn-rate": (f, o) => (f[o + 4] - f[o + 3]) / base,
         range: (f, o) => f[o + 5],
+        "left-command": (f, o) => f[o + 7],
+        "right-command": (f, o) => f[o + 8],
       };
       return table[signal] ?? null;
     }
@@ -727,7 +743,7 @@ export class HardwareSession extends Session {
   }
 
   config(): Record<string, unknown> {
-    return { backend: "hardware", kind: "rover", constants: this.constants, caps: this.caps };
+    return { backend: "hardware", kind: "rover", maxTime: this.maxTime, constants: this.constants, caps: this.caps };
   }
 
   clock(): number {
@@ -875,7 +891,7 @@ export function createHost(current: () => Session | null) {
     },
     clock: () => any().clock(),
     plot: (name: string, value: number) => any().plot(name, value),
-    out: (stream: "stdout" | "stderr", text: string) => any().out(stream, text),
+    out: (stream: "stdout" | "stderr" | "system", text: string) => any().out(stream, text),
     trace: (signal: string) => {
       const session = any();
       const trace = session instanceof SimSession ? session.trace(signal) : session.plotTrace(signal.replace(/^plot:/, ""));

@@ -1,11 +1,32 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { CodeLab, type CodeLabProps, type LabResult, createMockRobot } from "@/components/codelab";
+import { CodeLab, type CodeLabProps, type LabResult, type LabVariant, createMockRobot } from "@/components/codelab";
 import { EXAMPLES } from "@/components/codelab/examples";
-import { runtime } from "@/lib/python";
+import { PredictPanel, type PredictPanelProps } from "@/components/robot";
+import { type CheckSpec, runtime } from "@/lib/python";
 
-type Fixture = Omit<CodeLabProps, "id" | "children"> & { text?: string };
+type Fixture = Omit<CodeLabProps, "id" | "children"> & {
+  text?: string;
+  /** Put the lab inside a <PredictPanel> with these props. */
+  predict?: Omit<PredictPanelProps, "children">;
+};
+
+/** Lesson 1.5's three corridors: the same program has to stop short of the wall in each. */
+const WALLS: LabVariant[] = [
+  { label: "Wall at 1.0 m", scene: "wall-corridor-near" },
+  { label: "Wall at 1.4 m", scene: "wall-corridor" },
+  { label: "Wall at 1.8 m", scene: "wall-corridor-far" },
+];
+const WALL_CHECKS: CheckSpec[] = [
+  { type: "trace", signal: "range", stat: "final", min: 0.25, max: 0.35, label: "Stop 25 to 35 cm from the wall" },
+  { type: "no-collisions" },
+];
+const WALL_HINTS = [
+  "Which reading tells you how far the wall is? Should the rover keep driving while that number is big, or while it is small?",
+  "A `while` line repeats its indented lines as long as its condition is true. Compare `robot.range()` with a number.",
+  "To stop 0.5 m from a wall at quarter speed: `while robot.range() > 0.5:` then, indented, `robot.wheels(0.25, 0.25)` and `sleep(0.05)`; then, not indented, `robot.stop()`.",
+];
 
 const FAILING_STARTER = `
   # Not far enough: this stops well short of the circle.
@@ -58,6 +79,107 @@ const FIXTURES: Record<string, Fixture> = {
           motor.set(KP * error - KD * motor.speed())
           plot("error", error)
           sleep(0.01)
+    `,
+  },
+  // One program, several worlds. The first reads the sensor and passes everywhere; the second drives for a time
+  // that only suits the middle wall.
+  walls: {
+    kind: "rover",
+    scene: "wall-corridor",
+    variants: WALLS,
+    checks: WALL_CHECKS,
+    maxTime: 15,
+    hints: WALL_HINTS,
+    text: "Stop with the front of the rover 0.25 to 0.35 m from the wall, wherever the wall is.",
+    starter: `
+      while robot.range() > 0.3:
+          robot.wheels(0.5, 0.5)
+          sleep(0.05)
+      robot.stop()
+    `,
+  },
+  "walls-timed": {
+    kind: "rover",
+    scene: "wall-corridor",
+    variants: WALLS,
+    checks: WALL_CHECKS,
+    maxTime: 15,
+    starter: `
+      robot.wheels(0.5, 0.5)
+      sleep(4.4)
+      robot.stop()
+    `,
+    solution: `
+      while robot.range() > 0.3:
+          robot.wheels(0.5, 0.5)
+          sleep(0.05)
+      robot.stop()
+    `,
+  },
+  // Lesson 1.4, program B: one number to fill in.
+  blank: {
+    kind: "rover",
+    scene: "pad-strip",
+    checks: [{ type: "stopped-in", goal: "B" }],
+    maxTime: 10,
+    text: "Pad B is 0.75 m from the start. How long must the rover drive at half speed?",
+    starter: `
+      speed = 0.5        # fraction of full speed
+      seconds = ___      # how long to drive
+      robot.wheels(speed, speed)
+      sleep(seconds)
+      robot.stop()
+    `,
+  },
+  // Lesson 1.5, task 2: back away from a box that slides closer, at three speeds.
+  box: {
+    kind: "rover",
+    scene: "sliding-box",
+    variants: [
+      { label: "Slow box", scene: "sliding-box-slow" },
+      { label: "Box", scene: "sliding-box" },
+      { label: "Fast box", scene: "sliding-box-fast" },
+    ],
+    checks: [{ type: "no-collisions" }, { type: "trace", signal: "range", stat: "min", min: 0.2, label: "Never closer than 20 cm" }],
+    maxTime: 8,
+    blankChoices: [["0.1", "0.3", "1.0"], ["-0.5", "0", "0.5"], ["-0.5", "0", "0.5"]],
+    starter: `
+      while True:
+          if robot.range() < ___:
+              robot.wheels(___, ___)
+          else:
+              robot.stop()
+          sleep(0.05)
+    `,
+  },
+  // Inside a <PredictPanel>: Run waits for the prediction.
+  predict: {
+    kind: "rover",
+    scene: "pad-strip",
+    maxTime: 10,
+    predict: {
+      question: "What happens with the sleep(1) line deleted?",
+      options: [{ label: "It drives forever" }, { label: "It does not move at all", correct: true }, { label: "Python shows an error" }],
+      explain: "The wheels were told to go, then at once told to stop, with no time in between.",
+    },
+    starter: `
+      robot.wheels(0.5, 0.5)
+      robot.stop()
+    `,
+  },
+  "predict-guess": {
+    kind: "rover",
+    scene: "pad-strip",
+    maxTime: 10,
+    measure: "distance",
+    predict: {
+      question: "How far does it drive?",
+      guess: { label: "Distance", unit: "m", min: 0, max: 1, step: 0.05, answer: "measured", tolerance: 0.05 },
+    },
+    starter: `
+      robot.wheels(0.5, 0.5)
+      sleep(2)
+      robot.stop()
     `,
   },
   "syntax-error": { kind: "rover", scene: "open-floor", starter: `robot.wheels(0.5, 0.5)\nprint("hello"\nsleep(1)\n` },
@@ -193,22 +315,25 @@ export function Fixture() {
       </main>
     );
   }
-  const { text, ...props } = fixture;
+  const { text, predict, ...props } = fixture;
   const width = query.get("w");
   const robot = name.startsWith("hardware") || query.get("robot") === "1";
+  const lab = (
+    <CodeLab
+      id={`fixture-${name}`}
+      {...props}
+      autoRun={query.get("auto") === "1"}
+      height={query.get("h") ? Number(query.get("h")) : props.height}
+      hardware={robot ? mock : undefined}
+      onResult={(result) => window.__labResults?.push(result)}
+      onPass={(result) => window.__labPasses?.push(result)}
+    >
+      {text && query.get("text") !== "0" ? <p>{text}</p> : null}
+    </CodeLab>
+  );
   return (
     <main className="mx-auto w-full px-4 py-6" style={{ maxWidth: `${(width ? Number(width) : 1200) + 32}px` }}>
-      <CodeLab
-        id={`fixture-${name}`}
-        {...props}
-        autoRun={query.get("auto") === "1"}
-        height={query.get("h") ? Number(query.get("h")) : undefined}
-        hardware={robot ? mock : undefined}
-        onResult={(result) => window.__labResults?.push(result)}
-        onPass={(result) => window.__labPasses?.push(result)}
-      >
-        {text && query.get("text") !== "0" ? <p>{text}</p> : null}
-      </CodeLab>
+      {predict ? <PredictPanel {...predict}>{lab}</PredictPanel> : lab}
     </main>
   );
 }

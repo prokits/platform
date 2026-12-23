@@ -6,9 +6,9 @@
  * Everything is in metres, +x right, +y up.
  */
 import type { Vec2 } from "@/lib/math/vec";
-import { type Obstacle, type World, room } from "@/lib/sim";
+import { DEFAULT_ROVER, type Obstacle, PAYLOAD, type RoverNoise, type RoverParams, type World, room } from "@/lib/sim";
 import { COURSE_SCENES, COURSE_SCENE_SUMMARIES } from "./course-scenes";
-import type { ArmScene, LabKind, MotorScene, RoverScene, Scene, SceneInput } from "./types";
+import type { ArmScene, LabKind, LabVariant, LabWorld, MotorScene, RoverScene, Scene, SceneInput } from "./types";
 
 const PI = Math.PI;
 
@@ -349,9 +349,11 @@ export class SceneError extends Error {}
 /**
  * Turn what the author wrote into a complete scene.
  * Throws a SceneError with a message meant for the author when the input cannot work.
+ * `from`, when given, is what an object without `base` changes (a variant changes its lab's scene); otherwise that
+ * is the plainest preset of the kind.
  */
-export function resolveScene(kind: LabKind, input: SceneInput | undefined): Scene {
-  if (input === undefined) return SCENES[DEFAULT_SCENE[kind]];
+export function resolveScene(kind: LabKind, input: SceneInput | undefined, from?: Scene): Scene {
+  if (input === undefined) return from ?? SCENES[DEFAULT_SCENE[kind]];
   if (typeof input === "string") {
     const preset = (SCENES as Record<string, Scene>)[input];
     if (!preset) throw new SceneError(`There is no scene called "${input}". The ${kind} scenes are: ${sceneNamesFor(kind).join(", ")}.`);
@@ -359,7 +361,9 @@ export function resolveScene(kind: LabKind, input: SceneInput | undefined): Scen
     return preset;
   }
   const { base, ...rest } = input as { base?: string } & Record<string, unknown>;
-  const start = resolveScene(kind, base ?? DEFAULT_SCENE[kind]);
+  const start = base === undefined && from ? from : resolveScene(kind, base ?? DEFAULT_SCENE[kind]);
+  // A scene built from nothing but a few goals should not inherit a preset's name. One built on a named scene keeps it.
+  const untitled = base === undefined && !from && (rest as { title?: string }).title === undefined;
   if (start.kind === "rover") {
     const overrides = rest as Partial<RoverScene> & Partial<World> & { world?: Partial<World> };
     const world: World = { ...start.world, ...(overrides.world ?? {}) };
@@ -369,12 +373,11 @@ export function resolveScene(kind: LabKind, input: SceneInput | undefined): Scen
       if ((WORLD_KEYS as readonly string[]).includes(key)) (world as Record<string, unknown>)[key] = value;
       else scene[key] = value;
     }
-    // A scene built from nothing but a few goals should not inherit a preset's name.
-    if (base === undefined && overrides.title === undefined) scene.title = "Custom scene";
+    if (untitled) scene.title = "Custom scene";
     return { ...(scene as RoverScene), kind: "rover", world };
   }
   const merged = { ...start, ...rest, kind: start.kind } as Scene;
-  if (base === undefined && (rest as { title?: string }).title === undefined) merged.title = "Custom scene";
+  if (untitled) merged.title = "Custom scene";
   if (merged.kind === "arm") {
     if (merged.links.length !== merged.start.length || merged.links.length !== merged.limits.length) {
       throw new SceneError("An arm scene needs one start angle and one [min, max] limit for every link.");
@@ -388,4 +391,38 @@ export function roverView(scene: RoverScene): { x: [number, number]; y: [number,
   if (scene.view) return scene.view;
   const b = scene.world.bounds;
   return { x: [b.minX, b.maxX], y: [b.minY, b.maxY] };
+}
+
+/** What the rover in a scene is like: the reference rover, the package if it carries one, then the scene's own changes. */
+export function roverParams(scene: RoverScene): RoverParams {
+  return { ...DEFAULT_ROVER, ...(scene.payload ? PAYLOAD : {}), ...(scene.rover ?? {}) };
+}
+
+/**
+ * The worlds a lab runs its program in: its own scene, or one for each variant.
+ * A variant starts from the lab's scene and noise and changes what it names.
+ */
+export function resolveWorlds(kind: LabKind, scene: Scene, variants: LabVariant[] | undefined, noise?: RoverNoise): LabWorld[] {
+  if (!variants || variants.length === 0) return [{ label: "", scene, noise }];
+  const seen = new Set<string>();
+  return variants.map((variant, i) => {
+    const call = typeof variant.call === "string" && variant.call.trim() ? variant.call.trim() : undefined;
+    if (call?.includes("\n")) throw new SceneError(`The call of variant ${i + 1} must be one line of Python, such as "turn(90)".`);
+    // A case that only differs by its call can be named by it.
+    const label = typeof variant.label === "string" && variant.label.trim() ? variant.label.trim() : (call ?? "");
+    if (!label) throw new SceneError(`Variant ${i + 1} needs a label, such as "Wall at 1.0 m".`);
+    if (seen.has(label)) throw new SceneError(`Two variants are both called "${label}". Give each its own label.`);
+    seen.add(label);
+    let world = resolveScene(kind, variant.scene, scene);
+    const roverOnly = variant.rover !== undefined || variant.payload !== undefined || variant.noise !== undefined;
+    if (world.kind === "rover") {
+      if (variant.rover !== undefined || variant.payload !== undefined) {
+        world = { ...world, rover: { ...(world.rover ?? {}), ...(variant.rover ?? {}) }, payload: variant.payload ?? world.payload };
+      }
+    } else if (roverOnly) {
+      throw new SceneError(`The variant "${label}" sets rover, payload or noise. Only rover labs have those.`);
+    }
+    const mixed = noise || variant.noise ? { ...(noise ?? {}), ...(variant.noise ?? {}) } : undefined;
+    return { label, scene: world, noise: mixed, seed: variant.seed, call };
+  });
 }

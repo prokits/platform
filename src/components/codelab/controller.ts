@@ -11,16 +11,15 @@ import {
   type CheckSpec,
   type LabKind,
   type LabResult,
+  type LabWorld,
   type RobotAdapter,
   type RunHandle,
   type RunOutcome,
   type RunTarget,
   Recording,
-  type Scene,
   runtime,
   startRun,
 } from "@/lib/python";
-import type { RoverNoise } from "@/lib/sim";
 
 /**
  * - idle: nothing has run yet.
@@ -33,10 +32,17 @@ export type Phase = "idle" | "starting" | "live" | "ended";
 export type LabConfig = {
   id: string;
   kind: LabKind;
-  scene: Scene;
+  /**
+   * The worlds the program runs in: one for an ordinary lab, one per variant otherwise.
+   * A lab without variants has a single world with an empty label.
+   */
+  worlds: LabWorld[];
+  /** How many worlds have to pass. Defaults to all of them. */
+  require?: number;
   checks: CheckSpec[];
   maxTime: number;
-  noise?: RoverNoise;
+  /** Hints the learner has open, for the result. */
+  hints?: number;
   hardware?: RobotAdapter | null;
   onResult?: (result: LabResult) => void;
   onPass?: (result: LabResult) => void;
@@ -52,14 +58,18 @@ export class LabController {
   config: LabConfig;
   phase: Phase = "idle";
   target: RunTarget = "sim";
-  recording: Recording | null = null;
-  /** Playback time, seconds into the recording. */
+  /** One recording per world of the run on screen. Empty before the first run. */
+  takes: Recording[] = [];
+  /** Which world the picture shows: before a run its scene, afterwards its recording. */
+  shown = 0;
+  /** Playback time, seconds into the recording on screen. */
   t = 0;
   playing = false;
   speed: Speed = 1;
   /** Set once playback has reached the end of a run. */
-  outcome: RunOutcome | null = null;
   result: LabResult | null = null;
+  /** One character per world, once the results are out: "p" passed, "f" did not, "-" not judged (stopped, never started). */
+  verdicts = "";
   /** Runs started in this lab since the page loaded. */
   runs = 0;
   /** Runs that finished without passing. */
@@ -74,6 +84,8 @@ export class LabController {
   commands: RobotCommands = { left: 0, right: 0, led: null, beepUntil: 0 };
   /** Milliseconds Python took for the last run. */
   computeMs = 0;
+  /** How many of the lab's hints the learner has opened. */
+  hintsOpen = 0;
   /** Bumped on every change, including each playback frame. */
   tick = 0;
 
@@ -97,6 +109,27 @@ export class LabController {
     for (const listener of [...this.listeners]) listener();
   }
 
+  /** The recording on screen. */
+  get recording(): Recording | null {
+    return this.takes[this.target === "sim" ? this.shown : 0] ?? null;
+  }
+
+  /** How the run on screen ended, once playback has reached the end. With variants: in the world on screen. */
+  get outcome(): RunOutcome | null {
+    return this.phase === "ended" ? (this.recording?.outcome ?? null) : null;
+  }
+
+  /** True when the lab runs its program in several named worlds. */
+  get hasVariants(): boolean {
+    return this.config.worlds.length > 1 || this.config.worlds[0]?.label !== "";
+  }
+
+  /** How many worlds must pass for the run to pass. */
+  get needed(): number {
+    const total = this.config.worlds.length;
+    return Math.max(1, Math.min(total, Math.round(this.config.require ?? total)));
+  }
+
   /** True while there is something for Stop to stop. */
   get busy(): boolean {
     return this.phase === "starting" || this.phase === "live";
@@ -114,6 +147,7 @@ export class LabController {
   /** The settings for the next run. Read when a run starts and when it ends. */
   configure(config: LabConfig): void {
     this.config = config;
+    if (this.shown >= config.worlds.length) this.shown = 0;
   }
 
   /** Carry the count of failed runs over from an earlier visit. */
@@ -130,15 +164,44 @@ export class LabController {
     this.emit();
   }
 
+  /** Open hints, or carry the count over from an earlier visit. Hints never close again. */
+  showHints(count: number): void {
+    if (!(count > this.hintsOpen)) return;
+    this.hintsOpen = Math.floor(count);
+    this.emit();
+  }
+
   setTarget(target: RunTarget): void {
     if (this.busy || target === this.target) return;
     this.target = target;
-    this.recording = null;
+    this.clear();
+    this.emit();
+  }
+
+  /** Forget the run on screen. */
+  private clear(): void {
+    this.takes = [];
     this.phase = "idle";
-    this.outcome = null;
     this.result = null;
+    this.verdicts = "";
     this.t = 0;
     this.playing = false;
+    this.skipping = false;
+  }
+
+  /**
+   * Show another world: its scene before a run, its recording (from the start) during and after one.
+   * Choosing the one already on screen plays it again.
+   */
+  select(index: number): void {
+    if (index < 0 || index >= this.config.worlds.length || this.target !== "sim") return;
+    if (index === this.shown && this.phase !== "ended") return;
+    this.shown = index;
+    if (this.takes.length > 0) {
+      this.t = 0;
+      this.skipping = false;
+      this.playing = Boolean(this.recording?.layout);
+    }
     this.emit();
   }
 
@@ -146,55 +209,63 @@ export class LabController {
     this.handle?.stop();
     this.handle = null;
 
-    const recording = new Recording();
     const target = this.target;
-    this.recording = recording;
+    // A real robot is one world, whatever the lab's variants say.
+    const worlds = target === "sim" ? this.config.worlds : this.config.worlds.slice(0, 1);
+    const takes = worlds.map(() => new Recording());
+    this.takes = takes;
     this.code = code;
     this.usedSolution = usedSolution;
     this.t = 0;
     this.playing = true;
     this.skipping = false;
-    this.outcome = null;
     this.result = null;
+    this.verdicts = "";
     this.robotName = undefined;
     this.commands = { left: 0, right: 0, led: null, beepUntil: 0 };
     this.runs += 1;
     this.phase = runtime.hasIdle() ? "live" : "starting";
-    const current = () => this.recording === recording;
+    const current = () => this.takes === takes;
 
-    const { scene, checks, maxTime, noise, hardware } = this.config;
+    const { checks, maxTime, hardware } = this.config;
     this.handle = startRun(
-      { code, scene, checks, maxTime, noise, target, hardware: target === "hardware" ? this.observe(hardware ?? null) : null },
+      { code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks, maxTime, target, hardware: target === "hardware" ? this.observe(hardware ?? null) : null },
       {
         onPhase: (phase) => {
           if (!current()) return;
           this.phase = phase === "starting" ? "starting" : "live";
           this.emit();
         },
-        onStarted: (layout, robotName) => {
+        onStarted: (world, layout, robotName) => {
           if (!current()) return;
-          recording.start(layout);
+          takes[world]?.start(layout);
           this.robotName = robotName;
           this.phase = "live";
           this.emit();
         },
         onBatch: (batch) => {
           if (!current()) return;
-          recording.append(batch);
+          const take = takes[batch.world];
+          if (!take) return;
+          take.append(batch);
           // Simulated runs are redrawn by the frame loop; a real robot's clock moves only when it reports in.
-          if (!recording.layout) {
-            this.t = recording.duration;
+          if (!take.layout && take === this.recording) {
+            this.t = take.duration;
             this.emit();
           }
         },
-        onDone: (outcome, duration, computeMs) => {
+        onFinished: (world, outcome, duration) => {
+          if (!current()) return;
+          takes[world]?.finish(outcome, duration);
+        },
+        onDone: (computeMs) => {
           if (!current()) return;
           this.handle = null;
           this.computeMs = computeMs;
-          recording.finish(outcome, duration);
           this.phase = "live";
           // A run with no frames (a real robot, or one that never started) has nothing to play back.
-          if (!recording.layout) {
+          const recording = this.recording;
+          if (recording && !recording.layout) {
             this.t = recording.duration;
             this.end();
           }
@@ -243,9 +314,7 @@ export class LabController {
     const recording = this.recording;
     if (!recording || this.phase === "starting") {
       // Nothing had happened yet: go back to how things were.
-      this.recording = null;
-      this.phase = "idle";
-      this.playing = false;
+      this.clear();
       this.runs = Math.max(0, this.runs - 1);
       this.emit();
       return;
@@ -253,7 +322,8 @@ export class LabController {
     recording.truncate(this.t);
     this.t = recording.duration;
     recording.note(`Stopped at ${this.t.toFixed(2)} s.`);
-    recording.finish({ status: "stopped", checks: [], programTime: this.t });
+    // Stopping ends the whole run: no world is judged, though what was recorded in each can still be watched.
+    for (const take of this.takes) take.finish({ status: "stopped", checks: [], programTime: take === recording ? this.t : take.duration });
     this.end();
     this.emit();
   }
@@ -277,7 +347,7 @@ export class LabController {
     } else if (this.playing) {
       this.t = Math.min(recording.duration, this.t + dt * this.speed);
     }
-    if (this.phase === "live" && recording.done && this.t >= recording.duration - 1e-6) {
+    if (this.phase === "live" && this.settled && this.t >= recording.duration - 1e-6) {
       this.end();
     } else if (this.phase === "ended" && this.playing && this.t >= recording.duration - 1e-6) {
       this.playing = false;
@@ -287,34 +357,54 @@ export class LabController {
     this.emit();
   }
 
+  /** True once every world of the run has reported how it ended. */
+  private get settled(): boolean {
+    return this.takes.length > 0 && this.takes.every((take) => take.done);
+  }
+
   private end(): void {
     const recording = this.recording;
-    const outcome = recording?.outcome;
-    if (!recording || !outcome || this.phase === "ended") return;
+    if (!recording || !this.settled || this.phase === "ended") return;
     this.phase = "ended";
     this.playing = false;
     this.skipping = false;
     this.t = recording.duration;
-    this.outcome = outcome;
 
-    const completed = outcome.status === "ok" || outcome.status === "time-limit";
-    const passed = this.target === "sim" && completed && outcome.checks.every((check) => check.pass);
+    const sim = this.target === "sim";
+    const outcomes = this.takes.map((take) => take.outcome as RunOutcome);
+    const passes = outcomes.map((outcome) => sim && (outcome.status === "ok" || outcome.status === "time-limit") && outcome.checks.every((check) => check.pass));
     // Stopping a run by hand, or failing to start one, says nothing about the code.
-    const counts = this.target === "sim" && outcome.status !== "stopped" && outcome.status !== "unavailable";
-    if (!passed && counts) this.failedRuns += 1;
+    const judged = sim && !outcomes.some((outcome) => outcome.status === "stopped" || outcome.status === "unavailable");
+    const passed = judged && passes.filter(Boolean).length >= Math.min(this.needed, outcomes.length);
+    this.verdicts = passes.map((pass) => (!judged ? "-" : pass ? "p" : "f")).join("");
+    if (!passed && judged) this.failedRuns += 1;
     if (passed) this.passedBefore = true;
+
+    // The world that explains the result: the first that passed when the run passed, otherwise the first that did not.
+    const telling = outcomes[Math.max(0, passes.indexOf(passed))];
     const result: LabResult = {
       id: this.config.id,
       passed,
-      status: outcome.status,
-      checks: outcome.checks,
-      error: outcome.error,
-      time: outcome.programTime,
+      status: telling.status,
+      checks: telling.checks,
+      error: telling.error,
+      time: telling.programTime,
       code: this.code,
       failedRuns: this.failedRuns,
       usedSolution: this.usedSolution,
       target: this.target,
+      hints: this.config.hints ?? 0,
     };
+    if (sim && this.hasVariants) {
+      result.variants = outcomes.map((outcome, i) => ({
+        label: this.config.worlds[i]?.label ?? "",
+        passed: passes[i],
+        status: outcome.status,
+        checks: outcome.checks,
+        error: outcome.error,
+        time: outcome.programTime,
+      }));
+    }
     this.result = result;
     this.config.onResult?.(result);
     if (passed) this.config.onPass?.(result);
@@ -363,18 +453,59 @@ export class LabController {
   reset(): void {
     this.handle?.stop();
     this.handle = null;
-    this.recording = null;
-    this.phase = "idle";
-    this.outcome = null;
-    this.result = null;
-    this.t = 0;
-    this.playing = false;
+    this.clear();
     this.emit();
   }
 
   dispose(): void {
     this.handle?.stop();
     this.handle = null;
+  }
+}
+
+/** One value outside React, for `useSyncExternalStore`: something an effect may set without a second render pass of its own. */
+export class Cell<T> {
+  value: T;
+  private listeners = new Set<() => void>();
+
+  constructor(value: T) {
+    this.value = value;
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  get = (): T => this.value;
+
+  set(value: T): void {
+    if (Object.is(value, this.value)) return;
+    this.value = value;
+    this.emit();
+  }
+
+  protected emit(): void {
+    for (const listener of [...this.listeners]) listener();
+  }
+}
+
+/**
+ * The program text. It changes on every keystroke, and only what shows the text needs to know.
+ * `version` goes up when the whole program is put in place from outside the code view (the saved one, the
+ * starter, the one a link brought), so a view that keeps its own picture of the text knows to start again.
+ */
+export class TextStore extends Cell<string> {
+  version = 0;
+
+  getVersion = (): number => this.version;
+
+  replace(value: string): void {
+    this.value = value;
+    this.version += 1;
+    this.emit();
   }
 }
 

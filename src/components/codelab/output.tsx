@@ -6,6 +6,7 @@ import { Plot, type PlotSeries, type PlotTone } from "@/components/stage";
 import { cn } from "@/lib/cn";
 import { type LabError, countUntil } from "@/lib/python";
 import { type LabController, useLab, useLabFrame } from "./controller";
+import { CodeText } from "./inline";
 
 /** The most lines kept in the page at once. Older ones are still in the recording. */
 const SHOWN_LINES = 400;
@@ -16,7 +17,9 @@ function ErrorCard({ error, onGoToLine }: { error: LabError; onGoToLine?: (line:
   return (
     <div className="mx-3 my-1 rounded-md bg-red-soft px-3 py-2.5 font-sans" role="alert" data-lab-error={error.type}>
       <div className="text-[0.8125rem] font-bold leading-snug text-red">{error.title}</div>
-      <div className="mt-1 text-[0.8125rem] leading-snug text-ink">{error.message}</div>
+      <div className="mt-1 text-[0.8125rem] leading-snug text-ink">
+        <CodeText text={error.message} boxed />
+      </div>
       {error.detail && <div className="mt-1.5 break-words font-mono text-xs leading-snug text-ink-3">{error.detail}</div>}
       {error.trace && error.trace.length > 1 && (
         <div className="mt-2 flex flex-col gap-0.5 border-t border-line-strong pt-2">
@@ -40,7 +43,8 @@ function ErrorCard({ error, onGoToLine }: { error: LabError; onGoToLine?: (line:
 function Console({ lab, onGoToLine }: { lab: LabController; onGoToLine?: (line: number) => void }) {
   // Re-render when the number of visible lines changes, not on every frame.
   const count = useLab(lab, (l) => (l.recording ? countUntil(l.recording.console, l.t) : 0));
-  const run = useLab(lab, (l) => l.runs);
+  // A new run, or another world of the same run: either way a different console.
+  const run = useLab(lab, (l) => `${l.runs}:${l.shown}`);
   const error = useLab(lab, (l) => l.outcome?.error ?? null);
   const recording = lab.recording;
   const lines = recording ? recording.console.slice(Math.max(0, count - SHOWN_LINES), count) : [];
@@ -89,7 +93,7 @@ function Console({ lab, onGoToLine }: { lab: LabController; onGoToLine?: (line: 
             {line.t.toFixed(2)}
           </button>
           <span className={cn("min-w-0 whitespace-pre-wrap break-words", line.stream === "stdout" && "text-ink", line.stream === "stderr" && "text-red", line.stream === "system" && "font-sans text-ink-3")}>
-            {line.text === "" ? " " : line.text}
+            {line.text === "" ? " " : line.stream === "system" ? <CodeText text={line.text} /> : line.text}
           </span>
         </div>
       ))}

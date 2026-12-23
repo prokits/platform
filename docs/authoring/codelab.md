@@ -19,7 +19,9 @@ In `lesson.mdx`, `<CodeLab>` is a global: no import. It is the same lab wrapped 
   lesson bar ("Get every check to pass to continue."). Pass `gate={false}` for a lab that is only there to try
   things in. A lab with no checks never holds the step.
 - It takes every prop in the table below except `onPass`, `onResult` and `hardware` (a lesson file cannot pass
-  functions).
+  functions). Everything else is plain data. Mind the two names: `hint` (one string) is the line on the lesson bar;
+  `hints` (a list) are the lab's own [hints](#hints).
+- Inside a `<PredictPanel>` its Run button waits for the prediction. See [Inside a PredictPanel](#inside-a-predictpanel).
 
 ```mdx
 <Step>
@@ -71,7 +73,13 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 | `checks` | `CheckSpec[]` | `[]` | What a passing run looks like. See [Checks](#checks). With no checks, every run that finishes without an error passes. |
 | `maxTime` | `number` | `60` | Cap on simulated seconds. |
 | `noise` | `RoverNoise` | none | Rover only. `{ range, wheelSlip, wheelBias, gyro, gyroDrift, line }`, all optional. Seeded, so every run is the same. |
-| `height` | `number` | `500` | Height in pixels of the editor and the simulation column when they sit side by side. |
+| `variants` | `LabVariant[]` | none | Run the program once in each of these cases instead of once in `scene`. See [Variants](#variants-one-program-several-worlds). |
+| `require` | `number` | all of them | How many of the `variants` must pass. |
+| `hints` | `string[]` | none | Up to three hints, from a nudge to nearly the answer. See [Hints](#hints). |
+| `blankChoices` | `string[][]` | none | On a phone, a list to pick from for each `___` in the starter, in order. See [Blanks](#blanks). |
+| `recorder` | `Lane[]` | `["wheels"]` for a rover lab | The lanes of the strip under the picture. `[]` hides it. See [Recorder strip](#recorder-strip). |
+| `measure` | `string` | none | Inside a `<PredictPanel>` whose answer is `"measured"`: the number of the run to hand back. See [Inside a PredictPanel](#inside-a-predictpanel). |
+| `height` | `number` | `500`, plus the strips | Height in pixels of the editor and the simulation column when they sit side by side. Left out, it is 500 plus the height of the recorder strip and the row of variant chips, so the picture keeps its size. |
 | `readOnly` | `boolean` | `false` | The code can be run but not changed, and nothing is saved. Use it for demonstrations. |
 | `autoRun` | `boolean` | `false` | Run once, by itself, the first time the lab scrolls into view. |
 | `storageKey` | `string` | `id` | Save the learner's code under this name instead. Two labs with the same `storageKey` share code. |
@@ -81,9 +89,9 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 | `children` | MDX | none | Instructions, shown above the editor. |
 | `className` | `string` | none | Added to the outer element. |
 
-The lab fills the width of its container and lays itself out from that width, not from the window: side by side from 768 px, stacked with a Code / Simulation switch below that. It works from 340 px to 1200 px. Its parent must give it a width (any normal block does; inside a flex row give it `w-full` or `flex-1`).
+The lab fills the width of its container and lays itself out from that width, not from the window: side by side from 768 px, stacked with a Code / Simulation switch below that. It works from 340 px to 1200 px. Its parent must give it a width (any normal block does; inside a flex row give it `w-full` or `flex-1`). One thing does go by the screen: below 640 px the lab is the [phone view](#on-a-phone).
 
-The learner's code is saved in `localStorage` under `setpoint:codelab:<storageKey or id>`, along with how many runs have failed and whether the lab has been passed. The page first renders the starter and swaps the saved code in after it loads, so there is no hydration mismatch.
+The learner's code is saved in `localStorage` under `setpoint:codelab:<storageKey or id>`, along with how many runs have failed, how many hints are open and whether the lab has been passed. The page first renders the starter and swaps the saved code in after it loads, so there is no hydration mismatch.
 
 ### The result
 
@@ -99,8 +107,14 @@ type LabResult = {
   failedRuns: number;    // runs of this lab that did not pass, this one included
   usedSolution: boolean; // the code that ran was your solution, not the learner's own
   target: "sim" | "hardware";
+  hints: number;         // how many hints were open when the run ended
+  variants?: {           // only with `variants`: one entry per case, in order
+    label: string; passed: boolean; status: string; checks: ...; error?: ...; time: number;
+  }[];
 };
 ```
+
+With `variants`, `passed` is true when at least `require` cases passed, and `status`, `checks`, `error` and `time` are those of one case: the first that passed when the run passed, otherwise the first that did not.
 
 `status` is `ok` when the program reached its last line, `time-limit` when it was cut off at `maxTime` (checks still run), `error` when Python raised, `killed` when it stopped calling `sleep()`, `stopped` when the learner pressed Stop, and `unavailable` when Python could not start. `checks` is empty for `error`, `killed`, `stopped` and `unavailable`, and for every run on a real robot.
 
@@ -229,7 +243,7 @@ One example of each:
 
 | Lab | Signals |
 | --- | --- |
-| rover | `x`, `y`, `heading`, `left`, `right` (wheel speeds, m/s), `speed`, `turn-rate`, `range` |
+| rover | `x`, `y`, `heading`, `left`, `right` (wheel speeds, m/s), `left-command`, `right-command` (what the program asked for, -1 to 1), `speed`, `turn-rate`, `range` |
 | arm | `q1`, `q2`, ... (joint angles), `tip-x`, `tip-y` |
 | motor | `angle`, `speed`, `input` |
 | any | `plot:<name>` for whatever the program sent to `plot("<name>", value)` |
@@ -254,6 +268,220 @@ The escape hatch. `python` is one expression, evaluated after the run in the lea
 ```
 
 A true value passes with "Yes.". A false one shows `fail`, or "This was not true when the program ended.". An expression that raises fails with "This could not be checked." and Python's reason.
+
+## Variants: one program, several worlds
+
+A program that only works in the room it was written in has learned nothing. `variants` runs the same program in several cases and asks it to pass in each.
+
+```mdx
+<CodeLab
+  id="stop-before-wall"
+  kind="rover"
+  scene="wall-corridor"
+  variants={[
+    { label: "Wall at 1.0 m", scene: "wall-corridor-near" },
+    { label: "Wall at 1.4 m", scene: "wall-corridor" },
+    { label: "Wall at 1.8 m", scene: "wall-corridor-far" },
+  ]}
+  checks={[
+    { type: "trace", signal: "range", stat: "final", min: 0.25, max: 0.35, label: "Stop 25 to 35 cm from the wall" },
+    { type: "no-collisions" },
+    { type: "finish-within", seconds: 15 },
+  ]}
+  maxTime={20}
+  starter={`
+    # Stop 0.30 m from the wall, wherever it is.
+    robot.wheels(0.5, 0.5)
+    sleep(4.4)
+    robot.stop()
+  `}
+  solution={`
+    while robot.range() > 0.3:
+        robot.wheels(0.5, 0.5)
+        sleep(0.05)
+    robot.stop()
+  `}
+>
+  Drive toward the wall and stop with the front of the rover 0.25 to 0.35 m from it.
+  The wall can be anywhere from 1 to 2 m ahead.
+</CodeLab>
+```
+
+What a variant can set, all optional except that each needs a name:
+
+| Field | What it does |
+| --- | --- |
+| `label` | The name on the chip: "Wall at 1.0 m". Required, unless the variant has a `call`, which then names it. |
+| `scene` | A scene name, or an object. An object without `base` changes the lab's own `scene` (not the plainest preset), so `{ start: { x: -1, y: 0, theta: 0 } }` is the lab's room with another start. |
+| `rover` | Rover only. Changes to the rover itself, on top of the scene's: `{ motorTau: 0.1 }`. |
+| `payload` | Rover only. `true` puts the package on the rover (heavier, slower to start and stop). |
+| `noise` | Rover only. Imperfections, on top of the scene's and the lab's. |
+| `seed` | Seeds the simulator's noise and Python's `random` for this case. Without it every case uses the same seeds as a lab without variants. |
+| `call` | One line of Python the case ends the program with. See below. |
+
+How it behaves:
+
+- Run works every case out, one after another, in a few milliseconds each. The picture plays the first case, or the one whose chip the learner chose before pressing Run.
+- A row of chips under the picture has one chip per case. They stay undecided until the run on screen has played to its end (or the learner skips to the end); then each shows a tick or a cross. Hovering a cross gives the reason.
+- Choosing a chip shows that case: its room before a run, its replay afterwards. The console, the plot, the recorder strip and the checks list follow the chosen case, and the checks list names it.
+- The checks apply to every case. The lab passes when every case passes, or `require` of them. `onResult` fires once per run, with one entry per case in `result.variants`.
+- A syntax error, or anything else that stops the program, counts in the case it happened in. Stop ends the whole run and nothing is judged.
+- Three to five cases is the intended size. Three 4.4 s cases compute in well under a tenth of a second.
+- On a real robot there is one world: the variants are ignored.
+
+### The same function, different arguments
+
+A lab where the learner writes a function ends its starter with a marked block, and each variant's `call` takes that block's place:
+
+```mdx
+<CodeLab
+  id="forward-function"
+  kind="rover"
+  scene="open-floor"
+  variants={[
+    { label: "Half a metre", call: "forward(0.5)" },
+    { call: "forward(1)" },
+  ]}
+  checks={[{ type: "expr", python: "sim.stopped and sim.collisions == 0", label: "Ends stopped, without touching anything" }]}
+  starter={`
+    def forward(metres):
+        robot.wheels(0.5, 0.5)
+        sleep(metres / 0.25)
+        robot.stop()
+
+    # Try it (each check run replaces the lines below with its own test):
+    forward(0.3)
+  `}
+/>
+```
+
+A case with a `call` runs the program up to the comment line that starts `# Try it`, then the call. If the learner has deleted the comment, the whole program runs and then the call. A case without a `call` runs the program as written. The chip shows the call next to its label.
+
+## Hints
+
+```mdx
+<CodeLab
+  id="stop-before-wall-hints"
+  kind="rover"
+  scene="wall-corridor"
+  checks={[{ type: "trace", signal: "range", stat: "final", min: 0.25, max: 0.35, label: "Stop 25 to 35 cm from the wall" }]}
+  hints={[
+    "Which reading tells you how far the wall is? Should the rover keep driving while that number is big, or while it is small?",
+    "A `while` line repeats its indented lines as long as its condition is true. Compare `robot.range()` with a number.",
+    "To stop 0.5 m from a wall at quarter speed: `while robot.range() > 0.5:` then, indented, `robot.wheels(0.25, 0.25)` and `sleep(0.05)`; then, not indented, `robot.stop()`.",
+  ]}
+  starter={`
+    # Stop 0.30 m from the wall.
+  `}
+  solution={`
+    while robot.range() > 0.3:
+        robot.wheels(0.5, 0.5)
+        sleep(0.05)
+    robot.stop()
+  `}
+/>
+```
+
+- Write three, rising from a nudge to nearly the answer. The last is a worked example of a similar problem, not this one's solution.
+- A "Hint" button under the instructions opens the next one. Open hints stay open, and are still open after a reload.
+- A hint costs nothing: it is not a failed run and does not touch the solution, which still unlocks after three runs that do not pass. `result.hints` says how many were open, if you want to know.
+- Code goes between backticks and is set in the code font. Write each hint as an ordinary quoted string, as above, where a backtick needs no escape.
+
+## Blanks
+
+Three underscores in a starter mark a gap the learner fills.
+
+```mdx
+<CodeLab
+  id="first-program-b"
+  kind="rover"
+  scene="pad-strip"
+  checks={[{ type: "stopped-in", goal: "B" }]}
+  maxTime={10}
+  starter={`
+    speed = 0.5        # fraction of full speed
+    seconds = ___      # how long to drive
+    robot.wheels(speed, speed)
+    sleep(seconds)
+    robot.stop()
+  `}
+  solution={`
+    speed = 0.5
+    seconds = 3
+    robot.wheels(speed, speed)
+    sleep(seconds)
+    robot.stop()
+  `}
+>
+  Pad B is 0.75 m from the start. How long must the rover drive at half speed?
+</CodeLab>
+```
+
+- A blank is three or more underscores standing by themselves. Underscores inside a comment, a string or a longer name (`__init__`) are just text.
+- Blanks are highlighted in the editor, and a click on one selects it, so typing replaces it.
+- Run with a blank left does not run. The status line says "Fill in the blank on line 2 first." and the cursor goes to the blank. It is not a failed run.
+- On a phone each blank is a field. For a blank with a small set of sensible answers, give `blankChoices` and it becomes a list to pick from: `blankChoices={[["0.1", "0.3", "1.0"], ["-0.5", "0", "0.5"]]}`, one list per blank in the order they appear.
+
+## Recorder strip
+
+Under the picture, a strip of thin lanes shows what happened over the time of the run, in step with playback. A press or a drag on a lane goes to that moment. Past is drawn boldly; once the run is over, what comes after the playback position is drawn faintly.
+
+| Lane | Shows |
+| --- | --- |
+| `wheels` | What the program told each wheel, as solid orange steps about a zero line. Left wheel above, right below. |
+| `speed` | How fast each wheel really turned. |
+| `range` | The distance sensor's readings, as dots. Faint where nothing is in range. |
+| `line` | One row per line sensor, dark while it sees tape. |
+| `encoders` | Wheel ticks counted so far. |
+| `heading` | The gyro heading. |
+| `bumper` | Red while the rover is pressed against something. |
+| `plot:<name>` | A series the program sent to `plot("<name>", value)`. Any kind of lab. |
+
+A rover lab shows `["wheels"]` unless you say otherwise. `recorder={["wheels", "range"]}` asks for more, top to bottom; `recorder={[]}` hides the strip. Arm and motor labs have no strip unless they ask for `plot:` lanes. `state` is reserved for a later round and is not drawn yet.
+
+## Inside a PredictPanel
+
+Wrap a lab in `<PredictPanel>` and the lab's Run button reads "Make your prediction first" and is disabled until the learner locks a prediction in. The keyboard shortcut waits too. After that, running the code is what reveals the answer.
+
+```mdx
+<PredictPanel
+  question="What happens with the sleep(1) line deleted?"
+  options={[
+    { label: "It drives forever" },
+    { label: "It does not move at all", correct: true },
+    { label: "Python shows an error" },
+  ]}
+  explain="The wheels were told to go, then at once told to stop, with no time in between."
+>
+  <CodeLab
+    id="first-program-no-sleep"
+    kind="rover"
+    scene="pad-strip"
+    readOnly
+    starter={`
+      robot.wheels(0.5, 0.5)
+      robot.stop()
+    `}
+  />
+</PredictPanel>
+```
+
+- The panel shows its feedback when a run has shown its outcome: it finished, or hit the time limit. A run stopped by hand does not count. Nor does a run of the learner's own edits that ends in an error (a typo should not give the answer away); they fix it and run again. When the program that ran is the one the lesson gave (a `readOnly` lab, or an untouched starter), an error is an outcome like any other and does count.
+- For a slider guess with `answer: "measured"`, give the lab `measure` and it hands that number to the panel when the run ends: `"time"` (the program's seconds), `"plot:<name>"` (the last value sent to that plot), and for a rover `"distance"` (metres driven), `"x"`, `"y"`, `"heading"` or `"range"`; for a motor `"angle"` or `"speed"`. With variants it is measured in the case on screen.
+- On a narrow lab the button reads "Predict first"; the status line gives the sentence in full.
+
+## On a phone
+
+On a screen narrower than 640 px a lab is something to read and run, not to write in:
+
+- The program is shown read-only, coloured like the editor, with Run. The picture takes the code's place while a run plays, as it does in any narrow lab.
+- Each blank is a field (or a list, with `blankChoices`). What the learner fills in becomes part of their saved code.
+- A strip at the bottom says "Continue this lab on a laptop". "Send me a link" opens the phone's share sheet (or copies the link where there is none). The link is the lesson's address with `#lab=<id>&code=<the code>` after it. Nothing is uploaded and there is no account: the code travels in the link. Opened on a laptop, the lab puts the code in its editor, says "This is the code from your link." and takes the code out of the address bar. Code that arrives this way is never run by itself, even with `autoRun`.
+- "Edit here" swaps the editor in, for a learner who wants to type on the phone.
+- A `readOnly` lab has nothing to carry over, so it keeps its ordinary look and has no strip.
+- Programs longer than 6,000 characters do not fit in a link; the strip says so.
+
+A lab step's gate can always be skipped in the lesson shell, so a phone learner can carry on reading.
 
 ## Three complete examples
 
@@ -409,6 +637,11 @@ These are the exact strings, so that lesson text can refer to them.
 | Run pressed before Python has loaded | Starting Python. The first run takes a few seconds. |
 | Running | Running / Running solution.py / Running on the robot |
 | Passed | Passed in 5.62 s |
+| Passed, with variants | Passed in all 3 cases (two cases: "Passed in both cases"; with `require`: "Passed in 2 of 3 cases") |
+| Not passed, with variants | 1 of 3 cases passed. |
+| Run pressed with a blank left | Fill in the blank on line 2 first. |
+| Opened from a "Send me a link" link | This is the code from your link. |
+| Inside a PredictPanel, before the prediction | The code runs once you have made your prediction. (The Run button reads "Make your prediction first".) |
 | Finished, some checks failed | Finished in 3.00 s. 1 of 2 checks passed. |
 | Finished, a lab with no checks | Finished in 3.00 s |
 | Cut off at the cap | Stopped at the 60 s time limit |
@@ -423,6 +656,8 @@ The checks list is headed "Checks". Next to the heading it says:
 | During a run | Checking as it runs. |
 | Every check passed | All checks passed (or "Passed" when there is only one) |
 | Some did not | 1 of 2 passed. Change the code and run it again. |
+| With variants, enough cases passed | Passed in all 3 cases |
+| With variants, not enough | 1 of 3 cases passed. Change the code and run it again. |
 | The run ended in an error | Not checked, because the program did not finish. |
 | Stop was pressed | Not checked, because the run was stopped. |
 | Running on a robot | Checks run in the simulator only. |
@@ -463,11 +698,44 @@ Programs that do not let time pass:
 | A loop that reads sensors or sends commands but never sleeps | Stopped on line 2 | Your program made 300,000 robot calls in a row without calling sleep(), so time stood still. Time only moves forward inside sleep(). Add sleep(0.02) inside the loop around line 2. |
 | A loop that does nothing with the robot and never sleeps (`while True: pass`) | Stopped: the program stopped calling sleep() | Python was busy for 4 seconds without calling sleep(), so the run was stopped. Time only moves forward inside sleep(). If your program has a loop, put sleep(0.02) inside it. |
 
+When the `sleep()` that should be in the loop sits straight after it, one level too far out, the first message goes on: "Your sleep() on line 3 comes after the loop. Line 3 should be indented under the `while` on line 1, so it repeats." The words before that are unchanged, so lessons can keep quoting them.
+
 Not errors, but lines the lab writes into the console itself:
 
 - `The run reached its 60 s time limit and was stopped.`
 - `Stopped at 1.24 s.`
 - `Joint 1 cannot reach 5.00 rad. Its limits are -0.35 to 3.49, so it stops at 3.49.`
+
+### Beginner slips
+
+The program runs, and the lab adds a line to the console saying what the slip did. Each is said once per run. Code between backticks is shown in the code font, without the backticks.
+
+| The slip | What happens | The line in the console |
+| --- | --- | --- |
+| `robot.stop` without brackets (any function named but not called, on a line by itself) | Runs; nothing stops | Line 3 names \`robot.stop\` but does not run it. Add brackets to run it: \`robot.stop()\`. |
+| `robot.wheels(50, 50)` | Clamped to 1, runs at full speed | Line 1: Wheel commands go from -1 to 1, so 50 was treated as 1 (full speed). |
+| `robot.wheels(-50, 0)` | Clamped to -1 | Line 1: Wheel commands go from -1 to 1, so -50 was treated as -1 (full speed backwards). |
+| `sleep(2400)`, a number that looks like milliseconds | Runs until the time limit | Line 2: \`sleep(2400)\` waits 2,400 seconds, which is 40 minutes. \`sleep()\` takes seconds: did you mean \`sleep(2.4)\`? |
+| `sleep(90)` in a lab capped at 60 s | Runs until the time limit | Line 2: \`sleep(90)\` waits 90 seconds, but this lab stops after 60. \`sleep()\` takes seconds. |
+| Wheels on and off with no `sleep()` between | Ends at once; the rover has not moved | No time passed while the wheels were on. Time only passes inside \`sleep()\`. |
+| `while robot.range() < 0.3:` (the comparison is backwards) | The loop never runs | Line 1: Your loop's condition was false the first time it was checked, so its body never ran. |
+| `while robot.range() > 30:` (centimetres) | The loop never runs | The same line, then: \`robot.range()\` is in metres. |
+
+The last three are only said when the program ended without any time passing, which is when the learner is looking at a rover that did nothing.
+
+Indentation that leaves a block empty is Python's own error, rewritten to say which line belongs under which:
+
+| The slip | Title | Message |
+| --- | --- | --- |
+| The line after `while True:` is not indented | IndentationError on line 2 | Line 2 should be indented under the \`while\` on line 1, so it repeats. |
+| The same after `if ...:` | IndentationError on line 2 | Line 2 should be indented under the \`if\` on line 1, so it only runs when the condition is true. |
+| The same after `else:` | IndentationError on line 4 | Line 4 should be indented under the \`else\` on line 3, so it runs in that case. |
+| The same after `def ...:` | IndentationError on line 2 | Line 2 should be indented under the \`def\` on line 1, so it is part of the function. |
+
+### Hints, the phone strip
+
+- Hints: the button reads "Hint", then "Another hint". Beside it: "There are 3 hints if you get stuck. They start small.", "1 of 3 showing", "That is the last hint.".
+- Phone strip: "Continue this lab on a laptop", "Code is easier to write with a keyboard. Send yourself a link: it opens this lesson with your code in it.", buttons "Send me a link" and "Edit here", then "Sent. Open it on your laptop." or "Link copied. Paste it into a message to yourself." or "This program is too long to fit in a link. Copy the code across instead."
 
 When Python itself cannot start: "Python could not start", with "Python did not load. Check your connection, then reload the page and run again."
 
@@ -480,6 +748,6 @@ On a robot the same program runs in real time: `sleep(1)` waits one second, sens
 ## Trying things out
 
 - `/playground` is the lab with a scene picker and five working examples. `/playground?example=follow-line` and `/playground?scene=maze-simple` link straight to one.
-- `/dev/codelab` shows one lab of each kind. `/dev/codelab/fixtures?lab=<name>` shows a single lab in a known state (`&w=600` sets its width).
-- `node scripts/test-codelab.mjs` drives the labs in a real browser against the running dev server. `--only=text` runs the tests whose name contains the text, and `--shots` saves a screenshot of each into `.shots/codelab-test/`.
+- `/dev/codelab` shows one lab of each kind, then one for each of variants, hints, blanks, the prediction lock, the console's notes, the recorder's lanes and function calls. Narrow the window below 640 px for the phone view. `/dev/codelab/fixtures?lab=<name>` shows a single lab in a known state (`&w=600` sets its width; `&spec=<JSON of props>` describes a lab on the spot).
+- `node --import ./scripts/ts-hooks.mjs scripts/test-codelab.mjs` drives the labs in a real browser against the running dev server. `--only=text` runs the tests whose name contains the text, and `--shots` saves a screenshot of each into `.shots/codelab-test/`. Every `<CodeLab>` example in this file is run by it.
 - After installing dependencies, `node scripts/copy-pyodide.mjs` copies the Python runtime into `public/pyodide/`.

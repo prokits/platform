@@ -184,8 +184,10 @@ export class Recording {
     const m = this.frames;
     const mix = (i: number) => m[a + i] + (m[b + i] - m[a + i]) * f;
     const line: number[] = [];
-    for (let i = 0; i < this.layout.lineSensors; i++) line.push(mix(7 + i));
-    return { t, pose: { x: mix(0), y: mix(1), theta: mix(2) }, left: mix(3), right: mix(4), range: mix(5), bumper: m[a + 6] > 0.5, line };
+    for (let i = 0; i < this.layout.lineSensors; i++) line.push(mix(9 + i));
+    // Commands are steps, not ramps. A frame holds the command that was in force over the step that led to it,
+    // so the one in force now is in the next frame.
+    return { t, pose: { x: mix(0), y: mix(1), theta: mix(2) }, left: mix(3), right: mix(4), cmdLeft: m[b + 7], cmdRight: m[b + 8], range: mix(5), bumper: m[a + 6] > 0.5, line };
   }
 
   arm(t: number): ArmSample | null {
@@ -209,6 +211,40 @@ export class Recording {
     const m = this.frames;
     const mix = (i: number) => m[a + i] + (m[b + i] - m[a + i]) * f;
     return { t, angle: mix(0), speed: mix(1), input: m[a + 2] };
+  }
+
+  /** One number straight from a frame (see FrameLayout for the columns). For drawing a whole run without an object per frame. */
+  at(frame: number, column: number): number {
+    return this.layout ? this.frames[frame * this.layout.stride + column] : NaN;
+  }
+
+  /**
+   * One number that sums a run up, for a prediction to be compared with: where things were when it was all over.
+   * NaN when this kind of run has no such number.
+   */
+  measure(what: string): number {
+    if (what === "time") return this.outcome?.programTime ?? this.duration;
+    if (what.startsWith("plot:")) {
+      const points = this.plots.get(what.slice(5));
+      return points && points.length > 0 ? points[points.length - 1].y : NaN;
+    }
+    const layout = this.layout;
+    if (!layout || this.count === 0) return NaN;
+    const last = this.count - 1;
+    if (layout.kind === "rover") {
+      if (what === "distance") {
+        let total = 0;
+        for (let i = 1; i <= last; i++) total += Math.hypot(this.at(i, 0) - this.at(i - 1, 0), this.at(i, 1) - this.at(i - 1, 1));
+        return total;
+      }
+      const column = { x: 0, y: 1, heading: 2, range: 5 }[what];
+      return column === undefined ? NaN : this.at(last, column);
+    }
+    if (layout.kind === "motor") {
+      const column = { angle: 0, speed: 1 }[what];
+      return column === undefined ? NaN : this.at(last, column);
+    }
+    return NaN;
   }
 
   /** One column of the motor recording as plot points, thinned for drawing. */

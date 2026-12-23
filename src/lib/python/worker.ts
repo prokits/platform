@@ -17,10 +17,11 @@
  * Nothing is fetched from a CDN.
  */
 import type { PyodideInterface } from "pyodide";
+import { withCall } from "./call";
 import { evaluateCheck } from "./checks";
 import { HardwareSession, type Session, SimSession, createHost } from "./session";
 import { SETPOINT_PY } from "./setpoint-py";
-import type { CheckResult, FromWorker, LabError, RunOutcome, RunRequest, ToWorker } from "./types";
+import type { CheckResult, FromWorker, LabError, LabWorld, RunRequest, ToWorker } from "./types";
 
 /** The few parts of the worker global scope this file uses (the project compiles against the DOM lib only). */
 type WorkerScope = {
@@ -104,19 +105,18 @@ function runChecks(request: RunRequest, sim: SimSession, status: "ok" | "time-li
 async function run(request: RunRequest): Promise<void> {
   const { runId } = request;
   if (!runProgram) {
-    post({ type: "done", runId, duration: 0, outcome: { status: "unavailable", checks: [], programTime: 0, error: { type: "NotReady", title: "Python is not ready", message: "Python has not finished starting. Try again in a moment." } } });
+    post({ type: "finished", runId, world: 0, duration: 0, outcome: { status: "unavailable", checks: [], programTime: 0, error: { type: "NotReady", title: "Python is not ready", message: "Python has not finished starting. Try again in a moment." } } });
+    post({ type: "done", runId });
     return;
   }
 
   let result: ProgramResult;
-  let outcome: RunOutcome;
-  let duration: number;
   let broken = false;
 
   if (request.target === "hardware" && request.robot) {
     const hardware = new HardwareSession(runId, request.maxTime, request.robot, post);
     session = hardware;
-    post({ type: "started", runId, layout: null });
+    post({ type: "started", runId, world: 0, layout: null });
     try {
       result = JSON.parse(String(await runProgram.callPromising(request.code, JSON.stringify(hardware.config())))) as ProgramResult;
     } catch (error) {
@@ -125,29 +125,35 @@ async function run(request: RunRequest): Promise<void> {
     }
     if (result.status === "time-limit") hardware.out("system", `The run reached its ${request.maxTime} s time limit and was stopped.`);
     hardware.finish();
-    duration = hardware.clock();
+    const duration = hardware.clock();
+    session = null;
     // Nothing a real robot does can be verified from here, so a hardware run reports no checks.
-    outcome = { status: result.status, error: result.error, checks: [], programTime: duration };
-  } else {
-    const sim = new SimSession(runId, request.scene, request.maxTime, request.noise, post);
+    post({ type: "finished", runId, world: 0, duration, outcome: { status: result.status, error: result.error, checks: [], programTime: duration } });
+    post({ type: "done", runId, broken });
+    return;
+  }
+
+  // One program, one world after another. A lab without variants has a single world.
+  const worlds: LabWorld[] = request.worlds?.length ? request.worlds : [{ label: "", scene: request.scene, noise: request.noise }];
+  for (let index = 0; index < worlds.length && !broken; index++) {
+    const world = worlds[index];
+    const sim = new SimSession(runId, world.scene, request.maxTime, world.noise, post, world.seed, index);
     session = sim;
-    post({ type: "started", runId, layout: sim.layout });
+    post({ type: "started", runId, world: index, layout: sim.layout });
     try {
-      result = JSON.parse(String(runProgram(request.code, JSON.stringify(sim.config())))) as ProgramResult;
+      result = JSON.parse(String(runProgram(withCall(request.code, world.call), JSON.stringify(sim.config())))) as ProgramResult;
     } catch (error) {
       result = crashed(error);
       broken = true;
     }
     if (result.status === "time-limit") sim.out("system", `The run reached its ${request.maxTime} s time limit and was stopped.`);
     sim.finish();
-    duration = sim.duration();
     const programTime = sim.facts("ok").programTime;
-    const checks = result.status === "error" ? [] : runChecks(request, sim, result.status);
-    outcome = { status: result.status, error: result.error, checks, programTime };
+    const checks = result.status === "error" ? [] : runChecks({ ...request, scene: world.scene }, sim, result.status);
+    session = null;
+    post({ type: "finished", runId, world: index, duration: sim.duration(), outcome: { status: result.status, error: result.error, checks, programTime } });
   }
-
-  session = null;
-  post({ type: "done", runId, outcome, duration, broken });
+  post({ type: "done", runId, broken });
 }
 
 scope.onmessage = (event) => {

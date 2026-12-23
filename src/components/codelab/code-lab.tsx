@@ -1,8 +1,9 @@
 "use client";
 
-import { Check, Lightbulb, LoaderCircle, Lock, Play, RotateCcw, Square, TriangleAlert } from "lucide-react";
+import { Check, Eye, EyeOff, Link2, LoaderCircle, Lock, Play, RotateCcw, Square, TextCursorInput, TriangleAlert } from "lucide-react";
 import { Popover } from "radix-ui";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { usePredictionLock } from "@/components/robot/prediction";
 import { StageBadge, useConst, useFrame } from "@/components/stage";
 import { Button, IconButton } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -13,21 +14,38 @@ import {
   DEFAULT_MAX_TIME,
   type LabKind,
   type LabResult,
+  type LabVariant,
+  type LabWorld,
   type RobotAdapter,
   type RunTarget,
-  type Scene,
   SceneError,
   type SceneInput,
+  type SharedLab,
+  findBlanks,
+  readShareLink,
   resolveScene,
+  resolveWorlds,
   runtime,
+  shareLink,
 } from "@/lib/python";
 import type { RoverNoise } from "@/lib/sim";
 import { ChecksPanel } from "./checks-panel";
-import { LabController, useLab } from "./controller";
+import { Cell, LabController, TextStore, useLab } from "./controller";
 import { CodeEditor, type EditorError, type EditorHandle } from "./editor";
+import { Hints } from "./hints";
 import { OutputPanel } from "./output";
+import { LaptopStrip, PhoneCode, type PhoneCodeHandle, useNarrowScreen } from "./phone";
+import { type Lane, RecorderStrip, lanesFor, recorderHeight } from "./recorder";
 import { Transport } from "./transport";
+import { VariantChips } from "./variants";
 import { LabViewport, ViewportValues } from "./viewports";
+
+/**
+ * A number a run can be summed up by, for a prediction to be compared with: how things stood when it was over.
+ * "time" is the program's own seconds. A rover lab also has "distance" (metres driven), "x", "y", "heading" and
+ * "range"; a motor lab "angle" and "speed". "plot:<name>" is the last value the program sent to plot() under that name.
+ */
+export type Measure = "time" | "distance" | "x" | "y" | "heading" | "range" | "angle" | "speed" | `plot:${string}`;
 
 export type CodeLabProps = {
   /** A unique name for this lab. It comes back in results and names the learner's saved code. */
@@ -46,7 +64,25 @@ export type CodeLabProps = {
   maxTime?: number;
   /** Rover only: sensor and wheel imperfections. */
   noise?: RoverNoise;
-  /** Height of the editor and the simulation, in pixels, when they sit side by side. Defaults to 500. */
+  /**
+   * Run the program once in each of these cases instead of once in `scene`: the same room with the wall somewhere
+   * else, a heavier rover, another seed. Each gets a chip under the picture; choosing one shows that run.
+   */
+  variants?: LabVariant[];
+  /** How many of the `variants` have to pass. Defaults to all of them. */
+  require?: number;
+  /** Up to three hints, from a nudge to nearly the answer. The learner opens them one at a time; they cost nothing. Write code between backticks. */
+  hints?: string[];
+  /** On a phone a blank (`___` in the starter) is a field to type in. Give a list for a blank, in the order the blanks appear, to offer choices instead. */
+  blankChoices?: string[][];
+  /** The lanes of the recorder strip under the picture. Rover labs show `["wheels"]` unless told otherwise; `[]` hides the strip. */
+  recorder?: Lane[];
+  /** Inside a `<PredictPanel>` whose answer is measured: the number of the run to hand back to it. */
+  measure?: Measure;
+  /**
+   * Height of the editor and the simulation, in pixels, when they sit side by side. Defaults to 500, plus the
+   * height of the recorder strip and the row of variant chips when the lab has them, so the picture keeps its size.
+   */
   height?: number;
   /** The code can be run but not changed, and nothing is saved. */
   readOnly?: boolean;
@@ -67,8 +103,11 @@ export type CodeLabProps = {
 
 const STORAGE_PREFIX = "setpoint:codelab:";
 const UNLOCK_AFTER = 3;
+const DEFAULT_HEIGHT = 500;
+/** The row of variant chips, px. */
+const CHIPS_HEIGHT = 44;
 
-type Saved = { code?: string; failed?: number; passed?: boolean };
+type Saved = { code?: string; failed?: number; passed?: boolean; hints?: number };
 
 function readSaved(key: string): Saved | null {
   try {
@@ -82,7 +121,7 @@ function readSaved(key: string): Saved | null {
 
 function writeSaved(key: string, saved: Saved): void {
   try {
-    if (saved.code === undefined && !saved.failed && !saved.passed) window.localStorage.removeItem(key);
+    if (saved.code === undefined && !saved.failed && !saved.passed && !saved.hints) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, JSON.stringify(saved));
   } catch {
     // Storage is full or blocked: the lab still works, it just will not remember.
@@ -120,6 +159,21 @@ function useDelayed(value: boolean, ms: number): boolean {
   return token !== null && waited === token;
 }
 
+/** A "Send me a link" address this page was opened with, read before anything else can change the address. */
+let arrived: SharedLab | null = typeof window === "undefined" ? null : readShareLink(window.location.hash);
+
+/** The code a link brought for this lab, once. Takes the code out of the address bar, so a reload does not bring it back over later work. */
+function claimShared(id: string): string | null {
+  const live = readShareLink(window.location.hash);
+  const found = live?.lab === id ? live : arrived?.lab === id ? arrived : null;
+  if (!found) return null;
+  arrived = null;
+  if (live?.lab === id) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  return found.code;
+}
+
+type Notice = { kind: "blank" | "link"; text: string };
+
 /**
  * A place to write Python and watch it drive a simulated robot.
  *
@@ -128,18 +182,22 @@ function useDelayed(value: boolean, ms: number): boolean {
  *   </CodeLab>
  */
 export function CodeLab(props: CodeLabProps) {
-  const { kind, scene } = props;
-  const sceneKey = typeof scene === "object" ? JSON.stringify(scene) : (scene ?? "");
-  const resolved = useMemo<{ scene: Scene } | { problem: string }>(() => {
+  const { kind, scene, variants, noise, require } = props;
+  const worldsKey = JSON.stringify([scene ?? null, variants ?? null, noise ?? null, require ?? null]);
+  const resolved = useMemo<{ worlds: LabWorld[] } | { problem: string }>(() => {
     try {
-      return { scene: resolveScene(kind, scene) };
+      const worlds = resolveWorlds(kind, resolveScene(kind, scene), variants, noise);
+      if (require !== undefined && (!variants?.length || !Number.isInteger(require) || require < 1 || require > worlds.length)) {
+        return { problem: variants?.length ? `require is ${require}, but this lab has ${worlds.length} variants. Give a whole number from 1 to ${worlds.length}, or leave it out to ask for all of them.` : "require only means something with variants." };
+      }
+      return { worlds };
     } catch (error) {
       if (error instanceof SceneError) return { problem: error.message };
       throw error;
     }
-    // An inline scene object is new on every render; its JSON says whether it really changed.
+    // Inline scene and variant objects are new on every render; their JSON says whether they really changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, sceneKey]);
+  }, [kind, worldsKey]);
 
   if ("problem" in resolved) {
     return (
@@ -150,19 +208,23 @@ export function CodeLab(props: CodeLabProps) {
     );
   }
   // A different lab (or a different save slot) starts from scratch.
-  return <Lab key={`${props.storageKey ?? props.id}:${kind}`} {...props} scene={resolved.scene} />;
+  return <Lab key={`${props.storageKey ?? props.id}:${kind}`} {...props} worlds={resolved.worlds} />;
 }
 
 function Lab({
   id,
   kind,
-  scene,
+  worlds,
   starter: rawStarter,
   solution: rawSolution,
   checks: rawChecks,
   maxTime = DEFAULT_MAX_TIME,
-  noise,
-  height = 500,
+  require,
+  hints: rawHints,
+  blankChoices,
+  recorder,
+  measure,
+  height,
   readOnly = false,
   autoRun = false,
   storageKey,
@@ -171,27 +233,37 @@ function Lab({
   hardware,
   children,
   className,
-}: Omit<CodeLabProps, "scene"> & { scene: Scene }) {
+}: Omit<CodeLabProps, "scene" | "variants" | "noise"> & { worlds: LabWorld[] }) {
   const starter = useMemo(() => tidyCode(rawStarter), [rawStarter]);
   const solution = useMemo(() => (rawSolution === undefined ? undefined : tidyCode(rawSolution)), [rawSolution]);
   const checksKey = JSON.stringify(rawChecks ?? []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const checks = useMemo<CheckSpec[]>(() => rawChecks ?? [], [checksKey]);
+  const hintsKey = JSON.stringify(rawHints ?? []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const hints = useMemo<string[]>(() => (rawHints ?? []).filter((hint) => typeof hint === "string" && hint.trim() !== ""), [hintsKey]);
+  const lanesKey = JSON.stringify(recorder ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const lanes = useMemo<Lane[]>(() => lanesFor(kind, recorder), [kind, lanesKey]);
   const key = STORAGE_PREFIX + (storageKey ?? id);
   const robot = kind === "rover" ? (hardware ?? null) : null;
 
-  const lab = useConst(() => new LabController({ id, kind, scene, checks, maxTime }));
+  const lab = useConst(() => new LabController({ id, kind, worlds, require, checks, maxTime }));
+  const doc = useConst(() => new TextStore(starter));
+  /** What the lab has to say about the last thing the learner did, on the status line until they do something else. */
+  const notice = useConst(() => new Cell<Notice | null>(null));
   const root = useRef<HTMLElement>(null);
   const mainEditor = useRef<EditorHandle>(null);
-  const code = useRef(starter);
+  const phoneCode = useRef<PhoneCodeHandle>(null);
   const saved = useRef<Saved>({});
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fromLink = useRef(false);
 
-  const [dirty, setDirty] = useState(false);
   const [file, setFile] = useState<"main" | "solution">("main");
   const [solutionOpen, setSolutionOpen] = useState(false);
   const [ranFile, setRanFile] = useState<"main" | "solution">("main");
   const [pane, setPane] = useState<"code" | "sim">("code");
+  const [editHere, setEditHere] = useState(false);
 
   const phase = useLab(lab, (l) => l.phase);
   const busy = useLab(lab, (l) => l.busy);
@@ -199,11 +271,40 @@ function Lab({
   const outcome = useLab(lab, (l) => l.outcome);
   const failedRuns = useLab(lab, (l) => l.failedRuns);
   const target = useLab(lab, (l) => l.target);
+  const shown = useLab(lab, (l) => l.shown);
   const passed = useLab(lab, (l) => l.result?.passed ?? false);
   const passedBefore = useLab(lab, (l) => l.passedBefore);
   const watching = useLab(lab, (l) => l.phase === "live" && l.duration > 0.05);
   const computeMs = useLab(lab, (l) => l.computeMs);
+  const ranCode = useLab(lab, (l) => l.code);
+  const hintsOpen = useLab(lab, (l) => l.hintsOpen);
+  const said = useSyncExternalStore(notice.subscribe, notice.get, notice.get);
+  const docVersion = useSyncExternalStore(doc.subscribe, doc.getVersion, doc.getVersion);
   const starting = useDelayed(phase === "starting", 160);
+  const dirty = useSyncExternalStore(
+    doc.subscribe,
+    () => doc.value !== starter,
+    () => false,
+  );
+  const blanksLeft = useSyncExternalStore(
+    doc.subscribe,
+    () => findBlanks(doc.value).length > 0,
+    () => false,
+  );
+  // A starter with blanks keeps its fields on a phone after they are filled in, so it stays something to fill in.
+  const hasBlanks = useMemo(() => findBlanks(starter).length > 0, [starter]) || blanksLeft;
+
+  // A screen too narrow for a keyboard gets the program to read and run, not an editor.
+  const narrow = useNarrowScreen();
+  const phone = narrow && !readOnly && !editHere;
+  const lock = usePredictionLock();
+
+  // The world in the picture: the case the learner chose, or the lab's own scene. A real robot has just the one.
+  const onSim = target === "sim";
+  const cases = worlds.length > 1 || worlds[0].label !== "";
+  const world = worlds[onSim ? Math.min(shown, worlds.length - 1) : 0];
+  const scene = world.scene;
+  const open = Math.min(hintsOpen, hints.length);
 
   useFrame((dt) => lab.advance(dt), animating);
 
@@ -213,41 +314,86 @@ function Lab({
     if (saveTimer.current !== null) clearTimeout(saveTimer.current);
     saveTimer.current = null;
     if (readOnly) return;
-    writeSaved(key, { code: code.current === starter ? undefined : code.current, failed: lab.failedRuns || undefined, passed: saved.current.passed || undefined });
-  }, [key, lab, readOnly, starter]);
+    writeSaved(key, { code: doc.value === starter ? undefined : doc.value, failed: lab.failedRuns || undefined, passed: saved.current.passed || undefined, hints: saved.current.hints || undefined });
+  }, [key, lab, doc, readOnly, starter]);
 
   // The controller reads these when a run starts and when it ends, so they only need to be current by then.
   useEffect(() => {
     lab.configure({
       id,
       kind,
-      scene,
+      worlds,
+      require,
       checks,
       maxTime,
-      noise,
+      hints: open,
       hardware: robot,
       onPass,
       onResult: (result) => {
         if (result.passed) saved.current.passed = true;
         persist();
+        // Inside a <PredictPanel>: the outcome is out, so the panel can say how the prediction did. A run stopped by
+        // hand shows no outcome. Nor does one of the learner's own edits that died with an error: they fix it and
+        // run again. The lesson's own program ending in an error is an outcome like any other.
+        const ran = result.status === "ok" || result.status === "time-limit";
+        const given = readOnly || result.usedSolution || result.code.trim() === starter.trim();
+        if (ran || (given && result.status !== "stopped" && result.status !== "unavailable")) {
+          const value = measure ? (lab.recording?.measure(measure) ?? NaN) : NaN;
+          if (Number.isFinite(value)) lock.report(value);
+          lock.finish();
+        }
         onResult?.(result);
       },
     });
   });
 
+  const saveSoon = useCallback(() => {
+    if (saveTimer.current !== null) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(persist, 400);
+  }, [persist]);
+
+  /** Every edit to the program comes through here, from the editor or from a blank's field on a phone. */
+  const changed = useCallback(
+    (text: string) => {
+      doc.set(text);
+      notice.set(null);
+      saveSoon();
+    },
+    [doc, notice, saveSoon],
+  );
+
+  /** Put a whole new program in place: the saved one, the starter, the one a link brought. */
+  const replaceDoc = useCallback(
+    (text: string, undoable = false) => {
+      mainEditor.current?.setDoc(text, { undoable });
+      doc.replace(text);
+      saveSoon();
+    },
+    [doc, saveSoon],
+  );
+
   // After hydration, bring back what the learner had. The first paint always shows the starter, like the server did.
   useEffect(() => {
     if (readOnly) return;
     const stored = readSaved(key);
-    if (!stored) return;
-    saved.current = stored;
-    if (typeof stored.code === "string" && stored.code !== code.current) {
-      code.current = stored.code;
-      mainEditor.current?.setDoc(stored.code, { undoable: false });
-      setDirty(stored.code !== starter);
+    if (stored) {
+      saved.current = stored;
+      if (typeof stored.code === "string" && stored.code !== doc.value) replaceDoc(stored.code);
+      if (typeof stored.failed === "number" && stored.failed > 0) lab.restoreFailedRuns(stored.failed);
+      if (stored.passed) lab.restorePassed();
+      if (typeof stored.hints === "number" && stored.hints > 0) lab.showHints(stored.hints);
     }
-    if (typeof stored.failed === "number" && stored.failed > 0) lab.restoreFailedRuns(stored.failed);
-    if (stored.passed) lab.restorePassed();
+    // "Send me a link" from a phone: the link's code replaces what this browser had, as an edit that can be undone.
+    const shared = claimShared(id);
+    if (shared !== null) {
+      fromLink.current = true;
+      if (shared !== doc.value) {
+        replaceDoc(shared, true);
+        persist();
+      }
+      notice.set({ kind: "link", text: "This is the code from your link." });
+      root.current?.scrollIntoView({ block: "nearest" });
+    }
     // Once, on mount: a different key remounts this component.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -256,14 +402,16 @@ function Lab({
   const lastStarter = useRef(starter);
   useEffect(() => {
     if (lastStarter.current === starter) return;
-    const untouched = code.current === lastStarter.current;
+    const untouched = doc.value === lastStarter.current;
     lastStarter.current = starter;
-    if (untouched) {
-      code.current = starter;
-      mainEditor.current?.setDoc(starter, { undoable: false });
-    }
-    setDirty(code.current !== starter);
-  }, [starter]);
+    if (untouched) replaceDoc(starter);
+  }, [starter, doc, replaceDoc]);
+
+  // Coming back from the phone view (the screen was turned, or "Edit here"): the editor starts from the
+  // starter, so give it the program as it stands.
+  useEffect(() => {
+    if (!phone) mainEditor.current?.setDoc(doc.value, { undoable: false });
+  }, [phone, doc]);
 
   useEffect(() => {
     const flush = () => {
@@ -278,33 +426,47 @@ function Lab({
 
   useEffect(() => () => lab.dispose(), [lab]);
 
-  // A new scene makes the recording on screen a picture of somewhere else.
-  const shownScene = useRef(scene);
+  // New worlds make the recording on screen a picture of somewhere else.
+  const shownWorlds = useRef(worlds);
   useEffect(() => {
-    if (shownScene.current === scene) return;
-    shownScene.current = scene;
+    if (shownWorlds.current === worlds) return;
+    shownWorlds.current = worlds;
     lab.reset();
-  }, [scene, lab]);
+  }, [worlds, lab]);
 
-  const handleChange = useCallback(
-    (doc: string) => {
-      code.current = doc;
-      setDirty(doc !== starter);
-      if (saveTimer.current !== null) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(persist, 400);
-    },
-    [starter, persist],
-  );
+  const openHint = useCallback(() => {
+    const next = Math.min(hints.length, open + 1);
+    lab.showHints(next);
+    saved.current.hints = next;
+    persist();
+  }, [hints, open, lab, persist]);
 
   /* ---- running --------------------------------------------------------- */
 
   const run = useCallback(() => {
+    // Inside a <PredictPanel>, the prediction comes first.
+    if (lock.locked) return;
     const fromSolution = file === "solution" && solution !== undefined;
-    const source = fromSolution ? solution : (mainEditor.current?.getDoc() ?? code.current);
+    const source = fromSolution ? solution : doc.value;
+    const blank = fromSolution ? undefined : findBlanks(source)[0];
+    if (blank) {
+      // A program with a gap in it is not finished: say where the gap is and put the cursor in it.
+      notice.set({ kind: "blank", text: `Fill in the blank on line ${blank.line} first.` });
+      setFile("main");
+      setPane("code");
+      // Wait for the code to be on screen before moving to the blank.
+      requestAnimationFrame(() => {
+        if (phoneCode.current) phoneCode.current.focusEmptyBlank();
+        else mainEditor.current?.select(blank.from, blank.to);
+      });
+      return;
+    }
     if (saveTimer.current !== null) persist();
+    notice.set(null);
     setRanFile(fromSolution ? "solution" : "main");
+    lock.begin();
     lab.run(source, fromSolution || (solution !== undefined && source.trim() === solution.trim()));
-  }, [file, solution, persist, lab]);
+  }, [lock, file, solution, doc, notice, persist, lab]);
 
   const runRef = useRef(run);
   useEffect(() => {
@@ -334,7 +496,8 @@ function Lab({
         (entries) => {
           if (!entries.some((entry) => entry.isIntersecting)) return;
           seen?.disconnect();
-          if (lab.runs === 0) runRef.current();
+          // Code that arrived in a link is the learner's to look at before it runs.
+          if (lab.runs === 0 && !fromLink.current) runRef.current();
         },
         { threshold: 0.3 },
       );
@@ -371,13 +534,16 @@ function Lab({
   );
 
   const restore = useCallback(() => {
-    mainEditor.current?.setDoc(starter);
+    replaceDoc(starter, true);
     setFile("main");
     mainEditor.current?.focus();
-  }, [starter]);
+  }, [starter, replaceDoc]);
 
   const unlocked = solution !== undefined && (failedRuns >= UNLOCK_AFTER || passedBefore || passed || solutionOpen);
-  const vars = { "--lab-height": `${height}px`, "--pane-height": `${Math.min(height, 340)}px` } as CSSProperties;
+  // The strips under the picture get room of their own, whichever target is chosen, so the lab never changes height.
+  const extras = (cases ? CHIPS_HEIGHT : 0) + recorderHeight(lanes);
+  const vars = { "--lab-height": `${height ?? DEFAULT_HEIGHT + extras}px`, "--pane-height": `${Math.min(height ?? DEFAULT_HEIGHT, 340) + extras}px` } as CSSProperties;
+  const hasText = children != null && children !== false;
 
   return (
     <section
@@ -393,27 +559,50 @@ function Lab({
       data-target={target}
       data-failed-runs={failedRuns}
       data-compute-ms={computeMs}
+      data-hints={open}
+      data-phone={phone ? "true" : "false"}
     >
       <div className="overflow-hidden rounded-xl border-2 border-line bg-surface">
-        {children != null && children !== false && (
-          <div className="border-b-2 border-line px-4 py-3.5 @3xl/lab:px-5">
-            {/* The lesson's own prose styles, a size down: these are instructions, not the main text. */}
-            <div className="prose" style={{ fontSize: "0.9375rem", lineHeight: 1.55 }}>
-              {children}
-            </div>
+        {(hasText || hints.length > 0) && (
+          <div className="flex flex-col gap-3 border-b-2 border-line px-4 py-3.5 @3xl/lab:px-5">
+            {hasText && (
+              // The lesson's own prose styles, a size down: these are instructions, not the main text.
+              <div className="prose" style={{ fontSize: "0.9375rem", lineHeight: 1.55 }}>
+                {children}
+              </div>
+            )}
+            {hints.length > 0 && <Hints hints={hints} open={open} onOpen={openHint} />}
           </div>
         )}
 
         <div className="flex flex-wrap items-center gap-2 border-b-2 border-line px-3 pb-3 pt-2.5">
-          <Button variant="primary" size="sm" onClick={run} data-lab-run>
-            <Play className="size-3.5 fill-current" strokeWidth={2.5} />
-            Run code
-          </Button>
+          {lock.locked ? (
+            // The whole sentence where there is room for it; the lab's status line says it in full either way.
+            <Button variant="primary" size="sm" disabled aria-label={lock.reason} data-lab-run data-locked>
+              <Lock className="size-3.5" strokeWidth={2.5} />
+              <span className="@max-3xl/lab:hidden">{lock.reason}</span>
+              <span className="@3xl/lab:hidden">Predict first</span>
+            </Button>
+          ) : (
+            <Button variant="primary" size="sm" onClick={run} data-lab-run>
+              <Play className="size-3.5 fill-current" strokeWidth={2.5} />
+              Run code
+            </Button>
+          )}
           <Button variant="secondary" size="sm" onClick={() => lab.stop()} disabled={!busy} aria-label="Stop" data-lab-stop>
             <Square className="size-3 fill-current" strokeWidth={2.5} />
             <span className="@max-sm/lab:hidden">Stop</span>
           </Button>
-          <Status lab={lab} maxTime={maxTime} checks={checks.length} starting={starting} ranSolution={ranFile === "solution"} className="order-last basis-full @3xl/lab:order-none @3xl/lab:ml-1.5 @3xl/lab:flex-1 @3xl/lab:basis-0" />
+          <Status
+            lab={lab}
+            maxTime={maxTime}
+            checks={checks.length}
+            starting={starting}
+            ranSolution={ranFile === "solution"}
+            notice={said}
+            locked={lock.locked}
+            className="order-last basis-full @3xl/lab:order-none @3xl/lab:ml-1.5 @3xl/lab:flex-1 @3xl/lab:basis-0"
+          />
           <div className="ml-auto flex items-center gap-2">
             {robot && (
               <Segmented<RunTarget>
@@ -456,7 +645,9 @@ function Lab({
               ) : (
                 <span className="font-mono text-xs font-medium text-ink-2">main.py</span>
               )}
-              {(readOnly || file === "solution") && <span className="rounded-xs bg-sunken px-1.5 py-0.5 text-2xs font-bold text-ink-3">Read only</span>}
+              {(readOnly || file === "solution" || phone) && (
+                <span className="whitespace-nowrap rounded-xs bg-sunken px-1.5 py-0.5 text-2xs font-bold text-ink-3">{phone && file === "main" && hasBlanks ? "Fill in the blanks" : "Read only"}</span>
+              )}
               <div className="ml-auto flex items-center gap-0.5">
                 {solution !== undefined && (
                   <SolutionButton
@@ -472,17 +663,32 @@ function Lab({
                 {!readOnly && <RestoreButton disabled={!dirty} onRestore={restore} />}
               </div>
             </div>
-            <CodeEditor
-              ref={mainEditor}
-              className={cn("flex-1", file !== "main" && "hidden")}
-              initialDoc={starter}
-              kind={kind}
-              label="main.py, Python code"
-              readOnly={readOnly}
-              onChange={handleChange}
-              onRun={run}
-              error={editorError}
-            />
+            {phone ? (
+              <PhoneCode
+                key={docVersion}
+                ref={phoneCode}
+                className={cn("flex-1", file !== "main" && "hidden")}
+                doc={doc}
+                starter={starter}
+                choices={blankChoices}
+                ranCode={ranCode}
+                errorLine={editorError?.line}
+                onChange={changed}
+                label="main.py, Python code"
+              />
+            ) : (
+              <CodeEditor
+                ref={mainEditor}
+                className={cn("flex-1", file !== "main" && "hidden")}
+                initialDoc={starter}
+                kind={kind}
+                label="main.py, Python code"
+                readOnly={readOnly}
+                onChange={changed}
+                onRun={run}
+                error={editorError}
+              />
+            )}
             {solutionOpen && solution !== undefined && (
               <CodeEditor key={solution} className={cn("flex-1", file !== "solution" && "hidden")} initialDoc={solution} kind={kind} label="solution.py, Python code" readOnly onRun={run} />
             )}
@@ -508,13 +714,17 @@ function Lab({
                 )}
                 <Badges lab={lab} />
               </div>
+              {onSim && cases && <VariantChips lab={lab} worlds={worlds} />}
+              {onSim && <RecorderStrip lab={lab} lanes={lanes} scene={scene} />}
               <Transport lab={lab} />
             </div>
             <OutputPanel lab={lab} onGoToLine={goToLine} className="h-[9.75rem] shrink-0" />
           </div>
         </div>
 
-        {checks.length > 0 && <ChecksPanel lab={lab} checks={checks} scene={scene} />}
+        {checks.length > 0 && <ChecksPanel lab={lab} checks={checks} scene={scene} caseLabel={onSim && cases ? world.label : ""} />}
+        {/* In the page from the start and hidden by the screen's width, not the lab's, so nothing moves when the page wakes up. */}
+        {!readOnly && <LaptopStrip className="min-[640px]:hidden" makeLink={() => shareLink(window.location.href, id, doc.value)} onEditHere={editHere ? undefined : () => setEditHere(true)} />}
       </div>
     </section>
   );
@@ -587,7 +797,7 @@ function SolutionButton({ unlocked, open, failedRuns, onToggle }: { unlocked: bo
   if (unlocked) {
     return (
       <button type="button" className={quietButton} onClick={onToggle} data-lab-solution="unlocked">
-        <Lightbulb strokeWidth={2.25} />
+        {open ? <EyeOff strokeWidth={2.25} /> : <Eye strokeWidth={2.25} />}
         {open ? "Hide solution" : "Show solution"}
       </button>
     );
@@ -618,10 +828,29 @@ function useRuntimeStatus() {
 }
 
 /** One line that says what the lab is doing right now. */
-function Status({ lab, maxTime, checks, starting, ranSolution, className }: { lab: LabController; maxTime: number; checks: number; starting: boolean; ranSolution: boolean; className?: string }) {
+function Status({
+  lab,
+  maxTime,
+  checks,
+  starting,
+  ranSolution,
+  notice,
+  locked,
+  className,
+}: {
+  lab: LabController;
+  maxTime: number;
+  checks: number;
+  starting: boolean;
+  ranSolution: boolean;
+  notice: Notice | null;
+  locked: boolean;
+  className?: string;
+}) {
   const phase = useLab(lab, (l) => l.phase);
   const outcome = useLab(lab, (l) => l.outcome);
-  const passed = useLab(lab, (l) => l.result?.passed ?? false);
+  const result = useLab(lab, (l) => l.result);
+  const passed = result?.passed ?? false;
   const robot = useLab(lab, (l) => l.target === "hardware");
   const python = useRuntimeStatus();
   const mac = useIsMac();
@@ -630,7 +859,12 @@ function Status({ lab, maxTime, checks, starting, ranSolution, className }: { la
   let icon: ReactNode = null;
   let text: ReactNode = null;
 
-  if (phase === "starting") {
+  if (notice && phase !== "starting" && phase !== "live") {
+    // Something the lab has to say about the last thing the learner did.
+    icon = notice.kind === "blank" ? <TextCursorInput className="size-4 text-accent" strokeWidth={2.5} /> : <Link2 className="size-4 text-accent" strokeWidth={2.5} />;
+    text = notice.text;
+    tone = "text-ink";
+  } else if (phase === "starting") {
     if (starting) {
       icon = <LoaderCircle className="size-4 animate-spin text-accent motion-reduce:animate-none" strokeWidth={2.5} />;
       text = "Starting Python. The first run takes a few seconds.";
@@ -648,6 +882,18 @@ function Status({ lab, maxTime, checks, starting, ranSolution, className }: { la
     } else if (outcome.status === "stopped") {
       text = `Stopped at ${lab.duration.toFixed(2)} s`;
       tone = "text-ink-2";
+    } else if (result?.variants) {
+      // Several cases: the line counts them. What happened in each is on its chip and in the checks below.
+      const total = result.variants.length;
+      const good = result.variants.filter((one) => one.passed).length;
+      if (passed) {
+        icon = <Check className="size-4" strokeWidth={3} />;
+        text = good < total ? `Passed in ${good} of ${total} cases` : total === 1 ? "Passed" : total === 2 ? "Passed in both cases" : `Passed in all ${total} cases`;
+        tone = "text-green";
+      } else {
+        text = `${good} of ${total} ${total === 1 ? "case" : "cases"} passed.`;
+        tone = "text-ink-2";
+      }
     } else {
       // With checks the tick means "passed"; without any, finishing is all there is to do.
       const limit = outcome.status === "time-limit";
@@ -670,6 +916,9 @@ function Status({ lab, maxTime, checks, starting, ranSolution, className }: { la
     icon = <TriangleAlert className="size-4" strokeWidth={2.5} />;
     text = "Python could not load. Check your connection and reload the page.";
     tone = "text-red";
+  } else if (locked) {
+    // Said before anything about Python loading: it is what the learner is waiting on, not the lab.
+    text = "The code runs once you have made your prediction.";
   } else if (python === "loading") {
     icon = <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" strokeWidth={2.5} />;
     text = "Getting Python ready";
@@ -686,7 +935,7 @@ function Status({ lab, maxTime, checks, starting, ranSolution, className }: { la
   }
 
   return (
-    <div className={cn("flex h-6 min-w-0 items-center gap-1.5 text-[0.8125rem] font-semibold", tone, className)} role="status" data-lab-status>
+    <div className={cn("flex h-6 min-w-0 items-center gap-1.5 text-[0.8125rem] font-semibold", tone, className)} role="status" data-lab-status data-lab-notice={notice?.kind}>
       {icon && <span className="shrink-0">{icon}</span>}
       <span className="truncate">{text}</span>
     </div>

@@ -8,7 +8,7 @@
  * - For hardware runs this is where robot commands leave the worker's world and reach the adapter.
  */
 import { KEEPALIVE_MS, type RobotAdapter, TELEMETRY_MS } from "./hardware";
-import type { Batch, CheckSpec, FrameLayout, FromWorker, LabError, RunOutcome, RunRequest, RunTarget, Scene, ToWorker } from "./types";
+import type { Batch, CheckSpec, FrameLayout, FromWorker, LabError, LabWorld, RunOutcome, RunRequest, RunTarget, Scene, ToWorker } from "./types";
 import type { RoverNoise } from "@/lib/sim";
 
 /** Wall-clock milliseconds a simulated run may stay silent before it is ended. */
@@ -215,6 +215,8 @@ export type RunOptions = {
   checks: CheckSpec[];
   maxTime: number;
   noise?: RoverNoise;
+  /** Run the program once in each of these, one after another, instead of in `scene`. Simulator only. */
+  worlds?: LabWorld[];
   target: RunTarget;
   /** Needed when target is "hardware". */
   hardware?: RobotAdapter | null;
@@ -223,20 +225,35 @@ export type RunOptions = {
 export type RunCallbacks = {
   /** "starting": waiting for Python to load. "running": the program has been handed to Python. */
   onPhase: (phase: "starting" | "running") => void;
-  onStarted: (layout: FrameLayout | null, robotName?: string) => void;
+  /** The program is about to start in world `world` (always 0 without `worlds`). */
+  onStarted: (world: number, layout: FrameLayout | null, robotName?: string) => void;
+  /** `batch.world` says which world it belongs to. */
   onBatch: (batch: Batch) => void;
-  /** `duration` is the recording's length when the worker knows it. `computeMs` is how long Python took. */
-  onDone: (outcome: RunOutcome, duration: number | undefined, computeMs: number) => void;
+  /**
+   * The program is over in one world. `duration` is the recording's length when the worker knows it.
+   * A run that is cut short from outside (Python would not load, the watchdog, a crash) reports that outcome
+   * for every world that had not finished.
+   */
+  onFinished: (world: number, outcome: RunOutcome, duration: number | undefined) => void;
+  /** Every world has reported. `computeMs` is how long Python took for all of them. */
+  onDone: (computeMs: number) => void;
 };
 
 export type RunHandle = {
-  /** End the run now. `onDone` is not called: the caller decides what "stopped" looks like. */
+  /** End the run now. Nothing more is reported: the caller decides what "stopped" looks like. */
   stop: () => void;
 };
 
 let nextRunId = 1;
 
 const unavailable = (error: LabError): RunOutcome => ({ status: "unavailable", error, checks: [], programTime: 0 });
+
+const CRASHED: RunOutcome = {
+  status: "error",
+  checks: [],
+  programTime: 0,
+  error: { type: "Crash", title: "Python stopped unexpectedly", message: "The Python worker crashed while running your program. Run again; if it keeps happening, look for very deep recursion." },
+};
 
 export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandle {
   const runId = nextRunId++;
@@ -249,11 +266,17 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
     for (const fn of cleanups.splice(0)) fn();
   };
 
-  const finish = (outcome: RunOutcome, duration?: number) => {
+  const worlds = options.target === "sim" && options.worlds?.length ? options.worlds : undefined;
+  const total = worlds?.length ?? 1;
+  const reported = new Set<number>();
+
+  /** The run is over. `failure` is how it ended for every world that had not reported by itself. */
+  const finish = (failure?: RunOutcome) => {
     if (over) return;
     over = true;
     cleanup();
-    callbacks.onDone(outcome, duration, sentAt ? Math.round(performance.now() - sentAt) : 0);
+    for (let world = 0; world < total && failure; world++) if (!reported.has(world)) callbacks.onFinished(world, failure, undefined);
+    callbacks.onDone(sentAt ? Math.round(performance.now() - sentAt) : 0);
   };
 
   void (async () => {
@@ -278,6 +301,7 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
       checks: options.checks,
       maxTime: options.maxTime,
       noise: options.noise,
+      worlds,
       target: options.target,
     };
     let robotName: string | undefined;
@@ -364,19 +388,23 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
 
     mine.onCrash = () => {
       runtime.kill(mine);
-      finish({ status: "error", checks: [], programTime: 0, error: { type: "Crash", title: "Python stopped unexpectedly", message: "The Python worker crashed while running your program. Run again; if it keeps happening, look for very deep recursion." } });
+      finish(CRASHED);
     };
 
     function handle(message: FromWorker): void {
       if (over || !("runId" in message) || message.runId !== runId) return;
       lastBeat = performance.now();
       suspect = false;
-      if (message.type === "started") callbacks.onStarted(message.layout, robotName);
+      if (message.type === "started") callbacks.onStarted(message.world, message.layout, robotName);
       else if (message.type === "batch") callbacks.onBatch(message);
-      else if (message.type === "done") {
+      else if (message.type === "finished") {
+        reported.add(message.world);
+        callbacks.onFinished(message.world, message.outcome, message.duration);
+      } else if (message.type === "done") {
         if (message.broken) runtime.kill(mine);
         else runtime.release(mine);
-        finish(message.outcome, message.duration);
+        // Python gave up part of the way through: the worlds it never got to ended with it.
+        finish(reported.size < total ? CRASHED : undefined);
       }
     }
 

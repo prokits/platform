@@ -11,7 +11,12 @@
     "shot": "node scripts/shot.mjs",
     "check": "node scripts/check-content.mjs",
     "postinstall": "node scripts/copy-pyodide.mjs",
-    "test:codelab": "node scripts/test-codelab.mjs"
+    "test": "pnpm run test:sim && pnpm run test:rover && pnpm run test:bench && pnpm run test:frames",
+    "test:sim": "node --import ./scripts/ts-hooks.mjs scripts/test-sim.mjs",
+    "test:rover": "node --import ./scripts/ts-hooks.mjs scripts/test-rover.mjs",
+    "test:bench": "node --import ./scripts/ts-hooks.mjs scripts/test-bench-motor.mjs",
+    "test:frames": "node --import ./scripts/ts-hooks.mjs scripts/test-frames.mjs",
+    "test:codelab": "node --import ./scripts/ts-hooks.mjs scripts/test-codelab.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
