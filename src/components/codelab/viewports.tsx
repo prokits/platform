@@ -82,8 +82,8 @@ function RoverView({ lab, scene }: { lab: LabController; scene: RoverScene }) {
   const sees = sample.range < params.rangeMax - 1e-3;
 
   return (
-    <World view={roverView(scene)} grid={scene.grid ?? 0.1} label={`Top view of the rover in the scene “${scene.title}”.`}>
-      <WorldScene world={scene.world} reached={reached} />
+    <World view={roverView(scene)} grid={false} scaleBar={false} label={`Top view of the rover in the scene “${scene.title}”.`}>
+      <WorldScene world={scene.world} reached={reached} grid={scene.grid ?? 0.1} />
       {recording && <Trail points={recording.trailUntil(t)} tone="accent" width={2.5} />}
       {scan && <ScanPoints scan={scan} rangeMax={params.rangeMax} />}
       <Ray from={sensor} angle={sample.pose.theta} length={sample.range} hit={sees} dashed={!sees} opacity={sees ? 1 : 0.45} />

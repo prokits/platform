@@ -38,6 +38,7 @@ export function ArmDemo({ caption }: { caption?: string }) {
   return (
     <Stage
       aspect={16 / 9}
+      title="Two-link arm"
       caption={caption}
       onReset={() => {
         setTarget({ x: 0.46, y: 0.36 });

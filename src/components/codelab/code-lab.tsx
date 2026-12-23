@@ -496,7 +496,7 @@ function Lab({
                   <ViewportValues lab={lab} scene={scene} />
                 </div>
               </div>
-              <div className="relative min-h-0 flex-1 bg-sunken" data-lab-viewport>
+              <div className={cn("relative min-h-0 flex-1", scene.kind === "motor" || target === "hardware" ? "bg-sunken" : "bg-stage")} data-lab-viewport>
                 <LabViewport lab={lab} scene={scene} />
                 {starting && (
                   <div className="fade-enter pointer-events-none absolute inset-x-0 top-3 flex justify-center">

@@ -89,7 +89,7 @@ export function World({
   gridMajor = 5,
   axes = false,
   scaleBar = true,
-  padding = 16,
+  padding,
   onPointer,
   cursor = "default",
   label,
@@ -120,7 +120,9 @@ export function World({
     const { width, height } = size;
     const spanX = x1 - x0;
     const spanY = y1 - y0;
-    const scale = Math.min((width - 2 * padding) / spanX, (height - 2 * padding) / spanY);
+    // Less empty margin on a phone, where every pixel of the picture counts.
+    const pad = padding ?? (width < 420 ? 11 : 16);
+    const scale = Math.min((width - 2 * pad) / spanX, (height - 2 * pad) / spanY);
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
     const x = (wx: number) => width / 2 + (wx - cx) * scale;

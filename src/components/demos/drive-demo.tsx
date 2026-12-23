@@ -50,6 +50,7 @@ export function DriveDemo({ caption }: { caption?: string }) {
   return (
     <Stage
       aspect={16 / 9}
+      title="Two wheels"
       onReset={reset}
       caption={caption}
       readouts={
@@ -66,9 +67,9 @@ export function DriveDemo({ caption }: { caption?: string }) {
         </>
       }
     >
-      <World view={{ x: [-1.6, 1.6], y: [-1, 1] }} grid={0.1} label="A two-wheeled robot driving in a room. Its path curves toward the slower wheel.">
+      <World view={{ x: [-1.6, 1.6], y: [-1, 1] }} grid={false} scaleBar={false} label="A two-wheeled robot driving in a room. Its path curves toward the slower wheel.">
         <WorldScene world={WORLD} />
-        <Trail points={trail} tone="ink-3" />
+        <Trail points={trail} tone="accent" width={3} />
         {showCentre && centre && (
           <>
             <Disc at={centre} radius={radius} tone="violet" dashed opacity={0.55} />

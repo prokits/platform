@@ -2,32 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import { Dot, Handle, Line, Ray, RoverGlyph, Stage, Trail, World, WorldScene, useConst, useFrame, useRedraw, useReducedMotion } from "@/components/stage";
-import { type Vec2, angleDiff, angleOf, clamp, deg, dist, fmt, sub } from "@/lib/math/vec";
-import { Rover, type World as SimWorld, compileWorld, discCollides, room } from "@/lib/sim";
-
-const ARENA: SimWorld = {
-  bounds: room(3.2, 2),
-  obstacles: [
-    { kind: "circle", x: -0.3, y: 0.28, r: 0.17 },
-    { kind: "rect", x: 0.72, y: -0.3, w: 0.44, h: 0.3, angle: 0.35 },
-  ],
-  start: { x: -1.25, y: -0.6, theta: 0.4 },
-};
-
-/** Where the target goes by itself until the visitor takes over. All are in open floor. */
-const TOUR: Vec2[] = [
-  { x: 1.2, y: 0.55 },
-  { x: 0.15, y: -0.7 },
-  { x: -1.15, y: 0.6 },
-  { x: 1.25, y: -0.72 },
-  { x: -0.9, y: -0.55 },
-];
-
-const CRUISE = 0.36; // m/s
-const GAIN = 2.4; // turn rate per radian of heading error
-const ARRIVE = 0.07; // m
-const RAYS = [0, 1, 11] as const; // straight ahead, 30° left, 30° right, out of a ring of 12
-const LOOK = 0.55; // m
+import { type Vec2, clamp, deg, dist, fmt } from "@/lib/math/vec";
+import { Rover, compileWorld, discCollides } from "@/lib/sim";
+import { ARENA, ARRIVE, GAIN, LOOK, RAYS, TOUR, createHeroDriver } from "./hero-drive";
 
 /**
  * The landing page's robot. It steers toward a target with one line of feedback and swerves around
@@ -39,7 +16,7 @@ export function HeroRover() {
   const trail = useConst<Vec2[]>(() => []);
   const target = useRef<Vec2>({ ...TOUR[0] });
   const tour = useRef({ on: true, index: 0, wait: 0 });
-  const swerve = useRef({ side: 0, hold: 0 });
+  const driver = useConst(createHeroDriver);
   const live = useRef({ error: 0, v: 0, w: 0, distance: 0, scan: [LOOK, LOOK, LOOK] as number[] });
   const reduced = useReducedMotion();
   const redraw = useRedraw();
@@ -60,38 +37,8 @@ export function HeroRover() {
   };
 
   useFrame((dt) => {
-    const pose = rover.pose;
-    const to = sub(target.current, pose);
-    const distance = Math.hypot(to.x, to.y);
-    const error = angleDiff(angleOf(to), pose.theta);
-    const ring = rover.scan(12, LOOK);
-    const [front, left, right] = RAYS.map((i) => ring[i]);
-
-    let v = 0;
-    let w = 0;
-    if (distance > ARRIVE) {
-      // Feedback: turn in proportion to how far off the heading is. Slow down when facing the wrong way.
-      w = GAIN * error;
-      v = Math.min(CRUISE, 1.4 * distance + 0.05) * Math.max(0, Math.cos(error)) ** 2;
-
-      // Reflex: if something is close ahead and it is not the target, swerve to the clearer side and keep to it briefly.
-      const nearest = Math.min(front, left * 1.25, right * 1.25);
-      const blocked = nearest < 0.4 && distance > nearest;
-      const s = swerve.current;
-      if (blocked) {
-        if (s.hold <= 0) s.side = left > right ? 1 : -1;
-        s.hold = 0.7;
-      }
-      if (s.hold > 0) {
-        s.hold -= dt;
-        const urgency = clamp((0.42 - nearest) / 0.3, 0.25, 1);
-        w = s.side * 3.2 * urgency + (blocked ? 0 : 0.4 * w);
-        v *= clamp((nearest - 0.12) / 0.3, 0.3, 1);
-      }
-      w = clamp(w, -3.6, 3.6);
-    }
-    rover.setTwist(v, w);
-    rover.step(dt);
+    const reading = driver.step(rover, target.current, dt);
+    const { distance } = reading;
 
     const last = trail[trail.length - 1];
     if (!last || dist(last, rover.pose) > 0.02) {
@@ -109,7 +56,7 @@ export function HeroRover() {
       }
     }
 
-    live.current = { error, v, w, distance, scan: [front, left, right] };
+    live.current = reading;
     redraw();
   });
 
@@ -118,6 +65,7 @@ export function HeroRover() {
     rover.left = 0;
     rover.right = 0;
     trail.length = 0;
+    driver.reset();
     target.current = { ...TOUR[0] };
     tour.current = { on: !reduced, index: 0, wait: 0 };
     redraw();
@@ -131,6 +79,7 @@ export function HeroRover() {
     <Stage
       aspect={16 / 10}
       aspectMobile={16 / 10}
+      title="A rover, running now"
       onReset={reset}
       controlColumns={1}
       controls={
@@ -149,8 +98,8 @@ export function HeroRover() {
       }
     >
       <World
-        view={{ x: [-1.6, 1.6], y: [-1, 1] }}
-        grid={0.2}
+        view={{ x: [-1.2, 1.2], y: [-0.75, 0.75] }}
+        grid={false}
         scaleBar={false}
         padding={0}
         cursor="crosshair"
@@ -160,14 +109,14 @@ export function HeroRover() {
         label="A small two-wheeled robot drives across a room toward a target, steering around two obstacles. Move the target to send it somewhere else."
       >
         {/* The stage's frame is the wall, so the room outline is not drawn a second time. */}
-        <WorldScene world={ARENA} noBounds />
-        <Trail points={trail} tone="ink-4" width={2.5} />
+        <WorldScene world={ARENA} noBounds grid={0.1} />
+        <Trail points={trail} tone="accent" width={3} />
         {!arrived && <Line a={pose} b={target.current} tone="accent" width={2} dashed opacity={0.45} />}
         {RAYS.map((ringIndex, i) => (
           <Ray
             key={ringIndex}
             from={pose}
-            angle={pose.theta + (ringIndex / 12) * Math.PI * 2}
+            angle={pose.theta + (ringIndex / 36) * Math.PI * 2}
             length={scan[i]}
             hit={scan[i] < LOOK - 1e-3}
             tone="cyan"

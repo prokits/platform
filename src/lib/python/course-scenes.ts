@@ -55,7 +55,8 @@ const padStrip: RoverScene = {
     ],
     start: { x: -1.0, y: 0, theta: 0 },
   },
-  view: { x: [-1.5, 0.5], y: [-0.6, 0.6] },
+  // A close-up of the stretch the pads are on: the walls are out of the picture.
+  view: { x: [-1.3, 0.1], y: [-0.32, 0.32] },
 };
 
 /** A wall across the corridor whose near face is `gap` metres from the rover's front. */
@@ -91,7 +92,7 @@ function slidingBox(speed: number): RoverScene {
     kind: "rover",
     title: "Sliding box",
     world: { bounds: room(3, 1.2), obstacles: [box], start: { x: startX, y: 0, theta: 0 } },
-    view: { x: [-1.5, 1], y: [-0.6, 0.6] },
+    view: { x: [-1.15, 0.85], y: [-0.6, 0.6] },
   };
 }
 

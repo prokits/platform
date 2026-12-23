@@ -51,6 +51,7 @@ export function PidDemo({ caption }: { caption?: string }) {
   return (
     <Stage
       aspect={16 / 8}
+      title="Holding a position"
       caption={caption}
       onReset={restart}
       readouts={

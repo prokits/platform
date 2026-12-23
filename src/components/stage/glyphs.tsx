@@ -35,8 +35,9 @@ export function RoverGlyph({ pose, params = DEFAULT_ROVER, tone = "accent", ghos
   const w = useWorld();
   const r = w.s(params.bodyRadius);
   const half = w.s(params.wheelBase / 2);
-  const wheelLen = Math.max(8, w.s(params.wheelRadius * 2));
-  const wheelThick = Math.max(4, w.s(0.026));
+  // Small on a phone, so the wheels shrink with the body there and leave the face readable.
+  const wheelLen = Math.max(r * 0.54, Math.min(r * 0.64, w.s(params.wheelRadius * 2)));
+  const wheelThick = Math.max(r < 14 ? 2.5 : 4, w.s(0.026));
   const cx = w.x(pose.x);
   const cy = w.y(pose.y);
   const turn = `translate(${cx} ${cy}) rotate(${(-pose.theta * 180) / Math.PI})`;
@@ -57,62 +58,75 @@ export function RoverGlyph({ pose, params = DEFAULT_ROVER, tone = "accent", ghos
 
   const edge = tone === "accent" ? "var(--accent-edge)" : `color-mix(in oklab, ${colour} 70%, black)`;
   const drop = Math.max(2, Math.min(5, r * 0.16));
-  // The visor: the front slice of the body, set in a little from the rim.
-  const rv = r * 0.88;
-  const chord = r * 0.3;
+  // The body is a puck with some height. Seen from a little in front, its top face sits slightly up the screen
+  // and a crescent of its side shows below, the same way the buttons in the interface show their edge.
+  // The crescent stays at the bottom of the screen while the robot turns.
+  const lift = Math.max(1.5, Math.min(4.5, r * 0.15));
+  const rt = r - lift / 2;
+  const ty = cy - lift / 2;
+  const top = `translate(${cx} ${ty}) rotate(${(-pose.theta * 180) / Math.PI})`;
+  // Wheels sit in slots near the rim; keep them inside the top face.
+  const axle = Math.min(half, rt - wheelThick / 2 - 1.5);
+  // The visor: the front slice of the top face, set in a little from the rim.
+  const rv = rt * 0.86;
+  const chord = rt * 0.38;
   const reach = Math.sqrt(rv * rv - chord * chord);
-  const eye = Math.max(1.5, r * 0.16);
+  const eye = Math.max(1.75, rt * 0.2);
   const pitch = wheelLen / 3;
 
   return (
     <g opacity={opacity}>
       <circle cx={cx} cy={cy + drop} r={r} fill="var(--scene-shadow)" />
-      <g transform={turn}>
-        <circle r={r} fill={colour} />
-      </g>
+      <circle cx={cx} cy={cy} r={r} fill={edge} />
+      <circle cx={cx} cy={ty} r={rt} fill={colour} />
       {/* Light from above: it stays where it is while the robot turns under it. */}
-      <circle cx={cx} cy={cy - r * 0.07} r={r * 0.8} fill="#fff" opacity={0.14} />
-      <g transform={turn}>
+      <circle cx={cx} cy={ty - rt * 0.1} r={rt * 0.78} fill="#fff" opacity={0.16} />
+      <g transform={top}>
         {/* wheels: left is +y in the robot frame, which is up on screen before rotation */}
         {([
           [-1, wheelTravel?.left],
           [1, wheelTravel?.right],
         ] as const).map(([side, travel]) => {
-          const top = side * half - wheelThick / 2;
+          const y = side * axle - wheelThick / 2;
           const phase = travel === undefined ? 0 : ((w.s(travel) % pitch) + pitch) % pitch;
           return (
             <g key={side}>
-              <rect x={-wheelLen / 2} y={top} width={wheelLen} height={wheelThick} rx={Math.min(3, wheelThick / 2)} fill="var(--tyre)" />
+              <rect x={-wheelLen / 2} y={y} width={wheelLen} height={wheelThick} rx={Math.min(3, wheelThick / 2)} fill="var(--tyre)" />
               {wheelThick >= 5 &&
                 [0, 1, 2].map((k) => {
                   const x = -wheelLen / 2 + k * pitch + phase;
                   if (x < -wheelLen / 2 + 1.5 || x > wheelLen / 2 - 1.5) return null;
-                  return <line key={k} x1={x} x2={x} y1={top + 1} y2={top + wheelThick - 1} stroke="#fff" strokeOpacity={0.3} strokeWidth={1.25} />;
+                  return <line key={k} x1={x} x2={x} y1={y + 1} y2={y + wheelThick - 1} stroke="#fff" strokeOpacity={0.3} strokeWidth={1.25} />;
                 })}
             </g>
           );
         })}
         <path d={`M${chord} ${-reach}A${rv} ${rv} 0 0 1 ${chord} ${reach}Z`} fill="var(--visor)" stroke="var(--visor)" strokeWidth={1.5} strokeLinejoin="round" />
         {[-1, 1].map((side) => (
-          <circle key={side} cx={r * 0.6} cy={side * r * 0.3} r={eye} fill="var(--eye)" stroke="var(--cyan)" strokeWidth={Math.max(1, eye * 0.32)} />
+          <g key={side}>
+            <circle cx={rt * 0.62} cy={side * rt * 0.32} r={eye} fill="var(--eye)" stroke="var(--cyan)" strokeWidth={Math.max(1, eye * 0.34)} />
+            {eye >= 4 && <circle cx={rt * 0.62 + eye * 0.18} cy={side * rt * 0.32} r={eye * 0.34} fill="var(--visor)" />}
+          </g>
         ))}
         {/* the package it carries: a cardboard parcel strapped to the back */}
         {params.payload && (
           <g>
-            <rect x={-r * 0.74} y={-r * 0.44} width={r * 0.86} height={r * 0.88} rx={Math.min(3, r * 0.12)} fill="var(--crate)" stroke="var(--crate-edge)" strokeWidth={1.25} />
-            <path d={`M${-r * 0.31} ${-r * 0.44}V${r * 0.44}M${-r * 0.74} 0H${r * 0.12}`} fill="none" stroke="var(--crate-tape)" strokeWidth={Math.max(1.5, r * 0.11)} />
+            <rect x={-rt * 0.78} y={-rt * 0.46} width={rt * 0.9} height={rt * 0.92} rx={Math.min(3, rt * 0.12)} fill="var(--crate)" stroke="var(--crate-edge)" strokeWidth={1.25} />
+            <path d={`M${-rt * 0.33} ${-rt * 0.46}V${rt * 0.46}M${-rt * 0.78} 0H${rt * 0.12}`} fill="none" stroke="var(--crate-tape)" strokeWidth={Math.max(1.5, rt * 0.11)} />
           </g>
         )}
-        <circle r={r - 0.75} fill="none" stroke={edge} strokeWidth={1.5} />
         {/* the bumper: the front of the rim, red while something is pressing on it */}
         <path
-          d={`M${r * Math.cos(1.05)} ${-r * Math.sin(1.05)}A${r} ${r} 0 0 1 ${r * Math.cos(1.05)} ${r * Math.sin(1.05)}`}
+          d={`M${(rt - 1) * Math.cos(0.95)} ${-(rt - 1) * Math.sin(0.95)}A${rt - 1} ${rt - 1} 0 0 1 ${(rt - 1) * Math.cos(0.95)} ${(rt - 1) * Math.sin(0.95)}`}
           fill="none"
           stroke={bumper ? "var(--red)" : "#fff"}
-          strokeOpacity={bumper ? 1 : 0.45}
-          strokeWidth={bumper ? 4 : 2}
+          strokeOpacity={bumper ? 1 : 0.38}
+          strokeWidth={bumper ? 4 : 1.75}
           strokeLinecap="round"
         />
+      </g>
+      {/* things measured from where the robot really is */}
+      <g transform={turn}>
         {lineSensors &&
           params.lineSensors.map((s, i) => (
             <circle key={i} cx={w.s(s.x)} cy={-w.s(s.y)} r={Math.max(1.75, w.s(0.005))} fill="#fff" stroke="var(--tyre)" strokeWidth={1} />
@@ -156,57 +170,98 @@ export type ArmGlyphProps = {
   opacity?: number;
 };
 
-/** A planar arm: outlined links with coloured joints. */
+/**
+ * A planar arm in the same chunky style as the rover: solid links with a strip of their side showing below,
+ * and round joints whose centres take a colour so a joint can be tied to its slider.
+ */
 export function ArmGlyph({ points, thickness = 14, ghost, tone = "accent", mount = true, gripper, jointTones, opacity }: ArmGlyphProps) {
   const w = useWorld();
   const px = points.map((p) => w.p(p));
   if (px.length < 2) return null;
-  const outline = ghost ? toneVar(tone === "accent" ? "ink-3" : tone) : "var(--ink)";
+  const colour = toneVar(tone);
+  const outline = ghost ? toneVar(tone === "accent" ? "ink-3" : tone) : colour;
+  const edge = tone === "accent" ? "var(--accent-edge)" : `color-mix(in oklab, ${colour} 70%, black)`;
+  const lift = Math.max(2, thickness * 0.2);
   const last = px[px.length - 1];
   const prev = px[px.length - 2];
   const tipAngle = Math.atan2(last.y - prev.y, last.x - prev.x);
   const jaw = thickness * 1.05;
   const open = gripper === undefined ? 0 : 3 + gripper * thickness * 0.5;
+  const base = px[0];
+
+  if (ghost) {
+    return (
+      <g opacity={opacity} strokeLinecap="round" strokeLinejoin="round">
+        {px.slice(0, -1).map((a, i) => (
+          <line key={i} x1={a.x} y1={a.y} x2={px[i + 1].x} y2={px[i + 1].y} stroke={outline} strokeWidth={2} strokeDasharray="5 5" />
+        ))}
+        {px.map((p, i) => {
+          const isTip = i === px.length - 1;
+          if (isTip && gripper !== undefined) return null;
+          return <circle key={i} cx={p.x} cy={p.y} r={isTip ? 3 : 4} fill="var(--sunken)" stroke={outline} strokeWidth={1.75} />;
+        })}
+      </g>
+    );
+  }
+
+  const gripperShape = (
+    <>
+      <path d={`M0 ${-open}h${jaw}`} />
+      <path d={`M0 ${open}h${jaw}`} />
+      <path d={`M0 ${-open}V${open}`} />
+    </>
+  );
 
   return (
     <g opacity={opacity} strokeLinecap="round" strokeLinejoin="round">
-      {mount && !ghost && (
+      {mount && (
         <g>
-          <path d={`M${px[0].x - thickness * 1.5} ${px[0].y + thickness * 1.15}h${thickness * 3}`} stroke="var(--ink)" strokeWidth={2} />
           <path
-            d={`M${px[0].x - thickness * 0.9} ${px[0].y + thickness * 1.15}L${px[0].x - thickness * 0.55} ${px[0].y}h${thickness * 1.1}L${px[0].x + thickness * 0.9} ${px[0].y + thickness * 1.15}Z`}
-            fill="var(--ink-3)"
-            stroke="var(--ink)"
-            strokeWidth={1.5}
+            d={`M${base.x - thickness * 1.05} ${base.y + thickness * 1.15}L${base.x - thickness * 0.6} ${base.y - thickness * 0.1}h${thickness * 1.2}L${base.x + thickness * 1.05} ${base.y + thickness * 1.15}Z`}
+            fill="var(--wall)"
+            stroke="var(--wall)"
+            strokeWidth={3}
           />
+          <rect x={base.x - thickness * 1.7} y={base.y + thickness * 1.15 - 1.5} width={thickness * 3.4} height={Math.max(4, thickness * 0.32)} rx={2} fill="var(--wall-edge)" />
         </g>
       )}
+      {/* the near side of every link, then the links themselves */}
+      {px.slice(0, -1).map((a, i) => (
+        <line key={i} x1={a.x} y1={a.y + lift} x2={px[i + 1].x} y2={px[i + 1].y + lift} stroke={edge} strokeWidth={thickness} />
+      ))}
+      {gripper !== undefined && (
+        <g transform={`translate(${last.x} ${last.y + lift}) rotate(${(tipAngle * 180) / Math.PI})`} stroke="var(--wall-edge)" strokeWidth={4} fill="none">
+          {gripperShape}
+        </g>
+      )}
+      {px.slice(0, -1).map((a, i) => (
+        <line key={i} x1={a.x} y1={a.y} x2={px[i + 1].x} y2={px[i + 1].y} stroke={colour} strokeWidth={thickness} />
+      ))}
       {px.slice(0, -1).map((a, i) => {
         const b = px[i + 1];
-        return ghost ? (
-          <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={outline} strokeWidth={2} strokeDasharray="5 5" />
-        ) : (
-          <g key={i}>
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--ink)" strokeWidth={thickness} />
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--raised)" strokeWidth={thickness - 3.5} />
-          </g>
-        );
+        const n = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        // a soft band of light along the upper half of each link
+        const ox = ((b.y - a.y) / n) * thickness * 0.2;
+        const oy = (-(b.x - a.x) / n) * thickness * 0.2;
+        const up = oy <= 0 ? 1 : -1;
+        return <line key={i} x1={a.x + ox * up} y1={a.y + oy * up} x2={b.x + ox * up} y2={b.y + oy * up} stroke="#fff" strokeOpacity={0.18} strokeWidth={thickness * 0.3} />;
       })}
-      {gripper !== undefined && !ghost && (
-        <g transform={`translate(${last.x} ${last.y}) rotate(${(tipAngle * 180) / Math.PI})`} stroke="var(--ink)" strokeWidth={3} fill="none">
-          <path d={`M0 ${-open}h${jaw}`} />
-          <path d={`M0 ${open}h${jaw}`} />
-          <path d={`M0 ${-open}V${open}`} />
+      {gripper !== undefined && (
+        <g transform={`translate(${last.x} ${last.y}) rotate(${(tipAngle * 180) / Math.PI})`} stroke="var(--wall)" strokeWidth={4} fill="none">
+          {gripperShape}
         </g>
       )}
       {px.map((p, i) => {
         const isTip = i === px.length - 1;
         if (isTip && gripper !== undefined) return null;
-        const jointTone = jointTones?.[i] ?? tone;
-        return ghost ? (
-          <circle key={i} cx={p.x} cy={p.y} r={isTip ? 3 : 4} fill="var(--sunken)" stroke={outline} strokeWidth={1.75} />
-        ) : (
-          <circle key={i} cx={p.x} cy={p.y} r={isTip ? thickness * 0.3 : thickness * 0.42} fill={isTip ? "var(--ink)" : toneVar(jointTone)} stroke="var(--ink)" strokeWidth={1.75} />
+        const jointTone = jointTones?.[i];
+        const r = isTip ? thickness * 0.3 : thickness * 0.46;
+        if (isTip) return <circle key={i} cx={p.x} cy={p.y} r={r} fill="#fff" fillOpacity={0.9} />;
+        return (
+          <g key={i}>
+            <circle cx={p.x} cy={p.y} r={r} fill="var(--visor)" />
+            <circle cx={p.x} cy={p.y} r={r * 0.56} fill={jointTone ? toneVar(jointTone) : "var(--eye)"} />
+          </g>
         );
       })}
     </g>
@@ -248,6 +303,8 @@ export function WorldScene({ world, reached, noBounds, grid = 0.1 }: WorldSceneP
   const rimmed = world.walled !== false && !noBounds;
   const rim = clampPx(w.s(0.04), 5, 9);
   const drop = clampPx(w.s(0.03), 3, 6);
+  /** How much of a solid thing's near side shows below its top, px. */
+  const side = clampPx(w.s(0.035), 3, 8);
   const corner = rimmed ? 3 : 12;
 
   let step = grid === false ? 0 : w.s(grid);
@@ -267,11 +324,17 @@ export function WorldScene({ world, reached, noBounds, grid = 0.1 }: WorldSceneP
     const dy = shadow ? drop : 0;
     if (o.kind === "circle") {
       const r = w.s(o.r);
-      if (shadow) return <circle key={i} cx={w.x(o.x)} cy={w.y(o.y) + dy} r={r} fill="var(--scene-shadow)" />;
+      const cx = w.x(o.x);
+      const cy = w.y(o.y);
+      if (shadow) return <circle key={i} cx={cx} cy={cy + dy} r={r} fill="var(--scene-shadow)" />;
+      if (o.glass) return <circle key={i} cx={cx} cy={cy} r={r - 0.75} fill="var(--cyan-soft)" stroke="var(--cyan)" strokeWidth={1.5} />;
+      // A post: a short cardboard tube, its top a little up the screen from its foot.
+      const rise = Math.min(side, r * 0.3);
       return (
         <g key={i}>
-          <circle cx={w.x(o.x)} cy={w.y(o.y)} r={r - 0.75} fill={o.glass ? "var(--cyan-soft)" : "var(--crate)"} stroke={o.glass ? "var(--cyan)" : "var(--crate-edge)"} strokeWidth={1.5} />
-          {!o.glass && r > 6 && <circle cx={w.x(o.x)} cy={w.y(o.y)} r={r * 0.52} fill="var(--crate-tape)" />}
+          <circle cx={cx} cy={cy} r={r} fill="var(--crate-edge)" />
+          <circle cx={cx} cy={cy - rise / 2} r={r - rise / 2} fill="var(--crate)" />
+          {r > 6 && <circle cx={cx} cy={cy - rise / 2} r={(r - rise / 2) * 0.5} fill="var(--crate-tape)" />}
         </g>
       );
     }
@@ -299,21 +362,46 @@ export function WorldScene({ world, reached, noBounds, grid = 0.1 }: WorldSceneP
     if (o.glass) {
       return <rect key={i} transform={place} x={-bw / 2 + 0.75} y={-bh / 2 + 0.75} width={bw - 1.5} height={bh - 1.5} rx={round} fill="var(--cyan-soft)" stroke="var(--cyan)" strokeWidth={1.5} />;
     }
-    if (!isCrate(o.w, o.h)) return <rect key={i} transform={place} x={-bw / 2} y={-bh / 2} width={bw} height={bh} rx={Math.min(3, round)} fill="var(--wall)" />;
-    // A cardboard box from above: two flaps meeting along the middle, taped shut.
-    const along = bw >= bh;
-    const tape = Math.max(3, Math.min(bw, bh) * 0.2);
-    const lid = Math.max(2, Math.min(bw, bh) * 0.1);
+    // Everything solid shows a strip of its near side along the bottom of its footprint. A box that is turned
+    // has no side squarely toward us, so it is drawn flat.
+    const rise = o.angle ? 0 : Math.min(side, bh * 0.3);
+    if (!isCrate(o.w, o.h)) {
+      return (
+        <g key={i} transform={place}>
+          <rect x={-bw / 2} y={-bh / 2} width={bw} height={bh} rx={Math.min(3, round)} fill="var(--wall-edge)" />
+          <rect x={-bw / 2} y={-bh / 2} width={bw} height={bh - rise} rx={Math.min(3, round)} fill="var(--wall)" />
+        </g>
+      );
+    }
+    // A cardboard box from above: two flaps meeting along the middle, taped shut, with a shipping label.
+    const topH = bh - rise;
+    const along = bw >= topH;
+    const short = Math.min(bw, topH);
+    const tape = Math.max(3, short * 0.2);
+    const label = short >= 30;
     return (
       <g key={i} transform={place}>
-        <rect x={-bw / 2 + 0.75} y={-bh / 2 + 0.75} width={bw - 1.5} height={bh - 1.5} rx={round} fill="var(--crate)" stroke="var(--crate-edge)" strokeWidth={1.5} />
+        <rect x={-bw / 2} y={-bh / 2} width={bw} height={bh} rx={round} fill="var(--crate-edge)" />
+        {/* the tape carries on down the near side */}
+        {!along && rise > 0 && <rect x={-tape / 2} y={bh / 2 - rise - round} width={tape} height={rise + round} fill="var(--crate-tape)" opacity={0.55} />}
+        <rect x={-bw / 2} y={-bh / 2} width={bw} height={topH} rx={round} fill="var(--crate)" />
         {along ? (
-          <rect x={-bw / 2 + 1.5} y={-tape / 2} width={bw - 3} height={tape} fill="var(--crate-tape)" />
+          <>
+            <rect x={-bw / 2} y={-bh / 2 + topH / 2 - tape / 2} width={bw} height={tape} fill="var(--crate-tape)" />
+            <line x1={-bw / 2 + 2} x2={bw / 2 - 2} y1={-bh / 2 + topH / 2} y2={-bh / 2 + topH / 2} stroke="var(--crate-edge)" strokeOpacity={0.5} strokeWidth={1} />
+          </>
         ) : (
-          <rect x={-tape / 2} y={-bh / 2 + 1.5} width={tape} height={bh - 3} fill="var(--crate-tape)" />
+          <>
+            <rect x={-tape / 2} y={-bh / 2} width={tape} height={topH} fill="var(--crate-tape)" />
+            <line x1={0} x2={0} y1={-bh / 2 + 2} y2={-bh / 2 + topH - 2} stroke="var(--crate-edge)" strokeOpacity={0.5} strokeWidth={1} />
+          </>
         )}
-        {/* the lid's folded edge, just inside the rim */}
-        <rect x={-bw / 2 + lid} y={-bh / 2 + lid} width={bw - 2 * lid} height={bh - 2 * lid} rx={Math.max(1, round - 1)} fill="none" stroke="var(--crate-edge)" strokeWidth={1} strokeOpacity={0.45} />
+        {label && (
+          <g transform={`translate(${-bw / 2 + short * 0.12} ${-bh / 2 + short * 0.12})`}>
+            <rect width={short * 0.3} height={short * 0.22} rx={1.5} fill="#fff" fillOpacity={0.92} />
+            <path d={`M${short * 0.05} ${short * 0.08}H${short * 0.25}M${short * 0.05} ${short * 0.14}H${short * 0.18}`} stroke="var(--crate-edge)" strokeWidth={1.25} strokeLinecap="round" />
+          </g>
+        )}
       </g>
     );
   };
@@ -342,6 +430,9 @@ export function WorldScene({ world, reached, noBounds, grid = 0.1 }: WorldSceneP
       <g clipPath={`url(#mat-${id})`}>
         {step > 0 && <rect x={left} y={top} width={width} height={height} fill={`url(#mat-dot-${id})`} />}
         {step > 0 && every > 1 && <rect x={left} y={top} width={width} height={height} fill={`url(#mat-dot-major-${id})`} />}
+
+        {/* the far rim stands above the mat and shades a strip of it */}
+        {rimmed && <rect x={left} y={top} width={width} height={drop + 1} fill="var(--scene-shadow)" />}
 
         {(world.tapes ?? []).map((tape, i) => {
           const d = tape.points.map((p, k) => `${k === 0 ? "M" : "L"}${w.x(p.x).toFixed(1)} ${w.y(p.y).toFixed(1)}`).join("") + (tape.closed ? "Z" : "");
