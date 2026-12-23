@@ -1,0 +1,72 @@
+[
+  {
+    "text": "Deliver this package through an unfamiliar building.",
+    "startMs": 2267,
+    "endMs": 5433,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Match the wheel speeds to drive straight.",
+    "startMs": 5700,
+    "endMs": 8900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Sense the wall before you hit it.",
+    "startMs": 9133,
+    "endMs": 12267,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Use feedback to stop on the line.",
+    "startMs": 13167,
+    "endMs": 16433,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Choose a way out of the corner.",
+    "startMs": 16967,
+    "endMs": 20267,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Use landmarks to correct your position.",
+    "startMs": 21167,
+    "endMs": 24867,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Search the map for a clear path.",
+    "startMs": 25500,
+    "endMs": 30133,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Follow the path to the package.",
+    "startMs": 30200,
+    "endMs": 33433,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Give your rover an arm to grab it.",
+    "startMs": 33800,
+    "endMs": 37500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Carry the package to the delivery pad.",
+    "startMs": 38000,
+    "endMs": 41900,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

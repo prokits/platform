@@ -1,0 +1,11 @@
+/*
+0–53 Title
+54–359 Power a plain motor, then push both shafts and release.
+360–839 Open the case. Reveal motor, gear train, sensor and controller.
+840–1169 Read the setpoint, measure the angle, subtract to find the error.
+1170–1379 Drive towards the setpoint, then repeat the loop.
+1380–1589 Push the horn further away, increasing effort.
+1590–1799 Release it. Watch the error and drive fall to zero.
+1800–1919 Push the other way to reverse the sign.
+1920–1979 Next step
+*/

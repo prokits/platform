@@ -1,0 +1,128 @@
+[
+  {
+    "text": "A powered motor spins without tracking its angle.",
+    "startMs": 2000,
+    "endMs": 5400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Switch it off and turn the shaft.",
+    "startMs": 5500,
+    "endMs": 8400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Only the servo returns to its angle.",
+    "startMs": 8500,
+    "endMs": 11900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Inside the case, a small motor spins.",
+    "startMs": 12000,
+    "endMs": 15400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The gearbox trades speed for strength.",
+    "startMs": 15500,
+    "endMs": 18900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A sensor measures the output shaft’s angle.",
+    "startMs": 19000,
+    "endMs": 21900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "This sensor is usually a potentiometer.",
+    "startMs": 22000,
+    "endMs": 24900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A small controller connects the sensor and motor.",
+    "startMs": 25000,
+    "endMs": 27900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The angle you ask for is the setpoint.",
+    "startMs": 28000,
+    "endMs": 31400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The sensor reads 70°.",
+    "startMs": 31500,
+    "endMs": 34900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Subtract the measured angle to find the error.",
+    "startMs": 35000,
+    "endMs": 38900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The controller drives the motor towards 90°.",
+    "startMs": 39000,
+    "endMs": 42400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "It repeats this check continuously.",
+    "startMs": 42500,
+    "endMs": 45900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Push the horn away from the setpoint.",
+    "startMs": 46000,
+    "endMs": 49400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A bigger error makes the motor push harder.",
+    "startMs": 49500,
+    "endMs": 52900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Let go and the horn returns.",
+    "startMs": 53000,
+    "endMs": 56400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "At zero error, the motor relaxes.",
+    "startMs": 56500,
+    "endMs": 59900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The sign tells the motor which way to push.",
+    "startMs": 60000,
+    "endMs": 63900,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

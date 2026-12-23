@@ -1,0 +1,107 @@
+[
+  {
+    "text": "Your code asks for 50%.",
+    "startMs": 2000,
+    "endMs": 5400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "But the switch is either on or off.",
+    "startMs": 5500,
+    "endMs": 8900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Leave it on for half of each cycle.",
+    "startMs": 9000,
+    "endMs": 12400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "At two cycles a second, the motor lurches.",
+    "startMs": 12500,
+    "endMs": 15900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Switch faster, keeping the same split.",
+    "startMs": 16000,
+    "endMs": 19900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Inertia keeps the motor turning between pulses.",
+    "startMs": 20000,
+    "endMs": 23400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "It turns as if connected to 3 V.",
+    "startMs": 23500,
+    "endMs": 27100,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Half of 6 V averages out to 3 V.",
+    "startMs": 27200,
+    "endMs": 30900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The duty cycle is the fraction spent on.",
+    "startMs": 31000,
+    "endMs": 34400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Wider pulses keep the power on longer.",
+    "startMs": 34500,
+    "endMs": 37900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "At 25%, the motor runs at quarter speed.",
+    "startMs": 38000,
+    "endMs": 41400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Double the duty cycle and the speed doubles.",
+    "startMs": 41500,
+    "endMs": 44900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "At 75%, it reaches three quarters of full speed.",
+    "startMs": 45000,
+    "endMs": 48900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "We call this pulse-width modulation, or PWM.",
+    "startMs": 49000,
+    "endMs": 52400,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Real drivers switch thousands of times a second.",
+    "startMs": 52500,
+    "endMs": 55900,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

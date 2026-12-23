@@ -1,0 +1,384 @@
+"use client";
+
+import { Bot } from "lucide-react";
+import { type ReactNode, useMemo } from "react";
+import { cn } from "@/lib/cn";
+import { ArmGlyph, Box, Disc, Label, Plot, type PlotSeries, Ray, RoverGlyph, Trail, World, WorldScene, useFrame, useRedraw, useWorld } from "@/components/stage";
+import { type Vec2, fmt } from "@/lib/math/vec";
+import { type ArmScene, type MotorScene, type RoverSample, type RoverScene, type Scene, countUntil, roverView } from "@/lib/python";
+import { DEFAULT_MOTOR, DEFAULT_ROVER, Rover, forwardKinematics, robotToWorld } from "@/lib/sim";
+import { type LabController, useLab, useLabFrame } from "./controller";
+
+/* -------------------------------------------------------------------------- */
+/*  Rover                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/** A small cross where the rover ran into something. */
+function HitMark({ at }: { at: Vec2 }) {
+  const w = useWorld();
+  const x = w.x(at.x);
+  const y = w.y(at.y);
+  return (
+    <g stroke="var(--red)" strokeWidth={2.5} strokeLinecap="round" aria-hidden>
+      <line x1={x - 5} y1={y - 5} x2={x + 5} y2={y + 5} />
+      <line x1={x - 5} y1={y + 5} x2={x + 5} y2={y - 5} />
+    </g>
+  );
+}
+
+/** The status light on top of the rover. Its colour is the program's own data, not a design colour. */
+function Led({ at, color }: { at: Vec2; color: [number, number, number] }) {
+  const w = useWorld();
+  const channel = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255);
+  return <circle cx={w.x(at.x)} cy={w.y(at.y)} r={Math.max(3, w.s(0.022))} fill={`rgb(${channel(color[0])} ${channel(color[1])} ${channel(color[2])})`} stroke="var(--ink)" strokeWidth={1.5} />;
+}
+
+function ScanPoints({ scan, rangeMax }: { scan: { x: number; y: number; theta: number; d: number[] }; rangeMax: number }) {
+  const w = useWorld();
+  const n = scan.d.length;
+  return (
+    <g aria-hidden>
+      {scan.d.map((d, i) => {
+        if (d >= rangeMax - 1e-3) return null;
+        const a = scan.theta + (i * 2 * Math.PI) / n;
+        const px = w.x(scan.x + d * Math.cos(a));
+        const py = w.y(scan.y + d * Math.sin(a));
+        return (
+          <g key={i}>
+            <line x1={w.x(scan.x)} y1={w.y(scan.y)} x2={px} y2={py} stroke="var(--cyan)" strokeWidth={1} opacity={0.22} />
+            <circle cx={px} cy={py} r={2.25} fill="var(--cyan)" />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** What the distance sensor reads from the start pose, before anything has run. */
+const idleRanges = new WeakMap<RoverScene, number>();
+function idleRange(scene: RoverScene): number {
+  let range = idleRanges.get(scene);
+  if (range === undefined) {
+    range = new Rover(scene.world, scene.rover ?? {}).range();
+    idleRanges.set(scene, range);
+  }
+  return range;
+}
+
+function RoverView({ lab, scene }: { lab: LabController; scene: RoverScene }) {
+  useLabFrame(lab);
+  const params = useMemo(() => ({ ...DEFAULT_ROVER, ...scene.rover }), [scene]);
+  const idle: RoverSample = { t: 0, pose: scene.world.start, left: 0, right: 0, range: idleRange(scene), bumper: false, line: [] };
+
+  const recording = lab.recording?.layout?.kind === "rover" ? lab.recording : null;
+  const t = lab.t;
+  const sample = recording?.rover(t) ?? idle;
+  const reached = recording ? recording.goals.slice(0, countUntil(recording.goals, t)).map((goal) => goal.id) : [];
+  const hits = recording ? recording.hits.slice(0, countUntil(recording.hits, t)) : [];
+  const led = recording && recording.leds.length > 0 ? recording.leds[countUntil(recording.leds, t) - 1] : undefined;
+  const lastScan = recording && recording.scans.length > 0 ? recording.scans[countUntil(recording.scans, t) - 1] : undefined;
+  const scan = lastScan && t - lastScan.t < 0.35 ? lastScan : undefined;
+  const sensor = robotToWorld(sample.pose, { x: params.bodyRadius, y: 0 });
+  const sees = sample.range < params.rangeMax - 1e-3;
+
+  return (
+    <World view={roverView(scene)} grid={scene.grid ?? 0.1} label={`Top view of the rover in the scene “${scene.title}”.`}>
+      <WorldScene world={scene.world} reached={reached} />
+      {recording && <Trail points={recording.trailUntil(t)} tone="accent" width={2.5} />}
+      {scan && <ScanPoints scan={scan} rangeMax={params.rangeMax} />}
+      <Ray from={sensor} angle={sample.pose.theta} length={sample.range} hit={sees} dashed={!sees} opacity={sees ? 1 : 0.45} />
+      {hits.map((hit, i) => (
+        <HitMark key={i} at={hit} />
+      ))}
+      <RoverGlyph pose={sample.pose} params={params} wheelSpeeds={{ left: sample.left, right: sample.right }} lineSensors={(scene.world.tapes?.length ?? 0) > 0} bumper={sample.bumper} />
+      {led && led.r + led.g + led.b > 0 && <Led at={robotToWorld(sample.pose, { x: -params.bodyRadius * 0.42, y: 0 })} color={[led.r, led.g, led.b]} />}
+    </World>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Arm                                                                       */
+/* -------------------------------------------------------------------------- */
+
+function TargetMark({ at, radius, reached, label }: { at: Vec2; radius: number; reached: boolean; label?: string }) {
+  const w = useWorld();
+  const x = w.x(at.x);
+  const y = w.y(at.y);
+  const r = Math.max(7, w.s(radius));
+  const tone = reached ? "var(--green)" : "var(--ink-2)";
+  return (
+    <g>
+      <circle cx={x} cy={y} r={r} fill={reached ? "var(--green-soft)" : "var(--accent-soft)"} stroke={tone} strokeWidth={reached ? 2 : 1.5} strokeDasharray={reached ? undefined : "4 3"} />
+      <path d={`M${x - 3.5} ${y}h7M${x} ${y - 3.5}v7`} stroke={tone} strokeWidth={1.5} strokeLinecap="round" />
+      {label && (
+        <text x={x} y={y - r - 7} textAnchor="middle" fill={tone} stroke="var(--sunken)" strokeWidth={3.5} paintOrder="stroke" className="pointer-events-none text-xs font-semibold">
+          {label}
+        </text>
+      )}
+    </g>
+  );
+}
+
+function ArmView({ lab, scene }: { lab: LabController; scene: ArmScene }) {
+  useLabFrame(lab);
+  const recording = lab.recording?.layout?.kind === "arm" ? lab.recording : null;
+  const t = lab.t;
+  const sample = recording?.arm(t) ?? { t: 0, q: scene.start, gripper: 1, held: -1, objects: scene.objects.map((o) => ({ x: o.x, y: o.y })) };
+  const points = forwardKinematics(sample.q, scene.links);
+  const reach = scene.links.reduce((sum, length) => sum + length, 0);
+  const reached = new Set(recording ? recording.goals.slice(0, countUntil(recording.goals, t)).map((goal) => goal.id) : []);
+
+  return (
+    <World view={scene.view} grid={0.1} label={`Top view of the arm in the scene “${scene.title}”.`}>
+      {/* How far the arm can reach, and the plate it is bolted to. */}
+      <Disc at={{ x: 0, y: 0 }} radius={reach} tone="ink-4" dashed="2 5" width={1.25} />
+      <Box center={{ x: 0, y: 0 }} w={0.085} h={0.085} radius={5} tone="ink" fill="surface" width={1.75} />
+      {scene.zones.map((zone) => {
+        const filled = scene.objects.some((_, i) => sample.held !== i && sample.objects[i] && Math.hypot(sample.objects[i].x - zone.x, sample.objects[i].y - zone.y) <= zone.r);
+        return (
+          <g key={zone.id}>
+            <Disc at={zone} radius={zone.r} tone={filled ? "green" : "ink-2"} fill="soft" dashed={filled ? undefined : "5 4"} width={filled ? 2 : 1.5} />
+            {zone.label && (
+              <Label at={{ x: zone.x, y: zone.y + zone.r }} dy={-10} tone={filled ? "green" : "ink-2"}>
+                {zone.label}
+              </Label>
+            )}
+          </g>
+        );
+      })}
+      {scene.targets.map((target) => (
+        <TargetMark key={target.id} at={target} radius={target.r} reached={reached.has(target.id)} label={target.label} />
+      ))}
+      <ArmGlyph points={points} gripper={sample.gripper} thickness={13} mount={false} />
+      {scene.objects.map((object, i) => {
+        const at = sample.objects[i] ?? object;
+        return <Disc key={object.id} at={at} radius={object.r} tone={object.tone ?? "orange"} fill="soft" width={2} />;
+      })}
+    </World>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Motor                                                                     */
+/* -------------------------------------------------------------------------- */
+
+const polar = (cx: number, cy: number, r: number, angle: number) => ({ x: cx + r * Math.cos(angle), y: cy - r * Math.sin(angle) });
+
+/** The motor's shaft seen end-on. Angles are drawn the way the course measures them: 0 to the right, counter-clockwise positive. */
+function Dial({ angle, scene }: { angle: number; scene: MotorScene }) {
+  const position = scene.mode === "position";
+  const weight = scene.visual === "weight";
+  const cx = 60;
+  const cy = weight ? 44 : 60;
+  const R = weight ? 30 : 44;
+  const tolerance = scene.tolerance ?? 0;
+  const tip = polar(cx, cy, R - 9, angle);
+  const target = polar(cx, cy, R + 7, scene.target);
+  const targetIn = polar(cx, cy, R - 2, scene.target);
+  const bandA = polar(cx, cy, R, scene.target - tolerance);
+  const bandB = polar(cx, cy, R, scene.target + tolerance);
+  // The weight hangs from a cord wound on the shaft, so it rises by (drum radius x angle).
+  const cord = 13;
+  const rest = 132;
+  const weightY = Math.max(cy + R + 4, Math.min(146, rest - cord * angle));
+  const targetY = rest - cord * scene.target;
+
+  return (
+    <svg viewBox={weight ? "0 0 120 164" : "0 0 120 120"} className="block size-full" role="img" aria-label={weight ? "The motor shaft lifting a weight." : "The motor shaft."}>
+      {weight && (
+        <g>
+          <line x1={cx + cord} y1={cy} x2={cx + cord} y2={weightY} stroke="var(--ink-2)" strokeWidth={1.5} />
+          <line x1={cx + cord - 16} x2={cx + cord + 16} y1={targetY + 7} y2={targetY + 7} stroke="var(--ink-3)" strokeWidth={1.5} strokeDasharray="4 3" />
+          <rect x={cx + cord - 9} y={weightY} width={18} height={14} rx={3} fill="var(--orange-soft)" stroke="var(--orange)" strokeWidth={1.75} />
+        </g>
+      )}
+      <circle cx={cx} cy={cy} r={R} fill="var(--surface)" stroke="var(--ink)" strokeWidth={2} />
+      {Array.from({ length: 12 }, (_, i) => {
+        const a = (i * Math.PI) / 6;
+        const outer = polar(cx, cy, R - 3, a);
+        const inner = polar(cx, cy, R - (i % 3 === 0 ? 9 : 6), a);
+        return <line key={i} x1={outer.x} y1={outer.y} x2={inner.x} y2={inner.y} stroke={i % 3 === 0 ? "var(--ink-3)" : "var(--ink-4)"} strokeWidth={1.5} strokeLinecap="round" />;
+      })}
+      {position && (
+        <g>
+          {tolerance > 0 && <path d={`M${cx} ${cy}L${bandA.x} ${bandA.y}A${R} ${R} 0 0 0 ${bandB.x} ${bandB.y}Z`} fill="var(--green-soft)" />}
+          <line x1={targetIn.x} y1={targetIn.y} x2={target.x} y2={target.y} stroke="var(--ink-2)" strokeWidth={2.5} strokeLinecap="round" />
+        </g>
+      )}
+      <line x1={cx} y1={cy} x2={tip.x} y2={tip.y} stroke="var(--accent)" strokeWidth={5} strokeLinecap="round" />
+      <circle cx={cx} cy={cy} r={5.5} fill="var(--ink)" />
+    </svg>
+  );
+}
+
+function MotorView({ lab, scene }: { lab: LabController; scene: MotorScene }) {
+  useLabFrame(lab);
+  const recording = lab.recording?.layout?.kind === "motor" ? lab.recording : null;
+  const t = lab.t;
+  const sample = recording?.motor(t) ?? { t: 0, angle: 0, speed: 0, input: 0 };
+  const column = scene.mode === "position" ? 0 : 1;
+  const tolerance = scene.tolerance ?? 0;
+  const all = recording ? recording.motorSeries(column, recording.duration) : [];
+  const shown = recording ? recording.motorSeries(column, t) : [];
+  const span = Math.max(scene.duration ?? 4, recording?.duration ?? 0);
+
+  let lo = Math.min(0, scene.target - tolerance);
+  let hi = Math.max(0, scene.target + tolerance);
+  for (const point of all) {
+    if (point.y < lo) lo = point.y;
+    if (point.y > hi) hi = point.y;
+  }
+  const pad = (hi - lo || 1) * 0.14;
+  const series: PlotSeries[] = [{ id: "signal", tone: "blue", points: shown, width: 2.25 }];
+
+  return (
+    <div className="absolute inset-0 flex items-stretch">
+      <div className="flex w-[30%] min-w-[6.5rem] max-w-[12rem] shrink-0 items-center justify-center border-r border-line p-3">
+        <Dial angle={sample.angle} scene={scene} />
+      </div>
+      <div className="relative min-w-0 flex-1">
+        <Plot
+          x={[0, span]}
+          y={[lo - pad, hi + pad]}
+          yLabel={scene.mode === "position" ? "Angle (rad)" : "Speed (rad/s)"}
+          series={series}
+          lines={[{ y: scene.target, label: "Target", tone: "ink-3" }]}
+          bands={tolerance > 0 ? [{ from: scene.target - tolerance, to: scene.target + tolerance, tone: "green" }] : []}
+          cursor={recording ? t : undefined}
+          legend={false}
+          label={scene.mode === "position" ? "Shaft angle over time, with the target." : "Shaft speed over time, with the target."}
+        />
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  A real robot                                                              */
+/* -------------------------------------------------------------------------- */
+
+function CommandBar({ label, value }: { label: string; value: number }) {
+  const width = Math.min(1, Math.abs(value)) * 50;
+  return (
+    <div className="flex items-center gap-3">
+      <span className="w-10 text-xs font-semibold text-ink-3">{label}</span>
+      <div className="relative h-2.5 flex-1 rounded-full bg-line">
+        <div className="absolute inset-y-0 left-1/2 w-px bg-ink-4" />
+        <div className="absolute inset-y-0 rounded-full bg-orange" style={{ width: `${width}%`, left: value >= 0 ? "50%" : `${50 - width}%` }} />
+      </div>
+      <span className="tabular w-11 text-right text-xs font-bold text-ink">{fmt(value, 2)}</span>
+    </div>
+  );
+}
+
+function RobotView({ lab }: { lab: LabController }) {
+  const redraw = useRedraw();
+  const phase = useLab(lab, (l) => l.phase);
+  const name = useLab(lab, (l) => l.robotName);
+  // Commands and telemetry change without the lab's state changing, so poll them while a run is live.
+  useFrame(redraw, phase === "live");
+  const commands = lab.commands;
+  const telemetry = phase === "live" ? (lab.config.hardware?.telemetry() ?? null) : null;
+  const led = commands.led;
+  const channel = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255);
+
+  let status: ReactNode = "Press Run code to send your program's commands to the robot.";
+  if (phase === "starting") status = "Getting ready.";
+  if (phase === "live") status = "Your program is driving the robot. Stop is always one press away.";
+  if (phase === "ended") status = "The run is over and the robot is stopped.";
+
+  return (
+    <div className="absolute inset-0 flex items-center justify-center overflow-y-auto p-4">
+      <div className="flex w-full max-w-[22rem] flex-col gap-4">
+        <div className="flex items-start gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-surface text-ink ring-[1.5px] ring-line">
+            <Bot className="size-5" strokeWidth={2} />
+          </span>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-bold text-ink">{name ?? "Robot"}</div>
+            <div className="text-[0.8125rem] leading-snug text-ink-3">{status}</div>
+          </div>
+        </div>
+        <div className="flex flex-col gap-2.5 rounded-lg bg-surface p-3.5 ring-[1.5px] ring-line">
+          <CommandBar label="Left" value={commands.left} />
+          <CommandBar label="Right" value={commands.right} />
+          <div className="flex items-center gap-3 pt-0.5">
+            <span className="w-10 text-xs font-semibold text-ink-3">Light</span>
+            <span
+              className={cn("size-4 rounded-full border-[1.5px] border-ink-3", !led && "bg-sunken")}
+              style={led ? { backgroundColor: `rgb(${channel(led[0])} ${channel(led[1])} ${channel(led[2])})` } : undefined}
+            />
+            <span className="ml-auto text-xs font-semibold text-ink-3">Range</span>
+            <span className="tabular w-14 text-right text-xs font-bold text-ink">{telemetry?.range != null ? `${fmt(telemetry.range, 2)} m` : "–"}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Choosing one                                                              */
+/* -------------------------------------------------------------------------- */
+
+/** The picture for a lab: the scene before a run, the recording during and after one. Fills its (relative, sized) parent. */
+export function LabViewport({ lab, scene }: { lab: LabController; scene: Scene }) {
+  const target = useLab(lab, (l) => l.target);
+  if (target === "hardware") return <RobotView lab={lab} />;
+  if (scene.kind === "rover") return <RoverView lab={lab} scene={scene} />;
+  if (scene.kind === "arm") return <ArmView lab={lab} scene={scene} />;
+  return <MotorView lab={lab} scene={scene} />;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Live values for the header                                                */
+/* -------------------------------------------------------------------------- */
+
+function Value({ label, value, unit, tone, width, className }: { label: string; value: string; unit?: string; tone?: "cyan" | "blue" | "orange"; width: number; className?: string }) {
+  return (
+    <span className={cn("inline-flex items-baseline gap-1.5 whitespace-nowrap text-xs", className)}>
+      <span className="inline-flex items-center gap-1.5 font-semibold text-ink-3">
+        {tone && <span className={cn("size-2 translate-y-[-0.5px] rounded-full", tone === "cyan" && "bg-cyan", tone === "blue" && "bg-blue", tone === "orange" && "bg-orange")} />}
+        {label}
+      </span>
+      {/* A steady width, so the label does not shuffle as the number changes. */}
+      <span className="tabular inline-block font-bold text-ink" style={{ minWidth: `${width}ch` }}>
+        {value}
+        {unit && <span className="ml-0.5 font-semibold text-ink-3">{unit}</span>}
+      </span>
+    </span>
+  );
+}
+
+/** Two or three numbers that tie the picture to what the program can read. */
+export function ViewportValues({ lab, scene }: { lab: LabController; scene: Scene }) {
+  useLabFrame(lab);
+  const t = lab.t;
+  if (lab.target === "hardware") return null;
+  const recording = lab.recording;
+  if (scene.kind === "rover") {
+    const sample = recording?.rover(t);
+    const range = sample ? sample.range : idleRange(scene);
+    const max = scene.rover?.rangeMax ?? DEFAULT_ROVER.rangeMax;
+    return (
+      <>
+        <Value label="Heading" value={fmt(sample?.pose.theta ?? scene.world.start.theta, 2)} unit="rad" width={8} className="@max-md/lab:hidden" />
+        <Value label="Range" value={range >= max - 1e-3 ? "max" : fmt(range, 2)} unit={range < max - 1e-3 ? "m" : undefined} tone="cyan" width={6} />
+      </>
+    );
+  }
+  if (scene.kind === "arm") {
+    const q = recording?.arm(t)?.q ?? scene.start;
+    const points = forwardKinematics(q, scene.links);
+    const tip = points[points.length - 1];
+    return <Value label="Tip" value={`${fmt(tip.x, 2)}, ${fmt(tip.y, 2)}`} unit="m" width={12} />;
+  }
+  const sample = recording?.motor(t) ?? { angle: 0, speed: 0, input: 0 };
+  const max = scene.params?.maxInput ?? DEFAULT_MOTOR.maxInput;
+  return (
+    <>
+      <Value label="Input" value={fmt(Math.max(-max, Math.min(max, sample.input)), 1)} unit="V" tone="orange" width={6} className="@max-md/lab:hidden" />
+      {scene.mode === "position" ? <Value label="Angle" value={fmt(sample.angle, 2)} unit="rad" tone="blue" width={8} /> : <Value label="Speed" value={fmt(sample.speed, 1)} unit="rad/s" tone="blue" width={10} />}
+    </>
+  );
+}

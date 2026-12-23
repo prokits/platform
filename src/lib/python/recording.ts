@@ -1,0 +1,224 @@
+/**
+ * What a run looked like, as received from the worker: frames at 100 Hz plus time-stamped console
+ * lines, plot samples and events. The page plays it back by asking for the state at a time `t`.
+ */
+import type { Vec2 } from "@/lib/math/vec";
+import { type ArmSample, type Batch, type FrameLayout, type MotorSample, type RoverSample, type RunEvent, type RunOutcome, SIM_DT } from "./types";
+
+export type ConsoleLine = { t: number; stream: "stdout" | "stderr" | "system"; text: string };
+export type PlotSample = { t: number; y: number };
+type Timed<T> = T & { t: number };
+
+/** Number of items with time <= t in a list sorted by time. */
+export function countUntil<T extends { t: number }>(items: T[], t: number): number {
+  let lo = 0;
+  let hi = items.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (items[mid].t <= t + 1e-9) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+const TRAIL_SPACING = 0.012;
+
+export class Recording {
+  layout: FrameLayout | null = null;
+  private frames = new Float32Array(0);
+  /** Frames received so far. Frame i is at t = i * SIM_DT. */
+  count = 0;
+  /** Seconds of recording available. Grows while the program is still running. */
+  duration = 0;
+  /** True once the worker has reported how the run ended (or the run was cut short). */
+  done = false;
+  outcome: RunOutcome | null = null;
+
+  readonly console: ConsoleLine[] = [];
+  readonly plots = new Map<string, PlotSample[]>();
+  readonly goals: Timed<{ id: string }>[] = [];
+  readonly hits: Timed<{ x: number; y: number }>[] = [];
+  readonly leds: Timed<{ r: number; g: number; b: number }>[] = [];
+  readonly beeps: Timed<{ hz: number; seconds: number }>[] = [];
+  readonly scans: Timed<{ x: number; y: number; theta: number; d: number[] }>[] = [];
+
+  /** The rover's path, thinned to one point every centimetre or so, with the frame each point came from. */
+  readonly trail: Vec2[] = [];
+  private trailFrames: number[] = [];
+
+  /** Bumped on every change, so views can tell when to re-read. */
+  version = 0;
+
+  start(layout: FrameLayout | null): void {
+    this.layout = layout;
+    this.version += 1;
+  }
+
+  append(batch: Batch): void {
+    const layout = this.layout;
+    if (layout && batch.frames && batch.count > 0) {
+      const needed = (this.count + batch.count) * layout.stride;
+      if (needed > this.frames.length) {
+        const bigger = new Float32Array(Math.max(needed, this.frames.length * 2, layout.stride * 512));
+        bigger.set(this.frames.subarray(0, this.count * layout.stride));
+        this.frames = bigger;
+      }
+      this.frames.set(batch.frames, this.count * layout.stride);
+      if (layout.kind === "rover") {
+        for (let i = 0; i < batch.count; i++) {
+          const o = (this.count + i) * layout.stride;
+          const x = this.frames[o];
+          const y = this.frames[o + 1];
+          const last = this.trail[this.trail.length - 1];
+          if (!last || Math.hypot(last.x - x, last.y - y) >= TRAIL_SPACING) {
+            this.trail.push({ x, y });
+            this.trailFrames.push(this.count + i);
+          }
+        }
+      }
+      this.count += batch.count;
+      this.duration = Math.max(this.duration, (this.count - 1) * SIM_DT);
+    } else if (!layout) {
+      // A hardware run has no frames: the clock is the program's own.
+      this.duration = Math.max(this.duration, batch.time);
+    }
+    for (const event of batch.events) this.addEvent(event);
+    for (const [name, flat] of batch.plots) {
+      let points = this.plots.get(name);
+      if (!points) {
+        points = [];
+        this.plots.set(name, points);
+      }
+      for (let i = 0; i < flat.length; i += 2) points.push({ t: flat[i], y: flat[i + 1] });
+    }
+    this.version += 1;
+  }
+
+  private addEvent(event: RunEvent): void {
+    switch (event.k) {
+      case "out":
+        this.console.push({ t: event.t, stream: event.stream, text: event.text });
+        break;
+      case "goal":
+        this.goals.push({ t: event.t, id: event.id });
+        break;
+      case "hit":
+        this.hits.push({ t: event.t, x: event.x, y: event.y });
+        break;
+      case "led":
+        this.leds.push({ t: event.t, r: event.r, g: event.g, b: event.b });
+        break;
+      case "beep":
+        this.beeps.push({ t: event.t, hz: event.hz, seconds: event.seconds });
+        break;
+      case "scan":
+        this.scans.push({ t: event.t, x: event.x, y: event.y, theta: event.theta, d: event.d });
+        break;
+    }
+  }
+
+  /** Add a line that did not come from the program, such as "Stopped at 3.2 s." */
+  note(text: string, t = this.duration): void {
+    this.console.push({ t, stream: "system", text });
+    this.version += 1;
+  }
+
+  finish(outcome: RunOutcome, duration?: number): void {
+    this.outcome = outcome;
+    this.done = true;
+    if (duration !== undefined && !this.layout) this.duration = Math.max(this.duration, duration);
+    this.version += 1;
+  }
+
+  /** Throw away everything after time t: the learner pressed Stop while watching. */
+  truncate(t: number): void {
+    if (this.layout) {
+      this.count = Math.max(1, Math.min(this.count, Math.floor(t / SIM_DT + 1e-6) + 1));
+      this.duration = (this.count - 1) * SIM_DT;
+      const keep = this.trailFrames.findIndex((frame) => frame >= this.count);
+      if (keep >= 0) {
+        this.trail.length = keep;
+        this.trailFrames.length = keep;
+      }
+    } else {
+      this.duration = Math.min(this.duration, t);
+    }
+    const cut = <T extends { t: number }>(items: T[]) => {
+      items.length = countUntil(items, this.duration);
+    };
+    cut(this.console);
+    cut(this.goals);
+    cut(this.hits);
+    cut(this.leds);
+    cut(this.beeps);
+    cut(this.scans);
+    for (const points of this.plots.values()) cut(points);
+    this.version += 1;
+  }
+
+  /** Points of the trail laid down by time t. */
+  trailUntil(t: number): Vec2[] {
+    const frame = t / SIM_DT;
+    let lo = 0;
+    let hi = this.trailFrames.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.trailFrames[mid] <= frame) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo === this.trail.length ? this.trail : this.trail.slice(0, lo);
+  }
+
+  private locate(t: number): { a: number; b: number; f: number } | null {
+    if (!this.layout || this.count === 0) return null;
+    const position = Math.max(0, Math.min(this.count - 1, t / SIM_DT));
+    const index = Math.floor(position);
+    const stride = this.layout.stride;
+    return { a: index * stride, b: Math.min(index + 1, this.count - 1) * stride, f: position - index };
+  }
+
+  rover(t: number): RoverSample | null {
+    const at = this.locate(t);
+    if (!at || this.layout?.kind !== "rover") return null;
+    const { a, b, f } = at;
+    const m = this.frames;
+    const mix = (i: number) => m[a + i] + (m[b + i] - m[a + i]) * f;
+    const line: number[] = [];
+    for (let i = 0; i < this.layout.lineSensors; i++) line.push(mix(7 + i));
+    return { t, pose: { x: mix(0), y: mix(1), theta: mix(2) }, left: mix(3), right: mix(4), range: mix(5), bumper: m[a + 6] > 0.5, line };
+  }
+
+  arm(t: number): ArmSample | null {
+    const at = this.locate(t);
+    if (!at || this.layout?.kind !== "arm") return null;
+    const { a, b, f } = at;
+    const m = this.frames;
+    const mix = (i: number) => m[a + i] + (m[b + i] - m[a + i]) * f;
+    const n = this.layout.joints;
+    const q: number[] = [];
+    for (let i = 0; i < n; i++) q.push(mix(i));
+    const objects: Vec2[] = [];
+    for (let i = 0; i < this.layout.objects; i++) objects.push({ x: mix(n + 2 + 2 * i), y: mix(n + 3 + 2 * i) });
+    return { t, q, gripper: mix(n), held: Math.round(m[a + n + 1]), objects };
+  }
+
+  motor(t: number): MotorSample | null {
+    const at = this.locate(t);
+    if (!at || this.layout?.kind !== "motor") return null;
+    const { a, b, f } = at;
+    const m = this.frames;
+    const mix = (i: number) => m[a + i] + (m[b + i] - m[a + i]) * f;
+    return { t, angle: mix(0), speed: mix(1), input: m[a + 2] };
+  }
+
+  /** One column of the motor recording as plot points, thinned for drawing. */
+  motorSeries(column: 0 | 1 | 2, until: number): PlotSample[] {
+    if (this.layout?.kind !== "motor") return [];
+    const last = Math.min(this.count - 1, Math.floor(until / SIM_DT + 1e-6));
+    const stride = Math.max(1, Math.ceil((last + 1) / 1200));
+    const out: PlotSample[] = [];
+    for (let i = 0; i <= last; i += stride) out.push({ t: i * SIM_DT, y: this.frames[i * 3 + column] });
+    if (last >= 0 && (out.length === 0 || out[out.length - 1].t < last * SIM_DT)) out.push({ t: last * SIM_DT, y: this.frames[last * 3 + column] });
+    return out;
+  }
+}

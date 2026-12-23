@@ -1,0 +1,703 @@
+# Writing a lesson
+
+Everything you need to write one lesson of the course. Read this once, then keep
+`docs/authoring/example-lesson/` open beside you (live at `/learn/driving/arcs`): it is a complete working lesson and the fastest way to see
+every rule below in use.
+
+Related documents:
+
+- `docs/curriculum/` holds the plan: what each lesson teaches, in what order, with which interactive.
+- `docs/authoring/design-system.md` holds the visual rules. Any widget you build must follow it.
+- `docs/authoring/robot-api.md` is the Python API learners write against. Code in lessons uses only that API.
+- `docs/authoring/codelab.md` covers the in-lesson code editor (when it exists; check before using it).
+
+## 1. What a lesson is
+
+A lesson is one folder:
+
+```
+content/<chapter-slug>/<lesson-slug>/
+  lesson.mdx        the lesson: prose, questions and interactives, in steps
+  <widget>.tsx      interactives that belong to this lesson only (any number, any names)
+public/media/<chapter-slug>/<lesson-slug>/
+  *.webp *.svg *.mp4   images and clips the lesson shows
+```
+
+The outline lives in `content/course.ts`: chapters, lessons, titles, summaries, minutes. A lesson in the outline is
+shown as "Soon" on the course map until its `lesson.mdx` exists; the moment the file exists it is live at
+`/learn/<chapter-slug>/<lesson-slug>`. The title, summary and chapter line at the top of the page come from the
+outline, so **do not repeat the lesson title as a heading** inside the MDX.
+
+## 2. The shape of a good lesson
+
+The course is learned by doing. A learner should never read more than a short paragraph or two before they
+touch something, predict something or answer something.
+
+A lesson is 5 to 8 steps and takes the minutes its outline entry promises. The arc that works:
+
+1. **Open with a problem, not a definition.** Show the robot failing at something, or ask a question the learner
+   cannot yet answer. One short paragraph and an interactive.
+2. **Predict.** Ask what will happen before showing it (a `<Quiz>`). Being wrong here is the point: the wrong options
+   are the common misconceptions, each with feedback that says why it is tempting.
+3. **Play.** An interactive where the idea can be found by hand. Tell the learner what to try with `<Try>`.
+4. **Name it.** Only now introduce the term (`<Term>`) and, if it earns its place, the formula.
+5. **Twist.** Change one thing so the simple version breaks (noise, a limit, a different shape), and let them see it.
+6. **Use it.** A task with a goal: reach the pad, hold the line, tune it under a time. Gate the step on the goal.
+7. **Recall.** One or two questions that need the idea, not the wording, then a `<Recap>` in the last step.
+
+Rules that keep lessons good:
+
+- **One idea per lesson, one move per step.** If a step needs a second heading, it is two steps.
+- **About 120 words of prose per step at most.** Depth that not everyone needs goes in `<Reveal>`.
+- **One question per step.** The lesson bar shows one "Check answer" at a time.
+- **Every interactive has a job.** Say what to do with it (`<Try>`) and what to notice. A demo nobody is asked
+  to use is decoration.
+- **Numbers are real.** Use the reference rover's actual dimensions and speeds (section 6), realistic units, and
+  results a learner can check against the simulation on the page.
+- **Maths arrives late and small.** Show the behaviour first, then the formula that describes it. Define every
+  symbol in the sentence that introduces it. Nothing beyond school algebra and trigonometry without a `<Reveal>`.
+- **Code is the Python robot API**, never JavaScript, never ROS, never an invented function. If the API lacks
+  something a lesson needs, say so in your final report; do not make it up.
+- **Every lesson is complete in the simulator.** Real hardware is always an optional extra, clearly marked.
+
+## 3. The file format
+
+`lesson.mdx` is Markdown with components. The skeleton:
+
+```mdx
+import { BrakingDistance } from "./braking-distance";
+
+<Lesson>
+
+<Step>
+
+## A heading for this step (optional)
+
+Prose. **Bold** for emphasis, `code` for names from code, $v = r\omega$ for inline maths.
+
+<Try>Drag the slider until the rover stops just short of the wall.</Try>
+
+<BrakingDistance />
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+The rover is going twice as fast. How much further does it take to stop?
+
+<Option feedback="That would be true if stopping took a fixed time, but the time grows too.">Twice as far</Option>
+<Option correct>Four times as far</Option>
+<Option feedback="Speed does matter: try the slider again.">The same distance</Option>
+
+<Explain>
+
+Stopping distance grows with the square of speed, so doubling the speed makes it four times as long.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+...
+
+<Recap>
+
+- Stopping distance grows with the square of speed.
+- A robot must start braking before it sees the wall up close.
+
+</Recap>
+
+</Step>
+
+</Lesson>
+```
+
+MDX is strict. These are the mistakes that break a file:
+
+- **Blank lines around block components.** Put an empty line after an opening tag and before a closing tag whenever
+  the content is Markdown (`<Step>`, `<Quiz>`, `<Explain>`, `<Callout>`, `<Recap>`, `<Reveal>`, `<Columns>`).
+  Without them the content is treated as plain text and loses its formatting.
+- **No indentation** inside components. Keep everything at the left margin.
+- **`{` and `<` are code** in MDX. In prose write "less than", or put the expression in maths (`$a < b$`) or
+  backticks. Inside maths, braces are fine (`$\frac{a}{b}$`).
+- **Maths**: `$...$` inline, `$$` on its own lines for display. A literal dollar sign is `\$`.
+- **Imports go at the very top**, before `<Lesson>`. Import lesson widgets with a relative path (`./my-widget`),
+  shared code with `@/` (which is `src/`).
+- **Attributes that are not strings need braces**: `answer={0.3}`, `width={1200}`, `loop`.
+- Do not write `export`, front matter, or anything outside `<Lesson>` other than imports.
+
+## 4. Built-in components
+
+These need no import inside `lesson.mdx`.
+
+### Structure
+
+| Component | Use |
+| --- | --- |
+| `<Lesson>` | The root. Its children are `<Step>`s and nothing else. |
+| `<Step>` | One screen. Revealed when the learner continues. |
+| `<Wide>` | Lets one block run wider than the text column (a big stage, a code lab). |
+| `<Columns>` | Two children side by side on wide screens, stacked on phones. |
+
+### Questions
+
+**`<Quiz>`** is multiple choice. The question is the first paragraph, then `<Option>`s, then `<Explain>`.
+
+- `<Option correct>` marks the right answer. `<Option feedback="...">` is shown when that wrong option is picked;
+  write it for the misconception behind that choice.
+- `multiple` on the quiz allows several right answers (all must be picked).
+- `praise="..."` replaces the word "Correct" on the bar.
+- A wrong answer is never a dead end: the learner tries again, and after two misses the answer is shown.
+- Write three or four options. Every wrong option should be something a thoughtful beginner would actually pick.
+  No joke options, no "all of the above".
+
+**`<NumericAnswer answer={0.3} unit="m/s" tolerance={0.005} hint="..." explain="...">question</NumericAnswer>`**
+asks for a number. `tolerance` defaults to 1% of the answer. Fractions such as `3/4` and decimal commas are
+accepted. After three misses the answer is shown. Always give `explain` with the working.
+
+**`<Order>`** asks the learner to put lines in order, by dragging or with the arrow keys. Give the lines in their
+correct order; they are shown shuffled. With `code` the lines are monospaced and keep their leading spaces, which
+makes it the quickest way to have a learner assemble a short program before they can write one.
+
+```mdx
+<Order
+  code
+  lines={[
+    "while robot.range() > 0.20:",
+    "    robot.drive(0.25, 0)",
+    "    sleep(0.02)",
+    "robot.stop()",
+  ]}
+  explain="The loop drives while the wall is further than 20 cm. The stop comes after the loop."
+>
+
+Put the lines in order so the rover stops 20 cm from the wall.
+
+</Order>
+```
+
+Three to six lines. Lines with identical text are interchangeable. There must be one right order: if two lines
+could swap and the program would still work, reword the task or merge the lines.
+
+**`<Sort>`** asks the learner to sort things into two to four groups.
+
+```mdx
+<Sort
+  buckets={["Senses", "Decides", "Acts"]}
+  items={[
+    { text: "Bump switch", bucket: "Senses" },
+    { text: "Wheel motor", bucket: "Acts" },
+    { text: "The program", bucket: "Decides" },
+  ]}
+  explain="Sensors turn the world into numbers, the program decides, and actuators move."
+>
+
+Sort each part of the rover by its job.
+
+</Sort>
+```
+
+Four to eight items, each a few words. Every item must belong clearly in one group.
+
+**`<PredictPanel>`** is predict, then run. The learner commits to an outcome before anything moves, then watches
+what really happens. Use it wherever the plan says "predict": it is the course's signature move.
+
+```mdx
+import { CrateAutopilot } from "./crate-autopilot";
+
+<PredictPanel
+  question="The rover will drive itself toward the crate. What will it do when it gets close?"
+  options={[
+    { label: "Drive straight into the crate", feedback: "It would, if it could not measure the gap. It has a distance sensor pointing forward." },
+    { label: "Turn away before it touches", correct: true },
+    { label: "Stop and wait for you", feedback: "Nothing tells it to wait. It keeps doing what its rule says." },
+  ]}
+  explain="It measures the distance ahead 20 times a second. Under 0.35 m it turns left; otherwise it drives on."
+>
+  <CrateAutopilot />
+</PredictPanel>
+```
+
+- `question`, `options` (plain objects: `label`, exactly one with `correct: true`, `feedback` on tempting wrong
+  ones) and `explain` are props. The one child is the stage that shows the outcome: a shared widget or your own.
+- Instead of `options`, `guess={{ label: "Where it stops", unit: "m", min: 0, max: 2, step: 0.05, answer: 0.5,
+  tolerance: 0.05 }}` asks for a number on a slider; after the run the guess and the measured value are shown
+  side by side. `answer` must be what the simulation on the page really gives.
+- A stage with no Run button of its own holds still until the learner commits, then runs. Inside it,
+  `usePrediction()` from `@/components/robot` gives `{ phase, run, finish }`: `phase` is `"predict"` (hold
+  still), `"running"` (show it) or `"done"`; `run` counts runs (reset your simulation when it changes); call
+  `finish()` once the outcome has been shown. If the stage never calls `finish()`, the run counts as seen after
+  `duration` seconds (30 unless you set it).
+- A widget with its own Run button (a code lab, a bench) calls `usePredictionLock()` instead: it gives
+  `{ locked, reason, begin, finish }`. Disable Run and show `reason` while `locked`, call `begin()` when the run
+  starts and `finish()` when it ends. The panel's button then reads "Lock it in" and the learner presses Run.
+- A wrong prediction never blocks. After the run the learner sees what happened, the `feedback` for the option
+  they chose, then `explain`. Write `feedback` as "what would have to be true for that to happen".
+- `gate="committed"` opens the step as soon as the prediction is locked in (the default waits for the run).
+- The step is gated until the run has been seen. Do not add another gate or another question to that step.
+- The outcome must be real: run the simulation, never an animation of what should happen.
+
+Choose the question type that fits what is being tested: `<PredictPanel>` when the learner can watch the answer
+happen, `<Quiz>` for a judgement, `<NumericAnswer>` for something worked out, `<Order>` for a sequence or a
+program, `<Sort>` for telling categories apart. A lesson that uses more than one type is better than five
+multiple-choice questions in a row.
+
+### Text
+
+| Component | Use |
+| --- | --- |
+| `<Term def="...">differential drive</Term>` | Highlights a term where it is defined. `def` is a one-sentence definition in plain words, written as a double-quoted string with no quotes or line breaks inside: tapping the term shows it, and the course glossary (`/glossary`) is built from these automatically. Once per term per lesson; define a term in the lesson that introduces it. |
+| `<Try>...</Try>` | The instruction for the interactive below it. One sentence, starts with a verb. |
+| `<Callout tone="note" title="...">` | A tinted aside. `note` adds context, `tip` gives practical advice, `warning` flags a common mistake, `math` holds a formula for those who want it, `hardware` says how a real robot differs from the simulator. At most one or two per lesson. |
+| `<Reveal label="Show the derivation">` | Optional depth, folded away until asked for. |
+| `<Recap>` | The closing list: two to four things to remember. Last step only. |
+
+### Media
+
+**`<Figure src alt caption credit width height plate maxWidth />`**. `alt` is required and must describe what the
+image shows. Always give the image's real `width` and `height` in pixels so the page does not jump. `plate` puts
+a white plate behind diagrams that must stay light in dark mode. `maxWidth` limits the displayed width.
+
+**`<Video src poster caption loop aspect label />`** plays an explainer. The course's videos are silent, with
+their captions on screen, so the player has no volume control and its controls sit under the picture where they
+cannot cover a caption. `label` describes the video for people who cannot see it. Short clips with `loop` play
+muted while they are on screen, like an animated figure (and wait for a tap if the learner asked for less motion).
+
+Explainer videos are produced separately in `video/` and rendered to `public/media/video/<slug>.mp4` with a poster
+at `public/media/video/<slug>.jpg`. `docs/curriculum/videos.md` says which lessons get one. If the plan gives your
+lesson a video that is not rendered yet, reference the path anyway; it is the one media error you may leave in
+place, and say so in your report.
+
+### Code
+
+A fenced code block is highlighted and gets a copy button:
+
+````mdx
+```python
+robot.drive(0.2, 0.0)   # forward at 0.2 m/s
+sleep(1.5)
+robot.stop()
+```
+````
+
+Use this for code the learner reads. For code the learner writes and runs, use the code lab
+(`docs/authoring/codelab.md`).
+
+## 5. Building an interactive
+
+Most lessons need one or two interactives of their own. They are React client components in the lesson folder,
+built from the stage kit so that every interactive in the course looks and behaves the same.
+
+Before building, look in `src/components/demos/` and at the shared widgets listed in `docs/curriculum/widgets.md`.
+If a shared widget does the job, use it.
+
+### The pattern
+
+```tsx
+"use client";
+
+import { useEffect, useState } from "react";
+import { Slider } from "@/components/ui/slider";
+import { useGate } from "@/components/lesson";
+import { Readout, Readouts, RoverGlyph, Stage, Trail, World, WorldScene, useConst, useFrame, useRedraw } from "@/components/stage";
+import { type Vec2, fmt } from "@/lib/math/vec";
+import { Rover, type World as SimWorld, room, wheelsToTwist } from "@/lib/sim";
+
+// The world is plain data, in metres. Obstacle x, y is the centre of the obstacle.
+const WORLD: SimWorld = {
+  bounds: room(3.2, 2),
+  obstacles: [{ kind: "rect", x: 0.1, y: -0.25, w: 0.3, h: 0.9 }],
+  goals: [{ id: "pad", x: 1.1, y: 0.45, r: 0.2, label: "Pad" }],
+  start: { x: -1.1, y: -0.5, theta: 0 },
+};
+
+export function ReachPad() {
+  const [left, setLeft] = useState(0);
+  const [right, setRight] = useState(0);
+  const rover = useConst(() => new Rover(WORLD));      // the simulation object lives for the life of the component
+  const trail = useConst<Vec2[]>(() => []);
+  const redraw = useRedraw();
+  const gate = useGate({ hint: "Drive the rover onto the pad to continue." });
+  const reached = rover.reached.has("pad");
+
+  useFrame((dt) => {                                    // once per animation frame, dt in seconds
+    rover.setWheels(left, right);
+    rover.step(dt);
+    trail.push({ x: rover.pose.x, y: rover.pose.y });
+    if (trail.length > 600) trail.shift();
+    redraw();                                           // the simulation is mutable, so ask React to draw
+  });
+
+  useEffect(() => {
+    if (reached) gate.pass();
+  }, [reached, gate]);
+
+  const reset = () => {
+    rover.pose = { ...WORLD.start };
+    rover.left = rover.right = 0;
+    rover.reached.clear();
+    trail.length = 0;
+    setLeft(0);
+    setRight(0);
+  };
+
+  const { v, w } = wheelsToTwist(rover.left, rover.right, rover.params.wheelBase);
+
+  return (
+    <Stage
+      aspect={16 / 9}
+      onReset={reset}
+      readouts={
+        <Readouts>
+          <Readout label="Forward speed" value={fmt(v, 2)} unit="m/s" />
+          <Readout label="Turn rate" value={fmt(w, 2)} unit="rad/s" />
+        </Readouts>
+      }
+      controls={
+        <>
+          <Slider label="Left wheel" value={left} onChange={setLeft} min={-1} max={1} step={0.05} origin={0} tone="orange" />
+          <Slider label="Right wheel" value={right} onChange={setRight} min={-1} max={1} step={0.05} origin={0} tone="orange" />
+        </>
+      }
+    >
+      <World view={{ x: [-1.6, 1.6], y: [-1, 1] }} grid={0.1} label="A rover, a crate in the way, and a round pad to reach.">
+        <WorldScene world={WORLD} reached={rover.reached} />
+        <Trail points={trail} />
+        <RoverGlyph pose={rover.pose} wheelSpeeds={{ left: rover.left, right: rover.right }} />
+      </World>
+    </Stage>
+  );
+}
+```
+
+The full version is `docs/authoring/example-lesson/reach-pad.tsx`. More worked examples:
+`src/components/demos/drive-demo.tsx` (turning circle, readouts), `arm-demo.tsx` (draggable target, inverse
+kinematics, ghost solution), `pid-demo.tsx` (live plot, gains, step metrics) and
+`src/components/site/hero-rover.tsx` (click-to-set target, sensor rays, a controller written out in full).
+
+### A rover in a room: `useRoverSim`, `RoverRoom`, `DrivePad`
+
+Most rover interactives are "a rover, a room, a rule". `@/components/robot` does the plumbing, so a widget is
+only the room, the rule and what counts as done. Prefer it to stepping a `Rover` by hand.
+
+```tsx
+"use client";
+
+import { useEffect } from "react";
+import { useGate } from "@/components/lesson";
+import { DrivePad, RoverRoom, useDriveInput, useRoverSim } from "@/components/robot";
+import { Stage } from "@/components/stage";
+import { type World, room } from "@/lib/sim";
+
+const ROOM: World = {                       // a module constant: a new object would restart the run
+  bounds: room(3.2, 2),
+  obstacles: [{ kind: "rect", x: 0.1, y: -0.25, w: 0.3, h: 0.9 }],
+  goals: [{ id: "pad", x: 1.1, y: 0.45, r: 0.2, label: "Pad" }],
+  start: { x: -1.1, y: -0.5, theta: 0 },
+};
+
+export function FirstRoom() {
+  const drive = useDriveInput();            // what the learner's hands are asking for
+  const gate = useGate({ hint: "Drive the rover onto the pad." });
+  const sim = useRoverSim({
+    world: ROOM,
+    controller: (robot) => {                // the rover's program: runs before every step
+      const c = drive.wheels();
+      robot.setWheels(c.left, c.right);
+    },
+  });
+  const reached = sim.rover.reached.has("pad");
+  useEffect(() => { if (reached) gate.pass(); }, [reached, gate]);
+
+  return (
+    <Stage onReset={sim.reset} controls={<DrivePad input={drive} />} controlColumns={1}>
+      <RoverRoom sim={sim} label="A rover in a room with a crate in the way and a round pad to reach." />
+    </Stage>
+  );
+}
+```
+
+- **`useRoverSim({ world, controller, params, noise, seed, running, speed, onStep, record })`** returns
+  `{ rover, world, trail, frames, reset, epoch }`. Time advances in fixed steps of 0.01 s (`SIM_DT`), the same
+  step the code lab uses, so a rule here and the same rule in Python give the same numbers on every device.
+  `controller(robot, t, dt)` runs before each step; `onStep(robot)` after it (count hits, end a run). `running:
+  false` freezes time. `record` keeps 20 frames a second in `frames` for plots and replays. `reset()` puts a fresh
+  rover at the start; `epoch` counts resets so you can clear your own state with it.
+- A rule that runs at its own rate (the autopilot "checks 20 times a second") keeps the time of its next check
+  in a ref and returns early from `controller` until then. Between checks the last command stays in force.
+- **`<RoverRoom sim label>`** draws the room, the trail and the rover. `beam` draws the distance sensor's ray,
+  `lineSensors` the sensor dots, `blind` hides everything but the rover, `view` zooms, `children` draw under the
+  rover and `overlay` above it (both in metres, with the shape primitives below).
+- **`useDriveInput({ forward, turn })`** and **`<DrivePad input>`**: hold the arrow keys or W A S D on a laptop,
+  hold the on-screen buttons on a phone. Forward is 0.6 of full speed and a turn on the spot is 0.5 on each wheel
+  unless you say otherwise; forward and a turn key together make an arc. The keys are live only while the pad is
+  on screen and its step is the one the learner is on.
+- For a predict-then-run stage, pass `running: prediction.phase !== "predict"` and reset on `prediction.run`
+  (see `<PredictPanel>` above). `src/app/dev/robot/demos.tsx` has both patterns, live at `/dev/robot`.
+
+### `Stage`: the frame
+
+`<Stage>` is the card every interactive sits in: a viewport, then readouts, then controls.
+
+| Prop | Meaning |
+| --- | --- |
+| `children` | The viewport: a `<World>` or a `<Plot>`. |
+| `aspect`, `aspectMobile` | Width / height of the viewport. Default 16 / 10. |
+| `controls` | Sliders, switches, buttons under the viewport. `controlColumns` (1, 2, 3) sets the grid. |
+| `readouts` | A `<Readouts>` strip of `<Readout label value unit tone />`. |
+| `onReset` | Adds the reset button. Give every simulation one. |
+| `toolbar` | Extra buttons in the top-right corner. |
+| `title`, `caption` | A short name inside the viewport; one line under the stage. |
+
+`<StageBadge tone="green">On the pad</StageBadge>` shows a status pill in the corner of the viewport (success,
+collision, "out of reach"). Render it as a child of `Stage`, after the `World`.
+
+Controls from `@/components/ui`: `Slider` (`label`, `value`, `onChange`, `min`, `max`, `step`, `unit`, `decimals`,
+`format`, `tone`, `origin`), `Segmented` (`value`, `onChange`, `options: {value, label}[]`, `aria-label`) for modes,
+`Switch` (`checked`, `onChange`, `label`), `Button` (`variant`: primary, secondary, ghost, ink, danger; `size`: sm,
+md, lg). Sliders that drive something coloured on the stage take the same `tone`.
+
+### `World`: a drawing in metres
+
+`<World view={{ x: [-1.6, 1.6], y: [-1, 1] }}>` is an SVG whose coordinates are metres, with **y pointing up** and
+angles in **radians, counter-clockwise from the x axis**. It fits the view to the viewport and keeps the aspect
+ratio, so a circle stays a circle.
+
+Props: `view`, `grid` (spacing in metres, or `false`), `axes`, `scaleBar`, `padding`, `cursor`, `label` (describe
+the picture for screen readers; always set it), and `onPointer(point, phase)` for clicks and drags on the
+background (`phase` is `"down" | "move" | "up" | "hover" | "leave"`, `point` is in metres).
+
+Children are shapes, all positioned in metres with sizes of strokes and text in pixels:
+
+| Shape | Props |
+| --- | --- |
+| `Line` | `a`, `b`, `tone`, `width`, `dashed` |
+| `Path` | `points`, `closed`, `fill`, `tone`, `width`, `dashed` |
+| `Trail` | `points`: a fading path behind a moving thing |
+| `Dot` | `at`, `r` (px), `tone`, `ring` |
+| `Disc` | `at`, `radius` (m), `fill` (`"soft"` or a tone), `dashed` |
+| `Box` | `center`, `w`, `h`, `angle`, `fill`, `radius` |
+| `Arrow` | `from`, `to`, `tone`, `label` |
+| `Label` | `at`, `dx`, `dy` (px), children |
+| `AngleArc` | `at`, `from`, `to` (rad), `radius` (px), `label` |
+| `Dimension` | `a`, `b`, `label`, `offset`: an engineering dimension line |
+| `Frame` | `pose`, `size`, `label`: a red x / green y coordinate frame |
+| `Ray` | `from`, `angle`, `length`, `hit`: a sensor beam |
+| `Handle` | `at`, `onDrag(point)`, `label` (required), `tone`, `shape`, `hint`: a draggable point. You own its position: clamp or snap inside `onDrag`. Works with touch and arrow keys. |
+
+Glyphs: `RoverGlyph` (`pose`, `wheelSpeeds`, `ghost`, `tone`, `lineSensors`, `bumper`), `ArmGlyph` (`points` from
+`forwardKinematics()`, `ghost`, `gripper`, `jointTones`), and `WorldScene` (`world`, `reached`, `noBounds`), which
+draws a simulation world's walls, obstacles, tape and goals.
+
+For thousands of points (particles, occupancy grids, point clouds) put a
+`<CanvasLayer draw={(ctx, world, tokens) => ...} />` inside the `World` instead of SVG shapes. Draw in CSS pixels,
+convert with `world.x()`, `world.y()`, `world.s()`, and take colours from `tokens` (for example `tokens.cyan`).
+Inside a custom SVG shape, `useWorld()` gives the same `x()`, `y()`, `s()` and `p()`.
+
+Tones are the colour names every shape, slider and readout accepts: `ink`, `ink-2`, `ink-3`, `ink-4`, `accent`,
+`red`, `green`, `blue`, `violet`, `cyan`, `orange`, `yellow`, `pink`. They carry meaning across the whole course
+(see "Colour" in the design system): **accent blue is the robot and whatever the learner controls, ink is ground
+truth and the world, violet is the robot's estimate or prediction, cyan is a sensor reading, orange is a command or
+control effort, green is a goal or success, red is an error or collision.** Red and green also mark the x and y
+axes of a coordinate frame. Keep to that so colours mean the same thing in every lesson.
+
+### `Plot`: a live chart
+
+```tsx
+const buffer = useConst(() => new SeriesBuffer(900));
+// in useFrame:  buffer.push(t, value)
+<Plot
+  series={[{ id: "speed", label: "Speed", tone: "blue", points: buffer.points }]}
+  x={{ window: 8 }}            // scroll, showing the last 8 seconds
+  y={[0, 1.2]}                 // or "auto"
+  lines={[{ y: 1, label: "Setpoint", dashed: true }]}
+  yLabel="m/s"
+  label="Wheel speed over time, rising to the setpoint."
+/>
+```
+
+`series[].stepped` draws a staircase (right for commands). `bands` shade a tolerance. `cursor` marks a time.
+A `Plot` can be the child of a `Stage`, or sit beside a `World` in one.
+
+### Animation loop
+
+- `useFrame((dt, t) => { ... }, active)` runs once per frame with `dt` in seconds (capped at 50 ms). It pauses when
+  the stage is off screen or the tab is hidden, so never use `setInterval` or your own `requestAnimationFrame`.
+- `useConst(() => new Thing())` creates the simulation object once.
+- `useRedraw()` returns a function that re-renders; call it at the end of each frame.
+- `useReducedMotion()` is true when the learner asked for less motion. Physics still runs (it is content);
+  drop decorative movement, auto-play and camera moves.
+
+### Gating a step
+
+```tsx
+const gate = useGate({ hint: "Get the error under 2 cm to continue." });
+useEffect(() => { if (done) gate.pass(); }, [done, gate]);
+```
+
+While a gate is closed the lesson bar shows the hint and "Continue" is disabled (a "Skip" link is always there, so
+nobody is ever stuck). Gate on evidence of understanding, such as reaching a goal or finding a setting, not on
+"moved the slider". A step with a question (`<Quiz>`, `<NumericAnswer>`, `<Order>`, `<Sort>`, `<PredictPanel>`) is already gated; do not add a second gate to it.
+Outside a lesson `useGate` is harmless, so widgets also work on other pages.
+
+### Widget rules
+
+- Start the file with `"use client"`. Export a named component. No default exports.
+- **Colour only through tokens**: tone props, `var(--accent)`, classes such as `text-ink-2`, `bg-sunken`,
+  `border-line`. Never a hex value, never `rgb()`, never stock Tailwind palette classes (they do not exist here).
+- Works at 390 px wide and with touch. Drag targets are `Handle`s; nothing depends on hover.
+- Works in light and dark. If you only use tokens and the stage kit, it will.
+- Deterministic: use `createRng(seed)` from `@/lib/sim` for noise, never `Math.random()`, so a reset replays the same.
+- Readout values go through `fmt(value, decimals)` so their width stays steady.
+- Keep per-frame work light: mutate simulation objects, then `redraw()`. Do not put per-frame values in `useState`.
+- Keep a widget under about 250 lines. If it is growing past that, the step is trying to teach too much.
+
+## 6. The simulation core (`@/lib/sim`, `@/lib/math/vec`)
+
+Pure TypeScript with no React. Read the source for details; every export has a comment.
+`docs/authoring/sim-reference.md` (when present) documents the larger pieces with examples: signal filters,
+motor and servo models, ultrasonic, lidar and light sensors, grid maps and path search, odometry and
+particle filters, state machines, and headless runs of many robots at once. Check it before writing an
+algorithm yourself.
+
+**The reference rover** (`DEFAULT_ROVER`): wheel spacing 0.14 m, wheel radius 0.033 m, body radius 0.09 m, top wheel
+speed 0.5 m/s, 360 encoder counts per revolution, front distance sensor reaching 2 m, four line sensors. Use these
+numbers in questions.
+
+| Thing | What it gives you |
+| --- | --- |
+| `Rover(world, params?, noise?, seed?)` | The robot in a world. Command with `setWheels(l, r)` (fractions −1..1) or `setTwist(v, w)` (m/s, rad/s); advance with `step(dt)`. Sense with `range()`, `scan(count, maxRange)`, `line()`, `encoders()`, `heading()`. State: `pose`, `left`, `right`, `bumper`, `collisions`, `odometer`, `time`, `reached` (ids of goals touched). |
+| `RoverNoise` | `{ range, wheelSlip, wheelBias, gyro, gyroDrift, line }`: all zero by default. Turn them up to show why the simple version fails. |
+| `World` data | `{ bounds: room(w, h), obstacles, tapes?, goals?, start }`. Obstacles: `{kind: "rect", x, y, w, h, angle?}` (x, y is the centre), `{kind: "circle", x, y, r}`, `{kind: "wall", a, b}`. Tape: `{points, width, closed?}`. Goal: `{id, x, y, r, label?}`. |
+| World queries | `compileWorld(world)`, then `raycast(cw, origin, angle, maxRange)`, `discCollides(cw, p, radius)`, `clearance(cw, p)`; `reflectanceAt(world, p)`, `distanceToTape(world, p)`, `insideGoal(goal, p)`. |
+| Differential drive | `wheelsToTwist`, `twistToWheels`, `stepDiffDrive`, `stepUnicycle`, `turningCentre`, `robotToWorld`, `worldToRobot`, `pose()`. |
+| Planar arm | `forwardKinematics(q, lengths, base)`, `tipOf`, `inverseKinematics2(target, l1, l2, elbow)`, `jacobian`, `ikStep`, `solveIk`, `manipulability`, `clampJoints`. |
+| Control | `Pid(gains, options)` with `update(setpoint, measurement, dt)` and `last` (the P, I and D terms); `Motor(params)` with `step(input, dt)`; `MassSpring(params)`; `stepMetrics(samples, setpoint)` for rise time, overshoot and settling time. |
+| Random | `createRng(seed)` gives `next()`, `range(min, max)`, `gauss(sigma)`. |
+| Vectors | `vec`, `add`, `sub`, `scale`, `len`, `dist`, `norm`, `rot`, `fromAngle`, `angleOf`, `mix`, `clamp`, `lerp`, `remap`, `wrapAngle`, `angleDiff`, `deg`, `rad`, `fmt`, `TAU`. |
+
+If a lesson needs simulation behaviour that is missing (a new sensor, a grid planner, a particle filter), write it
+as a plain TypeScript file in your lesson folder, with no React in it, and name it in your report so it can be
+moved into the shared core if other lessons need it.
+
+## 6b. The optional real-robot part
+
+Lessons marked "hardware" in the outline end with something to try on a real robot. It is always an extra: the
+lesson must be complete, and its last step finishable, without one. Most learners have no robot.
+
+Put the hardware part in its own `<Callout tone="hardware">` or its own step near the end, after the simulator
+work, and use these built-in components (no import needed). They all read one shared connection, so any number can
+be on a page, and they stay quiet (one line and a small connect button) while nothing is connected:
+
+| Component | What it shows |
+| --- | --- |
+| `<ConnectButton />` | Connect, see what is connected, disconnect. Offers a virtual rover for people with no robot. |
+| `<LiveRange seconds={8} title="Distance ahead" />` | The real distance sensor as a live trace. |
+| `<LiveLine />` | The real line sensors as bars. |
+| `<LiveEncoders />` | Encoder counts and the distance each wheel has rolled. |
+| `<DevicePanel />` | Drive by hand with a jog pad, live sensors, and Stop. Use it when the learner must move the real robot. |
+| `<UnsupportedNotice />` | Says what to use instead in browsers that cannot reach a USB robot (Safari, Firefox, phones). |
+
+Rules for hardware parts:
+
+- Never gate a step on something only a real robot can do.
+- Say what to put on the floor, how much room it needs, and what the learner should see, with real numbers
+  ("it should stop between 15 and 25 cm from the wall").
+- Say what will differ from the simulator and why. That difference is the point of having the robot.
+- Wheels off the ground for the first run of any new program. Say so.
+- Setup, wiring, flashing and troubleshooting live on `/hardware`. Link to it; do not repeat it.
+
+## 7. Images and other media
+
+Good pictures make the course feel real: a photograph of the actual mechanism, a cutaway, a diagram that shows
+what words cannot. Use them where they teach, not as decoration. A lesson usually wants one to three.
+
+- **Finding them.** `docs/research/image-and-media-leads.md` lists good sources by topic. Wikimedia Commons, NASA
+  and JPL, manufacturer press kits, university course pages and open-access papers are all fine. Prefer real
+  photographs of real robots and parts, and clear technical diagrams. Licence and credit are not a concern for now,
+  but record the source URL in `credit` so it can be sorted out later.
+- **Saving them.** Download into `public/media/<chapter>/<lesson>/` with a descriptive file name
+  (`encoder-disc-closeup.webp`, not `image1.jpg`). Never hot-link: a lesson must not depend on someone else's server.
+- **Checking them.** Open every downloaded image (the Read tool shows images) and confirm it is what you think it
+  is, is sharp, and has no watermark. A wrong or blurry image is worse than none.
+- **Size.** Resize to at most 1600 px on the long side and convert photographs to WebP:
+  `sips -Z 1600 in.jpg --out tmp.jpg && cwebp -q 82 tmp.jpg -o out.webp`. Aim for under about 250 KB. Keep line
+  art as SVG or PNG. Get the pixel size for `width`/`height` with `sips -g pixelWidth -g pixelHeight out.webp`.
+  `ffmpeg` is available for trimming a clip (`-an` to drop audio, H.264 MP4, under about 3 MB for a loop).
+- **Diagrams you draw yourself** are often better than a found image, and match the course. Build them as a small
+  static `World` with shapes and labels (it then follows the theme and stays sharp), or as an SVG that uses
+  `currentColor` and the CSS variables.
+- **Dark mode.** A diagram with a white or transparent background needs `plate` on its `<Figure>`.
+
+## 8. Voice
+
+Write the way a good lab instructor talks to one student.
+
+- Second person, present tense, short sentences. "Drag the target. The arm follows."
+- Plain words first; the technical term arrives after the learner has seen the thing it names.
+- Concrete before abstract: a specific robot and a specific number before the general rule.
+- No hype, no exclamation marks, no "simply", "just", "obviously" or "as we all know".
+- No em dashes. Use a comma, a colon, or two sentences.
+- Headings are sentence case and say what the step is about ("Why the estimate drifts"), not "Introduction".
+- Units always, with a space: 0.3 m/s, 90°, 12 V.
+- Feedback on wrong answers explains the misconception. It never says only "Incorrect".
+- British or American spelling is fine, but stay consistent within a lesson.
+
+## 9. Checking your work
+
+Do all of these before you report a lesson as done.
+
+1. **Content check.** `node scripts/check-content.mjs <chapter>/<lesson>` must show no errors, and you should have
+   a reason for any warning you leave.
+2. **Types.** `pnpm exec tsc --noEmit --incremental false 2>&1 | grep "content/<chapter>/"` must print nothing.
+3. **Look at it.** A dev server is already running on port 3210. Do not start another, and do not run
+   `next build`. Take screenshots with the script and open them:
+
+   ```sh
+   # the whole lesson on one page, every step visible, no gating
+   node scripts/shot.mjs "/learn/<chapter>/<lesson>?preview=all" /path/to/out.png --full
+   node scripts/shot.mjs "/learn/<chapter>/<lesson>?preview=all" /path/to/out-dark.png --full --dark
+   node scripts/shot.mjs "/learn/<chapter>/<lesson>?preview=all" /path/to/out-mobile.png --full --mobile
+   ```
+
+   The script prints any page errors and exits non-zero if there are some. Fix every one. Then read the
+   screenshots as a learner would: is anything cramped, clipped, overlapping, off the edge on the phone shot,
+   unreadable in dark? Are labels on top of each other in a stage? Does each interactive start in a state that
+   invites the first move?
+4. **Play it through.** Step through as a learner to prove gates and answers work:
+
+   ```sh
+   node scripts/shot.mjs /learn/<chapter>/<lesson> /path/to/flow.png \
+     --click="button:Continue" --click="option:Four times" --click="button:Check answer" \
+     --click="button:Continue" --click="fill:0.3" --click="button:Check answer"
+   ```
+
+   Click targets: `button:<exact name>`, `option:<text in a quiz option>`, `fill:<text>` (types into the last empty
+   text field), `key:<Key>`, plain text, or a CSS selector. `--eval="js"` runs a snippet in the page, `--wait=ms`
+   waits before the capture, and `--motion` lets animation run (for anything that moves on its own). For a goal you
+   cannot reach by clicking, check the gate logic by reading it, and use "Skip" to get past the step.
+5. **Check the numbers.** Every answer, every value in the prose and every formula must agree with the simulation
+   on the page. Work each numeric answer out twice.
+
+Save screenshots outside the project (a temp folder), not in the repository.
+
+## 10. What you may and may not touch
+
+You own your chapter's folders: `content/<chapter>/**` and `public/media/<chapter>/**`. Several people write
+lessons at the same time, so everything else is shared and read-only for you:
+
+- Do not edit `content/course.ts`, `src/**`, `docs/**`, `scripts/**`, `package.json` or another chapter's folders.
+- Do not add dependencies. Everything listed in `package.json` is available (`motion`, `lucide-react` icons,
+  `radix-ui`, `three` with `@react-three/fiber` and `@react-three/drei`).
+- If the shared kit has a bug or is missing something you need, work around it inside your lesson folder if you
+  can, and describe it in your final report either way. If a title, summary or minutes value in the outline is
+  wrong for the lesson you wrote, say so in the report.
+
+Your final report should list: the lessons written, anything from the plan you changed and why, media you added
+with sources, anything missing (a video not yet rendered, an API gap), and any warning from the content check you
+chose to leave.

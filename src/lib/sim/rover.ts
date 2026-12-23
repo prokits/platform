@@ -1,0 +1,287 @@
+import { type Vec2, clamp } from "@/lib/math/vec";
+import { type Pose, robotToWorld, stepUnicycle, wheelsToTwist, twistToWheels } from "./diffdrive";
+import { type CompiledWorld, type World, compileWorld, discCollides, hasMotion, insideGoal, motionOffset, raycast, reflectanceAt, worldAt } from "./world";
+import { type Rng, createRng } from "./rng";
+
+/** Physical description of the course's reference rover (a small two-wheeled robot). */
+export type RoverParams = {
+  /** Distance between the two drive wheels, m. */
+  wheelBase: number;
+  /** Wheel radius, m. */
+  wheelRadius: number;
+  /** Radius of the round chassis, m. */
+  bodyRadius: number;
+  /** Rim speed at full command, m/s. */
+  maxWheelSpeed: number;
+  /** Encoder counts per wheel revolution. */
+  ticksPerRev: number;
+  /** Maximum reading of the front distance sensor, m. */
+  rangeMax: number;
+  /**
+   * Half-width of the distance sensor's beam, rad. The reading is the nearest thing inside the beam. 0 (the default)
+   * is a single ray straight ahead, which looks past the corner of a crate that the body is about to clip.
+   */
+  rangeBeam?: number;
+  /** Positions of the downward-facing line sensors in the robot frame (x forward, y left), m. */
+  lineSensors: Vec2[];
+  /** Motor time constant while speeding up, s. 0 means the wheels reach the commanded speed instantly. */
+  motorTau: number;
+  /**
+   * Motor time constant while a wheel's command is nearer zero than its speed (slowing, stopping, or reversing
+   * until it passes zero), s. Small motor drivers short-brake, so this is shorter than `motorTau`. Defaults to `motorTau`.
+   */
+  brakeTau?: number;
+  /** Speed each wheel loses to what the rover carries, m/s, in the direction it turns. A wheel commanded slower than this does not turn. */
+  load?: number;
+  /** Draw the package on the rover. */
+  payload?: boolean;
+};
+
+/** The package on the rover: slower wheels and a slower response. Spread it into `params`. */
+export const PAYLOAD: Partial<RoverParams> = { load: 0.04, motorTau: 0.1, brakeTau: 0.02, payload: true };
+
+export const DEFAULT_ROVER: RoverParams = {
+  wheelBase: 0.14,
+  wheelRadius: 0.033,
+  bodyRadius: 0.09,
+  maxWheelSpeed: 0.5,
+  ticksPerRev: 360,
+  rangeMax: 2,
+  lineSensors: [
+    { x: 0.075, y: 0.03 },
+    { x: 0.08, y: 0.01 },
+    { x: 0.08, y: -0.01 },
+    { x: 0.075, y: -0.03 },
+  ],
+  motorTau: 0.08,
+};
+
+/** Imperfections. All default to zero: a perfect robot in a perfect world. */
+export type RoverNoise = {
+  /** Std-dev of distance-sensor noise, m. */
+  range?: number;
+  /** Each wheel's speed is scaled by (1 + gauss(wheelSlip)) every step. */
+  wheelSlip?: number;
+  /** Constant mismatch between the wheels: the right wheel runs at (1 + wheelBias) of its command. */
+  wheelBias?: number;
+  /** Std-dev of gyro heading noise per second, rad. */
+  gyro?: number;
+  /** Constant gyro drift, rad/s. */
+  gyroDrift?: number;
+  /** Std-dev of line-sensor noise (0..1 units). */
+  line?: number;
+};
+
+export type RoverFrame = {
+  t: number;
+  pose: Pose;
+  /** Actual wheel rim speeds, m/s. */
+  left: number;
+  right: number;
+  range: number;
+  line: number[];
+  bumper: boolean;
+  /** Ids of goals reached so far. */
+  goals: string[];
+};
+
+export class Rover {
+  readonly params: RoverParams;
+  readonly world: World;
+  readonly noise: RoverNoise;
+  private cw: CompiledWorld;
+  private rng: Rng;
+  private moving: boolean;
+  /** The world as it stands now: scripted obstacles are where they have got to. Draw this one. */
+  scene: World;
+
+  pose: Pose;
+  /** Commanded wheel rim speeds, m/s. */
+  cmdLeft = 0;
+  cmdRight = 0;
+  /** Actual wheel rim speeds, m/s. */
+  left = 0;
+  right = 0;
+  /** Total wheel rotation, rad. */
+  private wheelAngleLeft = 0;
+  private wheelAngleRight = 0;
+  private gyroHeading: number;
+  time = 0;
+  bumper = false;
+  /** Number of steps in which the robot was pressed against something. */
+  collisions = 0;
+  /** Distance travelled along the path, m. */
+  odometer = 0;
+  reached = new Set<string>();
+
+  constructor(world: World, params: Partial<RoverParams> = {}, noise: RoverNoise = {}, seed = 7) {
+    this.world = world;
+    this.params = { ...DEFAULT_ROVER, ...params };
+    this.noise = noise;
+    this.moving = hasMotion(world);
+    this.scene = worldAt(world, 0);
+    this.cw = compileWorld(this.scene);
+    this.rng = createRng(seed);
+    this.pose = { ...world.start };
+    this.gyroHeading = world.start.theta;
+  }
+
+  /** Command each wheel as a fraction of full speed, -1..1. */
+  setWheels(left: number, right: number): void {
+    this.cmdLeft = clamp(left, -1, 1) * this.params.maxWheelSpeed;
+    this.cmdRight = clamp(right, -1, 1) * this.params.maxWheelSpeed;
+  }
+
+  /** Command forward speed (m/s) and turn rate (rad/s). Wheel speeds are clamped to what the motors can do. */
+  setTwist(v: number, w: number): void {
+    const { left, right } = twistToWheels(v, w, this.params.wheelBase);
+    const max = this.params.maxWheelSpeed;
+    const over = Math.max(Math.abs(left), Math.abs(right)) / max;
+    const k = over > 1 ? 1 / over : 1;
+    this.cmdLeft = left * k;
+    this.cmdRight = right * k;
+  }
+
+  stop(): void {
+    this.cmdLeft = 0;
+    this.cmdRight = 0;
+  }
+
+  /** Move the scripted obstacles on by one step. One that runs into the rover pushes it along. Returns true if the rover was pushed. */
+  private advanceScene(dt: number): boolean {
+    const r = this.params.bodyRadius;
+    const t0 = this.time;
+    const t1 = this.time + dt;
+    this.scene = worldAt(this.world, t1);
+    this.cw = compileWorld(this.scene);
+    if (!discCollides(this.cw, this.pose, r)) return false;
+    let px = 0;
+    let py = 0;
+    this.world.obstacles.forEach((o, i) => {
+      if (!o.motion) return;
+      const a = motionOffset(o.motion, t0);
+      const b = motionOffset(o.motion, t1);
+      if (a.x === b.x && a.y === b.y) return;
+      const alone = compileWorld({ ...this.scene, walled: false, obstacles: [this.scene.obstacles[i]] });
+      if (discCollides(alone, this.pose, r)) {
+        px += b.x - a.x;
+        py += b.y - a.y;
+      }
+    });
+    const length = Math.hypot(px, py);
+    if (length === 0) return false;
+    // Carried along with the obstacle, then eased clear of it so the rover is touching, not overlapping.
+    let pushed = { ...this.pose, x: this.pose.x + px, y: this.pose.y + py };
+    for (let k = 0; k < 12 && discCollides(this.cw, pushed, r); k++) {
+      pushed = { ...pushed, x: pushed.x + (px / length) * 0.0005, y: pushed.y + (py / length) * 0.0005 };
+    }
+    // Squeezed between the obstacle and something else: it stays where it is.
+    if (!discCollides(this.cw, pushed, r)) this.pose = pushed;
+    return true;
+  }
+
+  step(dt: number): void {
+    const { motorTau, wheelBase, wheelRadius, bodyRadius } = this.params;
+    const brakeTau = this.params.brakeTau ?? motorTau;
+    const load = this.params.load ?? 0;
+    const follow = (command: number, speed: number): number => {
+      const target = load > 0 ? Math.sign(command) * Math.max(0, Math.abs(command) - load) : command;
+      const braking = speed !== 0 && (Math.sign(target) !== Math.sign(speed) || Math.abs(target) < Math.abs(speed));
+      const tau = braking ? brakeTau : motorTau;
+      return speed + (target - speed) * (tau > 0 ? 1 - Math.exp(-dt / tau) : 1);
+    };
+    this.left = follow(this.cmdLeft, this.left);
+    this.right = follow(this.cmdRight, this.right);
+    const pushed = this.moving ? this.advanceScene(dt) : false;
+
+    const slip = this.noise.wheelSlip ?? 0;
+    const bias = this.noise.wheelBias ?? 0;
+    const groundLeft = this.left * (1 + (slip ? this.rng.gauss(slip) : 0));
+    const groundRight = this.right * (1 + bias) * (1 + (slip ? this.rng.gauss(slip) : 0));
+
+    // Encoders count what the wheels did, whether or not the robot actually moved.
+    this.wheelAngleLeft += (this.left * dt) / wheelRadius;
+    this.wheelAngleRight += (this.right * dt) / wheelRadius;
+
+    const { v, w } = wheelsToTwist(groundLeft, groundRight, wheelBase);
+    const next = stepUnicycle(this.pose, v, w, dt);
+    if (discCollides(this.cw, next, bodyRadius)) {
+      // Blocked: the robot can still pivot, but it cannot push through.
+      const pivot = { x: this.pose.x, y: this.pose.y, theta: next.theta };
+      this.pose = pivot;
+      this.bumper = true;
+      this.collisions += 1;
+    } else {
+      this.odometer += Math.hypot(next.x - this.pose.x, next.y - this.pose.y);
+      this.pose = next;
+      this.bumper = false;
+    }
+    if (pushed) {
+      if (!this.bumper) this.collisions += 1;
+      this.bumper = true;
+    }
+
+    const gyroRate = w + (this.noise.gyroDrift ?? 0);
+    this.gyroHeading += gyroRate * dt + (this.noise.gyro ? this.rng.gauss(this.noise.gyro * Math.sqrt(dt)) : 0);
+
+    this.time += dt;
+    for (const goal of this.world.goals ?? []) {
+      if (!this.reached.has(goal.id) && insideGoal(goal, this.pose)) this.reached.add(goal.id);
+    }
+  }
+
+  /** Front distance sensor, m. */
+  range(): number {
+    const origin = robotToWorld(this.pose, { x: this.params.bodyRadius, y: 0 });
+    const beam = this.params.rangeBeam ?? 0;
+    let d = raycast(this.cw, origin, this.pose.theta, this.params.rangeMax);
+    if (beam > 0) {
+      for (const k of [-1, -0.5, 0.5, 1]) d = Math.min(d, raycast(this.cw, origin, this.pose.theta + k * beam, this.params.rangeMax));
+    }
+    const noisy = d + (this.noise.range ? this.rng.gauss(this.noise.range) : 0);
+    return clamp(noisy, 0, this.params.rangeMax);
+  }
+
+  /** A ring of `count` distance readings, starting straight ahead and going counter-clockwise. */
+  scan(count = 36, maxRange = this.params.rangeMax): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const a = this.pose.theta + (i / count) * Math.PI * 2;
+      const d = raycast(this.cw, this.pose, a, maxRange);
+      out.push(clamp(d + (this.noise.range ? this.rng.gauss(this.noise.range) : 0), 0, maxRange));
+    }
+    return out;
+  }
+
+  /** Line sensor readings, left to right: 1 = bright floor, 0 = dark tape. */
+  line(): number[] {
+    return this.params.lineSensors.map((s) => {
+      const value = reflectanceAt(this.world, robotToWorld(this.pose, s));
+      return clamp(value + (this.noise.line ? this.rng.gauss(this.noise.line) : 0), 0, 1);
+    });
+  }
+
+  /** Encoder counts (left, right). */
+  encoders(): [number, number] {
+    const k = this.params.ticksPerRev / (Math.PI * 2);
+    return [Math.trunc(this.wheelAngleLeft * k), Math.trunc(this.wheelAngleRight * k)];
+  }
+
+  /** Heading from the gyro, rad. Drifts if gyro noise is configured. */
+  heading(): number {
+    return this.gyroHeading;
+  }
+
+  frame(): RoverFrame {
+    return {
+      t: this.time,
+      pose: { ...this.pose },
+      left: this.left,
+      right: this.right,
+      range: this.range(),
+      line: this.line(),
+      bumper: this.bumper,
+      goals: [...this.reached],
+    };
+  }
+}

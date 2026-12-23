@@ -1,0 +1,387 @@
+/**
+ * The scene library: every named level a code lab can run in.
+ * Pure data and geometry, shared by the worker (physics) and the UI (drawing).
+ *
+ * Reference rover: 9 cm body radius, 14 cm wheel base, 0.5 m/s at full command, 2 m range sensor.
+ * Everything is in metres, +x right, +y up.
+ */
+import type { Vec2 } from "@/lib/math/vec";
+import { type Obstacle, type World, room } from "@/lib/sim";
+import type { ArmScene, LabKind, MotorScene, RoverScene, Scene, SceneInput } from "./types";
+
+const PI = Math.PI;
+
+/** Points along a circular arc, for building tape paths. */
+function arc(cx: number, cy: number, r: number, from: number, to: number, steps = 10): Vec2[] {
+  const out: Vec2[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = from + ((to - from) * i) / steps;
+    out.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
+  }
+  return out;
+}
+
+/** A closed rounded rectangle, counter-clockwise, starting on the bottom edge. */
+function roundedLoop(halfW: number, halfH: number, r: number): Vec2[] {
+  return [
+    ...arc(halfW - r, -halfH + r, r, -PI / 2, 0),
+    ...arc(halfW - r, halfH - r, r, 0, PI / 2),
+    ...arc(-halfW + r, halfH - r, r, PI / 2, PI),
+    ...arc(-halfW + r, -halfH + r, r, PI, (3 * PI) / 2),
+  ];
+}
+
+/** An S-bend: flat, a smooth climb of 2·amp over 2·half metres, flat again. */
+function sBend(x0: number, x1: number, half: number, amp: number): Vec2[] {
+  const out: Vec2[] = [{ x: x0, y: -amp }];
+  const steps = 28;
+  for (let i = 0; i <= steps; i++) {
+    const x = -half + (2 * half * i) / steps;
+    out.push({ x, y: amp * Math.sin((PI * x) / (2 * half)) });
+  }
+  out.push({ x: x1, y: amp });
+  return out;
+}
+
+const wall = (ax: number, ay: number, bx: number, by: number): Obstacle => ({ kind: "wall", a: { x: ax, y: ay }, b: { x: bx, y: by } });
+
+/* -------------------------------------------------------------------------- */
+/*  Rover                                                                     */
+/* -------------------------------------------------------------------------- */
+
+const openFloor: RoverScene = {
+  kind: "rover",
+  title: "Open floor",
+  world: {
+    bounds: room(3.2, 2),
+    obstacles: [],
+    start: { x: -0.6, y: -0.5, theta: 0 },
+  },
+};
+
+const corridor: RoverScene = {
+  kind: "rover",
+  title: "Corridor",
+  world: {
+    bounds: room(3.6, 1.6),
+    // Two solid blocks leave a 60 cm wide passage down the middle.
+    obstacles: [
+      { kind: "rect", x: 0, y: 0.55, w: 3.6, h: 0.5 },
+      { kind: "rect", x: 0, y: -0.55, w: 3.6, h: 0.5 },
+    ],
+    goals: [{ id: "end", x: 1.45, y: 0, r: 0.2, label: "End" }],
+    start: { x: -1.5, y: 0, theta: 0 },
+  },
+};
+
+const wallStop: RoverScene = {
+  kind: "rover",
+  title: "Wall stop",
+  world: {
+    bounds: room(3.2, 1.6),
+    // The wall's face is at x = 1.2. The stop zone puts the rover's nose 30 cm short of it.
+    obstacles: [{ kind: "rect", x: 1.3, y: 0, w: 0.2, h: 1.2, label: "Wall" }],
+    goals: [{ id: "stop", x: 0.81, y: 0, r: 0.08, label: "Stop here" }],
+    start: { x: -1.25, y: 0, theta: 0 },
+  },
+};
+
+const squareCourse: RoverScene = {
+  kind: "rover",
+  title: "Square course",
+  world: {
+    bounds: room(2.4, 2.4),
+    obstacles: [{ kind: "rect", x: 0, y: 0, w: 0.4, h: 0.4 }],
+    goals: [
+      { id: "a", x: -0.6, y: -0.6, r: 0.14, label: "A" },
+      { id: "b", x: 0.6, y: -0.6, r: 0.14, label: "B" },
+      { id: "c", x: 0.6, y: 0.6, r: 0.14, label: "C" },
+      { id: "d", x: -0.6, y: 0.6, r: 0.14, label: "D" },
+    ],
+    start: { x: -0.6, y: -0.6, theta: 0 },
+  },
+};
+
+const slalom: RoverScene = {
+  kind: "rover",
+  title: "Slalom",
+  world: {
+    bounds: room(3.6, 1.8),
+    obstacles: [
+      { kind: "circle", x: -0.75, y: 0, r: 0.07 },
+      { kind: "circle", x: 0, y: 0, r: 0.07 },
+      { kind: "circle", x: 0.75, y: 0, r: 0.07 },
+    ],
+    goals: [
+      { id: "gate-1", x: -0.75, y: 0.4, r: 0.16, label: "1" },
+      { id: "gate-2", x: 0, y: -0.4, r: 0.16, label: "2" },
+      { id: "gate-3", x: 0.75, y: 0.4, r: 0.16, label: "3" },
+      { id: "finish", x: 1.45, y: 0, r: 0.18, label: "Finish" },
+    ],
+    start: { x: -1.45, y: 0, theta: 0 },
+  },
+};
+
+const lineLoop: RoverScene = {
+  kind: "rover",
+  title: "Line loop",
+  world: {
+    bounds: room(3.2, 2.2),
+    obstacles: [],
+    tapes: [{ points: roundedLoop(1.05, 0.65, 0.4), width: 0.03, closed: true }],
+    // The finish sits just behind the start, so the only honest way into it is all the way round.
+    goals: [
+      { id: "halfway", x: 0, y: 0.65, r: 0.15, label: "Halfway" },
+      { id: "finish", x: -0.55, y: -0.65, r: 0.12, label: "Finish" },
+    ],
+    start: { x: -0.2, y: -0.65, theta: 0 },
+  },
+};
+
+const lineSCurve: RoverScene = {
+  kind: "rover",
+  title: "Line S-curve",
+  world: {
+    bounds: room(3.4, 2),
+    obstacles: [],
+    tapes: [{ points: sBend(-1.45, 1.45, 0.7, 0.5), width: 0.03 }],
+    goals: [{ id: "finish", x: 1.35, y: 0.5, r: 0.15, label: "Finish" }],
+    start: { x: -1.35, y: -0.5, theta: 0 },
+  },
+};
+
+/**
+ * A 5 × 3 grid of 50 cm cells. The way through:
+ * east, north, north, east, south, south, east, north, east, north.
+ * Three dead ends keep a wall-follower honest.
+ */
+const mazeSimple: RoverScene = {
+  kind: "rover",
+  title: "Simple maze",
+  scanner: 36,
+  world: {
+    bounds: { minX: -1.25, maxX: 1.25, minY: -0.75, maxY: 0.75 },
+    obstacles: [
+      wall(-0.25, -0.75, -0.25, 0.25),
+      wall(-0.75, -0.25, -0.75, 0.75),
+      wall(0.25, -0.25, 0.25, 0.75),
+      wall(0.25, 0.25, 0.75, 0.25),
+      wall(0.75, -0.25, 1.25, -0.25),
+    ],
+    goals: [{ id: "exit", x: 1, y: 0.5, r: 0.15, label: "Exit" }],
+    start: { x: -1, y: -0.5, theta: 0 },
+  },
+};
+
+const parking: RoverScene = {
+  kind: "rover",
+  title: "Parking",
+  world: {
+    bounds: room(3.2, 2),
+    // Parked vehicles along the top wall. The free bay is 42 cm wide, between x = -0.01 and x = 0.41.
+    obstacles: [
+      { kind: "rect", x: -0.82, y: 0.72, w: 0.26, h: 0.44 },
+      { kind: "rect", x: -0.14, y: 0.72, w: 0.26, h: 0.44 },
+      { kind: "rect", x: 0.54, y: 0.72, w: 0.26, h: 0.44 },
+      { kind: "rect", x: 1.22, y: 0.72, w: 0.26, h: 0.44 },
+    ],
+    goals: [{ id: "bay", x: 0.2, y: 0.72, r: 0.1, label: "Bay" }],
+    start: { x: -1.2, y: -0.2, theta: 0 },
+  },
+};
+
+const obstacleField: RoverScene = {
+  kind: "rover",
+  title: "Obstacle field",
+  scanner: 36,
+  world: {
+    bounds: room(3.6, 2.2),
+    obstacles: [
+      { kind: "circle", x: -0.7, y: 0.05, r: 0.18 },
+      { kind: "rect", x: 0, y: -0.45, w: 0.35, h: 0.35, angle: 0.4 },
+      { kind: "circle", x: 0.1, y: 0.5, r: 0.15 },
+      { kind: "rect", x: 0.8, y: 0.15, w: 0.3, h: 0.5, angle: -0.3 },
+      { kind: "circle", x: -0.3, y: -0.75, r: 0.12 },
+      { kind: "circle", x: 0.9, y: -0.6, r: 0.14 },
+      { kind: "rect", x: -0.9, y: 0.7, w: 0.4, h: 0.2, angle: 0.2 },
+    ],
+    goals: [{ id: "goal", x: 1.5, y: 0, r: 0.18, label: "Goal" }],
+    start: { x: -1.5, y: 0, theta: 0 },
+  },
+};
+
+/* -------------------------------------------------------------------------- */
+/*  Arm: a two-link arm seen from above, working on a table top               */
+/* -------------------------------------------------------------------------- */
+
+const ARM = {
+  links: [0.3, 0.25],
+  limits: [
+    [-0.35, PI + 0.35],
+    [-2.6, 2.6],
+  ] as [number, number][],
+  // Folded, tip near (0.03, 0.38).
+  start: [2.2, -1.6],
+  view: { x: [-0.62, 0.62], y: [-0.14, 0.62] } as { x: [number, number]; y: [number, number] },
+};
+
+const reachTargets: ArmScene = {
+  kind: "arm",
+  title: "Reach the targets",
+  ...ARM,
+  objects: [],
+  zones: [],
+  targets: [
+    { id: "t1", x: 0.35, y: 0.25, r: 0.025, label: "1" },
+    { id: "t2", x: -0.2, y: 0.42, r: 0.025, label: "2" },
+    { id: "t3", x: -0.38, y: 0.12, r: 0.025, label: "3" },
+  ],
+};
+
+const pickAndPlace: ArmScene = {
+  kind: "arm",
+  title: "Pick and place",
+  ...ARM,
+  objects: [{ id: "block", x: 0.3, y: 0.3, r: 0.03, label: "Block", tone: "blue" }],
+  zones: [{ id: "tray", x: -0.32, y: 0.28, r: 0.075, label: "Tray" }],
+  targets: [],
+};
+
+/* -------------------------------------------------------------------------- */
+/*  Motor                                                                     */
+/* -------------------------------------------------------------------------- */
+
+const positionStep: MotorScene = {
+  kind: "motor",
+  title: "Position step",
+  mode: "position",
+  params: { gain: 2.2, tau: 0.25, maxInput: 12, deadband: 0, load: 0 },
+  target: 2,
+  tolerance: 0.05,
+  duration: 4,
+};
+
+const speedStep: MotorScene = {
+  kind: "motor",
+  title: "Speed step",
+  mode: "speed",
+  params: { gain: 2.2, tau: 0.25, maxInput: 12, deadband: 0, load: 0 },
+  target: 12,
+  tolerance: 0.5,
+  duration: 3,
+};
+
+const armWithGravity: MotorScene = {
+  kind: "motor",
+  title: "Lifting a weight",
+  mode: "position",
+  // A constant load of 2 V worth of torque: a proportional controller alone settles short of the target.
+  params: { gain: 2.2, tau: 0.25, maxInput: 12, deadband: 0, load: 2 },
+  target: 1.5,
+  tolerance: 0.03,
+  duration: 5,
+  visual: "weight",
+};
+
+/* -------------------------------------------------------------------------- */
+/*  Registry                                                                  */
+/* -------------------------------------------------------------------------- */
+
+export const SCENES = {
+  "open-floor": openFloor,
+  corridor,
+  "wall-stop": wallStop,
+  "square-course": squareCourse,
+  slalom,
+  "line-loop": lineLoop,
+  "line-s-curve": lineSCurve,
+  "maze-simple": mazeSimple,
+  parking,
+  "obstacle-field": obstacleField,
+  "reach-targets": reachTargets,
+  "pick-and-place": pickAndPlace,
+  "position-step": positionStep,
+  "speed-step": speedStep,
+  "arm-with-gravity": armWithGravity,
+} satisfies Record<string, Scene>;
+
+export type SceneName = keyof typeof SCENES;
+
+export const SCENE_NAMES = Object.keys(SCENES) as SceneName[];
+
+/** One line about each scene, for the playground's picker and the authoring docs. */
+export const SCENE_SUMMARIES: Record<SceneName, string> = {
+  "open-floor": "An empty room, 3.2 m by 2 m. Nothing to hit but the walls.",
+  corridor: "A straight passage 60 cm wide, with a goal at the far end.",
+  "wall-stop": "A wall straight ahead, and a small circle to stop in, 30 cm short of it.",
+  "square-course": "Four corners, 1.2 m apart, round a pillar. The rover starts on corner A.",
+  slalom: "Three posts in a row. Weave through the gates on alternate sides.",
+  "line-loop": "A loop of dark tape. The finish is just behind the start, so the way in is all the way round.",
+  "line-s-curve": "Dark tape that swings through an S-bend to a finish circle.",
+  "maze-simple": "A small maze of 50 cm cells with three dead ends. This rover has a 360° scanner.",
+  parking: "A row of parked vehicles along the far wall, with one free bay 42 cm wide.",
+  "obstacle-field": "Scattered boxes and posts between the rover and a goal. This rover has a 360° scanner.",
+  "reach-targets": "A two-link arm on a table top, seen from above, with three points to touch.",
+  "pick-and-place": "The same arm, with a block to pick up and a tray to put it in.",
+  "position-step": "A motor with nothing on its shaft. Turn it to 2 rad and hold it there.",
+  "speed-step": "The same motor. Bring it to 12 rad/s and hold that speed.",
+  "arm-with-gravity": "The motor lifts a weight that pulls back all the time. Hold 1.5 rad.",
+};
+
+const DEFAULT_SCENE: Record<LabKind, SceneName> = {
+  rover: "open-floor",
+  arm: "reach-targets",
+  motor: "position-step",
+};
+
+export function sceneNamesFor(kind: LabKind): SceneName[] {
+  return SCENE_NAMES.filter((name) => SCENES[name].kind === kind);
+}
+
+const WORLD_KEYS = ["bounds", "walled", "obstacles", "tapes", "goals", "start"] as const;
+
+export class SceneError extends Error {}
+
+/**
+ * Turn what the author wrote into a complete scene.
+ * Throws a SceneError with a message meant for the author when the input cannot work.
+ */
+export function resolveScene(kind: LabKind, input: SceneInput | undefined): Scene {
+  if (input === undefined) return SCENES[DEFAULT_SCENE[kind]];
+  if (typeof input === "string") {
+    const preset = (SCENES as Record<string, Scene>)[input];
+    if (!preset) throw new SceneError(`There is no scene called "${input}". The ${kind} scenes are: ${sceneNamesFor(kind).join(", ")}.`);
+    if (preset.kind !== kind) throw new SceneError(`The scene "${input}" is a ${preset.kind} scene, but this lab's kind is "${kind}".`);
+    return preset;
+  }
+  const { base, ...rest } = input as { base?: string } & Record<string, unknown>;
+  const start = resolveScene(kind, base ?? DEFAULT_SCENE[kind]);
+  if (start.kind === "rover") {
+    const overrides = rest as Partial<RoverScene> & Partial<World> & { world?: Partial<World> };
+    const world: World = { ...start.world, ...(overrides.world ?? {}) };
+    const scene: Record<string, unknown> = { ...start };
+    for (const [key, value] of Object.entries(overrides)) {
+      if (value === undefined || key === "world") continue;
+      if ((WORLD_KEYS as readonly string[]).includes(key)) (world as Record<string, unknown>)[key] = value;
+      else scene[key] = value;
+    }
+    // A scene built from nothing but a few goals should not inherit a preset's name.
+    if (base === undefined && overrides.title === undefined) scene.title = "Custom scene";
+    return { ...(scene as RoverScene), kind: "rover", world };
+  }
+  const merged = { ...start, ...rest, kind: start.kind } as Scene;
+  if (base === undefined && (rest as { title?: string }).title === undefined) merged.title = "Custom scene";
+  if (merged.kind === "arm") {
+    if (merged.links.length !== merged.start.length || merged.links.length !== merged.limits.length) {
+      throw new SceneError("An arm scene needs one start angle and one [min, max] limit for every link.");
+    }
+  }
+  return merged;
+}
+
+/** The region a rover scene shows when it does not say. */
+export function roverView(scene: RoverScene): { x: [number, number]; y: [number, number] } {
+  if (scene.view) return scene.view;
+  const b = scene.world.bounds;
+  return { x: [b.minX, b.maxX], y: [b.minY, b.maxY] };
+}

@@ -1,0 +1,594 @@
+/*
+ * Class names are read only from the app's own source and the lesson content. Without this, Tailwind scans the
+ * whole repository, including the video project's node_modules and the Python runtime in public/, which is slow
+ * and has crashed the dev server.
+ */
+@import "tailwindcss" source(none);
+@source "../";
+@source "../../content";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* -------------------------------------------------------------------------- */
+/*  Tokens                                                                    */
+/*  Daylight: a white page, near-black ink and one cobalt blue for the thing  */
+/*  you act on. Colour beyond that is used to mean something: green for       */
+/*  progress and right answers, the hues for chapters and for what is drawn   */
+/*  on a stage. Surfaces you can press have a solid edge underneath.          */
+/* -------------------------------------------------------------------------- */
+
+:root {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --sunken: #f3f5f9;
+  --raised: #ffffff;
+
+  --ink: #12151f;
+  --ink-2: #434a5c;
+  --ink-3: #6a7285;
+  --ink-4: #a4abba;
+
+  --line: #e6e9f0;
+  --line-strong: #cdd2de;
+
+  --accent: #3457ff;
+  --accent-hover: #4767ff;
+  --accent-press: #2a49e6;
+  --accent-edge: #2038c4;
+  --on-accent: #ffffff;
+  --mark: rgb(255 213 46 / 0.62);
+
+  --red: #d93a45;
+  --green: #12864a;
+  --blue: #1c7ed6;
+  --violet: #7048e8;
+  --cyan: #0a8296;
+  --orange: #cf4d08;
+  --yellow: #f2b600;
+  --pink: #d6336c;
+
+  --red-edge: #a82832;
+  --green-edge: #0b6336;
+
+  --red-soft: rgb(217 58 69 / 0.1);
+  --green-soft: rgb(18 134 74 / 0.11);
+  --blue-soft: rgb(28 126 214 / 0.1);
+  --violet-soft: rgb(112 72 232 / 0.1);
+  --cyan-soft: rgb(10 130 150 / 0.11);
+  --orange-soft: rgb(207 77 8 / 0.11);
+  --yellow-soft: rgb(242 182 0 / 0.18);
+  --pink-soft: rgb(214 51 108 / 0.1);
+  --accent-soft: rgb(52 87 255 / 0.1);
+
+  --grid: rgb(18 21 31 / 0.06);
+  --grid-strong: rgb(18 21 31 / 0.12);
+
+  --shadow-pop: 0 0 0 1px rgb(18 21 31 / 0.06), 0 2px 6px -2px rgb(18 21 31 / 0.1), 0 14px 36px -10px rgb(18 21 31 / 0.22);
+  --shadow-bar: 0 -2px 0 var(--line);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0f1218;
+  --surface: #161a22;
+  --sunken: #0a0c11;
+  --raised: #1e232e;
+
+  --ink: #eef1f7;
+  --ink-2: #b9c0cf;
+  --ink-3: #8a92a6;
+  --ink-4: #596074;
+
+  --line: #252b37;
+  --line-strong: #394152;
+
+  --accent: #4a6bff;
+  --accent-hover: #6180ff;
+  --accent-press: #3d5cf0;
+  --accent-edge: #2a44c9;
+  --on-accent: #ffffff;
+  --mark: rgb(255 213 46 / 0.3);
+
+  --red: #f47272;
+  --green: #45c483;
+  --blue: #5aa9ff;
+  --violet: #a78bfa;
+  --cyan: #41c6d9;
+  --orange: #ff9650;
+  --yellow: #ffd43b;
+  --pink: #f783ac;
+
+  --red-edge: #b94a4a;
+  --green-edge: #2a8f5c;
+
+  --red-soft: rgb(244 114 114 / 0.14);
+  --green-soft: rgb(69 196 131 / 0.14);
+  --blue-soft: rgb(90 169 255 / 0.14);
+  --violet-soft: rgb(167 139 250 / 0.14);
+  --cyan-soft: rgb(65 198 217 / 0.14);
+  --orange-soft: rgb(255 150 80 / 0.14);
+  --yellow-soft: rgb(255 212 59 / 0.14);
+  --pink-soft: rgb(247 131 172 / 0.14);
+  --accent-soft: rgb(74 107 255 / 0.18);
+
+  --grid: rgb(255 255 255 / 0.05);
+  --grid-strong: rgb(255 255 255 / 0.11);
+
+  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 6px -2px rgb(0 0 0 / 0.5), 0 16px 40px -8px rgb(0 0 0 / 0.6);
+  --shadow-bar: 0 -2px 0 var(--line);
+}
+
+@theme inline {
+  /* Only the tokens below exist. Tailwind's stock palette is removed on purpose,
+     so every colour in the product follows the theme. */
+  --color-*: initial;
+  --color-white: #fff;
+  --color-black: #000;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-raised: var(--raised);
+
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-4: var(--ink-4);
+
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-press: var(--accent-press);
+  --color-accent-edge: var(--accent-edge);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-mark: var(--mark);
+
+  --color-red: var(--red);
+  --color-green: var(--green);
+  --color-blue: var(--blue);
+  --color-violet: var(--violet);
+  --color-cyan: var(--cyan);
+  --color-orange: var(--orange);
+  --color-yellow: var(--yellow);
+  --color-pink: var(--pink);
+  --color-red-soft: var(--red-soft);
+  --color-green-soft: var(--green-soft);
+  --color-blue-soft: var(--blue-soft);
+  --color-violet-soft: var(--violet-soft);
+  --color-cyan-soft: var(--cyan-soft);
+  --color-orange-soft: var(--orange-soft);
+  --color-yellow-soft: var(--yellow-soft);
+  --color-pink-soft: var(--pink-soft);
+  --color-red-edge: var(--red-edge);
+  --color-green-edge: var(--green-edge);
+
+  /* Axis colours: x is red, y is green, z is blue. */
+  --color-axis-x: var(--red);
+  --color-axis-y: var(--green);
+  --color-axis-z: var(--blue);
+
+  --color-grid: var(--grid);
+  --color-grid-strong: var(--grid-strong);
+
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-gabarito), var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Radius follows hierarchy: marks < controls < panels < stages. */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 28px;
+
+  --shadow-pop: var(--shadow-pop);
+  --shadow-bar: var(--shadow-bar);
+
+  --ease-out: var(--ease-out);
+  --ease-in-out: var(--ease-in-out);
+  --ease-drawer: var(--ease-drawer);
+
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+
+  --animate-shake: shake 320ms var(--ease-out);
+  --animate-pop-in: pop-in 180ms var(--ease-out);
+
+  @keyframes shake {
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+    20% {
+      transform: translateX(-5px);
+    }
+    45% {
+      transform: translateX(4px);
+    }
+    70% {
+      transform: translateX(-2px);
+    }
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Base                                                                      */
+/* -------------------------------------------------------------------------- */
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 5rem;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  ::selection {
+    background: var(--mark);
+    color: var(--ink);
+  }
+
+  :focus-visible {
+    outline: 2.5px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  button,
+  [role="button"],
+  summary,
+  label[for],
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Numbers that change in place should never make the layout twitch. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Type                                                                      */
+/*  Figtree for reading and controls. Gabarito, a geometric face drawn for a  */
+/*  learning platform, for titles: heavy, tight and friendly.                 */
+/* -------------------------------------------------------------------------- */
+
+@utility display {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+}
+
+@utility display-sm {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  line-height: 1.15;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Pressable surfaces                                                        */
+/*  A solid edge sits under anything you can press. Pressing pushes the face  */
+/*  down onto it. Set the edge colour with --edge and its depth with          */
+/*  --edge-depth.                                                             */
+/* -------------------------------------------------------------------------- */
+
+@utility pressable {
+  --edge-depth: 3px;
+  box-shadow: 0 var(--edge-depth) 0 var(--edge, var(--line-strong));
+  transition:
+    transform 110ms var(--ease-out),
+    box-shadow 110ms var(--ease-out),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    transform: translateY(calc(var(--edge-depth) - 1px));
+    box-shadow: 0 1px 0 var(--edge, var(--line-strong));
+  }
+  &:disabled,
+  &[aria-disabled="true"] {
+    box-shadow: none;
+  }
+}
+
+/* The highlighter: used for key terms the first time they are defined. */
+@utility mark-term {
+  background-image: linear-gradient(var(--mark), var(--mark));
+  background-repeat: no-repeat;
+  background-size: 100% 0.56em;
+  background-position: 0 82%;
+  font-weight: 700;
+  padding-inline: 0.08em;
+  margin-inline: -0.08em;
+  border-radius: 2px;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Lesson prose                                                              */
+/* -------------------------------------------------------------------------- */
+
+.prose {
+  font-size: 1.125rem;
+  line-height: 1.65;
+  color: var(--ink);
+}
+.prose > * + * {
+  margin-top: 1.15em;
+}
+.prose h2 {
+  font-family: var(--font-display);
+  font-size: 1.875rem;
+  font-weight: 700;
+  letter-spacing: -0.018em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+.prose h3 {
+  font-family: var(--font-display);
+  font-size: 1.3125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  margin-top: 1.6em;
+}
+.prose h2 + *,
+.prose h3 + * {
+  margin-top: 0.7em;
+}
+.prose p {
+  text-wrap: pretty;
+  max-width: 68ch;
+}
+.prose strong {
+  font-weight: 700;
+}
+.prose a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-4);
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1.5px;
+  transition: text-decoration-color 150ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .prose a:hover {
+    text-decoration-color: var(--ink);
+  }
+}
+.prose ul,
+.prose ol {
+  padding-left: 1.4em;
+  max-width: 66ch;
+}
+.prose ul {
+  list-style: none;
+}
+.prose ul > li {
+  position: relative;
+}
+.prose ul > li::before {
+  content: "";
+  position: absolute;
+  left: -1.1em;
+  top: 0.62em;
+  width: 0.42em;
+  height: 0.42em;
+  background: var(--accent);
+  border-radius: 999px;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose ol > li::marker {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.prose li + li {
+  margin-top: 0.4em;
+}
+.prose :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  padding: 0.08em 0.34em;
+}
+.prose blockquote {
+  border-left: 3px solid var(--line-strong);
+  padding-left: 1em;
+  color: var(--ink-2);
+}
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin-block: 2em;
+}
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94em;
+  font-variant-numeric: tabular-nums;
+}
+.prose th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink-2);
+  border-bottom: 1px solid var(--line-strong);
+  padding: 0.5em 0.75em 0.5em 0;
+}
+.prose td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.55em 0.75em 0.55em 0;
+  vertical-align: top;
+}
+.prose .katex {
+  font-size: 1.04em;
+}
+.prose .katex-display {
+  margin-block: 1.3em;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.2em;
+}
+
+/* Code blocks rendered by Shiki carry both themes as CSS variables. */
+.shiki,
+.shiki span {
+  color: var(--shiki-light);
+}
+[data-theme="dark"] .shiki,
+[data-theme="dark"] .shiki span {
+  color: var(--shiki-dark);
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Motion                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/* A lesson step arriving on the page: an occasional event, so it earns a little motion. */
+.step-enter {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 420ms var(--ease-out),
+    transform 420ms var(--ease-out);
+}
+@starting-style {
+  .step-enter {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.fade-enter {
+  opacity: 1;
+  transition: opacity 200ms ease;
+}
+@starting-style {
+  .fade-enter {
+    opacity: 0;
+  }
+}
+
+.rise-enter {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 240ms var(--ease-out),
+    transform 240ms var(--ease-out);
+}
+@starting-style {
+  .rise-enter {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step-enter,
+  .rise-enter {
+    transform: none;
+    transition: opacity 200ms ease;
+  }
+  @starting-style {
+    .step-enter,
+    .rise-enter {
+      transform: none;
+    }
+  }
+  .animate-shake {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Thin, quiet scrollbars inside panels. */
+.scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-4) transparent;
+}
+
+/* The settling curve on the lesson-complete card draws itself once. */
+.settle-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: settle-draw 1100ms var(--ease-out) both;
+}
+.settle-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: settle-dot 260ms var(--ease-out) 900ms both;
+}
+@keyframes settle-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes settle-dot {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settle-draw,
+  .settle-dot {
+    animation: none;
+  }
+}
+
+/* dev-heal 14 */

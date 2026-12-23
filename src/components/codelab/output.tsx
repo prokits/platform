@@ -1,0 +1,175 @@
+"use client";
+
+import { Tabs } from "radix-ui";
+import { useEffect, useRef, useState } from "react";
+import { Plot, type PlotSeries, type PlotTone } from "@/components/stage";
+import { cn } from "@/lib/cn";
+import { type LabError, countUntil } from "@/lib/python";
+import { type LabController, useLab, useLabFrame } from "./controller";
+
+/** The most lines kept in the page at once. Older ones are still in the recording. */
+const SHOWN_LINES = 400;
+const PLOT_TONES: PlotTone[] = ["blue", "orange", "violet", "green", "cyan", "red"];
+const PLOT_POINTS = 1500;
+
+function ErrorCard({ error, onGoToLine }: { error: LabError; onGoToLine?: (line: number) => void }) {
+  return (
+    <div className="mx-3 my-1 rounded-md bg-red-soft px-3 py-2.5 font-sans" role="alert" data-lab-error={error.type}>
+      <div className="text-[0.8125rem] font-bold leading-snug text-red">{error.title}</div>
+      <div className="mt-1 text-[0.8125rem] leading-snug text-ink">{error.message}</div>
+      {error.detail && <div className="mt-1.5 break-words font-mono text-xs leading-snug text-ink-3">{error.detail}</div>}
+      {error.trace && error.trace.length > 1 && (
+        <div className="mt-2 flex flex-col gap-0.5 border-t border-line-strong pt-2">
+          {error.trace.map((frame, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => onGoToLine?.(frame.line)}
+              className="flex min-w-0 items-baseline gap-2 rounded-xs text-left font-mono text-xs leading-snug text-ink-2 hover:text-ink"
+            >
+              <span className="tabular shrink-0 font-sans font-semibold text-ink-3">Line {frame.line}</span>
+              <span className="truncate">{frame.source}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Console({ lab, onGoToLine }: { lab: LabController; onGoToLine?: (line: number) => void }) {
+  // Re-render when the number of visible lines changes, not on every frame.
+  const count = useLab(lab, (l) => (l.recording ? countUntil(l.recording.console, l.t) : 0));
+  const run = useLab(lab, (l) => l.runs);
+  const error = useLab(lab, (l) => l.outcome?.error ?? null);
+  const recording = lab.recording;
+  const lines = recording ? recording.console.slice(Math.max(0, count - SHOWN_LINES), count) : [];
+  const hidden = Math.max(0, count - SHOWN_LINES);
+
+  const scroller = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  useEffect(() => {
+    pinned.current = true;
+  }, [run]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    // Follow new output. An error is read from its first line, so bring its top into view rather than its end.
+    const card = error ? el.querySelector<HTMLElement>("[data-lab-error]") : null;
+    if (card) el.scrollTop = Math.max(0, card.offsetTop - 8);
+    else if (pinned.current) el.scrollTop = el.scrollHeight;
+  }, [count, error, run]);
+
+  const empty = lines.length === 0 && !error;
+  return (
+    <div
+      ref={scroller}
+      onScroll={(event) => {
+        const el = event.currentTarget;
+        pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+      }}
+      className="scroll-quiet absolute inset-0 overflow-y-auto py-2 font-mono text-[0.8125rem] leading-[1.6]"
+      tabIndex={0}
+      role="log"
+      aria-label="Console output"
+      data-lab-console
+    >
+      {empty && <div className="px-3 font-sans text-[0.8125rem] text-ink-3">Anything your program prints shows up here.</div>}
+      {hidden > 0 && <div className="px-3 pb-1 font-sans text-xs text-ink-3">{hidden} earlier lines are not shown.</div>}
+      {lines.map((line, i) => (
+        <div key={hidden + i} className="flex gap-3 px-3">
+          <button
+            type="button"
+            onClick={() => lab.seek(line.t)}
+            title={`Jump to ${line.t.toFixed(2)} s`}
+            aria-label={`Jump to ${line.t.toFixed(2)} seconds`}
+            tabIndex={-1}
+            className="tabular w-10 shrink-0 select-none self-start text-right text-ink-4 hover:text-ink-2"
+          >
+            {line.t.toFixed(2)}
+          </button>
+          <span className={cn("min-w-0 whitespace-pre-wrap break-words", line.stream === "stdout" && "text-ink", line.stream === "stderr" && "text-red", line.stream === "system" && "font-sans text-ink-3")}>
+            {line.text === "" ? " " : line.text}
+          </span>
+        </div>
+      ))}
+      {error && <ErrorCard error={error} onGoToLine={onGoToLine} />}
+    </div>
+  );
+}
+
+function thin<T>(points: T[]): T[] {
+  if (points.length <= PLOT_POINTS) return points;
+  const stride = Math.ceil(points.length / PLOT_POINTS);
+  const out: T[] = [];
+  for (let i = 0; i < points.length; i += stride) out.push(points[i]);
+  if (out[out.length - 1] !== points[points.length - 1]) out.push(points[points.length - 1]);
+  return out;
+}
+
+function Plots({ lab }: { lab: LabController }) {
+  useLabFrame(lab);
+  const recording = lab.recording;
+  const names = recording ? [...recording.plots.keys()] : [];
+  if (!recording || names.length === 0) {
+    return (
+      <div className="absolute inset-0 px-3 py-2 text-[0.8125rem] leading-snug text-ink-3">
+        Nothing plotted yet. Call <span className="font-mono text-ink-2">plot(&quot;name&quot;, value)</span> inside your loop to chart a value over time.
+      </div>
+    );
+  }
+  let lo = Infinity;
+  let hi = -Infinity;
+  const series: PlotSeries[] = names.map((name, i) => {
+    const points = recording.plots.get(name) ?? [];
+    // The axis is fitted to the whole run, so it holds still while the line is drawn.
+    for (const point of points) {
+      if (point.y < lo) lo = point.y;
+      if (point.y > hi) hi = point.y;
+    }
+    return { id: name, label: name, tone: PLOT_TONES[i % PLOT_TONES.length], points: thin(points.slice(0, countUntil(points, lab.t))), width: 2 };
+  });
+  if (!Number.isFinite(lo)) {
+    lo = 0;
+    hi = 1;
+  }
+  const pad = (hi - lo || Math.abs(hi) || 1) * 0.12;
+  return <Plot x={[0, Math.max(1, recording.duration)]} y={[lo - pad, hi + pad]} series={series} cursor={lab.t} label="The values your program plotted, over time." />;
+}
+
+const tabClass =
+  "relative inline-flex h-9 items-center gap-1.5 px-1 text-[0.8125rem] font-bold text-ink-3 transition-colors duration-150 hover:text-ink " +
+  "data-[state=active]:text-ink after:absolute after:inset-x-0 after:bottom-[-1px] after:h-0.5 after:rounded-full data-[state=active]:after:bg-accent";
+
+/** What the program printed, and what it plotted, in step with playback. A fixed height, so nothing below it moves. */
+export function OutputPanel({ lab, onGoToLine, className }: { lab: LabController; onGoToLine?: (line: number) => void; className?: string }) {
+  const [tab, setTab] = useState("console");
+  const plots = useLab(lab, (l) => l.recording?.plots.size ?? 0);
+  const error = useLab(lab, (l) => Boolean(l.outcome?.error));
+  // An error is always worth seeing, whichever tab was open.
+  const [hadError, setHadError] = useState(false);
+  if (error !== hadError) {
+    setHadError(error);
+    if (error) setTab("console");
+  }
+
+  return (
+    <Tabs.Root value={tab} onValueChange={setTab} className={cn("flex min-h-0 flex-col border-t border-line bg-surface", className)}>
+      <Tabs.List className="flex shrink-0 items-center gap-4 border-b border-line px-3" aria-label="Program output">
+        <Tabs.Trigger value="console" className={tabClass}>
+          Console
+        </Tabs.Trigger>
+        <Tabs.Trigger value="plot" className={tabClass}>
+          Plot
+          {plots > 0 && <span className="tabular rounded-full bg-sunken px-1.5 text-2xs font-bold leading-4 text-ink-2">{plots}</span>}
+        </Tabs.Trigger>
+      </Tabs.List>
+      <Tabs.Content value="console" className="relative min-h-0 flex-1 outline-none" tabIndex={-1}>
+        <Console lab={lab} onGoToLine={onGoToLine} />
+      </Tabs.Content>
+      <Tabs.Content value="plot" className="relative min-h-0 flex-1 outline-none" tabIndex={-1}>
+        <Plots lab={lab} />
+      </Tabs.Content>
+    </Tabs.Root>
+  );
+}

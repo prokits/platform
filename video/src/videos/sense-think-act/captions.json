@@ -1,0 +1,100 @@
+[
+  {
+    "text": "How did it know when to stop?",
+    "startMs": 4933,
+    "endMs": 8367,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Let’s slow down one trip through the loop.",
+    "startMs": 8667,
+    "endMs": 11967,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The sensor measures the gap.",
+    "startMs": 12100,
+    "endMs": 15133,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Is the gap bigger than 20 cm?",
+    "startMs": 15500,
+    "endMs": 18433,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Yes, so the wheels keep turning.",
+    "startMs": 18600,
+    "endMs": 21667,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The rover checks about 50 times a second.",
+    "startMs": 21933,
+    "endMs": 25667,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "At 20 cm, it stops.",
+    "startMs": 26600,
+    "endMs": 30500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "In Python, the loop starts with a question.",
+    "startMs": 31500,
+    "endMs": 34800,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Drive while the gap exceeds 20 cm.",
+    "startMs": 34933,
+    "endMs": 38067,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Wait 0.02 seconds before checking again.",
+    "startMs": 38200,
+    "endMs": 41433,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "When the answer is no, stop.",
+    "startMs": 41533,
+    "endMs": 44900,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Now drive faster and check twice a second.",
+    "startMs": 45100,
+    "endMs": 48500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "It travels 30 cm between checks.",
+    "startMs": 48667,
+    "endMs": 51833,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "It hits the wall before the next check.",
+    "startMs": 52267,
+    "endMs": 55867,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

@@ -1,0 +1,155 @@
+{
+  "title": "Introduction to robotics",
+  "summary": "Teach one rover to deliver a package in a building it has never seen. Each chapter starts with the rover failing at something new, and you fix it with an idea, a little maths and Python that runs in your browser. A real robot is optional.",
+  "chapters": [
+    {
+      "slug": "what-is-a-robot",
+      "title": "What makes it a robot?",
+      "summary": "Drive a rover in the first minute, then find the loop of sensing, deciding and acting that every robot runs. Write your first Python program and your first loop.",
+      "outcome": "After this chapter you can break a machine into sensing, deciding and acting, and write a Python loop that reads a sensor and stops the rover before a wall.",
+      "lessons": [
+        { "slug": "sense-think-act", "title": "Sense, think, act", "summary": "Drive a rover, then watch it drive itself, and find the loop inside every robot.", "minutes": 12, "kind": "lesson", "hardware": false },
+        { "slug": "only-numbers", "title": "Seeing only numbers", "summary": "Drive to a goal using nothing but the rover's sensor readings, the way the rover itself must.", "minutes": 12, "kind": "lesson", "hardware": false },
+        { "slug": "two-wires", "title": "Two wires, two personalities", "summary": "Connect two light sensors to two motors and watch plain wiring look like fear and curiosity.", "minutes": 12, "kind": "lesson", "hardware": false },
+        { "slug": "first-program", "title": "Your first program", "summary": "Write Python that drives the rover with commands, waiting and variables.", "minutes": 14, "kind": "lab", "hardware": true },
+        { "slug": "first-loop", "title": "A loop that looks", "summary": "Write a loop that reads the distance sensor and stops the rover before the wall.", "minutes": 15, "kind": "lab", "hardware": true }
+      ]
+    },
+    {
+      "slug": "making-things-move",
+      "title": "Making things move",
+      "summary": "Why the same command gives different results: motors, power in pulses, the trade between strength and speed, gears, and the small motor that holds its own position.",
+      "outcome": "After this chapter you can explain why a motor command is a request, predict how load and gearing change speed and strength, and measure what a motor really did.",
+      "lessons": [
+        { "slug": "same-command", "title": "Same command, different result", "summary": "Run one program on an empty rover and a loaded one, and measure what the motors really did.", "minutes": 13, "kind": "lesson", "hardware": true },
+        { "slug": "pulses", "title": "Power in pulses", "summary": "Switch a motor fully on and off fast enough and it behaves as if it had half the power.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "strong-or-fast", "title": "Strong or fast", "summary": "Load a motor until it stalls, then choose gears that get a rover up a ramp.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "servos", "title": "A motor that holds its place", "summary": "Push on a servo and feel it push back, then write the three lines of code hidden inside it.", "minutes": 13, "kind": "lesson", "hardware": false }
+      ]
+    },
+    {
+      "slug": "driving",
+      "title": "Driving",
+      "summary": "How two wheel speeds become a path. Arcs, turning on the spot, the robot's view against the world's view, and wheel encoders that count what the wheels did.",
+      "outcome": "After this chapter you can predict the path from two wheel speeds, turn and drive set distances with encoders, and explain why an open-loop square never closes.",
+      "lessons": [
+        { "slug": "arcs", "title": "Every path is made of arcs", "summary": "Set two wheel speeds and find the circle the rover is driving around.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "turning", "title": "Turning by the numbers", "summary": "Work out how long a quarter turn takes, then wrap it in your first Python function.", "minutes": 15, "kind": "lab", "hardware": true },
+        { "slug": "whose-left", "title": "Whose left?", "summary": "Tell the robot's left from yours, and predict where a move ends up on the floor.", "minutes": 12, "kind": "lesson", "hardware": false },
+        { "slug": "counting-turns", "title": "Counting wheel turns", "summary": "Use encoder ticks to drive exactly one metre, loaded or not.", "minutes": 14, "kind": "lab", "hardware": true },
+        { "slug": "square", "title": "The square that never closes", "summary": "Drive a square, then release twenty slightly different rovers and watch the corners drift apart.", "minutes": 15, "kind": "lab", "hardware": true },
+        { "slug": "draw-a-shape", "title": "Project: draw a shape", "summary": "Program the rover to trace a shape of your choice, within a measured tolerance.", "minutes": 30, "kind": "project", "hardware": true }
+      ]
+    },
+    {
+      "slug": "sensing",
+      "title": "Sensing a messy world",
+      "summary": "What a distance sensor really measures, why every reading wobbles, what filtering costs, what a scanner sees and misses, and why seeing a wall is not the same as stopping for it.",
+      "outcome": "After this chapter you can predict where a distance sensor will be wrong, clean a noisy signal with an average or a median and say what each costs, and work out a stopping distance.",
+      "lessons": [
+        { "slug": "blind-spots", "title": "What a distance sensor sees", "summary": "Turn a wall until the echo misses the sensor, and learn where distance sensors lie.", "minutes": 13, "kind": "lesson", "hardware": true },
+        { "slug": "noise", "title": "Every reading wobbles", "summary": "Collect readings into a list and describe their wobble with an average and a spread.", "minutes": 14, "kind": "lab", "hardware": true },
+        { "slug": "smoothing", "title": "Smoothing costs time", "summary": "Compare an average and a median on a noisy signal, and measure the delay each one adds.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "scans", "title": "A ring of distances", "summary": "Read a 360-degree scan, find the nearest thing and the open gaps, and spot the wall it cannot see.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "too-late", "title": "Seeing the wall is not stopping", "summary": "Work out how far the rover travels between seeing a wall and standing still.", "minutes": 14, "kind": "lab", "hardware": true },
+        { "slug": "checkpoint", "title": "Checkpoint: what went wrong?", "summary": "Watch short runs that fail and name the cause: motors, driving, or sensing.", "minutes": 12, "kind": "checkpoint", "hardware": false }
+      ]
+    },
+    {
+      "slug": "feedback",
+      "title": "Feedback",
+      "summary": "The most useful idea in robotics: measure, compare, correct, repeat. On-off control, proportional control, driving straight, following a line, the D and I terms, and a method for tuning.",
+      "outcome": "After this chapter you can write P, PD and PI controllers for a rover and a motor, explain what each term fixes and what it costs, and tune gains with a method instead of guessing.",
+      "lessons": [
+        { "slug": "you-are-the-controller", "title": "You are the controller", "summary": "Keep the rover a set distance behind a moving box by hand, then let a simple rule try.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "proportional", "title": "Push harder when further away", "summary": "Make the command grow with the error, and find the gain that is quick without shaking.", "minutes": 15, "kind": "lab", "hardware": true },
+        { "slug": "drive-straight", "title": "Driving straight at last", "summary": "Use the gyro and a proportional controller to drive straight with mismatched motors.", "minutes": 14, "kind": "lab", "hardware": true },
+        { "slug": "follow-the-line", "title": "Following a line", "summary": "Follow tape on the floor with one sensor, then two, then a proportional controller.", "minutes": 15, "kind": "lab", "hardware": true },
+        { "slug": "the-d-term", "title": "Braking before you arrive", "summary": "Add a term that watches how fast the error is shrinking, and calm the overshoot.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "the-i-term", "title": "The error that will not go away", "summary": "Hold a heavy package at the right height by adding up the error that is left over.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "tuning", "title": "Tuning is a search", "summary": "Sweep two gains, read a map of lap times, and tune a heavier rover with a method.", "minutes": 15, "kind": "lab", "hardware": true },
+        { "slug": "line-race", "title": "Project: line race", "summary": "Tune a line follower to beat the par time for three clean laps on tracks it has never seen.", "minutes": 30, "kind": "project", "hardware": true }
+      ]
+    },
+    {
+      "slug": "deciding",
+      "title": "Deciding what to do",
+      "summary": "Turn single skills into a job. State machines, priorities between behaviours, recovering when stuck, and reading a run's record to find the bug. Ends with a robot vacuum.",
+      "outcome": "After this chapter you can design a state machine that switches between behaviours and recovers from getting stuck, and find a bug by reading a run's flight record.",
+      "lessons": [
+        { "slug": "state-machines", "title": "One job at a time", "summary": "Give the rover states and rules for switching between them, and find the missing arrow that traps it.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "priorities", "title": "When behaviours disagree", "summary": "Combine two good behaviours that undo each other, and settle the argument with priorities and a gap between thresholds.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "getting-unstuck", "title": "Getting unstuck", "summary": "Detect that the rover is stuck and add a recovery that gets it moving again.", "minutes": 15, "kind": "lab", "hardware": true },
+        { "slug": "reading-the-record", "title": "Reading the flight record", "summary": "Scrub through a failed run, line up sensors, state and commands, and find the moment it went wrong.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "robot-vacuum", "title": "Project: robot vacuum", "summary": "Build a vacuum that cleans most of the floor in rooms it has never seen.", "minutes": 45, "kind": "project", "hardware": true }
+      ]
+    },
+    {
+      "slug": "where-am-i",
+      "title": "Where am I?",
+      "summary": "Keep track of position by counting wheel turns, see why the estimate drifts, correct it with landmarks, move between frames, and hold a belief about where you might be.",
+      "outcome": "After this chapter you can track a rover's position with odometry, explain why the estimate drifts and how a landmark corrects it, and update a belief from motion and sensing.",
+      "lessons": [
+        { "slug": "dead-reckoning", "title": "Counting your way home", "summary": "Turn encoder ticks into a running estimate of where the rover is and which way it faces.", "minutes": 15, "kind": "lab", "hardware": true },
+        { "slug": "drift-and-landmarks", "title": "Drift, and how a landmark fixes it", "summary": "Watch the believed rover drift away from the real one, then pull it back with a mark on the floor.", "minutes": 15, "kind": "lesson", "hardware": true },
+        { "slug": "frames", "title": "Same point, three addresses", "summary": "Turn a sensor reading into a point on the room's map by moving it between frames.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "belief", "title": "Where might I be?", "summary": "Hold a belief as bars over a corridor, and watch moving blur it and sensing sharpen it.", "minutes": 15, "kind": "lesson", "hardware": false },
+        { "slug": "particles", "title": "A cloud of guesses", "summary": "Track the rover with hundreds of guesses that move, get scored and get copied.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "lost-robot", "title": "Project: the lost robot", "summary": "Pick the rover up, put it down somewhere else, and have it work out where it is.", "minutes": 35, "kind": "project", "hardware": false }
+      ]
+    },
+    {
+      "slug": "finding-a-way",
+      "title": "Finding a way",
+      "summary": "Make a map the rover can plan on, search it outward with breadth-first search and A*, give the plan room for the rover's body, then follow the plan and replan when it is blocked.",
+      "outcome": "After this chapter you can build a grid map, plan a path on it with breadth-first search or A* that allows for the rover's size, and drive the path with your own controller.",
+      "lessons": [
+        { "slug": "grid-maps", "title": "A map the robot can use", "summary": "Turn a room into a grid of free and blocked cells, and fill one in from scans.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "search", "title": "Searching outward", "summary": "Write breadth-first search and watch it spread across the grid until it finds the goal.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "a-star", "title": "A hint saves work", "summary": "Add a guess of the distance left and check far fewer cells for the same path.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "robot-size", "title": "Planning needs a body", "summary": "Grow the walls by the rover's radius and see which paths survive.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "follow-the-plan", "title": "Following the plan", "summary": "Drive the planned path with your controller and replan when a box lands on it.", "minutes": 15, "kind": "lab", "hardware": true },
+        { "slug": "checkpoint", "title": "Checkpoint: what went wrong?", "summary": "Watch short runs that fail and name the cause: control, decisions, position or planning.", "minutes": 12, "kind": "checkpoint", "hardware": false }
+      ]
+    },
+    {
+      "slug": "arms",
+      "title": "Arms and hands",
+      "summary": "The rover arrives and cannot pick anything up, so it gets a two-joint arm. From joint angles to the hand and back, two views of one motion, the poses arms struggle with, and holding on.",
+      "outcome": "After this chapter you can compute where a two-joint arm's hand is, solve for the joint angles that reach a point, spot targets it cannot reach or should avoid, and plan a grasp that holds.",
+      "lessons": [
+        { "slug": "two-joints", "title": "Two joints, one hand", "summary": "Set two joint angles and work out where the hand ends up.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "working-backwards", "title": "Working backwards", "summary": "Find the joint angles that put the hand on a point, and meet the two answers most points have.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "two-views", "title": "Two views of one motion", "summary": "See one motion as joint angles and as a path in the room, and move the hand in a straight line.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "awkward-poses", "title": "Where arms struggle", "summary": "Stretch the arm toward full reach and watch joint speeds and motor effort climb.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "holding-on", "title": "Holding on", "summary": "Place two fingers on odd shapes and change the friction to see what holds and what slips.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "sorting-arm", "title": "Project: sorting arm", "summary": "Sort ten items into bins without dropping one.", "minutes": 35, "kind": "project", "hardware": false }
+      ]
+    },
+    {
+      "slug": "learning",
+      "title": "Robots that learn",
+      "summary": "A policy turns what the robot senses into what it does. Learn one from your own driving, watch small errors grow, fix it with better data, write a reward and watch it backfire, and judge what big robot models can and cannot do.",
+      "outcome": "After this chapter you can train a small driving policy from your own demonstrations, find where it fails and fix it with better data, and ask the right questions about a robot demo.",
+      "lessons": [
+        { "slug": "policies", "title": "A policy is a function", "summary": "Fit a line to your own steering and discover that it is a proportional controller.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "teach-by-driving", "title": "Teach by driving", "summary": "Drive three laps, train a small network in the page, and watch it drive, until you move the start.", "minutes": 15, "kind": "lesson", "hardware": false },
+        { "slug": "errors-that-grow", "title": "Errors that grow", "summary": "See why a copied policy drifts into places it never saw, and fix it with the right demonstrations.", "minutes": 15, "kind": "lesson", "hardware": false },
+        { "slug": "rewards", "title": "You get what you reward", "summary": "Write a reward, let the computer search for behaviour that earns it, and watch it find a loophole.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "beyond-the-demo", "title": "Big models, real floors", "summary": "See what vision-language-action models add, what changes between simulation and reality, and what a demo video does not show.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "teach-test-fix", "title": "Project: teach, test, fix", "summary": "Train a policy, find where it fails, add the data that fixes it, and report the new success rate.", "minutes": 40, "kind": "project", "hardware": false }
+      ]
+    },
+    {
+      "slug": "fetch-and-deliver",
+      "title": "Fetch and deliver",
+      "summary": "Put every part together. Measure success over many unseen buildings instead of one good run, deliver the package, explain a failure from its record, and see where robotics goes next.",
+      "outcome": "After this chapter you can build a robot program from tested parts, measure how often it succeeds, explain a failure from its record, and say what to learn next.",
+      "lessons": [
+        { "slug": "many-rooms", "title": "One run proves nothing", "summary": "Run your code in a hundred rooms at once and read what the success rate tells you.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "deliver", "title": "Project: fetch and deliver", "summary": "Find the package, pick it up and deliver it in buildings the rover has never seen.", "minutes": 60, "kind": "project", "hardware": false },
+        { "slug": "what-next", "title": "Safety, people, and what comes next", "summary": "Make a robot safe around people, ask the right questions about a robot video, and choose your next step.", "minutes": 14, "kind": "lesson", "hardware": false }
+      ]
+    }
+  ]
+}

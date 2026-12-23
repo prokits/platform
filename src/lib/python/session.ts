@@ -1,0 +1,891 @@
+/**
+ * One run of a learner program, as seen from inside the worker.
+ *
+ * A session owns the thing the program drives (a simulated rover, arm or motor, or a link to a real
+ * robot on the page), turns `sleep()` into simulation steps, and records everything that happens so
+ * the page can play it back: frames, console lines, plot samples and events, all stamped with time.
+ *
+ * Python reaches a session through the host object built by `createHost`.
+ */
+import { type Vec2, clamp } from "@/lib/math/vec";
+import { DEFAULT_MOTOR, Motor, Rover, type RoverNoise, type RoverParams, clampJoints, insideGoal, tipOf } from "@/lib/sim";
+import type { Facts, Trace } from "./checks";
+import {
+  type ArmScene,
+  type Batch,
+  type FrameLayout,
+  type FromWorker,
+  type HardwareCommand,
+  type MotorScene,
+  type RobotCapabilities,
+  type RobotConstants,
+  type RobotTelemetry,
+  type RoverScene,
+  type RunEvent,
+  type Scene,
+  SIM_DT,
+} from "./types";
+
+/** Robot calls allowed without time passing before the run is ended as stuck. */
+export const SPIN_LIMIT = 300_000;
+const FLUSH_FRAMES = 25;
+const FLUSH_MS = 16;
+const MAX_CONSOLE_LINES = 2000;
+const MAX_LINE_LENGTH = 1000;
+const MAX_SERIES = 12;
+/** Longest the rover is given to coast to rest after its program ends, in steps. */
+const SETTLE_STEPS = 80;
+
+export const NO_SLEEP_MESSAGE =
+  "Your program made 300,000 robot calls in a row without calling sleep(), so time stood still. " +
+  "Time only moves forward inside sleep(). Add sleep(0.02) inside the loop around {line}.";
+
+/** An error thrown on purpose by the host, carrying a message written for learners. */
+export class HostError extends Error {
+  constructor(kind: string, message: string) {
+    super(message);
+    this.name = `Setpoint${kind}`;
+  }
+}
+
+export type Post = (message: FromWorker, transfer?: Transferable[]) => void;
+
+const now = (): number => performance.now();
+
+/* -------------------------------------------------------------------------- */
+/*  Shared: clock, console, plots, events, batching                           */
+/* -------------------------------------------------------------------------- */
+
+export abstract class Session {
+  readonly runId: number;
+  readonly maxTime: number;
+  protected readonly post: Post;
+  /** stdout lines, for `console` checks. */
+  readonly console: string[] = [];
+  protected spin = 0;
+  private lines = 0;
+  private events: RunEvent[] = [];
+  private series = new Map<string, number[]>();
+  private seriesSent = new Map<string, number>();
+  protected lastFlush = now();
+
+  constructor(runId: number, maxTime: number, post: Post) {
+    this.runId = runId;
+    this.maxTime = maxTime;
+    this.post = post;
+  }
+
+  abstract clock(): number;
+  abstract readonly layout: FrameLayout | null;
+  /** New frames since the last batch, already copied into a transferable buffer. */
+  protected abstract takeFrames(): { frames: Float32Array | null; count: number };
+
+  /** Count a robot call. A program that makes this many without sleeping is stuck in a loop. */
+  protected touch(): void {
+    if (++this.spin > SPIN_LIMIT) throw new HostError("NoSleep", NO_SLEEP_MESSAGE);
+  }
+
+  emit(event: RunEvent): void {
+    this.events.push(event);
+  }
+
+  out(stream: "stdout" | "stderr" | "system", text: string): void {
+    if (stream !== "system") this.touch();
+    if (stream === "stdout") this.console.push(text);
+    if (this.lines >= MAX_CONSOLE_LINES) {
+      if (this.lines === MAX_CONSOLE_LINES) {
+        this.lines += 1;
+        this.emit({ t: this.clock(), k: "out", stream: "system", text: `The console stops showing output after ${MAX_CONSOLE_LINES} lines.` });
+      }
+      return;
+    }
+    this.lines += 1;
+    const clipped = text.length > MAX_LINE_LENGTH ? `${text.slice(0, MAX_LINE_LENGTH)}…` : text;
+    this.emit({ t: this.clock(), k: "out", stream, text: clipped });
+  }
+
+  plot(name: string, value: number): void {
+    this.touch();
+    let points = this.series.get(name);
+    if (!points) {
+      if (this.series.size >= MAX_SERIES) {
+        throw new HostError("TooManyPlots", `plot() can draw at most ${MAX_SERIES} different series. "${name}" would be one more.`);
+      }
+      points = [];
+      this.series.set(name, points);
+      this.seriesSent.set(name, 0);
+    }
+    points.push(this.clock(), value);
+  }
+
+  plotTrace(name: string): Trace | null {
+    const flat = this.series.get(name);
+    if (!flat) return null;
+    const n = flat.length / 2;
+    const t = new Float64Array(n);
+    const v = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      t[i] = flat[2 * i];
+      v[i] = flat[2 * i + 1];
+    }
+    return { t, v };
+  }
+
+  /** Send everything recorded since the last batch to the page. */
+  flush(): void {
+    const { frames, count } = this.takeFrames();
+    const plots: [string, Float32Array][] = [];
+    for (const [name, flat] of this.series) {
+      const sent = this.seriesSent.get(name) ?? 0;
+      if (flat.length > sent) {
+        plots.push([name, Float32Array.from(flat.slice(sent))]);
+        this.seriesSent.set(name, flat.length);
+      }
+    }
+    const batch: Batch = { type: "batch", runId: this.runId, frames, count, events: this.events, plots, time: this.clock() };
+    this.events = [];
+    const transfer: Transferable[] = plots.map(([, data]) => data.buffer as ArrayBuffer);
+    if (frames) transfer.push(frames.buffer as ArrayBuffer);
+    this.post(batch, transfer);
+    this.lastFlush = now();
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Simulated rover, arm and motor                                            */
+/* -------------------------------------------------------------------------- */
+
+class RoverModel {
+  readonly rover: Rover;
+  readonly params: RoverParams;
+  readonly scanner: number;
+  readonly lineCount: number;
+  readonly reached: { id: string; t: number }[] = [];
+  readonly hits: { t: number; x: number; y: number }[] = [];
+  /** A goal the rover starts inside only counts once it has left and come back. */
+  private armed = new Map<string, boolean>();
+  private pressed = false;
+  private scanStep = -1;
+
+  constructor(scene: RoverScene, noise: RoverNoise | undefined) {
+    this.rover = new Rover(scene.world, scene.rover ?? {}, { ...(scene.noise ?? {}), ...(noise ?? {}) });
+    this.params = this.rover.params;
+    this.scanner = scene.scanner ?? 0;
+    this.lineCount = this.params.lineSensors.length;
+    for (const goal of scene.world.goals ?? []) this.armed.set(goal.id, !insideGoal(goal, this.rover.pose));
+    // The sim core keeps its own list; ours is the one with the leave-and-return rule.
+  }
+
+  step(dt: number, t: number, emit: (event: RunEvent) => void): void {
+    const rover = this.rover;
+    rover.step(dt);
+    if (rover.bumper && !this.pressed) {
+      this.hits.push({ t, x: rover.pose.x, y: rover.pose.y });
+      emit({ t, k: "hit", x: rover.pose.x, y: rover.pose.y });
+    }
+    this.pressed = rover.bumper;
+    for (const goal of rover.world.goals ?? []) {
+      const inside = insideGoal(goal, rover.pose);
+      if (!inside) this.armed.set(goal.id, true);
+      else if (this.armed.get(goal.id) && !this.reached.some((r) => r.id === goal.id)) {
+        this.reached.push({ id: goal.id, t });
+        emit({ t, k: "goal", id: goal.id });
+      }
+    }
+  }
+
+  write(out: Float32Array, o: number): void {
+    const rover = this.rover;
+    out[o] = rover.pose.x;
+    out[o + 1] = rover.pose.y;
+    out[o + 2] = rover.pose.theta;
+    out[o + 3] = rover.left;
+    out[o + 4] = rover.right;
+    out[o + 5] = rover.range();
+    out[o + 6] = rover.bumper ? 1 : 0;
+    const line = rover.line();
+    for (let i = 0; i < this.lineCount; i++) out[o + 7 + i] = line[i];
+  }
+
+  scan(step: number, t: number, emit: (event: RunEvent) => void): number[] {
+    const d = this.rover.scan(this.scanner);
+    // One drawing per simulation step is plenty.
+    if (step !== this.scanStep) {
+      this.scanStep = step;
+      const p = this.rover.pose;
+      emit({ t, k: "scan", x: p.x, y: p.y, theta: p.theta, d });
+    }
+    return d;
+  }
+}
+
+class ArmModel {
+  readonly scene: ArmScene;
+  q: number[];
+  target: number[];
+  closed = false;
+  /** 0 closed .. 1 open, animated. */
+  gripper = 1;
+  held = -1;
+  readonly objects: { id: string; x: number; y: number; r: number }[];
+  readonly reached: { id: string; t: number }[] = [];
+  private warned = new Set<number>();
+
+  constructor(scene: ArmScene) {
+    this.scene = scene;
+    this.q = clampJoints([...scene.start], scene.limits);
+    this.target = [...this.q];
+    this.objects = scene.objects.map((o) => ({ id: o.id, x: o.x, y: o.y, r: o.r }));
+  }
+
+  tip(): Vec2 {
+    return tipOf(this.q, this.scene.links);
+  }
+
+  setTargets(q: number[], warn: (text: string) => void): void {
+    const limited = clampJoints(q, this.scene.limits);
+    limited.forEach((value, i) => {
+      if (Math.abs(value - q[i]) > 1e-9 && !this.warned.has(i)) {
+        this.warned.add(i);
+        const [lo, hi] = this.scene.limits[i];
+        warn(`Joint ${i + 1} cannot reach ${q[i].toFixed(2)} rad. Its limits are ${lo.toFixed(2)} to ${hi.toFixed(2)}, so it stops at ${value.toFixed(2)}.`);
+      }
+    });
+    this.target = limited;
+  }
+
+  arrived(): boolean {
+    return this.q.every((value, i) => Math.abs(value - this.target[i]) < 1e-6);
+  }
+
+  grip(closed: boolean): void {
+    this.closed = closed;
+    if (!closed) {
+      this.held = -1;
+      return;
+    }
+    if (this.held >= 0) return;
+    const tip = this.tip();
+    let best = -1;
+    let bestDistance = Infinity;
+    this.objects.forEach((object, i) => {
+      const d = Math.hypot(object.x - tip.x, object.y - tip.y);
+      const reach = this.scene.gripRange ?? object.r + 0.01;
+      if (d <= reach && d < bestDistance) {
+        best = i;
+        bestDistance = d;
+      }
+    });
+    this.held = best;
+  }
+
+  step(dt: number, t: number, emit: (event: RunEvent) => void): void {
+    const most = (this.scene.jointSpeed ?? 2) * dt;
+    for (let i = 0; i < this.q.length; i++) this.q[i] += clamp(this.target[i] - this.q[i], -most, most);
+    const goal = this.closed ? 0 : 1;
+    this.gripper += clamp(goal - this.gripper, -dt / 0.15, dt / 0.15);
+    const tip = this.tip();
+    if (this.held >= 0) {
+      this.objects[this.held].x = tip.x;
+      this.objects[this.held].y = tip.y;
+    }
+    for (const target of this.scene.targets) {
+      if (!this.reached.some((r) => r.id === target.id) && Math.hypot(tip.x - target.x, tip.y - target.y) <= target.r) {
+        this.reached.push({ id: target.id, t });
+        emit({ t, k: "goal", id: target.id });
+      }
+    }
+  }
+
+  write(out: Float32Array, o: number): void {
+    const n = this.q.length;
+    for (let i = 0; i < n; i++) out[o + i] = this.q[i];
+    out[o + n] = this.gripper;
+    out[o + n + 1] = this.held;
+    this.objects.forEach((object, i) => {
+      out[o + n + 2 + 2 * i] = object.x;
+      out[o + n + 3 + 2 * i] = object.y;
+    });
+  }
+}
+
+class MotorModel {
+  readonly motor: Motor;
+  input = 0;
+
+  constructor(scene: MotorScene) {
+    this.motor = new Motor({ ...DEFAULT_MOTOR, ...(scene.params ?? {}) });
+  }
+
+  step(dt: number): void {
+    this.motor.step(this.input, dt);
+  }
+
+  write(out: Float32Array, o: number): void {
+    out[o] = this.motor.position;
+    out[o + 1] = this.motor.velocity;
+    out[o + 2] = this.motor.input;
+  }
+}
+
+export class SimSession extends Session {
+  readonly scene: Scene;
+  readonly layout: FrameLayout;
+  private rover: RoverModel | null = null;
+  private arm: ArmModel | null = null;
+  private motor: MotorModel | null = null;
+
+  private steps = 0;
+  /** Sleep that has been asked for but is not yet a whole step. */
+  private carry = 0;
+  private frames: Float32Array;
+  private count = 0;
+  private sent = 0;
+  /** Set when the program ends: its time and how many frames belong to it (the rest is the rover coasting). */
+  private programTime: number | null = null;
+  private programFrames = 0;
+  private commandedStop = false;
+  private timeUp = false;
+  private traces = new Map<string, Trace | null>();
+
+  constructor(runId: number, scene: Scene, maxTime: number, noise: RoverNoise | undefined, post: Post) {
+    super(runId, maxTime, post);
+    this.scene = scene;
+    if (scene.kind === "rover") {
+      this.rover = new RoverModel(scene, noise);
+      this.layout = { kind: "rover", stride: 7 + this.rover.lineCount, lineSensors: this.rover.lineCount };
+    } else if (scene.kind === "arm") {
+      this.arm = new ArmModel(scene);
+      this.layout = { kind: "arm", stride: scene.links.length + 2 + 2 * scene.objects.length, joints: scene.links.length, objects: scene.objects.length };
+    } else {
+      this.motor = new MotorModel(scene);
+      this.layout = { kind: "motor", stride: 3 };
+    }
+    this.frames = new Float32Array(this.layout.stride * 1024);
+    this.record();
+  }
+
+  /** What Python needs to know before the program starts. */
+  config(): Record<string, unknown> {
+    const config: Record<string, unknown> = { backend: "sim", kind: this.scene.kind };
+    if (this.rover) {
+      const p = this.rover.params;
+      config.constants = { WHEEL_BASE: p.wheelBase, WHEEL_RADIUS: p.wheelRadius, TICKS_PER_REV: p.ticksPerRev, MAX_SPEED: p.maxWheelSpeed, RANGE_MAX: p.rangeMax };
+      config.caps = { encoders: true, line: this.rover.lineCount, bumper: true, heading: true, led: true, beep: true, scan: this.rover.scanner };
+    }
+    if (this.arm) config.arm = { links: this.arm.scene.links, limits: this.arm.scene.limits };
+    if (this.motor) config.motor = { maxInput: this.motor.motor.params.maxInput };
+    return config;
+  }
+
+  clock(): number {
+    return this.steps * SIM_DT + this.carry;
+  }
+
+  private record(): void {
+    const stride = this.layout.stride;
+    if ((this.count + 1) * stride > this.frames.length) {
+      const bigger = new Float32Array(this.frames.length * 2);
+      bigger.set(this.frames);
+      this.frames = bigger;
+    }
+    const o = this.count * stride;
+    if (this.rover) this.rover.write(this.frames, o);
+    else if (this.arm) this.arm.write(this.frames, o);
+    else if (this.motor) this.motor.write(this.frames, o);
+    this.count += 1;
+  }
+
+  private step(): void {
+    this.steps += 1;
+    const t = this.steps * SIM_DT;
+    const emit = (event: RunEvent) => this.emit(event);
+    if (this.rover) this.rover.step(SIM_DT, t, emit);
+    else if (this.arm) this.arm.step(SIM_DT, t, emit);
+    else if (this.motor) this.motor.step(SIM_DT);
+    this.record();
+  }
+
+  protected takeFrames(): { frames: Float32Array | null; count: number } {
+    const n = this.count - this.sent;
+    if (n <= 0) return { frames: null, count: 0 };
+    const stride = this.layout.stride;
+    const frames = this.frames.slice(this.sent * stride, this.count * stride);
+    this.sent = this.count;
+    return { frames, count: n };
+  }
+
+  /**
+   * Advance simulated time. Returns 1 when the program asked for time beyond the cap and must end.
+   * A program that sleeps exactly up to the cap and then finishes by itself ends normally.
+   */
+  sleep(seconds: number): number {
+    if (this.timeUp) {
+      this.touch();
+      return 1;
+    }
+    this.carry += seconds;
+    const n = Math.floor(this.carry / SIM_DT + 1e-6);
+    if (n > 0) {
+      this.spin = 0;
+      this.carry = Math.max(0, this.carry - n * SIM_DT);
+    } else {
+      // Too short to move time on by a whole step: a loop of these is still a stuck loop.
+      this.touch();
+    }
+    for (let i = 0; i < n; i++) {
+      if (this.steps * SIM_DT >= this.maxTime - 1e-9) {
+        this.timeUp = true;
+        this.carry = 0;
+        break;
+      }
+      this.step();
+    }
+    if (this.count - this.sent >= FLUSH_FRAMES || now() - this.lastFlush >= FLUSH_MS) this.flush();
+    return this.timeUp ? 1 : 0;
+  }
+
+  /** The program is over, for whatever reason: stop the robot and let it come to rest. */
+  finish(): void {
+    if (this.programTime !== null) return;
+    this.carry = 0;
+    this.programTime = this.steps * SIM_DT;
+    this.programFrames = this.count;
+    if (this.rover) {
+      const rover = this.rover.rover;
+      this.commandedStop = rover.cmdLeft === 0 && rover.cmdRight === 0;
+      rover.stop();
+      for (let i = 0; i < SETTLE_STEPS && (Math.abs(rover.left) > 0.002 || Math.abs(rover.right) > 0.002); i++) this.step();
+    } else if (this.arm) {
+      this.arm.target = [...this.arm.q];
+    } else if (this.motor) {
+      this.motor.input = 0;
+    }
+    this.flush();
+  }
+
+  /** Seconds covered by the recording, including the rover coasting to rest. */
+  duration(): number {
+    return (this.count - 1) * SIM_DT;
+  }
+
+  /* ------------------------------- rover API ------------------------------ */
+
+  private needRover(): RoverModel {
+    if (!this.rover) throw new HostError("WrongLab", "This lab has no rover.");
+    return this.rover;
+  }
+
+  wheels(left: number, right: number): void {
+    this.touch();
+    this.needRover().rover.setWheels(left, right);
+  }
+  led(r: number, g: number, b: number): void {
+    this.touch();
+    this.emit({ t: this.clock(), k: "led", r, g, b });
+  }
+  beep(hz: number, seconds: number): void {
+    this.touch();
+    this.emit({ t: this.clock(), k: "beep", hz, seconds });
+  }
+  range(): number {
+    this.touch();
+    return this.needRover().rover.range();
+  }
+  line(): number[] {
+    this.touch();
+    return this.needRover().rover.line();
+  }
+  encoders(): number[] {
+    this.touch();
+    return this.needRover().rover.encoders();
+  }
+  bumper(): boolean {
+    this.touch();
+    return this.needRover().rover.bumper;
+  }
+  heading(): number {
+    this.touch();
+    return this.needRover().rover.heading();
+  }
+  scan(): number[] {
+    this.touch();
+    return this.needRover().scan(this.steps, this.clock(), (event) => this.emit(event));
+  }
+  pose(): number[] {
+    this.touch();
+    const p = this.needRover().rover.pose;
+    return [p.x, p.y, p.theta];
+  }
+
+  /* -------------------------------- arm API ------------------------------- */
+
+  private needArm(): ArmModel {
+    if (!this.arm) throw new HostError("WrongLab", "This lab has no arm.");
+    return this.arm;
+  }
+
+  armJoints(): number[] {
+    this.touch();
+    return [...this.needArm().q];
+  }
+  armSet(q: number[]): void {
+    this.touch();
+    this.needArm().setTargets(Array.from(q), (text) => this.out("system", text));
+  }
+  armArrived(): boolean {
+    return this.needArm().arrived();
+  }
+  armTip(): number[] {
+    this.touch();
+    const tip = this.needArm().tip();
+    return [tip.x, tip.y];
+  }
+  armGrip(closed: boolean): void {
+    this.touch();
+    this.needArm().grip(closed);
+  }
+  armHolding(): string {
+    this.touch();
+    const arm = this.needArm();
+    return arm.held >= 0 ? arm.objects[arm.held].id : "";
+  }
+
+  /* ------------------------------- motor API ------------------------------ */
+
+  private needMotor(): MotorModel {
+    if (!this.motor) throw new HostError("WrongLab", "This lab has no motor.");
+    return this.motor;
+  }
+
+  motorSet(u: number): void {
+    this.touch();
+    const model = this.needMotor();
+    const max = model.motor.params.maxInput;
+    model.input = clamp(u, -max, max);
+  }
+  motorAngle(): number {
+    this.touch();
+    return this.needMotor().motor.position;
+  }
+  motorSpeed(): number {
+    this.touch();
+    return this.needMotor().motor.velocity;
+  }
+
+  /* ---------------------------- facts for checks -------------------------- */
+
+  /** A recorded signal, over the program's own time only. */
+  trace(signal: string): Trace | null {
+    if (signal.startsWith("plot:")) return this.plotTrace(signal.slice(5));
+    if (this.traces.has(signal)) return this.traces.get(signal) ?? null;
+    const pick = this.picker(signal);
+    let trace: Trace | null = null;
+    if (pick) {
+      const n = this.programTime === null ? this.count : this.programFrames;
+      const t = new Float64Array(n);
+      const v = new Float64Array(n);
+      const stride = this.layout.stride;
+      for (let i = 0; i < n; i++) {
+        t[i] = i * SIM_DT;
+        v[i] = pick(this.frames, i * stride);
+      }
+      trace = { t, v };
+    }
+    this.traces.set(signal, trace);
+    return trace;
+  }
+
+  private picker(signal: string): ((f: Float32Array, o: number) => number) | null {
+    if (this.rover) {
+      const base = this.rover.params.wheelBase;
+      const table: Record<string, (f: Float32Array, o: number) => number> = {
+        x: (f, o) => f[o],
+        y: (f, o) => f[o + 1],
+        heading: (f, o) => f[o + 2],
+        left: (f, o) => f[o + 3],
+        right: (f, o) => f[o + 4],
+        speed: (f, o) => (f[o + 3] + f[o + 4]) / 2,
+        "turn-rate": (f, o) => (f[o + 4] - f[o + 3]) / base,
+        range: (f, o) => f[o + 5],
+      };
+      return table[signal] ?? null;
+    }
+    if (this.arm) {
+      const links = this.arm.scene.links;
+      const n = links.length;
+      const joint = /^q(\d+)$/.exec(signal);
+      if (joint) {
+        const index = Number(joint[1]) - 1;
+        return index >= 0 && index < n ? (f, o) => f[o + index] : null;
+      }
+      if (signal === "tip-x" || signal === "tip-y") {
+        const axis = signal === "tip-x" ? "x" : "y";
+        return (f, o) => tipOf(Array.from(f.subarray(o, o + n)), links)[axis];
+      }
+      return null;
+    }
+    const table: Record<string, (f: Float32Array, o: number) => number> = {
+      angle: (f, o) => f[o],
+      speed: (f, o) => f[o + 1],
+      input: (f, o) => f[o + 2],
+    };
+    return table[signal] ?? null;
+  }
+
+  facts(status: "ok" | "time-limit"): Facts {
+    const facts: Facts = {
+      kind: this.scene.kind,
+      programTime: this.programTime ?? this.steps * SIM_DT,
+      status,
+      maxTime: this.maxTime,
+      console: this.console,
+      trace: (signal) => this.trace(signal),
+    };
+    if (this.rover) {
+      const rover = this.rover.rover;
+      facts.rover = {
+        pose: { ...rover.pose },
+        commandedStop: this.commandedStop,
+        distance: rover.odometer,
+        hits: this.rover.hits,
+        reached: this.rover.reached,
+        goals: rover.world.goals ?? [],
+      };
+    }
+    if (this.arm) {
+      const arm = this.arm;
+      const scene = arm.scene;
+      facts.arm = {
+        q: [...arm.q],
+        tip: arm.tip(),
+        holding: arm.held >= 0 ? arm.objects[arm.held].id : null,
+        objects: arm.objects.map((o, i) => ({ ...scene.objects[i], x: o.x, y: o.y })),
+        zones: scene.zones,
+        targets: scene.targets,
+        reached: arm.reached,
+      };
+    }
+    if (this.motor) {
+      const motor = this.motor.motor;
+      facts.motor = { angle: motor.position, speed: motor.velocity, input: motor.input };
+    }
+    return facts;
+  }
+
+  /** The same facts as plain JSON, for the `sim` object that `expr` checks see in Python. */
+  simObject(facts: Facts): Record<string, unknown> {
+    const sim: Record<string, unknown> = { kind: facts.kind, time: facts.programTime, output: facts.console };
+    if (facts.rover) {
+      const r = facts.rover;
+      Object.assign(sim, {
+        x: r.pose.x,
+        y: r.pose.y,
+        theta: r.pose.theta,
+        pose: [r.pose.x, r.pose.y, r.pose.theta],
+        distance: r.distance,
+        collisions: r.hits.length,
+        reached: r.reached.map((g) => g.id),
+        stopped: r.commandedStop,
+      });
+    }
+    if (facts.arm) {
+      const a = facts.arm;
+      Object.assign(sim, {
+        joints: a.q,
+        tip: [a.tip.x, a.tip.y],
+        holding: a.holding,
+        objects: Object.fromEntries(a.objects.map((o) => [o.id, [o.x, o.y]])),
+        reached: a.reached.map((g) => g.id),
+      });
+    }
+    if (facts.motor) Object.assign(sim, { angle: facts.motor.angle, speed: facts.motor.speed, input: facts.motor.input });
+    return sim;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  A real robot, reached through the page                                    */
+/* -------------------------------------------------------------------------- */
+
+/** How often a sleeping hardware program checks in, ms. Also the heartbeat the page's watchdog listens for. */
+const SLICE_MS = 50;
+
+export class HardwareSession extends Session {
+  readonly layout = null;
+  private readonly constants: RobotConstants;
+  private readonly caps: RobotCapabilities;
+  private telemetry: RobotTelemetry | null;
+  private readonly start = now();
+  private timeUp = false;
+
+  constructor(runId: number, maxTime: number, robot: { constants: RobotConstants; capabilities: RobotCapabilities; telemetry: RobotTelemetry | null }, post: Post) {
+    super(runId, maxTime, post);
+    this.constants = robot.constants;
+    this.caps = robot.capabilities;
+    this.telemetry = robot.telemetry;
+  }
+
+  config(): Record<string, unknown> {
+    return { backend: "hardware", kind: "rover", constants: this.constants, caps: this.caps };
+  }
+
+  clock(): number {
+    return (now() - this.start) / 1000;
+  }
+
+  protected takeFrames(): { frames: Float32Array | null; count: number } {
+    return { frames: null, count: 0 };
+  }
+
+  setTelemetry(telemetry: RobotTelemetry | null): void {
+    this.telemetry = telemetry;
+  }
+
+  private send(command: HardwareCommand): void {
+    this.post({ type: "hw", runId: this.runId, command });
+  }
+
+  private reading(): RobotTelemetry {
+    if (!this.telemetry) throw new HostError("RobotError", "The robot has not sent any readings yet. Wait a moment and try again.");
+    return this.telemetry;
+  }
+
+  /** Really waits. Python blocks on the returned promise through JSPI, so the program stays synchronous. */
+  async sleepAsync(seconds: number): Promise<number> {
+    if (this.timeUp) return 1;
+    this.spin = 0;
+    const until = now() + seconds * 1000;
+    const cap = this.start + this.maxTime * 1000;
+    this.flush();
+    for (;;) {
+      const t = now();
+      if (t >= cap) {
+        this.timeUp = true;
+        break;
+      }
+      const left = Math.min(until, cap) - t;
+      if (left <= 0) break;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(left, SLICE_MS)));
+      // Doubles as the heartbeat: the page knows the program is alive and waiting.
+      this.flush();
+    }
+    return this.timeUp ? 1 : 0;
+  }
+
+  finish(): void {
+    this.send({ op: "wheels", left: 0, right: 0 });
+    this.flush();
+  }
+
+  wheels(left: number, right: number): void {
+    this.touch();
+    this.send({ op: "wheels", left: clamp(left, -1, 1), right: clamp(right, -1, 1) });
+  }
+  led(r: number, g: number, b: number): void {
+    this.touch();
+    this.send({ op: "led", r, g, b });
+  }
+  beep(hz: number, seconds: number): void {
+    this.touch();
+    this.send({ op: "beep", hz, seconds });
+  }
+  range(): number {
+    this.touch();
+    const { range } = this.reading();
+    if (range === null || range === undefined) throw new HostError("RobotError", "This robot has no distance sensor.");
+    return range;
+  }
+  line(): number[] {
+    this.touch();
+    const { line } = this.reading();
+    if (!line) throw new HostError("RobotError", "The line sensor has not sent a reading yet.");
+    return [...line];
+  }
+  encoders(): number[] {
+    this.touch();
+    const { encoders } = this.reading();
+    if (!encoders) throw new HostError("RobotError", "The encoders have not sent a reading yet.");
+    return [encoders[0], encoders[1]];
+  }
+  bumper(): boolean {
+    this.touch();
+    return this.reading().bumper ?? false;
+  }
+  heading(): number {
+    this.touch();
+    const { heading } = this.reading();
+    if (heading === null || heading === undefined) throw new HostError("RobotError", "The gyro has not sent a reading yet.");
+    return heading;
+  }
+  scan(): number[] {
+    this.touch();
+    const { scan } = this.reading();
+    if (!scan) throw new HostError("RobotError", "The scanner has not finished its first sweep yet.");
+    return [...scan];
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  The object Python imports as _setpoint_host                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Plain functions only, with stable identities: Python looks each one up once and keeps it.
+ * Arrays go back as JavaScript arrays (Python calls .to_py() on them); "nothing" is an empty string, never null.
+ */
+export function createHost(current: () => Session | null) {
+  const any = (): Session => {
+    const session = current();
+    if (!session) throw new HostError("NoRun", "No program is running.");
+    return session;
+  };
+  const sim = (): SimSession => {
+    const session = any();
+    if (!(session instanceof SimSession)) throw new HostError("RobotError", "That only works in the simulator.");
+    return session;
+  };
+  const rover = (): SimSession | HardwareSession => any() as SimSession | HardwareSession;
+
+  return {
+    wheels: (left: number, right: number) => rover().wheels(left, right),
+    led: (r: number, g: number, b: number) => rover().led(r, g, b),
+    beep: (hz: number, seconds: number) => rover().beep(hz, seconds),
+    range: () => rover().range(),
+    line: () => rover().line(),
+    encoders: () => rover().encoders(),
+    bumper: () => rover().bumper(),
+    heading: () => rover().heading(),
+    scan: () => rover().scan(),
+    pose: () => sim().pose(),
+    arm_joints: () => sim().armJoints(),
+    arm_set: (q: number[]) => sim().armSet(q),
+    arm_arrived: () => sim().armArrived(),
+    arm_tip: () => sim().armTip(),
+    arm_grip: (closed: boolean) => sim().armGrip(closed),
+    arm_holding: () => sim().armHolding(),
+    motor_set: (u: number) => sim().motorSet(u),
+    motor_angle: () => sim().motorAngle(),
+    motor_speed: () => sim().motorSpeed(),
+    sleep: (seconds: number) => sim().sleep(seconds),
+    sleep_async: (seconds: number) => {
+      const session = any();
+      if (!(session instanceof HardwareSession)) throw new HostError("RobotError", "sleep_async is for hardware runs.");
+      return session.sleepAsync(seconds);
+    },
+    clock: () => any().clock(),
+    plot: (name: string, value: number) => any().plot(name, value),
+    out: (stream: "stdout" | "stderr", text: string) => any().out(stream, text),
+    trace: (signal: string) => {
+      const session = any();
+      const trace = session instanceof SimSession ? session.trace(signal) : session.plotTrace(signal.replace(/^plot:/, ""));
+      if (!trace) return [];
+      const flat: number[] = new Array(trace.v.length * 2);
+      for (let i = 0; i < trace.v.length; i++) {
+        flat[2 * i] = trace.t[i];
+        flat[2 * i + 1] = trace.v[i];
+      }
+      return flat;
+    },
+  };
+}

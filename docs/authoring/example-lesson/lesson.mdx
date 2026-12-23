@@ -1,0 +1,93 @@
+import { DriveDemo } from "@/components/demos/drive-demo";
+import { ReachPad } from "./reach-pad";
+
+<Lesson>
+
+<Step>
+
+## No steering wheel
+
+Look under a robot vacuum and you will find two drive wheels and no way to turn them. It still goes wherever it likes.
+
+A robot built this way is called a <Term def="A robot that steers by running its two drive wheels at different speeds, with no steering mechanism.">differential drive</Term>. It steers by running its two wheels at different speeds. That one idea is enough to trace any path on a floor.
+
+<Try>Move the two sliders. Find a setting that drives straight, and one that spins on the spot.</Try>
+
+<DriveDemo />
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+The left wheel turns faster than the right wheel. Which way does the robot curve?
+
+<Option feedback="The faster wheel covers more ground, so it swings around the slower one.">To the left</Option>
+<Option correct>To the right</Option>
+<Option feedback="It only goes straight when both wheels match.">It goes straight</Option>
+
+<Explain>
+
+The left wheel covers more ground each second, so the left side gets ahead and the robot swings toward the slower wheel: to the right.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The circle behind every turn
+
+Whenever the wheel speeds differ, the robot is driving around a circle. The dashed circle in the first demo is that circle, and its centre always sits on the line through the two wheels.
+
+With wheel speeds $v_L$ and $v_R$ and a distance $b$ between the wheels, the robot moves forward at speed $v$ and turns at rate $\omega$:
+
+$$
+v = \frac{v_R + v_L}{2} \qquad \omega = \frac{v_R - v_L}{b}
+$$
+
+<Callout tone="tip">
+
+Equal speeds give $\omega = 0$, a straight line. Equal and opposite speeds give $v = 0$, a spin on the spot.
+
+</Callout>
+
+<NumericAnswer answer={0.3} unit="m/s" tolerance={0.005} explain="The forward speed is the average of the two wheel speeds: (0.4 + 0.2) / 2 = 0.3 m/s.">
+
+The right wheel runs at 0.4 m/s and the left at 0.2 m/s. How fast does the robot move forward?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Your turn to drive
+
+A crate blocks the direct route. Get the rover onto the pad using only the two wheel speeds.
+
+<ReachPad />
+
+```python
+# The same thing in code, which is where this course is heading
+robot.wheels(0.6, 0.6)   # both wheels forward
+sleep(1.5)
+robot.wheels(0.2, 0.6)   # curve left
+sleep(2.0)
+robot.stop()
+```
+
+<Recap>
+
+- A differential drive steers with wheel speed alone.
+- Forward speed is the average of the wheel speeds; turn rate is their difference divided by the wheel spacing.
+- Every curve is part of a circle centred on the axle line.
+
+</Recap>
+
+</Step>
+
+</Lesson>
