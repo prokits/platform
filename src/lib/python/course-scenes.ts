@@ -8,7 +8,7 @@
  * watches: in a room much wider than this it is a speck on a phone. Where a lesson needs a long room, `view`
  * shows only the part where things happen.
  */
-import { type Obstacle, room } from "@/lib/sim";
+import { CARGO, type Obstacle, type Track, boxOnLine, raceA, raceB, room, testLoop } from "@/lib/sim";
 import type { RoverScene } from "./types";
 
 const FRONT = 0.09;
@@ -260,6 +260,15 @@ const facingDown: RoverScene = {
  * Scenes by name. Where a lesson runs "the same room, three ways", the plain name is the middle one and the
  * others carry a suffix: the wall 1.0, 1.4 or 1.8 m ahead; the box closing at 0.12, 0.15 or 0.18 m/s.
  */
+/* -------------------------------------------------------------------------- */
+/*  Chapter 5: tape tracks                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** A track from `src/lib/sim/tracks.ts` as a lab scene. `cargo` puts the full crate on the rover (lessons 5.7 and 5.8). */
+function trackScene(title: string, track: Track, cargo = false): RoverScene {
+  return { kind: "rover", title, world: track.world, show: { range: false }, ...(cargo ? { rover: CARGO } : {}) };
+}
+
 export const COURSE_SCENES = {
   "first-room": firstRoom,
   "dark-room": darkRoom,
@@ -283,6 +292,13 @@ export const COURSE_SCENES = {
   "moving-box": movingBox,
   "angled-wall": angledWall,
   "facing-down": facingDown,
+  "test-loop": trackScene("Test loop", testLoop()),
+  "test-loop-clockwise": trackScene("Test loop", testLoop("clockwise")),
+  "test-loop-cargo": trackScene("Test loop", testLoop(), true),
+  "test-loop-cargo-clockwise": trackScene("Test loop", testLoop("clockwise"), true),
+  "race-a": trackScene("Race A", raceA(), true),
+  "race-b": trackScene("Race B", raceB(), true),
+  "box-on-line": trackScene("Box on the line", boxOnLine(), true),
 } satisfies Record<string, RoverScene>;
 
 /** One line about each, for the authoring docs and scene pickers. */
@@ -311,4 +327,11 @@ export const COURSE_SCENE_SUMMARIES: Record<CourseSceneName, string> = {
   "moving-box": "A box 1.0 m ahead that waits 4 s, comes 0.6 m toward the rover over 4 s, goes back, and repeats.",
   "angled-wall": "A wall slanting across the far end, 1.1 m ahead. The sonar's sound glances off it, so it reads the maximum.",
   "facing-down": "The rover starts facing down the screen, with a pad to the left on the screen.",
+  "test-loop": "A closed loop of 4 cm tape, a rounded rectangle 1.6 by 1.0 m with 30 cm corners, 4.69 m round. The rover starts on the bottom straight, heading anticlockwise.",
+  "test-loop-clockwise": "The test loop, with the rover starting the other way round.",
+  "test-loop-cargo": "The test loop with the cargo rover: a full crate on board, and motors ten times slower to respond.",
+  "test-loop-cargo-clockwise": "The test loop, clockwise, with the cargo rover.",
+  "race-a": "The line race's first practice track: a rounded rectangle 2.2 by 1.6 m, 7.08 m round. Cargo rover. Par 17.7 s.",
+  "race-b": "The second practice track: 7.76 m, with a bay of 25 cm curves both ways pushed into its top side. Cargo rover. Par 20.4 s.",
+  "box-on-line": "The test loop with a box across the tape on the top straight, and marks `east` and `west` on its faces. Cargo rover.",
 };

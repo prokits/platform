@@ -1,3 +1,4 @@
+import { CodeLab } from "@/components/codelab";
 import { Lesson, Step } from "@/components/lesson";
 import { GainMap } from "@/components/robot/gain-map";
 
@@ -16,6 +17,32 @@ export default function Page() {
         <Step>
           <p>The empty rover, a smaller map, and the map shown when asked for.</p>
           <GainMap axes={{ x: { gain: "kp", values: [1, 2, 3, 4, 6, 8] }, y: { gain: "kd", range: [0, 0.4], steps: 5 } }} budget={6} reveal="on-request" gate={{ type: "used-budget" }} title="Empty rover" />
+        </Step>
+        <Step>
+          <p>The program a test stands for, in the code lab, on the same loop with the cargo rover.</p>
+          <CodeLab
+            id="dev-gain-map-lab"
+            kind="rover"
+            scene="test-loop-cargo"
+            maxTime={26}
+            starter={`
+              KP = 3
+              KD = 0.4
+
+              def line_error():
+                  line = robot.line()
+                  return line[-1] - line[0]
+
+              prev = line_error()
+              while True:
+                  error = line_error()
+                  rate = (error - prev) / 0.02
+                  robot.drive(0.5, KP * error + KD * rate)
+                  plot("error", error)
+                  prev = error
+                  sleep(0.02)
+            `}
+          />
         </Step>
       </Lesson>
     </main>

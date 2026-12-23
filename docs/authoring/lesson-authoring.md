@@ -518,6 +518,10 @@ the scene a `view` that shows only the part where things happen.
 | `moving-box` | A box 1.0 m ahead that waits 4 s, comes 0.6 m toward the rover over 4 s, goes back, and repeats. Sonar. |
 | `angled-wall` | A wall slanting across the far end, 1.1 m ahead. Sound glances off it, so the sonar reads its 2 m maximum until the rover touches. |
 | `facing-down` | A 2 m room where the rover starts facing down the screen, with a pad to the left on the screen (goal `pad`). |
+| `test-loop`, `test-loop-clockwise` | Chapter 5's loop of 4 cm tape: a rounded rectangle 1.6 by 1.0 m with 30 cm corners, 4.69 m round, in a 2.0 by 1.4 m room. The rover starts on the bottom straight. No goals. |
+| `test-loop-cargo`, `test-loop-cargo-clockwise` | The same with the cargo rover: a full crate, 0.04 m/s lost from each wheel, motor lag 0.3 s speeding up and 0.1 s braking. |
+| `race-a`, `race-b` | The line race's practice tracks, cargo rover: 7.08 m (par 17.7 s), and 7.76 m with a bay of 25 cm curves (par 20.4 s). |
+| `box-on-line` | The test loop, cargo rover, with a box across the top straight (goals `east` and `west` on its faces). |
 
 The code lab's scenes (`open-floor`, `corridor`, `wall-stop`, `square-course`, `slalom`, `line-loop`,
 `line-s-curve`, `maze-simple`, `parking`, `obstacle-field`) work here too, and these rooms work in a code lab.
