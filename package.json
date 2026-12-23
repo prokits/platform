@@ -11,7 +11,7 @@
     "shot": "node scripts/shot.mjs",
     "check": "node scripts/check-content.mjs",
     "postinstall": "node scripts/copy-pyodide.mjs",
-    "test": "pnpm run test:sim && pnpm run test:rover && pnpm run test:bench && pnpm run test:frames && pnpm run test:course && pnpm run test:hero && pnpm run test:gears && pnpm run test:probe && pnpm run test:scope && pnpm run test:scan && pnpm run test:line && pnpm run test:gains && pnpm run test:tracks && pnpm run test:map",
+    "test": "pnpm run test:sim && pnpm run test:rover && pnpm run test:bench && pnpm run test:frames && pnpm run test:course && pnpm run test:hero && pnpm run test:gears && pnpm run test:probe && pnpm run test:scope && pnpm run test:scan && pnpm run test:line && pnpm run test:gains && pnpm run test:tracks && pnpm run test:map && pnpm run test:pulses",
     "test:sim": "node --import ./scripts/ts-hooks.mjs scripts/test-sim.mjs",
     "test:rover": "node --import ./scripts/ts-hooks.mjs scripts/test-rover.mjs",
     "test:bench": "node --import ./scripts/ts-hooks.mjs scripts/test-bench-motor.mjs",
@@ -26,6 +26,7 @@
     "test:gains": "node --import ./scripts/ts-hooks.mjs scripts/test-gain-sweep.mjs",
     "test:tracks": "node --import ./scripts/ts-hooks.mjs scripts/test-tracks.mjs",
     "test:map": "node --import ./scripts/ts-hooks.mjs scripts/test-gain-map.mjs",
+    "test:pulses": "node --import ./scripts/ts-hooks.mjs scripts/test-pulses.mjs",
     "test:codelab": "node --import ./scripts/ts-hooks.mjs scripts/test-codelab.mjs"
   },
   "dependencies": {

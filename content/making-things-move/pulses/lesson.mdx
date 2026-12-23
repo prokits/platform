@@ -1,0 +1,289 @@
+import { HBridge } from "./h-bridge";
+import { PulseRover } from "./pulse-rover";
+import { PwmScope } from "./pwm-scope";
+
+<Lesson>
+
+<Step>
+
+Your code says 50%. A battery is either connected or it is not. So how does a motor get half?
+
+Here is one way to try. A switch connects the motor to the 6 V battery, then cuts it off, ten times a second. The orange line is the voltage at the motor. The blue line is the motor's speed.
+
+<PwmScope controls={false} />
+
+The motor never gets the time to reach full speed, and never the time to stop.
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+Switch the power on half the time and off half the time, but much faster than ten times a second. What will the motor's speed settle at?
+
+<Option feedback="Full voltage, but only half the time. In between, the motor coasts.">Full speed: the pulses are full voltage</Option>
+<Option correct>About half of full speed</Option>
+<Option feedback="At 10 per second it does wobble. Faster switching gives it no time to slow down.">It jerks between full speed and stopped</Option>
+<Option feedback="The power is on for half of the time, so the motor gets half of the push.">A quarter of full speed</Option>
+
+<Explain>
+
+About half. On the next step you switch it yourself and read the speed.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Speed up the switching
+
+Now the switch is yours. **Duty** is the share of each cycle with the power on. **Switching rate** is how many cycles fit in a second, in hertz (Hz). **Ripple** is how far the speed swings in each cycle, as a percentage of its average.
+
+<Try>Raise the switching rate until the wobble disappears: a ripple of 2% or less. Then shorten the time shown to 20 ms and look at the voltage again.</Try>
+
+<PwmScope gate />
+
+Zoomed in, the voltage is still all or nothing. The motor is too slow to follow it.
+
+</Step>
+
+<Step>
+
+## Pulse-width modulation
+
+At 50% duty and 250 Hz the ripple is 2.0% and the motor turns at 7.5 rad/s. That is the speed a steady 3 V gave it in the last lesson.
+
+Setting power this way is <Term def="Setting the average power to a motor by switching full power on and off quickly, and changing how long each on-pulse lasts.">pulse-width modulation</Term>, or PWM. The share of each cycle with the power on is the <Term def="The share of each cycle for which the power is on, as a percentage. 25% means on for a quarter of the cycle.">duty cycle</Term>.
+
+**Average voltage = duty cycle × supply voltage.** 50% of 6 V is 3 V.
+
+<Figure
+  src="/media/making-things-move/pulses/duty-cycle-examples.webp"
+  alt="Three square waves, one above the other. The first is on for half of each cycle, the second for three quarters, the third for one quarter."
+  caption="Duty cycles of 50%, 75% and 25%. The switching rate is the same in all three. Only the width of the pulse changes."
+  credit="https://commons.wikimedia.org/wiki/File:Duty_Cycle_Examples.png"
+  width={542}
+  height={342}
+  ratio={542 / 342}
+  maxWidth={420}
+  plate
+/>
+
+On a robot, a chip called a <Term def="The chip between a robot's computer and its motors. It switches the battery's power to each motor as the computer tells it to.">motor driver</Term> does the switching. `robot.wheels(0.5, 0.5)` asks it for a 50% duty cycle on both wheels. Real drivers switch thousands of times a second, partly so the motor does not whine at a pitch you can hear.
+
+</Step>
+
+<Step>
+
+<NumericAnswer answer={1.8} unit="V" tolerance={0.02} hint="Average voltage = duty cycle × supply voltage. 30% is 0.30." explain="0.30 × 6 V = 1.8 V.">
+
+A 6 V supply is switched at 30% duty. What average voltage does the motor see?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Switch it from code
+
+Your code can do the switching itself. `motor.set(6)` is full on and `motor.set(0)` is off.
+
+One new line: `for i in range(25):` means "repeat the indented lines below 25 times". Each `sleep()` here is 0.02 s, so 25 repeats last one second.
+
+<OrderAndRun
+  id="pulses-order"
+  kind="motor"
+  scene={{ title: "Bench motor", mode: "speed", params: { gain: 2.5, tau: 0.1, maxInput: 6, deadband: 0.6, load: 0 }, target: 7.5, targetLabel: "Half speed", tolerance: 0.7, duration: 1 }}
+  lines={["for i in range(25):", "    motor.set(6)", "    sleep(0.02)", "    motor.set(0)", "    sleep(0.02)"]}
+  checks={[
+    {
+      type: "trace",
+      signal: "speed",
+      stat: "max",
+      min: 1,
+      label: "The motor turns",
+      fail: "The motor never turned. The power was switched on and off with no time between.",
+    },
+    { type: "trace", signal: "speed", stat: "mean", after: 0.5, min: 6.8, max: 8.2, label: "Average speed near 7.5 rad/s in the last half second" },
+  ]}
+  maxTime={3}
+  hint="Run the motor at half speed to continue."
+  explain="The motor gets full power through one sleep() and coasts through the other. The two last the same time, so the power is on half the time. At 25 cycles a second the switching is slow, and the speed line shows the ripple."
+>
+
+Put the lines in order to run the bench motor at half speed for one second, using only full on and off.
+
+</OrderAndRun>
+
+</Step>
+
+<Step>
+
+## A quarter of full speed
+
+Now write the pulses for a different speed. The program below is the half-speed one.
+
+<CodeLab
+  id="pulses-quarter"
+  kind="motor"
+  scene={{ title: "Bench motor", mode: "speed", params: { gain: 2.5, tau: 0.1, maxInput: 6, deadband: 0.6, load: 0 }, target: 3.75, targetLabel: "A quarter", tolerance: 0.45, duration: 1 }}
+  checks={[
+    {
+      type: "trace",
+      signal: "speed",
+      stat: "max",
+      min: 1,
+      label: "The motor turns",
+      fail: "The motor never turned. This simulator counts time in steps of 0.01 s, so a pulse shorter than that is missed.",
+    },
+    { type: "trace", signal: "speed", stat: "mean", after: 0.5, min: 3.3, max: 4.2, label: "Average speed between 3.3 and 4.2 rad/s in the last half second" },
+    {
+      type: "expr",
+      python: "all(v in (0, 6) for v in sim.values('input'))",
+      label: "Only 0 V and 6 V sent to the motor",
+      fail: "Only 0 and 6 V allowed: build it from pulses.",
+    },
+    {
+      type: "expr",
+      python: "0.8 <= sim.time <= 1.2",
+      label: "Run for about one second",
+      fail: "The run should last about one second. Count how long one cycle takes and how many times it repeats.",
+    },
+  ]}
+  hint="Run the motor at a quarter of full speed to continue."
+  hints={[
+    "Half speed was on half the time. What fraction of each cycle should the power be on for a quarter?",
+    "Keep each cycle 0.04 s long and change how it is split between the two `sleep()` lines.",
+    "For three quarters of full speed: on for 0.03 s, off for 0.01 s.",
+  ]}
+  ghosts={3}
+  maxTime={3}
+  starter={`
+    for i in range(25):
+        motor.set(6)
+        sleep(0.02)
+        motor.set(0)
+        sleep(0.02)
+  `}
+  solution={`
+    for i in range(25):
+        motor.set(6)
+        sleep(0.01)
+        motor.set(0)
+        sleep(0.03)
+  `}
+>
+
+Run the bench motor at a quarter of full speed, about 3.75 rad/s, for one second. Use only `motor.set(6)` and `motor.set(0)`.
+
+This simulator counts time in steps of 0.01 s, so make every `sleep()` a whole number of hundredths.
+
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## Which way
+
+Pulses set how much. Something else sets which way.
+
+A motor turns the other way when the current through it runs the other way. Four switches around the motor can send it either way from one battery.
+
+<Try>Tap two switches to close them. Spin the motor one way, then the other.</Try>
+
+<HBridge gate />
+
+This circuit is an <Term def="Four switches around a motor, drawn in the shape of an H. Closing one diagonal pair drives the motor one way. Closing the other pair drives it the other way.">H-bridge</Term>, and every motor driver has one for each motor. A negative wheel command means the same pulses, sent through the other pair of switches.
+
+<Figure
+  src="/media/making-things-move/pulses/h-bridge-operating.webp"
+  alt="Two drawings of the same H-shaped circuit with a motor in the middle. On the left, the upper-left and lower-right switches are closed and the current runs through the motor one way. On the right, the other two switches are closed and it runs the other way."
+  caption="The two driving states of an H-bridge. The red line is the path of the current."
+  credit="https://commons.wikimedia.org/wiki/File:H_bridge_operating.svg"
+  width={1280}
+  height={394}
+  ratio={1280 / 394}
+  plate
+/>
+
+</Step>
+
+<Step>
+
+## Too slow a switch
+
+What if a driver switched too slowly? This rover drives across the room at a 50% duty cycle. Its switching rate starts at 2 Hz. It leaves a dot behind at equal steps of time, so dots far apart mean it was moving fast.
+
+<Try>Press Drive. Then find the slowest switching rate at which the rover's motion looks smooth to you.</Try>
+
+<PulseRover />
+
+At 2 Hz the rover's speed swings between 0.04 and 0.46 m/s in every cycle. The average is 0.25 m/s at every rate, so the trip takes a little over 7 s whichever you choose. Only the smoothness changes.
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+A motor driver runs at 50% duty, switching 20 times a second, on a motor whose lag is 0.10 s. What do you expect?
+
+<Option feedback="At 20 per second each pulse lasts 0.025 s, a quarter of the motor's lag. It has time to speed up and slow down each cycle.">Smooth half speed</Option>
+<Option correct>Half speed on average, with a visible wobble</Option>
+<Option feedback="On half the time gives about half the average.">Full speed</Option>
+
+<Explain>
+
+The average is set by the duty cycle. The wobble is set by how the switching rate compares with the motor's lag. On the scope, 20 Hz at 50% duty has a ripple of 24.9%.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+<NumericAnswer answer={2.6} unit="V" tolerance={0.02} hint="Average voltage = duty cycle × supply voltage." explain="0.5 × 5.2 V = 2.6 V, less than the 3 V a 6 V battery gives. That is why the same command is slower on a tired battery.">
+
+With a tired battery at 5.2 V, a 50% duty cycle gives what average voltage?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+`robot.wheels(-0.5, -0.5)`: what does the motor driver do?
+
+<Option correct>Switches the other pair of H-bridge switches at 50% duty</Option>
+<Option feedback="There is one battery. Reversing comes from which switches close.">Applies −3 V from a second battery</Option>
+<Option feedback="Braking joins both ends of the motor together. Negative means the other direction.">Brakes the wheels</Option>
+
+<Explain>
+
+The size of the command sets the duty cycle. Its sign chooses the pair of switches.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- PWM sets average power by switching full power on and off quickly. Average voltage = duty cycle × supply voltage.
+- The motor's own lag smooths the pulses, if they come fast enough.
+- An H-bridge reverses the motor by choosing which pair of switches carries the pulses.
+
+</Recap>
+
+</Step>
+
+</Lesson>
