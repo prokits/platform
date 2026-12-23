@@ -1,14 +1,16 @@
 "use client";
 
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGate } from "@/components/lesson";
 import { AngleArc, Arrow, Dot, Handle, Line, Readout, Readouts, RoverGlyph, Stage, type StageStatus, type View, World, WorldScene, useWorld } from "@/components/stage";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/cn";
 import { type Vec2, add, clamp, deg, fromAngle, rad } from "@/lib/math/vec";
 import { type World as SimWorld } from "@/lib/sim/world";
-import { acrossUp, missBetween, roverAddress, snap, tidy, wrapDegrees } from "./frame-explorer/geometry";
+import { Direction } from "./frame-explorer/direction";
+import { acrossUp, directionOf, fitFloor, missBetween, readingOf, readingPoint, roverAddress, snap, tidy, wrapDegrees } from "./frame-explorer/geometry";
 import { type Clutter, type LabelRequest, type Px, besideSegment, keepInside, placeLabels, textSize } from "./frame-explorer/labels";
+import { PxLabel } from "./frame-explorer/px-label";
 import { usePrediction, usePredictionLock } from "./prediction";
 
 export type FrameReadout = "across" | "up" | "ahead" | "left" | "x" | "y";
@@ -20,12 +22,18 @@ export type FrameExplorerGate =
   | { type: "moved" };
 
 export type FrameExplorerProps = {
-  /** "across-and-up": one move, split into its share across the room and its share up. "two-addresses": one point, addressed from the room and from the rover. */
-  mode: "across-and-up" | "two-addresses";
+  /**
+   * "across-and-up": one move, split into its share across the room and its share up. "two-addresses": one point,
+   * addressed from the room and from the rover. "reading": one scanner reading, addressed three ways (from the
+   * scanner, from the rover, in the room). "direction": which way a point is from the rover, as up ÷ across and as atan2.
+   */
+  mode: "across-and-up" | "two-addresses" | "reading" | "direction";
   /** Where the rover is, in metres from the middle of the floor. Give its direction as `heading` in degrees, or `theta` in radians. */
   rover?: { x?: number; y?: number; heading?: number; theta?: number; draggable?: boolean; rotatable?: boolean };
-  /** Two addresses: the point on the floor, drawn as a pad. */
+  /** Two addresses: the point on the floor, drawn as a pad. Direction: where the point starts (it can always be dragged). */
   point?: { x: number; y: number; draggable?: boolean };
+  /** Reading: one scanner reading, m, and degrees round from the rover's heading, left positive. Where it ends stays fixed in the room. */
+  beam?: { distance: number; angle: number };
   /** Across and up: the range of the distance slider, m. Defaults to [0, 1]. The mat grows to fit, so a long range makes a small rover. */
   distance?: [min: number, max: number];
   /** Across and up: the distance to begin with, m. Defaults to 1. */
@@ -50,6 +58,9 @@ export type FrameExplorerProps = {
 /** Readouts sit two to a row on a phone, so four of them make a tidy block and none is left alone. */
 const HALF = "max-sm:min-w-[45%]";
 const POINT_R = 0.07;
+/** Direction: the point snaps to this, m, so its numbers are round ones, and keeps this far from the rover. */
+const DIRECTION_STEP = 0.05;
+const DIRECTION_MIN = 0.15;
 const REACHED = ["point"];
 const DRIVE_STEP = 0.05;
 
@@ -76,6 +87,7 @@ export function FrameExplorer({
   mode,
   rover: roverInput,
   point: pointInput,
+  beam: beamInput,
   distance = [0, 1],
   initialDistance,
   angleStep = 5,
@@ -88,6 +100,8 @@ export function FrameExplorer({
   caption,
 }: FrameExplorerProps) {
   const triangle = mode === "across-and-up";
+  const reading = mode === "reading";
+  const direction = mode === "direction";
   const prediction = usePrediction();
   // Inside a PredictPanel the picture is the question: it holds still, with its answer kept back, until the learner
   // commits. Nothing runs here, so the panel only locks the guess in, and the answer is on show the moment it does.
@@ -97,15 +111,21 @@ export function FrameExplorer({
   }, [asking, finish]);
 
   const [dMin, dMax] = distance;
+  // Direction: the rover is the origin and faces along x, so "across" and "up" are its own ahead and left too.
+  const startPose = direction ? { x: 0, y: 0, heading: 0 } : { x: roverInput?.x ?? 0, y: roverInput?.y ?? 0, heading: wrapDegrees(roverInput?.heading ?? deg(roverInput?.theta ?? 0)) };
+  // Reading: the point is where the beam ends, worked out once from where the rover starts.
+  const hit = reading ? readingPoint({ x: startPose.x, y: startPose.y, theta: rad(startPose.heading) }, { distance: beamInput?.distance ?? 0.8, angle: rad(beamInput?.angle ?? 60) }) : null;
   const start: Kept = {
-    x: roverInput?.x ?? 0,
-    y: roverInput?.y ?? 0,
-    heading: wrapDegrees(roverInput?.heading ?? deg(roverInput?.theta ?? 0)),
-    px: pointInput?.x ?? 0.8,
-    py: pointInput?.y ?? 0.4,
+    ...startPose,
+    px: hit ? snap(hit.x, 0.01) : (pointInput?.x ?? (direction ? 0.6 : 0.8)),
+    py: hit ? snap(hit.y, 0.01) : (pointInput?.y ?? 0.4),
     d: clamp(initialDistance ?? Math.min(1, dMax), dMin, dMax),
   };
   const startKey = JSON.stringify(start);
+  // A beam that starts out nearer upright than level would lie along the room's upright leg, so the room's legs go up
+  // first there and across second. It is settled from the start, so the legs never swap sides while the rover is dragged.
+  const upFirst = reading && Math.abs(start.py - start.y) > Math.abs(start.px - start.x);
+  const nose = reading ? NOSE_READING : NOSE;
   const [kept, setKept] = useState({ key: startKey, now: start, touched: false });
   let state = kept;
   if (kept.key !== startKey) {
@@ -117,7 +137,16 @@ export function FrameExplorer({
 
   // The mat: big enough for every drive the sliders allow, or for the rover and the point to roam.
   // A drive's mat is wider than it is tall: the label of the upright leg needs room past the end of a level drive.
-  const floor = floorInput ?? (triangle ? { width: (dMax + 0.7) * 2, height: (dMax + 0.25) * 2, x: start.x, y: start.y } : { width: 3, height: 2 });
+  // A reading's mat holds the room's origin, the rover and the end of the beam; a direction's is centred on the rover.
+  const floor =
+    floorInput ??
+    (triangle
+      ? { width: (dMax + 0.7) * 2, height: (dMax + 0.25) * 2, x: start.x, y: start.y }
+      : reading
+        ? fitFloor([{ x: 0, y: 0 }, { x: start.x, y: start.y }, { x: start.px, y: start.py }], 0.4, { width: 2.4, height: 1.8 })
+        : direction
+          ? { width: 2.4, height: 1.8 }
+          : { width: 3, height: 2 });
   const fx = floor.x ?? 0;
   const fy = floor.y ?? 0;
   const bounds = useMemo(() => ({ minX: fx - floor.width / 2, maxX: fx + floor.width / 2, minY: fy - floor.height / 2, maxY: fy + floor.height / 2 }), [fx, fy, floor.width, floor.height]);
@@ -128,12 +157,14 @@ export function FrameExplorer({
   const point = { x: px, y: py };
   const address = roverAddress(pose, point);
   const shares = acrossUp(d, theta);
+  const beam = readingOf(pose, point);
+  const way = directionOf(point);
 
   const hidden = (name: FrameReadout): boolean => (hide?.includes(name) ?? false) && (asking || !prediction.managed);
   const fixed = asking;
-  const canTurn = !fixed && (triangle || (roverInput?.rotatable ?? false));
-  const canMove = !fixed && !triangle && (roverInput?.draggable ?? false);
-  const canPlace = !fixed && !triangle && (pointInput?.draggable ?? false);
+  const canTurn = !fixed && !direction && (triangle || (roverInput?.rotatable ?? false));
+  const canMove = !fixed && !triangle && !direction && (roverInput?.draggable ?? false);
+  const canPlace = !fixed && !triangle && !reading && (direction ? pointInput?.draggable !== false : (pointInput?.draggable ?? false));
 
   // The gate reads the numbers as the learner does, to two decimals: a tolerance of 0 means the readout shows the target exactly.
   const near = (value: number, target: number | undefined, tolerance: number) => target === undefined || Math.abs(Number(value.toFixed(2)) - target) <= tolerance + 1e-9;
@@ -144,23 +175,28 @@ export function FrameExplorer({
   if (met && !everMet) setEverMet(true);
 
   const sim = useMemo<SimWorld>(
-    () => ({ bounds, obstacles: [], goals: triangle ? [] : [{ id: "point", x: px, y: py, r: POINT_R }], start: { x: 0, y: 0, theta: 0 } }),
-    [bounds, triangle, px, py],
+    () => ({ bounds, obstacles: [], goals: mode === "two-addresses" ? [{ id: "point", x: px, y: py, r: POINT_R }] : [], start: { x: 0, y: 0, theta: 0 } }),
+    [bounds, mode, px, py],
   );
   const view: View = { x: [bounds.minX, bounds.maxX], y: [bounds.minY, bounds.maxY] };
   const ratio = floor.width / floor.height;
 
   const status: StageStatus | null = met ? { tone: "green", text: badge } : null;
   const where = `${tidy(px)}, ${tidy(py)}`;
+  const ratio2 = way.ratio === null ? "has no answer, because across is 0" : `is ${tidy(way.ratio)}`;
   const label = triangle
     ? `A rover on a mat, seen from above, facing ${degrees(heading)} and about to drive ${tidy(d)} m.${hidden("across") || hidden("up") ? "" : ` That drive goes ${tidy(shares.across)} m across the room and ${tidy(shares.up)} m up it.`}`
-    : `A rover on a mat, seen from above, facing ${degrees(heading)}, and a pad at (${where}) in the room.${hidden("ahead") || hidden("left") ? "" : ` From the rover the pad is ${tidy(address.ahead)} m ahead and ${tidy(address.left)} m to its left.`}`;
+    : reading
+      ? `A rover on a mat, seen from above, at (${tidy(x)}, ${tidy(y)}) facing ${degrees(heading)}. One scanner reading runs ${tidy(beam.distance)} m from it at ${degrees(deg(beam.angle))} round from its heading.${hidden("ahead") || hidden("left") ? "" : ` From the rover that is ${tidy(address.ahead)} m ahead and ${tidy(address.left)} m to its left.`}${hidden("x") || hidden("y") ? "" : ` In the room it ends at (${where}).`}`
+      : direction
+        ? `A rover at the middle of a mat, seen from above, facing right, and a point ${tidy(way.across)} m across and ${tidy(way.up)} m up from it${way.quarter ? `: ${way.quarter}` : ""}. Up divided by across ${ratio2}. atan2 gives ${degrees(deg(way.angle))}.`
+        : `A rover on a mat, seen from above, facing ${degrees(heading)}, and a pad at (${where}) in the room.${hidden("ahead") || hidden("left") ? "" : ` From the rover the pad is ${tidy(address.ahead)} m ahead and ${tidy(address.left)} m to its left.`}`;
 
   const turnTo = (degrees: number) => change({ heading: wrapDegrees(snap(degrees, angleStep)) });
 
   return (
     <Stage
-      title={title ?? (triangle ? "Across and up" : "Two addresses")}
+      title={title ?? (triangle ? "Across and up" : reading ? "One reading, three addresses" : direction ? "Which way is it?" : "Two addresses")}
       status={status}
       aspect={clamp(ratio, 4 / 3, 2.6)}
       aspectMobile={clamp(ratio, 1, 2)}
@@ -180,6 +216,19 @@ export function FrameExplorer({
               <Readout className={HALF} label="Gap at the end" value={tidy(missBetween(d, theta - rad(compare)))} unit="m" tone="red" />
             )}
           </Readouts>
+        ) : direction ? (
+          <Readouts>
+            <Readout className={HALF} label="Across" value={tidy(way.across)} unit="m" tone="ink" />
+            <Readout className={HALF} label="Up" value={tidy(way.up)} unit="m" tone="ink" />
+            <Readout className={HALF} label="Up ÷ across" value={way.ratio === null ? "no answer" : tidy(way.ratio)} tone="ink" />
+            <Readout className={HALF} label="atan2(up, across)" value={tidy(deg(way.angle), 0)} unit="°" tone="accent" />
+          </Readouts>
+        ) : reading ? (
+          <div className="flex flex-wrap divide-x divide-line" role="group">
+            <Address title="From the scanner" tone="bg-cyan" pairs={[["", beam.distance], ["at", deg(beam.angle), "°", 0]]} />
+            <Address title="From the rover" tone="bg-accent" pairs={[["ahead", hidden("ahead") ? null : address.ahead], ["left", hidden("left") ? null : address.left]]} />
+            <Address title="In the room" tone="bg-ink-2" pairs={[["x", hidden("x") ? null : px], ["y", hidden("y") ? null : py]]} />
+          </div>
         ) : (
           <div className="flex flex-wrap divide-x divide-line" role="group">
             <Address title="In the room" tone="bg-ink-2" pairs={[["x", hidden("x") ? null : px], ["y", hidden("y") ? null : py]]} />
@@ -192,14 +241,31 @@ export function FrameExplorer({
         canTurn || triangle ? (
           <>
             {gate?.type === "match" && <GatePass hint="Move things until the numbers match." done={everMet} />}
-            {gate?.type === "moved" && <GatePass hint="Change the heading or the distance to continue." done={state.touched} />}
+            {gate?.type === "moved" && <GatePass hint={triangle ? "Change the heading or the distance to continue." : "Move or turn the rover to continue."} done={state.touched} />}
             <Slider label="Heading" value={heading} onChange={turnTo} min={-180} max={180} step={angleStep} format={degrees} origin={0} tone="accent" disabled={!canTurn} />
             {triangle && <Slider label="Distance" value={d} onChange={(value) => change({ d: value })} min={dMin} max={dMax} step={DRIVE_STEP} unit="m" tone="accent" disabled={fixed} />}
+          </>
+        ) : direction ? (
+          <>
+            {gate?.type === "match" && <GatePass hint="Move the point until the numbers match." done={everMet} />}
+            {gate?.type === "moved" && <GatePass hint="Drag the point to continue." done={state.touched} />}
+            <p className="rounded-xl border-2 border-line px-3.5 py-2.5 text-sm font-medium leading-relaxed text-ink-2" aria-live="polite" data-frame-work>
+              {way.ratio === null ? (
+                <>
+                  Across is 0, so up ÷ across has no answer. <code className="font-mono text-[0.9em]">atan2</code> still gives <b className="tabular font-bold text-ink">{degrees(deg(way.angle))}</b>.
+                </>
+              ) : (
+                <>
+                  Up ÷ across is <b className="tabular font-bold text-ink">{tidy(way.ratio)}</b> here, and the same at the hollow dot on the other side of the rover. <code className="font-mono text-[0.9em]">atan2</code> gives{" "}
+                  <b className="tabular font-bold text-ink">{degrees(deg(way.angle))}</b> here and <b className="tabular font-bold text-ink">{degrees(deg(Math.atan2(-way.up, -way.across)))}</b> there.
+                </>
+              )}
+            </p>
           </>
         ) : gate ? (
           <>
             {gate.type === "match" && <GatePass hint="Move things until the numbers match." done={everMet} />}
-            {gate.type === "moved" && <GatePass hint="Move the pad or the rover to continue." done={state.touched} />}
+            {gate.type === "moved" && <GatePass hint={reading ? "Move or turn the rover to continue." : "Move the pad or the rover to continue."} done={state.touched} />}
           </>
         ) : undefined
       }
@@ -208,15 +274,39 @@ export function FrameExplorer({
         <WorldScene world={sim} grid={0.1} reached={met ? REACHED : undefined} />
         {triangle ? (
           <DriveShares pose={pose} d={d} heading={heading} shares={shares} compare={compare} showAcross={!hidden("across")} showUp={!hidden("up")} corner={{ x: bounds.minX, y: bounds.minY }} />
+        ) : direction ? (
+          <Direction point={point} bounds={bounds} />
         ) : (
-          <Addresses pose={pose} point={point} address={address} showRoom={!hidden("x") && !hidden("y")} showRover={!hidden("ahead") && !hidden("left")} nose={canTurn} />
+          <Addresses pose={pose} point={point} address={address} showRoom={!hidden("x") && !hidden("y")} showRover={!hidden("ahead") && !hidden("left")} nose={canTurn ? nose : 0} upFirst={upFirst} beam={reading ? { distance: beam.distance, angle: deg(beam.angle) } : undefined} />
         )}
         <RoverGlyph pose={pose} />
-        {canPlace && <Handle at={point} label="The pad. Drag it, or use the arrow keys." tone="yellow" r={8} hint={!state.touched} onDrag={(p) => { const q = inside(p, POINT_R); change({ px: snap(q.x, 0.01), py: snap(q.y, 0.01) }); }} />}
+        {canPlace && !direction && <Handle at={point} label="The pad. Drag it, or use the arrow keys." tone="yellow" r={8} hint={!state.touched} onDrag={(p) => { const q = inside(p, POINT_R); change({ px: snap(q.x, 0.01), py: snap(q.y, 0.01) }); }} />}
+        {canPlace && direction && (
+          <Handle
+            at={point}
+            label="The point. Drag it, or use the arrow keys."
+            tone="accent"
+            r={8}
+            step={DIRECTION_STEP}
+            hint={!state.touched}
+            onDrag={(p) => {
+              const q = inside(p, 0.1);
+              let nx = snap(q.x, DIRECTION_STEP);
+              let ny = snap(q.y, DIRECTION_STEP);
+              // Too near the rover there is no direction to speak of: keep the point a little way off.
+              if (Math.hypot(nx, ny) < DIRECTION_MIN) {
+                const a = Math.hypot(q.x, q.y) > 1e-6 ? Math.atan2(q.y, q.x) : Math.atan2(py, px);
+                nx = snap(Math.cos(a) * DIRECTION_MIN * 1.01, DIRECTION_STEP) || (Math.abs(Math.cos(a)) >= Math.abs(Math.sin(a)) ? Math.sign(Math.cos(a)) * DIRECTION_MIN : 0);
+                ny = snap(Math.sin(a) * DIRECTION_MIN * 1.01, DIRECTION_STEP) || (Math.abs(Math.sin(a)) > Math.abs(Math.cos(a)) ? Math.sign(Math.sin(a)) * DIRECTION_MIN : 0);
+              }
+              change({ px: nx, py: ny });
+            }}
+          />
+        )}
         {canMove && <Handle at={pose} label="The rover. Drag it, or use the arrow keys." tone="accent" r={7} onDrag={(p) => { const q = inside(p, 0.1); change({ x: snap(q.x, 0.01), y: snap(q.y, 0.01) }); }} />}
         {canTurn && !triangle && (
           <Handle
-            at={add(pose, fromAngle(theta, NOSE))}
+            at={add(pose, fromAngle(theta, nose))}
             label="The way the rover faces. Drag it round the rover, or use the arrow keys."
             tone="accent"
             shape="diamond"
@@ -250,9 +340,13 @@ const degrees = (value: number) => `${tidy(value, 0)}°`;
 
 /** How far ahead of the rover's middle its turning handle sits, m. */
 const NOSE = 0.34;
+/** The same beside a scanner reading, whose first leg ends about where the handle would otherwise sit. */
+const NOSE_READING = 0.24;
+/** The shortest beam, in pixels on the screen, that is named in the picture as well as under it. */
+const BEAM_LABEL = 120;
 
 /** One address in the strip under the picture: a name, then its two numbers. A number that is held back shows as a question mark. */
-function Address({ title, tone, pairs }: { title: string; tone: string; pairs: [name: string, value: number | null][] }) {
+function Address({ title, tone, pairs }: { title: string; tone: string; pairs: [name: string, value: number | null, unit?: string, decimals?: number][] }) {
   return (
     <div className="-ml-px flex min-w-[9.5rem] flex-1 flex-col gap-1 px-4 py-2.5">
       <span className="flex items-center gap-1.5 text-xs font-semibold text-ink-3">
@@ -260,38 +354,15 @@ function Address({ title, tone, pairs }: { title: string; tone: string; pairs: [
         {title}
       </span>
       <span className="flex flex-wrap gap-x-4 gap-y-0.5">
-        {pairs.map(([name, value]) => (
+        {pairs.map(([name, value, unit = "m", decimals = 2]) => (
           <span key={name} className="tabular whitespace-nowrap text-base font-bold leading-tight text-ink">
-            <span className="mr-1.5 text-sm font-semibold text-ink-2">{name}</span>
-            {value === null ? "?" : tidy(value)}
-            {value !== null && <span className="ml-1 font-medium text-ink-3">m</span>}
+            {name && <span className="mr-1.5 text-sm font-semibold text-ink-2">{name}</span>}
+            {value === null ? "?" : tidy(value, decimals)}
+            {value !== null && <span className={cn("font-medium text-ink-3", unit === "°" ? "" : "ml-1")}>{unit}</span>}
           </span>
         ))}
       </span>
     </div>
-  );
-}
-
-type LabelTone = "ink" | "ink-2" | "ink-3" | "accent" | "red";
-
-/** Text on the mat, centred on a pixel position, with a halo in the mat's own colour so it stays readable where it crosses a line. */
-function PxLabel({ at, tone = "ink", italic, children }: { at: Px | undefined; tone?: LabelTone; italic?: boolean; children: ReactNode }) {
-  if (!at) return null;
-  return (
-    <text
-      x={at.x}
-      y={at.y}
-      textAnchor="middle"
-      dominantBaseline="central"
-      fill={`var(--${tone})`}
-      stroke="var(--mat)"
-      strokeWidth={4.5}
-      strokeLinejoin="round"
-      paintOrder="stroke"
-      className={cn("tabular pointer-events-none text-xs font-semibold", italic && "italic")}
-    >
-      {children}
-    </text>
   );
 }
 
@@ -437,12 +508,33 @@ function Compass({ at: o }: { at: Px }) {
 }
 
 /** One pad, addressed twice: along the room's x and y from the middle of the mat, and ahead and left from the rover. */
-function Addresses({ pose, point, address, showRoom, showRover, nose }: { pose: { x: number; y: number; theta: number }; point: Vec2; address: { ahead: number; left: number }; showRoom: boolean; showRover: boolean; nose: boolean }) {
+function Addresses({
+  pose,
+  point,
+  address,
+  showRoom,
+  showRover,
+  nose,
+  upFirst = false,
+  beam,
+}: {
+  pose: { x: number; y: number; theta: number };
+  point: Vec2;
+  address: { ahead: number; left: number };
+  showRoom: boolean;
+  showRover: boolean;
+  /** How far ahead of the rover its turning handle sits, m; 0 when it has none. */
+  nose: number;
+  /** The room's legs run up the y axis and then across, instead of across and then up. */
+  upFirst?: boolean;
+  /** A scanner reading to the point: metres, and degrees round from the heading. */
+  beam?: { distance: number; angle: number };
+}) {
   const w = useWorld();
   const from = { x: pose.x, y: pose.y };
   const foot = add(from, fromAngle(pose.theta, address.ahead));
   const origin = { x: 0, y: 0 };
-  const along = { x: point.x, y: 0 };
+  const along = upFirst ? { x: 0, y: point.y } : { x: point.x, y: 0 };
   const axis = 0.3;
   // In pixels, where y runs down the screen.
   const ahead = { x: Math.cos(pose.theta), y: -Math.sin(pose.theta) };
@@ -466,6 +558,7 @@ function Addresses({ pose, point, address, showRoom, showRover, nose }: { pose: 
   const leftText = `left ${tidy(address.left)}`;
   const xText = `x ${tidy(point.x)}`;
   const yText = `y ${tidy(point.y)}`;
+  const beamText = beam ? `${tidy(beam.distance)} m at ${tidy(beam.angle, 0)}°` : "";
   const clutter: Clutter = {
     width: w.width,
     height: w.height,
@@ -479,9 +572,10 @@ function Addresses({ pose, point, address, showRoom, showRover, nose }: { pose: 
       { ...o, r: 6 },
     ],
   };
-  if (nose) clutter.circles?.push({ x: fr.x + ahead.x * w.s(NOSE), y: fr.y + ahead.y * w.s(NOSE), r: 11 });
+  if (nose > 0) clutter.circles?.push({ x: fr.x + ahead.x * w.s(nose), y: fr.y + ahead.y * w.s(nose), r: 11 });
   if (showRover) clutter.segments?.push({ a: fr, b: ft }, { a: ft, b: pt });
   if (showRoom) clutter.segments?.push({ a: o, b: al, faint: true }, { a: al, b: pt, faint: true });
+  if (beam) clutter.segments?.push({ a: fr, b: pt });
 
   const requests: LabelRequest[] = [
     { key: "letterX", ...letter, candidates: [{ x: tipX.x + 3, y: tipX.y + 14 * below }, { x: tipX.x + 3, y: tipX.y - 14 * below }, { x: tipX.x + 12, y: tipX.y }] },
@@ -495,13 +589,27 @@ function Addresses({ pose, point, address, showRoom, showRover, nose }: { pose: 
     const size = textSize(leftText);
     requests.push({ key: "left", ...size, candidates: besideSegment(ft, pt, size, { toward: { x: ahead.x * aheadSide, y: ahead.y * aheadSide }, ts: [0.5, 0.3, 0.7], gap: 8 }) });
   }
+  // Each number sits outside the corner the two legs make: under or over the level leg, left or right of the upright one.
+  const [levelA, levelB, uprightA, uprightB] = upFirst ? [al, pt, o, al] : [o, al, al, pt];
+  const outY = (point.y >= 0 ? 1 : -1) * (upFirst ? -1 : 1);
+  const outX = (point.x >= 0 ? 1 : -1) * (upFirst ? -1 : 1);
   if (showRoom && Math.abs(point.x) > 0.45) {
     const size = textSize(xText);
-    requests.push({ key: "x", ...size, candidates: besideSegment(o, al, size, { toward: { x: 0, y: point.y >= 0 ? 1 : -1 }, ts: [0.62, 0.8, 0.45], gap: 8 }) });
+    requests.push({ key: "x", ...size, candidates: besideSegment(levelA, levelB, size, { toward: { x: 0, y: outY }, ts: [0.62, 0.8, 0.45], gap: 8 }) });
   }
-  if (showRoom && Math.abs(point.y) > 0.16) {
+  if (showRoom && Math.abs(point.y) > (upFirst ? 0.45 : 0.16)) {
     const size = textSize(yText);
-    requests.push({ key: "y", ...size, candidates: besideSegment(al, pt, size, { toward: { x: point.x >= 0 ? 1 : -1, y: 0 }, ts: [0.5, 0.3, 0.7], gap: 8 }) });
+    requests.push({ key: "y", ...size, candidates: besideSegment(uprightA, uprightB, size, { toward: { x: outX, y: 0 }, ts: upFirst ? [0.62, 0.8, 0.45] : [0.5, 0.3, 0.7], gap: 8 }) });
+  }
+  const beamLength = Math.hypot(pt.x - fr.x, pt.y - fr.y) || 1;
+  // On a small screen a short beam has no room beside it for its own words: the strip under the picture says them.
+  if (beam && beam.distance > 0.3 && beamLength >= BEAM_LABEL) {
+    // The reading is named on the side of the beam away from the two legs it is the long side of.
+    const size = textSize(beamText);
+    const length = beamLength;
+    const normal = { x: -(pt.y - fr.y) / length, y: (pt.x - fr.x) / length };
+    const side = (ft.x - fr.x) * normal.x + (ft.y - fr.y) * normal.y > 0 ? -1 : 1;
+    requests.push({ key: "beam", ...size, candidates: besideSegment(fr, pt, size, { toward: { x: normal.x * side, y: normal.y * side }, ts: [0.55, 0.4, 0.7], gap: 8 }) });
   }
   const places = placeLabels(requests, clutter);
 
@@ -530,6 +638,18 @@ function Addresses({ pose, point, address, showRoom, showRover, nose }: { pose: 
           <Line a={foot} b={point} tone="accent" width={3.5} />
         </>
       )}
+      {/* the scanner's reading: one beam, measured round from the way the rover faces */}
+      {beam && (
+        <>
+          {!showRover && <Line a={from} b={add(from, fromAngle(pose.theta, 0.4))} tone="ink-3" width={2} dashed="1 5" />}
+          {Math.abs(beam.angle) >= 5 && beam.distance > 0.3 && <AngleArc at={from} from={pose.theta} to={pose.theta + rad(beam.angle)} radius={Math.min(w.s(0.22), 40)} tone="cyan" />}
+          <Line a={from} b={point} tone="cyan" width={3.5} />
+          <Dot at={point} r={6} tone="cyan" />
+        </>
+      )}
+      <PxLabel at={places.beam} tone="cyan">
+        {beamText}
+      </PxLabel>
       <PxLabel at={places.x} tone="ink-2">
         {xText}
       </PxLabel>

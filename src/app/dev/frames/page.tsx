@@ -54,6 +54,24 @@ export default function Page() {
             title="A small angle, a long drive"
           />
         </Step>
+        <Step>
+          <p>7.3: one reading, with its room address kept back for a guess.</p>
+          <PredictPanel
+            question="The beam ends at a point in the room. What is that point's y?"
+            guess={{ label: "Room y", unit: "m", min: -1, max: 1.5, step: 0.05, answer: 1, tolerance: 0.05 }}
+            explain="Facing 30°, a beam at 60° to the left points at 90° in the room: straight up the screen. 0.80 m up from (0.50, 0.20) is (0.50, 1.00)."
+          >
+            <FrameExplorer mode="reading" rover={{ x: 0.5, y: 0.2, heading: 30 }} beam={{ distance: 0.8, angle: 60 }} hide={["x", "y"]} />
+          </PredictPanel>
+        </Step>
+        <Step>
+          <p>7.3: move and turn the rover; the room address never changes.</p>
+          <FrameExplorer mode="reading" rover={{ x: 0.5, y: 0.2, heading: 30, draggable: true, rotatable: true }} beam={{ distance: 0.8, angle: 60 }} gate={{ type: "moved" }} />
+        </Step>
+        <Step>
+          <p>7.3: which way is it? Up ÷ across against atan2.</p>
+          <FrameExplorer mode="direction" point={{ x: -0.5, y: 0.5 }} gate={{ type: "moved" }} />
+        </Step>
       </Lesson>
     </main>
   );

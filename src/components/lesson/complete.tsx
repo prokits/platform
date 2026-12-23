@@ -36,6 +36,9 @@ function SettlingCurve() {
   );
 }
 
+/** A chapter's name can be longer than a phone is wide: there the button takes the full width and its words may wrap. */
+const LONG = "max-sm:h-auto max-sm:min-h-[3.25rem] max-sm:w-full max-sm:whitespace-normal max-sm:px-5 max-sm:py-2.5 max-sm:text-center";
+
 export function LessonComplete({ info, onRestart }: { info: LessonInfo; onRestart: () => void }) {
   return (
     <section id="lesson-complete" className="step-enter mt-20 scroll-mt-24 rounded-2xl bg-sunken px-6 py-10 sm:px-10" aria-live="polite">
@@ -46,7 +49,7 @@ export function LessonComplete({ info, onRestart }: { info: LessonInfo; onRestar
       </p>
       <div className="mt-8 flex flex-wrap items-center gap-3">
         {info.next ? (
-          <Link href={info.next.href} className={buttonClass("primary", "lg")}>
+          <Link href={info.next.href} className={buttonClass("primary", "lg", LONG)}>
             {info.next.newChapter ? `Start chapter: ${info.next.chapterTitle}` : `Next: ${info.next.title}`}
           </Link>
         ) : (

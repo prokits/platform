@@ -1,14 +1,14 @@
 /**
  * Tests for the arithmetic behind FrameExplorer (src/components/robot/frame-explorer/geometry.ts) and for the routine
- * that keeps its labels apart (labels.ts). The numbers are the ones lesson 3.3 quotes, so a failure means the lesson is
- * now wrong.
+ * that keeps its labels apart (labels.ts). The numbers are the ones lessons 3.3 and 7.3 quote, so a failure means a
+ * lesson is now wrong.
  *
  *   node --import ./scripts/ts-hooks.mjs scripts/test-frames.mjs
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { roverAddress, roomAddress, acrossUp, missBetween, tidy, snap, wrapDegrees } = await import("@/components/robot/frame-explorer/geometry");
+const { roverAddress, roomAddress, acrossUp, missBetween, tidy, snap, wrapDegrees, readingPoint, readingOf, directionOf, fitFloor } = await import("@/components/robot/frame-explorer/geometry");
 const { besideSegment, placeLabels, placeCost, segmentHitsBox, keepInside, textSize } = await import("@/components/robot/frame-explorer/labels");
 
 const rad = (degrees) => (degrees * Math.PI) / 180;
@@ -154,4 +154,69 @@ test("a box near the edge is slid back inside", () => {
   const size = { w: 50, h: 14 };
   assert.deepEqual(keepInside({ x: 290, y: 5 }, size, { width: 300, height: 200 }), { x: 269, y: 13 });
   assert.deepEqual(keepInside({ x: 100, y: 100 }, size, { width: 300, height: 200 }), { x: 100, y: 100 });
+});
+
+// Lesson 7.3: one scanner reading, three addresses.
+
+test("0.80 m at 60° from (0.50, 0.20), facing 30°, lands at (0.50, 1.00)", () => {
+  const rover = { x: 0.5, y: 0.2, theta: rad(30) };
+  const point = readingPoint(rover, { distance: 0.8, angle: rad(60) });
+  assert.deepEqual([tidy(point.x), tidy(point.y)], ["0.50", "1.00"]);
+  const { ahead, left } = roverAddress(rover, point);
+  assert.deepEqual([tidy(ahead), tidy(left)], ["0.40", "0.69"]);
+});
+
+test("0.50 m at −90° from (−0.30, 0.10), facing 90°, lands at (0.20, 0.10)", () => {
+  const point = readingPoint({ x: -0.3, y: 0.1, theta: rad(90) }, { distance: 0.5, angle: rad(-90) });
+  assert.deepEqual([tidy(point.x), tidy(point.y)], ["0.20", "0.10"]);
+});
+
+test("a point that stays put gives a different reading as the rover turns and moves", () => {
+  const point = { x: 0.5, y: 1 };
+  const turned = readingOf({ x: 0.5, y: 0.2, theta: rad(-30) }, point);
+  assert.deepEqual([tidy(turned.distance), tidy((turned.angle * 180) / Math.PI, 0)], ["0.80", "120"]);
+  // Whatever the rover does, the reading it would take leads back to the same place in the room.
+  for (const rover of [{ x: 0.5, y: 0.2, theta: rad(30) }, { x: -0.8, y: 0.6, theta: rad(170) }, { x: 1.1, y: -0.3, theta: rad(-95) }]) {
+    const back = readingPoint(rover, readingOf(rover, point));
+    near(back.x, point.x, 1e-9);
+    near(back.y, point.y, 1e-9);
+  }
+});
+
+test("a reading's angle stays between −180° and 180°, and straight behind is 180°", () => {
+  const behind = readingOf({ x: 0, y: 0, theta: 0 }, { x: -1, y: 0 });
+  near(behind.angle, Math.PI, 1e-12);
+  const wrapped = readingOf({ x: 0, y: 0, theta: rad(170) }, { x: -1, y: -0.2 });
+  assert.ok(wrapped.angle > -Math.PI && wrapped.angle <= Math.PI);
+  near((wrapped.angle * 180) / Math.PI, 21.31, 0.01);
+});
+
+test("opposite points share up ÷ across, and atan2 tells them apart", () => {
+  const here = directionOf({ x: -0.5, y: 0.5 });
+  const there = directionOf({ x: 0.5, y: -0.5 });
+  assert.equal(here.ratio, -1);
+  assert.equal(there.ratio, -1);
+  near((here.angle * 180) / Math.PI, 135, 1e-9);
+  near((there.angle * 180) / Math.PI, -45, 1e-9);
+  assert.equal(here.quarter, "up and to the left");
+  assert.equal(there.quarter, "down and to the right");
+});
+
+test("straight up or down, up ÷ across has no answer and atan2 still does", () => {
+  const down = directionOf({ x: 0, y: -0.5 });
+  assert.equal(down.ratio, null);
+  assert.equal(down.quarter, null);
+  near((down.angle * 180) / Math.PI, -90, 1e-9);
+  near((directionOf({ x: 0, y: 0.5 }).angle * 180) / Math.PI, 90, 1e-9);
+  assert.equal(directionOf({ x: 0.5, y: 0 }).ratio, 0);
+});
+
+test("a mat is fitted round its points, on whole tenths, and never smaller than asked", () => {
+  // The reading lesson: the room's origin, the rover and the end of the beam.
+  assert.deepEqual(fitFloor([{ x: 0, y: 0 }, { x: 0.5, y: 0.2 }, { x: 0.5, y: 1 }], 0.4, { width: 2.4, height: 1.8 }), { width: 2.4, height: 1.8, x: 0.3, y: 0.5 });
+  // Points far apart make it grow past the least size, with the margin kept on every side.
+  const wide = fitFloor([{ x: -1.5, y: 0 }, { x: 1.85, y: 0.3 }], 0.4, { width: 2.4, height: 1.8 });
+  assert.equal(wide.width, 4.2);
+  assert.equal(wide.height, 1.8);
+  assert.ok(wide.x - wide.width / 2 <= -1.5 - 0.4 + 0.05 && wide.x + wide.width / 2 >= 1.85 + 0.4 - 0.05);
 });

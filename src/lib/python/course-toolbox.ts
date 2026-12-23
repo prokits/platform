@@ -74,4 +74,13 @@ def turn(degrees):
     sleep(0.1)
 `,
   },
+  // 4.3: the middle of a list once it is sorted, which one wild reading cannot move.
+  {
+    name: "median_of",
+    lesson: "4.3",
+    source: `def median_of(values):
+    s = sorted(values)       # a new list, smallest first
+    return s[len(s) // 2]
+`,
+  },
 ];

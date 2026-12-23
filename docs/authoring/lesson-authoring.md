@@ -911,8 +911,8 @@ Try all three at `/dev/recorder`.
 
 ### Frames, the first time: `<FrameExplorer>`
 
-Nothing runs here: the learner moves things and reads numbers. It has two modes, and a lesson usually uses both.
-A global.
+Nothing runs here: the learner moves things and reads numbers. It has four modes: two for lesson 3.3, where frames
+first appear, and two for lesson 7.3, where a scanner reading is put on the map. A global.
 
 ```mdx
 <FrameExplorer
@@ -928,6 +928,15 @@ A global.
 >
   <FrameExplorer mode="across-and-up" rover={{ heading: 30 }} hide={["across", "up"]} />
 </PredictPanel>
+
+<FrameExplorer
+  mode="reading"
+  rover={{ x: 0.5, y: 0.2, heading: 30, draggable: true, rotatable: true }}
+  beam={{ distance: 0.8, angle: 60 }}
+  gate={{ type: "moved" }}
+/>
+
+<FrameExplorer mode="direction" point={{ x: -0.5, y: 0.5 }} />
 ```
 
 `two-addresses` draws one pad and addresses it twice: along the room's x and y from the middle of the mat (ink,
@@ -935,17 +944,32 @@ dotted), and ahead and left from the rover (blue). Turning the rover changes the
 which is the point. `across-and-up` draws one drive and the right triangle that splits it into its share across
 the room and its share up.
 
+`reading` draws one scanner reading as a cyan beam and addresses the place it ends three ways, in three groups
+under the picture: "From the scanner" (0.80 m at 60°), "From the rover" (ahead 0.40 m, left 0.69 m) and "In the
+room" (x 0.50 m, y 1.00 m). The end of the beam is worked out once, from where the rover starts, and then stays
+put in the room: drag or turn the rover and the first two groups change while the third never does. Inside a
+`<PredictPanel>` with `hide={["x", "y"]}` the room's group shows question marks and its dotted lines are left
+out until the guess is locked in.
+
+`direction` is the other way round: the rover sits at the middle of the mat facing along x, and the learner drags
+a point. It reads across, up, up ÷ across and `atan2(up, across)`, tints the quarter of the mat the point is in,
+and draws a dotted line through the rover to a hollow dot at the opposite point. A line under the readouts says
+what the picture shows: "Up ÷ across is −1.00 here, and the same at the hollow dot on the other side of the rover.
+atan2 gives 135° here and −45° there." Straight up or down, up ÷ across reads "no answer" and `atan2` still gives
+±90°.
+
 | Prop | What it does |
 | --- | --- |
-| `mode` | `"two-addresses"` or `"across-and-up"`. |
-| `rover` | `{ x, y, heading }` in metres and degrees (`theta` in radians also works). In `two-addresses`, add `draggable` and `rotatable` for what the learner may change. Keep it at least 0.4 m from the middle of the mat, where the room's axes are drawn. |
-| `point` | `two-addresses`: the pad, `{ x, y, draggable? }`. |
+| `mode` | `"two-addresses"`, `"across-and-up"`, `"reading"` or `"direction"`. |
+| `rover` | `{ x, y, heading }` in metres and degrees (`theta` in radians also works). In `two-addresses` and `reading`, add `draggable` and `rotatable` for what the learner may change. Keep it at least 0.4 m from the middle of the mat, where the room's axes are drawn. `direction` ignores it: the rover is the origin there. |
+| `point` | `two-addresses`: the pad, `{ x, y, draggable? }`. `direction`: where the point starts (default (0.6, 0.4)); it can always be dragged, unless `draggable: false`. |
+| `beam` | `reading`: `{ distance, angle }`, metres and degrees round from the rover's heading, left positive (default 0.8 m at 60°). |
 | `distance`, `initialDistance` | `across-and-up`: the distance slider's range (default 0 to 1 m) and where it starts. The mat grows to fit the range, so a long range makes a small rover. |
 | `angleStep` | Headings snap to this many degrees (default 5). Use 1 when the learner has to aim. |
 | `hide` | Readouts held back, with the lines that go with them: any of `across`, `up`, `ahead`, `left`, `x`, `y`. Inside a `<PredictPanel>` the picture also holds still, and both come back when the guess is locked in. |
 | `compare` | `across-and-up`: a heading in degrees. The same drive at that heading is drawn dotted, and the gap between the two ends is drawn and measured in red. The triangle steps aside. |
-| `floor` | `{ width, height, x?, y? }` in metres, when the default mat does not suit (a long thin one for `compare`). |
-| `gate` | `{ type: "match", ahead?, left?, x?, y?, tolerance }` or `{ type: "moved" }`. |
+| `floor` | `{ width, height, x?, y? }` in metres, when the default mat does not suit (a long thin one for `compare`). A `reading`'s default mat is fitted round the room's origin, the rover and the end of the beam, at least 2.4 × 1.8 m; a `direction`'s is 2.4 × 1.8 m round the rover. |
+| `gate` | `{ type: "match", ahead?, left?, x?, y?, tolerance }` or `{ type: "moved" }`. In `direction`, `x` and `y` are across and up. |
 | `badge`, `title`, `caption` | What the strip says when a `match` gate is met (default "That is it"; two or three words, the strip is narrow on a phone); the name in the strip; a line under the stage. |
 
 A `match` gate reads the numbers as the learner does, rounded to two decimals, and it wants every address it
@@ -954,8 +978,16 @@ enough. Check the tolerance against the step: with the rover at (−1, −0.6) a
 reads 0.00 at 53° and ±0.02 a degree either side, so a tolerance of 0.01 opens at 53° only and 0.02 opens three
 degrees wide.
 
-The numbers a lesson quotes (0.87 across and 0.50 up for 1 m at 30°; 0.10 m apart for 3 m at 2° against 0°) are
-pinned by `scripts/test-frames.mjs`. On a phone a 4 m mat is about 270 px wide, so a 0.10 m gap is 7 px: the
+In `direction` the point snaps to 0.05 m, so its numbers are round ones, and it cannot come nearer the rover than
+0.15 m, where a direction means little. In `reading` the room's dotted legs run up the y axis first and then
+across when the beam starts out nearer upright than level (as 0.80 m at 60° from a rover facing 30° does: it
+points straight up the screen), so the last leg never lies under the beam; which way they run is settled from
+the starting pose and does not change as the rover is dragged. On a phone the beam is too short to carry its
+own words, so there the picture leaves "0.80 m at 60°" to the group under it.
+
+The numbers a lesson quotes (0.87 across and 0.50 up for 1 m at 30°; 0.10 m apart for 3 m at 2° against 0°;
+0.80 m at 60° from (0.50, 0.20) facing 30° landing at (0.50, 1.00), 0.40 m ahead and 0.69 m left; 135° and −45°
+for the two points whose up ÷ across is −1) are pinned by `scripts/test-frames.mjs`. On a phone a 4 m mat is about 270 px wide, so a 0.10 m gap is 7 px: the
 number carries it there, and a second example with a wider angle shows it. The colours are the course's usual
 ones, not red x and green y: the room's frame is ink, the rover's is blue. Try it at `/dev/frames`.
 
