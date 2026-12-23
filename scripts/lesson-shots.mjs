@@ -69,11 +69,25 @@ for (const look of LOOKS) {
   if (stagesToo) {
     const stages = page.locator("[data-stage]");
     stageCount = await stages.count();
+    // A stage can be as tall as a phone's screen. Take the site header and the lesson bar away first, or they
+    // lie over its top and bottom in the picture.
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll("body *")) {
+        if (el.closest("[data-stage]")) continue;
+        const position = getComputedStyle(el).position;
+        if (position === "fixed" || position === "sticky") el.style.visibility = "hidden";
+      }
+    });
     for (let i = 0; i < stageCount; i++) {
       const stage = stages.nth(i);
       await stage.scrollIntoViewIfNeeded();
       await page.waitForTimeout(250);
-      await stage.screenshot({ path: `${out}/${look.name}-stage-${String(i).padStart(2, "0")}.png` });
+      // Cut it out of the whole page: an element's own screenshot stops at the edge of the screen.
+      const box = await stage.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.left + window.scrollX, y: r.top + window.scrollY, width: r.width, height: r.height };
+      });
+      await page.screenshot({ path: `${out}/${look.name}-stage-${String(i).padStart(2, "0")}.png`, fullPage: true, clip: box });
     }
   }
 
