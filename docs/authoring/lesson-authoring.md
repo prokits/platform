@@ -815,6 +815,65 @@ have answered, so with the cushion on the beam's centre line and within about 1.
 are a word or two ("No echo", "Laser misses", "Too close"), because the strip is one short line on a phone.
 Try it at `/dev/range-probe`.
 
+### Noisy readings and what a filter does to them: `<FilterScope>`
+
+A distance sensor's readings over time. The rover sits on a table facing a wall, with a tape printed on the table
+so the real distance can be read off; under it a scope scrolls, six seconds wide. Each reading is a cyan dot, the
+real distance a thin dark line, the filtered signal a violet line. The same colours mark the latest reading and the
+filtered value in the picture, so the learner sees the dot dance about the wall's face. A global.
+
+```mdx
+<FilterScope signal="still" histogram sliders={["noise", "rate"]} gate={{ type: "moved", slider: "noise" }} />
+
+<FilterScope
+  signal="step"
+  filters={["none", "average", "median"]}
+  outliers={0.05}
+  sliders={["window"]}
+  gate={{ type: "tried", filters: ["average", "median"], window: 5 }}
+/>
+```
+
+| Prop | What it does |
+| --- | --- |
+| `signal` | `"still"`: parked facing the wall. `"step"`: a box slides in front of the sensor at 2 s, half way to the wall, leaves at 5 s and comes back every 6 s. `"approach"`: the rover drives at the wall at 0.25 m/s from 1.5 m, stops at 0.30 m, and the run ends ("Stopped"; the strip's reset plays it again). |
+| `filters` | The filters on offer: `"none"`, `"average"`, `"median"`, `"exponential"`. With more than one, a row of buttons appears and the violet line is drawn. Defaults to `["none"]`: readings alone. |
+| `window`, `initialWindow` | The ends of the window slider, in readings (default `[1, 15]`; with odd ends only odd sizes are offered, so a median always has a middle), and where it starts (5). Exponential smoothing uses the factor 2 ÷ (window + 1), which makes it about as slow as an average of that window. |
+| `rate`, `noise`, `outliers` | Readings a second (20), spread of the wobble in metres (0.01), and the share of readings that are false short ones between 0.03 and 0.30 m (0). |
+| `sliders` | Which of `"window"`, `"noise"`, `"outliers"`, `"rate"` the learner can move. Noise goes from 0 to 0.02 m, glitches from 0 to 20 in 100, the rate from 5 to 50 a second. |
+| `histogram` | A bar chart beside the scope that shares its distance axis, so each dot lands in the bar level with it, with the mean and one spread marked. Moving the noise or glitch slider empties it. |
+| `truth` | `false` leaves the real distance off the scope. |
+| `distance` | How far away the wall is, m. Defaults to 1. |
+| `gate` | `{ type: "moved", slider }`: that slider has been moved. `{ type: "tried", filters, window? }`: each filter has been on the scope for 2 s with a window of at least `window`, and on the "step" signal through one jump. `{ type: "std-below", value }`: the filtered spread over the last 2 s is under `value` metres. `{ type: "delay-above", seconds }`: the filtered signal lags a jump by at least that long. |
+| `seed`, `title`, `caption` | Another seed deals other readings. The title defaults to "Readings". |
+
+What the learner reads off it:
+
+- **Still.** Without the bar chart: "Reading spread" and, with a filter choice, "Filtered spread", both over the last
+  2 s. With it: how many readings are in the chart, their mean and their spread. At the default noise the spread
+  reads about 0.010 m and an average of 9 brings it to about 0.003 m.
+- **Step.** The latest reading, the filtered value, and "Lag": the time from the first reading that saw the jump to
+  the filtered signal getting half way. A window of N lags by (N − 1) ÷ 2 readings, so an average or median of 5 at
+  20 a second reads 0.10 s and 15 reads 0.35 s. With glitches on it can read one reading more. The lag is also drawn
+  on the scope, as a bar with "0.10 s behind" beside it.
+- **Approach.** The real distance, the filtered value and "Behind by": at 0.25 m/s an average of 9 runs about 0.05 m
+  behind.
+
+Three things to know when writing around it:
+
+- The distance axis changes with the job. A still signal with no glitches is shown from 6 cm under the wall's
+  distance to 6 cm over, so 1 cm of noise is easy to see. With glitches, or on the "step" signal, the axis runs from
+  0, and the wobble becomes a thin band: the story there is the spikes and the lag. Do not ask a learner to read the
+  spread off a chart that has glitches on it.
+- Inside a `<PredictPanel>` with `histogram`, the bar chart shows a question mark until the learner commits. Then it
+  fills with 200 readings at three times life speed and the panel reveals. The dots keep coming while the learner
+  thinks, which is what they should be reasoning from. Without `histogram` the panel reveals after 6 s of watching.
+- The bar chart lies on its side: distance runs up, as on the scope, and "how often" runs to the right. Say "one hump
+  around 1.00 m", not "a hump in the middle of the chart".
+
+Not built yet: the plan's `gain` trace (lesson 5.2) and `threshold` light (lesson 6.2). Ask for them when you write
+those lessons.
+
 ### Your own rover widget: `useRoverSim`, `RoverRoom`, `DrivePad`
 
 When the lesson needs a rule or a gate the shared widgets do not have, write a small client component.

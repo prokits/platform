@@ -89,7 +89,6 @@ export function Slider({
         step={step}
         disabled={disabled}
         onValueChange={(v) => onChange(v[0])}
-        aria-labelledby={label !== undefined ? id : undefined}
       >
         <RSlider.Track className="relative h-2 w-full grow rounded-full bg-line">
           <span
@@ -101,7 +100,10 @@ export function Slider({
           )}
         </RSlider.Track>
         <RSlider.Thumb
+          // The knob is the element with the slider role, so the name and the spoken value belong on it.
           aria-label={aria["aria-label"]}
+          aria-labelledby={aria["aria-label"] === undefined && label !== undefined ? id : undefined}
+          aria-valuetext={text || undefined}
           className={cn(
             "relative block size-6 rounded-full border-2 border-ink bg-white shadow-[0_2px_0_var(--ink)]",
             "transition-transform duration-150 ease-out hover:scale-110 active:scale-95",
