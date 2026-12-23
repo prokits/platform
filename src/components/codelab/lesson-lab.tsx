@@ -4,8 +4,14 @@ import { Wide, useGate } from "@/components/lesson";
 import { CodeLab, type CodeLabProps } from "./code-lab";
 
 export type LessonLabProps = Omit<CodeLabProps, "onPass" | "onResult" | "hardware"> & {
-  /** Hold the lesson's Continue button until a run passes. Defaults to true when the lab has checks. */
-  gate?: boolean;
+  /**
+   * What holds the lesson's Continue button.
+   * - `true`: a run that passes. The default when the lab has checks.
+   * - `"ran"`: one run played to its end without an error, whatever the checks say. For a lab that is there to be
+   *   watched or tried, which by itself would not hold the step at all.
+   * - `false`: nothing. The default when the lab has no checks.
+   */
+  gate?: boolean | "ran";
   /** Shown on the lesson bar while the gate is closed. */
   hint?: string;
   /** Keep the lab inside the text column, where it stacks its code and simulation, instead of letting it run wide. */
@@ -18,8 +24,21 @@ export type LessonLabProps = Omit<CodeLabProps, "onPass" | "onResult" | "hardwar
  */
 export function LessonLab({ gate, hint, narrow = false, ...lab }: LessonLabProps) {
   const gated = gate ?? (lab.checks?.length ?? 0) > 0;
-  const body = gated ? <GatedLab hint={hint} {...lab} /> : <CodeLab {...lab} />;
+  const body = gated === "ran" ? <RanLab hint={hint} {...lab} /> : gated ? <GatedLab hint={hint} {...lab} /> : <CodeLab {...lab} />;
   return narrow ? body : <Wide>{body}</Wide>;
+}
+
+/** Holds the step until the program has run: played to its end, with no error and not stopped half way. */
+function RanLab({ hint, ...lab }: CodeLabProps & { hint?: string }) {
+  const gate = useGate({ hint: hint ?? "Run the program to continue." });
+  return (
+    <CodeLab
+      {...lab}
+      onResult={(result) => {
+        if (result.status === "ok" || result.status === "time-limit") gate.pass();
+      }}
+    />
+  );
 }
 
 function GatedLab({ hint, ...lab }: CodeLabProps & { hint?: string }) {

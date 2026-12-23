@@ -22,6 +22,7 @@ import re as _re
 import sys as _sys
 import time as _time
 import traceback as _traceback
+import types as _types
 
 import _setpoint_host as _h
 from pyodide.ffi import JsException as _JsException
@@ -31,6 +32,8 @@ from pyodide.ffi import to_js as _to_js
 __all__ = ["robot", "arm", "motor", "sleep", "clock", "plot", "RobotError"]
 
 _FILE = "main.py"
+# Code from the toolbox is compiled under this name followed by the function's own: "toolbox:forward".
+_TOOL_FILE = "toolbox:"
 
 
 class RobotError(RuntimeError):
@@ -41,7 +44,7 @@ class _RunEnded(BaseException):
     """Raised inside sleep() when the run is over. It is not an error."""
 
 
-_state = {"backend": "sim", "kind": "rover", "caps": {}, "max_time": None, "drove": False, "loops": [], "notes": set()}
+_state = {"backend": "sim", "kind": "rover", "caps": {}, "max_time": None, "drove": False, "loops": [], "notes": set(), "tools": {}, "tool_problems": {}, "tool_names": None}
 _last_namespace = None
 
 # The host functions never change identity, so look each one up once.
@@ -276,7 +279,7 @@ class _Rover:
         """Gyro heading in radians, counter-clockwise positive, unbounded."""
         _need("rover")
         _part("heading", "gyro")
-        return _heading()
+        return float(_heading())
 
     def scan(self):
         """Distances from the 360 degree scanner, starting straight ahead, counter-clockwise."""
@@ -582,6 +585,8 @@ def _explain(exc, line, raw, full):
             given = int(counted.group(4)) - 1
             want = "no arguments" if takes == 0 else "1 argument" if takes == 1 else str(takes) + " arguments"
             return counted.group(1) + "." + counted.group(2) + "() takes " + want + ", but " + str(given) + (" was" if given == 1 else " were") + " given."
+    if isinstance(exc, ImportError) and getattr(exc, "name", None) == "toolbox":
+        return _explain_toolbox(exc, raw)
     if isinstance(exc, ModuleNotFoundError):
         return "There is no module called " + repr(exc.name) + " here. Python's standard library and setpoint are available."
     if isinstance(exc, ZeroDivisionError):
@@ -609,6 +614,7 @@ def _describe(exc, source):
     error = {"type": kind}
     trace = []
     line = None
+    tool = None
     raw = str(exc)
 
     if isinstance(exc, SyntaxError) and exc.filename == _FILE:
@@ -624,6 +630,10 @@ def _describe(exc, source):
             if frame.filename == _FILE:
                 trace.append({"line": frame.lineno, "fn": frame.name, "source": text_of(frame.lineno)})
                 last = frame
+                tool = None
+            elif frame.filename.startswith(_TOOL_FILE):
+                # The error is inside a toolbox function: the line to explain is in there, not in the program.
+                tool = frame
         trace = trace[-6:]
         if last is not None:
             line = last.lineno
@@ -650,8 +660,9 @@ def _describe(exc, source):
         # Raised on purpose by the simulator host, with a message already written for learners.
         kind = str(exc.name)[len("Setpoint"):]
         error["type"] = kind
-        message = str(exc.message).replace("{line}", "line " + str(line) if line else "your loop")
-        outside = _sleep_after_loop(source, line) if kind == "NoSleep" and line else None
+        told = tool.lineno if tool else line
+        message = str(exc.message).replace("{line}", "line " + str(told) if told else "your loop")
+        outside = _sleep_after_loop(source, line) if kind == "NoSleep" and line and not tool else None
         if outside:
             message += (
                 " Your sleep() on line " + str(outside[0]) + " comes after the loop. Line " + str(outside[0])
@@ -662,11 +673,21 @@ def _describe(exc, source):
         message = "Something went wrong inside the simulator. " + _sentence(getattr(exc, "message", raw))
         error["title"] = "Simulator error"
     else:
-        message = _explain(exc, line, raw, full)
+        message = _explain(exc, tool.lineno if tool else line, raw, full)
         error["title"] = kind + " on line " + str(line) if line else kind
         # Python's own wording is worth showing only when the explanation above rephrased it.
         if raw and raw.rstrip(".").lower() not in message.lower():
             error["detail"] = full
+
+    if tool:
+        name = tool.filename[len(_TOOL_FILE):]
+        # "In forward() from your toolbox, line 6: Line 6 divides by zero" says the line twice.
+        start = "Line " + str(tool.lineno) + " "
+        if message.startswith(start):
+            message = "It " + message[len(start):]
+        message = _tool_where(name, tool.lineno) + message
+        error["title"] = kind + " in " + name + "()"
+        error["toolbox"] = {"name": name, "line": tool.lineno}
 
     error["message"] = message
     if line:
@@ -674,6 +695,223 @@ def _describe(exc, source):
     if trace:
         error["trace"] = trace
     return error
+
+
+# --------------------------------------------------------------------------
+#  The toolbox: functions from earlier labs, importable as a module
+# --------------------------------------------------------------------------
+
+
+def _tool_owner(name):
+    """'forward() from your toolbox (written in 3.4)', or 'the course's forward() (from lesson 3.4)'."""
+    entry = _state["tools"].get(name) or {}
+    lesson = entry.get("lesson")
+    if entry.get("own", True):
+        return _code(name + "()") + " from your toolbox" + (" (written in " + lesson + ")" if lesson else "")
+    return "the course's " + _code(name + "()") + (" (from lesson " + lesson + ")" if lesson else "")
+
+
+def _tool_where(name, line):
+    return "In " + _tool_owner(name) + ", line " + str(line) + ": "
+
+
+def _explain_toolbox(exc, raw):
+    """An import from the toolbox that did not work."""
+    names = _state["tool_names"]
+    if names is None:
+        return "This lab has no toolbox, so there is nothing to import from it. Write the function in this program."
+    wanted = getattr(exc, "name_from", None)
+    if not wanted:
+        found = _re.search(r"cannot import name '([^']+)'", raw)
+        wanted = found.group(1) if found else None
+    if wanted and wanted in _state["tool_problems"]:
+        return _state["tool_problems"][wanted]
+    held = [_code(name + "()") for name in names if name not in _state["tool_problems"]]
+    if not held:
+        holds = "Your toolbox is empty in this lab."
+    elif len(held) == 1:
+        holds = "Your toolbox in this lab holds " + held[0] + "."
+    else:
+        holds = "Your toolbox in this lab holds " + ", ".join(held[:-1]) + " and " + held[-1] + "."
+    if not wanted:
+        return holds
+    close = _difflib.get_close_matches(wanted, names, 1)
+    return holds + " There is no " + _code(wanted) + " in it." + (" Did you mean " + _code(close[0]) + "?" if close else "")
+
+
+def _tool_problem(entry, exc):
+    """Why a toolbox function could not be loaded, for the learner who then tries to import it."""
+    name = entry["name"]
+    line = None
+    raw = str(exc)
+    if isinstance(exc, SyntaxError):
+        line = exc.lineno
+        raw = exc.msg or raw
+    else:
+        for frame in _traceback.extract_tb(exc.__traceback__):
+            if frame.filename == _TOOL_FILE + name:
+                line = frame.lineno
+    try:
+        full = "".join(_traceback.format_exception_only(type(exc), exc)).strip().split("\n")[-1]
+    except Exception:
+        full = type(exc).__name__ + ": " + raw
+    if isinstance(exc, _JsException):
+        why = _sentence(getattr(exc, "message", raw))
+    else:
+        why = _explain(exc, line, raw, full)
+    owner = _tool_owner(name)
+    return owner[0].upper() + owner[1:] + " could not be loaded. " + why + (" Open the toolbox to fix it." if entry.get("own", True) else "")
+
+
+def _imported_tools(source):
+    """The toolbox names a program imports. None when it takes the whole module, or cannot be read."""
+    try:
+        tree = _ast.parse(source)
+    except Exception:
+        return set()
+    names = set()
+    for node in _ast.walk(tree):
+        if isinstance(node, _ast.ImportFrom) and node.module == "toolbox" and not node.level:
+            for alias in node.names:
+                if alias.name == "*":
+                    return None
+                names.add(alias.name)
+        elif isinstance(node, _ast.Import) and any(alias.name == "toolbox" for alias in node.names):
+            return None
+    return names
+
+
+def _install_toolbox(entries, source):
+    """
+    Build this run's toolbox module from the functions the lab hands over: a list of
+    {"name", "lesson", "source", "own"}. None means the lab has no toolbox, and importing it is an error.
+    """
+    _sys.modules.pop("toolbox", None)
+    _state["tools"] = {}
+    _state["tool_problems"] = {}
+    _state["tool_names"] = None
+    if entries is None:
+        return
+    module = _types.ModuleType("toolbox", "Functions from earlier labs.")
+    _sys.modules["toolbox"] = module
+    _state["tool_names"] = [entry["name"] for entry in entries]
+    for entry in entries:
+        _state["tools"][entry["name"]] = entry
+
+    # One function may import another, so keep going round for as long as another one loads.
+    waiting = list(entries)
+    while waiting:
+        failed = []
+        for entry in waiting:
+            name = entry["name"]
+            space = {
+                "__name__": "toolbox",
+                "__builtins__": _builtins,
+                "robot": robot,
+                "arm": arm,
+                "motor": motor,
+                "sleep": sleep,
+                "clock": clock,
+                "plot": plot,
+                "input": _no_input,
+            }
+            try:
+                exec(compile(entry["source"], _TOOL_FILE + name, "exec"), space)
+                if not callable(space.get(name)):
+                    raise NameError("there is no function called " + name + " in it")
+            except _RunEnded:
+                raise
+            except BaseException as exc:
+                failed.append((entry, exc))
+                continue
+            setattr(module, name, space[name])
+        if len(failed) == len(waiting):
+            for entry, exc in failed:
+                _state["tool_problems"][entry["name"]] = _tool_problem(entry, exc)
+            break
+        waiting = [entry for entry, exc in failed]
+
+    # Say so when the course's version stands in for one the learner has not finished.
+    used = _imported_tools(source)
+    for entry in entries:
+        name = entry["name"]
+        if entry.get("own", True) or name in _state["tool_problems"] or (used is not None and name not in used):
+            continue
+        text = "Using the course's " + _code(name + "()") + "."
+        if entry.get("lesson"):
+            text += " Yours from " + entry["lesson"] + " isn't finished yet."
+        _note("toolbox:" + name, text)
+
+
+def _defines(stmt):
+    """The names one top-level statement gives a value to."""
+    if isinstance(stmt, (_ast.FunctionDef, _ast.AsyncFunctionDef, _ast.ClassDef)):
+        return [stmt.name]
+    if isinstance(stmt, _ast.Assign):
+        targets = stmt.targets
+    elif isinstance(stmt, (_ast.AnnAssign, _ast.AugAssign)):
+        targets = [stmt.target]
+    elif isinstance(stmt, _ast.Import):
+        return [alias.asname or alias.name.split(".")[0] for alias in stmt.names]
+    elif isinstance(stmt, _ast.ImportFrom):
+        return [alias.asname or alias.name for alias in stmt.names if alias.name != "*"]
+    else:
+        return []
+    names = []
+    for target in targets:
+        for node in _ast.walk(target):
+            if isinstance(node, _ast.Name):
+                names.append(node.id)
+    return names
+
+
+def _extract(source, names):
+    """
+    The text of each named top-level function with what it needs to stand alone: the functions it calls, the
+    module-level values it reads and the imports it uses, in the order the program has them, with the comment
+    lines directly above each. Returns {name: text}; a name the program does not define as a function is left out.
+    """
+    tree = _ast.parse(source)
+    lines = source.split("\n")
+    defined = {}
+    for stmt in tree.body:
+        for name in _defines(stmt):
+            defined.setdefault(name, []).append(stmt)
+
+    out = {}
+    for wanted in names:
+        if not any(isinstance(stmt, (_ast.FunctionDef, _ast.AsyncFunctionDef)) for stmt in defined.get(wanted, ())):
+            continue
+        keep = set()
+        seen = set()
+        queue = [wanted]
+        while queue:
+            name = queue.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            for stmt in defined.get(name, ()):
+                first = min([stmt.lineno] + [d.lineno for d in getattr(stmt, "decorator_list", [])])
+                if first in keep:
+                    continue
+                # Comment lines that sit directly on top of it belong to it.
+                while first > 1 and lines[first - 2].startswith("#"):
+                    first -= 1
+                keep.update(range(first, (stmt.end_lineno or stmt.lineno) + 1))
+                for node in _ast.walk(stmt):
+                    if isinstance(node, _ast.Name):
+                        queue.append(node.id)
+                    elif isinstance(node, _ast.Global):
+                        queue.extend(node.names)
+        text = []
+        before = None
+        for number in sorted(keep):
+            if before is not None and number != before + 1:
+                text.append("")
+            text.append(lines[number - 1].rstrip())
+            before = number
+        out[wanted] = "\n".join(text) + "\n"
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -859,6 +1097,7 @@ def _run(source, config_json):
     _sys.stderr = err
     result = {"status": "ok"}
     try:
+        _install_toolbox(config.get("toolbox"), source)
         exec(_prepare(source), namespace)
     except _RunEnded:
         result["status"] = "time-limit"
@@ -876,6 +1115,12 @@ def _run(source, config_json):
         err.finish()
         _sys.stdout = _Quiet()
         _sys.stderr = _Quiet()
+    if result["status"] != "error" and config.get("saves"):
+        # A lab that saves functions to the toolbox: hand back their text. The lab keeps it only if the run passes.
+        try:
+            result["saved"] = _extract(source, config["saves"])
+        except Exception:
+            pass
     return _json.dumps(result)
 
 
@@ -901,6 +1146,31 @@ class _Sim:
     def series(self, name):
         """What the program sent to plot(name, ...), as (time, value) pairs."""
         return self.trace("plot:" + name)
+
+
+def _shape(name):
+    """
+    The outline a program declares for a 'trail-near' check: a list of (x, y) pairs in a variable.
+    Returns JSON: {"points": [[x, y], ...]} or {"error": "..."} in words for the learner.
+    """
+    space = _last_namespace or {}
+    if name not in space:
+        return _json.dumps({"error": "Your program has no list called " + _code(name) + ". Write your corners as " + _code(name + " = [(0, 0), (1, 0), (1, 1)]") + "."})
+    like = " should be a list of (x, y) pairs, like " + _code("[(0, 0), (1, 0), (1, 1)]") + "."
+    try:
+        points = []
+        for pair in space[name]:
+            x, y = pair
+            if isinstance(x, bool) or isinstance(y, bool) or not isinstance(x, _numbers.Real) or not isinstance(y, _numbers.Real):
+                raise TypeError("not a number")
+            if not (_math.isfinite(x) and _math.isfinite(y)):
+                raise ValueError("not finite")
+            points.append([float(x), float(y)])
+    except Exception:
+        return _json.dumps({"error": _code(name) + like})
+    if len(points) < 2:
+        return _json.dumps({"error": _code(name) + " needs at least two corners."})
+    return _json.dumps({"points": points})
 
 
 def _check(expression, facts_json):

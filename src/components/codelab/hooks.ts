@@ -1,7 +1,17 @@
 "use client";
 
-import { type RefObject, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type RefObject, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { LessonInfoContext } from "@/components/lesson/context";
 import { type RuntimeStatus, runtime } from "@/lib/python";
+
+/**
+ * The lesson this widget sits in, as the course numbers it: "3.4". Null outside a lesson (the playground, a dev page).
+ * The toolbox uses it to choose which version of a function a program gets, and to say where one was written.
+ */
+export function useLessonLabel(): string | null {
+  const info = useContext(LessonInfoContext);
+  return info ? `${info.chapterNumber}.${info.lessonNumber}` : null;
+}
 
 /** True once `value` has been true for `ms`. Keeps a spinner from flashing up for an instant. */
 export function useDelayed(value: boolean, ms: number): boolean {

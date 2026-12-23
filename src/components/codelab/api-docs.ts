@@ -177,7 +177,7 @@ export const API_DOCS: ApiDoc[] = [
     signature: "robot.heading()",
     snippet: "heading()",
     returns: "radians",
-    summary: "Gyro heading. Counter-clockwise is positive, and it keeps counting past a full turn.",
+    summary: "Gyro heading: how far the rover has turned since the program started, when it reads 0. Counter-clockwise is positive, and it keeps counting past a full turn.",
   },
   {
     owner: "robot",

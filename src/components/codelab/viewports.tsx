@@ -3,10 +3,11 @@
 import { Bot } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { cn } from "@/lib/cn";
-import { ArmGlyph, Box, Disc, Dot, Label, Path, Plot, type PlotSeries, Ray, RoverGlyph, Trail, World, WorldScene, useFrame, useRedraw, useWorld } from "@/components/stage";
+import { ArmGlyph, Box, Disc, Dot, Label, Path, Plot, type PlotSeries, RoverGlyph, Trail, World, WorldScene, useFrame, useRedraw, useWorld } from "@/components/stage";
 import { type Vec2, fmt } from "@/lib/math/vec";
 import { type ArmScene, type MotorScene, type RoverSample, type RoverScene, type Scene, countUntil, roverParams, roverView } from "@/lib/python";
-import { DEFAULT_MOTOR, Rover, forwardKinematics, robotToWorld, worldAt } from "@/lib/sim";
+import { DEFAULT_MOTOR, Rover, compileWorld, forwardKinematics, robotToWorld, softWorld, ultrasonic, worldAt } from "@/lib/sim";
+import { RangeBeam, SoundCone } from "./beams";
 import { type LabController, useLab, useLabFrame } from "./controller";
 import { ghostSignal, ghostTake, ghostTrail } from "./ghosts";
 
@@ -66,7 +67,30 @@ function idleRange(scene: RoverScene): number {
   return range;
 }
 
-function RoverView({ lab, scene }: { lab: LabController; scene: RoverScene }) {
+/**
+ * Which of the rover's sensors a program reads, as a short key for the lab's picture: "r" when it calls
+ * robot.range(), "h" for robot.heading(). Give every piece of code the run will use (the toolbox's functions too).
+ */
+export function sensorsRead(...sources: string[]): string {
+  // A call in a comment is not a call.
+  const code = sources.join("\n").replace(/#.*$/gm, "");
+  return (/\brobot\s*\.\s*range\b/.test(code) ? "r" : "") + (/\brobot\s*\.\s*heading\b/.test(code) ? "h" : "");
+}
+
+/**
+ * What the picture shows of the rover's sensors. A sensor nobody reads is not drawn: the beam and the Range readout
+ * appear for a program that calls robot.range() (in its text now, or in its last run), Heading for one that calls
+ * robot.heading(). A scene's `show` settles either question outright.
+ */
+function sensorsShown(scene: RoverScene, lab: LabController, reads: string | undefined): { range: boolean; heading: boolean } {
+  const used = lab.recording?.outcome?.used ?? [];
+  return {
+    range: scene.show?.range ?? (reads === undefined || reads.includes("r") || used.includes("range")),
+    heading: scene.show?.heading ?? (reads?.includes("h") || used.includes("heading")),
+  };
+}
+
+function RoverView({ lab, scene, reads }: { lab: LabController; scene: RoverScene; reads?: string }) {
   useLabFrame(lab);
   const params = useMemo(() => roverParams(scene), [scene]);
   const idle: RoverSample = { t: 0, pose: scene.world.start, left: 0, right: 0, cmdLeft: 0, cmdRight: 0, range: idleRange(scene), bumper: false, line: [] };
@@ -83,6 +107,12 @@ function RoverView({ lab, scene }: { lab: LabController; scene: RoverScene }) {
   const sees = sample.range < params.rangeMax - 1e-3;
   // Obstacles that move on a script are drawn where they have got to. A world without any comes back as it is.
   const world = worldAt(scene.world, recording ? t : 0);
+  const beam = sensorsShown(scene, lab, reads).range;
+  // A sonar's sound is worked out again from where the rover is now. Only a room with moving things changes between frames.
+  const sonar = beam && params.rangeModel === "sonar";
+  const heard = useMemo(() => (sonar ? { solid: compileWorld(world), soft: softWorld(world) } : null), [sonar, world]);
+  // The outlines a "trail-near" check compared the line with, known once the program has run.
+  const outlines = recording?.outcome?.checks.flatMap((check) => (check.outline ? [check.outline] : [])) ?? [];
 
   return (
     <World view={roverView(scene)} grid={false} scaleBar={false} label={`Top view of the rover in the scene “${scene.title}”.`}>
@@ -100,9 +130,24 @@ function RoverView({ lab, scene }: { lab: LabController; scene: RoverScene }) {
           </g>
         );
       })}
-      {recording && <Trail points={recording.trailUntil(t)} tone="accent" width={2.5} />}
+      {/* What the line was meant to follow, in the colour of plans, like paint on the floor under the line itself. */}
+      {outlines.map((outline, i) => (
+        <g key={i} data-lab-outline={outline.points.length}>
+          <Path points={outline.points.map(([x, y]) => ({ x, y }))} closed={outline.closed} tone="violet" width={7} opacity={0.32} />
+        </g>
+      ))}
+      {recording &&
+        (scene.pen ? (
+          // Pen down: the whole path stays, as a line of ink.
+          <g data-lab-pen>
+            <Path points={recording.trailUntil(t)} tone="ink" width={3} />
+          </g>
+        ) : (
+          <Trail points={recording.trailUntil(t)} tone="accent" width={2.5} />
+        ))}
       {scan && <ScanPoints scan={scan} rangeMax={params.rangeMax} />}
-      <Ray from={sensor} angle={sample.pose.theta} length={sample.range} hit={sees} dashed={!sees} opacity={sees ? 1 : 0.45} />
+      {heard && <SoundCone from={sensor} cone={ultrasonic(heard.solid, { ...sensor, theta: sample.pose.theta }, { maxRange: params.rangeMax }, undefined, heard.soft)} />}
+      {beam && !heard && <RangeBeam from={sensor} angle={sample.pose.theta} length={sample.range} spread={params.rangeBeam ?? 0} hit={sees} />}
       {hits.map((hit, i) => (
         <HitMark key={i} at={hit} />
       ))}
@@ -352,10 +397,14 @@ function RobotView({ lab }: { lab: LabController }) {
 /* -------------------------------------------------------------------------- */
 
 /** The picture for a lab: the scene before a run, the recording during and after one. Fills its (relative, sized) parent. */
-export function LabViewport({ lab, scene }: { lab: LabController; scene: Scene }) {
+/**
+ * The lab's picture. `reads` is what `sensorsRead()` makes of the program as it stands: a rover's distance sensor is
+ * drawn only for a program that reads it. Without `reads` the beam is always drawn.
+ */
+export function LabViewport({ lab, scene, reads }: { lab: LabController; scene: Scene; reads?: string }) {
   const target = useLab(lab, (l) => l.target);
   if (target === "hardware") return <RobotView lab={lab} />;
-  if (scene.kind === "rover") return <RoverView lab={lab} scene={scene} />;
+  if (scene.kind === "rover") return <RoverView lab={lab} scene={scene} reads={reads} />;
   if (scene.kind === "arm") return <ArmView lab={lab} scene={scene} />;
   return <MotorView lab={lab} scene={scene} />;
 }
@@ -381,7 +430,7 @@ function Value({ label, value, unit, tone, width, className }: { label: string; 
 }
 
 /** Two or three numbers that tie the picture to what the program can read. */
-export function ViewportValues({ lab, scene }: { lab: LabController; scene: Scene }) {
+export function ViewportValues({ lab, scene, reads }: { lab: LabController; scene: Scene; reads?: string }) {
   useLabFrame(lab);
   const t = lab.t;
   if (lab.target === "hardware") return null;
@@ -390,10 +439,14 @@ export function ViewportValues({ lab, scene }: { lab: LabController; scene: Scen
     const sample = recording?.rover(t);
     const range = sample ? sample.range : idleRange(scene);
     const max = roverParams(scene).rangeMax;
+    // A number the program never asks for is noise to someone reading the picture: each shows only once it is read.
+    const shown = sensorsShown(scene, lab, reads);
+    // The gyro's own number: the turn since the program started, which is what robot.heading() gives the program.
+    const turned = (sample?.pose.theta ?? scene.world.start.theta) - scene.world.start.theta;
     return (
       <>
-        <Value label="Heading" value={fmt(sample?.pose.theta ?? scene.world.start.theta, 2)} unit="rad" width={8} className="@max-md/lab:hidden" />
-        <Value label="Range" value={range >= max - 1e-3 ? "max" : fmt(range, 2)} unit={range < max - 1e-3 ? "m" : undefined} tone="cyan" width={6} />
+        {shown.heading && <Value label="Heading" value={fmt(turned, 2)} unit="rad" width={8} className="@max-md/lab:hidden" />}
+        {shown.range && <Value label="Range" value={range >= max - 1e-3 ? "max" : fmt(range, 2)} unit={range < max - 1e-3 ? "m" : undefined} tone="cyan" width={6} />}
       </>
     );
   }

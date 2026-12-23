@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { BatchRunner, type BatchRunnerProps, CodeLab, type CodeLabProps, type LabResult, OrderAndRun, type OrderAndRunProps, useLabCode, useLabRun } from "@/components/codelab";
+import { BatchRunner, type BatchRunnerProps, CodeLab, type CodeLabProps, type LabResult, LessonLab, type LessonLabProps, OrderAndRun, type OrderAndRunProps, useLabCode, useLabRun } from "@/components/codelab";
 import { Lesson, Step } from "@/components/lesson";
+import { type LessonInfo, LessonInfoProvider } from "@/components/lesson/context";
 import { DrawPrediction, type DrawPredictionProps, PredictPanel, type PredictPanelProps } from "@/components/robot";
 import { runtime } from "@/lib/python";
 
@@ -15,11 +16,21 @@ type Spec = {
   batch?: BatchRunnerProps;
   draw?: DrawPredictionProps;
   lab?: Omit<CodeLabProps, "children">;
+  /** A code lab the way a lesson file gets it: wide, and holding the step. */
+  lessonLab?: Omit<LessonLabProps, "children">;
   predict?: Omit<PredictPanelProps, "children">;
   step?: boolean;
   /** The id of a lab on the page: what another widget can read of it is written out in a `data-probe` element. */
   probe?: string;
+  /** Pretend the page is this lesson ("3.4"), for widgets that ask which lesson they are in: the toolbox does. */
+  lesson?: string;
 };
+
+/** Just enough of a lesson for a widget to find out its number. */
+function pretendLesson(label: string): LessonInfo {
+  const [chapter, lesson] = label.split(".").map(Number);
+  return { id: "dev", title: "Dev page", summary: "", minutes: 1, chapterTitle: "Dev", chapterNumber: chapter || 0, lessonNumber: lesson || 0, hardware: false, backHref: "/", next: null };
+}
 
 /** What the registry says about a lab, as attributes a test can read. */
 function Probe({ id }: { id: string }) {
@@ -76,13 +87,15 @@ export function WidgetFixture() {
   else if (spec.draw) widget = <DrawPrediction {...spec.draw} />;
   if (spec.predict) widget = <PredictPanel {...spec.predict}>{widget}</PredictPanel>;
 
-  const body = (
+  let body = (
     <>
       {spec.lab ? <CodeLab {...spec.lab} /> : null}
+      {spec.lessonLab ? <LessonLab {...spec.lessonLab} /> : null}
       {widget}
       {spec.probe ? <Probe id={spec.probe} /> : null}
     </>
   );
+  if (spec.lesson) body = <LessonInfoProvider info={pretendLesson(spec.lesson)}>{body}</LessonInfoProvider>;
   if (spec.step) {
     return (
       <Lesson>

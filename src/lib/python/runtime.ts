@@ -10,6 +10,7 @@
 import { KEEPALIVE_MS, type RobotAdapter, TELEMETRY_MS } from "./hardware";
 import type { Batch, CheckSpec, FrameLayout, FromWorker, LabError, LabWorld, RunOutcome, RunRequest, RunTarget, Scene, ToWorker } from "./types";
 import type { RoverNoise } from "@/lib/sim";
+import type { ToolboxEntry } from "./toolbox";
 
 /** Wall-clock milliseconds a simulated run may stay silent before it is ended. */
 export const WATCHDOG_MS = 4000;
@@ -220,6 +221,10 @@ export type RunOptions = {
   target: RunTarget;
   /** Needed when target is "hardware". */
   hardware?: RobotAdapter | null;
+  /** The functions the program can import from `toolbox` (see toolbox.ts). Without the list, importing it is an error. */
+  toolbox?: ToolboxEntry[];
+  /** Names of top-level functions to hand back as text in each outcome's `saved`. */
+  saves?: string[];
 };
 
 export type RunCallbacks = {
@@ -303,6 +308,8 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
       noise: options.noise,
       worlds,
       target: options.target,
+      toolbox: options.toolbox,
+      saves: options.saves,
     };
     let robotName: string | undefined;
 

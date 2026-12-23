@@ -1,10 +1,12 @@
 "use client";
 
-import { Check, Circle, CircleCheck, CircleX } from "lucide-react";
+import { Check, Circle, CircleCheck, CircleX, Pencil } from "lucide-react";
 import { type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { type CheckSpec, type Scene, describeCheck } from "@/lib/python";
 import { type LabController, useLab } from "./controller";
+import { CodeText } from "./inline";
 
 /**
  * One character per check: "p" passed, "f" failed, "-" not decided yet.
@@ -26,8 +28,24 @@ function decided(lab: LabController, count: number): string {
 /**
  * The lab's checks and how the run did against them. With variants the rows are those of the case in the
  * picture, named by `caseLabel`, and the verdict counts cases.
+ *
+ * `toCode` is for a lab too narrow to show its code beside the picture: after a run that did not pass, the panel
+ * offers the way back to the code as a button, in place of telling the learner to change it. Give it only while the
+ * code is out of sight.
  */
-export function ChecksPanel({ lab, checks, scene, caseLabel = "" }: { lab: LabController; checks: CheckSpec[]; scene: Scene; caseLabel?: string }) {
+export function ChecksPanel({
+  lab,
+  checks,
+  scene,
+  caseLabel = "",
+  toCode,
+}: {
+  lab: LabController;
+  checks: CheckSpec[];
+  scene: Scene;
+  caseLabel?: string;
+  toCode?: { label: string; go: () => void };
+}) {
   const states = useLab(lab, (l) => decided(l, checks.length));
   const phase = useLab(lab, (l) => l.phase);
   const outcome = useLab(lab, (l) => l.outcome);
@@ -44,13 +62,26 @@ export function ChecksPanel({ lab, checks, scene, caseLabel = "" }: { lab: LabCo
   // One case: every check holds. Several: as many cases pass as the lab asks for.
   const passed = cases ? (result?.passed ?? false) : ran && passedCount === checks.length;
 
+  // The button stands in for the advice where the lab is one column wide; side by side, the code is already there.
+  const offer = toCode !== undefined && ended && !passed && !robot ? toCode : null;
+  const advice = <span className={cn(offer && "@max-3xl/lab:hidden")}> Change the code and run it again.</span>;
   let verdict: ReactNode = "Run your code to see how it does.";
   if (robot) verdict = "Checks run in the simulator only.";
   else if (phase === "starting" || phase === "live") verdict = "Checking as it runs.";
   else if (ended && outcome.status === "stopped") verdict = "Not checked, because the run was stopped.";
-  else if (cases) verdict = `${good} of ${total} ${total === 1 ? "case" : "cases"} passed. Change the code and run it again.`;
+  else if (cases)
+    verdict = (
+      <>
+        {good} of {total} {total === 1 ? "case" : "cases"} passed.{advice}
+      </>
+    );
   else if (ended && !ran) verdict = "Not checked, because the program did not finish.";
-  else if (ran && !passed) verdict = `${passedCount} of ${checks.length} passed. Change the code and run it again.`;
+  else if (ran && !passed)
+    verdict = (
+      <>
+        {passedCount} of {checks.length} passed.{advice}
+      </>
+    );
   const praise = cases
     ? good < total
       ? `Passed in ${good} of ${total} cases`
@@ -65,7 +96,8 @@ export function ChecksPanel({ lab, checks, scene, caseLabel = "" }: { lab: LabCo
 
   return (
     <div className={cn("border-t-2 border-line px-4 py-3.5 transition-colors duration-200 @3xl/lab:px-5", passed ? "bg-green-soft" : "bg-surface")} data-lab-checks data-passed={passed ? "true" : "false"}>
-      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
+      {/* One column wide, the row is as tall as the button it may hold, so the button moves nothing when it comes. */}
+      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 @max-3xl/lab:min-h-9">
         <span className="text-sm font-bold text-ink">{checks.length === 1 ? "Check" : "Checks"}</span>
         {caseLabel !== "" && (
           // Which case the rows below are about: the one in the picture.
@@ -82,6 +114,12 @@ export function ChecksPanel({ lab, checks, scene, caseLabel = "" }: { lab: LabCo
           <span className="text-[0.8125rem] font-medium text-ink-3" role="status">
             {verdict}
           </span>
+        )}
+        {offer && (
+          <Button variant="secondary" size="sm" className="ml-auto @3xl/lab:hidden" onClick={offer.go} data-lab-to-code>
+            <Pencil className="size-3.5" strokeWidth={2.5} />
+            {offer.label}
+          </Button>
         )}
       </div>
       <div role="list" className={cn("mt-2 grid gap-x-8 gap-y-2.5", checks.length > 1 && "@3xl/lab:grid-cols-2")}>
@@ -107,9 +145,13 @@ export function ChecksPanel({ lab, checks, scene, caseLabel = "" }: { lab: LabCo
                     and swapping them moves nothing. Narrow labs keep room for two lines. */}
                 <div className="mt-0.5 grid min-h-[2lh] text-[0.8125rem] leading-snug @lg/lab:min-h-[1lh]">
                   <div className={cn("col-start-1 row-start-1 text-ink-3", message !== null && "invisible")} aria-hidden={message !== null}>
-                    {hint}
+                    <CodeText text={hint} />
                   </div>
-                  {message !== null && <div className={cn("col-start-1 row-start-1", state === "f" ? "text-ink" : "text-ink-3")}>{message}</div>}
+                  {message !== null && (
+                    <div className={cn("col-start-1 row-start-1", state === "f" ? "text-ink" : "text-ink-3")} data-check-message>
+                      <CodeText text={message} />
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

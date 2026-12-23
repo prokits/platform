@@ -112,6 +112,150 @@ const doorway: RoverScene = {
   noise: { wheelBias: 0.01 },
 };
 
+/* -------------------------------------------------------------------------- */
+/*  Chapter 4: sensing                                                        */
+/* -------------------------------------------------------------------------- */
+
+/** Chapter 4's distance sensor: sound, heard twenty times a second. A wall met at a slant sends no echo back. */
+const SONAR = { rangeModel: "sonar", rangeRate: 20 } as const;
+
+/** Lessons 3.5 and 4.1. A long corridor and a right wheel that runs 1% fast: forward(4) touches the left wall after 2.9 m. */
+const encoderCorridor: RoverScene = {
+  kind: "rover",
+  title: "Long corridor",
+  world: {
+    bounds: room(4.4, 0.8),
+    obstacles: [],
+    goals: [{ id: "end", x: 2.0, y: 0, r: 0.1, label: "End" }],
+    start: { x: -2.0, y: 0, theta: 0 },
+  },
+  noise: { wheelBias: 0.01 },
+};
+
+/** Lesson 4.2. A wall whose near face is exactly 1.00 m from the rover's front, to read over and over. */
+const wall1m: RoverScene = {
+  kind: "rover",
+  title: "Wall at 1 m",
+  world: {
+    bounds: room(2.0, 1.0),
+    obstacles: [{ kind: "rect", x: 0.54, y: 0, w: 0.1, h: 1.0, label: "Wall" }],
+    start: { x: -0.6, y: 0, theta: 0 },
+  },
+  rover: SONAR,
+  noise: { range: 0.01 },
+};
+
+/** Lessons 4.2, 4.3 and 4.6. The wall corridor with the wall 1.5 m ahead and a sensor that now and then says something wild. */
+const outlierCorridor: RoverScene = {
+  ...wallCorridor(1.5),
+  title: "Glitchy corridor",
+  view: { x: [-1.75, 0.15], y: [-0.5, 0.5] },
+  // About one reading in thirty is a false short one, and one in thirty hears nothing at all.
+  rover: { ...SONAR, rangeOutliers: { short: 0.03, dropout: 0.03 } },
+  noise: { range: 0.01 },
+};
+
+/** The inner wall of the scan room at x = 0.5, with a doorway from y = -0.05 to 0.45. */
+const DOOR_WALL: Obstacle[] = [
+  { kind: "rect", x: 0.5, y: -0.425, w: 0.06, h: 0.75 },
+  { kind: "rect", x: 0.5, y: 0.625, w: 0.06, h: 0.35 },
+];
+
+/** Lesson 4.4. A room cut in two by a wall with a doorway, seen by a 36-reading scanner. The rover faces up the screen, the doorway to its right. */
+const scanRoom: RoverScene = {
+  kind: "rover",
+  title: "Scan room",
+  world: {
+    bounds: room(2.2, 1.6),
+    obstacles: DOOR_WALL,
+    start: { x: -0.4, y: 0.2, theta: Math.PI / 2 },
+  },
+  rover: SONAR,
+  scanner: 36,
+  noise: { range: 0.01 },
+};
+
+/** Lesson 4.4. The scan room with a pane of glass in the doorway, the rover facing it: sound comes back off the glass, the scanner's light goes through. */
+const glassDoor: RoverScene = {
+  ...scanRoom,
+  title: "Glass door",
+  world: {
+    ...scanRoom.world,
+    obstacles: [...DOOR_WALL, { kind: "rect", x: 0.5, y: 0.2, w: 0.02, h: 0.5, glass: true, label: "Glass" }],
+    start: { x: -0.4, y: 0.2, theta: 0 },
+  },
+};
+
+/** Lesson 4.4. One box 0.6 m from the rover at this bearing (degrees), one face square to it, and a safe spot 0.5 m away on the far side. */
+function oneBox(bearing: number): RoverScene {
+  const a = (bearing * Math.PI) / 180;
+  const at = (distance: number) => ({ x: Number((distance * Math.cos(a)).toFixed(2)), y: Number((distance * Math.sin(a)).toFixed(2)) });
+  return {
+    kind: "rover",
+    title: "One box",
+    world: {
+      bounds: room(2.0, 2.0),
+      obstacles: [{ kind: "rect", ...at(0.6), w: 0.3, h: 0.3, angle: a, label: "Box" }],
+      goals: [{ id: "safe", ...at(-0.5), r: 0.15, label: "Safe" }],
+      start: { x: 0, y: 0, theta: 0 },
+    },
+    rover: SONAR,
+    scanner: 36,
+    noise: { range: 0.01 },
+  };
+}
+
+/** Lessons 4.5, 5.2 and 5.5. A wall 1.31 m ahead and a dock to stop in: the rover's centre is in it when its front is 0.25 to 0.35 m from the wall. */
+const dockWall: RoverScene = {
+  kind: "rover",
+  title: "Dock",
+  world: {
+    bounds: room(2.4, 1.0),
+    obstacles: [{ kind: "rect", x: 0.65, y: 0, w: 0.1, h: 1.0, label: "Wall" }],
+    goals: [{ id: "dock", x: 0.21, y: 0, r: 0.05, label: "Dock" }],
+    start: { x: -0.8, y: 0, theta: 0 },
+  },
+  rover: SONAR,
+  noise: { range: 0.01 },
+};
+
+/** Lessons 4.5, 5.1 and 5.2. A box 1.0 m ahead that waits 4 s, comes 0.6 m toward the rover over 4 s, goes back over 4 s, and starts again. */
+const movingBox: RoverScene = {
+  kind: "rover",
+  title: "Moving box",
+  world: {
+    bounds: room(2.4, 1.0),
+    obstacles: [{ kind: "rect", x: 0.44, y: 0, w: 0.3, h: 0.5, label: "Box", motion: { keys: [[0, 0, 0], [4, 0, 0], [8, -0.6, 0], [12, 0, 0]], loop: true } }],
+    start: { x: -0.8, y: 0, theta: 0 },
+  },
+  rover: SONAR,
+  noise: { range: 0.01 },
+};
+
+/** Lesson 4.6. A wall slanting across the far end, about 50° to the rover's path and 1.1 m ahead along it: the sound glances off. */
+const angledWall: RoverScene = {
+  kind: "rover",
+  title: "Slanted wall",
+  world: {
+    bounds: room(2.0, 1.2),
+    obstacles: [{ kind: "wall", a: { x: 0.0, y: -0.6 }, b: { x: 1.0, y: 0.6 } }],
+    start: { x: -0.7, y: 0, theta: 0 },
+  },
+  rover: SONAR,
+};
+
+/** Lesson 4.6. The rover starts facing down the screen, with a pad to the left on the screen: its own left is the other way. */
+const facingDown: RoverScene = {
+  kind: "rover",
+  title: "Facing down",
+  world: {
+    bounds: room(2.0, 2.0),
+    obstacles: [],
+    goals: [{ id: "pad", x: -0.6, y: 0.5, r: 0.1, label: "Pad" }],
+    start: { x: 0, y: 0.5, theta: -Math.PI / 2 },
+  },
+};
+
 /**
  * Scenes by name. Where a lesson runs "the same room, three ways", the plain name is the middle one and the
  * others carry a suffix: the wall 1.0, 1.4 or 1.8 m ahead; the box closing at 0.12, 0.15 or 0.18 m/s.
@@ -127,6 +271,18 @@ export const COURSE_SCENES = {
   "sliding-box-slow": slidingBox(0.12),
   "sliding-box-fast": slidingBox(0.18),
   doorway,
+  "encoder-corridor": encoderCorridor,
+  "wall-1m": wall1m,
+  "outlier-corridor": outlierCorridor,
+  "scan-room": scanRoom,
+  "glass-door": glassDoor,
+  "one-box": oneBox(40),
+  "one-box-160": oneBox(160),
+  "one-box-290": oneBox(290),
+  "dock-wall": dockWall,
+  "moving-box": movingBox,
+  "angled-wall": angledWall,
+  "facing-down": facingDown,
 } satisfies Record<string, RoverScene>;
 
 /** One line about each, for the authoring docs and scene pickers. */
@@ -143,4 +299,16 @@ export const COURSE_SCENE_SUMMARIES: Record<CourseSceneName, string> = {
   "sliding-box-slow": "The sliding box at 0.12 m/s.",
   "sliding-box-fast": "The sliding box at 0.18 m/s.",
   doorway: "A 5 m room with a 0.5 m doorway 3 m ahead. The rover's right wheel runs 1% fast.",
+  "encoder-corridor": "A 4.4 m by 0.8 m corridor with a pad 4 m ahead. The right wheel runs 1% fast, so a straight run drifts into the left wall after 2.9 m.",
+  "wall-1m": "A wall exactly 1.00 m from the rover's front. The sonar gives 20 readings a second, each off by about 1 cm.",
+  "outlier-corridor": "The wall corridor with the wall 1.5 m ahead and a sonar that glitches: about 1 reading in 30 is a false short one, 1 in 30 hears nothing.",
+  "scan-room": "A room cut in two by a wall with a 0.5 m doorway. The rover faces up the screen with the doorway to its right, and has a 36-reading scanner.",
+  "glass-door": "The scan room with glass in the doorway and the rover facing it: the sonar reads 0.80 m, the scanner sees through to 1.50 m.",
+  "one-box": "A 2 m room with one box 0.6 m from the rover at 40° and a safe spot 0.5 m away on the far side. 36-reading scanner.",
+  "one-box-160": "One box, at 160°.",
+  "one-box-290": "One box, at 290°.",
+  "dock-wall": "A wall 1.31 m ahead and a 5 cm dock to stop in, 0.25 to 0.35 m short of it. Sonar, 20 readings a second.",
+  "moving-box": "A box 1.0 m ahead that waits 4 s, comes 0.6 m toward the rover over 4 s, goes back, and repeats.",
+  "angled-wall": "A wall slanting across the far end, 1.1 m ahead. The sonar's sound glances off it, so it reads the maximum.",
+  "facing-down": "The rover starts facing down the screen, with a pad to the left on the screen.",
 };

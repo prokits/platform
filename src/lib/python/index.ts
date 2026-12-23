@@ -11,4 +11,6 @@ export { SHARE_LIMIT, type SharedLab, readShareLink, shareLink } from "./share";
 export { type HeadlessOptions, type HeadlessResult, computeRuns } from "./headless";
 export * from "./batch";
 export { runLabels } from "./ghosts";
+export { type CourseFunction, type SavedFunction, type SavedToolbox, type ToolboxEntry, compareLessons, resolveToolbox, toolboxImports, toolboxStore, usesToolbox } from "./toolbox";
+export { COURSE_TOOLBOX } from "./course-toolbox";
 export type { RunLabels } from "./ghosts";

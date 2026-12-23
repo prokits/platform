@@ -508,11 +508,28 @@ the scene a `view` that shows only the part where things happen.
 | `wall-corridor`, `-near`, `-far` | A wall across the corridor 1.4 m (1.0, 1.8) ahead of the rover's front. Range readings carry 5 mm of noise. |
 | `sliding-box`, `-slow`, `-fast` | A box 1.16 m ahead that slides toward the rover at 0.15 (0.12, 0.18) m/s for 7 s. |
 | `doorway` | A 5 m room with a 0.5 m doorway 3 m ahead (goal `through`). The right wheel runs 1% fast. |
+| `encoder-corridor` | A corridor 4.4 m long and 0.8 m wide with a pad 4 m ahead (goal `end`). The right wheel runs 1% fast: a straight run touches the left wall after 2.9 m. The view shows all of it, so the rover is small. |
+| `wall-1m` | A wall exactly 1.00 m from the rover's front. Sonar, 20 readings a second, each off by about 1 cm. |
+| `outlier-corridor` | The wall corridor with the wall 1.5 m ahead and a sonar that glitches: about 1 reading in 30 is a false short one and 1 in 30 hears nothing. |
+| `scan-room` | A room cut in two by a wall with a 0.5 m doorway. The rover faces up the screen with the doorway to its right. Sonar, and a scanner of 36 readings: `scan[26]` to `scan[28]` go through the doorway (about 1.5 m), the wall either side reads about 0.9 m. |
+| `glass-door` | The scan room with glass in the doorway and the rover facing it. The sonar reads 0.80 m off the glass; `scan[0]` reads 1.50 m through it. |
+| `one-box`, `-160`, `-290` | A 2 m room with one 30 cm box 0.6 m from the rover at 40° (160°, 290°) and a spot 0.5 m away on the far side (goal `safe`). Scanner of 36 readings; the box fills three of them. |
+| `dock-wall` | A wall 1.31 m ahead and a 5 cm dock to stop in, 0.25 to 0.35 m short of it (goal `dock`). Sonar, 20 readings a second. |
+| `moving-box` | A box 1.0 m ahead that waits 4 s, comes 0.6 m toward the rover over 4 s, goes back, and repeats. Sonar. |
+| `angled-wall` | A wall slanting across the far end, 1.1 m ahead. Sound glances off it, so the sonar reads its 2 m maximum until the rover touches. |
+| `facing-down` | A 2 m room where the rover starts facing down the screen, with a pad to the left on the screen (goal `pad`). |
 
 The code lab's scenes (`open-floor`, `corridor`, `wall-stop`, `square-course`, `slalom`, `line-loop`,
 `line-s-curve`, `maze-simple`, `parking`, `obstacle-field`) work here too, and these rooms work in a code lab.
 The numbers a lesson quotes about them are pinned by `scripts/test-rover.mjs`: if you need a different room, add
 it to `src/lib/python/course-scenes.ts` rather than describing one in prose that the page does not run.
+
+The rooms from `wall-1m` down have chapter 4's distance sensor: a sonar (`rangeModel: "sonar"`) that takes 20
+readings a second, so `robot.range()` gives the same number for 0.05 s at a time. In a code lab the sonar is drawn
+as its cone, and only for a program that reads it (see "The sensor in the picture" in `codelab.md`). To give
+another room the sonar, name it as the base of a scene object:
+`scene={{ base: "encoder-corridor", rover: { rangeModel: "sonar", rangeRate: 20 } }}`. Their numbers are pinned by
+"course scenes" in `scripts/test-codelab.mjs`.
 
 **How the rover behaves**, so your prose matches the page: full speed is 0.5 m/s. Motors take about 30 ms to
 speed up and 10 ms to brake, and brake to a stop before reversing. A rover that touches something does not

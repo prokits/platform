@@ -17,7 +17,11 @@ In `lesson.mdx`, `<CodeLab>` is a global: no import. It is the same lab wrapped 
   Do not wrap it in `<Wide>` yourself. Pass `narrow` to keep it in the column, where it stacks.
 - With `checks`, it holds the step's Continue button until a run passes them. `hint="..."` changes the line on the
   lesson bar ("Get every check to pass to continue."). Pass `gate={false}` for a lab that is only there to try
-  things in. A lab with no checks never holds the step.
+  things in. A lab with no checks does not hold the step.
+- `gate="ran"` holds the step until the program has run once: played to its end, with no error and not stopped
+  half way. The checks, if there are any, do not have to pass. Use it for a read-only program the learner is
+  meant to watch, and for a first try where a miss is the point. The bar says "Run the program to continue."
+  unless you give a `hint`. Do not write a gate of your own on `useLabRun` for this.
 - It takes every prop in the table below except `onPass`, `onResult` and `hardware` (a lesson file cannot pass
   functions). Everything else is plain data. Mind the two names: `hint` (one string) is the line on the lesson bar;
   `hints` (a list) are the lab's own [hints](#hints).
@@ -80,6 +84,11 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 | `recorder` | `Lane[]` | `["wheels"]` for a rover lab | The lanes of the strip under the picture. `[]` hides it. See [Recorder strip](#recorder-strip). |
 | `measure` | `string` | none | Inside a `<PredictPanel>` whose answer is `"measured"`: the number of the run to hand back. See [Inside a PredictPanel](#inside-a-predictpanel). |
 | `ghosts` | `number` | 0 | Keep this many earlier runs in the picture, faint, to compare with the newest. See [Ghosts of earlier runs](#ghosts-of-earlier-runs). |
+| `pen` | `boolean` | the scene's | Rover labs: the rover's pen is down, so its path stays as a solid ink line. A scene can say `pen: true` as well. See [Drawing a shape](#drawing-a-shape-the-pen-and-trail-near). |
+| `show` | `{ range?: boolean, heading?: boolean }` | decided by the program | Rover labs: draw the distance sensor and its Range readout, or the Heading readout, whatever the program does (`true`), or never (`false`). See [The sensor in the picture](#the-sensor-in-the-picture). |
+| `saves` | `string[]` | none | Functions to keep when the lab passes: `saves={["forward", "turn"]}`. See [The toolbox](#the-toolbox-functions-kept-between-labs). |
+| `toolbox` | `string[]` | none | Functions from earlier labs this lab's programs may import: `toolbox={["forward", "turn"]}`. Adds a Toolbox tab beside `main.py`. |
+| `lesson` | `string` | the page's lesson | The lesson the lab belongs to, as `"3.4"`. Inside a lesson it is read from the page; give it only where there is none. It decides which version of a toolbox function the lab gets and where a saved one is filed. |
 | `height` | `number` | `500`, plus the strips | Height in pixels of the editor and the simulation column when they sit side by side. Left out, it is 500 plus the height of the recorder strip and the row of variant chips, so the picture keeps its size. |
 | `readOnly` | `boolean` | `false` | The code can be run but not changed, and nothing is saved. Use it for demonstrations. |
 | `autoRun` | `boolean` | `false` | Run once, by itself, the first time the lab scrolls into view. |
@@ -112,6 +121,7 @@ type LabResult = {
   variants?: {           // only with `variants`: one entry per case, in order
     label: string; passed: boolean; status: string; checks: ...; error?: ...; time: number;
   }[];
+  saved?: Record<string, string>; // only with `saves`: the text of each of those functions, as this program has them
 };
 ```
 
@@ -141,6 +151,33 @@ The reference rover has a 9 cm body radius, a 14 cm wheel base, 0.5 m/s at full 
 | `maze-simple` | A small maze of 50 cm cells with three dead ends. This rover has a 360° scanner (`robot.scan()`, 36 rays). | `exit` |
 | `parking` | A row of parked vehicles along the far wall, with one free bay 42 cm wide. | `bay` |
 | `obstacle-field` | Scattered boxes and posts between the rover and a goal. This rover has a 360° scanner. | `goal` |
+
+The course's own rooms (`pad-strip`, `wall-corridor`, `doorway`, chapter 4's `wall-1m`, `outlier-corridor`, `scan-room`, `dock-wall` and the rest) work here by name too. They are listed, with their goal ids, under "The rooms" in `lesson-authoring.md`.
+
+#### The sensor in the picture
+
+The picture shows a sensor only when the program uses it. A lab whose program never calls `robot.range()` has no beam in front of the rover and no Range readout above the picture; one that never calls `robot.heading()` has no Heading readout. This follows the code as the learner types: the beam appears when the text gains a call to `robot.range()` (comments do not count, and neither does the Toolbox tab unless the program imports from it), and after a run it also shows if the program read the sensor in some way the text does not show, such as through another name.
+
+- The beam is a solid cyan line from the rover's front to what it hits, with a dot there. With nothing in range it is a faint line the length of the sensor's reach, and the readout says "max".
+- A rover whose scene sets `rover: { rangeModel: "sonar" }` (all of chapter 4's rooms) is drawn with its cone of sound in place of the single line: a soft wedge as wide as the sonar hears, and a line along the path of the echo that came back first. When no echo comes back (a wall met at a slant, a soft thing) the wedge is there with no line in it.
+- Heading is the turn since the program started, in radians, the number `robot.heading()` returns.
+
+To settle it yourself, give the lab `show`. `show={{ range: true }}` draws the sensor from the start, for a step whose prose talks about the beam before the learner has typed the call. `show={{ range: false }}` keeps it out of a picture that is about something else. A scene object can carry the same field (`scene={{ base: "wall-stop", show: { range: true } }}`), and the prop wins over the scene.
+
+```mdx
+<CodeLab
+  id="see-the-cone"
+  kind="rover"
+  scene="wall-1m"
+  show={{ range: true }}
+  maxTime={5}
+  starter={`
+    for i in range(5):
+        print(round(robot.range(), 2))
+        sleep(0.05)
+  `}
+/>
+```
 
 ### Arm
 
@@ -198,12 +235,12 @@ A scene that cannot work (an unknown name, or a scene of another kind) shows a p
 
 ## Checks
 
-Each check is an object with a `type`. All of them also take `label` (replaces the wording in the list) and `hint` (replaces the line under it before the run). Labels are written for you from the scene, so `{ type: "reach", goal: "stop" }` in `wall-stop` reads "Reach “Stop here”".
+Each check is an object with a `type`. All of them also take `label` (replaces the wording in the list), `hint` (replaces the line under it before the run) and `fail` (said when the check does not pass, in place of the lab's own sentence; code between backticks is set in the code font). Use `fail` when the lesson has a better word for the thing than the lab does. A check that is set up wrong ("This scene has no goal called ...") keeps its own words, so a typo in the lab is not hidden. Labels are written for you from the scene, so `{ type: "reach", goal: "stop" }` in `wall-stop` reads "Reach “Stop here”".
 
 | Type | Lab | Fields | Passes when |
 | --- | --- | --- | --- |
 | `reach` | rover, arm | `goal` or `goals`, `inOrder?`, `by?` | The rover drives into each goal (the arm's tip touches each target), in order if asked, by time `by` if given. |
-| `stopped-in` | rover | `goal` | The program ends with the wheels commanded to zero and the rover inside the goal. |
+| `stopped-in` | rover | `goal` | The program ends with the wheels commanded to zero and the rover's centre on the goal's pad. The label reads "Stop on pad A" (a goal with a word on it: "Stop on the “Dock” pad"). A miss is measured centre to centre, the number a learner can check against the picture: "The rover ended 25 cm from the centre of pad A. It has to end within 5 cm." |
 | `no-collisions` | rover | none | The rover never presses against a wall or an obstacle. |
 | `finish-within` | any | `seconds` | The program reaches its last line within this many simulated seconds. |
 | `distance` | rover | `min?`, `max?` | The distance driven along the path, in metres, is in range. |
@@ -214,7 +251,8 @@ Each check is an object with a `type`. All of them also take `label` (replaces t
 | `trace` | any | `signal`, `stat`, then `min?` / `max?` or `near` + `tolerance`, `after?`, `before?` | A statistic of the signal (`"final"`, `"max"`, `"min"`, `"mean"`, `"abs-max"`), optionally over a time window, is in range. |
 | `tip-at` | arm | `target`, or `x` and `y`; `tolerance?` (0.02 m) | The tip ends on the target or the point. |
 | `placed` | arm | `object`, `zone` | The object ends inside the zone and the gripper has let go of it. |
-| `expr` | any | `python`, `label` (required), `fail?` | The Python expression is true after the run. See below. |
+| `expr` | any | `python`, `label` (required) | The Python expression is true after the run. See below. |
+| `trail-near` | rover | `shape`, `tolerance`, `closed?`, `frame?`, `messages?` | The line the rover draws follows an outline. See [Drawing a shape](#drawing-a-shape-the-pen-and-trail-near). |
 
 One example of each:
 
@@ -236,6 +274,8 @@ One example of each:
 { type: "tip-at", x: 0.2, y: 0.4, tolerance: 0.01 }
 { type: "placed", object: "block", zone: "tray" }
 { type: "expr", python: "arm.holding() is None", label: "The gripper ends up empty" }
+{ type: "trail-near", shape: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]], closed: true, tolerance: 0.05 }
+{ type: "trail-near", shape: { variable: "corners" }, closed: true, tolerance: 0.1 }
 ```
 
 ### Signals
@@ -472,6 +512,144 @@ For a lab where the learner tries values: a gain, a time, a speed. With `ghosts=
 - Switching between the simulator and a real robot clears them, and so does a change of scene. They are not saved: a reload starts clean.
 - The row is there from the start (it says what will happen), so the lab keeps its height. Up to 8 runs are kept, whatever the number; more than five grey lines are hard to tell apart.
 
+## Drawing a shape: the pen and `trail-near`
+
+For labs where the path is the answer: a circle round a post, a square, a shape of the learner's own. `pen` (on the lab, or `pen: true` in the scene) leaves the path of the rover's centre on the floor as a solid ink line, in place of the fading blue trail. The `trail-near` check compares that line with an outline.
+
+```mdx
+<CodeLab
+  id="circle-the-post"
+  kind="rover"
+  scene={{
+    title: "Circle the post",
+    bounds: { minX: -1.2, maxX: 1.2, minY: -1.2, maxY: 1.2 },
+    walled: true,
+    obstacles: [{ kind: "circle", x: 0, y: 0, r: 0.05 }],
+    start: { x: 0, y: -0.5, theta: 0 },
+    pen: true,
+  }}
+  checks={[
+    {
+      type: "trail-near",
+      shape: Array.from({ length: 36 }, (_, k) => [0.5 * Math.cos((k * Math.PI) / 18), 0.5 * Math.sin((k * Math.PI) / 18)]),
+      closed: true,
+      tolerance: 0.08,
+      messages: { missed: "Your line never went round the post: the far side of the circle was {distance} from it." },
+    },
+    { type: "no-collisions" },
+  ]}
+  maxTime={15}
+  starter={`
+    # Once round the post, 0.5 m from its centre, at 0.25 m/s.
+    robot.drive(0.25, 0.5)   # turn rate = speed / radius
+    sleep(12.6)              # one lap
+    robot.stop()
+  `}
+>
+  Drive once round the post.
+</CodeLab>
+```
+
+The check passes when all of these hold:
+
+1. Every point of the rover's path is within `tolerance` metres of the outline.
+2. Every point of the outline is within `tolerance` of the path. So sitting still fails, and so does drawing half the shape.
+3. With `closed: true`, the outline's last corner joins its first and the run ends within `tolerance` of where it started.
+
+`shape` is the outline's corners, in metres. A curve is a list of short sides: the circle above has a corner every 10°. Or it is `{ variable: "corners" }`, and the outline is read from the learner's own program after it has run: a list of `(x, y)` pairs under that name, which is how lesson 3.6 lets the learner declare a shape and then has to drive it.
+
+`frame` says where the numbers are measured from. `"world"` is the room. `"start"` is the rover's starting position, with x along the way it first faces and y to its left, so `(0, 0)` is where the rover begins. Left out, corners written in the lesson are in the world and the learner's own list is measured from the start.
+
+Once the program has run the outline is drawn on the floor as a wide, soft violet line (violet is the colour of plans), with the ink line over it. It is not drawn before the first run. (The curriculum's sketch asked for a dashed line. The lab draws it solid, because new art in this product has no dashed lines.)
+
+What the learner reads when it does not pass ("your outline" when the corners are their own, "the outline" otherwise):
+
+| What went wrong | Message | Replace it with |
+| --- | --- | --- |
+| The line strays | Your line is 0.62 m from your outline at 6.1 s. | `messages.off` |
+| Part of the outline has no line near it | Part of the outline was never drawn. Your line stayed 0.75 m away from it. | `messages.missed` |
+| A closed shape does not close | It ended 0.14 m from where it started. | `messages.open` |
+| The learner's list is not there | Your program has no list called `corners`. Write your corners as `corners = [(0, 0), (1, 0), (1, 1)]`. | |
+| The list is not pairs of numbers | `corners` should be a list of (x, y) pairs, like `[(0, 0), (1, 0), (1, 1)]`. | |
+
+When the line both strays and misses, the bigger of the two distances is the one reported. In your own sentences `{distance}` becomes "0.75 m" and `{time}` "6.1 s"; `fail` replaces all three at once. A pass reads "Within 1 cm of the outline all the way, and it ended 1 cm from where it started." The check is decided at the moment the line first leaves the outline, so its row turns red in step with the playback. `result.checks[i].outline` holds the outline in world coordinates.
+
+Rules about the learner's shape itself (how many corners, how long the sides) are `expr` checks: the list is an ordinary variable there, `len(corners) <= 8`.
+
+## The toolbox: functions kept between labs
+
+From chapter 3 on, a learner writes a function in one lab and uses it in the next: `forward()` and `turn()` in 3.2, `median_of()` in 4.3, `go_to()` in 8.5. A lab that writes one lists it in `saves`. A lab that uses one lists it in `toolbox`.
+
+```mdx
+<CodeLab
+  id="forward-by-the-clock"
+  kind="rover"
+  scene="pad-strip"
+  saves={["forward"]}
+  checks={[{ type: "stopped-in", goal: "A" }]}
+  maxTime={10}
+  starter={`
+    def forward(metres):
+        robot.wheels(0.5, 0.5)
+        sleep(metres)          # not right yet: this waits for seconds, not metres
+        robot.stop()
+
+    forward(0.5)
+  `}
+  solution={`
+    def forward(metres):
+        speed = 0.5 * robot.MAX_SPEED
+        robot.wheels(0.5, 0.5)
+        sleep(metres / speed + 0.02)
+        robot.stop()
+
+    forward(0.5)
+  `}
+>
+  Write `forward(metres)` so the rover stops on pad A, 0.5 m ahead.
+</CodeLab>
+```
+
+**Saving.** When a run of the learner's own code passes, each function named in `saves` is stored in the browser, and the status line says "Passed. `forward()` is in your toolbox now." What is stored is the function's text with everything it needs to stand alone, in the order the program has it: the top-level functions it calls, the module-level values it reads (`TICK = ...`), the imports it uses, and the comment lines directly above any of those. The test call at the bottom of the program is left behind. Running the `solution` saves nothing, and neither does a `readOnly` lab. If the program passes without a function of that name, the lab says "Passed, but your program has no function called `forward` to save to your toolbox.", so give the lab a check that fails unless the function exists (a variant with a `call` does it). The text comes back in `result.saved`.
+
+Saved functions are filed by name and by the lesson they were written in, under `setpoint:toolbox` in `localStorage`.
+
+```mdx
+<CodeLab
+  id="drive-with-the-toolbox"
+  kind="rover"
+  scene="pad-strip"
+  toolbox={["forward"]}
+  checks={[{ type: "stopped-in", goal: "A" }]}
+  maxTime={10}
+  starter={`
+    from toolbox import forward
+
+    forward(0.5)
+  `}
+>
+  Your `forward()` from the last lesson is in the toolbox. Use it.
+</CodeLab>
+```
+
+**Importing.** With `toolbox`, each run starts by building a Python module called `toolbox` from those functions, so `from toolbox import forward` and `import toolbox` both work, in the simulator and on a robot alike. Each function runs in a namespace of its own, with `robot`, `arm`, `motor`, `sleep`, `clock` and `plot` in it, so two functions that each bring a `TICK` do not collide. A function that itself imports from the toolbox brings those along; the lab does not have to list them.
+
+**Which version.** The same name is written more than once: `forward()` goes by the clock in 3.2 and counts encoder ticks in 3.4. Versions are kept per lesson, and a lab gets the newest one written in a lesson *before* its own. So every lab in 3.3 and 3.4 gets 3.2's `forward()`, which is what lets 3.4 open by watching it fail, and 3.5 gets 3.4's. If no version is that old, the lab gets the one from its own lesson, then the oldest later one. To ask for one lesson's version, write `toolbox={["forward@3.2"]}`. The lab's lesson is read from the page. Outside a lesson (the playground, a dev page) a lab gets the learner's newest version, or the course's newest; give `lesson="3.4"` to choose.
+
+**The course's version.** For the lesson chosen, the learner's own function is used if they have saved one. If they never passed that lab, the course's version stands in, the console says so once per run ("Using the course's `forward()`. Yours from 3.4 isn't finished yet."), and so does the drawer. The course's versions live in `src/lib/python/course-toolbox.ts`, one entry per name and lesson. **When you give a lab `saves`, add its reference solution there**, or later labs have nothing to fall back on.
+
+**The drawer.** A lab with `toolbox` has a Toolbox tab next to `main.py`. It lists each function with its text, line numbers and one sentence on where it came from: "Written in 3.4.", "Written in 3.4, changed here since.", the course's line above, or "The course's version from 3.2, with your changes." Edit opens the function in an editor of its own. Save changes the toolbox for every lab that uses that version, and is refused unless the text still has a `def` with the function's name ("Keep a function called `forward` in here. Labs import it by that name."). "Undo my changes" puts back what the lab saved, or the course's version if the learner started from that. On a phone and in a `readOnly` lab the functions can be read but not changed. A name in `toolbox` that nobody has written is listed as "`bfs()` has not been written yet, so this lab cannot import it."
+
+**Errors.** An error inside a toolbox function is explained like any other, with where it is in front: "In `forward()` from your toolbox (written in 3.4), line 6: ..." (or "In the course's `forward()` (from lesson 3.4), line 6: ..."). The title is "NameError in forward()". Line 6 is counted in the function's own text, and the drawer marks it. The editor marks the line of `main.py` that made the call. The other messages:
+
+| The mistake | Message |
+| --- | --- |
+| `from toolbox import forward` in a lab without `toolbox` | This lab has no toolbox, so there is nothing to import from it. Write the function in this program. |
+| `from toolbox import tern` | Your toolbox in this lab holds `forward()` and `turn()`. There is no `tern` in it. Did you mean `turn`? |
+| The learner's edit left a syntax error in `turn()` | `turn()` from your toolbox (written in 3.2) could not be loaded. Line 1 needs a colon at the end. ... Open the toolbox to fix it. |
+
+**Other widgets.** `<BatchRunner>` and anything else built on `computeRuns()` work out the toolbox from the program's own `from toolbox import ...` lines, with the same version rule: a `BatchRunner` reads its lesson from the page, and `computeRuns({ lesson })` takes it as an option. So `program={{ type: "python", code: "from toolbox import forward\nforward(0.5)" }}` in lesson 3.4 runs the learner's timed `forward()` from 3.2, or the course's.
+
 ## Inside a PredictPanel
 
 Wrap a lab in `<PredictPanel>` and the lab's Run button reads "Make your prediction first" and is disabled until the learner locks a prediction in. The keyboard shortcut waits too. After that, running the code is what reveals the answer.
@@ -563,7 +741,8 @@ On a screen narrower than 640 px a lab is something to read and run, not to writ
 - Each blank is a field (or a list, with `blankChoices`). What the learner fills in becomes part of their saved code.
 - A strip at the bottom says "Continue this lab on a laptop". "Send me a link" opens the phone's share sheet (or copies the link where there is none). The link is the lesson's address with `#lab=<id>&code=<the code>` after it. Nothing is uploaded and there is no account: the code travels in the link. Opened on a laptop, the lab puts the code in its editor, says "This is the code from your link." and takes the code out of the address bar. Code that arrives this way is never run by itself, even with `autoRun`.
 - "Edit here" swaps the editor in, for a learner who wants to type on the phone.
-- A `readOnly` lab has nothing to carry over, so it keeps its ordinary look and has no strip.
+- A `readOnly` lab has nothing to carry over, so it keeps its ordinary look and has no strip. Its code pane is as tall as its program (never less than three lines, never more than the usual pane, where a long program scrolls), so a three-line program to watch does not sit in a tall empty box. The picture keeps its full height, so the lab grows when Run swaps it in.
+- After a run that does not pass, the lab stays on the picture so the miss can be seen and the check's message read. The Checks panel then has a button in place of the words "Change the code and run it again.": "Edit the code" where there is an editor (a narrow lab on a wide screen, or after "Edit here"), "See the code" on a phone, where the code is to read. It shows the code and scrolls it into sight. This is true of any lab too narrow to put its code beside the picture, not only on a phone. The panel's top row is as tall as the button from the start, so nothing moves when it comes.
 - Programs longer than 6,000 characters do not fit in a link; the strip says so.
 
 A lab step's gate can always be skipped in the lesson shell, so a phone learner can carry on reading.
@@ -722,6 +901,8 @@ These are the exact strings, so that lesson text can refer to them.
 | Run pressed before Python has loaded | Starting Python. The first run takes a few seconds. |
 | Running | Running / Running solution.py / Running on the robot |
 | Passed | Passed in 5.62 s |
+| Passed, a lab with `saves` | Passed. `forward()` and `turn()` are in your toolbox now. |
+| Passed, but a function in `saves` is not in the program | Passed, but your program has no function called `spin` to save to your toolbox. |
 | Passed, with variants | Passed in all 3 cases (two cases: "Passed in both cases"; with `require`: "Passed in 2 of 3 cases") |
 | Not passed, with variants | 1 of 3 cases passed. |
 | Run pressed with a blank left | Fill in the blank on line 2 first. |

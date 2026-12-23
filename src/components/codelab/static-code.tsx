@@ -158,3 +158,34 @@ export function StaticCode({ code, fills, choices, onFill, errorLine, label, ref
     </div>
   );
 }
+
+/** Code to read, in the flow of the page: coloured like the editor, with line numbers, as tall as its lines. */
+export function CodeLines({ code, label, errorLine, className }: { code: string; label: string; errorLine?: number; className?: string }) {
+  const lines = useMemo(() => layOut(code), [code]);
+  return (
+    <div className={cn("scroll-quiet overflow-x-auto py-2 font-mono text-[0.84375rem] leading-[1.7] text-ink", className)} role="group" aria-label={label} data-code-lines>
+      <div className="min-w-max">
+        {lines.map((pieces, i) => (
+          <div key={i} className={cn("flex", i + 1 === errorLine && "bg-red-soft")}>
+            <span className={cn("tabular w-[3.1em] shrink-0 select-none pr-2.5 text-right", i + 1 === errorLine ? "font-semibold text-red" : "text-ink-4")} aria-hidden>
+              {i + 1}
+            </span>
+            <span className="whitespace-pre pl-1.5 pr-4">
+              {pieces.length === 0
+                ? " "
+                : pieces.map((piece, k) =>
+                    "blank" in piece ? (
+                      "___"
+                    ) : (
+                      <span key={k} style={piece.style}>
+                        {piece.text}
+                      </span>
+                    ),
+                  )}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

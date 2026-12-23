@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Eye, EyeOff, Link2, LoaderCircle, Lock, Play, RotateCcw, Square, TextCursorInput, TriangleAlert } from "lucide-react";
+import { Check, Eye, EyeOff, Link2, LoaderCircle, Lock, Play, RotateCcw, Square, TextCursorInput, TriangleAlert, Wrench } from "lucide-react";
 import { Popover } from "radix-ui";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePredictionLock } from "@/components/robot/prediction";
@@ -27,21 +27,24 @@ import {
   resolveWorlds,
   runtime,
   shareLink,
+  toolboxStore,
 } from "@/lib/python";
 import type { RoverNoise } from "@/lib/sim";
 import { ChecksPanel } from "./checks-panel";
 import { Cell, LabController, TextStore, useLab } from "./controller";
 import { CodeEditor, type EditorError, type EditorHandle } from "./editor";
 import { Hints } from "./hints";
-import { useDelayed, useRuntimeStatus } from "./hooks";
+import { CodeText } from "./inline";
+import { useDelayed, useLessonLabel, useRuntimeStatus, useStable } from "./hooks";
 import { OutputPanel } from "./output";
 import { LaptopStrip, PhoneCode, type PhoneCodeHandle, useNarrowScreen } from "./phone";
 import { type Lane, RecorderStrip, lanesFor, recorderHeight } from "./recorder";
 import { type SharedRun, registerLab } from "./registry";
+import { ToolboxPane, useToolbox } from "./toolbox-pane";
 import { Transport } from "./transport";
 import { VariantChips } from "./variants";
 import { GhostChips } from "./ghosts";
-import { LabViewport, ViewportValues } from "./viewports";
+import { LabViewport, ViewportValues, sensorsRead } from "./viewports";
 
 /**
  * A number a run can be summed up by, for a prediction to be compared with: how things stood when it was over.
@@ -87,6 +90,27 @@ export type CodeLabProps = {
    * under the picture names them by the number that changed ("KP 3", "KP 30"). For labs where the learner tries values.
    */
   ghosts?: number;
+  /** Rover labs: put the rover's pen down, so its path stays as a solid ink line. For labs that draw a shape. A scene can also say `pen: true`. */
+  pen?: boolean;
+  /**
+   * Rover labs: what the picture shows of the sensors. Left out, the distance sensor's beam and the Range readout
+   * appear when the program reads `robot.range()`, and the Heading readout when it reads `robot.heading()`.
+   * `show={{ range: true }}` draws the beam whatever the program does; `false` hides it. A scene can say `show` too.
+   */
+  show?: { range?: boolean; heading?: boolean };
+  /**
+   * Functions to keep when this lab passes: the names of top-level functions in the learner's program. Each is
+   * stored in the learner's toolbox with the helpers it calls and the module-level values it reads, under this lesson.
+   */
+  saves?: string[];
+  /**
+   * Functions from earlier labs this lab's programs may import: `toolbox={["forward", "turn"]}` makes
+   * `from toolbox import forward, turn` work, and adds a Toolbox tab beside main.py. A lab gets the newest version
+   * written before its own lesson; "forward@3.2" asks for one lesson's version.
+   */
+  toolbox?: string[];
+  /** The lesson this lab belongs to, as "3.4". Read from the page inside a lesson; give it only where there is none. */
+  lesson?: string;
   /**
    * Height of the editor and the simulation, in pixels, when they sit side by side. Defaults to 500, plus the
    * height of the recorder strip and the row of variant chips when the lab has them, so the picture keeps its size.
@@ -112,6 +136,16 @@ export type CodeLabProps = {
 const STORAGE_PREFIX = "setpoint:codelab:";
 const UNLOCK_AFTER = 3;
 const DEFAULT_HEIGHT = 500;
+
+/**
+ * How tall the code pane has to be to show this program whole, as a CSS length: the pane's 40 px bar, the editor's
+ * 24 px of padding, its lines (1.7 × 0.84375 rem each, see the editor's theme) and 10 px for a scrollbar under a
+ * line too long for the screen. At least three lines, so a one-line program still looks like a program.
+ */
+function heightToRead(code: string): string {
+  const lines = Math.max(3, code.split("\n").length);
+  return `calc(74px + ${lines} * 1.434375rem)`;
+}
 /** The row of variant chips, px. */
 const CHIPS_HEIGHT = 44;
 
@@ -167,7 +201,13 @@ function claimShared(id: string): string | null {
   return found.code;
 }
 
-type Notice = { kind: "blank" | "link"; text: string };
+type Notice = { kind: "blank" | "link" | "toolbox"; text: string };
+
+/** "`forward()`", "`forward()` and `turn()`", "`a()`, `b()` and `c()`". */
+function callList(names: readonly string[]): string {
+  const calls = names.map((name) => `\`${name}()\``);
+  return calls.length < 2 ? calls.join("") : `${calls.slice(0, -1).join(", ")} and ${calls[calls.length - 1]}`;
+}
 
 /**
  * A place to write Python and watch it drive a simulated robot.
@@ -177,11 +217,16 @@ type Notice = { kind: "blank" | "link"; text: string };
  *   </CodeLab>
  */
 export function CodeLab(props: CodeLabProps) {
-  const { kind, scene, variants, noise, require } = props;
-  const worldsKey = JSON.stringify([scene ?? null, variants ?? null, noise ?? null, require ?? null]);
+  const { kind, scene, variants, noise, require, pen, show } = props;
+  const worldsKey = JSON.stringify([scene ?? null, variants ?? null, noise ?? null, require ?? null, pen ?? null, show ?? null]);
   const resolved = useMemo<{ worlds: LabWorld[] } | { problem: string }>(() => {
     try {
-      const worlds = resolveWorlds(kind, resolveScene(kind, scene), variants, noise);
+      const made = resolveWorlds(kind, resolveScene(kind, scene), variants, noise);
+      // The lab's own pen and sensor settings go for every world it runs in.
+      const worlds =
+        pen === undefined && show === undefined
+          ? made
+          : made.map((world) => (world.scene.kind === "rover" ? { ...world, scene: { ...world.scene, ...(pen === undefined ? {} : { pen }), ...(show === undefined ? {} : { show: { ...world.scene.show, ...show } }) } } : world));
       if (require !== undefined && (!variants?.length || !Number.isInteger(require) || require < 1 || require > worlds.length)) {
         return { problem: variants?.length ? `require is ${require}, but this lab has ${worlds.length} variants. Give a whole number from 1 to ${worlds.length}, or leave it out to ask for all of them.` : "require only means something with variants." };
       }
@@ -220,6 +265,9 @@ function Lab({
   recorder,
   measure,
   ghosts: rawGhosts = 0,
+  saves: rawSaves,
+  toolbox: rawToolbox,
+  lesson: givenLesson,
   height,
   readOnly = false,
   autoRun = false,
@@ -229,7 +277,7 @@ function Lab({
   hardware,
   children,
   className,
-}: Omit<CodeLabProps, "scene" | "variants" | "noise"> & { worlds: LabWorld[] }) {
+}: Omit<CodeLabProps, "scene" | "variants" | "noise" | "pen" | "show"> & { worlds: LabWorld[] }) {
   const starter = useMemo(() => tidyCode(rawStarter), [rawStarter]);
   const solution = useMemo(() => (rawSolution === undefined ? undefined : tidyCode(rawSolution)), [rawSolution]);
   // More than a handful of grey lines cannot be told apart.
@@ -245,6 +293,11 @@ function Lab({
   const lanes = useMemo<Lane[]>(() => lanesFor(kind, recorder), [kind, lanesKey]);
   const key = STORAGE_PREFIX + (storageKey ?? id);
   const robot = kind === "rover" ? (hardware ?? null) : null;
+  const saves = useStable(rawSaves);
+  const toolboxNames = useStable(rawToolbox);
+  const pageLesson = useLessonLabel();
+  const lesson = givenLesson ?? pageLesson;
+  const toolbox = useToolbox(toolboxNames, lesson);
 
   const lab = useConst(() => new LabController({ id, kind, worlds, require, checks, maxTime }));
   const doc = useConst(() => new TextStore(starter));
@@ -260,7 +313,7 @@ function Lab({
   const lastRun = useRef<SharedRun | null>(null);
   const shared = useRef<{ changed: () => void } | null>(null);
 
-  const [file, setFile] = useState<"main" | "solution">("main");
+  const [file, setFile] = useState<"main" | "solution" | "toolbox">("main");
   const [solutionOpen, setSolutionOpen] = useState(false);
   const [ranFile, setRanFile] = useState<"main" | "solution">("main");
   const [pane, setPane] = useState<"code" | "sim">("code");
@@ -291,6 +344,13 @@ function Lab({
     doc.subscribe,
     () => findBlanks(doc.value).length > 0,
     () => false,
+  );
+  // Which sensors the program reads, toolbox functions included: the picture draws a sensor only for a program that looks.
+  const toolText = useMemo(() => (toolbox?.entries ?? []).map((entry) => entry.source).join("\n"), [toolbox]);
+  const reads = useSyncExternalStore(
+    doc.subscribe,
+    () => sensorsRead(doc.value, toolText),
+    () => sensorsRead(starter, toolText),
   );
   // A starter with blanks keeps its fields on a phone after they are filled in, so it stays something to fill in.
   const hasBlanks = useMemo(() => findBlanks(starter).length > 0, [starter]) || blanksLeft;
@@ -329,11 +389,20 @@ function Lab({
       maxTime,
       hints: open,
       ghosts,
+      toolbox: toolboxNames,
+      saves,
+      lesson,
       hardware: robot,
       onPass,
       onResult: (result) => {
         if (result.passed) saved.current.passed = true;
         persist();
+        // A lab that saves functions: a passing run of the learner's own code puts them in the toolbox.
+        if (saves?.length && result.passed && !result.usedSolution && !readOnly) {
+          const gone = saves.filter((name) => !result.saved?.[name]);
+          for (const name of saves) if (result.saved?.[name]) toolboxStore.save(name, lesson ?? "", result.saved[name], id);
+          if (gone.length > 0) notice.set({ kind: "toolbox", text: `Passed, but your program has no function called ${gone.map((name) => `\`${name}\``).join(" or ")} to save to your toolbox.` });
+        }
         // Inside a <PredictPanel>: the outcome is out, so the panel can say how the prediction did. A run stopped by
         // hand shows no outcome. Nor does one of the learner's own edits that died with an error: they fix it and
         // run again. The lesson's own program ending in an error is an outcome like any other.
@@ -538,6 +607,13 @@ function Lab({
     return { line: error.line, column: error.column, endColumn: error.endColumn, title: error.title, message: error.message };
   }, [outcome, ranFile]);
 
+  const codePane = useRef<HTMLDivElement>(null);
+  const backToCode = useCallback(() => {
+    setPane("code");
+    // The button is at the foot of the lab and the code at its head: bring the code into sight once it is there.
+    requestAnimationFrame(() => codePane.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+  }, []);
+
   const goToLine = useCallback(
     (line: number) => {
       if (ranFile !== "main") return;
@@ -558,7 +634,11 @@ function Lab({
   const unlocked = solution !== undefined && (failedRuns >= UNLOCK_AFTER || passedBefore || passed || solutionOpen);
   // The strips under the picture get room of their own, whichever target is chosen, so the lab never changes height.
   const extras = (cases ? CHIPS_HEIGHT : 0) + (ghosts > 0 ? CHIPS_HEIGHT : 0) + recorderHeight(lanes);
-  const vars = { "--lab-height": `${height ?? DEFAULT_HEIGHT + extras}px`, "--pane-height": `${Math.min(height ?? DEFAULT_HEIGHT, 340) + extras}px` } as CSSProperties;
+  const paneHeight = Math.min(height ?? DEFAULT_HEIGHT, 340) + extras;
+  // One column wide, a program that is only there to be read gets a pane as tall as its code: three lines do not sit in
+  // a tall empty box. Never taller than the usual pane, where a long program scrolls, and never shorter than three lines.
+  const codeHeight = readOnly && file === "main" ? `min(${paneHeight}px, ${heightToRead(starter)})` : `${paneHeight}px`;
+  const vars = { "--lab-height": `${height ?? DEFAULT_HEIGHT + extras}px`, "--pane-height": `${paneHeight}px`, "--code-height": codeHeight } as CSSProperties;
   const hasText = children != null && children !== false;
 
   return (
@@ -615,6 +695,7 @@ function Lab({
             checks={checks.length}
             starting={starting}
             ranSolution={ranFile === "solution"}
+            saves={readOnly ? undefined : saves}
             notice={said}
             locked={lock.locked}
             className="order-last basis-full @3xl/lab:order-none @3xl/lab:ml-1.5 @3xl/lab:flex-1 @3xl/lab:basis-0"
@@ -647,21 +728,29 @@ function Lab({
         </div>
 
         <div className="@3xl/lab:grid @3xl/lab:h-(--lab-height) @3xl/lab:grid-cols-2 @5xl/lab:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-          <div className={cn("flex h-(--pane-height) min-w-0 flex-col @3xl/lab:h-auto @3xl/lab:min-h-0 @3xl/lab:border-r-2 @3xl/lab:border-line", pane !== "code" && "@max-3xl/lab:hidden")}>
+          <div ref={codePane} className={cn("flex h-(--code-height) min-w-0 scroll-mt-24 flex-col @3xl/lab:h-auto @3xl/lab:min-h-0 @3xl/lab:border-r-2 @3xl/lab:border-line", pane !== "code" && "@max-3xl/lab:hidden")} data-lab-code-pane>
             <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line pl-3 pr-1.5">
-              {solutionOpen && solution !== undefined ? (
+              {(solutionOpen && solution !== undefined) || toolbox ? (
                 <div role="tablist" aria-label="Files" className="-ml-1.5 flex items-center gap-0.5">
                   <FileTab active={file === "main"} onSelect={() => setFile("main")}>
                     main.py
                   </FileTab>
-                  <FileTab active={file === "solution"} onSelect={() => setFile("solution")}>
-                    solution.py
-                  </FileTab>
+                  {solutionOpen && solution !== undefined && (
+                    <FileTab active={file === "solution"} onSelect={() => setFile("solution")}>
+                      solution.py
+                    </FileTab>
+                  )}
+                  {toolbox && (
+                    <FileTab active={file === "toolbox"} onSelect={() => setFile("toolbox")} name="toolbox">
+                      <Wrench className="mr-1 inline size-3.5 align-[-0.15em]" strokeWidth={2.25} />
+                      Toolbox
+                    </FileTab>
+                  )}
                 </div>
               ) : (
                 <span className="font-mono text-xs font-medium text-ink-2">main.py</span>
               )}
-              {(readOnly || file === "solution" || phone) && (
+              {file !== "toolbox" && (readOnly || file === "solution" || phone) && (
                 <span className="whitespace-nowrap rounded-xs bg-sunken px-1.5 py-0.5 text-2xs font-bold text-ink-3">{phone && file === "main" && hasBlanks ? "Fill in the blanks" : "Read only"}</span>
               )}
               <div className="ml-auto flex items-center gap-0.5">
@@ -672,7 +761,7 @@ function Lab({
                     failedRuns={failedRuns}
                     onToggle={() => {
                       setSolutionOpen(!solutionOpen);
-                      setFile(solutionOpen ? "main" : "solution");
+                      setFile(solutionOpen ? (file === "toolbox" ? "toolbox" : "main") : "solution");
                     }}
                   />
                 )}
@@ -708,18 +797,19 @@ function Lab({
             {solutionOpen && solution !== undefined && (
               <CodeEditor key={solution} className={cn("flex-1", file !== "solution" && "hidden")} initialDoc={solution} kind={kind} label="solution.py, Python code" readOnly onRun={run} />
             )}
+            {toolbox && file === "toolbox" && <ToolboxPane className="flex-1" toolbox={toolbox} kind={kind} canEdit={!narrow && !readOnly} errorAt={ranFile === "main" ? outcome?.error?.toolbox : undefined} />}
           </div>
 
           <div className="flex min-w-0 flex-col @3xl/lab:min-h-0">
             <div className={cn("flex h-(--pane-height) min-h-0 flex-col @3xl/lab:h-auto @3xl/lab:flex-1", pane !== "sim" && "@max-3xl/lab:hidden")}>
               <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line px-3">
                 <span className="truncate text-[0.8125rem] font-bold text-ink">{target === "hardware" ? "Robot" : scene.title}</span>
-                <div className="ml-auto flex items-center gap-4">
-                  <ViewportValues lab={lab} scene={scene} />
+                <div className="ml-auto flex items-center gap-4" data-lab-values>
+                  <ViewportValues lab={lab} scene={scene} reads={reads} />
                 </div>
               </div>
               <div className={cn("relative min-h-0 flex-1", scene.kind === "motor" || target === "hardware" ? "bg-sunken" : "bg-stage")} data-lab-viewport>
-                <LabViewport lab={lab} scene={scene} />
+                <LabViewport lab={lab} scene={scene} reads={reads} />
                 {starting && (
                   <div className="fade-enter pointer-events-none absolute inset-x-0 top-3 flex justify-center">
                     <span className="inline-flex items-center gap-2 rounded-full bg-surface px-3.5 py-1.5 text-[0.8125rem] font-bold text-ink ring-[1.5px] ring-line">
@@ -739,7 +829,16 @@ function Lab({
           </div>
         </div>
 
-        {checks.length > 0 && <ChecksPanel lab={lab} checks={checks} scene={scene} caseLabel={onSim && cases ? world.label : ""} />}
+        {checks.length > 0 && (
+          <ChecksPanel
+            lab={lab}
+            checks={checks}
+            scene={scene}
+            caseLabel={onSim && cases ? world.label : ""}
+            // One column wide and showing the picture: after a miss, the checks are where the learner is reading, so the way back to the code goes there.
+            toCode={pane === "sim" && !readOnly ? { label: phone && !hasBlanks ? "See the code" : "Edit the code", go: backToCode } : undefined}
+          />
+        )}
         {/* In the page from the start and hidden by the screen's width, not the lab's, so nothing moves when the page wakes up. */}
         {!readOnly && <LaptopStrip className="min-[640px]:hidden" makeLink={() => shareLink(window.location.href, id, doc.value)} onEditHere={editHere ? undefined : () => setEditHere(true)} />}
       </div>
@@ -751,13 +850,14 @@ function Lab({
 /*  Pieces of the frame                                                       */
 /* -------------------------------------------------------------------------- */
 
-function FileTab({ active, onSelect, children }: { active: boolean; onSelect: () => void; children: ReactNode }) {
+function FileTab({ active, onSelect, name, children }: { active: boolean; onSelect: () => void; name?: string; children: ReactNode }) {
   return (
     <button
       type="button"
       role="tab"
       aria-selected={active}
       onClick={onSelect}
+      data-lab-file={name}
       className={cn(
         "rounded-sm px-2 py-1 font-mono text-xs font-medium transition-colors duration-150",
         active ? "bg-sunken text-ink" : "text-ink-3 hover:text-ink",
@@ -847,6 +947,7 @@ function Status({
   checks,
   starting,
   ranSolution,
+  saves,
   notice,
   locked,
   className,
@@ -856,6 +957,8 @@ function Status({
   checks: number;
   starting: boolean;
   ranSolution: boolean;
+  /** Functions a passing run puts in the toolbox, for the line that says so. */
+  saves?: string[];
   notice: Notice | null;
   locked: boolean;
   className?: string;
@@ -867,6 +970,7 @@ function Status({
   const robot = useLab(lab, (l) => l.target === "hardware");
   const python = useRuntimeStatus();
   const mac = useIsMac();
+  const kept = passed && result && !result.usedSolution ? (saves ?? []).filter((name) => result.saved?.[name]) : [];
 
   let tone = "text-ink-3";
   let icon: ReactNode = null;
@@ -874,8 +978,15 @@ function Status({
 
   if (notice && phase !== "starting" && phase !== "live") {
     // Something the lab has to say about the last thing the learner did.
-    icon = notice.kind === "blank" ? <TextCursorInput className="size-4 text-accent" strokeWidth={2.5} /> : <Link2 className="size-4 text-accent" strokeWidth={2.5} />;
-    text = notice.text;
+    icon =
+      notice.kind === "blank" ? (
+        <TextCursorInput className="size-4 text-accent" strokeWidth={2.5} />
+      ) : notice.kind === "toolbox" ? (
+        <Wrench className="size-4 text-accent" strokeWidth={2.5} />
+      ) : (
+        <Link2 className="size-4 text-accent" strokeWidth={2.5} />
+      );
+    text = <CodeText text={notice.text} />;
     tone = "text-ink";
   } else if (phase === "starting") {
     if (starting) {
@@ -887,6 +998,11 @@ function Status({
     icon = <span className="mx-0.5 block size-2 rounded-full bg-accent" />;
     text = robot ? "Running on the robot" : ranSolution ? "Running solution.py" : "Running";
     tone = "text-ink-2";
+  } else if (phase === "ended" && kept.length > 0) {
+    // A lab that saves functions: the pass is the moment they go into the toolbox.
+    icon = <Check className="size-4" strokeWidth={3} />;
+    text = <CodeText text={`Passed. ${callList(kept)} ${kept.length === 1 ? "is" : "are"} in your toolbox now.`} />;
+    tone = "text-green";
   } else if (phase === "ended" && outcome) {
     if (outcome.error && outcome.status !== "stopped") {
       icon = <TriangleAlert className="size-4" strokeWidth={2.5} />;
@@ -948,7 +1064,7 @@ function Status({
   }
 
   return (
-    <div className={cn("flex h-6 min-w-0 items-center gap-1.5 text-[0.8125rem] font-semibold", tone, className)} role="status" data-lab-status data-lab-notice={notice?.kind}>
+    <div className={cn("flex h-6 min-w-0 items-center gap-1.5 text-[0.8125rem] font-semibold", tone, className)} role="status" data-lab-status data-lab-notice={notice?.kind} data-lab-saved={kept.length > 0 ? kept.join(" ") : undefined}>
       {icon && <span className="shrink-0">{icon}</span>}
       <span className="truncate">{text}</span>
     </div>

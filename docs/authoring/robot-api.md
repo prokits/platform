@@ -25,7 +25,7 @@ robot.range()                 # front distance sensor, metres. Returns robot.RAN
 robot.line()                  # list of reflectance readings, left to right: 1.0 = bright floor, 0.0 = dark tape
 robot.encoders()              # (left_ticks, right_ticks) since the program started; go negative in reverse
 robot.bumper()                # True while the robot is pressed against something
-robot.heading()               # gyro heading in radians, counter-clockwise positive, unbounded (it drifts when noise is on)
+robot.heading()               # gyro heading in radians: 0 when the program starts, counter-clockwise positive, unbounded (it drifts when noise is on)
 robot.scan()                  # list of distances from a 360° scanner, starting straight ahead, counter-clockwise (when the robot has one)
 
 # --- simulator only ---------------------------------------------------------
@@ -57,7 +57,12 @@ What the code lab adds around a program, without changing what any call means (t
 - When `robot.wheels` clamps, the console says so once per run, with the line: "Wheel commands go from -1 to 1, so 50 was treated as 1 (full speed)."
 - A `sleep()` longer than the lab's time limit runs until the limit, and the console says how long was asked for.
 - A function named on a line by itself but not called (`robot.stop` without brackets) does nothing, as in any Python; the console points at the line and shows the call.
+- `robot.heading()` is the turn since the program started, not a direction in the room: a rover that starts facing up the screen reads 0, as a real gyro does when it is switched on. The simulator's ground truth (`robot.pose()`, the Heading readout, the `heading` signal that checks and the recorder read, the `final-heading` check) stays in room coordinates.
 - In the simulator Python's `random` module starts from the same seed on every run (1, or the `seed` of the variant being run), so a program that uses it behaves the same each time it is checked. A run on a real robot starts from seed 1 too.
+
+## The toolbox (functions the learner wrote in earlier labs)
+
+`from toolbox import forward, turn` brings in functions the learner saved in earlier labs, or the course's version of one they have not finished. The lab builds the `toolbox` module at the start of every run, the same way in the simulator and on a real robot, from the names in its `toolbox` prop. A lab without that prop has no such module, and importing it is an error that says so. The names are fixed by the course (course-plan.md §6.2). How saving, versions and the drawer work is in [codelab.md](codelab.md#the-toolbox-functions-kept-between-labs).
 
 ## Arm (planar arm used in the manipulation chapters; simulator only in v1)
 

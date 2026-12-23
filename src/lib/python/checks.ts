@@ -39,6 +39,8 @@ export type Facts = {
     reached: { id: string; t: number }[];
   };
   motor?: { angle: number; speed: number; input: number };
+  /** A list of (x, y) pairs the program left in a variable of this name, or why it could not be read. Asked of Python by the worker. */
+  shape?: (variable: string) => { points: [number, number][] } | { error: string };
 };
 
 /* -------------------------------------------------------------------------- */
@@ -52,6 +54,23 @@ function nameOf(thing: { id: string; label?: string } | undefined, noun: string,
   if (!thing) return `${noun} “${id}”`;
   const label = thing.label ?? thing.id;
   return /^[\p{L}\p{N}]$/u.test(label) ? `${noun} ${label}` : `“${label}”`;
+}
+
+/**
+ * A rover's goal as the learner sees it: a round pad on the floor with its label on it. "pad A", "the “Dock” pad".
+ * `short` is for a message under a check whose label has already named the pad: a pad with a word on it is then
+ * just "the pad", which keeps the message on one line.
+ */
+function padName(goal: { id: string; label?: string } | undefined, id: string, short = false): string {
+  const label = goal?.label ?? id;
+  if (/^[\p{L}\p{N}]$/u.test(label)) return `pad ${label}`;
+  return short || label.toLowerCase() === "pad" ? "the pad" : `the “${label}” pad`;
+}
+
+/** A distance in whole centimetres, or to a millimetre when whole centimetres would read the same as `beside`. */
+function cm(metres: number, beside?: number): string {
+  const whole = fmt(metres * 100, 0);
+  return beside !== undefined && whole === fmt(beside * 100, 0) ? fmt(metres * 100, 1) : whole;
 }
 
 const the = (thing: { id: string; label?: string } | undefined, id: string): string => `the ${(thing?.label ?? id).toLowerCase()}`;
@@ -116,8 +135,8 @@ export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; 
       break;
     }
     case "stopped-in":
-      label = `Stop inside ${nameOf(places.goals.find((g) => g.id === spec.goal), "goal", spec.goal)}`;
-      hint = "End the program with the rover at rest inside the circle.";
+      label = `Stop on ${padName(places.goals.find((g) => g.id === spec.goal), spec.goal)}`;
+      hint = "End the program with the rover at rest and its centre on the pad.";
       break;
     case "no-collisions":
       label = "Do not hit anything";
@@ -173,6 +192,12 @@ export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; 
       label = spec.label;
       hint = "";
       break;
+    case "trail-near": {
+      const yours = !Array.isArray(spec.shape);
+      label = `${spec.closed ? "Draw" : "Follow"} ${yours ? "your outline" : "the outline"}, within ${num(spec.tolerance * 100, 1)} cm`;
+      hint = `${yours ? `The outline is the list called ${(spec.shape as { variable: string }).variable} in your program. ` : ""}The rover's line has to cover all of it${spec.closed ? " and end where it started" : ""}.`;
+      break;
+    }
   }
   return { label: spec.label ?? label, hint: spec.hint ?? hint };
 }
@@ -181,10 +206,117 @@ export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; 
 /*  Evaluation                                                                */
 /* -------------------------------------------------------------------------- */
 
-type Verdict = { pass: boolean; message: string; at?: number };
+type Verdict = {
+  pass: boolean;
+  message: string;
+  at?: number;
+  /** The check itself is set up wrong, or the message is already the lesson's own: `fail` does not replace it. */
+  final?: boolean;
+  outline?: CheckResult["outline"];
+};
 
 const ok = (message: string, at?: number): Verdict => ({ pass: true, message, at });
 const no = (message: string, at?: number): Verdict => ({ pass: false, message, at });
+/** The lab is set up wrong: a sentence for its author, which the lesson's own `fail` text must not hide. */
+const wrong = (message: string): Verdict => ({ pass: false, message, final: true });
+
+/** Squared distance from a point to the stretch of line from a to b. */
+function toSegment2(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const length2 = dx * dx + dy * dy;
+  const u = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length2));
+  const ex = px - (ax + u * dx);
+  const ey = py - (ay + u * dy);
+  return ex * ex + ey * ey;
+}
+
+/** Does the line the rover drew follow the outline? See the "trail-near" check in types.ts. */
+function trailNear(spec: Extract<CheckSpec, { type: "trail-near" }>, facts: Facts): Verdict {
+  const tx = facts.trace("x");
+  const ty = facts.trace("y");
+  if (!facts.rover || !tx || !ty || tx.v.length === 0) return wrong("This check only works in a rover lab.");
+  if (!(spec.tolerance > 0)) return wrong("This check needs a tolerance in metres, more than 0.");
+
+  const yours = !Array.isArray(spec.shape);
+  let corners: [number, number][];
+  if (Array.isArray(spec.shape)) corners = spec.shape;
+  else {
+    const read = facts.shape?.(spec.shape.variable);
+    if (!read) return wrong("The outline could not be read from the program.");
+    // The learner's list is missing or is not a list of points: that is theirs to put right.
+    if ("error" in read) return { pass: false, message: read.error, final: true };
+    corners = read.points;
+  }
+  if (corners.length < 2) return yours ? { pass: false, message: "An outline needs at least two corners.", final: true } : wrong("An outline needs at least two corners.");
+  if ((spec.frame ?? (yours ? "start" : "world")) === "start") {
+    // Measured from where the rover began: x along the way it faced, y to its left.
+    const x0 = tx.v[0];
+    const y0 = ty.v[0];
+    const a = facts.trace("heading")?.v[0] ?? 0;
+    corners = corners.map(([x, y]) => [x0 + x * Math.cos(a) - y * Math.sin(a), y0 + x * Math.sin(a) + y * Math.cos(a)]);
+  }
+  const closed = spec.closed ?? false;
+  const outline = { points: corners, closed };
+  const loop = closed ? [...corners, corners[0]] : corners;
+  const whose = yours ? "your outline" : "the outline";
+  const limit = spec.tolerance;
+
+  // The path, with points closer together than 4 mm left out. The last point is always kept.
+  const path: { x: number; y: number; t: number }[] = [];
+  for (let i = 0; i < tx.v.length; i++) {
+    const last = path[path.length - 1];
+    if (!last || i === tx.v.length - 1 || Math.hypot(tx.v[i] - last.x, ty.v[i] - last.y) >= 0.004) path.push({ x: tx.v[i], y: ty.v[i], t: tx.t[i] });
+  }
+
+  // (a) How far the line strays from the outline, and when.
+  let off = 0;
+  let offAt = 0;
+  let firstOff: number | null = null;
+  for (const p of path) {
+    let best = Infinity;
+    for (let i = 1; i < loop.length; i++) best = Math.min(best, toSegment2(p.x, p.y, loop[i - 1][0], loop[i - 1][1], loop[i][0], loop[i][1]));
+    const d = Math.sqrt(best);
+    if (d > off) {
+      off = d;
+      offAt = p.t;
+    }
+    if (d > limit + 1e-9 && firstOff === null) firstOff = p.t;
+  }
+
+  // (b) How far the outline is from the line where the line never went: the outline, a point every centimetre.
+  let missed = 0;
+  for (let i = 1; i < loop.length; i++) {
+    const [ax, ay] = loop[i - 1];
+    const [bx, by] = loop[i];
+    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.01));
+    for (let k = 0; k <= steps; k++) {
+      const x = ax + ((bx - ax) * k) / steps;
+      const y = ay + ((by - ay) * k) / steps;
+      let best = Infinity;
+      if (path.length === 1) best = (x - path[0].x) ** 2 + (y - path[0].y) ** 2;
+      for (let j = 1; j < path.length && best > 1e-8; j++) best = Math.min(best, toSegment2(x, y, path[j - 1].x, path[j - 1].y, path[j].x, path[j].y));
+      missed = Math.max(missed, Math.sqrt(best));
+    }
+  }
+
+  // (c) How far the end is from the start.
+  const gap = Math.hypot(path[path.length - 1].x - path[0].x, path[path.length - 1].y - path[0].y);
+
+  const say = (own: string | undefined, usual: string, distance: number, time?: number): Verdict => {
+    const text = own ?? spec.fail;
+    const message = text === undefined ? usual : text.replaceAll("{distance}", `${fmt(distance, 2)} m`).replaceAll("{time}", time === undefined ? "" : `${fmt(time, 1)} s`);
+    return { pass: false, message, final: true, outline };
+  };
+  const strays = off > limit + 1e-9;
+  const misses = missed > limit + 1e-9;
+  // When both are true the bigger miss is the one worth reading about.
+  if (strays && (!misses || off >= missed)) return { ...say(spec.messages?.off, `Your line is ${fmt(off, 2)} m from ${whose} at ${fmt(offAt, 1)} s.`, off, offAt), at: firstOff ?? offAt };
+  if (misses) return say(spec.messages?.missed, `Part of ${whose} was never drawn. Your line stayed ${fmt(missed, 2)} m away from it.`, missed);
+  if (closed && gap > limit + 1e-9) return say(spec.messages?.open, `It ended ${fmt(gap, 2)} m from where it started.`, gap);
+  const within = `Within ${fmt(Math.max(off, missed) * 100, 0)} cm of ${whose} all the way`;
+  return { pass: true, message: closed ? `${within}, and it ended ${fmt(gap * 100, 0)} cm from where it started.` : `${within}.`, outline };
+}
 
 function closestApproach(facts: Facts, x: number, y: number): number | null {
   const tx = facts.trace(facts.kind === "arm" ? "tip-x" : "x");
@@ -211,7 +343,7 @@ function missingSignal(signal: string): Verdict {
     const name = signal.slice(5);
     return no(`Nothing was plotted under the name “${name}”. Call plot("${name}", value) inside your loop.`);
   }
-  return no(`This lab does not record a signal called “${signal}”.`);
+  return wrong(`This lab does not record a signal called “${signal}”.`);
 }
 
 function evaluate(spec: CheckSpec, facts: Facts): Verdict {
@@ -223,11 +355,11 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       const noun = arm ? "target" : "goal";
       const places: { id: string; x: number; y: number; r: number; label?: string }[] = arm ? (facts.arm?.targets ?? []) : (facts.rover?.goals ?? []);
       const reached = (arm ? facts.arm?.reached : facts.rover?.reached) ?? [];
-      if (ids.length === 0) return no(`This check names no ${noun}.`);
+      if (ids.length === 0) return wrong(`This check names no ${noun}.`);
       const times: number[] = [];
       for (const id of ids) {
         const place = places.find((p) => p.id === id);
-        if (!place) return no(`This scene has no ${noun} called “${id}”.`);
+        if (!place) return wrong(`This scene has no ${noun} called “${id}”.`);
         const hit = reached.find((r) => r.id === id);
         if (!hit) {
           const gap = closestApproach(facts, place.x, place.y);
@@ -252,20 +384,23 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
     }
     case "stopped-in": {
       const rover = facts.rover;
-      if (!rover) return no("This check only works in a rover lab.");
+      if (!rover) return wrong("This check only works in a rover lab.");
       const goal = rover.goals.find((g) => g.id === spec.goal);
-      if (!goal) return no(`This scene has no goal called “${spec.goal}”.`);
+      if (!goal) return wrong(`This scene has no goal called “${spec.goal}”.`);
+      // Centre to centre: the number the learner can check against the picture and against the pad's size.
       const d = dist(rover.pose, goal);
+      const pad = padName(goal, spec.goal, true);
       if (d > goal.r) {
         const everInside = rover.reached.some((r) => r.id === spec.goal);
+        const need = `It has to end within ${cm(goal.r)} cm.`;
         return no(
           everInside
-            ? `The rover passed through the zone but ended ${fmt((d - goal.r) * 100, 0)} cm outside it.`
-            : `The rover ended ${fmt((d - goal.r) * 100, 0)} cm outside the zone.`,
+            ? `The rover drove over ${pad} and ended ${cm(d, goal.r)} cm from its centre. The limit is ${cm(goal.r)} cm.`
+            : `The rover ended ${cm(d, goal.r)} cm from the centre of ${pad}. ${need}`,
         );
       }
-      if (!rover.commandedStop) return no("The rover was inside the zone but still driving when the program ended. Finish with robot.stop().");
-      return ok(`Stopped ${fmt(d * 100, 0)} cm from the centre.`);
+      if (!rover.commandedStop) return no(`The rover was on ${pad} but still driving when the program ended. Finish with robot.stop().`);
+      return ok(`Stopped ${cm(d)} cm from the centre of ${pad}.`);
     }
     case "no-collisions": {
       const hits = facts.rover?.hits ?? [];
@@ -279,14 +414,14 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
     }
     case "distance": {
       const d = facts.rover?.distance;
-      if (d === undefined) return no("This check only works in a rover lab.");
+      if (d === undefined) return wrong("This check only works in a rover lab.");
       if (spec.min !== undefined && d < spec.min) return no(`Travelled ${fmt(d, 2)} m. It needs at least ${num(spec.min)} m.`);
       if (spec.max !== undefined && d > spec.max) return no(`Travelled ${fmt(d, 2)} m. The most allowed is ${num(spec.max)} m.`);
       return ok(`Travelled ${fmt(d, 2)} m.`);
     }
     case "final-heading": {
       const rover = facts.rover;
-      if (!rover) return no("This check only works in a rover lab.");
+      if (!rover) return wrong("This check only works in a rover lab.");
       const off = Math.abs(angleDiff(rover.pose.theta, spec.angle));
       const facing = fmt(deg(angleDiff(rover.pose.theta, 0)), 0);
       return off <= (spec.tolerance ?? 0.15) ? ok(`Facing ${facing}°.`) : no(`Facing ${facing}°, which is ${fmt(deg(off), 0)}° away from ${num(deg(spec.angle), 0)}°.`);
@@ -306,7 +441,7 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
         const hit = facts.console.find((l) => re.test(l));
         return hit !== undefined ? ok(`Printed “${hit.length > 60 ? `${hit.slice(0, 60)}…` : hit}”.`) : no(facts.console.length === 0 ? "Nothing was printed." : "No printed line has the expected form.");
       }
-      return no("This check needs `contains` or `matches`.");
+      return wrong("This check needs `contains` or `matches`.");
     }
     case "settles": {
       const trace = facts.trace(spec.signal);
@@ -360,12 +495,12 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
     }
     case "tip-at": {
       const arm = facts.arm;
-      if (!arm) return no("This check only works in an arm lab.");
+      if (!arm) return wrong("This check only works in an arm lab.");
       let point = { x: spec.x ?? 0, y: spec.y ?? 0 };
       let tolerance = spec.tolerance ?? 0.02;
       if (spec.target !== undefined) {
         const target = arm.targets.find((t) => t.id === spec.target);
-        if (!target) return no(`This scene has no target called “${spec.target}”.`);
+        if (!target) return wrong(`This scene has no target called “${spec.target}”.`);
         point = target;
         tolerance = spec.tolerance ?? target.r;
       }
@@ -374,11 +509,11 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
     }
     case "placed": {
       const arm = facts.arm;
-      if (!arm) return no("This check only works in an arm lab.");
+      if (!arm) return wrong("This check only works in an arm lab.");
       const object = arm.objects.find((o) => o.id === spec.object);
       const zone = arm.zones.find((z) => z.id === spec.zone);
-      if (!object) return no(`This scene has no object called “${spec.object}”.`);
-      if (!zone) return no(`This scene has no zone called “${spec.zone}”.`);
+      if (!object) return wrong(`This scene has no object called “${spec.object}”.`);
+      if (!zone) return wrong(`This scene has no zone called “${spec.zone}”.`);
       const thing = cap(the(object, spec.object));
       const d = dist(object, zone);
       if (arm.holding === spec.object) return no(`${thing} is still in the gripper. Let go of it with arm.grip(False).`);
@@ -388,6 +523,8 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
     case "expr":
       // Decided in Python by the worker; it never reaches here.
       return no("Not evaluated.");
+    case "trail-near":
+      return trailNear(spec, facts);
   }
 }
 
@@ -403,7 +540,9 @@ export function evaluateCheck(spec: CheckSpec, index: number, facts: Facts, scen
     index,
     label: describeCheck(spec, scene).label,
     pass: verdict.pass,
-    message: verdict.message,
+    // A lesson can say it its own way, unless the check itself is set up wrong.
+    message: verdict.pass || verdict.final || spec.fail === undefined ? verdict.message : spec.fail,
     at: Math.min(verdict.at ?? facts.programTime, facts.programTime),
+    ...(verdict.outline ? { outline: verdict.outline } : {}),
   };
 }

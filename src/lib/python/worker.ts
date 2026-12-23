@@ -39,6 +39,7 @@ const post = (message: FromWorker, transfer: Transferable[] = []): void => scope
 let session: Session | null = null;
 let runProgram: PyFunction | null = null;
 let checkExpression: PyFunction | null = null;
+let readShape: PyFunction | null = null;
 
 async function init(baseUrl: string): Promise<void> {
   const started = performance.now();
@@ -54,8 +55,9 @@ async function init(baseUrl: string): Promise<void> {
     pyodide.registerJsModule("_setpoint_host", createHost(() => session));
     const sitePackages = String(pyodide.runPython("import site; site.getsitepackages()[0]"));
     pyodide.FS.writeFile(`${sitePackages}/setpoint.py`, SETPOINT_PY);
-    const setpoint = pyodide.pyimport("setpoint") as { _run: PyFunction; _check: PyFunction };
+    const setpoint = pyodide.pyimport("setpoint") as { _run: PyFunction; _check: PyFunction; _shape: PyFunction };
     runProgram = setpoint._run;
+    readShape = setpoint._shape;
     checkExpression = setpoint._check;
     post({
       type: "ready",
@@ -69,7 +71,7 @@ async function init(baseUrl: string): Promise<void> {
   }
 }
 
-type ProgramResult = { status: "ok" | "time-limit" | "error"; error?: LabError };
+type ProgramResult = { status: "ok" | "time-limit" | "error"; error?: LabError; saved?: Record<string, string> };
 
 function crashed(error: unknown): ProgramResult {
   return {
@@ -85,6 +87,14 @@ function crashed(error: unknown): ProgramResult {
 
 function runChecks(request: RunRequest, sim: SimSession, status: "ok" | "time-limit"): CheckResult[] {
   const facts = sim.facts(status);
+  // A check that compares the run with a list in the learner's program asks Python for the list.
+  facts.shape = (variable) => {
+    try {
+      return JSON.parse(String(readShape?.(variable))) as { points: [number, number][] } | { error: string };
+    } catch (error) {
+      return { error: `The outline could not be read. ${error instanceof Error ? error.message : String(error)}` };
+    }
+  };
   let simJson: string | null = null;
   return request.checks.map((spec, index) => {
     if (spec.type !== "expr") return evaluateCheck(spec, index, facts, request.scene);
@@ -112,13 +122,15 @@ async function run(request: RunRequest): Promise<void> {
 
   let result: ProgramResult;
   let broken = false;
+  // What the lab adds to every world's settings: the toolbox to build, and the functions to hand back.
+  const extra = { toolbox: request.toolbox, saves: request.saves };
 
   if (request.target === "hardware" && request.robot) {
     const hardware = new HardwareSession(runId, request.maxTime, request.robot, post);
     session = hardware;
     post({ type: "started", runId, world: 0, layout: null });
     try {
-      result = JSON.parse(String(await runProgram.callPromising(request.code, JSON.stringify(hardware.config())))) as ProgramResult;
+      result = JSON.parse(String(await runProgram.callPromising(request.code, JSON.stringify({ ...hardware.config(), ...extra })))) as ProgramResult;
     } catch (error) {
       result = crashed(error);
       broken = true;
@@ -128,7 +140,7 @@ async function run(request: RunRequest): Promise<void> {
     const duration = hardware.clock();
     session = null;
     // Nothing a real robot does can be verified from here, so a hardware run reports no checks.
-    post({ type: "finished", runId, world: 0, duration, outcome: { status: result.status, error: result.error, checks: [], programTime: duration } });
+    post({ type: "finished", runId, world: 0, duration, outcome: { status: result.status, error: result.error, checks: [], programTime: duration, saved: result.saved } });
     post({ type: "done", runId, broken });
     return;
   }
@@ -141,7 +153,7 @@ async function run(request: RunRequest): Promise<void> {
     session = sim;
     post({ type: "started", runId, world: index, layout: sim.layout });
     try {
-      result = JSON.parse(String(runProgram(withCall(request.code, world.call), JSON.stringify(sim.config())))) as ProgramResult;
+      result = JSON.parse(String(runProgram(withCall(request.code, world.call), JSON.stringify({ ...sim.config(), ...extra })))) as ProgramResult;
     } catch (error) {
       result = crashed(error);
       broken = true;
@@ -151,7 +163,7 @@ async function run(request: RunRequest): Promise<void> {
     const programTime = sim.facts("ok").programTime;
     const checks = result.status === "error" ? [] : runChecks({ ...request, scene: world.scene }, sim, result.status);
     session = null;
-    post({ type: "finished", runId, world: index, duration: sim.duration(), outcome: { status: result.status, error: result.error, checks, programTime } });
+    post({ type: "finished", runId, world: index, duration: sim.duration(), outcome: { status: result.status, error: result.error, checks, programTime, saved: result.saved, used: [...sim.used] } });
   }
   post({ type: "done", runId, broken });
 }

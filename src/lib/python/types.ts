@@ -4,6 +4,7 @@
  */
 import type { Vec2 } from "@/lib/math/vec";
 import type { MotorParams, Pose, RoverNoise, RoverParams, World } from "@/lib/sim";
+import type { ToolboxEntry } from "./toolbox";
 
 export type LabKind = "rover" | "arm" | "motor";
 
@@ -29,6 +30,14 @@ export type RoverScene = {
   /** Rays in the 360° scanner. 0 or missing means this rover has no scanner and robot.scan() raises. */
   scanner?: number;
   noise?: RoverNoise;
+  /** The rover has its pen down: the path of its centre is drawn as a solid ink line. For labs that draw a shape. */
+  pen?: boolean;
+  /**
+   * What the lab's picture shows of the rover's sensors. Left out, the distance sensor's beam and its Range readout
+   * appear when the program reads `robot.range()`, and the Heading readout when it reads `robot.heading()`.
+   * `true` shows one whatever the program does; `false` hides it.
+   */
+  show?: { range?: boolean; heading?: boolean };
 };
 
 export type ArmObject = { id: string; x: number; y: number; r: number; label?: string; tone?: "blue" | "orange" | "violet" | "green" | "red" | "cyan" };
@@ -129,6 +138,8 @@ type CheckBase = {
   label?: string;
   /** One line under the label before the run, saying what is wanted. Optional. */
   hint?: string;
+  /** Said when the check does not pass, in place of the lab's own sentence. For when the lesson has a better word for it. */
+  fail?: string;
 };
 
 export type CheckSpec =
@@ -168,7 +179,27 @@ export type CheckSpec =
   /** Arm: an object lies inside a zone at the end and the gripper has let go of it. */
   | (CheckBase & { type: "placed"; object: string; zone: string })
   /** Escape hatch: a Python expression, evaluated in the learner's namespace with `sim` in scope. Truthy passes. */
-  | (CheckBase & { type: "expr"; python: string; label: string; fail?: string });
+  | (CheckBase & { type: "expr"; python: string; label: string })
+  /**
+   * Rover: the line it draws follows an outline. Every point of its path lies within `tolerance` (m) of the outline,
+   * every point of the outline within `tolerance` of the path (so sitting still or drawing half of it fails), and
+   * with `closed` the outline's last corner joins its first and the run has to end within `tolerance` of its start.
+   *
+   * `shape` is the outline's corners in metres, or `{ variable: "corners" }`: a list of (x, y) pairs the learner's
+   * own program defines. `frame` says where the numbers are measured from: "world", or "start" (the rover's first
+   * position, x along its first heading, y to its left). Left out, corners written here are in the world and the
+   * learner's are from the start. `messages` replaces the lab's sentence for one way of failing: the line strays
+   * (`off`), part of the outline is never drawn (`missed`), the shape is not closed (`open`). In them `{distance}`
+   * and `{time}` stand for "0.62 m" and "6.1 s".
+   */
+  | (CheckBase & {
+      type: "trail-near";
+      shape: [number, number][] | { variable: string };
+      closed?: boolean;
+      tolerance: number;
+      frame?: "world" | "start";
+      messages?: { off?: string; missed?: string; open?: string };
+    });
 
 export type CheckResult = {
   /** Index into the lab's `checks`. */
@@ -178,6 +209,8 @@ export type CheckResult = {
   message: string;
   /** Simulated time at which the outcome was decided, for revealing it in step with playback. */
   at: number;
+  /** A `trail-near` check: the outline the line was compared with, in world coordinates, for the picture. */
+  outline?: { points: [number, number][]; closed: boolean };
 };
 
 /* -------------------------------------------------------------------------- */
@@ -202,6 +235,8 @@ export type LabError = {
   endColumn?: number;
   /** The call stack, learner's lines only, outermost first. */
   trace?: TraceLine[];
+  /** The error is inside a toolbox function: its name, and the line of its own text. `line` is then where the program called it. */
+  toolbox?: { name: string; line: number };
 };
 
 /**
@@ -222,6 +257,10 @@ export type RunOutcome = {
   checks: CheckResult[];
   /** Simulated seconds from the start to the program's last line. */
   programTime: number;
+  /** A lab with `saves`: the text of each of those functions the program defines, ready for the toolbox. */
+  saved?: Record<string, string>;
+  /** The rover's sensors the program read at least once, by method name: "range", "heading", "encoders", "line", "scan". */
+  used?: string[];
 };
 
 export type LabResult = {
@@ -249,6 +288,8 @@ export type LabResult = {
    * `status`, `checks`, `error` and `time` above then describe the first case that did not pass (the first case, if all did).
    */
   variants?: VariantResult[];
+  /** A lab with `saves`: the text of each of those functions as this program defines them. Kept in the toolbox when the run passed. */
+  saved?: Record<string, string>;
 };
 
 export type VariantResult = {
@@ -366,6 +407,10 @@ export type RunRequest = {
   /** Simulated runs of a lab with variants: the worlds to run the program in, one after another. `scene` and `noise` are then ignored. */
   worlds?: LabWorld[];
   target: RunTarget;
+  /** The functions `from toolbox import ...` can reach in this run. Without the list there is no toolbox module. */
+  toolbox?: ToolboxEntry[];
+  /** Names of top-level functions whose text comes back in the outcome's `saved`. */
+  saves?: string[];
   /** Hardware runs only. */
   robot?: { constants: RobotConstants; capabilities: RobotCapabilities; telemetry: RobotTelemetry | null };
 };

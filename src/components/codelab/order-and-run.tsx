@@ -19,7 +19,7 @@ import { ErrorCard, OutputPanel } from "./output";
 import { type Lane, RecorderStrip, lanesFor } from "./recorder";
 import { type SharedRun, registerLab } from "./registry";
 import { Transport } from "./transport";
-import { LabViewport, ViewportValues } from "./viewports";
+import { LabViewport, ViewportValues, sensorsRead } from "./viewports";
 
 export type OrderAndRunProps = {
   /** The task, shown above the lines. */
@@ -149,6 +149,8 @@ function Puzzle({
   const scene = world.scene;
   // A puzzle whose lines print or plot gets the code lab's console; the others have nothing to put in one.
   const talks = useMemo(() => /\b(print|plot)\s*\(/.test([...head, ...texts, ...tail].join("\n")), [head, texts, tail]);
+  // The picture draws the distance sensor's beam only when some line reads it.
+  const reads = useMemo(() => sensorsRead(...head, ...texts, ...tail), [head, texts, tail]);
 
   const [order, setOrder] = useState<number[]>(() => startOrder(lines, distractors));
   /** How the last finished run did, and the arrangement it was a run of. */
@@ -351,11 +353,11 @@ function Puzzle({
             <span className="truncate text-[0.8125rem] font-bold text-ink">{scene.title}</span>
             {contact && <span className="rise-enter shrink-0 rounded-full bg-red-soft px-2.5 py-0.5 text-xs font-bold text-red">Contact</span>}
             <div className="ml-auto flex items-center gap-4">
-              <ViewportValues lab={lab} scene={scene} />
+              <ViewportValues lab={lab} scene={scene} reads={reads} />
             </div>
           </div>
           <div className={cn("relative w-full", scene.kind === "motor" ? "bg-sunken" : "bg-stage")} style={{ aspectRatio: viewAspect(scene) }} data-lab-viewport>
-            <LabViewport lab={lab} scene={scene} />
+            <LabViewport lab={lab} scene={scene} reads={reads} />
           </div>
           <RecorderStrip lab={lab} lanes={lanes} scene={scene} />
           <Transport lab={lab} />

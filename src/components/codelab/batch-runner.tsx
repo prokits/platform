@@ -37,7 +37,7 @@ import {
 } from "@/lib/python";
 import { type Behaviour, type Pose, worldAt } from "@/lib/sim";
 import { tidyCode } from "./code-lab";
-import { useDelayed, useStable, useWarmPython } from "./hooks";
+import { useDelayed, useLessonLabel, useStable, useWarmPython } from "./hooks";
 import { ErrorCard } from "./output";
 import { findLab, useLabCode, useSharedLab } from "./registry";
 
@@ -343,6 +343,8 @@ function Batch({
   const root = useRef<HTMLElement>(null);
   const lock = usePredictionLock();
   const instant = useReducedMotion();
+  // A program that imports from the toolbox gets the versions this lesson should have.
+  const lesson = useLessonLabel();
   const programKey = JSON.stringify(program);
   const plan = useMemo(() => JSON.parse(programKey) as Behaviour | { lab: string; fallback?: string }, [programKey]);
   const labId = "lab" in plan ? plan.lab : undefined;
@@ -400,7 +402,7 @@ function Batch({
       batch.compute(
         (done, loading) =>
           computeRuns(
-            { code: source, worlds: copies, maxTime: maxTime ?? PYTHON_SECONDS },
+            { code: source, worlds: copies, maxTime: maxTime ?? PYTHON_SECONDS, lesson },
             ({ takes }) => {
               const failed = takes.find((take) => take.outcome?.status === "unavailable");
               done(failed ? (failed.outcome?.error?.message ?? "Python could not load. Check your connection and reload the page.") : takes.map((take, i) => recordingTrack(copies[i], take)));

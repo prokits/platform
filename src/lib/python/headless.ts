@@ -2,8 +2,10 @@
  * Run a program without a picture: once in each world, as fast as Python goes, and hand back the recordings.
  * For widgets that show many runs at once, or need a run's path before anything is played.
  */
+import { COURSE_TOOLBOX } from "./course-toolbox";
 import { Recording } from "./recording";
 import { DEFAULT_MAX_TIME, type RunHandle, startRun } from "./runtime";
+import { type ToolboxEntry, resolveToolbox, toolboxImports, toolboxStore, usesToolbox } from "./toolbox";
 import type { CheckSpec, LabWorld } from "./types";
 
 export type HeadlessOptions = {
@@ -13,6 +15,13 @@ export type HeadlessOptions = {
   checks?: CheckSpec[];
   /** Cap on simulated seconds in each world. Defaults to 60. */
   maxTime?: number;
+  /**
+   * The lesson the program runs in ("3.4"), which decides the version of each toolbox function it imports: the
+   * newest from an earlier lesson. Without it, the learner's newest. Only matters to a program that imports from `toolbox`.
+   */
+  lesson?: string | null;
+  /** The toolbox to run with, instead of working it out from the program's imports and `lesson`. */
+  toolbox?: ToolboxEntry[];
 };
 
 export type HeadlessResult = {
@@ -36,8 +45,10 @@ export function computeRuns(options: HeadlessOptions, done: (result: HeadlessRes
     });
     return { stop: () => void (stopped = true) };
   }
+  // A program that imports from the toolbox gets what it asks for: the learner's own functions, or the course's.
+  const toolbox = options.toolbox ?? (usesToolbox(options.code) ? resolveToolbox(toolboxImports(options.code), options.lesson ?? null, toolboxStore.get(), COURSE_TOOLBOX).entries : undefined);
   return startRun(
-    { code: options.code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks: options.checks ?? [], maxTime: options.maxTime ?? DEFAULT_MAX_TIME, target: "sim" },
+    { code: options.code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks: options.checks ?? [], maxTime: options.maxTime ?? DEFAULT_MAX_TIME, target: "sim", toolbox },
     {
       onPhase: (now) => phase?.(now),
       onStarted: (world, layout) => takes[world]?.start(layout),

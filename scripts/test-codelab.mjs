@@ -26,9 +26,13 @@ import { mkdirSync, readFileSync, statSync } from "node:fs";
 // The lab's own text handling, tested here without a browser. These are TypeScript sources: hence ts-hooks.
 import { fillBlanks, findBlanks, readFills } from "../src/lib/python/blanks.ts";
 import { runLabels } from "../src/lib/python/ghosts.ts";
+import { COURSE_TOOLBOX } from "../src/lib/python/course-toolbox.ts";
+import { compareLessons, resolveToolbox, toolboxImports, usesToolbox } from "../src/lib/python/toolbox.ts";
 import { BATCH_LIMIT, batchCopies, enclosingCircle, endOf, lengthText, runBehaviour, summarize, verdictOf } from "../src/lib/python/batch.ts";
 import { findTryLine, withCall } from "../src/lib/python/call.ts";
-import { resolveScene, resolveWorlds } from "../src/lib/python/scenes.ts";
+import { describeCheck, evaluateCheck } from "../src/lib/python/checks.ts";
+import { resolveScene, resolveWorlds, roverParams } from "../src/lib/python/scenes.ts";
+import { Rover } from "../src/lib/sim/rover.ts";
 import { SHARE_LIMIT, readShareLink, shareLink } from "../src/lib/python/share.ts";
 
 const argv = process.argv.slice(2);
@@ -181,7 +185,7 @@ function docExamples() {
       return source === null ? undefined : new Function(`return (${source})`)();
     };
     const props = { id: text("id"), kind: text("kind"), scene: text("scene") ?? js("scene"), checks: js("checks"), starter: js("starter"), solution: js("solution"), maxTime: js("maxTime") };
-    for (const name of ["variants", "require", "hints", "blankChoices", "recorder", "noise", "ghosts"]) {
+    for (const name of ["variants", "require", "hints", "blankChoices", "recorder", "noise", "ghosts", "saves", "toolbox"]) {
       const given = js(name);
       if (given !== undefined) props[name] = given;
     }
@@ -261,7 +265,7 @@ async function widget(specification, { width = 1180, height = 900, phone = false
     if (log.length > 40) log.shift();
   });
   await page.goto(`${BASE}/dev/codelab/widget?spec=${encodeURIComponent(JSON.stringify(specification))}`, { waitUntil: "domcontentloaded" });
-  const selector = specification.order ? "[data-order-run], [data-codelab-problem]" : specification.batch ? "[data-batch], [data-batch-problem]" : "[data-stage], .not-prose";
+  const selector = specification.lessonLab ? "[data-codelab]" : specification.order ? "[data-order-run], [data-codelab-problem]" : specification.batch ? "[data-batch], [data-batch-problem]" : "[data-stage], .not-prose";
   const root = page.locator(selector).first();
   await root.waitFor({ timeout: 60_000 });
   const until = (predicate, arg, timeout = 15_000, what = "condition") =>
@@ -400,6 +404,122 @@ for side in range(4):
     forward(1.0)
     turn(90)
 `;
+
+/** Lesson 3.4's program: forward() and turn() by counting ticks, with what they share written once above them. */
+const TICK_PROGRAM = `import math
+TICK = 2 * 3.1416 * robot.WHEEL_RADIUS / robot.TICKS_PER_REV   # metres per tick
+
+# How far the wheels have turned since start.
+def ticks_moved(start):
+    left, right = robot.encoders()
+    return (abs(left - start[0]) + abs(right - start[1])) / 2
+
+def forward(metres):
+    start = robot.encoders()
+    robot.wheels(0.5, 0.5)
+    while ticks_moved(start) < metres / TICK:
+        sleep(0.01)
+    robot.stop()
+    sleep(0.1)
+
+COAST = 4
+
+def turn(degrees):
+    arc = robot.WHEEL_BASE / 2 * math.radians(abs(degrees))
+    start = robot.encoders()
+    if degrees > 0:
+        robot.wheels(-0.5, 0.5)
+    else:
+        robot.wheels(0.5, -0.5)
+    while ticks_moved(start) < arc / TICK - COAST:
+        sleep(0.01)
+    robot.stop()
+    sleep(0.1)
+
+forward(0.2)
+`;
+/** What the toolbox should hold of forward() from that program: the function, its helper and the constant, nothing else. */
+const TICK_FORWARD = `TICK = 2 * 3.1416 * robot.WHEEL_RADIUS / robot.TICKS_PER_REV   # metres per tick
+
+# How far the wheels have turned since start.
+def ticks_moved(start):
+    left, right = robot.encoders()
+    return (abs(left - start[0]) + abs(right - start[1])) / 2
+
+def forward(metres):
+    start = robot.encoders()
+    robot.wheels(0.5, 0.5)
+    while ticks_moved(start) < metres / TICK:
+        sleep(0.01)
+    robot.stop()
+    sleep(0.1)
+`;
+/** A forward() that says it is the learner's own. */
+const MY_FORWARD = `def forward(metres):
+    print("my forward", metres)
+    robot.wheels(0.5, 0.5)
+    sleep(metres / 0.25)
+    robot.stop()
+`;
+/** A browser whose toolbox already holds these: { forward: { "3.2": "def forward..." } }. */
+const withToolbox = (functions) => ({
+  storageState: {
+    cookies: [],
+    origins: [
+      {
+        origin: new URL(BASE).origin,
+        localStorage: [{ name: "setpoint:toolbox", value: JSON.stringify(Object.fromEntries(Object.entries(functions).map(([name, versions]) => [name, Object.fromEntries(Object.entries(versions).map(([lesson, source]) => [lesson, { source, lab: "seeded" }]))]))) }],
+      },
+    ],
+  },
+});
+/** Put another lab on the page a test already has open, keeping what the browser has stored. */
+async function reopen(t, props) {
+  await t.page.goto(`${BASE}/dev/codelab/fixtures?lab=tool${spec(props)}`, { waitUntil: "domcontentloaded" });
+  await t.lab.waitFor({ timeout: 60_000 });
+}
+/** The toolbox drawer of the lab on the page: open it and say what it lists. */
+async function drawer(t) {
+  await t.lab.locator("[data-lab-file=toolbox]").click();
+  return t.lab.locator("[data-toolbox-function]").evaluateAll((nodes) => nodes.map((node) => `${node.dataset.toolboxFunction} ${node.dataset.own === "true" ? "own" : "course"} ${node.dataset.lesson}: ${node.querySelector("[data-toolbox-origin]").textContent.trim()}`));
+}
+const stored = (t) => t.page.evaluate(() => JSON.parse(window.localStorage.getItem("setpoint:toolbox") ?? "null"));
+
+/** What a check is told about a run in which the rover's centre went through these points, a hundred a second. */
+function drawnFacts(points, { heading = 0, shape } = {}) {
+  const t = points.map((_, i) => i * 0.01);
+  const last = points[points.length - 1];
+  const series = { x: points.map((p) => p[0]), y: points.map((p) => p[1]), heading: points.map(() => heading) };
+  return {
+    kind: "rover",
+    programTime: t[t.length - 1],
+    status: "ok",
+    maxTime: 60,
+    console: [],
+    trace: (signal) => (series[signal] ? { t, v: series[signal] } : null),
+    rover: { pose: { x: last[0], y: last[1], theta: heading }, commandedStop: true, distance: 0, hits: [], reached: [], goals: [{ id: "A", x: 0.5, y: 0, r: 0.05, label: "A" }] },
+    shape,
+  };
+}
+/** Points along straight lines through these corners, 2 mm apart. */
+function along(corners) {
+  const out = [corners[0]];
+  for (let i = 1; i < corners.length; i++) {
+    const [ax, ay] = corners[i - 1];
+    const [bx, by] = corners[i];
+    const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 0.002));
+    for (let k = 1; k <= n; k++) out.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
+  }
+  return out;
+}
+/** An arc of a circle, from the angle `from` round by `sweep` radians, a point every 2 mm. */
+function arc(cx, cy, r, from, sweep) {
+  const n = Math.ceil((Math.abs(sweep) * r) / 0.002);
+  return Array.from({ length: n + 1 }, (_, k) => [cx + r * Math.cos(from + (sweep * k) / n), cy + r * Math.sin(from + (sweep * k) / n)]);
+}
+/** Lesson 3.1's outline: a 0.5 m circle round the post, a corner every 10°. */
+const POST_CIRCLE = Array.from({ length: 36 }, (_, k) => [Number((0.5 * Math.cos((k * Math.PI) / 18)).toFixed(4)), Number((0.5 * Math.sin((k * Math.PI) / 18)).toFixed(4))]);
+const UNIT_SQUARE = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
 
 const WALLS = [
   { label: "Wall at 1.0 m", scene: "wall-corridor-near" },
@@ -820,6 +940,14 @@ const tests = {
     return t;
   },
 
+  "api: robot.heading() reads 0 when the program starts, whichever way the rover faces": async () => {
+    const program = "import math\nprint('start', round(robot.heading(), 3), round(robot.pose()[2], 3))\nrobot.wheels(-0.5, 0.5)\nsleep(0.5)\nrobot.stop()\nsleep(0.3)\nprint('turned', round(robot.heading() - (robot.pose()[2] - 1.2), 3), robot.heading() > 0.5)\n";
+    const { t, result, text } = await ran("heading", program, { scene: { base: "open-floor", start: { x: 0, y: 0, theta: 1.2 } } });
+    // The gyro counts from the start; the pose stays in the room's coordinates, and the two move together.
+    check(result.status === "ok" && text.includes("start 0.0 1.2") && text.includes("turned 0.0 True"), `the console: ${text}`);
+    return t;
+  },
+
   "variants: a case's seed seeds Python's random, the same on every run": async () => {
     const program = "import random\nprint('roll', random.randint(1, 1000000))\nsleep(2)\n";
     const t = await open("seeds", { query: spec({ kind: "rover", scene: "open-floor", variants: [{ label: "First", seed: 1 }, { label: "Second", seed: 2 }, { label: "Third", seed: 1 }], starter: program }) });
@@ -1132,6 +1260,88 @@ const tests = {
     return t;
   },
 
+  "phone: after a miss the checks offer the way back to the code, and nothing moves when they do": async () => {
+    const miss = "robot.wheels(0.5, 0.5)\nsleep(1)\nrobot.stop()\n";
+    const lab = { kind: "rover", scene: "pad-strip", maxTime: 10, starter: miss, checks: [{ type: "stopped-in", goal: "B" }] };
+    const toEnd = async (t) => {
+      await t.run();
+      await t.lab.locator("[data-lab-viewport]").waitFor({ state: "visible", timeout: 30_000 });
+      await t.skip();
+      await t.phase("ended");
+    };
+    let t = await open("to-code", { width: 390, height: 844, context: { hasTouch: true, isMobile: true }, query: spec(lab) });
+    await t.until(() => document.querySelector("[data-codelab]")?.dataset.phone === "true", null, 10_000, "the phone view");
+    const offer = t.lab.locator("[data-lab-to-code]");
+    same(await offer.count(), 0, "the button before anything has run");
+    const before = await t.lab.boundingBox();
+    await toEnd(t);
+    // The lab stays on the picture, where the miss can be seen, and the checks say what to do about it.
+    check(await t.lab.locator("[data-lab-viewport]").isVisible(), "the picture should still be showing after the miss");
+    same((await offer.innerText()).trim(), "See the code", "the button on a phone, where the code is to read");
+    const checks = (await t.lab.locator("[data-lab-checks]").innerText()).replace(/\s+/g, " ");
+    check(checks.includes("0 of 1 passed.") && !checks.includes("Change the code"), `the checks' words beside the button: ${checks}`);
+    check(checks.includes("from the centre of pad B"), `the miss should be explained: ${checks}`);
+    const after = await t.lab.boundingBox();
+    check(Math.abs(after.height - before.height) < 1, `the lab changed height when the button came: ${before.height} to ${after.height}`);
+    const inside = await t.lab.evaluate((node) => node.getBoundingClientRect().right - node.querySelector("[data-lab-to-code]").getBoundingClientRect().right);
+    check(inside >= 0, `the button sticks out of the lab by ${-inside} px`);
+    await offer.click();
+    await t.lab.locator("[data-lab-static-code]").waitFor({ state: "visible", timeout: 5_000 });
+    check(!(await t.lab.locator("[data-lab-viewport]").isVisible()), "the picture should have made way for the code");
+    same(await offer.count(), 0, "the button once the code is showing");
+    same(await t.lab.getByRole("radio", { name: "Code", exact: true }).getAttribute("aria-checked"), "true", "the Code tab");
+    await t.until(() => { const top = document.querySelector("[data-lab-code-pane]").getBoundingClientRect().top; return top >= 0 && top < window.innerHeight - 100; }, null, 5_000, "the code to be in sight");
+    await t.close();
+
+    // A narrow lab on a wide screen has an editor, so the button says so, and a pass needs no button.
+    t = await open("to-code", { width: 900, height: 800, query: `&w=340${spec(lab)}` });
+    await toEnd(t);
+    same((await t.lab.locator("[data-lab-to-code]").innerText()).trim(), "Edit the code", "the button where the code can be edited");
+    await t.lab.locator("[data-lab-to-code]").click();
+    await t.lab.locator(".cm-content").first().waitFor({ state: "visible", timeout: 5_000 });
+    await t.setCode("robot.wheels(1, 1)\nsleep(1.5)\nrobot.stop()\n");
+    await toEnd(t);
+    check((await t.results()).at(-1).passed, `the second run should pass: ${(await t.results()).at(-1).checks[0]?.message}`);
+    same(await t.lab.locator("[data-lab-to-code]").count(), 0, "the button after a pass");
+    await t.close();
+
+    // Side by side, the code is already there: the words stay and no button shows.
+    t = await open("to-code", { width: 1180, height: 800, query: spec(lab) });
+    await t.runToEnd();
+    check(!(await t.lab.locator("[data-lab-to-code]").isVisible().catch(() => false)), "a wide lab should not show the button");
+    check((await t.lab.locator("[data-lab-checks]").innerText()).includes("Change the code and run it again."), "a wide lab keeps the advice in words");
+    return t;
+  },
+
+  "phone: a read-only program gets a pane as tall as its code": async () => {
+    const short = "robot.wheels(0.5, 0.5)\nsleep(1)\nrobot.stop()";
+    const long = Array.from({ length: 30 }, (_, i) => `print(${i})`).join("\n");
+    const pane = (t) => t.lab.locator("[data-lab-code-pane]").evaluate((node) => ({ height: Math.round(node.getBoundingClientRect().height), scrolls: node.querySelector(".cm-scroller").scrollHeight - node.querySelector(".cm-scroller").clientHeight }));
+    const phone = { width: 390, height: 844, context: { hasTouch: true, isMobile: true } };
+    let t = await open("short-code", { ...phone, query: spec({ kind: "rover", scene: "pad-strip", maxTime: 10, readOnly: true, starter: short }) });
+    await t.lab.locator(".cm-content").first().waitFor({ state: "visible", timeout: 20_000 });
+    let got = await pane(t);
+    // The 40 px bar, 24 px of padding, the three lines and the empty one the editor keeps after them at 23 px each, and a little room for a scrollbar.
+    check(got.height >= 135 && got.height <= 170, `three read-only lines should make a short pane: ${got.height} px`);
+    check(got.scrolls <= 0, `three lines should not scroll: ${got.scrolls} px hidden`);
+    await t.close();
+    // A long program stops at the usual pane and scrolls inside it.
+    t = await open("short-code", { ...phone, query: spec({ kind: "rover", scene: "pad-strip", maxTime: 10, readOnly: true, starter: long }) });
+    await t.lab.locator(".cm-content").first().waitFor({ state: "visible", timeout: 20_000 });
+    got = await pane(t);
+    check(got.height >= 340 && got.height <= 420 && got.scrolls > 100, `thirty read-only lines: ${JSON.stringify(got)}`);
+    await t.close();
+    // A program the learner edits keeps the full pane however short it starts, and so does a wide lab.
+    t = await open("short-code", { width: 900, height: 800, query: `&w=340${spec({ kind: "rover", scene: "pad-strip", maxTime: 10, starter: short })}` });
+    await t.lab.locator(".cm-content").first().waitFor({ state: "visible", timeout: 20_000 });
+    check((await pane(t)).height >= 340, `an editor to write in should keep its height: ${(await pane(t)).height} px`);
+    await t.close();
+    t = await open("short-code", { width: 1180, height: 800, query: spec({ kind: "rover", scene: "pad-strip", maxTime: 10, readOnly: true, starter: short }) });
+    await t.lab.locator(".cm-content").first().waitFor({ state: "visible", timeout: 20_000 });
+    check((await pane(t)).height >= 480, `side by side, the code pane is as tall as the picture: ${(await pane(t)).height} px`);
+    return t;
+  },
+
   "layout: 340 px wide, no sideways scroll, and the simulation takes over on Run": async () => {
     // A narrow lab on a wide screen (a lab kept in the text column). A narrow screen is the phone view, tested below.
     const t = await open("wall-stop", { width: 900, height: 800, query: "&w=340" });
@@ -1353,6 +1563,507 @@ const tests = {
     t = await open("edit");
     same(await t.lab.locator("[data-lab-ghosts]").count(), 0, "the ghost row in a lab without ghosts");
     return t;
+  },
+
+  /* ---------------------------------------------------------------------- */
+  /*  The toolbox                                                            */
+  /* ---------------------------------------------------------------------- */
+
+  "toolbox logic: a lab gets the newest version from before its lesson, the learner's own when there is one": () => {
+    const course = [
+      { name: "forward", lesson: "3.2", source: "def forward(m): pass\n" },
+      { name: "forward", lesson: "3.4", source: "def forward(m): pass\n" },
+      { name: "turn", lesson: "3.2", source: "def turn(d): pass\n" },
+      { name: "go_to", lesson: "8.5", source: "from toolbox import forward, turn\n\ndef go_to(x, y):\n    forward(1)\n" },
+    ];
+    const pick = (names, lesson, saved = {}) => resolveToolbox(names, lesson, saved, course).entries.map((entry) => `${entry.name}@${entry.lesson}:${entry.own ? "own" : "course"}`).join(" ");
+    same(pick(["forward"], "3.3"), "forward@3.2:course", "lesson 3.3");
+    // Lesson 3.4 opens with the timed forward() failing, so it gets 3.2's, even after its own lab has saved another.
+    same(pick(["forward"], "3.4"), "forward@3.2:course", "lesson 3.4");
+    same(pick(["forward"], "3.4", { forward: { "3.4": { source: "mine" } } }), "forward@3.2:course", "lesson 3.4, after its own lab");
+    same(pick(["forward"], "3.5"), "forward@3.4:course", "lesson 3.5");
+    same(pick(["forward"], "3.10"), "forward@3.4:course", "lesson 3.10 comes after 3.4");
+    same(pick(["forward"], "3.2"), "forward@3.2:course", "the lesson that writes it, with nothing earlier");
+    same(pick(["forward"], "1.1"), "forward@3.2:course", "a lesson before any version");
+    same(pick(["forward@3.2"], "3.6"), "forward@3.2:course", "a version asked for by lesson");
+    same(pick(["forward"], null), "forward@3.4:course", "outside a lesson");
+    const mine = { forward: { 3.2: { source: "def forward(m): pass\n", lab: "a" } } };
+    same(pick(["forward", "turn"], "3.3", mine), "forward@3.2:own turn@3.2:course", "the learner's own in 3.3");
+    // They passed 3.2's lab and skipped 3.4's: lesson 3.5 needs the tick-counting one, so the course's stands in.
+    same(pick(["forward"], "3.5", mine), "forward@3.4:course", "the learner's own is from an older lesson");
+    same(pick(["forward"], null, mine), "forward@3.2:own", "outside a lesson, the learner's newest");
+    same(pick(["go_to"], "9.1"), "go_to@8.5:course forward@3.4:course turn@3.2:course", "a function brings what it imports");
+    same(resolveToolbox(["bfs", "forward"], "9.1", {}, course).missing, ["bfs"], "a name nobody has written");
+    same(toolboxImports("from toolbox import forward, turn as spin\nfrom toolbox import (\n    a,\n    b,\n)\nimport math\n# from toolbox import nope\n"), ["forward", "turn", "a", "b"], "the names a program imports");
+    same([usesToolbox("import toolbox\n"), usesToolbox("x = 1  # from toolbox import y\n"), usesToolbox("    from toolbox import forward\n")], [true, false, true], "whether a program uses the toolbox");
+    same([compareLessons("3.4", "3.10") < 0, compareLessons("3.4", "3.4"), compareLessons("10.1", "9.9") > 0, compareLessons("", "1.1") < 0], [true, 0, true, true], "lesson order");
+    for (const one of COURSE_TOOLBOX) check(new RegExp(`^def ${one.name}\\(`, "m").test(one.source), `the course's ${one.name} from ${one.lesson} does not define ${one.name}()`);
+    check(new Set(COURSE_TOOLBOX.map((one) => `${one.name}@${one.lesson}`)).size === COURSE_TOOLBOX.length, "the course's toolbox has two versions of one function for the same lesson");
+  },
+
+  "toolbox: a passing lab saves its functions, with the helpers and constants they use": async () => {
+    const lab = { kind: "rover", scene: "pad-strip", maxTime: 20, lesson: "3.4", saves: ["forward", "turn"], checks: [{ type: "stopped-in", goal: "A" }], starter: TICK_PROGRAM };
+    const t = await open("tool", { query: spec(lab) });
+    // A run that does not pass saves nothing.
+    let result = await t.runToEnd();
+    same([result.passed, await stored(t), await t.lab.locator("[data-lab-status]").getAttribute("data-lab-saved")], [false, null, null], "after a run that stops short");
+    await t.setCode(TICK_PROGRAM.replace("forward(0.2)", "forward(0.5)"));
+    result = await t.runToEnd();
+    check(result.passed, `the lab did not pass: ${JSON.stringify(result.checks)}`);
+    same(result.saved.forward, TICK_FORWARD, "what is saved of forward()");
+    check(result.saved.turn.startsWith("import math\nTICK = ") && result.saved.turn.includes("\nCOAST = 4\n\ndef turn(degrees):") && result.saved.turn.includes("def ticks_moved(start):"), `what is saved of turn():\n${result.saved.turn}`);
+    check(!result.saved.turn.includes("def forward") && !result.saved.turn.includes("forward(0.5)"), "turn() was saved with code it does not use");
+    same(await t.statusText(), "Passed. forward() and turn() are in your toolbox now.", "the status line");
+    const kept = await stored(t);
+    same([kept.forward["3.4"].source, kept.forward["3.4"].lab, Object.keys(kept).sort()], [TICK_FORWARD, "fixture-tool", ["forward", "turn"]], "what the browser keeps");
+
+    // A lab that asks for a function the program does not have passes, and says what it could not save.
+    await reopen(t, { ...lab, saves: ["forward", "spin"], starter: TICK_PROGRAM.replace("forward(0.2)", "forward(0.5)") });
+    result = await t.runToEnd();
+    same([result.passed, await t.notice()], [true, "Passed, but your program has no function called spin to save to your toolbox."], "a function that is not there");
+
+    // The solution's functions are not the learner's own: running it saves nothing.
+    await t.page.evaluate(() => window.localStorage.clear());
+    await reopen(t, { ...lab, starter: "# Write forward() and turn().\n", solution: TICK_PROGRAM.replace("forward(0.2)", "forward(0.5)") });
+    for (let i = 0; i < 3; i++) await t.runToEnd();
+    await t.lab.locator("[data-lab-solution=unlocked]").click();
+    result = await t.runToEnd();
+    same([result.passed, result.usedSolution, await stored(t)], [true, true, null], "after running the solution");
+    return t;
+  },
+
+  "toolbox: a later lab imports the learner's function, and the course's where they have none": async () => {
+    const lab = { kind: "rover", scene: "open-floor", maxTime: 20, toolbox: ["forward", "turn"], starter: "from toolbox import forward, turn\nforward(0.5)\nturn(90)\n" };
+    const t = await open("tool", { query: spec({ ...lab, lesson: "3.3" }), context: withToolbox({ forward: { 3.2: MY_FORWARD } }) });
+    same(await drawer(t), ["forward own 3.2: Written in 3.2.", "turn course 3.2: Using the course's turn(). Yours from 3.2 isn't finished yet."], "the drawer in lesson 3.3");
+    check((await t.lab.locator("[data-toolbox-function=forward] [data-code-lines]").innerText()).includes('print("my forward", metres)'), "the drawer does not show the learner's own text");
+    let result = await t.runToEnd();
+    let text = await t.consoleText();
+    same(result.status, "ok", "the run");
+    check(text.includes("my forward 0.5"), `the learner's own forward() did not run: ${text}`);
+    check(text.includes("Using the course's turn(). Yours from 3.2 isn't finished yet.") && !text.includes("course's forward()"), `the console on whose functions ran: ${text}`);
+
+    // Two lessons on, forward() has been rewritten. They did not pass that lab, so the course's newer one stands in.
+    await reopen(t, { ...lab, lesson: "3.5" });
+    same(await drawer(t), ["forward course 3.4: Using the course's forward(). Yours from 3.4 isn't finished yet.", "turn course 3.4: Using the course's turn(). Yours from 3.4 isn't finished yet."], "the drawer in lesson 3.5");
+    result = await t.runToEnd();
+    text = await t.consoleText();
+    check(result.status === "ok" && !text.includes("my forward"), `lesson 3.5 ran the old forward(): ${text}`);
+
+    // The whole module, and a program that only uses one of the two: nothing is said about the other.
+    await reopen(t, { ...lab, lesson: "3.3", starter: "import toolbox\ntoolbox.forward(0.2)\nprint(sorted(name for name in dir(toolbox) if not name.startswith('_')))\n" });
+    await t.runToEnd();
+    text = await t.consoleText();
+    check(text.includes("['forward', 'turn']") && text.includes("my forward 0.2"), `import toolbox: ${text}`);
+    await reopen(t, { ...lab, lesson: "3.3", starter: "from toolbox import forward\nforward(0.2)\n" });
+    await t.runToEnd();
+    check(!(await t.consoleText()).includes("course's"), "the console names a function the program did not import");
+    return t;
+  },
+
+  "toolbox: a saved function that imports another brings it along": async () => {
+    const t = await open("tool", { query: spec({ kind: "rover", scene: "open-floor", maxTime: 20, lesson: "8.5", toolbox: ["forward"], saves: ["hop"], starter: "from toolbox import forward\n\ndef hop(times):\n    for i in range(times):\n        forward(0.1)\n\nhop(2)\n" }) });
+    const result = await t.runToEnd();
+    same([result.passed, result.saved.hop], [true, "from toolbox import forward\n\ndef hop(times):\n    for i in range(times):\n        forward(0.1)\n"], "what is saved of hop()");
+    // The next lab lists only hop(). The forward() it calls comes with it.
+    await reopen(t, { kind: "rover", scene: "open-floor", maxTime: 20, lesson: "9.1", toolbox: ["hop"], starter: "from toolbox import hop\nhop(3)\nsleep(0.5)\nprint(round(robot.pose()[0] + 1, 1))\n" });
+    same((await drawer(t)).map((line) => line.split(":")[0]), ["hop own 8.5", "forward course 3.4"], "the drawer");
+    const later = await t.runToEnd();
+    same(later.status, "ok", `the run: ${later.error?.message ?? ""}`);
+    return t;
+  },
+
+  "toolbox: an error inside a toolbox function names it and its line": async () => {
+    const broken = "def forward(metres):\n    robot.wheels(0.5, 0.5)\n    sleep(metres / speeed)\n    robot.stop()\n";
+    const lab = { kind: "rover", scene: "open-floor", maxTime: 20, lesson: "3.3", toolbox: ["forward", "turn"] };
+    const t = await open("tool", { query: spec({ ...lab, starter: "from toolbox import forward\n\nforward(0.5)\n" }), context: withToolbox({ forward: { 3.2: broken }, turn: { 3.2: "def turn(degrees)\n    robot.stop()\n" } }) });
+    let { error } = await t.runToEnd();
+    same([error.title, error.line, error.toolbox], ["NameError in forward()", 3, { name: "forward", line: 3 }], "where the error is");
+    same(error.message, "In `forward()` from your toolbox (written in 3.2), line 3: Python does not know the name 'speeed'. Check the spelling, or give it a value before line 3.", "the message");
+    // The drawer marks the line, counted in the function's own text.
+    await t.lab.locator("[data-lab-file=toolbox]").click();
+    same(await t.lab.locator("[data-toolbox-function=forward] [data-code-lines] .bg-red-soft").innerText(), "3\n    sleep(metres / speeed)", "the marked line");
+
+    // One that cannot even be read says so when it is imported, and the others still load.
+    await reopen(t, { ...lab, starter: "from toolbox import forward\nfrom toolbox import turn\n" });
+    ({ error } = await t.runToEnd());
+    same([error.line, error.message], [2, "`turn()` from your toolbox (written in 3.2) could not be loaded. Line 1 needs a colon at the end. Lines that open a block (if, else, while, for, def) end with a colon. Open the toolbox to fix it."], "a function with a syntax error");
+
+    // The course's own, called with something it cannot use.
+    await t.page.evaluate(() => window.localStorage.clear());
+    await reopen(t, { ...lab, starter: "from toolbox import forward\nforward('far')\n" });
+    ({ error } = await t.runToEnd());
+    check(error.message.startsWith("In the course's `forward()` (from lesson 3.2), line 4: "), `an error in the course's function: ${error.message}`);
+    return t;
+  },
+
+  "toolbox: importing what the lab does not have is said in plain words": async () => {
+    let { t, result } = await ran("tool", "from toolbox import forward\nforward(1)\n");
+    same([result.error.line, result.error.message], [1, "This lab has no toolbox, so there is nothing to import from it. Write the function in this program."], "a lab without a toolbox");
+    same(await t.lab.locator("[data-lab-file=toolbox]").count(), 0, "the Toolbox tab in a lab without one");
+    await t.close();
+    ({ t, result } = await ran("tool", "from toolbox import forward, tern\n", { toolbox: ["forward", "turn"], lesson: "3.3" }));
+    same(result.error.message, "Your toolbox in this lab holds `forward()` and `turn()`. There is no `tern` in it. Did you mean `turn`?", "a misspelt name");
+    await t.close();
+    // A name no lab has saved and the course does not have: the drawer says so too.
+    ({ t, result } = await ran("tool", "from toolbox import bfs\n", { toolbox: ["forward", "bfs"], lesson: "3.3" }));
+    same(result.error.message, "Your toolbox in this lab holds `forward()`. There is no `bfs` in it.", "a function nobody has written");
+    await t.lab.locator("[data-lab-file=toolbox]").click();
+    same(await t.lab.locator("[data-toolbox-missing]").innerText(), "bfs() has not been written yet, so this lab cannot import it.", "the drawer on a missing function");
+    return t;
+  },
+
+  "toolbox: a function edited in the drawer is the one later runs use, and the edit can be undone": async () => {
+    const lab = { kind: "rover", scene: "open-floor", maxTime: 20, lesson: "3.3", toolbox: ["forward"], starter: "from toolbox import forward\nforward(0.3)\n" };
+    const t = await open("tool", { query: spec(lab) });
+    const mine = t.lab.locator("[data-toolbox-function=forward]");
+    same(await drawer(t), ["forward course 3.2: Using the course's forward(). Yours from 3.2 isn't finished yet."], "before any edit");
+    await mine.locator("[data-toolbox-edit]").click();
+    // Other labs import it by name: a version without the function cannot be saved.
+    await t.setCode("def backward(metres):\n    robot.stop()\n");
+    await mine.locator("[data-toolbox-save]").click();
+    same([await mine.getByRole("alert").innerText(), await stored(t)], ["Keep a function called forward in here. Labs import it by that name.", null], "saving without the function");
+    await t.setCode('def forward(metres):\n    print("edited", metres)\n    robot.wheels(0.5, 0.5)\n    sleep(metres / 0.25)\n    robot.stop()\n');
+    await mine.locator("[data-toolbox-save]").click();
+    same(await drawer(t), ["forward own 3.2: The course's version from 3.2, with your changes."], "after the edit");
+    await t.runToEnd();
+    let text = await t.consoleText();
+    check(text.includes("edited 0.3") && !text.includes("course's"), `the edited function did not run: ${text}`);
+    // The edit is kept: another lab, opened afresh, has it.
+    await reopen(t, { ...lab, starter: "from toolbox import forward\nforward(0.1)\n" });
+    await t.runToEnd();
+    check((await t.consoleText()).includes("edited 0.1"), "the edit did not last to the next lab");
+    await t.lab.locator("[data-lab-file=toolbox]").click();
+    await mine.locator("[data-toolbox-edit]").click();
+    await mine.locator("[data-toolbox-undo]").click();
+    same([await drawer(t), await stored(t)], [["forward course 3.2: Using the course's forward(). Yours from 3.2 isn't finished yet."], null], "after undoing the edit");
+    await t.close();
+
+    // On a phone the functions can be read, not changed.
+    const phone = await open("tool", { query: spec(lab), width: 390, height: 844, context: { hasTouch: true, isMobile: true } });
+    same((await drawer(phone)).length, 1, "the drawer on a phone");
+    same(await phone.lab.locator("[data-toolbox-edit]").count(), 0, "Edit buttons on a phone");
+    check((await phone.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0, "the drawer makes the page wider than the phone");
+    return phone;
+  },
+
+  "toolbox: which forward() a batch gets depends on its lesson (lesson 3.4 opens with the timed one)": async () => {
+    const props = { scene: "pad-strip", program: { type: "python", code: "from toolbox import forward\nforward(0.5)" }, variants: [{ label: "Empty" }, { label: "Loaded", payload: true }], show: { ruler: true, distances: true } };
+    const metres = async (t) => (await t.lanes()).map((lane) => Number(lane.distance.replace(/[^0-9.]/g, "")));
+    let t = await batch(props, { spec: { lesson: "3.4" } });
+    await t.runToEnd();
+    let [empty, loaded] = await metres(t);
+    // The chapter's own numbers: by the clock the empty rover reaches the pad and the loaded one stops 9 cm short.
+    check(Math.abs(empty - 0.5) <= 0.011 && Math.abs(loaded - 0.41) <= 0.011, `by the clock: empty ${empty} m, loaded ${loaded} m`);
+    measured["toolbox: the course's timed forward(0.5), empty and loaded"] = `${empty} m and ${loaded} m`;
+    await t.close();
+    t = await batch(props, { spec: { lesson: "3.5" } });
+    await t.runToEnd();
+    [empty, loaded] = await metres(t);
+    check(Math.abs(empty - 0.5) <= 0.011 && Math.abs(loaded - 0.5) <= 0.011, `by counting ticks: empty ${empty} m, loaded ${loaded} m`);
+    measured["toolbox: the course's tick-counting forward(0.5), empty and loaded"] = `${empty} m and ${loaded} m`;
+    return t;
+  },
+
+  /* ---------------------------------------------------------------------- */
+  /*  Drawing a shape: the pen and the trail-near check                      */
+  /* ---------------------------------------------------------------------- */
+
+  "trail-near logic: the line has to cover the outline, stay on it and close": () => {
+    const circle = { type: "trail-near", shape: POST_CIRCLE, closed: true, tolerance: 0.08 };
+    const judge = (spec, facts) => evaluateCheck(spec, 0, facts, resolveScene("rover", "open-floor"));
+    same(describeCheck(circle).label, "Draw the outline, within 8 cm", "the label");
+    // Once round the post from (0, -0.5), the way lesson 3.1's rover goes.
+    let got = judge(circle, drawnFacts(arc(0, 0, 0.5, -Math.PI / 2, 2 * Math.PI)));
+    same([got.pass, got.message, got.outline.closed, got.outline.points.length], [true, "Within 0 cm of the outline all the way, and it ended 0 cm from where it started.", true, 36], "the whole circle");
+    // 0.5 / 0.25 the wrong way round: a tight circle beside the start that never goes round the post.
+    const tight = drawnFacts(arc(0, -0.375, 0.125, -Math.PI / 2, 2 * Math.PI));
+    got = judge(circle, tight);
+    same([got.pass, got.message], [false, "Part of the outline was never drawn. Your line stayed 0.75 m away from it."], "a tight circle");
+    got = judge({ ...circle, messages: { missed: "Your line never went round the post: the far side of the circle was {distance} from it." } }, tight);
+    same(got.message, "Your line never went round the post: the far side of the circle was 0.75 m from it.", "the lesson's own sentence");
+    // The right circle, stopped before it closes: only the ending is wrong.
+    got = judge(circle, drawnFacts(arc(0, 0, 0.5, -Math.PI / 2, 2 * Math.PI - 0.28)));
+    same([got.pass, got.message], [false, "It ended 0.14 m from where it started."], "a circle that stops short");
+    // Without `closed` there is no ending to miss: the same line covers the open outline to within the tolerance.
+    same(judge({ ...circle, closed: false }, drawnFacts(arc(0, 0, 0.5, -Math.PI / 2, 2 * Math.PI - 0.28))).pass, true, "the same line against an outline that is not closed");
+    // Sitting still, and half the shape.
+    got = judge(circle, drawnFacts([[0, -0.5], [0, -0.5], [0, -0.5]]));
+    same([got.pass, got.message], [false, "Part of the outline was never drawn. Your line stayed 1.00 m away from it."], "sitting still");
+    const square = { type: "trail-near", shape: UNIT_SQUARE, closed: true, tolerance: 0.05 };
+    got = judge(square, drawnFacts(along([UNIT_SQUARE[0], UNIT_SQUARE[1], UNIT_SQUARE[2]])));
+    same([got.pass, got.message], [false, "Part of the outline was never drawn. Your line stayed 1.00 m away from it."], "two sides of a square");
+    same(judge(square, drawnFacts(along([...UNIT_SQUARE, UNIT_SQUARE[0]]))).pass, true, "the whole square");
+    // One corner cut wide: the line leaves the outline, and the check says how far and when.
+    const wide = along([UNIT_SQUARE[0], UNIT_SQUARE[1], [0.7, 0], UNIT_SQUARE[2], UNIT_SQUARE[3], UNIT_SQUARE[0]]);
+    got = judge(square, drawnFacts(wide));
+    const worst = wide.findIndex((p) => p[0] === 0.7 && p[1] === 0) * 0.01;
+    same([got.pass, got.message], [false, `Your line is 0.20 m from the outline at ${worst.toFixed(1)} s.`], "a corner cut wide");
+    check(got.at > 5 && got.at < worst, `the check should be decided when the line first leaves the outline, not at ${got.at} s`);
+    // One sentence of the lesson's for every way of failing.
+    same(judge({ ...square, fail: "That is not the square." }, drawnFacts(wide)).message, "That is not the square.", "a check's own fail text");
+
+    // The learner's own corners are measured from where the rover starts, along the way it faces.
+    const yours = { type: "trail-near", shape: { variable: "corners" }, closed: true, tolerance: 0.1 };
+    const turned = (p) => [-1.2 + p[0] * Math.cos(0.5) - p[1] * Math.sin(0.5), -1.2 + p[0] * Math.sin(0.5) + p[1] * Math.cos(0.5)];
+    const corners = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const shape = () => ({ points: corners });
+    got = judge(yours, drawnFacts(along([...corners, corners[0]].map(turned)), { heading: 0.5, shape }));
+    same([got.pass, describeCheck(yours).label], [true, "Draw your outline, within 10 cm"], "the learner's square, from a turned start");
+    check(got.outline.points.every((p, i) => Math.hypot(p[0] - turned(corners[i])[0], p[1] - turned(corners[i])[1]) < 1e-9), "the outline handed to the picture is not in the room's coordinates");
+    same(judge({ ...yours, frame: "world" }, drawnFacts(along([...corners, corners[0]].map(turned)), { heading: 0.5, shape })).pass, false, "the same corners read as room coordinates");
+    got = judge(yours, drawnFacts(along([[0, 0], [1, 0], [1.4, 0.8], [0, 1], [0, 0]].map(turned)), { heading: 0.5, shape }));
+    check(!got.pass && /^Your line is 0\.\d\d m from your outline at \d+\.\d s\.$/.test(got.message), `a line off the learner's outline: ${got.message}`);
+    // A list that is missing or malformed is the learner's to fix, in the words Python gave.
+    got = judge({ ...yours, fail: "Not your shape." }, drawnFacts(along(corners), { shape: () => ({ error: "Your program has no list called `corners`." }) }));
+    same([got.pass, got.message], [false, "Your program has no list called `corners`."], "a missing list");
+  },
+
+  "checks: stopped-in says pad, measures centre to centre, and carries a lesson's own words": () => {
+    const strip = resolveScene("rover", "pad-strip");
+    const at = (x, changes = {}) => {
+      const facts = drawnFacts([[0, 0], [x, 0]]);
+      return { ...facts, rover: { ...facts.rover, ...changes } };
+    };
+    const judge = (spec, facts) => evaluateCheck(spec, 0, facts, strip);
+    const spot = { type: "stopped-in", goal: "A" };
+    same(describeCheck(spot, strip).label, "Stop on pad A", "the label");
+    // Pad A is 0.5 m ahead and 5 cm in radius. A stop 0.25 m short is 25 cm from it, not "20 cm outside".
+    same(judge(spot, at(0.25)).message, "The rover ended 25 cm from the centre of pad A. It has to end within 5 cm.", "a miss");
+    // A near miss does not read as no miss at all.
+    same(judge(spot, at(0.553)).message, "The rover ended 5.3 cm from the centre of pad A. It has to end within 5 cm.", "a near miss");
+    same(judge(spot, at(0.7, { reached: [{ id: "A", t: 1 }] })).message, "The rover drove over pad A and ended 20 cm from its centre. The limit is 5 cm.", "an overshoot");
+    same(judge(spot, at(0.51, { commandedStop: false })).message, "The rover was on pad A but still driving when the program ended. Finish with robot.stop().", "still driving");
+    const hit = judge(spot, at(0.52));
+    same([hit.pass, hit.message], [true, "Stopped 2 cm from the centre of pad A."], "a hit");
+    // A lesson's own words replace the failure text, and only the failure text.
+    const worded = { ...spot, fail: "Not on the pad yet. Change the number in `sleep()`." };
+    same(judge(worded, at(0.25)).message, worded.fail, "the lesson's words on a miss");
+    same(judge(worded, at(0.52)).message, "Stopped 2 cm from the centre of pad A.", "the lesson's words on a hit");
+    // A pad with a word on it.
+    const dock = resolveScene("rover", "dock-wall");
+    const docking = { ...at(0), rover: { ...at(0).rover, goals: dock.world.goals } };
+    same(describeCheck({ type: "stopped-in", goal: "dock" }, dock).label, "Stop on the “Dock” pad", "a named pad's label");
+    // Under that label the message can say "the pad", which keeps it to one line.
+    same(evaluateCheck({ type: "stopped-in", goal: "dock" }, 0, docking, dock).message, "The rover ended 21 cm from the centre of the pad. It has to end within 5 cm.", "a named pad's miss");
+  },
+
+  "trail-near: the lab draws the pen line and the outline, and lesson 3.1's circle comes out as the chapter says": async () => {
+    const room = { title: "Circle round a post", bounds: { minX: -1.2, maxX: 1.2, minY: -1.2, maxY: 1.2 }, walled: true, obstacles: [{ kind: "circle", x: 0, y: 0, r: 0.05 }], start: { x: 0, y: -0.5, theta: 0 }, pen: true };
+    const checks = [
+      { type: "trail-near", shape: POST_CIRCLE, closed: true, tolerance: 0.08, messages: { missed: "Your line never went round the post: the far side of the circle was {distance} from it." } },
+      { type: "no-collisions" },
+    ];
+    const lap = (rate, seconds) => `robot.drive(0.25, ${rate})\nsleep(${seconds})\nrobot.stop()\n`;
+    const t = await open("pen", { query: spec({ kind: "rover", scene: room, maxTime: 15, checks, starter: lap(0.5, 12.6) }) });
+    same([await t.lab.locator("[data-lab-outline]").count(), await t.lab.locator("[data-lab-pen]").count()], [0, 0], "before a run there is no outline and no line");
+    let result = await t.runToEnd();
+    check(result.passed, `the reference circle did not pass: ${JSON.stringify(result.checks)}`);
+    const said = /^Within (\d+) cm of the outline all the way, and it ended (\d+) cm from where it started\.$/.exec(result.checks[0].message);
+    check(said && Number(said[2]) <= 2, `the reference should end about 1 cm from its start: ${result.checks[0].message}`);
+    measured["trail-near: lesson 3.1's reference circle"] = result.checks[0].message;
+    // The outline is paint on the floor in the colour of plans; the pen line is ink, and as long as the lap.
+    same(await t.lab.locator("[data-lab-outline]").getAttribute("data-lab-outline"), "36", "the outline in the picture");
+    const ink = await t.lab.locator("[data-lab-pen] path").evaluate((path) => ({ length: path.getTotalLength(), stroke: path.getAttribute("stroke"), dash: path.getAttribute("stroke-dasharray") }));
+    const paint = await t.lab.locator("[data-lab-outline] path").evaluate((path) => ({ length: path.getTotalLength(), stroke: path.getAttribute("stroke"), dash: path.getAttribute("stroke-dasharray") }));
+    check(Math.abs(ink.length - paint.length) / paint.length < 0.03, `the pen line is ${ink.length.toFixed(0)} px long and the outline ${paint.length.toFixed(0)} px`);
+    same([ink.stroke, paint.stroke, ink.dash, paint.dash], ["var(--ink)", "var(--violet)", null, null], "how the two lines are drawn");
+
+    await t.setCode(lap(2, 12.6));
+    result = await t.runToEnd();
+    same([result.passed, result.checks[0].message], [false, "Your line never went round the post: the far side of the circle was 0.75 m from it."], "dividing the wrong way round");
+    await t.setCode(lap(0.5, 12));
+    result = await t.runToEnd();
+    // 12 s at 0.5 rad/s is 6.0 rad, 0.28 rad short of a lap: 0.14 m by the arithmetic, a little more with the motors' lag.
+    check(!result.passed && /^It ended 0\.1[45] m from where it started\.$/.test(result.checks[0].message), `stopping short of a full lap: ${result.checks[0].message}`);
+    measured["trail-near: lesson 3.1's circle with sleep(12)"] = result.checks[0].message;
+    same(await t.lab.locator("[data-check-message]").first().innerText(), result.checks[0].message, "the check's row");
+    return t;
+  },
+
+  "trail-near: the learner's own corners are the outline, and a list that is not there is said plainly": async () => {
+    const floor = { title: "Drawing floor", bounds: { minX: -1.5, maxX: 1.5, minY: -1.5, maxY: 1.5 }, walled: true, start: { x: -1.2, y: -1.2, theta: 0 } };
+    const program = (corners) => `from toolbox import forward, turn\n\n${corners}\nfor side in range(4):\n    forward(1.0)\n    turn(90)\n`;
+    const lab = { kind: "rover", scene: floor, pen: true, maxTime: 60, lesson: "3.6", toolbox: ["forward", "turn"], checks: [{ type: "trail-near", shape: { variable: "corners" }, closed: true, tolerance: 0.15 }] };
+    const t = await open("pen", { query: spec({ ...lab, starter: program("corners = [(0, 0), (1.0, 0), (1.0, 1.0), (0, 1.0)]") }) });
+    let result = await t.runToEnd();
+    check(result.passed, `the square did not pass: ${result.checks[0]?.message}`);
+    measured["trail-near: a 1 m square with the course's tick-counting forward() and turn()"] = result.checks[0].message;
+    // The outline is drawn where the learner's numbers put it: from the rover's start, 1 m each way.
+    const box = await t.lab.locator("[data-lab-outline] path").evaluate((path) => {
+      const b = path.getBBox();
+      return b.width / b.height;
+    });
+    check(Math.abs(box - 1) < 0.02, `the outline in the picture is not square: ${box}`);
+    await t.setCode(program("corners = [(0, 0), (1.0, 0), (1.0, 0.5), (0, 0.5)]"));
+    result = await t.runToEnd();
+    check(!result.passed && /^Your line is 0\.[45]\d m from your outline at \d+\.\d s\.$/.test(result.checks[0].message), `a square driven round a flatter outline: ${result.checks[0].message}`);
+    await t.setCode(program("points = [(0, 0), (1.0, 0), (1.0, 1.0), (0, 1.0)]"));
+    result = await t.runToEnd();
+    same(result.checks[0].message, "Your program has no list called `corners`. Write your corners as `corners = [(0, 0), (1, 0), (1, 1)]`.", "a list under another name");
+    await t.setCode(program("corners = [0, 0, 1, 0, 1, 1]"));
+    result = await t.runToEnd();
+    same(result.checks[0].message, "`corners` should be a list of (x, y) pairs, like `[(0, 0), (1, 0), (1, 1)]`.", "numbers that are not pairs");
+    return t;
+  },
+
+  /* ---------------------------------------------------------------------- */
+  /*  Chapter 4's rooms, and the sensor in the picture                       */
+  /* ---------------------------------------------------------------------- */
+
+  "course scenes: chapter 4's rooms measure what the chapter says": () => {
+    /** The rover of a scene, standing at its start with no noise. */
+    const quiet = (name, changes = {}) => {
+      const scene = resolveScene("rover", name);
+      return { scene, rover: new Rover(scene.world, { ...roverParams(scene), rangeOutliers: undefined, ...changes }) };
+    };
+    const reads = (name, changes) => quiet(name, changes).rover.range();
+    const close = (got, wanted, what, tolerance = 0.006) => check(Math.abs(got - wanted) <= tolerance, `${what}: ${got.toFixed(3)} m, wanted ${wanted} m`);
+    for (const name of ["wall-1m", "outlier-corridor", "scan-room", "glass-door", "one-box", "dock-wall", "moving-box", "angled-wall"]) {
+      const params = roverParams(resolveScene("rover", name));
+      same([params.rangeModel, params.rangeRate], ["sonar", 20], `${name}: the distance sensor`);
+    }
+    close(reads("wall-1m"), 1.0, "wall-1m, front to wall");
+    close(reads("outlier-corridor"), 1.5, "outlier-corridor, front to wall");
+    close(reads("dock-wall"), 1.31, "dock-wall, front to wall");
+    close(reads("moving-box"), 1.0, "moving-box, front to box");
+    close(reads("glass-door"), 0.8, "glass-door, the sonar off the glass");
+    // Sound glances off a wall met at a slant, so the sonar reads its maximum. One ray down the middle would not.
+    close(reads("angled-wall"), 2.0, "angled-wall, the sonar");
+    close(reads("angled-wall", { rangeModel: "ray" }), 1.11, "angled-wall, along the rover's path", 0.02);
+    same(roverParams(resolveScene("rover", "outlier-corridor")).rangeOutliers, { short: 0.03, dropout: 0.03 }, "outlier-corridor's glitches");
+    same(roverParams(resolveScene("rover", "encoder-corridor")).rangeModel, undefined, "encoder-corridor has the plain sensor until a lesson asks for sonar");
+
+    // The scan room: the doorway is to the rover's right, where the readings are long between short ones.
+    let scan = quiet("scan-room").rover.scan();
+    same(scan.length, 36, "scan-room: readings in a scan");
+    for (const i of [26, 27, 28]) close(scan[i], 1.5, `scan-room: scan[${i}], through the doorway`, 0.03);
+    for (const i of [25, 29]) close(scan[i], 0.93, `scan-room: scan[${i}], the wall beside the doorway`, 0.03);
+    // Glass: the scanner's light goes through to the far wall, 1.5 m away, while the sonar above read 0.80 m.
+    close(quiet("glass-door").rover.scan()[0], 1.5, "glass-door: scan[0]", 0.02);
+    // One box fills three readings: its bearing and 10° either side.
+    for (const [name, bearing] of [["one-box", 40], ["one-box-160", 160], ["one-box-290", 290]]) {
+      const { scene, rover } = quiet(name);
+      scan = rover.scan();
+      const short = scan.map((d, i) => (d < 0.55 ? i : -1)).filter((i) => i >= 0);
+      same(short, [bearing / 10 - 1, bearing / 10, bearing / 10 + 1], `${name}: the readings the box fills`);
+      close(scan[bearing / 10], 0.45, `${name}: the box's near face`, 0.01);
+      const [safe] = scene.world.goals;
+      close(Math.hypot(safe.x, safe.y), 0.5, `${name}: the safe spot`, 0.01);
+      check(safe.x * Math.cos((bearing * Math.PI) / 180) + safe.y * Math.sin((bearing * Math.PI) / 180) < -0.49, `${name}: the safe spot is not on the far side from the box`);
+    }
+
+    // The long corridor: driving straight ahead, the 1% fast right wheel takes the rover into the left wall after 2.9 m.
+    const { scene: corridor, rover } = quiet("encoder-corridor");
+    const drifting = new Rover(corridor.world, roverParams(corridor), corridor.noise);
+    drifting.setWheels(0.5, 0.5);
+    let steps = 0;
+    while (!drifting.bumper && steps < 3000) {
+      drifting.step(0.01);
+      steps += 1;
+    }
+    close(drifting.pose.x - corridor.world.start.x, 2.9, "encoder-corridor: how far along it touches the wall", 0.08);
+    check(drifting.pose.y > 0.25, `encoder-corridor: it should drift left, and is at y = ${drifting.pose.y.toFixed(2)}`);
+    measured["encoder-corridor: forward at half speed touches the left wall after"] = `${(drifting.pose.x - corridor.world.start.x).toFixed(2)} m`;
+    same(rover.pose.theta, 0, "encoder-corridor: the start heading");
+    const down = resolveScene("rover", "facing-down");
+    same([down.world.start.theta, down.world.goals[0].x < 0], [-Math.PI / 2, true], "facing-down: the start and the pad");
+  },
+
+  "sensor in the picture: the beam and Range show only for a program that reads the sensor": async () => {
+    const quiet = "robot.wheels(0.5, 0.5)\nsleep(1)\nrobot.stop()\n";
+    const looks = "while robot.range() > 0.3:\n    robot.wheels(0.5, 0.5)\n    sleep(0.05)\nrobot.stop()\n";
+    const picture = async (t) => ({
+      beam: await t.lab.locator("[data-lab-beam]").count(),
+      cone: await t.lab.locator("[data-lab-cone]").count(),
+      values: await t.lab.locator("[data-lab-values]").innerText(),
+    });
+    // Lesson 1.4's kind of program: nothing reads a sensor, so nothing about sensors is drawn.
+    let t = await open("sensors", { query: spec({ kind: "rover", scene: "pad-strip", maxTime: 10, starter: quiet }) });
+    same(await picture(t), { beam: 0, cone: 0, values: "" }, "a program that reads nothing");
+    await t.runToEnd();
+    same(await picture(t), { beam: 0, cone: 0, values: "" }, "after it has run");
+    // Typing the call is enough: the picture answers before the run.
+    await t.setCode(looks);
+    await t.until(() => document.querySelector("[data-lab-beam]"), null, 5_000, "the beam to appear for a program that reads the range");
+    let now = await picture(t);
+    check(now.beam === 1 && /^Range\s*max$/.test(now.values.trim()), `once the program reads the range: ${JSON.stringify(now)}`);
+    same(await t.lab.locator("[data-lab-beam] [stroke-dasharray], [data-lab-beam][stroke-dasharray]").count(), 0, "broken lines in the beam");
+    // Heading is a number only a program that asks for it needs to see. It counts from the start, like the gyro.
+    await t.setCode(`${quiet}print(robot.heading())\n`);
+    await t.until(() => document.querySelector("[data-lab-values]")?.textContent.includes("Heading"), null, 5_000, "the Heading readout");
+    check(/^Heading\s*0\.00\s*rad$/.test((await picture(t)).values.trim()), `the readouts of a program that reads the gyro: ${(await picture(t)).values}`);
+    // A call the lab cannot see in the text still counts once the program has made it.
+    await t.setCode(`eyes = getattr(robot, "ran" + "ge")\nprint(eyes())\n${quiet}`);
+    same((await picture(t)).beam, 0, "a hidden call, before the run");
+    await t.runToEnd();
+    now = await picture(t);
+    check(now.beam === 1 && /^Range/.test(now.values.trim()), `a hidden call, after the run: ${JSON.stringify(now)}`);
+    await t.close();
+
+    // A lesson can settle it either way.
+    t = await open("sensors", { query: spec({ kind: "rover", scene: "pad-strip", maxTime: 10, starter: quiet, show: { range: true, heading: true } }) });
+    now = await picture(t);
+    check(now.beam === 1 && now.values.includes("Heading") && now.values.includes("Range"), `a lab that asks for both: ${JSON.stringify(now)}`);
+    await t.close();
+    t = await open("sensors", { query: spec({ kind: "rover", scene: "pad-strip", maxTime: 10, starter: looks, show: { range: false } }) });
+    same(await picture(t), { beam: 0, cone: 0, values: "" }, "a lab that hides the sensor");
+    return t;
+  },
+
+  "sensor in the picture: a sonar is drawn as its cone, and the glitchy corridor glitches": async () => {
+    const stop = "while robot.range() > 0.3:\n    robot.wheels(0.5, 0.5)\n    sleep(0.05)\nrobot.stop()\n";
+    let t = await open("sonar", { query: spec({ kind: "rover", scene: "wall-1m", maxTime: 10, starter: "for i in range(5):\n    print(round(robot.range(), 2))\n    sleep(0.05)\n" }) });
+    // Before the run: the cone from where the rover stands, an echo coming back off the wall.
+    same([await t.lab.locator("[data-lab-cone]").getAttribute("data-lab-cone"), await t.lab.locator("[data-lab-beam]").count()], ["echo", 0], "a sonar's picture");
+    const size = (node) => {
+      const box = node.getBBox();
+      return { width: Math.round(box.width), height: Math.round(box.height) };
+    };
+    const cone = await t.lab.locator("[data-lab-cone]").first().evaluate(size);
+    const room = await t.lab.locator("[data-lab-viewport] svg").first().evaluate(size);
+    check(cone.width > room.width * 0.4 && cone.height > 10, `the cone should reach the wall a metre off: ${JSON.stringify(cone)}`);
+    await t.runToEnd();
+    const readings = (await t.consoleText()).split("\n").filter((line) => /^[01]\.\d+$/.test(line.trim()) && Number(line) > 0.5).map(Number);
+    check(readings.length === 5 && readings.every((reading) => Math.abs(reading - 1) <= 0.05) && new Set(readings).size > 1, `five noisy readings of a wall 1 m off: ${JSON.stringify(readings)}`);
+    await t.close();
+
+    // The slanted wall sends nothing back: the cone is there, with no echo line in it, and the readout says max.
+    t = await open("sonar", { query: spec({ kind: "rover", scene: "angled-wall", maxTime: 10, starter: stop }) });
+    same(await t.lab.locator("[data-lab-cone]").getAttribute("data-lab-cone"), "silent", "the cone facing a slanted wall");
+    check(/Range\s*max/.test(await t.lab.locator("[data-lab-values]").innerText()), "the readout facing a slanted wall");
+    await t.close();
+
+    // The 1.5 stop loop in the glitchy corridor: with glitches off every seed stops by the wall; with them on, most stop early.
+    const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const start = resolveScene("rover", "outlier-corridor").world.start.x;
+    const corridor = (rover) =>
+      spec({
+        kind: "rover",
+        scene: "outlier-corridor",
+        maxTime: 12,
+        starter: stop,
+        variants: seeds.map((seed) => ({ label: `Seed ${seed}`, seed, ...(rover ? { rover } : {}) })),
+        checks: [{ type: "trace", signal: "x", stat: "final", min: start + 1 }],
+      });
+    /** How far the rover's front is from the wall when each case is over. Its front starts 1.5 m away. */
+    const gaps = async (query) => {
+      const lab = await open("sonar", { query });
+      await lab.runToEnd(120_000);
+      const messages = await lab.page.evaluate(() => window.__labResults.at(-1).variants.map((one) => one.checks[0]?.message ?? one.status));
+      const where = (message) => Number((/ is ([-−]?\d+(?:\.\d+)?)/.exec(message)?.[1] ?? message).replace("−", "-"));
+      return { lab, gaps: messages.map((message) => Number((1.5 - (where(message) - start)).toFixed(2))) };
+    };
+    let run = await gaps(corridor({ rangeOutliers: { short: 0, dropout: 0 } }));
+    const steady = run.gaps;
+    check(steady.every((gap) => gap > 0.2 && gap < 0.32), `without glitches every seed should stop just inside 0.3 m: ${JSON.stringify(steady)}`);
+    await run.lab.close();
+    run = await gaps(corridor());
+    const early = run.gaps.filter((gap) => gap > 0.6).length;
+    check(early >= 8, `with glitches on, most seeds should stop well short of the wall: ${JSON.stringify(run.gaps)}`);
+    measured["outlier-corridor: m from the wall at the stop, seeds 1 to 10, glitches off"] = steady.join(" ");
+    measured["outlier-corridor: m from the wall at the stop, seeds 1 to 10, glitches on"] = run.gaps.join(" ");
+    return run.lab;
   },
 
   /* ---------------------------------------------------------------------- */
@@ -1588,6 +2299,60 @@ const tests = {
     const t = await widget({ order: { kind: "rover", scene: "position-step", lines: ["sleep(1)", "robot.stop()"] } });
     const text = await t.root.innerText();
     check(text.includes("This puzzle is set up wrong") && text.includes('"position-step" is a motor scene'), `text: ${text}`);
+    return t;
+  },
+
+  "lesson lab: gate=\"ran\" holds the step until a program has run to its end": async () => {
+    const drive = "robot.wheels(0.5, 0.5)\nsleep(1)\nrobot.stop()\n";
+    /** Press Run and wait until playback is over. */
+    const runs = async (t) => {
+      await t.page.evaluate(() => (window.__sawRun = false));
+      await t.root.locator("[data-lab-run]").click();
+      await t.until(
+        () => {
+          const lab = document.querySelector("[data-codelab]");
+          if (lab.dataset.phase !== "ended") window.__sawRun = true;
+          const skip = lab.querySelector('button[aria-label="Skip to end"]:not(:disabled)');
+          if (lab.dataset.phase === "live" && skip) skip.click();
+          return window.__sawRun && lab.dataset.phase === "ended";
+        },
+        null,
+        30_000,
+        "the run to end",
+      );
+    };
+    const type = async (t, code) => {
+      await t.root.locator(".cm-content").click();
+      await t.page.keyboard.press("ControlOrMeta+a");
+      await t.root.locator(".cm-content").evaluate((node, text) => {
+        const data = new DataTransfer();
+        data.setData("text/plain", text);
+        node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      }, code);
+    };
+    // A lab to watch: read-only, no checks. By itself it would not hold the step.
+    let t = await widget({ lessonLab: { id: "ran-gate", kind: "rover", scene: "pad-strip", readOnly: true, maxTime: 10, starter: drive, gate: "ran" }, step: true });
+    same(await t.bar(), { label: "Continue", open: false }, "the lesson bar before the run");
+    check((await t.page.locator("body").innerText()).includes("Run the program to continue."), "the lesson bar should say what it is waiting for");
+    await runs(t);
+    await t.barOpens("the bar to open once the program has run");
+    await t.close();
+
+    // A lab to try: a miss opens the step, an error does not.
+    t = await widget({
+      lessonLab: { id: "ran-gate-try", kind: "rover", scene: "pad-strip", maxTime: 10, starter: "robot.wheels(0.5, 0.5)\nsleep(1)\nrobot.stopp()\n", gate: "ran", hint: "Try it once to continue.", checks: [{ type: "stopped-in", goal: "B" }] },
+      step: true,
+    });
+    check((await t.page.locator("body").innerText()).includes("Try it once to continue."), "the lesson bar should carry the lab's own hint");
+    await runs(t);
+    same((await t.bar()).open, false, "the lesson bar after a run that ended in an error");
+    check((await t.root.innerText()).includes("AttributeError"), "the error should be on the page");
+    // The program runs and misses pad B: that is a try, and the step opens.
+    await type(t, drive);
+    await runs(t);
+    const said = await t.root.locator("[data-check-message]").first().innerText();
+    check(said.includes("from the centre of pad B"), `the miss should be explained: ${said}`);
+    await t.barOpens("the bar to open after a run that missed");
     return t;
   },
 

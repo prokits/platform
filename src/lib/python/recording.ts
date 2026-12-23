@@ -127,6 +127,21 @@ export class Recording {
     this.outcome = outcome;
     this.done = true;
     if (duration !== undefined && !this.layout) this.duration = Math.max(this.duration, duration);
+    if (this.layout) {
+      // The clock runs a fraction of a step ahead of the last frame after a sleep such as sleep(0.019). A line
+      // printed then is stamped later than the recording is long, and playback would never reach it.
+      const end = this.duration;
+      const hold = <T extends { t: number }>(items: T[]) => {
+        for (let i = items.length - 1; i >= 0 && items[i].t > end; i--) items[i].t = end;
+      };
+      hold(this.console);
+      hold(this.goals);
+      hold(this.hits);
+      hold(this.leds);
+      hold(this.beeps);
+      hold(this.scans);
+      for (const points of this.plots.values()) hold(points);
+    }
     this.version += 1;
   }
 

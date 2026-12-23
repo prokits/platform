@@ -16,9 +16,13 @@ import {
   type RunHandle,
   type RunOutcome,
   type RunTarget,
+  type ToolboxEntry,
+  COURSE_TOOLBOX,
   Recording,
+  resolveToolbox,
   runtime,
   startRun,
+  toolboxStore,
 } from "@/lib/python";
 
 /**
@@ -45,6 +49,12 @@ export type LabConfig = {
   hints?: number;
   /** How many earlier runs to keep, faint, behind the one on screen. */
   ghosts?: number;
+  /** The functions this lab's programs may import from `toolbox`: names, or "name@3.2" for one lesson's version. */
+  toolbox?: string[];
+  /** Top-level functions whose text comes back in the result, for the toolbox. */
+  saves?: string[];
+  /** The lesson the lab is in ("3.4"). It decides which version of a toolbox function the lab gets. */
+  lesson?: string | null;
   hardware?: RobotAdapter | null;
   onResult?: (result: LabResult) => void;
   onPass?: (result: LabResult) => void;
@@ -253,6 +263,12 @@ export class LabController {
     this.emit();
   }
 
+  /** The toolbox as the next run will get it: the learner's functions, or the course's where they have none. Null for a lab without one. */
+  toolbox(): { entries: ToolboxEntry[]; missing: string[] } | null {
+    const names = this.config.toolbox;
+    return names ? resolveToolbox(names, this.config.lesson ?? null, toolboxStore.get(), COURSE_TOOLBOX) : null;
+  }
+
   run(code: string, usedSolution = false): void {
     this.handle?.stop();
     this.handle = null;
@@ -276,9 +292,10 @@ export class LabController {
     this.phase = runtime.hasIdle() ? "live" : "starting";
     const current = () => this.takes === takes;
 
-    const { checks, maxTime, hardware } = this.config;
+    const { checks, maxTime, hardware, saves } = this.config;
+    const toolbox = this.toolbox()?.entries;
     this.handle = startRun(
-      { code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks, maxTime, target, hardware: target === "hardware" ? this.observe(hardware ?? null) : null },
+      { code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks, maxTime, target, hardware: target === "hardware" ? this.observe(hardware ?? null) : null, toolbox, saves },
       {
         onPhase: (phase) => {
           if (!current()) return;
@@ -454,6 +471,8 @@ export class LabController {
         time: outcome.programTime,
       }));
     }
+    const saved = outcomes.find((outcome) => outcome.saved)?.saved;
+    if (saved) result.saved = saved;
     this.result = result;
     this.config.onResult?.(result);
     if (passed) this.config.onPass?.(result);

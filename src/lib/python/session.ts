@@ -165,6 +165,8 @@ const ROVER_COLUMNS = 9;
 
 class RoverModel {
   readonly rover: Rover;
+  /** What the gyro read before the program's first line. robot.heading() counts from here. */
+  readonly headingZero: number;
   readonly params: RoverParams;
   readonly scanner: number;
   readonly lineCount: number;
@@ -177,6 +179,7 @@ class RoverModel {
 
   constructor(scene: RoverScene, noise: RoverNoise | undefined, seed: number | undefined) {
     this.rover = new Rover(scene.world, { ...(scene.payload ? PAYLOAD : {}), ...(scene.rover ?? {}) }, { ...(scene.noise ?? {}), ...(noise ?? {}) }, seed ?? DEFAULT_SEED);
+    this.headingZero = this.rover.heading();
     this.params = this.rover.params;
     this.scanner = scene.scanner ?? 0;
     this.lineCount = this.params.lineSensors.length;
@@ -345,6 +348,9 @@ export class SimSession extends Session {
   private arm: ArmModel | null = null;
   private motor: MotorModel | null = null;
 
+  /** The rover's sensors the program has read, by method name. The lab's picture shows a sensor's beam only for a program that looks. */
+  readonly used = new Set<string>();
+
   private steps = 0;
   /** Sleep that has been asked for but is not yet a whole step. */
   private carry = 0;
@@ -504,14 +510,17 @@ export class SimSession extends Session {
   }
   range(): number {
     this.touch();
+    this.used.add("range");
     return this.needRover().rover.range();
   }
   line(): number[] {
     this.touch();
+    this.used.add("line");
     return this.needRover().rover.line();
   }
   encoders(): number[] {
     this.touch();
+    this.used.add("encoders");
     return this.needRover().rover.encoders();
   }
   bumper(): boolean {
@@ -520,10 +529,14 @@ export class SimSession extends Session {
   }
   heading(): number {
     this.touch();
-    return this.needRover().rover.heading();
+    this.used.add("heading");
+    // A gyro reads 0 when the program starts, whichever way the rover faces in the room: the same on a real robot.
+    const model = this.needRover();
+    return model.rover.heading() - model.headingZero;
   }
   scan(): number[] {
     this.touch();
+    this.used.add("scan");
     return this.needRover().scan(this.steps, this.clock(), (event) => this.emit(event));
   }
   pose(): number[] {
