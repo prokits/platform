@@ -518,6 +518,57 @@ speed up and 10 ms to brake, and brake to a stop before reversing. A rover that 
 stick: it scrapes along the surface at about half speed, so a glancing touch on a corner slides off it and a
 head-on push goes nowhere. The bumper reads pressed for as long as it is touching.
 
+### Two wheel speeds and the path they give: `<ArcPad>`
+
+Two sliders, one for each wheel, and the arc those speeds give: drawn as a ghost before the run and as a trail
+while the rover drives it. A global.
+
+```mdx
+<ArcPad gate={{ type: "tried", kinds: ["straight", "spin", "arc", "backwards-arc"] }} />
+
+<ArcPad
+  symbols
+  start={{ x: -1, y: -0.5, theta: 0 }}
+  initial={[0.3, 0.3]}
+  targets={[{ id: "pad", x: 0.6, y: 0.45, r: 0.15, label: "Pad" }]}
+  gate={{ type: "reach", goal: "pad" }}
+/>
+```
+
+| Prop | What it does |
+| --- | --- |
+| `scene`, `start` | The room, as a code lab takes it (a name or an override object; default the open floor, 3.2 m by 2 m), and where the rover starts, in metres and radians. |
+| `initial` | `[left, right]` wheel speeds to begin with, m/s. Default 0.25 on both. |
+| `ghost`, `ghostSeconds` | Show the path before running (default yes), and how long a run lasts, in seconds (default 4). |
+| `showCentre`, `symbols` | Mark the turning centre and the radius (default yes); name the readouts v, ω and R, for the step that introduces the symbols. |
+| `targets` | Pads to reach with one pair of speeds: `{ id, x, y, r, label? }`. |
+| `presets` | Buttons that set both speeds at once, for values the sliders cannot land on: `{ label, left, right }`. |
+| `runFor` | Adds a "Run for" slider with this range in seconds. |
+| `ruler` | Draws a straight ruler this many metres ahead of the start. A run then lasts until the rover has driven that far, and the sideways drift is measured. |
+| `predict` | `"draw"`: the learner draws the path they expect first; the speeds stay fixed and the ghost stays hidden until they have run it. Inside `<PredictPanel draw>` the panel does the asking instead. |
+| `gate` | `{ type: "reach", goal }`, `{ type: "tried", kinds }` (any of `straight`, `spin`, `arc`, `backwards-arc`) or `{ type: "turned", min, max }` in degrees, left positive. |
+| `speed`, `seed` | Simulated seconds per second (default 1); the seed for a scene with noise. |
+
+### Draw the path first: `<DrawPrediction>`
+
+The learner draws the path they expect on the floor, locks it in, and the real path is drawn over it with the gap
+between the two measured. Works alone and inside `<PredictPanel draw>`, where the panel does the locking in. A
+global.
+
+```mdx
+<DrawPrediction scene={{ start: { x: -0.9, y: -0.5, theta: 0 } }} program={{ type: "timed", steps: [[0.8, 0.5, 4]] }} />
+```
+
+| Prop | What it does |
+| --- | --- |
+| `scene` | The room, as a code lab takes it. |
+| `program` | What the rover does: a behaviour (`timed`, `wander`, `stop-at`, `follow-line`). A `timed` behaviour is a list of `[left, right, seconds]`, where the first two are wheel commands from −1 to 1 (1 is 0.5 m/s). `{ lab: "id" }` and `python` behaviours are not available yet, and the stage says so in place of a path. |
+| `closeWithin` | The drawing counts as close when it is, on average, nearer than this to the real path. Default 0.1 m. |
+| `gate` | `"ran"` (default): the step opens once the real path has been shown. `"drawn"`: as soon as the drawing is locked in. |
+| `seconds`, `seed` | The longest the run lasts (a timed behaviour runs to its end; the others run 10 s); the seed for a scene with noise. |
+
+Try both at `/dev/widgets-b`.
+
 ### Frames, the first time: `<FrameExplorer>`
 
 Nothing runs here: the learner moves things and reads numbers. It has two modes, and a lesson usually uses both.
