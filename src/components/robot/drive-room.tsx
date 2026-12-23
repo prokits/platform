@@ -51,6 +51,8 @@ export type DriveRoomProps = {
   show?: { range?: boolean; line?: boolean; trail?: boolean; turningCentre?: boolean };
   /** Live values under the room, in this order. */
   readouts?: DriveReadout[];
+  /** Under each sensor readout, show the call that reads it in a program: `robot.range()`. For lessons that are about to hand over to code. */
+  codeNames?: boolean;
   /** Hide the walls, obstacles, tape and goals. */
   hideWorld?: boolean;
   /** Hold the lesson's Continue button until this has happened. */
@@ -233,6 +235,7 @@ function DriveRoomInner({
   payload = false,
   show,
   readouts,
+  codeNames = false,
   hideWorld = false,
   gate,
   badge,
@@ -348,19 +351,19 @@ function DriveRoomInner({
   const readoutNodes = (readouts ?? []).flatMap((name): ReactNode[] => {
     switch (name) {
       case "range":
-        return [<Readout key={name} label="Distance ahead" value={fmt(watch.range, 2)} unit="m" tone="cyan" />];
+        return [<Readout key={name} label="Distance ahead" value={fmt(watch.range, 2)} unit="m" tone="cyan" code={codeNames ? "robot.range()" : undefined} />];
       case "bumper":
-        return [<Readout key={name} label="Bumper" value={rover.bumper ? "Pressed" : "Not pressed"} tone={rover.bumper ? "red" : undefined} />];
+        return [<Readout key={name} label="Bumper" value={rover.bumper ? "Pressed" : "Not pressed"} tone={rover.bumper ? "red" : undefined} code={codeNames ? "robot.bumper()" : undefined} />];
       case "line":
-        return [<Readout key={name} label="Floor brightness" value={<FloorSensors values={watch.line} />} />];
+        return [<Readout key={name} label="Floor brightness" value={<FloorSensors values={watch.line} />} code={codeNames ? "robot.line()" : undefined} />];
       case "encoders": {
         const [left, right] = rover.encoders();
-        return [<Readout key="ticks-left" label="Left wheel ticks" value={String(left)} />, <Readout key="ticks-right" label="Right wheel ticks" value={String(right)} />];
+        return [<Readout key="ticks-left" label="Left wheel ticks" value={String(left)} code={codeNames ? "robot.encoders()" : undefined} />, <Readout key="ticks-right" label="Right wheel ticks" value={String(right)} code={codeNames ? "robot.encoders()" : undefined} />];
       }
       case "speed":
         return [<Readout key={name} label="Speed" value={fmt(wheelsToTwist(rover.left, rover.right, rover.params.wheelBase).v, 2)} unit="m/s" />];
       case "heading":
-        return [<Readout key={name} label="Heading" value={headingDegrees(rover.heading())} unit="°" />];
+        return [<Readout key={name} label="Heading" value={headingDegrees(rover.heading())} unit="°" code={codeNames ? "robot.heading()" : undefined} />];
       case "contacts":
         return [<Readout key={name} label="Touches" value={String(watch.touches)} tone={watch.touches > 0 ? "red" : undefined} />];
       case "rule":

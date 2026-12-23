@@ -44,7 +44,9 @@ Colour semantics used across the course (keep them consistent so learners build 
 - **ink** = ground truth, structure, the world.
 
 In canvas or three.js code, where classes do not reach, read the live values with `useTokens()` from
-`@/components/stage` (it re-resolves when the theme changes). Do not hardcode.
+`@/components/stage` (it re-resolves when the theme changes). Do not hardcode. It carries the arena colours
+(`stage`, `mat`, `mat-dot`, `mat-edge`, `scene-shadow`, `lamp-light`) and the dark panel's (`panel`, `panel-raised`,
+`panel-line`, `panel-ink`, `panel-ink-2`, `panel-cyan`, `panel-red`) as well as the ink, line and tone colours.
 
 Both themes must look right. Check your work in light **and** dark (`node scripts/shot.mjs <path> out.png --dark`).
 

@@ -169,8 +169,8 @@ export function FrameExplorer({
       readouts={
         triangle ? (
           <Readouts>
-            <Readout className={HALF} label="Heading" value={tidy(heading, 0)} unit="°" tone="blue" />
-            <Readout className={HALF} label="Distance" value={tidy(d)} unit="m" tone="blue" />
+            <Readout className={HALF} label="Heading" value={tidy(heading, 0)} unit="°" tone="accent" />
+            <Readout className={HALF} label="Distance" value={tidy(d)} unit="m" tone="accent" />
             {compare === undefined ? (
               <>
                 <Readout className={HALF} label="Across" value={hidden("across") ? "?" : tidy(shares.across)} unit={hidden("across") ? undefined : "m"} tone="ink" />

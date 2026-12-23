@@ -26,6 +26,22 @@ const NAMES = [
   "pink",
   "grid",
   "grid-strong",
+  // the practice arena: the backdrop, the mat and what lies on it
+  "stage",
+  "stage-dot",
+  "mat",
+  "mat-dot",
+  "mat-edge",
+  "scene-shadow",
+  "lamp-light",
+  // the dark instrument panel, the same in both themes
+  "panel",
+  "panel-raised",
+  "panel-line",
+  "panel-ink",
+  "panel-ink-2",
+  "panel-cyan",
+  "panel-red",
 ] as const;
 
 export type TokenName = (typeof NAMES)[number];
@@ -57,6 +73,20 @@ const FALLBACK: Tokens = {
   pink: "#d6336c",
   grid: "rgb(18 21 31 / 0.06)",
   "grid-strong": "rgb(18 21 31 / 0.12)",
+  stage: "#e7ebfb",
+  "stage-dot": "#cdd5f3",
+  mat: "#ffffff",
+  "mat-dot": "#d4daf1",
+  "mat-edge": "#c5cdee",
+  "scene-shadow": "rgb(27 32 64 / 0.17)",
+  "lamp-light": "#ffd45c",
+  panel: "#111634",
+  "panel-raised": "#1b2149",
+  "panel-line": "#2c3463",
+  "panel-ink": "#f2f4ff",
+  "panel-ink-2": "#a3acd6",
+  "panel-cyan": "#52d6ea",
+  "panel-red": "#ff7a86",
 };
 
 let cache: Tokens | null = null;

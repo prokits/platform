@@ -434,6 +434,7 @@ you write them in the `.mdx` with plain-data props and no component file. Reach 
 | `payload` | Put the package on the rover: slower wheels, slower to respond. |
 | `show` | `{ range, line, trail, turningCentre }`: the sensor beam, the floor-sensor dots, the path driven, the centre it is turning about. |
 | `readouts` | Live values under the picture, in order: `"range"`, `"bumper"`, `"line"`, `"encoders"`, `"speed"`, `"heading"`, `"contacts"`, `"rule"` (what the behaviour decided on its last look). |
+| `codeNames` | Under each sensor readout, show the call that reads it in a program (`robot.range()`). For the lessons that are about to hand over to code. |
 | `gate` | Holds Continue until: `{ type: "reach", goal }`, `{ type: "stopped-in", goal }`, `{ type: "drove", metres }`, `{ type: "contact" }`, `{ type: "no-contact", seconds }`. |
 | `badge`, `hint` | The status shown once the gate is met; the lesson bar's hint while it is not (one is written for you). |
 | `hideWorld` | Draw the rover alone on the mat. |
@@ -770,7 +771,7 @@ export function FirstRoom() {
 | `children` | The viewport: a `<World>` or a `<Plot>`. |
 | `aspect`, `aspectMobile` | Width / height of the viewport. Default 16 / 10. |
 | `controls` | Sliders, switches, buttons under the viewport. `controlColumns` (1, 2, 3) sets the grid. |
-| `readouts` | A `<Readouts>` strip of `<Readout label value unit tone />`. |
+| `readouts` | A `<Readouts>` strip of `<Readout label value unit tone code />`. `tone` puts a dot of that colour beside the label, to tie the number to something in the picture: `accent`, `cyan`, `orange`, `violet`, `green`, `red`, `yellow`, `blue`, `ink`. `code` prints the call that reads the value in a program (`"robot.range()"`) under the label. |
 | `title` | A short name in the strip above the viewport. Give every stage one. |
 | `status` | What has just happened, as a pill in the strip: `{ tone: "green", text: "On the pad" }`, `{ tone: "red", text: "Contact" }`, or `null`. Tones: `green`, `red`, `accent`, `ink`. |
 | `onReset` | Adds the "Start again" button to the strip. Give every simulation one. |

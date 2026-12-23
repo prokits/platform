@@ -69,6 +69,7 @@ export default function Page() {
             behaviour={{ type: "stop-at", speed: 0.3, distance: 0.3 }}
             show={{ range: true, turningCentre: true }}
             readouts={["range", "speed", "heading", "bumper"]}
+            codeNames
           />
         </Step>
       </Lesson>

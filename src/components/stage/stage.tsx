@@ -129,10 +129,12 @@ export function Stage({
   );
 }
 
-export type ReadoutTone = "ink" | "red" | "green" | "blue" | "violet" | "cyan" | "orange";
+export type ReadoutTone = "ink" | "accent" | "yellow" | "red" | "green" | "blue" | "violet" | "cyan" | "orange";
 
 const readoutTones: Record<ReadoutTone, string> = {
   ink: "bg-ink",
+  accent: "bg-accent",
+  yellow: "bg-yellow",
   red: "bg-red",
   green: "bg-green",
   blue: "bg-blue",
@@ -157,16 +159,20 @@ export type ReadoutProps = {
   unit?: string;
   /** A colour swatch that ties this value to something drawn on the stage. */
   tone?: ReadoutTone;
+  /** The call that reads this value in a program, shown small under the label: "robot.range()". */
+  code?: string;
   className?: string;
 };
 
-export function Readout({ label, value, unit, tone, className }: ReadoutProps) {
+export function Readout({ label, value, unit, tone, code, className }: ReadoutProps) {
   return (
-    <div className={cn("-ml-px flex min-w-[5.5rem] flex-1 flex-col gap-0.5 px-4 py-2.5", className)}>
+    // A readout that names its call is never narrower than the call, so the row wraps before the name is cut.
+    <div className={cn("-ml-px flex flex-1 flex-col gap-0.5 px-4 py-2.5", code ? "min-w-max" : "min-w-[5.5rem]", className)}>
       <span className="flex items-center gap-1.5 text-xs font-semibold text-ink-3">
         {tone && <span className={cn("size-2 rounded-full", readoutTones[tone])} />}
         {label}
       </span>
+      {code && <span className="whitespace-nowrap font-mono text-[0.6875rem] font-medium leading-tight text-ink-3">{code}</span>}
       <span className="tabular text-base font-bold leading-tight text-ink">
         {value}
         {unit && <span className={cn("font-medium text-ink-3", unit === "°" || unit === "%" ? "ml-px" : "ml-1")}>{unit}</span>}
