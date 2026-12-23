@@ -12,7 +12,7 @@ export { DriveRoom } from "./drive-room";
 export type { DriveGate, DriveReadout, DriveRoomProps } from "./drive-room";
 export { NumbersOnlyDriver } from "./numbers-only-driver";
 export type { NumbersGate, NumbersOnlyDriverProps, NumbersRow } from "./numbers-only-driver";
-export { FloorBars, headingDegrees } from "./readings";
+export { FloorSensors, headingDegrees } from "./readings";
 export { PredictPanel } from "./predict";
 export type { PredictGuess, PredictOption, PredictPanelProps } from "./predict";
 export { usePrediction, usePredictionLock } from "./prediction";

@@ -1,5 +1,5 @@
 export { Stage, Readouts, Readout, StageBadge } from "./stage";
-export type { StageProps, ReadoutProps } from "./stage";
+export type { StageProps, StageStatus, ReadoutProps } from "./stage";
 export { World, useWorld } from "./world";
 export type { WorldProps, WorldApi, View, PointerPhase } from "./world";
 export { Line, Path, Trail, Dot, Disc, Box, Arrow, Label, AngleArc, Dimension, Frame, Ray, Handle, toneVar, midpoint, directionOf } from "./shapes";

@@ -1,9 +1,9 @@
 "use client";
 
-import { Check, Pause, Play, RotateCcw, X } from "lucide-react";
+import { Pause, Play, RotateCcw } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useGate } from "@/components/lesson";
-import { Dot, Line, Readout, Readouts, Stage, StageBadge, useConst, useWorld } from "@/components/stage";
+import { Dot, Line, Readout, Readouts, Stage, type StageStatus, useConst, useWorld } from "@/components/stage";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { type Vec2, fmt } from "@/lib/math/vec";
@@ -13,7 +13,7 @@ import { type Behaviour, type BehaviourController, createBehaviour } from "@/lib
 import { DrivePad, useDriveInput } from "./drive-pad";
 import { type DriveWatch, createDriveWatch, motionEnd, observe } from "./drive-watch";
 import { usePrediction } from "./prediction";
-import { FloorBars, headingDegrees } from "./readings";
+import { FloorSensors, headingDegrees } from "./readings";
 import { RoverRoom } from "./rover-room";
 import { roverScene, sceneKey } from "./scene";
 import { useOnScreen } from "./use-on-screen";
@@ -61,7 +61,7 @@ export type DriveRoomProps = {
   hint?: string;
   /** What the picture shows, for people who cannot see it. */
   label?: string;
-  /** Short name shown in the corner of the stage. */
+  /** Short name shown in the strip above the picture. Defaults to the room's name. */
   title?: ReactNode;
   caption?: ReactNode;
   /** Width / height of the picture. Defaults to the shape of the room. */
@@ -158,16 +158,21 @@ function LessonGate({ passed, hint }: { passed: boolean; hint: string }) {
   return null;
 }
 
-/** A small red cross where the rover touched something. */
-function Cross({ at }: { at: Vec2 }) {
+/** A small red burst where the rover touched something. */
+function Bump({ at }: { at: Vec2 }) {
   const w = useWorld();
   const x = w.x(at.x);
   const y = w.y(at.y);
-  const d = `M${x - 5} ${y - 5}L${x + 5} ${y + 5}M${x - 5} ${y + 5}L${x + 5} ${y - 5}`;
+  let d = "";
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8;
+    const r = i % 2 === 0 ? 8.5 : 4.2;
+    d += `${i === 0 ? "M" : "L"}${(x + r * Math.sin(a)).toFixed(1)} ${(y - r * Math.cos(a)).toFixed(1)}`;
+  }
   return (
-    <g fill="none" strokeLinecap="round">
-      <path d={d} stroke="var(--surface)" strokeWidth={5.5} />
-      <path d={d} stroke="var(--red)" strokeWidth={2.5} />
+    <g strokeLinejoin="round">
+      <path d={`${d}Z`} fill="var(--red)" stroke="var(--mat)" strokeWidth={2} />
+      <circle cx={x} cy={y} r={2} fill="var(--mat)" />
     </g>
   );
 }
@@ -337,7 +342,8 @@ function DriveRoomInner({
   const turning = Math.abs(rover.left - rover.right) > 0.01;
 
   const justTouched = watch.touches > 0 && (rover.bumper || rover.time - watch.lastContact < 0.8);
-  const showBadge = run.passed && Boolean(badge);
+  // One message at a time in the strip: a touch while it lasts, otherwise the goal once it is met.
+  const status: StageStatus | null = justTouched ? { tone: "red", text: "Contact" } : run.passed && badge ? { tone: "green", text: badge } : null;
 
   const readoutNodes = (readouts ?? []).flatMap((name): ReactNode[] => {
     switch (name) {
@@ -346,7 +352,7 @@ function DriveRoomInner({
       case "bumper":
         return [<Readout key={name} label="Bumper" value={rover.bumper ? "Pressed" : "Not pressed"} tone={rover.bumper ? "red" : undefined} />];
       case "line":
-        return [<Readout key={name} label="Floor brightness" value={<FloorBars values={watch.line} />} />];
+        return [<Readout key={name} label="Floor brightness" value={<FloorSensors values={watch.line} />} />];
       case "encoders": {
         const [left, right] = rover.encoders();
         return [<Readout key="ticks-left" label="Left wheel ticks" value={String(left)} />, <Readout key="ticks-right" label="Right wheel ticks" value={String(right)} />];
@@ -397,7 +403,8 @@ function DriveRoomInner({
     <div ref={frame}>
       {gate && <LessonGate passed={passed} hint={hint ?? defaultHint(gate, scene, auto)} />}
       <Stage
-        title={title}
+        title={title ?? scene.title}
+        status={status}
         caption={caption}
         aspect={fitted}
         aspectMobile={Math.min(fitted, 1.7)}
@@ -425,25 +432,11 @@ function DriveRoomInner({
                 </g>
               )}
               {watch.contacts.map((at, i) => (
-                <Cross key={i} at={at} />
+                <Bump key={i} at={at} />
               ))}
             </>
           }
         />
-        {(showBadge || justTouched) && (
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-end gap-2">
-            {showBadge && (
-              <StageBadge inline tone="green">
-                <Check className="size-4" strokeWidth={2.5} /> {badge}
-              </StageBadge>
-            )}
-            {justTouched && (
-              <StageBadge inline tone="red">
-                <X className="size-4" strokeWidth={2.5} /> Contact
-              </StageBadge>
-            )}
-          </div>
-        )}
       </Stage>
     </div>
   );

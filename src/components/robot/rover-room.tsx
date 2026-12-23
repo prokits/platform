@@ -1,7 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Path, Ray, RoverGlyph, type Tone, Trail, type View, World, WorldScene } from "@/components/stage";
+import { type CSSProperties, type ReactNode, useId } from "react";
+import { RoverGlyph, type Tone, Trail, type View, World, WorldScene, useWorld } from "@/components/stage";
 import type { Vec2 } from "@/lib/math/vec";
 import { type World as SimWorld, robotToWorld } from "@/lib/sim";
 import type { RoverSim } from "./use-rover-sim";
@@ -12,20 +12,42 @@ export function roomView(world: SimWorld, margin = 0): View {
   return { x: [b.minX - margin, b.maxX + margin], y: [b.minY - margin, b.maxY + margin] };
 }
 
-/** What the front distance sensor covers: one ray, or a cone when the sensor has a beam width. */
+/**
+ * What the front distance sensor covers, out to its reading: one ray, or a cone when the sensor has a beam width.
+ * It fades with distance, and the far edge is bright where the sound came back from something.
+ */
 function Beam({ from, angle, length, spread, hit }: { from: Vec2; angle: number; length: number; spread: number; hit: boolean }) {
-  if (spread <= 0) return <Ray from={from} angle={angle} length={length} hit={hit} />;
-  const points: Vec2[] = [from];
-  const steps = 10;
-  for (let i = 0; i <= steps; i++) {
-    const a = angle - spread + (2 * spread * i) / steps;
-    points.push({ x: from.x + length * Math.cos(a), y: from.y + length * Math.sin(a) });
+  const w = useWorld();
+  const id = useId().replace(/:/g, "");
+  const ox = w.x(from.x);
+  const oy = w.y(from.y);
+  const reach = Math.max(1, w.s(length));
+  const at = (a: number): string => `${(ox + reach * Math.cos(a)).toFixed(1)} ${(oy - reach * Math.sin(a)).toFixed(1)}`;
+  if (spread <= 0) {
+    return (
+      <g>
+        <line x1={ox} y1={oy} x2={ox + reach * Math.cos(angle)} y2={oy - reach * Math.sin(angle)} stroke="var(--cyan)" strokeOpacity={0.75} strokeWidth={2} strokeLinecap="round" strokeDasharray={hit ? undefined : "2 6"} />
+        {hit && (
+          <g>
+            <circle cx={ox + reach * Math.cos(angle)} cy={oy - reach * Math.sin(angle)} r={6} fill="var(--cyan)" fillOpacity={0.22} />
+            <circle cx={ox + reach * Math.cos(angle)} cy={oy - reach * Math.sin(angle)} r={3} fill="var(--cyan)" />
+          </g>
+        )}
+      </g>
+    );
   }
   // The reading is the nearest thing anywhere in the cone, so the far edge is drawn at that distance.
+  const arc = `M${at(angle + spread)}A${reach} ${reach} 0 0 1 ${at(angle - spread)}`;
   return (
     <g>
-      <Path points={points} closed tone="cyan" width={1} opacity={0.55} fill="cyan" fillOpacity={0.16} />
-      <Path points={points.slice(1)} tone="cyan" width={hit ? 2.5 : 1.5} dashed={!hit} />
+      <defs>
+        <radialGradient id={`beam-${id}`} gradientUnits="userSpaceOnUse" cx={ox} cy={oy} r={reach}>
+          <stop offset="0" stopColor="var(--cyan)" stopOpacity={0.42} />
+          <stop offset="1" stopColor="var(--cyan)" stopOpacity={0.1} />
+        </radialGradient>
+      </defs>
+      <path d={`M${ox.toFixed(1)} ${oy.toFixed(1)}L${at(angle + spread)}A${reach} ${reach} 0 0 1 ${at(angle - spread)}Z`} fill={`url(#beam-${id})`} />
+      <path d={arc} fill="none" stroke="var(--cyan)" strokeWidth={hit ? 3 : 1.5} strokeOpacity={hit ? 1 : 0.5} strokeLinecap="round" strokeDasharray={hit ? undefined : "2 6"} />
     </g>
   );
 }
@@ -36,7 +58,7 @@ export type RoverRoomProps = {
   label: string;
   /** The region in view, in metres. Defaults to the whole room. */
   view?: View;
-  /** Grid spacing in metres, or false for a plain floor. Defaults to 0.1. */
+  /** Spacing of the dots printed on the floor, in metres, or false for a plain floor. Defaults to 0.1. */
   grid?: number | false;
   /** Draw what the front distance sensor covers, out to its reading. */
   beam?: boolean;
@@ -69,30 +91,36 @@ export type RoverRoomProps = {
 export function RoverRoom({ sim, label, view, grid = 0.1, beam = false, range, trail = true, blind = false, tone = "accent", lineSensors = false, children, overlay }: RoverRoomProps) {
   const { rover, world } = sim;
   const reading = beam ? (range ?? rover.range()) : 0;
+  const [ticksLeft, ticksRight] = rover.encoders();
+  const perTick = (Math.PI * 2 * rover.params.wheelRadius) / rover.params.ticksPerRev;
   return (
-    <World view={view ?? roomView(world)} grid={grid} scaleBar={false} label={label}>
-      {/* rover.scene is the room as it stands now: anything on a script has moved to where it has got to. */}
-      {!blind && <WorldScene world={rover.scene} reached={rover.reached} />}
-      {children}
-      {trail && <Trail points={sim.trail} />}
-      {beam && (
-        <Beam
-          from={robotToWorld(rover.pose, { x: rover.params.bodyRadius, y: 0 })}
-          angle={rover.pose.theta}
-          length={reading}
-          spread={rover.params.rangeBeam ?? 0}
-          hit={reading < rover.params.rangeMax - 1e-6}
+    <World view={view ?? roomView(world)} grid={false} scaleBar={false} label={label}>
+      {/* Labels drawn over the floor are cut out of it in the floor's own colour. */}
+      <g style={{ "--sunken": "var(--mat)" } as CSSProperties}>
+        {/* rover.scene is the room as it stands now: anything on a script has moved to where it has got to. */}
+        {!blind && <WorldScene world={rover.scene} reached={rover.reached} grid={grid} />}
+        {children}
+        {trail && <Trail points={sim.trail} tone="accent" width={3} />}
+        {beam && (
+          <Beam
+            from={robotToWorld(rover.pose, { x: rover.params.bodyRadius, y: 0 })}
+            angle={rover.pose.theta}
+            length={reading}
+            spread={rover.params.rangeBeam ?? 0}
+            hit={reading < rover.params.rangeMax - 1e-6}
+          />
+        )}
+        <RoverGlyph
+          pose={rover.pose}
+          params={rover.params}
+          tone={tone}
+          bumper={rover.bumper}
+          wheelSpeeds={{ left: rover.left, right: rover.right }}
+          wheelTravel={{ left: ticksLeft * perTick, right: ticksRight * perTick }}
+          lineSensors={lineSensors}
         />
-      )}
-      <RoverGlyph
-        pose={rover.pose}
-        params={rover.params}
-        tone={tone}
-        bumper={rover.bumper}
-        wheelSpeeds={{ left: rover.left, right: rover.right }}
-        lineSensors={lineSensors}
-      />
-      {overlay}
+        {overlay}
+      </g>
     </World>
   );
 }

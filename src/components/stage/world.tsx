@@ -1,16 +1,6 @@
 "use client";
 
-import {
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type PointerEvent as ReactPointerEvent, type ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useId } from "react";
 import { type Vec2 } from "@/lib/math/vec";
 import { cn } from "@/lib/cn";
 
@@ -210,32 +200,31 @@ export function World({
 }
 
 function Grid({ api, spacing, major }: { api: WorldApi; spacing?: number; major: number }) {
+  const id = useId().replace(/:/g, "");
   const spanX = api.view.x[1] - api.view.x[0];
-  const step = spacing ?? niceStep(spanX, 24);
-  const lines: ReactNode[] = [];
-  const countX = spanX / step;
-  const countY = (api.view.y[1] - api.view.y[0]) / step;
-  // Too dense to be useful: fall back to major lines only.
-  const stride = countX > 80 || countY > 80 ? major : 1;
-  const firstX = Math.ceil(api.view.x[0] / step);
-  const lastX = Math.floor(api.view.x[1] / step);
-  for (let i = firstX; i <= lastX; i++) {
-    if (i % stride !== 0) continue;
-    const px = Math.round(api.x(i * step)) + 0.5;
-    lines.push(
-      <line key={`x${i}`} x1={px} x2={px} y1={0} y2={api.height} stroke={i % major === 0 ? "var(--grid-strong)" : "var(--grid)"} strokeWidth={1} />,
-    );
+  let step = api.s(spacing ?? niceStep(spanX, 24));
+  let every = major;
+  // Too dense to be useful: keep only the stronger dots.
+  if (step < 9) {
+    step *= major;
+    every = 1;
   }
-  const firstY = Math.ceil(api.view.y[0] / step);
-  const lastY = Math.floor(api.view.y[1] / step);
-  for (let i = firstY; i <= lastY; i++) {
-    if (i % stride !== 0) continue;
-    const py = Math.round(api.y(i * step)) + 0.5;
-    lines.push(
-      <line key={`y${i}`} y1={py} y2={py} x1={0} x2={api.width} stroke={i % major === 0 ? "var(--grid-strong)" : "var(--grid)"} strokeWidth={1} />,
-    );
-  }
-  return <g aria-hidden>{lines}</g>;
+  // Dots, not ruled lines: enough to judge distance by, quiet enough to sit behind a drawing.
+  const tile = (size: number, r: number, name: string, fill: string) => (
+    <pattern id={`${name}-${id}`} width={size} height={size} patternUnits="userSpaceOnUse" x={api.x(0) - size / 2} y={api.y(0) - size / 2}>
+      <circle cx={size / 2} cy={size / 2} r={r} fill={fill} />
+    </pattern>
+  );
+  return (
+    <g aria-hidden>
+      <defs>
+        {tile(step, 1.1, "dot", "var(--stage-dot)")}
+        {every > 1 && tile(step * every, 1.9, "dot-major", "var(--stage-dot)")}
+      </defs>
+      <rect width={api.width} height={api.height} fill={`url(#dot-${id})`} />
+      {every > 1 && <rect width={api.width} height={api.height} fill={`url(#dot-major-${id})`} />}
+    </g>
+  );
 }
 
 function Axes({ api }: { api: WorldApi }) {

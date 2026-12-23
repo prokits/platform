@@ -65,6 +65,33 @@
   --grid: rgb(18 21 31 / 0.06);
   --grid-strong: rgb(18 21 31 / 0.12);
 
+  /* Scene: what a simulation is drawn with. A tinted backdrop, a white floor mat with a dark rim,
+     cardboard for things in the way. Light comes from above, so everything casts a short hard shadow. */
+  --stage: #e7ebfb;
+  --stage-dot: #cdd5f3;
+  --mat: #ffffff;
+  --mat-dot: #d4daf1;
+  --mat-edge: #c5cdee;
+  --wall: #2a3157;
+  --wall-edge: #1b2040;
+  --crate: #f1bd72;
+  --crate-edge: #d6963d;
+  --crate-tape: #fae0b1;
+  --pad: #ffe9a6;
+  --pad-done: #c8efd8;
+  --tape: #1c2033;
+  --tyre: #171c3a;
+  --visor: #121841;
+  --eye: #e6fbff;
+  --scene-shadow: rgb(27 32 64 / 0.17);
+  --panel: #111634;
+  --panel-raised: #1b2149;
+  --panel-line: #2c3463;
+  --panel-ink: #f2f4ff;
+  --panel-ink-2: #a3acd6;
+  --panel-cyan: #52d6ea;
+  --panel-red: #ff7a86;
+
   --shadow-pop: 0 0 0 1px rgb(18 21 31 / 0.06), 0 2px 6px -2px rgb(18 21 31 / 0.1), 0 14px 36px -10px rgb(18 21 31 / 0.22);
   --shadow-bar: 0 -2px 0 var(--line);
 
@@ -120,6 +147,31 @@
 
   --grid: rgb(255 255 255 / 0.05);
   --grid-strong: rgb(255 255 255 / 0.11);
+
+  --stage: #0b0e17;
+  --stage-dot: #1c2233;
+  --mat: #1c2233;
+  --mat-dot: #2e3752;
+  --mat-edge: #05070c;
+  --wall: #7c88ba;
+  --wall-edge: #4a5482;
+  --crate: #c9955a;
+  --crate-edge: #96693a;
+  --crate-tape: #e2bd88;
+  --pad: #4b4016;
+  --pad-done: #17402c;
+  --tape: #04050a;
+  --tyre: #080a14;
+  --visor: #0b0f2c;
+  --eye: #d9f8ff;
+  --scene-shadow: rgb(0 0 0 / 0.42);
+  --panel: #0a0d1f;
+  --panel-raised: #141a38;
+  --panel-line: #262e57;
+  --panel-ink: #f2f4ff;
+  --panel-ink-2: #98a2cf;
+  --panel-cyan: #52d6ea;
+  --panel-red: #ff7a86;
 
   --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 6px -2px rgb(0 0 0 / 0.5), 0 16px 40px -8px rgb(0 0 0 / 0.6);
   --shadow-bar: 0 -2px 0 var(--line);
@@ -181,6 +233,16 @@
 
   --color-grid: var(--grid);
   --color-grid-strong: var(--grid-strong);
+
+  --color-stage: var(--stage);
+  --color-mat: var(--mat);
+  --color-panel: var(--panel);
+  --color-panel-raised: var(--panel-raised);
+  --color-panel-line: var(--panel-line);
+  --color-panel-ink: var(--panel-ink);
+  --color-panel-ink-2: var(--panel-ink-2);
+  --color-panel-cyan: var(--panel-cyan);
+  --color-panel-red: var(--panel-red);
 
   --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-gabarito), var(--font-figtree), ui-sans-serif, system-ui, sans-serif;

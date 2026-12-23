@@ -1,9 +1,9 @@
 "use client";
 
-import { Check, Eye } from "lucide-react";
+import { Eye } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useGate } from "@/components/lesson";
-import { Readout, Readouts, Stage, StageBadge, useConst } from "@/components/stage";
+import { Readout, Readouts, Stage, useConst } from "@/components/stage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/math/vec";
@@ -11,7 +11,7 @@ import type { SceneInput } from "@/lib/python/types";
 import { type Rover, wheelsToTwist } from "@/lib/sim";
 import { DrivePad, useDriveInput } from "./drive-pad";
 import { type DriveWatch, createDriveWatch, observe } from "./drive-watch";
-import { FloorBars, headingDegrees } from "./readings";
+import { FloorSensors, headingDegrees } from "./readings";
 import { RoverRoom } from "./rover-room";
 import { roverScene, sceneKey } from "./scene";
 import { useOnScreen } from "./use-on-screen";
@@ -93,21 +93,21 @@ class DriveClock {
   }
 }
 
-type Reading = { key: string; label: string; value: ReactNode; big: ReactNode; unit?: string; alert?: boolean; tone?: "cyan" | "red" };
+type Reading = { key: string; label: string; value: ReactNode; big: ReactNode; unit?: string; alert?: boolean; tone?: "cyan" | "red"; gauge?: number };
 
 function readingsFor(rows: NumbersRow[], rover: Rover, watch: DriveWatch): Reading[] {
   return rows.flatMap((row): Reading[] => {
     switch (row) {
       case "range": {
         const text = fmt(watch.range, 2);
-        return [{ key: row, label: "Distance ahead", value: text, big: text, unit: "m", tone: "cyan" }];
+        return [{ key: row, label: "Distance ahead", value: text, big: text, unit: "m", tone: "cyan", gauge: watch.range / rover.params.rangeMax }];
       }
       case "bumper": {
         const text = rover.bumper ? "Pressed" : "Not pressed";
         return [{ key: row, label: "Bumper", value: text, big: text, alert: rover.bumper, tone: rover.bumper ? "red" : undefined }];
       }
       case "line":
-        return [{ key: row, label: "Floor brightness", value: <FloorBars values={watch.line} />, big: <FloorBars values={watch.line} size="lg" /> }];
+        return [{ key: row, label: "Floor brightness", value: <FloorSensors values={watch.line} />, big: <FloorSensors values={watch.line} size="lg" numbers onPanel /> }];
       case "encoders": {
         const [left, right] = rover.encoders();
         return [
@@ -125,6 +125,30 @@ function readingsFor(rows: NumbersRow[], rover: Rover, watch: DriveWatch): Readi
       }
     }
   });
+}
+
+/** One instrument on the dark panel: a label, a large reading, and a bar under it when the reading has a range. */
+function Instrument({ reading, className }: { reading: Reading; className?: string }) {
+  const text = typeof reading.big === "string";
+  return (
+    <div className={cn("flex min-h-[5.25rem] min-w-0 flex-col justify-between gap-2 rounded-lg border-[1.5px] bg-panel-raised px-3 py-2.5 sm:min-h-28 sm:px-4 sm:py-3.5", reading.alert ? "border-panel-red" : "border-panel-line", className)}>
+      <dt className="flex items-center gap-1.5 text-xs font-semibold text-panel-ink-2 sm:text-sm">
+        {reading.tone && <span className={cn("size-2 shrink-0 rounded-full", reading.tone === "red" ? "bg-panel-red" : "bg-panel-cyan")} />}
+        <span className="truncate">{reading.label}</span>
+      </dt>
+      <dd className="min-w-0">
+        <span className={cn("tabular block truncate font-bold leading-none", text ? (String(reading.big).length > 8 ? "text-lg sm:text-2xl" : "text-2xl sm:text-4xl") : "", reading.alert ? "text-panel-red" : "text-panel-ink")}>
+          {reading.big}
+          {reading.unit && <span className="ml-1 text-sm font-medium text-panel-ink-2 sm:text-lg">{reading.unit}</span>}
+        </span>
+        {reading.gauge !== undefined && (
+          <span aria-hidden className="mt-2 block h-1.5 overflow-hidden rounded-full bg-panel-line sm:mt-3">
+            <span className="block h-full origin-left rounded-full bg-panel-cyan" style={{ transform: `scaleX(${Math.min(1, Math.max(0, reading.gauge)).toFixed(3)})` }} />
+          </span>
+        )}
+      </dd>
+    </div>
+  );
 }
 
 /**
@@ -188,13 +212,19 @@ function NumbersOnlyDriverInner({ scene: sceneInput, rows, revealAfter = 180, ga
   });
   const { rover } = sim;
   const readings = readingsFor(rows, rover, watchOf(rover));
+  const wide = readings.length > 4;
+  const bounds = scene.world.bounds;
+  const shape = scene.view ? (scene.view.x[1] - scene.view.x[0]) / (scene.view.y[1] - scene.view.y[0]) : (bounds.maxX - bounds.minX) / (bounds.maxY - bounds.minY);
 
   return (
     <div ref={frame}>
       {gate && <LessonGate passed={passed} hint={hint ?? defaultHint(gate)} />}
       <Stage
-        aspect={16 / 10}
-        aspectMobile={revealed ? 1.25 : 1}
+        aspect={revealed ? shape : "auto"}
+        aspectMobile={revealed ? Math.min(shape, 1.7) : undefined}
+        backdrop={revealed ? "scene" : "panel"}
+        title={revealed ? undefined : "Sensors only"}
+        status={revealed && passed && badge ? { tone: "green", text: badge } : null}
         onReset={sim.reset}
         controlColumns={1}
         readouts={
@@ -230,33 +260,14 @@ function NumbersOnlyDriverInner({ scene: sceneInput, rows, revealAfter = 180, ga
               lineSensors={rows.includes("line")}
               label={label ?? `${scene.title}: the room the rover was in, seen from above, with the path it took.`}
             />
-            {passed && badge && (
-              <StageBadge tone="green">
-                <Check className="size-4" strokeWidth={2.5} /> {badge}
-              </StageBadge>
-            )}
           </div>
         ) : (
-          <div className="absolute inset-0 flex flex-col gap-3 p-3.5 sm:gap-4 sm:p-6">
-            <p className="text-balance px-10 text-center text-[0.9375rem] font-bold leading-snug text-ink sm:text-lg">You can&rsquo;t see the room. Neither can the rover.</p>
-            <dl className={cn("grid min-h-0 flex-1 grid-cols-2 gap-2 sm:gap-3", readings.length > 4 && "sm:grid-cols-3")}>
-              {readings.map((r) => (
-                <div
-                  key={r.key}
-                  className={cn(
-                    "flex min-w-0 flex-col justify-between gap-1 rounded-lg border-2 bg-surface px-3 py-2 sm:px-4 sm:py-3",
-                    r.alert ? "border-red" : "border-line",
-                  )}
-                >
-                  <dt className="flex items-center gap-1.5 text-xs font-semibold text-ink-3 sm:text-sm">
-                    {r.tone && <span className={cn("size-2 shrink-0 rounded-full", r.tone === "red" ? "bg-red" : "bg-cyan")} />}
-                    <span className="truncate">{r.label}</span>
-                  </dt>
-                  <dd className={cn("tabular text-xl font-bold leading-none sm:text-3xl", r.alert ? "text-red" : "text-ink")}>
-                    {r.big}
-                    {r.unit && <span className="ml-1 text-sm font-medium text-ink-3 sm:text-base">{r.unit}</span>}
-                  </dd>
-                </div>
+          <div className="flex flex-col gap-3.5 p-3.5 sm:gap-5 sm:p-6">
+            <p className="text-balance text-center font-display text-[1.0625rem] font-bold leading-snug text-panel-ink sm:text-[1.375rem]">You can&rsquo;t see the room. Neither can the rover.</p>
+            <dl className={cn("grid grid-cols-2 gap-2 sm:gap-3", wide && "sm:grid-cols-3")}>
+              {readings.map((r, i) => (
+                // The first reading takes two columns whenever that fills the last row.
+                <Instrument key={r.key} reading={r} className={cn(i === 0 && readings.length % 2 === 1 && "col-span-2", i === 0 && wide && (readings.length % 3 === 2 ? "sm:col-span-2" : "sm:col-span-1"))} />
               ))}
             </dl>
           </div>

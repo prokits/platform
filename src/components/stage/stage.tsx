@@ -1,42 +1,58 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
+import { Check, RotateCcw, X } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { IconButton } from "@/components/ui/button";
 import { StageVisibleContext } from "./use-frame";
 
+/** A short message in the stage's top strip: what has just happened in the picture. */
+export type StageStatus = { tone: "ink" | "green" | "red" | "accent"; text: ReactNode };
+
 export type StageProps = {
   /** The viewport: usually a <World>, a <Plot>, or a <Scene3D>. */
   children: ReactNode;
-  /** Short name of what this is, shown top-left inside the viewport. Optional. */
+  /** Short name of what this is, shown in the strip above the viewport. Optional. */
   title?: ReactNode;
-  /** Width / height of the viewport. Defaults to 16 / 10. */
-  aspect?: number;
+  /** What has just happened, shown in the strip above the viewport: "On the pad", "Contact". */
+  status?: StageStatus | null;
+  /** Width / height of the viewport. Defaults to 16 / 10. "auto" lets the content set the height, for a panel of readings. */
+  aspect?: number | "auto";
   /** Aspect on narrow screens. Defaults to a slightly taller version of `aspect`. */
   aspectMobile?: number;
   /** Sliders, switches and buttons, laid out under the viewport. */
   controls?: ReactNode;
   /** A strip of <Readout>s between the viewport and the controls. */
   readouts?: ReactNode;
-  /** Extra buttons in the top-right corner of the viewport. */
+  /** Extra buttons at the right of the strip above the viewport. */
   toolbar?: ReactNode;
-  /** When given, a reset button appears in the top-right corner. */
+  /** When given, a reset button appears at the right of the strip above the viewport. */
   onReset?: () => void;
   /** One line under the stage. */
   caption?: ReactNode;
   /** Columns in the controls grid on wide screens. Defaults to 2. */
   controlColumns?: 1 | 2 | 3;
+  /** "panel" makes the viewport a dark instrument panel, for the moments when the room cannot be seen. */
+  backdrop?: "scene" | "panel";
   className?: string;
 };
 
+const statusTones: Record<StageStatus["tone"], string> = {
+  ink: "bg-sunken text-ink",
+  green: "bg-green-soft text-green",
+  red: "bg-red-soft text-red",
+  accent: "bg-accent-soft text-accent",
+};
+
 /**
- * The frame around every interactive: a recessed viewport, then readouts, then controls.
+ * The frame around every interactive: a strip for its name and state, the picture, then readouts, then controls.
+ * Nothing sits on top of the picture: the reset button and status messages live in the strip.
  * It also tells animation loops inside it to pause while it is off screen.
  */
 export function Stage({
   children,
   title,
+  status,
   aspect = 16 / 10,
   aspectMobile,
   controls,
@@ -45,6 +61,7 @@ export function Stage({
   onReset,
   caption,
   controlColumns = 2,
+  backdrop = "scene",
   className,
 }: StageProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -58,35 +75,40 @@ export function Stage({
     return () => observer.disconnect();
   }, []);
 
+  // Labels inside the picture are cut out of the backdrop with a halo in its colour.
   const style = {
     "--stage-aspect": String(aspect),
-    "--stage-aspect-mobile": String(aspectMobile ?? Math.min(aspect, 1.25)),
+    "--stage-aspect-mobile": String(aspectMobile ?? (aspect === "auto" ? aspect : Math.min(aspect, 1.25))),
+    "--sunken": backdrop === "panel" ? "var(--panel)" : "var(--stage)",
   } as CSSProperties;
+  const strip = Boolean(title || status || toolbar || onReset);
 
   return (
     <StageVisibleContext.Provider value={visible}>
       <figure ref={ref} className={cn("not-prose my-0", className)} data-stage>
         <div className="overflow-hidden rounded-xl border-2 border-line bg-surface">
-          <div
-            className="relative aspect-(--stage-aspect-mobile) w-full bg-sunken sm:aspect-(--stage-aspect)"
-            style={style}
-          >
-            {children}
-            {title && (
-              <div className="pointer-events-none absolute left-3 top-3 rounded-sm bg-surface px-2.5 py-1 text-xs font-bold text-ink-2 ring-[1.5px] ring-line">
-                {title}
-              </div>
-            )}
-            {(toolbar || onReset) && (
-              <div className="absolute right-2.5 top-2.5 flex items-center gap-1 rounded-md bg-surface p-0.5 ring-[1.5px] ring-line">
+          {strip && (
+            <div className="flex min-h-11 items-center gap-2 border-b-2 border-line py-1 pl-3.5 pr-1.5">
+              {title && <div className="min-w-0 truncate text-sm font-bold text-ink-2">{title}</div>}
+              {status && (
+                <div key={String(status.tone)} role="status" className={cn("rise-enter inline-flex min-w-0 items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold", statusTones[status.tone])}>
+                  {status.tone === "green" && <Check className="size-4 shrink-0" strokeWidth={2.75} />}
+                  {status.tone === "red" && <X className="size-4 shrink-0" strokeWidth={2.75} />}
+                  <span className="truncate">{status.text}</span>
+                </div>
+              )}
+              <div className="ml-auto flex shrink-0 items-center gap-0.5">
                 {toolbar}
                 {onReset && (
-                  <IconButton label="Reset" size="sm" onClick={onReset}>
-                    <RotateCcw strokeWidth={1.75} />
+                  <IconButton label="Start again" size="sm" onClick={onReset}>
+                    <RotateCcw strokeWidth={2} />
                   </IconButton>
                 )}
               </div>
-            )}
+            </div>
+          )}
+          <div className={cn("relative w-full", aspect !== "auto" && "aspect-(--stage-aspect-mobile) sm:aspect-(--stage-aspect)", backdrop === "panel" ? "bg-panel" : "bg-stage")} style={style}>
+            {children}
           </div>
           {readouts && <div className="border-t-2 border-line">{readouts}</div>}
           {controls && (
