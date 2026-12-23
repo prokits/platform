@@ -238,6 +238,7 @@ function Pad({
         />
       )}
       <Stage
+        title={scene.title}
         aspect={viewAspect(view)}
         aspectMobile={viewAspect(view)}
         onReset={reset}
@@ -370,13 +371,13 @@ function Pad({
       >
         <World
           view={view}
-          grid={scene.grid ?? 0.1}
+          grid={false}
           scaleBar={false}
           cursor={canDraw ? "crosshair" : "default"}
           onPointer={canDraw ? stroke.onPointer : undefined}
           label={`A rover on a floor, seen from above. ${awaitingDrawing ? "Draw the path you expect it to take." : picture}`}
         >
-          <WorldScene world={world} reached={reached} />
+          <WorldScene world={world} reached={reached} grid={scene.grid ?? 0.1} />
           {ruler !== undefined && <RulerMark origin={origin} length={ruler} drift={drift} />}
           {past.map((trail, i) => (over && trail === done.trace ? null : <Path key={i} points={trail} tone="accent" width={2} opacity={0.22} />))}
           {ghostShown && <Path points={plan.ideal.trace} tone="violet" width={2.5} dashed="6 5" />}

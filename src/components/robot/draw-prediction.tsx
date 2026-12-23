@@ -118,6 +118,7 @@ function DrawStage({ scene, run, closeWithin, gate }: { scene: RoverScene; run: 
     <>
       {!inPanel && <GateWhen hint={gate === "drawn" ? "Draw the path you expect and lock it in." : "Draw the path you expect, lock it in, then run it."} passed={gate === "drawn" ? committed : ran} />}
       <Stage
+        title={scene.title}
         aspect={viewAspect(view)}
         aspectMobile={viewAspect(view)}
         onReset={reset}
@@ -168,7 +169,7 @@ function DrawStage({ scene, run, closeWithin, gate }: { scene: RoverScene; run: 
       >
         <World
           view={view}
-          grid={scene.grid ?? 0.1}
+          grid={false}
           scaleBar={false}
           cursor={committed ? "default" : "crosshair"}
           onPointer={committed ? undefined : stroke.onPointer}
@@ -178,7 +179,7 @@ function DrawStage({ scene, run, closeWithin, gate }: { scene: RoverScene; run: 
               : `${scene.title}. A rover waits at its start. Draw the path you expect it to take, or pick a shape from the list below the picture.`
           }
         >
-          <WorldScene world={world} reached={reachedBy(run, step)} />
+          <WorldScene world={world} reached={reachedBy(run, step)} grid={scene.grid ?? 0.1} />
           <StrokePath stroke={stroke} around={params.bodyRadius} />
           {playback.status !== "idle" && <Path points={traceUpTo(run, step)} tone="accent" width={3} />}
           {shown && gap && <GapMark gap={gap} />}
