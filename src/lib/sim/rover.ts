@@ -50,8 +50,8 @@ export type RoverParams = {
   brakeTau?: number;
   /** Speed each wheel loses to what the rover carries, m/s, in the direction it turns. A wheel commanded slower than this does not turn. */
   load?: number;
-  /** Draw the package on the rover. */
-  payload?: boolean;
+  /** Draw what the rover carries: `true` is the package, "crate" the full crate of the cargo rover. */
+  payload?: boolean | "crate";
 };
 
 /** The package on the rover: slower wheels and a slower response. Spread it into `params`. */

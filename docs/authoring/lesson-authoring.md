@@ -1047,6 +1047,73 @@ Things to know when writing around it:
   other sign.
 - Not built: a line-following plant and the choice of rover that goes with it.
 
+### Tuning as a search: `<GainMap>`
+
+A grid of gain pairs, all hidden. Pressing a cell drives chapter 5's test loop with that pair of gains, plays the
+lap beside the map, and colours the cell by its lap time. Each test costs one from a budget. When the budget is
+spent the whole map is shown: every pair's lap, the best one ringed, a green outline round every pair within the
+target, and the order the learner went in. After that any cell can be pressed to watch its lap.
+
+```mdx
+<GainMap
+  rover="cargo"
+  axes={{ x: { gain: "kp", values: [1, 2, 3, 4, 6, 8, 12, 16] }, y: { gain: "kd", values: [0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8, 1.2] } }}
+  budget={12}
+  gate={{ type: "within", percent: 2 }}
+/>
+```
+
+| Prop | Default | |
+| --- | --- | --- |
+| `axes` | | `x` runs across, `y` up. Each is `{ gain: "kp" \| "kd", values: number[] }`, or `{ gain, range: [lo, hi], steps }` for even steps. List the values where you can: the interesting gains are not evenly spaced. |
+| `rover` | `"standard"` | `"cargo"` is the rover with the full crate: motors ten times slower to respond (`CARGO` in `src/lib/sim/tracks.ts`). |
+| `speed` | `0.5` | Forward speed, m/s. |
+| `budget` | `12` | Tests before the map is shown. |
+| `reveal` | `"after-budget"` | `"on-request"` adds a "Show the whole map" button instead, live after the first test. |
+| `gate` | | `{ type: "within", percent }`: a tested pair lapped within that many percent of the best on the map. `{ type: "used-budget" }`: every test has been spent. |
+| `seed` | `1` | |
+| `title`, `caption` | `"Gain map"` | |
+
+**What a test is.** The lab program of 5.4 and 5.7: every 0.02 s the turn rate is `kp × error + kd × rate` at the
+forward speed, with `error = line[-1] - line[0]`. The score is the second lap's time (the first starts from rest).
+A pair fails, hatched red and marked "off", when the sensor bar is off the tape for more than 0.5 s or two laps
+are not finished in 40 s. The lap is played back in about three seconds, with the steering error drawn under the
+loop: a zigzag when the rover weaves.
+
+**The map of 5.7, as built** (cargo rover, 0.5 m/s; `pnpm test:map` holds these). Best lap 11.26 s, at kp 6 and
+kd 0.8. 34 of the 64 pairs are within 2% (11.49 s or less), and every one of them has a kd of 0.3 or more. Six
+pairs leave the tape: kd 0 with kp 1 or 2, and kp 1 with kd 0.1 to 0.4. The kd 0 row's best is 12.59 s at kp 4;
+kp 3 with no D laps in 14.28 s. The lesson's method reaches the valley in five tests: kp 1 and 2 leave the tape,
+kp 3 holds it, kd 0.2 laps in 11.52 s, kd 0.4 in 11.38 s. On the empty rover kp 6 with kd 0.8 laps in 16.3 s and
+kp 8 with kd 1.2 in 30.0 s, against 10.3 s for kp 3 with kd 0.4.
+
+Inside a `<PredictPanel>` the map stays locked until the learner has committed. With reduced motion a lap is not
+played: its whole path appears at once. `plant="park"` and the scores `settle-time` and `overshoot` from the
+plan are not built.
+
+### Tape tracks: `src/lib/sim/tracks.ts`
+
+The loops of tape for the line-following lessons, with no React. A widget or a scene takes its world from here.
+
+| | |
+| --- | --- |
+| `testLoop(direction?)` | Chapter 5's loop: a rounded rectangle 1.6 × 1.0 m with 0.3 m corners in a 2.0 × 1.4 m room, 4.69 m round, 4 cm tape. `"anticlockwise"` (the default) or `"clockwise"`. |
+| `raceA()`, `raceB()` | The practice tracks of 5.8: 7.08 m, par 17.7 s; and 7.76 m with a bay of 25 cm curves, par 20.4 s. |
+| `boxOnLine()` | The test loop with a box across the top straight, and goals `east` and `west` on its faces. A line follower drives into it at about 5.5 s and stays pressed there. |
+| `trackWorld(seed)` | A new closed track from a seed: 5 to 8 m, curves no tighter than 25 cm, turns both ways, in a room of at most 2.8 × 2.2 m, starting on its longest straight in a direction the seed picks, with its par. `TRACK_SEEDS` lists seeds that are checked. |
+| `makeTrack({ name, start, pieces, room })` | Your own track from pieces: `{ straight: 0.8 }`, `{ left: 0.3 }`, `{ right: 0.25, angle: 60 }`. It throws if the pieces do not come back to the start. |
+| `LapTimer` | Counts laps: a lap counts on crossing the start line forwards after going round the far half. `update(t, pose)` every step; `laps` holds each lap's time. |
+| `barOffset(world, pose)`, `OFF_TAPE` | How far the middle of the sensor bar is from the tape's centre line, and the 6 cm beyond which it has left the tape. |
+| `followTrack(track, { kp, kd, speed }, options)` | Drives a track with the course's line follower and returns the lap times, whether it left the tape, and a path to replay. |
+| `CARGO` | The cargo rover's parameters. Spread into a rover's `params`; the glyph then draws the crate. |
+| `parOf(track)` | The reference follower's (kp 3, kd 0.4, cargo rover) first lap plus 5%. |
+
+Lap times these give, which chapter 5 quotes (`pnpm test:tracks`): on the test loop the empty rover laps in
+18.7 to 18.9 s at 0.25 m/s with any P gain from 1 to 12; at 0.5 m/s a gain of 1 leaves the tape on the first
+curve and 3 laps in 10.3 s. The cargo rover at 0.5 m/s: P 3 laps in 13.5 then 14.3 s, P 2 leaves on the third
+curve, and kp 3 with kd 0.4 laps in 11.7 then 11.4 s, either way round.
+
+
 ### Your own rover widget: `useRoverSim`, `RoverRoom`, `DrivePad`
 
 When the lesson needs a rule or a gate the shared widgets do not have, write a small client component.

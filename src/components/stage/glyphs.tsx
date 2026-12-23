@@ -108,8 +108,20 @@ export function RoverGlyph({ pose, params = DEFAULT_ROVER, tone = "accent", ghos
             {eye >= 4 && <circle cx={rt * 0.62 + eye * 0.18} cy={side * rt * 0.32} r={eye * 0.34} fill="var(--visor)" />}
           </g>
         ))}
+        {/* the cargo rover's full crate: slatted wood, wider than the parcel and most of the way to the visor */}
+        {params.payload === "crate" && (
+          <g>
+            <rect x={-rt * 0.84} y={-rt * 0.6} width={rt * 1.14} height={rt * 1.2} rx={Math.min(2.5, rt * 0.08)} fill="var(--crate)" stroke="var(--crate-edge)" strokeWidth={1.5} />
+            {[-0.2, 0.2].map((k) => (
+              <line key={k} x1={-rt * 0.84} x2={rt * 0.3} y1={rt * k} y2={rt * k} stroke="var(--crate-edge)" strokeWidth={Math.max(1, rt * 0.05)} strokeOpacity={0.55} />
+            ))}
+            {[-0.66, 0.12].map((k) => (
+              <line key={k} x1={rt * k} x2={rt * k} y1={-rt * 0.6} y2={rt * 0.6} stroke="var(--crate-edge)" strokeWidth={Math.max(2, rt * 0.12)} strokeLinecap="butt" />
+            ))}
+          </g>
+        )}
         {/* the package it carries: a cardboard parcel strapped to the back */}
-        {params.payload && (
+        {params.payload === true && (
           <g>
             <rect x={-rt * 0.78} y={-rt * 0.46} width={rt * 0.9} height={rt * 0.92} rx={Math.min(3, rt * 0.12)} fill="var(--crate)" stroke="var(--crate-edge)" strokeWidth={1.25} />
             <path d={`M${-rt * 0.33} ${-rt * 0.46}V${rt * 0.46}M${-rt * 0.78} 0H${rt * 0.12}`} fill="none" stroke="var(--crate-tape)" strokeWidth={Math.max(1.5, rt * 0.11)} />
