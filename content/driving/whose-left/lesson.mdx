@@ -1,0 +1,296 @@
+<Lesson>
+
+<Step>
+
+This rover sits in the middle of the floor. It faces down the screen, toward you. In a moment it will spin to its left for a quarter turn, 90°.
+
+<PredictPanel
+  question="The rover turns left 90°. Which way does it face now?"
+  options={[
+    { label: "Toward the left of the screen", feedback: "That is your left. The rover's left, while it faces down the screen, is the screen's right." },
+    { label: "Toward the right of the screen", correct: true },
+    { label: "Up the screen", feedback: "That would take a half turn." },
+    { label: "Down the screen", feedback: "It does turn: 90° to its own left." },
+  ]}
+  explain="Left means the rover's left. Turn your phone, or your head, to face down the screen with it, and you will see which way that is."
+>
+  <DriveRoom
+    scene={{ base: "open-floor", title: "Facing down the screen", start: { x: 0, y: 0, theta: -1.571 }, view: { x: [-0.8, 0.8], y: [-0.5, 0.5] } }}
+    control="auto"
+    behaviour={{ type: "timed", steps: [[-0.5, 0.5, 0.46]] }}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## One pad, two addresses
+
+A point on the floor has two addresses: where it is in the room, and where it is from the rover.
+
+<Try>Drag the pad until it is 0.5 m straight ahead of the rover: ahead 0.50, left 0.00. Then turn the rover by its blue diamond and watch which numbers change.</Try>
+
+<FrameExplorer
+  mode="two-addresses"
+  rover={{ x: -0.9, y: -0.5, heading: 20, draggable: true, rotatable: true }}
+  point={{ x: 0.6, y: 0.55, draggable: true }}
+  gate={{ type: "match", ahead: 0.5, left: 0, tolerance: 0.05 }}
+  badge="Straight ahead"
+/>
+
+</Step>
+
+<Step>
+
+## Frames
+
+When you turned the rover, only the numbers "From the rover" changed. The pad never moved in the room.
+
+A <Term def="A choice of origin and axes for giving positions.">frame</Term> is a choice of origin and axes for giving positions. The <Term def="The frame fixed to the room: x runs across it and y runs up it, and neither ever moves.">world frame</Term> is the room's: x across, y up, fixed to the floor. The <Term def="The frame that rides on the robot: x points straight ahead of it and y points to its left.">robot frame</Term> rides on the rover: x straight ahead, y to its left.
+
+The direction the rover faces, measured counter-clockwise from the world's x axis, is its <Term def="The direction a robot faces, measured counter-clockwise from the world frame's x axis.">heading</Term>, written $\theta$. Position and heading together are its <Term def="A robot's position and heading together: x, y and θ.">pose</Term>: $(x, y, \theta)$.
+
+This rover's pose is (−0.8 m, 0.5 m, −90°). It faces down the screen.
+
+<FrameExplorer
+  mode="two-addresses"
+  rover={{ x: -0.8, y: 0.5, heading: -90 }}
+  point={{ x: -0.3, y: -0.1 }}
+  hide={["ahead", "left"]}
+  title="Pose (−0.8, 0.5, −90°)"
+/>
+
+<NumericAnswer answer={0.5} unit="m" tolerance={0.01} hint="Facing down the screen, the rover's left is the screen's right. How far apart are the two x values?" explain="The pad's x is −0.3 and the rover's is −0.8, so the pad is 0.5 m toward the right of the screen. That is the rover's left while it faces down. The pad is also 0.6 m ahead of it: from y = 0.5 down to y = −0.1.">
+
+In the robot frame, how far to the rover's left is the pad?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Where does a drive end?
+
+Where a drive ends in the room depends on the heading. This rover's heading is 30°: it faces 30° counter-clockwise from the room's x direction. It is about to drive 1 m.
+
+<PredictPanel
+  question="The rover faces 30° and drives 1 m. How far across the room does it end up?"
+  guess={{ label: "Across", unit: "m", min: 0, max: 1, step: 0.01, answer: 0.87, tolerance: 0.05 }}
+  explain="For each metre the rover drives at 30°, 0.87 m goes across the room and 0.50 m goes up it. The drive is the long side of the triangle."
+>
+  <FrameExplorer mode="across-and-up" rover={{ heading: 30 }} hide={["across", "up"]} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Across and up
+
+Now the heading and the distance are yours.
+
+<Try>Drag the end of the drive. Find a heading where across and up are equal, and one where across is negative.</Try>
+
+<FrameExplorer mode="across-and-up" rover={{ heading: 30 }} distance={[0, 1.5]} gate={{ type: "moved" }} />
+
+Past 90° the drive goes left in the room, so across is negative. Below 0° it goes down, so up is negative.
+
+</Step>
+
+<Step>
+
+## Cosine and sine
+
+For each metre the rover drives, the share that goes across is the <Term def="For a drive of one metre at a given heading, the share that goes across the room, along x.">cosine</Term> of its heading, and the share that goes up is the <Term def="For a drive of one metre at a given heading, the share that goes up the room, along y.">sine</Term>.
+
+<Callout tone="math" title="Where a drive ends">
+
+across = $d \cos\theta$, up = $d \sin\theta$, where $d$ is the distance driven and $\theta$ is the heading.
+
+A calculator has both. Set it to degrees. cos 30° = 0.866 and sin 30° = 0.5, so 1 m at 30° goes 0.87 m across and 0.5 m up.
+
+</Callout>
+
+Use a calculator for this question and the ones after it.
+
+<NumericAnswer answer={1.73} unit="m" tolerance={0.01} hint="Up = d × sin θ. With the calculator set to degrees, sin 60° is 0.866." explain="Up = 2 × sin 60° = 2 × 0.866 = 1.73 m. Across = 2 × cos 60° = 2 × 0.5 = 1.00 m.">
+
+The rover's heading is 60° and it drives 2 m. How far up the room does it end?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Past a quarter turn
+
+<NumericAnswer answer={-0.71} unit="m" tolerance={0.01} hint="Across = d × cos θ. The cosine of an angle past 90° is negative." explain="cos 135° = −0.707, so the rover ends 0.71 m to the left of where it started. It also ends 0.71 m up: sin 135° = 0.707. Check it in the explorer two steps back.">
+
+The rover's heading is 135° and it drives 1 m. How far across does it end? Left is negative.
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Aim, then drive
+
+A pad sits 0.6 m across and 0.8 m up from the rover. The rover faces 0°.
+
+<Try>Turn the rover until the pad is straight ahead, so that left reads 0.00. Then read its heading, and how far ahead the pad is.</Try>
+
+<FrameExplorer
+  mode="two-addresses"
+  rover={{ x: -1, y: -0.6, heading: 0, rotatable: true }}
+  point={{ x: -0.4, y: 0.2 }}
+  angleStep={1}
+  gate={{ type: "match", left: 0, tolerance: 0.02 }}
+  badge="Straight ahead"
+/>
+
+Now drive there. Your `turn` and `forward` from the last lesson are in the toolbox, and the first line of the program brings them in. The pause between the two moves lets the wheels stop. Without it, the drive starts while the rover is still turning.
+
+<CodeLab
+  id="whose-left-aim"
+  kind="rover"
+  scene={{
+    title: "Aim and drive",
+    bounds: { minX: -1.5, maxX: 1.5, minY: -1, maxY: 1 },
+    walled: true,
+    obstacles: [],
+    goals: [{ id: "pad", x: -0.4, y: 0.2, r: 0.1, label: "Pad" }],
+    start: { x: -1, y: -0.6, theta: 0 },
+    view: { x: [-1.55, 0.95], y: [-0.9, 0.7] },
+  }}
+  toolbox={["forward", "turn"]}
+  checks={[
+    { type: "stopped-in", goal: "pad", label: "Stop with the rover's centre on the pad" },
+    { type: "no-collisions", label: "Touch nothing" },
+    { type: "finish-within", seconds: 10 },
+  ]}
+  hint="Drive the rover onto the pad to continue."
+  maxTime={15}
+  blankChoices={[["37", "45", "53", "90"], ["0.6", "0.8", "1.0", "1.4"]]}
+  hints={[
+    "In the explorer, when the pad is straight ahead, left reads 0.00. What heading did that take?",
+    "The rover starts facing 0°, so the turn it needs is the heading you read. The distance is the ahead number.",
+    "53° and 1.0 m. It is a 3, 4, 5 triangle: 0.6 across, 0.8 up, 1.0 along.",
+  ]}
+  starter={`
+    from toolbox import forward, turn
+
+    turn(___)      # degrees, from the explorer
+    sleep(0.2)     # let the wheels stop
+    forward(___)   # metres, from the explorer
+  `}
+  solution={`
+    from toolbox import forward, turn
+
+    turn(53)       # the heading at which left reads 0.00
+    sleep(0.2)     # let the wheels stop
+    forward(1.0)   # the ahead number at that heading
+  `}
+>
+  Fill the blanks with the heading and the distance you read in the explorer.
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## Small angles, big misses
+
+A timed turn is never exact. In the last step, `turn(53)` left the rover facing about 51°, 2° short. Over 1 m, that put it about 3 cm from the pad's centre.
+
+Suppose a turn comes out 2° short again, and this time the rover drives 3 m.
+
+<NumericAnswer answer={0.1} unit="m" tolerance={0.01} hint="The two drives start together and end 2° apart. The gap is close to the up share of a 3 m drive at 2°." explain="The miss is about 3 × sin 2° = 0.105 m. Two degrees is too small to notice by eye, and it is 10 cm on the floor. The doorway rover's 1% difference turned its heading 4° for every metre it drove.">
+
+How far does it end from where you aimed?
+
+</NumericAnswer>
+
+<Try>Bring the heading down to 2° and read the gap. The dotted line is the drive you aimed for.</Try>
+
+<FrameExplorer
+  mode="across-and-up"
+  rover={{ x: -1.6, y: -0.1, heading: 10 }}
+  distance={[0, 3]}
+  initialDistance={3}
+  angleStep={1}
+  compare={0}
+  floor={{ width: 4, height: 1.3, x: 0.1 }}
+  title="A small angle, a long drive"
+/>
+
+</Step>
+
+<Step>
+
+## Check: the rover's left
+
+<Quiz>
+
+The rover faces up the screen (heading 90°). A box is 0.4 m to the rover's left. Where is the box on the screen?
+
+<Option correct>0.4 m to the left of the rover, as you see it</Option>
+<Option feedback="That would be true if the rover faced down the screen.">0.4 m to the right of the rover, as you see it</Option>
+<Option feedback="Above the rover is straight ahead of it when it faces up.">0.4 m above the rover</Option>
+
+<Explain>
+
+Facing up the screen, the rover's left and yours agree. Facing down, they are opposite.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: three quarters of a turn
+
+<NumericAnswer answer={4.71} unit="rad" tolerance={0.01} hint="Multiply by 3.1416, then divide by 180." explain="270 × 3.1416 ÷ 180 = 4.71 rad. That is three quarter turns: 3 × 1.571.">
+
+What is 270° in radians?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: what a reading means
+
+<Quiz>
+
+The rover's distance sensor reads 0.50 m. Where, in the robot frame, is the thing it sees?
+
+<Option correct>0.50 m straight ahead of the sensor</Option>
+<Option feedback="A reading says nothing about the room's frame. It is measured from the rover.">0.50 m from the middle of the room</Option>
+<Option feedback="This sensor points straight ahead. A scanner that looks all round comes in chapter 4.">Somewhere 0.50 m away, in any direction</Option>
+
+<Explain>
+
+Every reading is taken in the robot frame. To place it in the room, the rover has to know its own pose.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Every position needs a frame. The room's frame stays put. The rover's frame turns with it.
+- Left is the rover's left. Facing down the screen, that is the screen's right.
+- Across = d × cos θ and up = d × sin θ. A couple of degrees of heading error grows into centimetres, then decimetres.
+
+</Recap>
+
+</Step>
+
+</Lesson>
