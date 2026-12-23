@@ -36,7 +36,7 @@ export function DevicePanel({ monitor = true, className }: DevicePanelProps) {
   const stopButton = useRef<HTMLButtonElement>(null);
 
   return (
-    <section aria-label="Robot control panel" className={cn("rounded-xl border-2 border-line bg-surface", className)}>
+    <section aria-label="Robot control panel" className={cn("@container/device rounded-xl border-2 border-line bg-surface", className)}>
       {connected && info ? (
         <>
           <header className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5 sm:px-5">
@@ -109,12 +109,13 @@ function Connected({ dev, info, monitor }: { dev: DeviceHandle; info: DeviceInfo
 
   return (
     <div className="border-t-2 border-line">
-      <div className="grid gap-x-10 gap-y-8 p-4 sm:p-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      {/* The columns follow the panel's own width, not the window's: in a lesson it sits in the text column. */}
+      <div className="grid gap-x-10 gap-y-8 p-4 sm:p-5 @5xl/device:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="min-w-0">
           <Heading>Drive</Heading>
           {rover && <VirtualRoom rover={rover} link={link} className="mb-6" />}
-          <div className="grid items-start gap-x-6 gap-y-6 sm:grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)]">
-            <JogPad link={link} limit={limit} disabled={dev.status.suspended} className="mx-auto w-full max-w-56 sm:mx-0" />
+          <div className="grid items-start gap-x-6 gap-y-6 @md/device:grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)]">
+            <JogPad link={link} limit={limit} disabled={dev.status.suspended} className="mx-auto w-full max-w-56 @md/device:mx-0" />
             <div className="flex min-w-0 flex-col gap-5">
               <Slider label="Top speed" value={limit} onChange={setLimit} min={0.1} max={1} step={0.05} tone="orange" format={(value) => `${Math.round(value * 100)}%`} />
               <WheelCommands />

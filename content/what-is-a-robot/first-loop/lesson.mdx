@@ -1,0 +1,377 @@
+import { LoopDiagram } from "./loop-diagram";
+
+<Lesson>
+
+<Step>
+
+A new job for the rover: stop 0.30 m from a wall. The wall is somewhere between 1 and 2 m ahead, and nobody says where.
+
+Try last lesson's way first. Drive at half speed for a set time, then stop:
+
+```python
+robot.wheels(0.5, 0.5)
+sleep(5)
+robot.stop()
+```
+
+Here are three corridors, with the wall 1.0, 1.4 and 1.8 m ahead. The pad in each one marks the spot: stop on it and the rover's front is 0.30 m from the wall.
+
+<Try>Press Run and watch where each rover ends up.</Try>
+
+<BatchRunner
+  scene="wall-corridor"
+  program={{ type: "timed", steps: [[0.5, 0.5, 5]] }}
+  variants={[
+    { label: "Wall at 1.0 m", scene: { base: "wall-corridor-near", goals: [{ id: "stop", x: -0.9, y: 0, r: 0.05 }] } },
+    { label: "Wall at 1.4 m", scene: { base: "wall-corridor", goals: [{ id: "stop", x: -0.5, y: 0, r: 0.05 }] } },
+    { label: "Wall at 1.8 m", scene: { base: "wall-corridor-far", goals: [{ id: "stop", x: -0.1, y: 0, r: 0.05 }] } },
+  ]}
+  gate="ran"
+/>
+
+</Step>
+
+<Step>
+
+## What the program cannot know
+
+One program, three results. The rover ran into the first wall, drove 0.15 m past the pad in the second corridor, and stopped 0.25 m short of it in the third. No number in `sleep()` suits all three, because the program has no idea where the wall is.
+
+<Quiz>
+
+Which line could tell the program how far away the wall is?
+
+<Option feedback="That line commands the wheels. It reads nothing.">`robot.wheels(0.5, 0.5)`</Option>
+<Option feedback="That line lets time pass. It measures nothing.">`sleep(0.05)`</Option>
+<Option correct>`robot.range()`</Option>
+<Option feedback="That line writes the word wall in the console. It measures nothing.">`print("wall")`</Option>
+
+<Explain>
+
+`robot.range()` gives back the distance from the front of the rover to whatever is ahead, in metres, up to 2 m. You saw its number on the dashboard in the dark room: it was "Distance ahead".
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Read the distance, again and again
+
+One reading is no use to a moving rover. It has to keep asking. In this program `while True:` repeats the two indented lines under it, over and over. `print()` writes a value in the console, and `round(..., 2)` trims it to two decimal places.
+
+<Try>Press Run and watch the console as the rover nears the wall.</Try>
+
+<CodeLab
+  id="first-loop-print"
+  kind="rover"
+  scene="wall-corridor"
+  recorder={["wheels", "range"]}
+  maxTime={10}
+  checks={[{ type: "console", matches: "^\\d", label: "Print the distance ahead, over and over" }]}
+  hint="Run the program to continue."
+  starter={`
+    robot.wheels(0.3, 0.3)
+    while True:
+        print(round(robot.range(), 2))
+        sleep(0.5)
+  `}
+/>
+
+The readings fell from 1.41 m to 0, and the rover drove into the wall all the same. It read the distance and ignored it. Reading is not deciding.
+
+</Step>
+
+<Step>
+
+## A loop with a condition
+
+`while True:` repeats its indented lines for ever. That run ended only because the lab stops every program at a time limit.
+
+Write a <Term def="Something a program can check that is either true or false at that moment, such as whether a reading is below 0.3.">condition</Term> in place of `True`, and the loop repeats only as long as the condition is true. In a condition, `<` reads "is less than" and `>` reads "is greater than". This program backs the rover away from a wall until the wall is 1.0 m off:
+
+<LoopDiagram />
+
+The indented lines belong to the loop. The number the decision turns on, 1.0 here, is a <Term def="The value a reading is compared with to make a decision: above it the program does one thing, below it another.">threshold</Term>.
+
+</Step>
+
+<Step>
+
+## Build the loop
+
+Now the job from the start of the lesson. Indentation is part of each line.
+
+<OrderAndRun
+  id="first-loop-order"
+  kind="rover"
+  scene="wall-corridor"
+  lines={[
+    "while robot.range() > 0.3:",
+    "    robot.wheels(0.5, 0.5)",
+    "    sleep(0.05)",
+    "robot.stop()",
+  ]}
+  checks={[
+    { type: "trace", signal: "range", stat: "final", min: 0.25, max: 0.35, label: "Stop 25 to 35 cm from the wall" },
+    { type: "no-collisions" },
+    { type: "expr", python: "sim.stopped", label: "Stop the wheels after the loop", fail: "The program ran out of lines with the wheels still commanded forward. The lab stopped the rover, not your program." },
+  ]}
+  recorder={["wheels", "range"]}
+  explain="As long as the wall is more than 0.3 m away, the loop keeps the wheels on and lets 0.05 s pass. The first reading at or under 0.3 ends the loop, and the line after it stops the wheels."
+>
+  Put these in order so the rover stops 0.30 m from the wall.
+</OrderAndRun>
+
+</Step>
+
+<Step>
+
+## Write it yourself
+
+Same job, an empty editor, and three walls. The lab runs your program with the wall 1.0, 1.4 and 1.8 m ahead, and it has to pass in all three. A keyboard helps here.
+
+<CodeLab
+  id="first-loop-stop"
+  kind="rover"
+  scene="wall-corridor"
+  variants={[
+    { label: "Wall at 1.0 m", scene: "wall-corridor-near" },
+    { label: "Wall at 1.4 m", scene: "wall-corridor" },
+    { label: "Wall at 1.8 m", scene: "wall-corridor-far" },
+  ]}
+  checks={[
+    { type: "trace", signal: "range", stat: "final", min: 0.25, max: 0.35, label: "Stop 25 to 35 cm from the wall" },
+    { type: "no-collisions" },
+    { type: "finish-within", seconds: 15 },
+  ]}
+  maxTime={20}
+  recorder={["wheels", "range"]}
+  hints={[
+    "Which reading tells you how far the wall is? Should the rover keep driving while that number is big, or while it is small?",
+    "A `while` line repeats its indented lines as long as its condition is true. Your condition can compare `robot.range()` with a number. The line after the loop runs once the condition is false.",
+    "To stop 0.5 m from a wall at quarter speed: `while robot.range() > 0.5:` then, indented, `robot.wheels(0.25, 0.25)` and `sleep(0.05)`; then, not indented, `robot.stop()`.",
+  ]}
+  starter={`
+    # Stop 0.30 m from the wall, wherever it is.
+  `}
+  solution={`
+    while robot.range() > 0.3:
+        robot.wheels(0.5, 0.5)
+        sleep(0.05)
+    robot.stop()
+  `}
+>
+  Drive toward the wall and stop with the front of the rover 0.25 to 0.35 m from it. The wall can be anywhere from 1 to 2 m ahead.
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## A loop that chooses
+
+A box slides toward the rover. This rover is shy: it backs away whenever the box is closer than 0.30 m, and stays still otherwise.
+
+That takes a choice on every pass of the loop. The line under `if` runs when its condition is true. The line under `else` runs when it is not.
+
+<CodeLab
+  id="first-loop-shy"
+  kind="rover"
+  scene="sliding-box"
+  variants={[
+    { label: "Box at 0.12 m/s", scene: "sliding-box-slow" },
+    { label: "Box at 0.15 m/s", scene: "sliding-box" },
+    { label: "Box at 0.18 m/s", scene: "sliding-box-fast" },
+  ]}
+  checks={[
+    { type: "no-collisions" },
+    { type: "trace", signal: "range", stat: "final", min: 0.25, max: 0.45, label: "End 25 to 45 cm from the box" },
+  ]}
+  maxTime={10}
+  recorder={["wheels", "range"]}
+  blankChoices={[["0.03", "0.3", "30"], ["-0.5", "-0.1", "0.5"], ["-0.5", "-0.1", "0.5"]]}
+  hints={[
+    "When the box is close, which way should the wheels turn?",
+    "Negative wheel commands drive backwards. The `if` line decides when. The indented line under it decides what.",
+    "To back away from anything closer than 0.5 m at a quarter of full speed: `if robot.range() < 0.5:` then, indented, `robot.wheels(-0.25, -0.25)`.",
+  ]}
+  starter={`
+    while True:
+        if robot.range() < ___:
+            robot.wheels(___, ___)
+        else:
+            robot.stop()
+        sleep(0.05)
+  `}
+  solution={`
+    while True:
+        if robot.range() < 0.3:
+            robot.wheels(-0.5, -0.5)
+        else:
+            robot.stop()
+        sleep(0.05)
+  `}
+>
+  Fill the three blanks. Back away whenever the box is closer than 0.30 m, and do not let it touch you. The box slides for 7 s and the lab ends the program at 10 s.
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## Look less often
+
+Back to the wall, 1.4 m ahead. This is your loop with two numbers changed: the rover drives at full speed, and it sleeps for a whole second between looks.
+
+<PredictPanel
+  question="What happens this time?"
+  options={[
+    { label: "It stops 0.30 m from the wall, as before", feedback: "For that, a reading would have to be taken as the rover passes 0.30 m. This loop reads once a second, and the rover covers half a metre between two readings." },
+    { label: "It stops a little closer than before", feedback: "It does get closer, by a lot. Its last reading above 0.3 came with less than half a metre to go, and it drove on for a full second." },
+    { label: "It hits the wall", correct: true },
+  ]}
+  explain="At full speed the rover covers 0.5 m between two looks. Its third look read 0.42 m, which is more than 0.3, so it drove on for another second and met the wall on the way. A loop that sleeps too long acts on old readings. You saw the same thing in the first lesson, when the autopilot checked once a second."
+>
+  <CodeLab
+    id="first-loop-slow"
+    kind="rover"
+    scene="wall-corridor"
+    readOnly
+    recorder={["wheels", "range"]}
+    maxTime={10}
+    starter={`
+      while robot.range() > 0.3:
+          robot.wheels(1, 1)
+          sleep(1)
+      robot.stop()
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## One more delivery
+
+A last job, and it needs no sensor. The pad is 0.5 m ahead, as in the last lesson, and your program from then still fits: half speed for 2 s is 0.5 m. This time the rover carries a package.
+
+```python
+robot.wheels(0.5, 0.5)
+sleep(2)
+robot.stop()
+```
+
+<PredictPanel
+  question="Where does the loaded rover stop?"
+  options={[
+    { label: "On the pad, as before", feedback: "For that, the wheels would have to turn exactly as fast with the package on board as they did without it." },
+    { label: "Short of the pad", correct: true },
+    { label: "Past the pad", feedback: "A loaded rover does take a little longer to stop. It loses far more by driving slower the whole way." },
+  ]}
+  explain="It stops 0.10 m short. Same program, same commands, different result. Something between the command and the wheels changed. That is chapter 2."
+>
+  <BatchRunner
+    scene={{ base: "pad-strip", goals: [{ id: "A", x: -0.5, y: 0, r: 0.05, label: "A" }] }}
+    program={{ type: "timed", steps: [[0.5, 0.5, 2]] }}
+    variants={[{ label: "With the package", payload: true }]}
+    show={{ ruler: true, distances: true }}
+    narrow
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+```python
+while robot.range() < 0.3:
+    robot.wheels(0.5, 0.5)
+    sleep(0.05)
+robot.stop()
+```
+
+<Quiz>
+
+This program runs with the wall 1.0 m ahead. What happens?
+
+<Option feedback="The word while means as long as, not until. Is 1.0 less than 0.3?">The rover stops 0.30 m from the wall</Option>
+<Option correct>The rover does not move</Option>
+<Option feedback="The lines inside the loop never run, so the wheels are never switched on.">The rover hits the wall</Option>
+
+<Explain>
+
+At the first check the range is 1.0, and 1.0 is not less than 0.3. The condition is false, so the loop is skipped and `robot.stop()` runs at once.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+Inside a loop you write `robot.wheels(0.5, 0.5)` but no `sleep()`. Why does the rover not move?
+
+<Option correct>Time only passes inside `sleep()`, and the loop never lets any pass</Option>
+<Option feedback="0.5 is half speed, which is plenty. The problem is time.">0.5 is too slow to get the rover moving</Option>
+<Option feedback="A command stays in force until another replaces it. Nothing replaces this one. No time passes for it to act in.">The command is cancelled at the end of each pass</Option>
+
+<Explain>
+
+You saw this in the last lesson, when the `sleep(1)` line was deleted. The lab stops a loop like this and says that time stood still.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+`robot.range()` gives back 2.0. What do you know?
+
+<Option correct>Nothing the sensor can detect is within 2 m ahead</Option>
+<Option feedback="2.0 is the most this sensor ever reports. A wall 2 m away gives it, and so does a wall 10 m away.">There is a wall exactly 2 m ahead</Option>
+<Option feedback="2.0 is what a working sensor reads in open space. Chapter 4 shows when it really does miss things.">The sensor is broken</Option>
+
+<Explain>
+
+The sensor reaches 2 m. A reading of 2.0 means "nothing in range", and that is all it means.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `while condition:` repeats its indented lines as long as the condition is true. `while True:` repeats them for ever.
+- A loop that reads a sensor and decides from it makes the rover react to where the wall really is.
+- A loop that sleeps too long acts on old readings.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: be the loop on a real rover">
+
+Put the rover on the floor about 1 m from a wall or a big box, facing it, with a ruler beside it. Connect it. The trace is the number `robot.range()` gives back, live.
+
+<LiveRange seconds={8} title="Distance ahead" />
+
+<DevicePanel />
+
+Drive forward with the pad, watch the number, and let go when it reads 0.30 m. Then measure the gap. Your loop in the simulator stopped a little under 0.30 m from the wall. A person takes about a quarter of a second to react, so expect to stop several centimetres closer than that. Next, move your hand slowly toward the sensor and watch the reading fall, as it did for the sliding box.
+
+A real distance sensor sometimes returns one wild reading. If the trace jumps, that is chapter 4's subject. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
