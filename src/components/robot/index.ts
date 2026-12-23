@@ -42,3 +42,5 @@ export { WiringBoard } from "./wiring-board";
 export type { WiringBoardGate, WiringBoardLamp, WiringBoardProps } from "./wiring-board";
 export { MotorBench } from "./motor-bench";
 export type { MotorBenchGate, MotorBenchProps } from "./motor-bench";
+export { OdometryView } from "./odometry-view";
+export type { OdometryViewProps, OdometryGate } from "./odometry-view";

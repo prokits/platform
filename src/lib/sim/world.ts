@@ -181,13 +181,20 @@ export function distanceToTape(world: World, p: Vec2): { distance: number; width
 /**
  * What a downward-facing reflectance sensor sees at `p`:
  * 1 over bare floor, 0 over the middle of dark tape, with a soft edge the size of the sensor spot.
+ * Where tapes of different widths meet (a stripe across a track), the reading is the darkest any one of them gives.
  */
 export function reflectanceAt(world: World, p: Vec2, spot = 0.006): number {
-  const { distance, width } = distanceToTape(world, p);
-  if (!Number.isFinite(distance)) return 1;
-  const edge = width / 2;
-  const t = (distance - (edge - spot)) / (2 * spot);
-  return Math.min(1, Math.max(0, t));
+  let darkest = 1;
+  for (const tape of world.tapes ?? []) {
+    const n = tape.points.length;
+    const count = tape.closed ? n : n - 1;
+    let best = Infinity;
+    for (let i = 0; i < count; i++) best = Math.min(best, closestOnSegment(p, tape.points[i], tape.points[(i + 1) % n]).distance);
+    if (!Number.isFinite(best)) continue;
+    const t = (best - (tape.width / 2 - spot)) / (2 * spot);
+    darkest = Math.min(darkest, Math.max(0, t));
+  }
+  return darkest;
 }
 
 export function insideGoal(goal: Goal, p: Vec2): boolean {

@@ -585,6 +585,7 @@ the scene a `view` that shows only the part where things happen.
 | `test-loop-cargo`, `test-loop-cargo-clockwise` | The same with the cargo rover: a full crate, 0.04 m/s lost from each wheel, motor lag 0.3 s speeding up and 0.1 s braking. |
 | `race-a`, `race-b` | The line race's practice tracks, cargo rover: 7.08 m (par 17.7 s), and 7.76 m with a bay of 25 cm curves (par 20.4 s). |
 | `box-on-line` | The test loop, cargo rover, with a box across the top straight (goals `east` and `west` on its faces). |
+| `station-loop` | The test loop with a 2 cm stripe across the tape at the start line and at every quarter of a lap: 0, 1.17, 2.34 and 3.51 m round. All four line sensors read dark over a stripe. Standard rover. No goals. |
 
 The code lab's scenes (`open-floor`, `corridor`, `wall-stop`, `square-course`, `slalom`, `line-loop`,
 `line-s-curve`, `maze-simple`, `parking`, `obstacle-field`) work here too, and these rooms work in a code lab.
@@ -1168,6 +1169,98 @@ Inside a `<PredictPanel>` the map stays locked until the learner has committed. 
 played: its whole path appears at once. `plant="park"` and the scores `settle-time` and `overshoot` from the
 plan are not built.
 
+### Where the counts say it is: `<OdometryView>`
+
+Chapter 7's widget for dead reckoning: working out where the rover is from its wheel counts alone. Three modes,
+one per idea. Violet is always what the counts say; blue is where the rover really is.
+
+```mdx
+<OdometryView mode="step" pose={[1, 0.5, 30]} wheels={[0.1, 0.1]} hide={["x"]} />
+
+<OdometryView mode="straight" distance={2} wheelBias={0.006} />
+
+<OdometryView mode="track" rover="realistic-1" laps={20} gate={{ type: "tried-both" }} />
+```
+
+| Prop | Default | |
+| --- | --- | --- |
+| `mode` | | `"step"`: one move at a time, with the sums. `"straight"`: a straight drive with a mismatched wheel, and the two errors it makes. `"track"`: laps of the station loop, with and without resets at the stripes. |
+| `pose` | `[1, 0.5, 30]` | Step mode. Where the rover starts: x and y in metres, heading in degrees. |
+| `wheels` | `[0.1, 0.1]` | Step mode. How far the left and right wheels roll in the first move, metres. The sliders go from −0.10 to 0.10. |
+| `hide` | `[]` | Step mode. Any of `"x"`, `"y"`, `"theta"`. The working keeps those answers back for the first move, and the sliders are fixed until it has been made. |
+| `distance` | `2` | Straight mode. How far the counts are driven to, metres. |
+| `wheelBias` | `0.006` | Straight mode. How much farther the right wheel rolls per turn than the count allows for: 0.006 is 0.6%. |
+| `rover` | `"realistic-1"` | Track mode. `"realistic-1"`, `"realistic-2"`, `"realistic-3"` (the presets in `REALISTIC`), `"clean"` (no noise at all), or `{ seed, noise }` for your own. |
+| `laps` | `20` | Track mode. Laps in a run. |
+| `resets` | `false` | Track mode. Whether "Reset at the stripes" starts switched on. |
+| `gate` | | `{ type: "moved", count }` (step: that many moves made; 1 if `count` is left out), `{ type: "ran" }` (straight: one drive finished; track: every lap done), `{ type: "tried-both" }` (track: a whole lap driven with resets off and a whole lap with them on). |
+| `title`, `caption` | `"One move"`, `"Two errors"`, `"Station loop"` | |
+
+**Step mode.** The learner sets how far each wheel rolls and presses Move. The rover slides, then turns, and the
+working beside it shows the four sums of `update_pose()` with this move's numbers: forward is the average of the
+two wheels, the turn is their difference divided by the wheel base (0.14 m), and across and up are the forward
+distance split along the heading the rover had *before* the move. A violet ghost shows where the next move will
+end. The last four moves are listed under the working. From the default pose, 0.10 and 0.10 end at (1.087, 0.550);
+0.03 and 0.05 go 0.040 m forward and turn 0.143 rad, which is 8.2°.
+
+To ask for a number, hide it and put the question beside the widget. Either a `<NumericAnswer>` under it:
+
+```mdx
+<OdometryView mode="step" hide={["x"]} />
+
+<NumericAnswer answer={1.087} tolerance={0.002} unit="m" hint="Across is the forward distance times cos(30°).">
+  What is the rover's x after this move?
+</NumericAnswer>
+```
+
+or a `<PredictPanel>` round it, which locks Move until the learner has committed and then marks the guess against
+what the move did. The widget reports the first hidden quantity: the new x, the new y, or the turn in degrees.
+
+```mdx
+<PredictPanel
+  prompt="How far does the rover turn?"
+  guess={{ label: "Turn", unit: "°", min: 0, max: 20, step: 0.1, answer: "measured", tolerance: 0.5 }}
+>
+  <OdometryView mode="step" wheels={[0.03, 0.05]} hide={["theta"]} gate={{ type: "moved", count: 3 }} />
+</PredictPanel>
+```
+
+**Straight mode.** The program drives until the counts say `distance`, with a right wheel that is slightly
+larger than the count allows for. The picture follows the rover: its true path in blue, the line the counts
+believe in violet, and two violet ghosts. One sits on the true path at the counted distance: the *distance error
+only*. The other sits on the counted line at the true distance: the *heading error only*. A strip under the
+picture shows the whole drive to scale. Inside a `<PredictPanel>` the drive waits for the commit; on its own it
+has a "Drive 2 m" button.
+
+| Drive, `wheelBias` 0.006 | Time | Distance error only | Heading error only | Rover has turned |
+| --- | --- | --- | --- | --- |
+| 2 m | 5.0 s | 0.6 cm | 8.6 cm | 4.9° |
+| 4 m | 10.0 s | 1.2 cm | 34.4 cm | 9.8° |
+
+Twice the distance doubles the distance error and quadruples the heading error. That is the point of 7.2.
+
+**Track mode.** The rover follows the station loop (`stationLoop()`: chapter 5's test loop, 4.685 m round, with a
+2 cm stripe across the tape at 0, 1.171, 2.342 and 3.513 m) at 0.25 m/s and counts how far round it has gone. A
+violet ghost is drawn where the count puts it; a chart shows how far the count is behind the truth, lap by lap.
+With "Reset at the stripes" on, each stripe the sensor bar crosses sets the count to that stripe's known
+distance, and a green ring marks it. Playback runs at 1×, 10× or 50×.
+
+| After 20 laps, no resets | Count behind the truth |
+| --- | --- |
+| `"clean"` | 25.6 cm |
+| `"realistic-1"` | 63.7 cm |
+| `"realistic-2"` | 10.5 cm |
+| `"realistic-3"` | 78.2 cm |
+
+Even the clean rover drifts: the line follower weaves, so the wheels roll farther than the loop is long. With
+resets the count is never more than 1.5 cm out on any of the four. `pnpm test:odometry` holds these numbers.
+
+Track mode always uses the station loop; the plan's `scene` prop is not built. With reduced motion the step
+mode's slide and turn are skipped and its camera jumps instead of gliding; the straight drive and the laps
+still play, because they are the simulation. The model, with no React, is
+`src/components/robot/odometry-view/model.ts`: `moveBy()` for one move, `straightRun()` for the drive,
+`LoopCount` for the loop.
+
 ### Tape tracks: `src/lib/sim/tracks.ts`
 
 The loops of tape for the line-following lessons, with no React. A widget or a scene takes its world from here.
@@ -1176,6 +1269,7 @@ The loops of tape for the line-following lessons, with no React. A widget or a s
 | --- | --- |
 | `testLoop(direction?)` | Chapter 5's loop: a rounded rectangle 1.6 × 1.0 m with 0.3 m corners in a 2.0 × 1.4 m room, 4.69 m round, 4 cm tape. `"anticlockwise"` (the default) or `"clockwise"`. |
 | `raceA()`, `raceB()` | The practice tracks of 5.8: 7.08 m, par 17.7 s; and 7.76 m with a bay of 25 cm curves, par 20.4 s. |
+| `stationLoop()`, `STRIPE` | The test loop with four stripes across the tape, at the start line and every quarter of a lap after it (`track.stripes` holds their distances). A stripe is 2 cm wide and 12 cm long, so all four line sensors go dark over one. |
 | `boxOnLine()` | The test loop with a box across the top straight, and goals `east` and `west` on its faces. A line follower drives into it at about 5.5 s and stays pressed there. |
 | `trackWorld(seed)` | A new closed track from a seed: 5 to 8 m, curves no tighter than 25 cm, turns both ways, in a room of at most 2.8 × 2.2 m, starting on its longest straight in a direction the seed picks, with its par. `TRACK_SEEDS` lists seeds that are checked. |
 | `makeTrack({ name, start, pieces, room })` | Your own track from pieces: `{ straight: 0.8 }`, `{ left: 0.3 }`, `{ right: 0.25, angle: 60 }`. It throws if the pieces do not come back to the start. |
@@ -1401,6 +1495,7 @@ numbers in questions.
 | --- | --- |
 | `Rover(world, params?, noise?, seed?)` | The robot in a world. Command with `setWheels(l, r)` (fractions −1..1) or `setTwist(v, w)` (m/s, rad/s); advance with `step(dt)`. Sense with `range()`, `scan(count, maxRange)`, `line()`, `encoders()`, `heading()`. State: `pose`, `left`, `right`, `bumper`, `collisions`, `odometer`, `time`, `reached` (ids of goals touched). |
 | `RoverNoise` | `{ range, wheelSlip, wheelBias, gyro, gyroDrift, line }`: all zero by default. Turn them up to show why the simple version fails. |
+| `REALISTIC` | Three ready-made rovers with the faults of a real one, each `{ name, seed, noise }`: a wheel mismatch of 0.6%, −0.3% and 0.9%, with 2% wheel slip, a gyro that drifts 0.0003 rad/s and gyro noise of 0.001 rad/s. Chapter 7 uses them wherever it says "a realistic rover". |
 | `World` data | `{ bounds: room(w, h), obstacles, tapes?, goals?, start }`. Obstacles: `{kind: "rect", x, y, w, h, angle?}` (x, y is the centre), `{kind: "circle", x, y, r}`, `{kind: "wall", a, b}`. Tape: `{points, width, closed?}`. Goal: `{id, x, y, r, label?}`. |
 | World queries | `compileWorld(world)`, then `raycast(cw, origin, angle, maxRange)`, `discCollides(cw, p, radius)`, `clearance(cw, p)`; `reflectanceAt(world, p)`, `distanceToTape(world, p)`, `insideGoal(goal, p)`. |
 | Differential drive | `wheelsToTwist`, `twistToWheels`, `stepDiffDrive`, `stepUnicycle`, `turningCentre`, `robotToWorld`, `worldToRobot`, `pose()`. |

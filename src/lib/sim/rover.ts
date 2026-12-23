@@ -96,6 +96,17 @@ export type RoverNoise = {
   line?: number;
 };
 
+/**
+ * The course's three realistic rovers (lesson 3.5 onward): the right tyre a fraction of a percent larger or smaller
+ * than the left, wheels that slip 2%, and a gyro that drifts 1° a minute with a little wobble.
+ * "Realistic 1" is `REALISTIC[0]`. Each has its own seed, so its slip is the same on every run.
+ */
+export const REALISTIC: readonly { name: string; seed: number; noise: RoverNoise }[] = [0.006, -0.003, 0.009].map((wheelBias, i) => ({
+  name: `Realistic ${i + 1}`,
+  seed: i + 1,
+  noise: { wheelBias, wheelSlip: 0.02, gyroDrift: 0.0003, gyro: 0.001 },
+}));
+
 export type RoverFrame = {
   t: number;
   pose: Pose;

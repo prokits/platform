@@ -67,6 +67,8 @@ export type Track = {
   startLine: [Vec2, Vec2];
   /** The lap time to beat, s, on tracks that have one. */
   par?: number;
+  /** Stripes across the tape: how far round the lap each one is, m, in driving order. */
+  stripes?: number[];
 };
 
 export type TrackSpec = {
@@ -140,6 +142,27 @@ export function roundedRectangle(w: number, h: number, r: number): TrackPiece[] 
 export function testLoop(direction: "anticlockwise" | "clockwise" = "anticlockwise"): Track {
   const track = makeTrack({ name: "test-loop", start: { x: 0, y: -0.5, theta: 0 }, pieces: roundedRectangle(1.6, 1.0, 0.3), room: [2.0, 1.4] });
   return direction === "clockwise" ? reverseTrack(track) : track;
+}
+
+/** A stripe across the tape: 2 cm of tape 12 cm long, so all four line sensors are over it at once even when the rover is a little off the line. */
+export const STRIPE = { width: 0.02, length: 0.12 };
+
+/**
+ * Lesson 7.2's loop: the test loop with four stripes across the tape, a quarter of a lap apart (1.17 m), the first at
+ * the start. Each lies in the middle of a straight. A rover that counts its wheel turns can set the count right at each one.
+ */
+export function stationLoop(): Track {
+  const track = testLoop();
+  const total = track.along[track.along.length - 1];
+  const stripes = [0, 1, 2, 3].map((i) => (i * total) / 4);
+  const tapes = stripes.map((s) => {
+    const at = trackPoint(track, s);
+    const nx = -Math.sin(at.theta);
+    const ny = Math.cos(at.theta);
+    const half = STRIPE.length / 2;
+    return { points: [{ x: at.x - nx * half, y: at.y - ny * half }, { x: at.x + nx * half, y: at.y + ny * half }], width: STRIPE.width };
+  });
+  return { ...track, name: "station-loop", world: { ...track.world, tapes: [...(track.world.tapes ?? []), ...tapes] }, stripes };
 }
 
 /** The first practice track of the line race: a rounded rectangle 2.2 × 1.6 m, 7.08 m round. Par 17.7 s (`parOf`; a test holds it there). */

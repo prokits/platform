@@ -8,7 +8,7 @@
  * watches: in a room much wider than this it is a speck on a phone. Where a lesson needs a long room, `view`
  * shows only the part where things happen.
  */
-import { CARGO, type Obstacle, type Track, boxOnLine, raceA, raceB, room, testLoop } from "@/lib/sim";
+import { CARGO, type Obstacle, type Track, boxOnLine, raceA, raceB, room, stationLoop, testLoop } from "@/lib/sim";
 import type { RoverScene } from "./types";
 
 const FRONT = 0.09;
@@ -323,6 +323,7 @@ export const COURSE_SCENES = {
   "test-loop-clockwise": trackScene("Test loop", testLoop("clockwise")),
   "test-loop-cargo": trackScene("Test loop", testLoop(), true),
   "test-loop-cargo-clockwise": trackScene("Test loop", testLoop("clockwise"), true),
+  "station-loop": trackScene("Station loop", stationLoop()),
   "race-a": trackScene("Race A", raceA(), true),
   "race-b": trackScene("Race B", raceB(), true),
   "box-on-line": trackScene("Box on the line", boxOnLine(), true),
@@ -359,6 +360,7 @@ export const COURSE_SCENE_SUMMARIES: Record<CourseSceneName, string> = {
   "test-loop-clockwise": "The test loop, with the rover starting the other way round.",
   "test-loop-cargo": "The test loop with the cargo rover: a full crate on board, and motors ten times slower to respond.",
   "test-loop-cargo-clockwise": "The test loop, clockwise, with the cargo rover.",
+  "station-loop": "The test loop with four stripes across the tape, a quarter of a lap (1.17 m) apart, the first at the start.",
   "race-a": "The line race's first practice track: a rounded rectangle 2.2 by 1.6 m, 7.08 m round. Cargo rover. Par 17.7 s.",
   "race-b": "The second practice track: 7.76 m, with a bay of 25 cm curves both ways pushed into its top side. Cargo rover. Par 20.4 s.",
   "box-on-line": "The test loop with a box across the tape on the top straight, and marks `east` and `west` on its faces. Cargo rover.",
