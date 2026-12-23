@@ -23,6 +23,8 @@ export { DrawPrediction } from "./draw-prediction";
 export type { DrawPredictionProps } from "./draw-prediction";
 export { FrameExplorer } from "./frame-explorer";
 export type { FrameExplorerGate, FrameExplorerProps, FrameReadout } from "./frame-explorer";
+export { RangeProbe } from "./range-probe";
+export type { RangeProbeGate, RangeProbeProps } from "./range-probe";
 export { WiringBoard } from "./wiring-board";
 export type { WiringBoardGate, WiringBoardLamp, WiringBoardProps } from "./wiring-board";
 export { MotorBench } from "./motor-bench";

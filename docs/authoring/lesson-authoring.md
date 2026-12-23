@@ -756,6 +756,65 @@ pinned by `scripts/test-frames.mjs`. On a phone a 4 m mat is about 270 px wide, 
 number carries it there, and a second example with a wider angle shows it. The colours are the course's usual
 ones, not red x and green y: the room's frame is ink, the rover's is blue. Try it at `/dev/frames`.
 
+### A distance sensor and things to point it at: `<RangeProbe>`
+
+How a distance sensor gets its number, and where the number is wrong. The rover sits at the left of a table and
+looks along it; the learner turns a wall, drags things into the beam and reads what each sensor says against what
+is really there. A global.
+
+```mdx
+<PredictPanel question="The wall is 1 m away. How long until the echo comes back?" options={[...]}>
+  <RangeProbe timeOfFlight />
+</PredictPanel>
+
+<PredictPanel
+  question="Turn the wall away from square-on. At what angle does the sensor stop hearing it?"
+  guess={{ label: "Angle when the echo is lost", unit: "°", min: 0, max: 90, step: 1, answer: "measured", tolerance: 5 }}
+>
+  <RangeProbe objects={["wall"]} gate={{ type: "found", spots: ["angled-wall"] }} />
+</PredictPanel>
+
+<RangeProbe sensor="both" objects={["wall", "glass", "cushion", "post"]}
+  gate={{ type: "found", spots: ["glass", "cushion", "too-close"] }} />
+
+<RangeProbe sensor="both" objects={["doorway"]} />
+```
+
+The sonar is cyan: a cone of sound 15° to each side, drawn as a lit wedge and a fan of rays. A ray that comes
+back is solid, and the one the sensor hears is thick with a dot where it landed. A ray that bounces away is
+faint, with an arrow leaving the surface. The laser is violet: one thin beam. Both read at most 2 m and at least
+0.02 m, and a miss reads "2.00 m (no echo)".
+
+| Prop | What it does |
+| --- | --- |
+| `sensor` | `"sonar"` (default), `"lidar"` or `"both"`. |
+| `objects` | What is on the table: any of `"wall"`, `"glass"`, `"cushion"`, `"post"` (a chair leg), or `"doorway"` alone. One thing sits straight ahead. Several start with the wall at the back and the rest to the sides, out of the beam. Defaults to a wall. |
+| `distance`, `initialDistance` | A distance slider's range in metres, and where it starts (default 1 m). Without `distance` there is no slider and the learner drags. With a doorway the slider is always there (default 0.3 to 2 m, starting at 1.5) and it is the rover that moves. |
+| `wallAngle`, `initialWallAngle` | The range of the slider that turns the wall, in degrees from square-on (default −80 to 80), or `false` for no slider; and the angle to start at. With `timeOfFlight` the default is no slider. |
+| `draggable` | Let the learner drag the things (default true). The wall slides toward and away from the sensor; the rest go anywhere on the table. |
+| `showRays` | Draw the rays as well as the lit wedge (default true). |
+| `timeOfFlight` | Add the stopwatch: a click travels out and back as wavefronts, a strip times it in milliseconds, and an "Echo time" readout joins the others. |
+| `gate` | `{ type: "found", spots: [...] }` or `{ type: "moved" }`. Spots: `"angled-wall"` (the wall is in range and the sonar hears nothing), `"glass"` (glass straight ahead: the laser passes through), `"cushion"` (a cushion straight ahead: the sound is swallowed), `"thin-post"` (the sonar hears a chair leg the laser beam passes), `"too-close"` (something nearer than 2 cm). |
+| `badge`, `title`, `caption` | What the strip says once a `found` gate is met (default "All found"); the name in the strip; a line under the stage. |
+
+Inside a `<PredictPanel>` the readings and the rays are held back until the guess is locked in: only the shape
+of the cone shows, lying under the things, so it says nothing about what stops it.
+
+- With `timeOfFlight` the panel sends the click ("Lock in and run") and the run ends when the echo is back, or
+  after 11.66 ms when nothing comes back.
+- Without it the picture is the answer, so the panel only locks the guess in. With a `found` gate the outcome
+  counts as seen when the spots are found; with none, at once. A slider guess whose `answer` is `"measured"` is
+  told the angle at which the echo of a lone wall is lost: 21°.
+
+Numbers a lesson can quote, pinned by `scripts/test-range-probe.mjs`: a wall square-on at 1 m reads 1.00 m and
+its echo takes 5.83 ms; the echo of a flat wall is kept to 20° and lost at 21°, either way, at any distance;
+from 1.5 m a 0.5 m doorway reads about 1.5 m (the door posts answer) and inside 0.93 m the sonar hears the back
+wall of the room, 0.45 m beyond the doorway; the laser sees through the doorway from anywhere. A cushion
+straight ahead swallows the sound that lands on it, and it also shades the part of a wall behind it that would
+have answered, so with the cushion on the beam's centre line and within about 1.5 m the sonar reads "no echo". The strip's messages
+are a word or two ("No echo", "Laser misses", "Too close"), because the strip is one short line on a phone.
+Try it at `/dev/range-probe`.
+
 ### Your own rover widget: `useRoverSim`, `RoverRoom`, `DrivePad`
 
 When the lesson needs a rule or a gate the shared widgets do not have, write a small client component.
