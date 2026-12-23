@@ -6,6 +6,9 @@ import { CodeBlock } from "@/components/lesson/code-block";
 import { LessonLab } from "@/components/codelab/lesson-lab";
 import { BatchRunner } from "@/components/codelab/batch-runner";
 import { OrderAndRun } from "@/components/codelab/order-and-run";
+import { FlightRecorder } from "@/components/codelab/flight-recorder";
+import { ClipQuiz } from "@/components/codelab/clip-quiz";
+import { ExplainMoment } from "@/components/codelab/explain-moment";
 
 /** Everything a lesson file can use without importing it. */
 const components: MDXComponents = {
@@ -45,6 +48,12 @@ const components: MDXComponents = {
   OrderAndRun,
   // One program on several rovers or in several rooms at once: side by side, or drawn over each other.
   BatchRunner,
+  // A finished run to scrub through: the world, the recorder's lanes and one timeline. Can ask for a moment.
+  FlightRecorder,
+  // "What went wrong?": a replay of a failing run, a question, then the replay again with the cause marked.
+  ClipQuiz,
+  // The written question a project ends with, tied to a moment in a run of a code lab on the page.
+  ExplainMoment,
   Term,
   Callout,
   Try,

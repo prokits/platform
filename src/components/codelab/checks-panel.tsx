@@ -39,12 +39,15 @@ export function ChecksPanel({
   scene,
   caseLabel = "",
   toCode,
+  readOnly = false,
 }: {
   lab: LabController;
   checks: CheckSpec[];
   scene: Scene;
   caseLabel?: string;
   toCode?: { label: string; go: () => void };
+  /** The code cannot be changed, so a miss is not followed by advice to change it. */
+  readOnly?: boolean;
 }) {
   const states = useLab(lab, (l) => decided(l, checks.length));
   const phase = useLab(lab, (l) => l.phase);
@@ -64,7 +67,7 @@ export function ChecksPanel({
 
   // The button stands in for the advice where the lab is one column wide; side by side, the code is already there.
   const offer = toCode !== undefined && ended && !passed && !robot ? toCode : null;
-  const advice = <span className={cn(offer && "@max-3xl/lab:hidden")}> Change the code and run it again.</span>;
+  const advice = readOnly ? null : <span className={cn(offer && "@max-3xl/lab:hidden")}> Change the code and run it again.</span>;
   let verdict: ReactNode = "Run your code to see how it does.";
   if (robot) verdict = "Checks run in the simulator only.";
   else if (phase === "starting" || phase === "live") verdict = "Checking as it runs.";
@@ -140,7 +143,9 @@ export function ChecksPanel({
                 )}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold leading-snug text-ink">{label}</div>
+                <div className="text-sm font-bold leading-snug text-ink">
+                  <CodeText text={label} boxed />
+                </div>
                 {/* The hint and the message share one cell, so the row is as tall as the taller of the two
                     and swapping them moves nothing. Narrow labs keep room for two lines. */}
                 <div className="mt-0.5 grid min-h-[2lh] text-[0.8125rem] leading-snug @lg/lab:min-h-[1lh]">

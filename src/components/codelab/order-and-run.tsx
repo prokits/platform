@@ -224,7 +224,7 @@ function Puzzle({
     program.current = programOf;
   });
   useEffect(() => {
-    const entry = registerLab({ id, kind, code: () => program.current(live.current.order), worlds: () => lab.config.worlds, lastRun: () => lastRun.current });
+    const entry = registerLab({ id, kind, code: () => program.current(live.current.order), worlds: () => lab.config.worlds, lastRun: () => lastRun.current, player: lab });
     shared.current = entry;
     return () => {
       shared.current = null;

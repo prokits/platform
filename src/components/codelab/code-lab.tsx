@@ -16,17 +16,21 @@ import {
   type LabResult,
   type LabVariant,
   type LabWorld,
+  type ReplaySpec,
   type RobotAdapter,
   type RunTarget,
+  SIM_VERSION,
   SceneError,
   type SceneInput,
   type SharedLab,
   findBlanks,
   readShareLink,
+  replayLink,
   resolveScene,
   resolveWorlds,
   runtime,
   shareLink,
+  toolboxImports,
   toolboxStore,
 } from "@/lib/python";
 import type { RoverNoise } from "@/lib/sim";
@@ -239,6 +243,9 @@ export function CodeLab(props: CodeLabProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, worldsKey]);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const origin = useMemo<LabOrigin>(() => ({ scene, variants, noise, pen, show }), [worldsKey]);
+
   if ("problem" in resolved) {
     return (
       <div className="not-prose rounded-xl border-2 border-line bg-surface px-5 py-4" data-codelab-problem>
@@ -248,13 +255,17 @@ export function CodeLab(props: CodeLabProps) {
     );
   }
   // A different lab (or a different save slot) starts from scratch.
-  return <Lab key={`${props.storageKey ?? props.id}:${kind}`} {...props} worlds={resolved.worlds} />;
+  return <Lab key={`${props.storageKey ?? props.id}:${kind}`} {...props} worlds={resolved.worlds} origin={origin} />;
 }
+
+/** What the lesson wrote to say where a lab runs: the stuff a replay link carries, since the worlds made from it are far too big to. */
+type LabOrigin = Pick<CodeLabProps, "scene" | "variants" | "noise" | "pen" | "show">;
 
 function Lab({
   id,
   kind,
   worlds,
+  origin,
   starter: rawStarter,
   solution: rawSolution,
   checks: rawChecks,
@@ -277,7 +288,7 @@ function Lab({
   hardware,
   children,
   className,
-}: Omit<CodeLabProps, "scene" | "variants" | "noise" | "pen" | "show"> & { worlds: LabWorld[] }) {
+}: Omit<CodeLabProps, "scene" | "variants" | "noise" | "pen" | "show"> & { worlds: LabWorld[]; origin: LabOrigin }) {
   const starter = useMemo(() => tidyCode(rawStarter), [rawStarter]);
   const solution = useMemo(() => (rawSolution === undefined ? undefined : tidyCode(rawSolution)), [rawSolution]);
   // More than a handful of grey lines cannot be told apart.
@@ -378,6 +389,41 @@ function Lab({
     writeSaved(key, { code: doc.value === starter ? undefined : doc.value, failed: lab.failedRuns || undefined, passed: saved.current.passed || undefined, hints: saved.current.hints || undefined });
   }, [key, lab, doc, readOnly, starter]);
 
+  /** What it takes to make the run on screen again, in one of its worlds: what a replay link carries. */
+  const replayOf = useCallback(
+    (code: string, index: number): ReplaySpec => {
+      const names = toolboxImports(code);
+      const tools = (lab.toolbox()?.entries ?? []).filter((entry) => names.includes(entry.name)).map(({ name, source, lesson }) => ({ name, source, lesson }));
+      return {
+        sim: SIM_VERSION,
+        kind,
+        code,
+        lab: id,
+        ...(origin.scene === undefined ? {} : { scene: origin.scene }),
+        ...(origin.variants?.[index] ? { variant: origin.variants[index] } : {}),
+        ...(origin.noise === undefined ? {} : { noise: origin.noise }),
+        ...(lab.config.worlds[index]?.seed === undefined ? {} : { seed: lab.config.worlds[index].seed }),
+        ...(origin.pen === undefined ? {} : { pen: origin.pen }),
+        ...(origin.show === undefined ? {} : { show: origin.show }),
+        ...(maxTime === DEFAULT_MAX_TIME ? {} : { maxTime }),
+        ...(tools.length > 0 ? { toolbox: tools } : {}),
+      };
+    },
+    [lab, kind, id, origin, maxTime],
+  );
+
+  /** "Copy a link to this run": the address that plays the run on screen again, on the clipboard. False when it could not be put there. */
+  const copyReplayLink = useCallback(async () => {
+    try {
+      const link = await replayLink(window.location.href, replayOf(lab.code, lab.shown));
+      if (!link) return false;
+      await navigator.clipboard.writeText(link);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [lab, replayOf]);
+
   // The controller reads these when a run starts and when it ends, so they only need to be current by then.
   useEffect(() => {
     lab.configure({
@@ -413,7 +459,14 @@ function Lab({
           if (Number.isFinite(value)) lock.report(value);
           lock.finish();
         }
-        lastRun.current = { code: result.code, worlds: lab.config.worlds, takes: lab.takes, shown: lab.shown, result };
+        lastRun.current = {
+          code: result.code,
+          worlds: lab.config.worlds,
+          takes: lab.takes,
+          shown: lab.shown,
+          result,
+          replays: result.target === "sim" ? lab.config.worlds.map((_, index) => replayOf(result.code, index)) : undefined,
+        };
         shared.current?.changed();
         onResult?.(result);
       },
@@ -501,7 +554,7 @@ function Lab({
 
   // Other widgets on the page can ask for this lab by its id: the program as it stands, and the last run.
   useEffect(() => {
-    const entry = registerLab({ id, kind, code: () => doc.value, worlds: () => lab.config.worlds, lastRun: () => lastRun.current });
+    const entry = registerLab({ id, kind, code: () => doc.value, worlds: () => lab.config.worlds, lastRun: () => lastRun.current, player: lab });
     shared.current = entry;
     const off = doc.subscribe(entry.changed);
     return () => {
@@ -550,7 +603,8 @@ function Lab({
     notice.set(null);
     setRanFile(fromSolution ? "solution" : "main");
     lock.begin();
-    lab.run(source, fromSolution || (solution !== undefined && source.trim() === solution.trim()));
+    // Only a run of solution.py is a run of the solution. A learner who types the same program into main.py wrote it.
+    lab.run(source, fromSolution);
   }, [lock, file, solution, doc, notice, persist, lab]);
 
   const runRef = useRef(run);
@@ -823,7 +877,7 @@ function Lab({
               {onSim && cases && <VariantChips lab={lab} worlds={worlds} />}
               {onSim && ghosts > 0 && <GhostChips lab={lab} kind={kind} />}
               {onSim && <RecorderStrip lab={lab} lanes={lanes} scene={scene} />}
-              <Transport lab={lab} />
+              <Transport lab={lab} onCopyLink={onSim ? copyReplayLink : undefined} />
             </div>
             <OutputPanel lab={lab} onGoToLine={goToLine} className="h-[9.75rem] shrink-0" />
           </div>
@@ -835,6 +889,7 @@ function Lab({
             checks={checks}
             scene={scene}
             caseLabel={onSim && cases ? world.label : ""}
+            readOnly={readOnly}
             // One column wide and showing the picture: after a miss, the checks are where the learner is reading, so the way back to the code goes there.
             toCode={pane === "sim" && !readOnly ? { label: phone && !hasBlanks ? "See the code" : "Edit the code", go: backToCode } : undefined}
           />

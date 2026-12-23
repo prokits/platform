@@ -223,6 +223,11 @@ for (const { id, dir } of lessonDirs) {
   let questions = 0;
   let interactives = 0;
   const terms = new Map();
+  // The ids of the code labs and line puzzles in this lesson, for the widgets that name one.
+  const labIds = new Set();
+  walk(lessonNode, (node) => {
+    if (isJsx(node) && (node.name === "CodeLab" || node.name === "OrderAndRun") && typeof attrValue(node, "id") === "string") labIds.add(attrValue(node, "id"));
+  });
   walk(lessonNode, (node, parents) => {
     if (!isJsx(node) || !node.name) return;
     const line = node.position?.start.line;
@@ -231,7 +236,7 @@ for (const { id, dir } of lessonDirs) {
     if (/^[A-Z]/.test(name) && !globals.has(name) && !imported.has(name)) {
       error(where, `<${node.name}> is not a built-in lesson component and is not imported`);
     }
-    if (/^[A-Z]/.test(name) && (imported.has(name) || ["DriveRoom", "NumbersOnlyDriver", "WiringBoard", "MotorBench", "FrameExplorer", "RangeProbe", "FilterScope", "ScanView", "LineSensorZoom", "GainSweep", "GainMap", "TraceCompare", "OdometryView", "ArcPad", "DrawPrediction", "CodeLab", "OrderAndRun", "BatchRunner"].includes(name))) interactives++;
+    if (/^[A-Z]/.test(name) && (imported.has(name) || ["DriveRoom", "NumbersOnlyDriver", "WiringBoard", "MotorBench", "FrameExplorer", "RangeProbe", "FilterScope", "ScanView", "LineSensorZoom", "GainSweep", "GainMap", "TraceCompare", "OdometryView", "ArcPad", "DrawPrediction", "CodeLab", "OrderAndRun", "BatchRunner", "FlightRecorder", "ClipQuiz", "ExplainMoment"].includes(name))) interactives++;
 
     if (node.name === "Quiz") {
       questions++;
@@ -290,6 +295,41 @@ for (const { id, dir } of lessonDirs) {
       if (runsItself && attrValue(node, "behaviour") === undefined) error(where, "<PredictPanel scene=…> needs a `behaviour` to run in that room");
       if (runsItself) roomScene(where, "PredictPanel", attrValue(node, "scene"));
     }
+    if (node.name === "ClipQuiz") {
+      questions++;
+      if (attrValue(node, "question") === undefined) error(where, "<ClipQuiz> needs a `question`");
+      const clip = String(attrValue(node, "replay") ?? "");
+      if (!clip) error(where, "<ClipQuiz> needs a `replay`: the scene, the code and the duration of the run to show");
+      else {
+        for (const key of ["scene", "code", "duration"]) if (!new RegExp(`\\b${key}:`).test(clip)) error(where, `<ClipQuiz replay> needs \`${key}\``);
+      }
+      const opts = String(attrValue(node, "options") ?? "");
+      const right = (opts.match(/correct:\s*true/g) ?? []).length;
+      if (right !== 1) error(where, `<ClipQuiz> needs exactly one option with \`correct: true\` (found ${right})`);
+      if ((opts.match(/feedback:/g) ?? []).length < (opts.match(/\blabel:/g) ?? []).length) warn(where, "a <ClipQuiz> option has no `feedback`. Every option says why it is or is not the cause");
+      // A wrong answer sends the learner back to a lesson: the slug has to be one the course has.
+      for (const m of opts.matchAll(/\blesson:\s*"([^"]+)"/g)) {
+        if (![...outlineIds].some((id) => id.endsWith(`/${m[1]}`))) error(where, `<ClipQuiz> option points at the lesson "${m[1]}", which is not in content/course.ts`);
+      }
+      const cause = String(attrValue(node, "cause") ?? "");
+      if (!/\bt:/.test(cause) || !/\blabel:/.test(cause)) error(where, "<ClipQuiz> needs a `cause` with `t` (seconds) and a `label`");
+    }
+    if (node.name === "ExplainMoment") {
+      if (typeof attrValue(node, "lab") !== "string") error(where, "<ExplainMoment> needs `lab`: the id of a code lab on the same page, in double quotes");
+      else if (!labIds.has(attrValue(node, "lab"))) error(where, `<ExplainMoment lab="${attrValue(node, "lab")}"> names a code lab that is not in this lesson`);
+    }
+    if (node.name === "FlightRecorder") {
+      const source = String(attrValue(node, "source") ?? "");
+      if (!/\b(lab|replay):/.test(source)) error(where, "<FlightRecorder> needs a `source`: { lab: \"id of a code lab on the page\" } or { replay: \"a replay link\" }");
+      const named = /\blab:\s*"([^"]+)"/.exec(source)?.[1];
+      if (named && !labIds.has(named)) error(where, `<FlightRecorder> names the code lab "${named}", which is not in this lesson`);
+      const mode = attrValue(node, "mode");
+      if (typeof mode === "string" && !["full", "replay"].includes(mode)) error(where, `<FlightRecorder mode="${mode}"> is not one of full, replay`);
+      const pick = attrValue(node, "pickMoment");
+      if (pick !== undefined && !(/\bprompt:/.test(String(pick)) && /\bwindow:/.test(String(pick)) && /\binside:/.test(String(pick)) && /\boutside:/.test(String(pick)))) {
+        error(where, "<FlightRecorder pickMoment> needs `prompt`, `window: [from, to]` and `feedback: { inside, outside }`");
+      }
+    }
     if (node.name === "DriveRoom" || node.name === "NumbersOnlyDriver") {
       const scene = attrValue(node, "scene");
       if (scene === undefined) error(where, `<${node.name}> needs a \`scene\`: the name of a room`);
@@ -338,7 +378,7 @@ for (const { id, dir } of lessonDirs) {
     const words = proseWords(step);
     if (words > 170) warn(where, `${words} words of prose. Keep a step under about 120; split it or move depth into <Reveal>`);
     let q = 0;
-    walk(step, (n) => void (isJsx(n) && ["Quiz", "NumericAnswer", "Order", "Sort", "PredictPanel"].includes(n.name) && q++));
+    walk(step, (n) => void (isJsx(n) && ["Quiz", "NumericAnswer", "Order", "Sort", "PredictPanel", "ClipQuiz"].includes(n.name) && q++));
     if (q > 1) warn(where, `${q} questions in one step. One question per step keeps the lesson bar honest`);
     if (step.children.filter((n) => !(n.type === "text" && !n.value.trim())).length === 0) error(where, "empty step");
   }

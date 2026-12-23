@@ -24,6 +24,7 @@ import {
   startRun,
   toolboxStore,
 } from "@/lib/python";
+import type { Playback } from "./playback";
 
 /**
  * - idle: nothing has run yet.
@@ -75,7 +76,7 @@ export type Ghost = {
   takes: Recording[];
 };
 
-export class LabController {
+export class LabController implements Playback {
   config: LabConfig;
   phase: Phase = "idle";
   target: RunTarget = "sim";
@@ -167,6 +168,11 @@ export class LabController {
 
   get duration(): number {
     return this.recording?.duration ?? 0;
+  }
+
+  /** The run on screen has played to its end, so all of it is known and can be scrubbed. */
+  get complete(): boolean {
+    return this.phase === "ended";
   }
 
   /** The settings for the next run. Read when a run starts and when it ends. */
@@ -586,7 +592,11 @@ export function useLab<T>(lab: LabController, select: (lab: LabController) => T)
   );
 }
 
-/** Re-render on every change, including each playback frame. For the things that move. */
-export function useLabFrame(lab: LabController): number {
-  return useLab(lab, (l) => l.tick);
+/** Re-render on every change, including each playback frame. For the things that move. A lab, or anything else that plays a recording. */
+export function useLabFrame(lab: Playback): number {
+  return useSyncExternalStore(
+    lab.subscribe,
+    () => lab.tick,
+    () => lab.tick,
+  );
 }

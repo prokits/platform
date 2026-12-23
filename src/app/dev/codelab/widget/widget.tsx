@@ -1,8 +1,26 @@
 "use client";
 
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { BatchRunner, type BatchRunnerProps, CodeLab, type CodeLabProps, type LabResult, LessonLab, type LessonLabProps, OrderAndRun, type OrderAndRunProps, useLabCode, useLabRun } from "@/components/codelab";
-import { Lesson, Step } from "@/components/lesson";
+import {
+  BatchRunner,
+  type BatchRunnerProps,
+  ClipQuiz,
+  type ClipQuizProps,
+  CodeLab,
+  type CodeLabProps,
+  ExplainMoment,
+  type ExplainMomentProps,
+  FlightRecorder,
+  type FlightRecorderProps,
+  type LabResult,
+  LessonLab,
+  type LessonLabProps,
+  OrderAndRun,
+  type OrderAndRunProps,
+  useLabCode,
+  useLabRun,
+} from "@/components/codelab";
+import { Lesson, Option, Quiz, Step } from "@/components/lesson";
 import { type LessonInfo, LessonInfoProvider } from "@/components/lesson/context";
 import { DrawPrediction, type DrawPredictionProps, PredictPanel, type PredictPanelProps } from "@/components/robot";
 import { runtime } from "@/lib/python";
@@ -15,6 +33,11 @@ type Spec = {
   order?: Omit<OrderAndRunProps, "children"> & { text?: string };
   batch?: BatchRunnerProps;
   draw?: DrawPredictionProps;
+  clip?: ClipQuizProps;
+  recorder?: FlightRecorderProps;
+  explain?: ExplainMomentProps;
+  /** A lesson question, for seeing what its feedback looks like on the lesson bar. */
+  quiz?: { question: string; options: { label: string; correct?: boolean; feedback?: string }[] };
   lab?: Omit<CodeLabProps, "children">;
   /** A code lab the way a lesson file gets it: wide, and holding the step. */
   lessonLab?: Omit<LessonLabProps, "children">;
@@ -85,6 +108,20 @@ export function WidgetFixture() {
     );
   } else if (spec.batch) widget = <BatchRunner {...spec.batch} />;
   else if (spec.draw) widget = <DrawPrediction {...spec.draw} />;
+  else if (spec.clip) widget = <ClipQuiz {...spec.clip} />;
+  else if (spec.recorder) widget = <FlightRecorder {...spec.recorder} />;
+  else if (spec.explain) widget = <ExplainMoment {...spec.explain} />;
+  else if (spec.quiz)
+    widget = (
+      <Quiz>
+        <p>{spec.quiz.question}</p>
+        {spec.quiz.options.map((option) => (
+          <Option key={option.label} correct={option.correct} feedback={option.feedback}>
+            {option.label}
+          </Option>
+        ))}
+      </Quiz>
+    );
   if (spec.predict) widget = <PredictPanel {...spec.predict}>{widget}</PredictPanel>;
 
   let body = (

@@ -8,6 +8,7 @@ export { KEEPALIVE_MS, TELEMETRY_MS, createMockRobot, type MockRobot, type Robot
 export { type Blank, fillBlanks, findBlanks, readFills } from "./blanks";
 export { findTryLine, withCall } from "./call";
 export { SHARE_LIMIT, type SharedLab, readShareLink, shareLink } from "./share";
+export { REPLAY_LIMIT, SIM_VERSION, type ClipSpec, type ReplaySpec, clipWorld, packReplay, readReplayLink, replayLink, replayWorld, unpackReplay } from "./replay";
 export { type HeadlessOptions, type HeadlessResult, computeRuns } from "./headless";
 export * from "./batch";
 export { runLabels } from "./ghosts";

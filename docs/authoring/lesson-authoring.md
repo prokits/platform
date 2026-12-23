@@ -150,7 +150,7 @@ These need no import inside `lesson.mdx`.
 **`<Quiz>`** is multiple choice. The question is the first paragraph, then `<Option>`s, then `<Explain>`.
 
 - `<Option correct>` marks the right answer. `<Option feedback="...">` is shown when that wrong option is picked;
-  write it for the misconception behind that choice.
+  write it for the misconception behind that choice. Code between backticks in it is set in the code font.
 - `multiple` on the quiz allows several right answers (all must be picked).
 - `praise="..."` replaces the word "Correct" on the bar.
 - A wrong answer is never a dead end: the learner tries again, and after two misses the answer is shown.
@@ -790,6 +790,123 @@ Three things to know when you write a step with it:
   appears when the run in its lane ends. With reduced motion the runs are shown finished.
 
 Try it at `/dev/batch`.
+
+### A run to look back over: `<FlightRecorder>`
+
+The strip under a code lab's picture, as a widget of its own: a replay of the world, the lanes of what the robot
+was told and what it sensed, and one timeline for both. Use it to go back over a run the learner has just made,
+or one you made yourself and kept as a replay link. A global.
+
+```mdx
+<FlightRecorder
+  source={{ lab: "stop-before-wall" }}
+  lanes={["wheels", "range"]}
+  marks={[{ t: 2, label: "The reading drops under 0.3 m here" }]}
+  pickMoment={{
+    prompt: "Find the moment `robot.stop()` runs.",
+    window: [4.3, 4.55],
+    feedback: { inside: "That is it: the command drops to zero.", outside: "The wheels are still being driven here." },
+  }}
+/>
+```
+
+| Prop | What it does |
+| --- | --- |
+| `source` | The run to show. `{ lab: "id" }`: the last run that played to its end in a code lab or an `<OrderAndRun>` on the same page; until there is one the widget says "Run the program in the code lab first. Its run shows up here." `{ replay: "…" }`: a replay link (the whole address or only what follows `#run=`; copy one with the link button in a code lab's transport, see codelab.md), which is simulated again out of sight when the widget comes near the screen. |
+| `mode` | `"full"` (default): the world, the lanes, a timeline, play, and two buttons that step 0.05 s back and forward. It waits at the start of the run for the learner. `"replay"`: the world and a timeline only, no lanes. It plays once by itself the first time it comes on screen (with reduced motion it shows the end of the run instead). |
+| `lanes` | The lanes under the picture, top to bottom, as a code lab's `recorder` takes them: `wheels`, `speed`, `range`, `line`, `encoders`, `heading`, `bumper`, `plot:<name>`. `["wheels"]` unless told otherwise. A press or a drag on a lane goes to that moment. |
+| `marks` | Your notes on the run: `{ t, label }`, with `x` and `y` in metres when there is a place to point at. Each is a numbered tick on the timeline, a line in a list under the lanes that goes to its moment when pressed, and, with a place, a numbered pin in the world. They are numbered in time order. Code between backticks in a label is set as code. |
+| `pickMoment` | `{ prompt, window: [from, to], feedback: { inside, outside } }`. The learner scrubs to a moment and presses "This is the moment". Inside the window (seconds) the step opens and `inside` is shown; outside, `outside` is shown with the time they picked, and after two misses the window is marked in green on the timeline. Holds the step until found. |
+| `hint` | With `pickMoment`: the line on the lesson bar while the step is held. "Find the moment to continue." by default. |
+| `title`, `caption` | The name in the strip above the picture (the scene's own by default), and one line under the widget. |
+
+Things to know:
+
+- **A `pickMoment` window is in seconds of the run**, so it only makes sense for a run you can predict: a replay
+  link, or a read-only lab whose program never changes. For a lab the learner edits, use marks and prose instead.
+- **`{ lab }` follows the lab.** A new run replaces what the recorder shows and puts it back at the start. If the
+  id is wrong the widget says "There is no code lab called …".
+- **A replay link is run again, not played back.** It carries the program, the scene and the seed. If the
+  simulator has changed since the link was made, `/replay` says so before running it; inside a lesson the widget
+  runs it on the current version. Regenerate links after a change to the simulator.
+- Not built: `source={{ room }}` and `{ video }`, the `overlay` prop, and `mode="strip"` (a code lab's own strip
+  is that already).
+
+### What went wrong: `<ClipQuiz>`
+
+A short replay of a run that fails, a question about it, and then the same replay again with the cause ringed.
+For recap and "what would you check first" steps. The clip's program runs in the page, out of sight; there is no
+editor. A global. It never holds the step, and it counts as a question for the checker.
+
+```mdx
+<ClipQuiz
+  id="clip-same-command"
+  replay={{ scene: "pad-strip", payload: true, duration: 3, code: "robot.wheels(0.5, 0.5)\nsleep(2)\nrobot.stop()\nsleep(1)" }}
+  lanes={["wheels", "speed"]}
+  question="The program parks on pad A when the rover is empty. Today it stops short. Why?"
+  options={[
+    { label: "The package slows the wheels, and the program only counts seconds", correct: true, feedback: "The program asked for two seconds, not for a distance.", lesson: "same-command" },
+    { label: "The rover drives at an angle", feedback: "The trail is straight: both wheels turned at the same speed.", lesson: "whose-left" },
+    { label: "The distance sensor misjudged the pad", feedback: "This program never calls `robot.range()`.", lesson: "blind-spots" },
+  ]}
+  cause={{ t: 2, label: "0.40 m, not 0.50 m: the package slowed the wheels, and a timed program cannot notice." }}
+/>
+```
+
+| Prop | What it does |
+| --- | --- |
+| `replay` | The failing run: `{ scene, code, duration, seed?, payload?, rover?, noise? }`. `scene` is a rover scene, by name or as an override object; `code` is the Python (lines joined with `\n`); `duration` is how long the clip lasts in seconds, and the program is stopped there if it has not ended. `payload: true` puts the package on board, `rover` and `noise` change the rover and its sensors as a code lab's variant does, and `seed` fixes the noise. |
+| `question`, `options` | The question, and its answers: `{ label, correct?, feedback, lesson? }`. Exactly one is `correct`. `feedback` is shown when that option is picked, right or wrong; code between backticks is set as code. `lesson` is the slug of the lesson to go back to ("same-command"); it becomes a button, "Revisit 2.1, …", under the feedback. A slug the outline does not have is an error in the checker. |
+| `cause` | `{ t, label }`: when it went wrong, and one sentence about it. After the answer the replay starts again one second before `t` and pauses on it, with a red ring round the rover and on the timeline, and the label under the picture. Give `x`, `y` (metres) to ring somewhere other than the rover, and `r` for the ring's size. |
+| `lanes` | Recorder lanes under the clip. `["wheels", "range"]` by default. |
+| `id` | A name for the clip, unique in the lesson. With one, the answer is kept in the browser (`setpoint:clip:<id>`), so the clip is still answered on a return visit. |
+| `title` | The name in the strip above the picture. The scene's own by default. |
+
+Things to know:
+
+- **One try.** The first answer is the answer: the cause is shown either way, and "Show it again" replays it. The
+  clip has its own "Check answer" button so that the lesson bar keeps Continue.
+- **Find `cause.t` by running the clip.** Put the clip on a dev page, scrub to the moment, and read the clock.
+  A time past the end of the run is pulled back to the end.
+- **Make the failure visible in the lanes you choose.** A clip about a stale reading wants `range`; one about
+  unequal wheels wants `speed`.
+- The clip plays once by itself when it comes on screen, then waits. With reduced motion it shows the end of the
+  run, and after the answer goes straight to the cause.
+- Not built: `replay={{ recording }}` (a stored recording in place of a program).
+
+### One moment, in the learner's words: `<ExplainMoment>`
+
+The written question a project ends with, tied to a real moment of a real run. The learner scrubs the named
+lab's recorder to a moment, presses "Use this moment", writes a few sentences and saves. The course does not
+mark the writing. A global.
+
+```mdx
+<ExplainMoment
+  lab="park-on-pad"
+  example="At 2.0 s the wheels were switched off 10 cm short of the pad. The program counts two seconds, and with the package on board two seconds is less ground."
+  gate="written"
+/>
+```
+
+| Prop | What it does |
+| --- | --- |
+| `lab` | The id of a code lab (or an `<OrderAndRun>`) in the same lesson. Its last finished run is the one a moment is taken from. |
+| `prompt` | The question. "Pick one moment in one run, give its time, and explain why your robot did what it did." by default. |
+| `minWords` | The fewest words that can be saved. 15 by default. The count is shown under the box. |
+| `example` | One good answer, shown only once the learner has saved their own. |
+| `gate` | `"written"`: hold the step until an answer with a moment and enough words has been saved. Without it the widget does not hold the step. |
+| `hint` | The line on the lesson bar while the step is held. "Pick a moment and save your explanation to continue." by default. |
+
+Things to know:
+
+- **Saved in the browser**, under `setpoint:explain:<lab id>`, so one lab has one explanation. It is there on a
+  return visit, the step is open, and it can be edited and saved again.
+- **Copy** puts the moment, the answer and a replay link on the clipboard, for a teacher or a notebook. The link
+  opens `/replay` on that run at that moment. A program too long for a link is copied without one.
+- The moment is taken from the lab's own recorder, so put the widget straight under the lab and give the lab the
+  lanes worth looking at.
+
+Try all three at `/dev/recorder`.
 
 ### Frames, the first time: `<FrameExplorer>`
 

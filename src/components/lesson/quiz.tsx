@@ -3,6 +3,7 @@
 import { Check, X } from "lucide-react";
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { CodeText } from "@/components/codelab/inline";
 import { Button } from "@/components/ui/button";
 import { useGate, useStepAction, useStepFeedback, useStepStatus } from "./context";
 
@@ -103,7 +104,9 @@ export function Quiz({ children, multiple = false, praise = "Correct" }: QuizPro
     const nextMisses = misses + 1;
     setMisses(nextMisses);
     const wrongPicked = [...selected].filter((id) => !options.current.get(id)?.correct);
-    const specific = wrongPicked.map((id) => options.current.get(id)?.feedback).find(Boolean);
+    const written = wrongPicked.map((id) => options.current.get(id)?.feedback).find(Boolean);
+    // Code between backticks in an option's feedback is set in the code font, as it is in the lesson's own text.
+    const specific = written ? <CodeText text={written} inherit /> : undefined;
     const remaining = all.filter(([id, o]) => !o.correct && !rejected.has(id) && !wrongPicked.includes(id)).length;
     if (nextMisses >= 2 || (!multiple && remaining === 0)) {
       // Show the answer rather than leaving the learner to guess by elimination.

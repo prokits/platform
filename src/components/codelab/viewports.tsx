@@ -8,7 +8,8 @@ import { type Vec2, fmt } from "@/lib/math/vec";
 import { type ArmScene, type MotorScene, type RoverSample, type RoverScene, type Scene, countUntil, roverParams, roverView } from "@/lib/python";
 import { DEFAULT_MOTOR, Rover, compileWorld, forwardKinematics, robotToWorld, softWorld, ultrasonic, worldAt } from "@/lib/sim";
 import { RangeBeam, SoundCone } from "./beams";
-import { type LabController, useLab, useLabFrame } from "./controller";
+import { type Ghost, type LabController, useLab, useLabFrame } from "./controller";
+import type { Playback } from "./playback";
 import { ghostSignal, ghostTake, ghostTrail } from "./ghosts";
 
 /* -------------------------------------------------------------------------- */
@@ -82,7 +83,7 @@ export function sensorsRead(...sources: string[]): string {
  * appear for a program that calls robot.range() (in its text now, or in its last run), Heading for one that calls
  * robot.heading(). A scene's `show` settles either question outright.
  */
-function sensorsShown(scene: RoverScene, lab: LabController, reads: string | undefined): { range: boolean; heading: boolean } {
+function sensorsShown(scene: RoverScene, lab: Playback, reads: string | undefined): { range: boolean; heading: boolean } {
   const used = lab.recording?.outcome?.used ?? [];
   return {
     range: scene.show?.range ?? (reads === undefined || reads.includes("r") || used.includes("range")),
@@ -90,7 +91,10 @@ function sensorsShown(scene: RoverScene, lab: LabController, reads: string | und
   };
 }
 
-function RoverView({ lab, scene, reads }: { lab: LabController; scene: RoverScene; reads?: string }) {
+/** Earlier runs to draw faintly behind the one on screen: a lab's own, read fresh on every frame. */
+type GhostSource = { readonly ghosts: Ghost[]; readonly shown: number; readonly emphasis: number | null };
+
+function RoverView({ lab, scene, reads, behind, over }: { lab: Playback; scene: RoverScene; reads?: string; behind?: GhostSource; over?: ReactNode }) {
   useLabFrame(lab);
   const params = useMemo(() => roverParams(scene), [scene]);
   const idle: RoverSample = { t: 0, pose: scene.world.start, left: 0, right: 0, cmdLeft: 0, cmdRight: 0, range: idleRange(scene), bumper: false, line: [] };
@@ -118,10 +122,10 @@ function RoverView({ lab, scene, reads }: { lab: LabController; scene: RoverScen
     <World view={roverView(scene)} grid={false} scaleBar={false} label={`Top view of the rover in the scene “${scene.title}”.`}>
       <WorldScene world={world} reached={reached} grid={scene.grid ?? 0.1} />
       {/* Earlier runs, faint, under the one on screen. The one picked out in the row below is drawn boldly. */}
-      {lab.ghosts.map((ghost) => {
-        const take = ghostTake(ghost, lab.shown);
+      {(behind?.ghosts ?? []).map((ghost) => {
+        const take = ghostTake(ghost, behind?.shown ?? 0);
         if (take?.layout?.kind !== "rover") return null;
-        const bold = ghost.run === lab.emphasis;
+        const bold = ghost.run === behind?.emphasis;
         const trail = ghostTrail(take);
         return (
           <g key={ghost.run} data-lab-ghost={ghost.run}>
@@ -153,6 +157,7 @@ function RoverView({ lab, scene, reads }: { lab: LabController; scene: RoverScen
       ))}
       <RoverGlyph pose={sample.pose} params={params} wheelSpeeds={{ left: sample.left, right: sample.right }} lineSensors={(scene.world.tapes?.length ?? 0) > 0} bumper={sample.bumper} />
       {led && led.r + led.g + led.b > 0 && <Led at={robotToWorld(sample.pose, { x: -params.bodyRadius * 0.42, y: 0 })} color={[led.r, led.g, led.b]} />}
+      {over}
     </World>
   );
 }
@@ -180,7 +185,7 @@ function TargetMark({ at, radius, reached, label }: { at: Vec2; radius: number; 
   );
 }
 
-function ArmView({ lab, scene }: { lab: LabController; scene: ArmScene }) {
+function ArmView({ lab, scene, over }: { lab: Playback; scene: ArmScene; over?: ReactNode }) {
   useLabFrame(lab);
   const recording = lab.recording?.layout?.kind === "arm" ? lab.recording : null;
   const t = lab.t;
@@ -215,6 +220,7 @@ function ArmView({ lab, scene }: { lab: LabController; scene: ArmScene }) {
         const at = sample.objects[i] ?? object;
         return <Disc key={object.id} at={at} radius={object.r} tone={object.tone ?? "orange"} fill="soft" width={2} />;
       })}
+      {over}
     </World>
   );
 }
@@ -272,7 +278,7 @@ function Dial({ angle, scene }: { angle: number; scene: MotorScene }) {
   );
 }
 
-function MotorView({ lab, scene }: { lab: LabController; scene: MotorScene }) {
+function MotorView({ lab, scene, behind }: { lab: Playback; scene: MotorScene; behind?: GhostSource }) {
   useLabFrame(lab);
   const recording = lab.recording?.layout?.kind === "motor" ? lab.recording : null;
   const t = lab.t;
@@ -294,10 +300,10 @@ function MotorView({ lab, scene }: { lab: LabController; scene: MotorScene }) {
   fit(all);
   // Earlier runs, as thin grey lines under the one on screen. The axes hold all of them, so nothing jumps.
   const series: PlotSeries[] = [];
-  for (const ghost of lab.ghosts) {
-    const take = ghostTake(ghost, lab.shown);
+  for (const ghost of behind?.ghosts ?? []) {
+    const take = ghostTake(ghost, behind?.shown ?? 0);
     if (take?.layout?.kind !== "motor") continue;
-    const bold = ghost.run === lab.emphasis;
+    const bold = ghost.run === behind?.emphasis;
     const points = ghostSignal(take, column);
     fit(points);
     span = Math.max(span, take.duration);
@@ -404,9 +410,18 @@ function RobotView({ lab }: { lab: LabController }) {
 export function LabViewport({ lab, scene, reads }: { lab: LabController; scene: Scene; reads?: string }) {
   const target = useLab(lab, (l) => l.target);
   if (target === "hardware") return <RobotView lab={lab} />;
-  if (scene.kind === "rover") return <RoverView lab={lab} scene={scene} reads={reads} />;
-  if (scene.kind === "arm") return <ArmView lab={lab} scene={scene} />;
-  return <MotorView lab={lab} scene={scene} />;
+  return <ReplayViewport play={lab} scene={scene} reads={reads} behind={lab} />;
+}
+
+/**
+ * The world replay: a scene with a recording played into it at the playback's time. The lab's own picture is this,
+ * and so is the picture of every widget that replays a run. `behind` is earlier runs, drawn faintly; `over` is
+ * drawn inside the world, on top of everything (a ring round a place, an author's pins).
+ */
+export function ReplayViewport({ play, scene, reads, behind, over }: { play: Playback; scene: Scene; reads?: string; behind?: GhostSource; over?: ReactNode }) {
+  if (scene.kind === "rover") return <RoverView lab={play} scene={scene} reads={reads} behind={behind} over={over} />;
+  if (scene.kind === "arm") return <ArmView lab={play} scene={scene} over={over} />;
+  return <MotorView lab={play} scene={scene} behind={behind} />;
 }
 
 /* -------------------------------------------------------------------------- */

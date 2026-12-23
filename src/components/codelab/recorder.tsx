@@ -5,7 +5,8 @@ import { type Tokens, useRedraw, useTokens } from "@/components/stage";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/math/vec";
 import { type LabKind, type Recording, type RoverScene, SIM_DT, type Scene, countUntil, roverParams } from "@/lib/python";
-import { type LabController, useLabFrame } from "./controller";
+import { useLabFrame } from "./controller";
+import type { Playback } from "./playback";
 
 /**
  * What a lane of the recorder strip shows.
@@ -296,13 +297,35 @@ function drawLane(lane: Lane, d: Drawing, scene: Scene): void {
   }
 }
 
-function LaneRow({ lab, lane, scene }: { lab: LabController; lane: Lane; scene: Scene }) {
+/**
+ * Something to point at on the time axis of the lanes: a line at a moment (an author's note, the cause of a failure)
+ * or a tinted stretch (the window a picked moment has to fall in).
+ */
+export type TimeFlag = { t: number; to?: number; tone: "ink" | "red" | "green" | "accent"; /** On the timeline, a ring round the moment instead of a tick: for the one moment a widget is about. */ ring?: boolean };
+
+function drawFlags(d: Drawing, flags: readonly TimeFlag[]): void {
+  const { ctx, W, H, tokens } = d;
+  for (const flag of flags) {
+    const x = (flag.t / d.span) * W;
+    ctx.fillStyle = tokens[flag.tone];
+    if (flag.to !== undefined) {
+      ctx.globalAlpha = 0.18;
+      ctx.fillRect(x, 0, Math.max(2, ((flag.to - flag.t) / d.span) * W), H);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillRect(Math.max(0, Math.min(W - 2, x - 1)), 0, 2, H);
+    }
+  }
+}
+
+function LaneRow({ lab, lane, scene, flags }: { lab: Playback; lane: Lane; scene: Scene; flags?: readonly TimeFlag[] }) {
   useLabFrame(lab);
   const tokens = useTokens();
   const redraw = useRedraw();
   const canvas = useRef<HTMLCanvasElement>(null);
   const look = lookOf(lane);
-  const recording = lab.target === "sim" ? lab.recording : null;
+  // A run on a real robot has no frames, so there is nothing here to draw from.
+  const recording = lab.recording?.layout ? lab.recording : null;
   const values = readout(lane, recording, lab.t, scene);
 
   // The picture is redrawn on every playback frame, and when the lane changes size.
@@ -332,7 +355,9 @@ function LaneRow({ lab, lane, scene }: { lab: LabController; lane: Lane; scene: 
     if (!recording || recording.count < 2) return;
     const span = Math.max(recording.duration, SIM_DT);
     const now = (lab.t / span) * W;
-    drawLane(lane, { ctx, W, H, tokens, recording, span, now, future: lab.phase === "ended" }, scene);
+    const drawing: Drawing = { ctx, W, H, tokens, recording, span, now, future: lab.complete };
+    drawLane(lane, drawing, scene);
+    if (flags && flags.length > 0) drawFlags(drawing, flags);
     // Where playback is.
     ctx.fillStyle = tokens.ink;
     ctx.fillRect(Math.max(0, Math.min(W - 1.5, now - 0.75)), 0, 1.5, H);
@@ -342,7 +367,7 @@ function LaneRow({ lab, lane, scene }: { lab: LabController; lane: Lane; scene: 
     const box = event.currentTarget.getBoundingClientRect();
     if (box.width > 0) lab.seek(Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * lab.duration);
   };
-  const usable = Boolean(recording?.layout) && lab.duration > 0;
+  const usable = recording !== null && lab.duration > 0;
 
   return (
     <div className="flex items-stretch gap-2" style={{ height: look.height }} data-lane={lane}>
@@ -380,13 +405,13 @@ function LaneRow({ lab, lane, scene }: { lab: LabController; lane: Lane; scene: 
  * The flight recorder as a strip under the picture: one thin lane per signal, over the same time as the
  * playback bar and in step with it. Press or drag on a lane to go to that moment.
  */
-export function RecorderStrip({ lab, lanes, scene }: { lab: LabController; lanes: Lane[]; scene: Scene }) {
+export function RecorderStrip({ lab, lanes, scene, flags, first = false }: { lab: Playback; lanes: Lane[]; scene: Scene; flags?: readonly TimeFlag[]; /** Nothing of the same block sits above it, so it draws no line on top. */ first?: boolean }) {
   if (lanes.length === 0) return null;
   const names = lanes.map((lane) => lookOf(lane).name.toLowerCase()).join(", ");
   return (
-    <div className="flex shrink-0 flex-col gap-1.5 border-t border-line bg-surface px-3 py-1.5" role="group" aria-label={`Recorder: ${names}, over the time of the run`} data-lab-recorder>
+    <div className={cn("flex shrink-0 flex-col gap-1.5 bg-surface px-3 py-1.5", !first && "border-t border-line")} role="group" aria-label={`Recorder: ${names}, over the time of the run`} data-lab-recorder>
       {lanes.map((lane) => (
-        <LaneRow key={lane} lab={lab} lane={lane} scene={scene} />
+        <LaneRow key={lane} lab={lab} lane={lane} scene={scene} flags={flags} />
       ))}
     </div>
   );

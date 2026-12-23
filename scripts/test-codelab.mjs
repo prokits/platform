@@ -265,7 +265,7 @@ async function widget(specification, { width = 1180, height = 900, phone = false
     if (log.length > 40) log.shift();
   });
   await page.goto(`${BASE}/dev/codelab/widget?spec=${encodeURIComponent(JSON.stringify(specification))}`, { waitUntil: "domcontentloaded" });
-  const selector = specification.lessonLab ? "[data-codelab]" : specification.order ? "[data-order-run], [data-codelab-problem]" : specification.batch ? "[data-batch], [data-batch-problem]" : "[data-stage], .not-prose";
+  const selector = specification.lessonLab ? "[data-codelab]" : specification.quiz ? ".quiz" : specification.order ? "[data-order-run], [data-codelab-problem]" : specification.batch ? "[data-batch], [data-batch-problem]" : "[data-stage], .not-prose";
   const root = page.locator(selector).first();
   await root.waitFor({ timeout: 60_000 });
   const until = (predicate, arg, timeout = 15_000, what = "condition") =>
@@ -2641,7 +2641,246 @@ const tests = {
     await t.until(() => document.body.textContent.includes("There is no code lab called"), null, 6_000, "the missing lab to be reported");
     return t;
   },
+
+  /* ---------------------------------------------------------------------- */
+  /*  Round 5a: four fixes                                                   */
+  /* ---------------------------------------------------------------------- */
+
+  "toolbox: the solution typed out by hand is the learner's own work, and is saved": async () => {
+    const solution = TICK_PROGRAM.replace("forward(0.2)", "forward(0.5)");
+    const lab = { kind: "rover", scene: "pad-strip", maxTime: 20, lesson: "3.4", saves: ["forward", "turn"], checks: [{ type: "stopped-in", goal: "A" }], starter: "# Write forward() and turn().\n", solution };
+    const t = await open("tool", { query: spec(lab) });
+    // To the letter what solution.py holds: only pressing Run on solution.py itself counts as showing the solution.
+    await t.setCode(solution);
+    same((await t.editorText()).trimEnd(), solution.trimEnd(), "the editor, holding the solution to the letter");
+    const result = await t.runToEnd();
+    same([result.passed, result.usedSolution], [true, false], "a run of main.py that matches the solution");
+    same(Object.keys((await stored(t)) ?? {}).sort(), ["forward", "turn"], "what the browser keeps");
+    same(await t.statusText(), "Passed. forward() and turn() are in your toolbox now.", "the status line");
+    return t;
+  },
+
+  "checks: a read-only lab that misses does not say to change the code, and a label's backticks are code": async () => {
+    const lab = { kind: "rover", scene: "pad-strip", readOnly: true, maxTime: 10, starter: "robot.wheels(0.5, 0.5)\nsleep(1)\nrobot.stop()\n", checks: [{ type: "stopped-in", goal: "B", label: "Be on pad B when `robot.stop()` runs" }] };
+    const t = await open("read-only-miss", { query: spec(lab) });
+    const result = await t.runToEnd();
+    check(result.passed === false, `the run should miss pad B: ${JSON.stringify(result.checks)}`);
+    const words = (await t.lab.locator("[data-lab-checks]").innerText()).replace(/\s+/g, " ");
+    check(words.includes("0 of 1 passed.") && !words.includes("Change the code"), `the checks' words: ${words}`);
+    check(words.includes("from the centre of pad B"), `the miss should be explained: ${words}`);
+    check(words.includes("Be on pad B when robot.stop() runs") && !words.includes("`"), `the label: ${words}`);
+    same(await t.lab.locator("[data-check] .font-mono").first().innerText(), "robot.stop()", "the code in the label");
+    return t;
+  },
+
+  "quiz: backticks in an option's feedback are set as code on the lesson bar": async () => {
+    const t = await widget({
+      quiz: { question: "What stops the rover?", options: [{ label: "Calling stop", correct: true }, { label: "Waiting", feedback: "Waiting moves nothing: `sleep(1)` only lets time pass." }] },
+      step: true,
+    });
+    await t.page.getByText("Waiting", { exact: true }).click();
+    await t.page.getByRole("button", { name: "Check answer" }).click();
+    await t.until(() => document.body.innerText.includes("only lets time pass"), null, 3_000, "the option's feedback");
+    const body = (await t.page.locator("body").innerText()).replace(/\s+/g, " ");
+    check(body.includes("Waiting moves nothing: sleep(1) only lets time pass.") && !body.includes("`"), `the page: ${body}`);
+    same(await t.page.locator("span.font-mono", { hasText: "sleep(1)" }).count(), 1, "the code in the feedback");
+    return t;
+  },
+
+  "errors: reading a name before the function has set it names the variable": async () => {
+    // Lines in the wrong order inside a function, as a learner leaves them in <OrderAndRun>.
+    let { t, text } = await ran("unbound", "def drive():\n    robot.wheels(speed, speed)\n    speed = 0.5\n\ndrive()\n");
+    check(text.includes("Line 2 reads 'speed' before the function it is in has given it a value. Move the line that sets 'speed' above line 2."), `console: ${text}`);
+    check(!text.includes("global") && !text.includes("a variable") && !text.includes("a name"), `console: ${text}`);
+    await t.close();
+    // A counter kept outside the function: the name is there, and the function has to say it means that one.
+    ({ t, text } = await ran("unbound", "count = 0\n\ndef bump():\n    count = count + 1\n\nbump()\n"));
+    check(text.includes("Line 4 reads 'count' before the function it is in has given it a value. A function that sets 'count' anywhere inside it does not look at the 'count' outside. To use that one, make 'global count' the first line of the function."), `console: ${text}`);
+    return t;
+  },
+
+  /* ---------------------------------------------------------------------- */
+  /*  FlightRecorder, ClipQuiz, ExplainMoment                                */
+  /* ---------------------------------------------------------------------- */
+
+  "flight recorder: shows the named lab's run, and pickMoment holds the step until the moment is found": async () => {
+    const t = await widget({
+      lessonLab: { id: "rec", kind: "rover", scene: "pad-strip", readOnly: true, maxTime: 10, starter: "robot.wheels(0.5, 0.5)\nsleep(2)\nrobot.stop()\nsleep(1)\n" },
+      recorder: {
+        source: { lab: "rec" },
+        lanes: ["wheels", "speed"],
+        marks: [{ t: 1, label: "Halfway through the drive" }],
+        pickMoment: { prompt: "Find the moment `robot.stop()` runs.", window: [1.95, 2.1], feedback: { inside: "That is it: the command drops to zero here.", outside: "The wheels are still being driven the same way here." } },
+      },
+      step: true,
+    });
+    same(await t.bar(), { label: "Continue", open: false }, "the lesson bar before the run");
+    check((await t.page.locator("body").innerText()).includes("Find the moment to continue."), "the lesson bar should say what it is waiting for");
+    check((await t.page.locator("[data-recorder-idle]").innerText()).includes("Run the program in the code lab first."), "the recorder should ask for a run");
+    await playThrough(t);
+    const deck = t.page.locator("[data-recorder-deck]");
+    await deck.waitFor({ timeout: 10_000 });
+    same(await deck.locator("[data-lane]").evaluateAll((nodes) => nodes.map((node) => node.dataset.lane)), ["wheels", "speed"], "the lanes asked for");
+    const clock = async () => Number(await deck.locator("[data-lab-clock]").getAttribute("data-t"));
+    /** Press on the first lane at a time of the run. */
+    const seek = async (seconds) => {
+      const lane = deck.locator("[data-lane] .cursor-pointer").first();
+      await lane.scrollIntoViewIfNeeded();
+      const box = await lane.boundingBox();
+      await t.page.mouse.click(box.x + (seconds / 3) * box.width, box.y + box.height / 2);
+      await t.until((want) => Math.abs(Number(document.querySelector("[data-recorder-deck] [data-lab-clock]").dataset.t) - want) < 0.03, seconds, 3_000, `the recorder to go to ${seconds} s`);
+    };
+    const pick = () => t.page.locator("[data-recorder-pick]").evaluate((node) => ({ said: node.dataset.recorderPick, misses: node.dataset.pickMisses, reveal: node.dataset.pickReveal }));
+    // The step buttons move a twentieth of a second.
+    await seek(1);
+    const from = await clock();
+    await deck.getByRole("button", { name: "Step forward 0.05 s" }).click();
+    check(Math.abs((await clock()) - from - 0.05) < 0.051 && (await clock()) > from, `one step forward from ${from}: ${await clock()}`);
+    // A miss holds the step and says so, a second one marks the stretch to look in.
+    await t.page.locator("[data-pick-button]").click();
+    same(await pick(), { said: "outside", misses: "1", reveal: "false" }, "after one miss");
+    const said = (await t.page.locator("[data-pick-feedback]").innerText()).replace(/\s+/g, " ");
+    check(said.includes("s is not it.") && said.includes("The wheels are still being driven the same way here."), `after a miss: ${said}`);
+    same(await deck.locator("[data-time-window]").count(), 0, "the stretch on the timeline after one miss");
+    await seek(2.6);
+    await t.page.locator("[data-pick-button]").click();
+    same(await pick(), { said: "outside", misses: "2", reveal: "true" }, "after two misses");
+    check((await deck.locator("[data-time-window]").count()) >= 1, "the stretch should be marked on the timeline after two misses");
+    same((await t.bar()).open, false, "the lesson bar after two misses");
+    // A mark in the list goes to its moment.
+    await t.page.locator('[data-mark="1"]').click();
+    same(await clock(), 1, "the clock after pressing mark 1");
+    // The moment itself opens the step.
+    await seek(2);
+    await t.page.locator("[data-pick-button]").click();
+    same((await pick()).said, "inside", "a pick inside the stretch");
+    const found = (await t.page.locator("[data-recorder-pick]").innerText()).replace(/\s+/g, " ");
+    check(found.includes("Found at") && found.includes("That is it: the command drops to zero here.") && !found.includes("`"), `after the find: ${found}`);
+    await t.barOpens("the lesson bar to open once the moment is found");
+    await t.close();
+
+    const none = await widget({ recorder: { source: { lab: "nowhere" } } });
+    await none.until(() => document.body.textContent.includes("There is no code lab called"), null, 6_000, "the missing lab to be reported");
+    return none;
+  },
+
+  "clip quiz: a wrong answer replays the run to the cause, the answer is kept, and the step is never held": async () => {
+    const clip = {
+      id: "test-clip",
+      replay: { scene: "pad-strip", payload: true, duration: 3, code: "robot.wheels(0.5, 0.5)\nsleep(2)\nrobot.stop()\nsleep(1)" },
+      lanes: ["wheels", "speed"],
+      question: "The program parks on pad A when the rover is empty. Today it stops short. Why?",
+      options: [
+        { label: "The package slows the wheels", correct: true, feedback: "Two seconds loaded is less ground." },
+        { label: "The rover drives at an angle", feedback: "The trail is straight: `robot.wheels(0.5, 0.5)` turns both wheels alike.", lesson: "whose-left" },
+      ],
+      cause: { t: 2, label: "0.40 m, not 0.50 m: the package slowed the wheels." },
+    };
+    const t = await widget({ clip, step: true });
+    const root = t.page.locator("[data-clip-quiz]");
+    const clock = () => root.locator("[data-lab-clock]").getAttribute("data-t").then(Number);
+    same(await t.bar(), { label: "Continue", open: true }, "the lesson bar before answering");
+    await t.until(() => document.querySelector("[data-clip-quiz]").dataset.clipStatus === "ready", null, 90_000, "the clip's run to be worked out");
+    same(await root.locator(".cm-content").count(), 0, "editors in a clip");
+    // It plays once by itself, to the end.
+    await t.until(() => Number(document.querySelector("[data-clip-quiz] [data-lab-clock]").dataset.t) >= 2.99, null, 15_000, "the clip to play through once");
+    await t.page.waitForTimeout(400);
+    same(await clock(), 3, "the clock after the clip has played once");
+    same([await root.locator("[data-clip-cause]").count(), await root.locator("[data-world-ring]").count(), await root.locator("[data-time-flag]").count()], [0, 0, 0], "the cause, before an answer");
+    check(await root.locator("[data-clip-check]").isDisabled(), "Check answer should wait for a choice");
+    await root.locator('[data-clip-option="1"]').click();
+    await root.locator("[data-clip-check]").click();
+    same(await root.getAttribute("data-clip-answered"), "wrong", "the clip after a wrong answer");
+    // The replay starts again a second before the cause and pauses on it.
+    await t.until(() => Number(document.querySelector("[data-clip-quiz] [data-lab-clock]").dataset.t) < 1.9, null, 3_000, "the replay to go back before the cause");
+    await t.until(() => Math.abs(Number(document.querySelector("[data-clip-quiz] [data-lab-clock]").dataset.t) - 2) < 0.011, null, 5_000, "the replay to reach the cause");
+    await t.page.waitForTimeout(400);
+    same(await clock(), 2, "the clock, paused on the cause");
+    same([await root.locator("[data-world-ring]").count(), await root.locator("[data-time-flag]").count()], [1, 1], "the ring in the world and on the timeline");
+    check((await root.locator("[data-clip-cause]").innerText()).includes("0.40 m, not 0.50 m: the package slowed the wheels."), "the cause's label should show");
+    const feedback = (await root.locator("[data-clip-feedback]").innerText()).replace(/\s+/g, " ");
+    check(feedback.startsWith("Not quite.") && feedback.includes("The trail is straight: robot.wheels(0.5, 0.5) turns both wheels alike.") && !feedback.includes("`"), `feedback: ${feedback}`);
+    same(await root.locator("[data-clip-lesson]").getAttribute("href"), "/learn/driving/whose-left", "the lesson the wrong answer points back to");
+    same(await root.locator("[data-clip-check]").count(), 0, "Check answer once answered");
+    same(await t.bar(), { label: "Continue", open: true }, "the lesson bar after a wrong answer");
+    // The answer is still there after a reload.
+    same(await t.page.evaluate(() => JSON.parse(window.localStorage.getItem("setpoint:clip:test-clip"))), { picked: 1, correct: false }, "what the browser keeps");
+    await t.page.reload({ waitUntil: "domcontentloaded" });
+    await t.until(() => document.querySelector("[data-clip-quiz]")?.dataset.clipAnswered === "wrong", null, 20_000, "the answer to come back after a reload");
+    await t.until(() => document.querySelector("[data-clip-quiz] [data-clip-cause]"), null, 90_000, "the cause to come back with it");
+    return t;
+  },
+
+  "explain moment: gate=\"written\" holds the step until a moment is saved with enough words, and Copy carries a replay link that runs": async () => {
+    const answer = "The wheels were still on here because the two seconds of sleep had not finished.";
+    const t = await widget(
+      {
+        lessonLab: { id: "exp", kind: "rover", scene: "pad-strip", readOnly: true, maxTime: 10, starter: "robot.wheels(0.5, 0.5)\nsleep(2)\nrobot.stop()\nsleep(1)\n" },
+        explain: { lab: "exp", gate: "written", minWords: 8, example: "One way to say it: the program counts seconds, not ground." },
+        step: true,
+      },
+      { context: { permissions: ["clipboard-read", "clipboard-write"] } },
+    );
+    const root = t.page.locator("[data-explain-moment]");
+    same(await t.bar(), { label: "Continue", open: false }, "the lesson bar before anything is written");
+    check((await t.page.locator("body").innerText()).includes("Pick a moment and save your explanation to continue."), "the lesson bar should say what it is waiting for");
+    check(await root.locator("[data-explain-use]").isDisabled(), "there is no moment to use before a run");
+    await playThrough(t);
+    // Scrub the lab's own recorder to the middle of the run, and take that moment.
+    const lane = t.root.locator("[data-lane] .cursor-pointer").first();
+    await lane.scrollIntoViewIfNeeded();
+    const box = await lane.boundingBox();
+    await t.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await t.page.waitForTimeout(150);
+    const at = Number(await t.root.locator("[data-lab-clock]").getAttribute("data-t"));
+    check(at > 1.3 && at < 1.7, `the lab's clock after a press on the middle of a lane: ${at}`);
+    await root.locator("[data-explain-use]").click();
+    check((await root.locator("[data-explain-chosen]").innerText()).includes(`${at.toFixed(2)} s`), `the moment taken: ${await root.locator("[data-explain-chosen]").innerText()}`);
+    await root.locator("[data-explain-text]").fill("The wheels were on.");
+    check(await root.locator("[data-explain-save]").isDisabled(), "four words should not be enough to save");
+    same((await t.bar()).open, false, "the lesson bar with too few words");
+    await root.locator("[data-explain-text]").fill(answer);
+    await root.locator("[data-explain-save]").click();
+    await t.until(() => document.querySelector("[data-explain-moment]").dataset.explainSaved === "true", null, 5_000, "the explanation to be saved");
+    await t.barOpens("the lesson bar to open once the explanation is saved");
+    check((await root.locator("[data-explain-example]").innerText()).includes("the program counts seconds, not ground"), "the example should show once the answer is saved");
+    await root.locator("[data-explain-copy]").click();
+    await t.page.waitForTimeout(200);
+    const copied = await t.page.evaluate(() => navigator.clipboard.readText());
+    const link = copied.match(/Replay: (\S+\/replay#run=\S+)/)?.[1];
+    check(copied.includes(`${at.toFixed(2)} s`) && copied.includes(answer) && link, `what Copy put on the clipboard: ${copied}`);
+    // Saved in the browser: it is there, and the step is open, after a reload.
+    await t.page.reload({ waitUntil: "domcontentloaded" });
+    await t.until(() => document.querySelector("[data-explain-moment]")?.dataset.explainSaved === "true", null, 20_000, "the explanation to come back after a reload");
+    same(await root.locator("[data-explain-text]").inputValue(), answer, "the answer after a reload");
+    await t.barOpens("the lesson bar to be open after a reload");
+    // The link runs the same program again and opens on the moment.
+    await t.page.goto(link, { waitUntil: "domcontentloaded" });
+    await t.until((want) => Math.abs(Number(document.querySelector("[data-recorder-deck] [data-lab-clock]")?.dataset.t) - want) < 0.006, at, 90_000, `the replay page to run the link and open at ${at} s`);
+    await t.page.waitForTimeout(400);
+    same(Number(await t.page.locator("[data-recorder-deck] [data-lab-clock]").getAttribute("data-t")), at, "where the replay stays");
+    check((await t.page.locator("body").innerText()).includes("robot.wheels(0.5, 0.5)"), "the replay page should show the program");
+    return t;
+  },
 };
+
+/** Press Run on the lab of a widget page and wait until its playback is over. */
+async function playThrough(t) {
+  await t.page.evaluate(() => (window.__sawRun = false));
+  await t.root.locator("[data-lab-run]").click();
+  await t.until(
+    () => {
+      const lab = document.querySelector("[data-codelab]");
+      if (lab.dataset.phase !== "ended") window.__sawRun = true;
+      const skip = lab.querySelector('button[aria-label="Skip to end"]:not(:disabled)');
+      if (lab.dataset.phase === "live" && skip) skip.click();
+      return window.__sawRun && lab.dataset.phase === "ended";
+    },
+    null,
+    90_000,
+    "the run to end",
+  );
+}
 
 /** What the page logs when the dev server itself could not build something. */
 const BUILD_NOISE = /status of 500|Turbopack|turbopack|subprocess crashed|globals\.css|Module not found|doesn't exist in target module|Build Error|Parsing ecmascript source code failed|Import trace/;

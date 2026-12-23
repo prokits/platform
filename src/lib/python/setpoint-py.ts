@@ -561,11 +561,25 @@ def _explain(exc, line, raw, full):
             return "Python could not read " + at + ". Look for a missing bracket, quote, comma or colon on that line or the one above it."
         return "Python could not read " + at + ". " + _sentence(raw)
     if isinstance(exc, UnboundLocalError):
-        name = getattr(exc, "name", None) or "a variable"
-        return (
-            At + " uses " + repr(name) + " inside a function before giving it a value there. "
-            "Give it a value first, or add a 'global' line if you mean the one outside the function."
-        )
+        # Python does not fill in exc.name for this error, so the name is read out of its message.
+        name = getattr(exc, "name", None)
+        if not name:
+            found = _re.search(r"variable '([^']+)'", raw)
+            name = found.group(1) if found else None
+        what = repr(name) if name else "a name"
+        it = repr(name) if name else "that name"
+        # Is there one of that name outside the function? Then the learner most likely meant that one.
+        frame = exc.__traceback__
+        while frame is not None and frame.tb_next is not None:
+            frame = frame.tb_next
+        outside = bool(name) and frame is not None and name in frame.tb_frame.f_globals
+        said = At + " reads " + what + " before the function it is in has given it a value. "
+        if outside:
+            return (
+                said + "A function that sets " + it + " anywhere inside it does not look at the " + it + " outside. "
+                "To use that one, make 'global " + name + "' the first line of the function."
+            )
+        return said + "Move the line that sets " + it + " above " + at + "."
     if isinstance(exc, NameError):
         name = getattr(exc, "name", None)
         if not name:

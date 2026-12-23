@@ -115,7 +115,7 @@ type LabResult = {
   time: number;          // simulated seconds the program ran for
   code: string;          // the code that ran
   failedRuns: number;    // runs of this lab that did not pass, this one included
-  usedSolution: boolean; // the code that ran was your solution, not the learner's own
+  usedSolution: boolean; // the run was of the solution.py tab, not of the learner's own file
   target: "sim" | "hardware";
   hints: number;         // how many hints were open when the run ended
   variants?: {           // only with `variants`: one entry per case, in order
@@ -235,7 +235,7 @@ A scene that cannot work (an unknown name, or a scene of another kind) shows a p
 
 ## Checks
 
-Each check is an object with a `type`. All of them also take `label` (replaces the wording in the list), `hint` (replaces the line under it before the run) and `fail` (said when the check does not pass, in place of the lab's own sentence; code between backticks is set in the code font). Use `fail` when the lesson has a better word for the thing than the lab does. A check that is set up wrong ("This scene has no goal called ...") keeps its own words, so a typo in the lab is not hidden. Labels are written for you from the scene, so `{ type: "reach", goal: "stop" }` in `wall-stop` reads "Reach “Stop here”".
+Each check is an object with a `type`. All of them also take `label` (replaces the wording in the list; code between backticks is set in the code font), `hint` (replaces the line under it before the run) and `fail` (said when the check does not pass, in place of the lab's own sentence; code between backticks is set in the code font). Use `fail` when the lesson has a better word for the thing than the lab does. A check that is set up wrong ("This scene has no goal called ...") keeps its own words, so a typo in the lab is not hidden. Labels are written for you from the scene, so `{ type: "reach", goal: "stop" }` in `wall-stop` reads "Reach “Stop here”".
 
 | Type | Lab | Fields | Passes when |
 | --- | --- | --- | --- |
@@ -480,6 +480,18 @@ Under the picture, a strip of thin lanes shows what happened over the time of th
 
 A rover lab shows `["wheels"]` unless you say otherwise. `recorder={["wheels", "range"]}` asks for more, top to bottom; `recorder={[]}` hides the strip. Arm and motor labs have no strip unless they ask for `plot:` lanes. `state` is reserved for a later round and is not drawn yet.
 
+The same lanes, with a replay of the world above them, are a widget of their own: `<FlightRecorder source={{ lab: "that-id" }}>` shows the lab's last run further down the page, with your notes on it or a moment for the learner to find. `<ExplainMoment lab="that-id">` asks the learner to pick a moment on the lab's recorder and write about it. Both are in lesson-authoring.md.
+
+## Replay links
+
+Once a run in the simulator has played, the transport has a link button, "Copy a link to this run". The link is an address on this site, `/replay#run=…`, and everything after `#run=` is the run itself, packed: the program, the scene as the lab was given it, the case that was showing, its noise and seed, the pen, the time limit, and the text of any toolbox functions the program imported. Nothing is stored on a server and no recording travels with the link: whoever opens it gets the program run again in their own browser, which gives the same run because the simulator is deterministic for a seed.
+
+- `/replay` shows the program, read-only, over a `<FlightRecorder>` of the run. A link made by `<ExplainMoment>` also carries a time, and the page opens on that moment.
+- `<FlightRecorder source={{ replay: "…" }}>` and `<ClipQuiz>` use the same thing inside a lesson. Paste the whole address or only what follows `#run=`.
+- A link holds the simulator's version (`SIM_VERSION` in `src/lib/python/replay.ts`, now 1). Raise it whenever a change to the simulation would make an old program drive differently. `/replay` then says the link was made with an older version, shows the program, and runs it only when asked ("Run it on this version"). A link that cannot be read gets a plain message in place of the run.
+- A program too long to fit (about 8,000 characters of link) gets no link: the button does not change to "Link copied".
+- The button is left out on a lab narrower than 448 px, and for a run on a real robot.
+
 ## Ghosts of earlier runs
 
 For a lab where the learner tries values: a gain, a time, a speed. With `ghosts={3}` the last three runs that finished stay in the picture behind the newest one, as thin grey lines: a rover's trail with a dot where it ended, a motor's angle or speed on its chart, and everything the program sent to `plot()` in the Plot tab. The axes are fitted to all of them, so nothing jumps when a run is added.
@@ -610,7 +622,7 @@ From chapter 3 on, a learner writes a function in one lab and uses it in the nex
 </CodeLab>
 ```
 
-**Saving.** When a run of the learner's own code passes, each function named in `saves` is stored in the browser, and the status line says "Passed. `forward()` is in your toolbox now." What is stored is the function's text with everything it needs to stand alone, in the order the program has it: the top-level functions it calls, the module-level values it reads (`TICK = ...`), the imports it uses, and the comment lines directly above any of those. The test call at the bottom of the program is left behind. Running the `solution` saves nothing, and neither does a `readOnly` lab. If the program passes without a function of that name, the lab says "Passed, but your program has no function called `forward` to save to your toolbox.", so give the lab a check that fails unless the function exists (a variant with a `call` does it). The text comes back in `result.saved`.
+**Saving.** When a run of the learner's own code passes, each function named in `saves` is stored in the browser, and the status line says "Passed. `forward()` is in your toolbox now." What is stored is the function's text with everything it needs to stand alone, in the order the program has it: the top-level functions it calls, the module-level values it reads (`TICK = ...`), the imports it uses, and the comment lines directly above any of those. The test call at the bottom of the program is left behind. Running the `solution` saves nothing, and neither does a `readOnly` lab. Only a run of the `solution.py` tab counts as running the solution: a learner who types the same program into their own file has written it, and it is saved. If the program passes without a function of that name, the lab says "Passed, but your program has no function called `forward` to save to your toolbox.", so give the lab a check that fails unless the function exists (a variant with a `call` does it). The text comes back in `result.saved`.
 
 Saved functions are filed by name and by the lesson they were written in, under `setpoint:toolbox` in `localStorage`.
 
@@ -731,7 +743,7 @@ A code lab or an `<OrderAndRun>` with an `id` can lend its program to other widg
 
 The two must be on the same page and the lab must be a rover lab. If the id is wrong the widget says "There is no code lab called …" in place of a picture, so a typo cannot go unnoticed. Runs made this way happen out of sight in the same Python, with the same 100 Hz clock, and never change what the lab itself shows.
 
-In a component, the same thing is three hooks from `@/components/codelab`: `useLabCode(id)` (the current program, or null while the lab is not on the page), `useLabRun(id)` (the last run that played to its end: `{ code, worlds, takes, shown, result }`, or null) and `useSharedLab(id)` for both.
+In a component, the same thing is three hooks from `@/components/codelab`: `useLabCode(id)` (the current program, or null while the lab is not on the page), `useLabRun(id)` (the last run that played to its end: `{ code, worlds, takes, shown, result, replays }`, or null; `replays[i]` is what a replay link of case `i` holds) and `useSharedLab(id)` for both, plus `player`: the lab's own playback (`t`, `recording`, `seek()`, `subscribe()`), which is how `<ExplainMoment>` reads the moment the learner has scrubbed to.
 
 ## On a phone
 
@@ -921,7 +933,7 @@ The checks list is headed "Checks". Next to the heading it says:
 | Before a run | Run your code to see how it does. |
 | During a run | Checking as it runs. |
 | Every check passed | All checks passed (or "Passed" when there is only one) |
-| Some did not | 1 of 2 passed. Change the code and run it again. |
+| Some did not | 1 of 2 passed. Change the code and run it again. (A `readOnly` lab says only "1 of 2 passed.": there is no code to change.) |
 | With variants, enough cases passed | Passed in all 3 cases |
 | With variants, not enough | 1 of 3 cases passed. Change the code and run it again. |
 | The run ended in an error | Not checked, because the program did not finish. |
@@ -948,6 +960,8 @@ Every error has a title, a plain explanation, and (when it adds something) Pytho
 | `1 / x` with `x = 0` | ZeroDivisionError on line 2 | Line 2 divides by zero. Check the value you divide by before dividing. |
 | `robot.line()[4]` | IndexError on line 2 | List index out of range. The position you asked for is past the end. A list of 4 items has positions 0 to 3. |
 | `import numpy` | ModuleNotFoundError on line 1 | There is no module called 'numpy' here. Python's standard library and setpoint are available. |
+| `robot.wheels(speed, speed)` inside a function, a line above the function's own `speed = 0.5` | UnboundLocalError on line 2 | Line 2 reads 'speed' before the function it is in has given it a value. Move the line that sets 'speed' above line 2. |
+| `count = count + 1` inside a function, with `count` set outside it | UnboundLocalError on line 4 | Line 4 reads 'count' before the function it is in has given it a value. A function that sets 'count' anywhere inside it does not look at the 'count' outside. To use that one, make 'global count' the first line of the function. |
 | A function that calls itself for ever | RecursionError on line 2 | A function keeps calling itself and never stops (line 2). Give it a condition that ends the chain of calls. |
 | `sleep(-1)` | ValueError on line 1 | sleep(seconds): seconds cannot be negative. |
 | `motor.set(3)` in a rover lab | RobotError on line 1 | This lab has no motor. It has a rover: use robot here. |

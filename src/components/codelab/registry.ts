@@ -8,7 +8,8 @@
  * asks for the program when it needs it, so it always gets the text as it stands.
  */
 import { useSyncExternalStore } from "react";
-import type { LabKind, LabResult, LabWorld, Recording } from "@/lib/python";
+import type { LabKind, LabResult, LabWorld, Recording, ReplaySpec } from "@/lib/python";
+import type { Playback } from "./playback";
 
 /** A run of a lab that has played to its end. */
 export type SharedRun = {
@@ -20,6 +21,8 @@ export type SharedRun = {
   /** The world that was in the picture. */
   shown: number;
   result: LabResult;
+  /** What it takes to make each of those runs again, one per world: the stuff of a replay link. Only a code lab gives these. */
+  replays?: ReplaySpec[];
 };
 
 export type SharedLab = {
@@ -31,6 +34,11 @@ export type SharedLab = {
   worlds: () => LabWorld[];
   /** The last run that played to its end. Null until there is one. */
   lastRun: () => SharedRun | null;
+  /**
+   * The lab's own playback: the recording in its picture and where its recorder stands. For a widget that asks
+   * "which moment is the learner looking at?". It changes on every playback frame, so subscribe to it directly.
+   */
+  player?: Playback;
 };
 
 const labs = new Map<string, SharedLab>();
