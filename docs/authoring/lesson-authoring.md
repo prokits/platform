@@ -913,6 +913,49 @@ Things to know when writing around it:
   list and the `"front"` readout both on show, the line under the list says so.
 - The rover cannot be dragged into a wall or a box.
 
+### The floor sensors up close: `<LineSensorZoom>`
+
+A close-up of the rover's nose over a strip of tape, about ten times life size. The rover is drawn as if it were
+glass, so the tape shows through; each of the four floor sensors has a gauge above it with its reading (1 on bright
+floor, 0 on tape), in the order `robot.line()` gives them. Under the picture, on the same sideways scale, is the
+steering signal `line[-1] - line[0]` against how far the rover sits from the middle of the tape, with a dot where
+the rover is now. The learner drags the rover across the tape and turns it. A global.
+
+```mdx
+<LineSensorZoom gate={{ type: "visited", regions: ["dead", "slope", "flat", "lost"] }} />
+```
+
+| Prop | What it does |
+| --- | --- |
+| `tapeWidth` | Width of the tape, m. Defaults to 0.04, the course's tape. |
+| `offset` | The ends of the "Sideways" slider, m. Defaults to `[-0.08, 0.08]`; negative is left of the tape. Keep it past 0.056 if the learner has to lose the line. |
+| `angle` | The ends of the "Turned" slider, degrees. Defaults to `[-30, 30]`; positive is turned to the left. |
+| `initialOffset`, `initialAngle` | Where the rover starts. Defaults to 0.03 m to the right, pointing straight up the tape. |
+| `showCurve` | `false` leaves out the chart under the picture. |
+| `gate` | `{ type: "visited", regions }`: the rover has been in each of those parts of the curve; a chip for each turns green as it is reached. `{ type: "moved" }`: the rover has been moved or turned. |
+
+The strip always names the part of the curve the rover is in. With the default tape and the rover pointing
+straight along it, the parts are:
+
+| Region | Name on the page | Where | Signal |
+| --- | --- | --- | --- |
+| `dead` | Dead zone | Within 4 mm of the middle | 0: both outer sensors are on bright floor, 3 cm either side of the tape's middle |
+| `slope` | Slope | 4 to 16 mm | Rises from 0 to 1 (0.5 at 10 mm) as one outer sensor slides onto the tape |
+| `flat` | Flat stretch | 16 to 44 mm | Stays at 1: that sensor is wholly over the tape |
+| `cliff` | Cliff | 44 to 56 mm | Falls back from 1 to 0 as the sensor leaves the tape on the far side |
+| `lost` | Line lost | Past 56 mm | 0 again, the same number as dead centre |
+
+Things to know when writing around it:
+
+- The signal is positive when the rover is to the right of the tape, and a positive signal means "turn left". To
+  the left of the tape everything is mirrored and the flat stretch sits at -1.
+- Only the outer pair of sensors makes the signal, as in the labs. The inner pair is drawn and read, and both are
+  over the tape while the rover is in the dead zone: a lesson can point at them as the cure.
+- Turning the rover swings its nose sideways (7.5 cm × the sine of the angle), so the whole curve slides along
+  the axis: turned 25° to the left, the signal crosses zero with the rover about 32 mm to the right of the tape.
+  The regions are decided from what the sensors see, so they stay right when the rover is turned.
+- The numbers above are pinned by `scripts/test-line-zoom.mjs`.
+
 ### Your own rover widget: `useRoverSim`, `RoverRoom`, `DrivePad`
 
 When the lesson needs a rule or a gate the shared widgets do not have, write a small client component.
