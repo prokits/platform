@@ -116,7 +116,8 @@ export function useDriveInput(options: DriveOptions = {}): DriveInput {
   }, [state, redraw]);
 }
 
-function isTyping(target: EventTarget | null): boolean {
+/** True when a key press belongs to something the learner is typing in. */
+export function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (!el || !el.tagName) return false;
   return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable || Boolean(el.closest(".cm-editor"));

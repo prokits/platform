@@ -428,20 +428,82 @@ you write them in the `.mdx` with plain-data props and no component file. Reach 
 | --- | --- |
 | `scene` | A room by name, or `{ base: "first-room", world: { goals: [...] } }` to change parts of one. Same format as a code lab. |
 | `control` | `"jog"` (default): the learner drives with the stick, arrow keys or W A S D. `"auto"`: `behaviour` drives, with a Run button. `"none"`: nothing does. |
-| `behaviour` | `{ type: "timed", steps: [[left, right, seconds], ...] }` (wheel commands −1..1), `{ type: "wander", speed, near, clear, turn? }` (drive; under `near` m spin until over `clear` m), `{ type: "stop-at", speed, distance }`, `{ type: "follow-line", speed, gain }`. |
+| `jog` | `{ forward, spin }`: the pad's wheel commands (defaults 0.6 and 0.5). `"throttle"`: one vertical slider in place of the pad, see below. |
+| `behaviour` | `{ type: "timed", steps: [[left, right, seconds], ...] }` (wheel commands −1..1), `{ type: "wander", speed, near, clear, turn? }` (drive; under `near` m spin until over `clear` m), `{ type: "stop-at", speed, distance }`, `{ type: "follow-line", speed, gain }`, `{ type: "hold-distance", law: "on-off" \| "proportional", target, speed, gain? }` (straight forward and back to keep the reading at `target`). |
 | `loopRate` | How many times a second the behaviour looks at its sensors (default 20). It holds its last command in between. |
-| `sliders` | `{ near: [min, max], loopRate: [min, max] }`: numbers the learner may change while it runs. |
+| `sliders` | `{ near: [min, max], loopRate: [min, max], speed: [min, max] }`: numbers the learner may change while it runs. |
+| `duration` | Seconds an `auto` run lasts. The whole room then stops where it is, moving boxes included. |
+| `trace` | `{ signal: "range", setpoint?, band?, wheels?, window?, span? }`: a strip chart of the distance reading under the room, see below. |
+| `record` | A name to keep the learner's best round under, for a `<TraceCompare>` later in the same lesson. |
 | `payload` | Put the package on the rover: slower wheels, slower to respond. |
 | `show` | `{ range, line, trail, turningCentre }`: the sensor beam, the floor-sensor dots, the path driven, the centre it is turning about. |
-| `readouts` | Live values under the picture, in order: `"range"`, `"bumper"`, `"line"`, `"encoders"`, `"speed"`, `"heading"`, `"contacts"`, `"rule"` (what the behaviour decided on its last look). |
+| `readouts` | Live values under the picture, in order: `"range"`, `"bumper"`, `"line"`, `"encoders"`, `"speed"`, `"heading"`, `"contacts"`, `"rule"` (what the behaviour decided on its last look), `"reversals"` (times a second the wheels changed direction, over the last 3 s). |
 | `codeNames` | Under each sensor readout, show the call that reads it in a program (`robot.range()`). For the lessons that are about to hand over to code. |
-| `gate` | Holds Continue until: `{ type: "reach", goal }`, `{ type: "stopped-in", goal }`, `{ type: "drove", metres }`, `{ type: "contact" }`, `{ type: "no-contact", seconds }`. |
+| `gate` | Holds Continue until: `{ type: "reach", goal }`, `{ type: "stopped-in", goal }`, `{ type: "drove", metres }`, `{ type: "contact" }`, `{ type: "no-contact", seconds }`, `{ type: "held", target, within, seconds }` (the reading within `within` of `target` for that many seconds in total, shown as a ring that fills in the strip), `{ type: "moved" }` (every slider on offer has been moved). |
 | `badge`, `hint` | The status shown once the gate is met; the lesson bar's hint while it is not (one is written for you). |
 | `hideWorld` | Draw the rover alone on the mat. |
 | `title`, `caption`, `label`, `aspect` | The strip's name (defaults to the room's), a line under the stage, the description for screen readers, and the picture's shape (defaults to the room's). |
 
 Inside a `<PredictPanel>` an `auto` room has no Run button: it waits for the prediction, runs, and tells the
 panel when the outcome has been seen.
+
+**Holding a distance by hand, and by rule (lesson 5.1).** `jog="throttle"` gives the learner one number to hold:
+full forward (0.3 m/s) at the top, full reverse at the bottom, and a notch at zero that it drops into. It stays
+where it is left; the up and down arrow keys move it 5% a press, and a held key stops at the notch. The rover
+cannot turn. `trace` draws the distance reading as a strip under the room, with `setpoint` as a line, `band` either
+side of it in green, and with `wheels: true` a second lane for the wheel command. The strip is one round of the
+room's moving box long (14 s in `pushed-box`), or `duration` long when the run has one, and scrolls once full.
+With a throttle the strip and the throttle sit side by side, so a thumb can work one while the eye is on the other.
+
+```mdx
+<DriveRoom
+  scene="pushed-box"
+  jog="throttle"
+  readouts={["range"]}
+  trace={{ signal: "range", setpoint: 0.3, band: 0.05 }}
+  gate={{ type: "held", target: 0.3, within: 0.05, seconds: 10 }}
+  badge="Held for 10 s"
+  record="hand"
+/>
+
+<DriveRoom
+  scene="pushed-box"
+  control="auto"
+  behaviour={{ type: "hold-distance", law: "on-off", target: 0.3, speed: 0.5 }}
+  trace={{ signal: "range", setpoint: 0.3, band: 0.05, wheels: true }}
+  readouts={["range", "reversals"]}
+  sliders={{ loopRate: [5, 50], speed: [0.1, 0.5] }}
+  gate={{ type: "moved" }}
+/>
+
+<TraceCompare
+  scene="pushed-box"
+  yours="hand"
+  behaviour={{ type: "hold-distance", law: "on-off", target: 0.3, speed: 0.5 }}
+  setpoint={0.3}
+  band={0.05}
+/>
+```
+
+`<TraceCompare>` lays one round of the learner's kept run (`record="hand"` above) on the same strip as the rule's,
+with a wheel lane for each and a small table: seconds in the band, and reversals. The learner's first round
+includes the drive up to the box, so it is set against the rule's first round; a later round against the rule's
+second. A learner who has not played the earlier step sees the rule alone and a line saying where theirs comes from.
+
+Measured in `pushed-box` (`pnpm test:hold` holds them):
+
+| Rule | Reading swings between | Reversals a second | Notes |
+| --- | --- | --- | --- |
+| On-off, 0.5 m/s, 20 checks a second | 0.25 and 0.35 m | 7.9 | Never touches the box; in the band 99% of the time |
+| 5 checks a second | 0.21 and 0.42 m | 3.5 | Much wider, fewer reversals |
+| 10 checks a second | 0.25 and 0.36 m | 5.3 | |
+| 50 checks a second | 0.25 and 0.35 m | 7.6 | The sonar gives 20 readings a second, so nothing is gained past 20 |
+| 0.2 m/s | 0.27 and 0.33 m | 7.0 | Smaller swing |
+| 0.1 m/s | 0.13 and 0.60 m | 2.9 | Slower than the box (0.15 and 0.2 m/s): it is left behind, then nearly run into |
+| Proportional, gain 6 /s | 0.26 and 0.35 m | 4.9 | For comparison; `law: "proportional"` |
+
+The swing is not perfectly steady from one loop rate to the next (15 and 30 checks a second fall out of step with
+the sonar's 20 readings and do slightly worse than 10 and 20), so a lesson should say "about" and compare 5 with 20.
 
 **`<NumbersOnlyDriver>`** is the same room with the picture taken away: the learner drives from a dark panel of
 sensor readings, and the room is revealed when the gate is met or they give up.
@@ -516,6 +578,7 @@ the scene a `view` that shows only the part where things happen.
 | `one-box`, `-160`, `-290` | A 2 m room with one 30 cm box 0.6 m from the rover at 40° (160°, 290°) and a spot 0.5 m away on the far side (goal `safe`). Scanner of 36 readings; the box fills three of them. |
 | `dock-wall` | A wall 1.31 m ahead and a 5 cm dock to stop in, 0.25 to 0.35 m short of it (goal `dock`). Sonar, 20 readings a second. |
 | `moving-box` | A box 1.0 m ahead that waits 4 s, comes 0.6 m toward the rover over 4 s, goes back, and repeats. Sonar. |
+| `pushed-box` | The same box on a busier 14 s round: still for 2 s, 0.45 m toward the rover over 3 s, held 2 s, back to 0.15 m past its start over 3 s, held 2 s, home over 2 s. Sonar. For holding a distance (lesson 5.1). |
 | `angled-wall` | A wall slanting across the far end, 1.1 m ahead. Sound glances off it, so the sonar reads its 2 m maximum until the rover touches. |
 | `facing-down` | A 2 m room where the rover starts facing down the screen, with a pad to the left on the screen (goal `pad`). |
 | `test-loop`, `test-loop-clockwise` | Chapter 5's loop of 4 cm tape: a rounded rectangle 1.6 by 1.0 m with 30 cm corners, 4.69 m round, in a 2.0 by 1.4 m room. The rover starts on the bottom straight. No goals. |
@@ -1204,7 +1267,7 @@ export function FirstRoom() {
 | `onReset` | Adds the "Start again" button to the strip. Give every simulation one. |
 | `toolbar` | Extra buttons in the strip, left of reset. |
 | `caption` | One line under the stage. |
-| `backdrop` | `"panel"` makes the viewport a dark instrument panel (with `aspect="auto"` for a grid of readings). |
+| `backdrop` | `"panel"` makes the viewport a dark instrument panel (with `aspect="auto"` for a grid of readings). `"plain"` leaves it the colour of the card, for a chart that is not a picture of a place. |
 
 Nothing sits on top of the picture: state goes in `status`, not in a badge over the scene. The look of the scenes
 themselves (mat, rim, boxes, the rover) is described in `design-system.md` under "Illustration: the practice arena".

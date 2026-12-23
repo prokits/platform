@@ -14,6 +14,12 @@ export type Behaviour =
   | { type: "stop-at"; speed: number; distance: number }
   /** Follow dark tape: drive at `speed` m/s and turn toward the darker of the two outer line sensors, `gain` rad/s per unit of difference. */
   | { type: "follow-line"; speed: number; gain: number }
+  /**
+   * Hold the distance ahead at `target` m by driving straight forward and back, never turning.
+   * "on-off": `speed` m/s forward when the reading is over the target, the same in reverse when it is under.
+   * "proportional": `gain` (1/s) times how far the reading is over the target, limited to `speed` m/s either way.
+   */
+  | { type: "hold-distance"; law: "on-off" | "proportional"; target: number; speed: number; gain?: number }
   /** A Python program, run by the code lab. It has no controller here. */
   | { type: "python"; code: string };
 
@@ -76,6 +82,19 @@ export function createBehaviour(behaviour: Behaviour, loopRate: number | (() => 
         } else {
           robot.setTwist(behaviour.speed, 0);
           note = "far: drive";
+        }
+        return;
+      }
+      case "hold-distance": {
+        const error = robot.range() - behaviour.target;
+        if (behaviour.law === "on-off") {
+          const forward = error > 0;
+          robot.setTwist(forward ? behaviour.speed : -behaviour.speed, 0);
+          note = forward ? "too far: forward" : "too close: back";
+        } else {
+          const v = Math.min(behaviour.speed, Math.max(-behaviour.speed, (behaviour.gain ?? 1) * error));
+          robot.setTwist(v, 0);
+          note = Math.abs(v) < 0.005 ? "on target: stop" : `${v > 0 ? "forward" : "back"} at ${Math.abs(v).toFixed(2)} m/s`;
         }
         return;
       }

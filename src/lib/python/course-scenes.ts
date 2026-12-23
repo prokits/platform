@@ -232,6 +232,32 @@ const movingBox: RoverScene = {
   noise: { range: 0.01 },
 };
 
+/**
+ * Lesson 5.1. The moving box with a busier script: it comes 0.45 m toward the rover, waits, goes back past where it
+ * started, waits, and comes home, every 14 s. Holding a gap behind it by hand takes pushing both ways.
+ */
+const pushedBox: RoverScene = {
+  kind: "rover",
+  title: "Pushed box",
+  world: {
+    bounds: room(2.4, 1.0),
+    obstacles: [
+      {
+        kind: "rect",
+        x: 0.44,
+        y: 0,
+        w: 0.3,
+        h: 0.5,
+        label: "Box",
+        motion: { keys: [[0, 0, 0], [2, 0, 0], [5, -0.45, 0], [7, -0.45, 0], [10, 0.15, 0], [12, 0.15, 0], [14, 0, 0]], loop: true },
+      },
+    ],
+    start: { x: -0.8, y: 0, theta: 0 },
+  },
+  rover: SONAR,
+  noise: { range: 0.01 },
+};
+
 /** Lesson 4.6. A wall slanting across the far end, about 50° to the rover's path and 1.1 m ahead along it: the sound glances off. */
 const angledWall: RoverScene = {
   kind: "rover",
@@ -290,6 +316,7 @@ export const COURSE_SCENES = {
   "one-box-290": oneBox(290),
   "dock-wall": dockWall,
   "moving-box": movingBox,
+  "pushed-box": pushedBox,
   "angled-wall": angledWall,
   "facing-down": facingDown,
   "test-loop": trackScene("Test loop", testLoop()),
@@ -325,6 +352,7 @@ export const COURSE_SCENE_SUMMARIES: Record<CourseSceneName, string> = {
   "one-box-290": "One box, at 290°.",
   "dock-wall": "A wall 1.31 m ahead and a 5 cm dock to stop in, 0.25 to 0.35 m short of it. Sonar, 20 readings a second.",
   "moving-box": "A box 1.0 m ahead that waits 4 s, comes 0.6 m toward the rover over 4 s, goes back, and repeats.",
+  "pushed-box": "A box 1.0 m ahead that comes 0.45 m toward the rover, waits, goes 0.15 m past where it started, waits, and comes home, every 14 s.",
   "angled-wall": "A wall slanting across the far end, 1.1 m ahead. The sonar's sound glances off it, so it reads the maximum.",
   "facing-down": "The rover starts facing down the screen, with a pad to the left on the screen.",
   "test-loop": "A closed loop of 4 cm tape, a rounded rectangle 1.6 by 1.0 m with 30 cm corners, 4.69 m round. The rover starts on the bottom straight, heading anticlockwise.",

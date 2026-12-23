@@ -32,8 +32,11 @@ export type StageProps = {
   caption?: ReactNode;
   /** Columns in the controls grid on wide screens. Defaults to 2. */
   controlColumns?: 1 | 2 | 3;
-  /** "panel" makes the viewport a dark instrument panel, for the moments when the room cannot be seen. */
-  backdrop?: "scene" | "panel";
+  /**
+   * "panel" makes the viewport a dark instrument panel, for the moments when the room cannot be seen.
+   * "plain" leaves it the colour of the card, for a chart or a table that is not a picture of a place.
+   */
+  backdrop?: "scene" | "panel" | "plain";
   className?: string;
 };
 
@@ -79,7 +82,7 @@ export function Stage({
   const style = {
     "--stage-aspect": String(aspect),
     "--stage-aspect-mobile": String(aspectMobile ?? (aspect === "auto" ? aspect : Math.min(aspect, 1.25))),
-    "--sunken": backdrop === "panel" ? "var(--panel)" : "var(--stage)",
+    ...(backdrop === "plain" ? {} : { "--sunken": backdrop === "panel" ? "var(--panel)" : "var(--stage)" }),
   } as CSSProperties;
   const strip = Boolean(title || status || toolbar || onReset);
 
@@ -107,7 +110,7 @@ export function Stage({
               </div>
             </div>
           )}
-          <div className={cn("relative w-full", aspect !== "auto" && "aspect-(--stage-aspect-mobile) sm:aspect-(--stage-aspect)", backdrop === "panel" ? "bg-panel" : "bg-stage")} style={style}>
+          <div className={cn("relative w-full", aspect !== "auto" && "aspect-(--stage-aspect-mobile) sm:aspect-(--stage-aspect)", backdrop === "panel" ? "bg-panel" : backdrop === "plain" ? "bg-surface" : "bg-stage")} style={style}>
             {children}
           </div>
           {readouts && <div className="border-t-2 border-line">{readouts}</div>}
