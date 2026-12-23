@@ -8,6 +8,49 @@ import { CodeLab } from "@/components/codelab";
 
 Python runs in the learner's browser (Pyodide, in a worker, served from `/pyodide/`). Nothing is sent to a server.
 
+## In a lesson file
+
+In `lesson.mdx`, `<CodeLab>` is a global: no import. It is the same lab wrapped for a lesson step
+(`LessonLab` in `src/components/codelab/lesson-lab.tsx`):
+
+- It runs wider than the text column (up to 1120 px), so the code and the simulation sit side by side on a laptop.
+  Do not wrap it in `<Wide>` yourself. Pass `narrow` to keep it in the column, where it stacks.
+- With `checks`, it holds the step's Continue button until a run passes them. `hint="..."` changes the line on the
+  lesson bar ("Get every check to pass to continue."). Pass `gate={false}` for a lab that is only there to try
+  things in. A lab with no checks never holds the step.
+- It takes every prop in the table below except `onPass`, `onResult` and `hardware` (a lesson file cannot pass
+  functions).
+
+```mdx
+<Step>
+
+Park the rover's centre on pad C, 0.6 m straight ahead.
+
+<CodeLab
+  id="first-program-park"
+  kind="rover"
+  scene="pad-strip"
+  starter={`
+    # Pad C is 0.6 m straight ahead. Full speed is 0.5 m/s.
+    robot.wheels(0.5, 0.5)
+    sleep(1)
+    robot.stop()
+  `}
+  solution={`
+    robot.wheels(0.5, 0.5)
+    sleep(2.4)
+    robot.stop()
+  `}
+  checks={[{ type: "stopped-in", goal: "C" }, { type: "no-collisions" }]}
+  maxTime={10}
+/>
+
+</Step>
+```
+
+Give every lab an `id` that starts with the lesson's slug, so saved code never collides between lessons. One
+code lab per step. `/dev/lesson-lab` shows one inside a lesson.
+
 ## How a run works
 
 - The simulation is not real time. Python computes the whole run in a few milliseconds, at a fixed 100 steps per simulated second, and the lab then plays the recording back. The same code always gives the same run, noise included.

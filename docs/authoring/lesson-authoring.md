@@ -1,15 +1,16 @@
 # Writing a lesson
 
-Everything you need to write one lesson of the course. Read this once, then keep
-`docs/authoring/example-lesson/` open beside you (live at `/learn/driving/arcs`): it is a complete working lesson and the fastest way to see
-every rule below in use.
+Everything you need to write one lesson of the course. Read this once, then keep two finished lessons open
+beside you. `content/what-is-a-robot/sense-think-act/` (live at `/learn/what-is-a-robot/sense-think-act`) is the
+course's first lesson and the model for voice, step size and how shared widgets, one lesson-local widget and real
+photos fit together. `docs/authoring/example-lesson/` (live at `/learn/driving/arcs`) shows every component in use.
 
 Related documents:
 
 - `docs/curriculum/` holds the plan: what each lesson teaches, in what order, with which interactive.
 - `docs/authoring/design-system.md` holds the visual rules. Any widget you build must follow it.
 - `docs/authoring/robot-api.md` is the Python API learners write against. Code in lessons uses only that API.
-- `docs/authoring/codelab.md` covers the in-lesson code editor (when it exists; check before using it).
+- `docs/authoring/codelab.md` covers the in-lesson code editor, `<CodeLab>`: its props, scenes, checks, and how it holds a step until a run passes.
 
 ## 1. What a lesson is
 
@@ -302,8 +303,8 @@ robot.stop()
 ```
 ````
 
-Use this for code the learner reads. For code the learner writes and runs, use the code lab
-(`docs/authoring/codelab.md`).
+Use this for code the learner reads. For code the learner writes and runs, use `<CodeLab>`, a global in lesson
+files: see "In a lesson file" in `docs/authoring/codelab.md`.
 
 ## 5. Building an interactive
 

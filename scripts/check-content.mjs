@@ -231,7 +231,7 @@ for (const { id, dir } of lessonDirs) {
     if (/^[A-Z]/.test(name) && !globals.has(name) && !imported.has(name)) {
       error(where, `<${node.name}> is not a built-in lesson component and is not imported`);
     }
-    if (/^[A-Z]/.test(name) && (imported.has(name) || ["DriveRoom", "NumbersOnlyDriver", "WiringBoard"].includes(name))) interactives++;
+    if (/^[A-Z]/.test(name) && (imported.has(name) || ["DriveRoom", "NumbersOnlyDriver", "WiringBoard", "CodeLab"].includes(name))) interactives++;
 
     if (node.name === "Quiz") {
       questions++;

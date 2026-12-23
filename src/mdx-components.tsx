@@ -3,6 +3,7 @@ import { Callout, Columns, Explain, Figure, Lesson, NumericAnswer, Option, Order
 import { ConnectButton, DevicePanel, LiveEncoders, LiveLine, LiveRange, UnsupportedNotice } from "@/components/hardware";
 import { DriveRoom, NumbersOnlyDriver, PredictPanel, WiringBoard } from "@/components/robot";
 import { CodeBlock } from "@/components/lesson/code-block";
+import { LessonLab } from "@/components/codelab/lesson-lab";
 
 /** Everything a lesson file can use without importing it. */
 const components: MDXComponents = {
@@ -20,6 +21,8 @@ const components: MDXComponents = {
   NumbersOnlyDriver,
   // Two light sensors wired straight to two motors (Braitenberg vehicles).
   WiringBoard,
+  // Write Python and run it on the simulated robot. Wide, and holds Continue until its checks pass.
+  CodeLab: LessonLab,
   Term,
   Callout,
   Try,
