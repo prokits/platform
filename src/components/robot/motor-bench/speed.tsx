@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { Readout, Readouts, Stage, type StageStatus, World, useConst, useRedraw } from "@/components/stage";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/math/vec";
 import { BENCH_SUPPLY } from "@/lib/sim/bench-motor";
@@ -13,7 +14,7 @@ import { useOnScreen } from "../use-on-screen";
 import { Board, CommandArc, Flywheel, Gearmotor, Wheel } from "./art";
 import { Chart, type ChartBox, ChartText } from "./chart";
 import { GatePass } from "./gate-pass";
-import { Keyed, Panes, RowSwitch } from "./parts";
+import { Keyed, Panes } from "./parts";
 import { LAG_SHARE, RIG_DT, type RigSample, SpeedRig, type StepRun } from "./rig";
 import { useFixedStep } from "./use-fixed-step";
 
@@ -110,7 +111,7 @@ export function SpeedBench({ payloadSwitch, stepButton, gate, lagMarker, timeWin
             {(payloadSwitch || stepping) && (
               <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
                 {payloadSwitch && (
-                  <RowSwitch
+                  <Switch
                     label="Package load"
                     checked={rig.loaded}
                     disabled={lock.locked}

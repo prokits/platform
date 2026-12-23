@@ -1,7 +1,6 @@
 "use client";
 
-import { Switch as RSwitch } from "radix-ui";
-import { type CSSProperties, type ReactNode, useId } from "react";
+import { type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 /** The picture beside its chart on a laptop, above it on a phone. */
@@ -22,25 +21,5 @@ export function Keyed({ colour, children }: { colour: "accent" | "orange"; child
       <span className={cn("size-2 shrink-0 rounded-full", colour === "accent" ? "bg-accent" : "bg-orange")} />
       {children}
     </>
-  );
-}
-
-/** An on/off switch whose whole row can be tapped, so it is a full-size target on a phone. */
-export function RowSwitch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (checked: boolean) => void; label: ReactNode; disabled?: boolean }) {
-  const id = useId();
-  return (
-    <label htmlFor={id} className={cn("inline-flex min-h-11 cursor-pointer select-none items-center gap-2.5 pr-2 text-sm font-semibold text-ink-2", disabled && "pointer-events-none opacity-50")}>
-      <RSwitch.Root
-        id={id}
-        checked={checked}
-        onCheckedChange={onChange}
-        disabled={disabled}
-        data-enter-passthrough
-        className="relative h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors duration-150 ease-out data-[state=checked]:bg-accent"
-      >
-        <RSwitch.Thumb className="block size-[1.125rem] translate-x-[3px] rounded-full bg-white shadow-[0_1px_0_var(--ink-4)] transition-transform duration-150 ease-out data-[state=checked]:translate-x-[19px]" />
-      </RSwitch.Root>
-      {label}
-    </label>
   );
 }
