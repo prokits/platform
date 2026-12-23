@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Vec2, add, angleOf, fromAngle, mix, norm, perp, scale, sub } from "@/lib/math/vec";
 import { type Pose } from "@/lib/sim/diffdrive";
 import { cn } from "@/lib/cn";
@@ -413,8 +413,20 @@ export function Handle({ at, onDrag, onDragStart, onDragEnd, label, tone = "acce
   const [dragging, setDragging] = useState(false);
   const [touched, setTouched] = useState(false);
   const active = useRef<{ id: number; offset: Vec2 } | null>(null);
+  const node = useRef<SVGGElement>(null);
   const px = w.x(at.x);
   const py = w.y(at.y);
+
+  // A finger that lands on a handle must drag it, not scroll the page. `touch-action: none` asks for that, and
+  // browsers ignore it on a shape inside an SVG: the page scrolls and the drag is cancelled. So the touch is claimed
+  // here, with a listener that is allowed to say so (React's own touch listeners are passive).
+  useEffect(() => {
+    const el = node.current;
+    if (!el || disabled) return;
+    const claim = (event: TouchEvent) => event.preventDefault();
+    el.addEventListener("touchstart", claim, { passive: false });
+    return () => el.removeEventListener("touchstart", claim);
+  }, [disabled]);
 
   const down = (event: ReactPointerEvent<SVGGElement>) => {
     if (disabled || active.current) return;
@@ -467,6 +479,7 @@ export function Handle({ at, onDrag, onDragStart, onDragEnd, label, tone = "acce
 
   return (
     <g
+      ref={node}
       transform={`translate(${px} ${py})`}
       role="slider"
       tabIndex={disabled ? -1 : 0}
