@@ -202,3 +202,119 @@ test("a rover that touches something scrapes along it instead of sticking", () =
   assert.ok(!clip.bumper, "and is clear of it again");
   assert.ok(clip.pose.x > 0.15 + 0.09, `it got past the crate (x ${clip.pose.x})`);
 });
+
+// ---------- The distance sensor's models, clock and mistakes (chapter 4) ----------
+
+const steps = (rover, seconds, each) => {
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    rover.step(DT);
+    each?.(i);
+  }
+};
+
+test("a sonar-model sensor agrees with a ray square-on to a wall, and hears nothing from a wall it meets at a slant", () => {
+  // A room 6 m by 2 m. Facing along it from 1.5 m short of the end wall, both models read 1.5 m less the body.
+  const square = { bounds: room(6, 2), obstacles: [], start: { x: 1.5, y: 0, theta: 0 } };
+  near(new Rover(square).range(), 1.41, 0.001, "ray, square-on:");
+  near(new Rover(square, { rangeModel: "sonar" }).range(), 1.41, 0.001, "sonar, square-on:");
+  // Turned 12 degrees off the long wall, as the rover that drifted in the corridor was: the wall is 78 degrees from square-on.
+  const slant = { bounds: room(6, 2), obstacles: [], start: { x: 0, y: 0.7, theta: (12 * Math.PI) / 180 } };
+  const ray = new Rover(slant).range();
+  // 0.3 m to the side wall along a line 12 degrees off it is 1.44 m from the rover's centre, 1.35 m from its front.
+  near(ray, 1.353, 0.002, "the ray sensor reads the wall ahead:");
+  assert.equal(new Rover(slant, { rangeModel: "sonar" }).range(), 2, "the sonar reads its maximum: no echo");
+  // The sonar keeps a wall to 20 degrees and loses it at 21, the numbers lesson 4.1 quotes.
+  const turned = (degrees) => new Rover({ bounds: room(6, 6), obstacles: [], start: { x: 2, y: 0, theta: (degrees * Math.PI) / 180 } }, { rangeModel: "sonar" }).range();
+  assert.ok(turned(20) < 2, "heard at 20 degrees");
+  assert.equal(turned(21), 2, "lost at 21 degrees");
+});
+
+test("something soft swallows the sonar's sound and hides what is behind it, but is still solid and still seen by a ray", () => {
+  const cushion = { kind: "rect", x: 0.6, y: 0, w: 0.2, h: 0.4, soft: true };
+  const world = { bounds: room(4, 2), obstacles: [cushion], start: { x: 0, y: 0, theta: 0 } };
+  near(new Rover(world).range(), 0.41, 0.001, "a ray sensor reads the cushion's face:");
+  assert.equal(new Rover(world, { rangeModel: "sonar" }).range(), 2, "the sonar hears nothing, not even the wall 2 m away behind the cushion");
+  // Without the cushion the same sonar hears the end wall.
+  near(new Rover({ ...world, obstacles: [] }, { rangeModel: "sonar" }).range(), 1.91, 0.001, "no cushion:");
+  // Driving into it presses the bumper.
+  const rover = new Rover(world, LAG);
+  rover.setWheels(1, 1);
+  steps(rover, 2);
+  assert.ok(rover.bumper, "the rover is pressed against the cushion");
+  assert.ok(rover.pose.x < 0.42, `it did not pass through, x = ${rover.pose.x}`);
+});
+
+test("glass is invisible to the scanner and plain to the distance sensor", () => {
+  const pane = { kind: "wall", a: { x: 0.6, y: -0.5 }, b: { x: 0.6, y: 0.5 }, glass: true };
+  const world = { bounds: room(4, 2), obstacles: [pane], start: { x: 0, y: 0, theta: 0 } };
+  const rover = new Rover(world);
+  near(rover.range(), 0.51, 0.001, "the distance sensor reads the pane:");
+  near(new Rover(world, { rangeModel: "sonar" }).range(), 0.51, 0.001, "and so does the sonar:");
+  const scan = rover.scan(36);
+  near(scan[0], 2, 1e-9, "the scanner looks through it to the end wall, 2 m from the rover's centre:");
+  near(scan[9], 1, 1e-9, "and reads the side wall as before:");
+  // With no glass about, the scanner reads what the rover collides with.
+  near(new Rover({ ...world, obstacles: [{ ...pane, glass: false }] }).scan(36)[0], 0.6, 1e-9, "a plain wall:");
+});
+
+test("with a rate, the reading changes that many times a second and holds in between", () => {
+  const world = { bounds: room(6, 2), obstacles: [], start: { x: -2.5, y: 0, theta: 0 } };
+  const rover = new Rover(world, { ...LAG, rangeMax: 6, rangeRate: 20 });
+  rover.setWheels(1, 1);
+  const seen = new Set();
+  let changes = 0;
+  let last = rover.range();
+  steps(rover, 1, () => {
+    const a = rover.range();
+    assert.equal(rover.range(), a, "two calls in the same step agree");
+    if (a !== last) changes += 1;
+    last = a;
+    seen.add(a);
+  });
+  assert.equal(changes, 20, "twenty new readings in one second");
+  // Each reading was true when it was made: the last one is at most one period (2.5 cm at 0.5 m/s) behind.
+  const truth = new Rover({ ...world, start: rover.pose }, { rangeMax: 6 }).range();
+  assert.ok(last - truth >= -1e-9 && last - truth <= 0.026, `the held reading is ${(last - truth).toFixed(4)} m behind`);
+});
+
+test("a late reading describes where the rover was", () => {
+  const world = { bounds: room(6, 2), obstacles: [], start: { x: -2.5, y: 0, theta: 0 } };
+  const rover = new Rover(world, { ...LAG, rangeMax: 6, rangeLatency: 0.2 });
+  rover.setWheels(1, 1);
+  steps(rover, 2);
+  const truth = new Rover({ ...world, start: rover.pose }, { rangeMax: 6 }).range();
+  // At 0.5 m/s, 0.2 s ago the wall was 10 cm further off.
+  near(rover.range() - truth, 0.1, 0.002, "the reading is behind by");
+});
+
+test("outliers come as often as asked, the rest are true, and a seed repeats them exactly", () => {
+  const world = { bounds: room(4, 2), obstacles: [], start: { x: 0.91, y: 0, theta: 0 } };
+  const run = (seed) => {
+    const rover = new Rover(world, { rangeRate: 20, rangeOutliers: { short: 0.1, dropout: 0.05 } }, {}, seed);
+    const readings = [];
+    let last = null;
+    steps(rover, 100, (i) => {
+      if (i % 5 === 4) readings.push(rover.range());
+      last = rover.range();
+    });
+    return readings;
+  };
+  const readings = run(3);
+  assert.equal(readings.length, 2000);
+  const short = readings.filter((r) => r < 0.31).length;
+  const dropped = readings.filter((r) => r === 2).length;
+  const good = readings.filter((r) => Math.abs(r - 1) < 1e-9).length;
+  assert.equal(short + dropped + good, 2000, "every reading is the truth, a false short one, or a missed echo");
+  assert.ok(readings.every((r) => r >= 0.03), "a false short reading is never under 3 cm");
+  near(short / 2000, 0.1, 0.02, "share of false short readings:");
+  near(dropped / 2000, 0.05, 0.015, "share of missed echoes:");
+  assert.deepEqual(run(3), readings, "the same seed gives the same readings");
+  assert.notDeepEqual(run(4), readings, "another seed gives others");
+});
+
+test("a rover with none of this set reads as it always did: fresh, exact, every call", () => {
+  const world = { bounds: room(6, 2), obstacles: [], start: { x: -2.5, y: 0, theta: 0 } };
+  const rover = new Rover(world, { ...LAG, rangeMax: 6 });
+  rover.setWheels(1, 1);
+  steps(rover, 1, () => near(rover.range(), 3 - rover.pose.x - 0.09, 1e-9, "range is the true gap:"));
+});

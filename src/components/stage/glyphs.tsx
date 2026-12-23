@@ -284,6 +284,10 @@ export type WorldSceneProps = {
 
 const clampPx = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 
+/** Something soft (a cushion): a warm fabric colour, and a darker one for its near side and its button. */
+const SOFT_FACE = "color-mix(in oklab, var(--orange) 46%, var(--mat))";
+const SOFT_SIDE = "color-mix(in oklab, var(--orange) 72%, var(--wall-edge))";
+
 /** A rectangle that is roughly box-shaped is a cardboard crate; a long thin one is a piece of wall. */
 function isCrate(w: number, h: number): boolean {
   const short = Math.min(w, h);
@@ -332,6 +336,17 @@ export function WorldScene({ world, reached, noBounds, grid = 0.1 }: WorldSceneP
       const cy = w.y(o.y);
       if (shadow) return <circle key={i} cx={cx} cy={cy + dy} r={r} fill="var(--scene-shadow)" />;
       if (o.glass) return <circle key={i} cx={cx} cy={cy} r={r - 0.75} fill="var(--cyan-soft)" stroke="var(--cyan)" strokeWidth={1.5} />;
+      if (o.soft) {
+        // A round cushion: a plump top a little up the screen from its foot, buttoned in the middle.
+        const lift = Math.min(side, r * 0.3);
+        return (
+          <g key={i}>
+            <circle cx={cx} cy={cy} r={r} fill={SOFT_SIDE} />
+            <circle cx={cx} cy={cy - lift / 2} r={r - lift / 2} fill={SOFT_FACE} />
+            <circle cx={cx} cy={cy - lift / 2} r={Math.max(1.5, r * 0.14)} fill={SOFT_SIDE} />
+          </g>
+        );
+      }
       // A post: a short cardboard tube, its top a little up the screen from its foot.
       const rise = Math.min(side, r * 0.3);
       return (
@@ -351,7 +366,7 @@ export function WorldScene({ world, reached, noBounds, grid = 0.1 }: WorldSceneP
           y1={w.y(o.a.y) + dy}
           x2={w.x(o.b.x)}
           y2={w.y(o.b.y) + dy}
-          stroke={shadow ? "var(--scene-shadow)" : o.glass ? "var(--cyan)" : "var(--wall)"}
+          stroke={shadow ? "var(--scene-shadow)" : o.glass ? "var(--cyan)" : o.soft ? SOFT_SIDE : "var(--wall)"}
           strokeOpacity={!shadow && o.glass ? 0.55 : undefined}
           strokeWidth={thick}
           strokeLinecap="round"
@@ -362,13 +377,26 @@ export function WorldScene({ world, reached, noBounds, grid = 0.1 }: WorldSceneP
     const bh = w.s(o.h);
     const place = `translate(${w.x(o.x)} ${w.y(o.y) + dy})${o.angle ? ` rotate(${(-o.angle * 180) / Math.PI})` : ""}`;
     const round = Math.min(4, Math.min(bw, bh) * 0.12);
-    if (shadow) return <rect key={i} transform={place} x={-bw / 2} y={-bh / 2} width={bw} height={bh} rx={round} fill="var(--scene-shadow)" />;
+    if (shadow) return <rect key={i} transform={place} x={-bw / 2} y={-bh / 2} width={bw} height={bh} rx={o.soft ? Math.min(bw, bh) * 0.32 : round} fill="var(--scene-shadow)" />;
     if (o.glass) {
       return <rect key={i} transform={place} x={-bw / 2 + 0.75} y={-bh / 2 + 0.75} width={bw - 1.5} height={bh - 1.5} rx={round} fill="var(--cyan-soft)" stroke="var(--cyan)" strokeWidth={1.5} />;
     }
     // Everything solid shows a strip of its near side along the bottom of its footprint. A box that is turned
     // has no side squarely toward us, so it is drawn flat.
     const rise = o.angle ? 0 : Math.min(side, bh * 0.3);
+    if (o.soft) {
+      // A cushion: rounder than a crate, with a dimple and a button in the middle.
+      const plump = Math.min(bw, bh) * 0.32;
+      const least = Math.min(bw, bh - rise);
+      return (
+        <g key={i} transform={place}>
+          <rect x={-bw / 2} y={-bh / 2} width={bw} height={bh} rx={plump} fill={SOFT_SIDE} />
+          <rect x={-bw / 2} y={-bh / 2} width={bw} height={bh - rise} rx={plump} fill={SOFT_FACE} />
+          <circle cx={0} cy={-rise / 2} r={least * 0.2} fill={SOFT_SIDE} fillOpacity={0.22} />
+          <circle cx={0} cy={-rise / 2} r={Math.max(1.5, least * 0.07)} fill={SOFT_SIDE} />
+        </g>
+      );
+    }
     if (!isCrate(o.w, o.h)) {
       return (
         <g key={i} transform={place}>

@@ -1,6 +1,6 @@
 import { type Vec2, TAU, angleDiff, clamp } from "@/lib/math/vec";
 import { type Pose } from "./diffdrive";
-import { type CompiledWorld, type Obstacle, type World, compileWorld } from "./world";
+import { type CompiledWorld, type Obstacle, type World, compileWorld, raycast } from "./world";
 import { type Rng } from "./rng";
 
 /** Sensor models beyond the ones built into `Rover`. Distances in metres, angles in radians counter-clockwise, y up. */
@@ -248,6 +248,8 @@ export type UltrasonicRay = {
   hit: boolean;
   /** True if its echo made it back to the sensor. */
   returned: boolean;
+  /** True if it landed on something soft, which swallowed it. */
+  absorbed: boolean;
   /** Where the ray ended, world frame. */
   point: Vec2;
   /** Direction the sound left the surface in, rad (world frame). */
@@ -271,8 +273,10 @@ export type UltrasonicReading = {
  * Read an ultrasonic sensor at `sensor` (its position and the direction it points). It reports the nearest surface in its
  * cone that faces it squarely enough to send sound back. A wall at a slant sends the sound away, and the sensor sees nothing.
  * A round post always has a spot that faces the sensor, so it answers whenever its centre is inside the cone.
+ * Pass `soft` (from `softWorld`) and whatever is in it swallows the sound that lands on it: no echo from there, and
+ * nothing behind it is heard through it.
  */
-export function ultrasonic(cw: CompiledWorld, sensor: Pose, params: Partial<UltrasonicParams> = {}, rng?: Rng): UltrasonicReading {
+export function ultrasonic(cw: CompiledWorld, sensor: Pose, params: Partial<UltrasonicParams> = {}, rng?: Rng, soft?: CompiledWorld | null): UltrasonicReading {
   const { maxRange, minRange, halfAngle, maxIncidence, rays: count, noise } = { ...DEFAULT_ULTRASONIC, ...params };
   const n = Math.max(1, Math.floor(count));
   const step = n > 1 ? (2 * halfAngle) / (n - 1) : 0;
@@ -283,6 +287,7 @@ export function ultrasonic(cw: CompiledWorld, sensor: Pose, params: Partial<Ultr
     const reach = new Float64Array(n).fill(Infinity);
     aimed = new Float64Array(n).fill(NaN);
     for (const c of cw.circles) {
+      if (c.soft) continue;
       const d = Math.hypot(c.x - sensor.x, c.y - sensor.y);
       if (d <= c.r || d - c.r >= maxRange) continue;
       const bearing = angleDiff(Math.atan2(c.y - sensor.y, c.x - sensor.x), sensor.theta);
@@ -301,15 +306,26 @@ export function ultrasonic(cw: CompiledWorld, sensor: Pose, params: Partial<Ultr
     const fan = n === 1 ? 0 : -halfAngle + (2 * halfAngle * i) / (n - 1);
     const angle = sensor.theta + (aimed !== null && !Number.isNaN(aimed[i]) ? aimed[i] : fan);
     const h = castRay(cw, sensor, angle, maxRange);
+    // The first thing the ray met is soft when a ray through the soft things alone stops just as soon.
+    const absorbed = h.hit && soft != null && raycast(soft, sensor, angle, maxRange) <= h.distance + 1e-9;
     // The half-step allowance stops an echo slipping between two neighbouring rays.
-    const returned = h.hit && h.incidence <= maxIncidence + (n > 1 ? halfAngle / (n - 1) : 0);
-    const ray: UltrasonicRay = { angle, hit: h.hit, returned, point: h.point, bounce: h.bounce, distance: h.distance };
+    const returned = h.hit && !absorbed && h.incidence <= maxIncidence + (n > 1 ? halfAngle / (n - 1) : 0);
+    const ray: UltrasonicRay = { angle, hit: h.hit, returned, absorbed, point: h.point, bounce: h.bounce, distance: h.distance };
     rays.push(ray);
     if (returned && (nearest === null || ray.distance < nearest.distance)) nearest = ray;
   }
   if (nearest === null) return { echo: false, distance: maxRange, point: null, rays };
   const noisy = nearest.distance + (rng && noise ? rng.gauss(noise) : 0);
   return { echo: true, distance: clamp(noisy, minRange, maxRange), point: nearest.point, rays };
+}
+
+/**
+ * The sound-absorbing things in a world (`soft: true`), compiled alone and without the room's walls, for `ultrasonic`.
+ * Null when there are none, so the common case costs nothing.
+ */
+export function softWorld(world: World): CompiledWorld | null {
+  const soft = world.obstacles.filter((o) => o.soft === true);
+  return soft.length > 0 ? compileWorld({ ...world, walled: false, obstacles: soft }) : null;
 }
 
 /**

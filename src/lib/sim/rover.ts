@@ -2,6 +2,7 @@ import { type Vec2, clamp } from "@/lib/math/vec";
 import { type Pose, robotToWorld, stepUnicycle, wheelsToTwist, twistToWheels } from "./diffdrive";
 import { type CompiledWorld, type World, compileWorld, discCollides, hasMotion, insideGoal, motionOffset, nearestPoint, raycast, reflectanceAt, worldAt } from "./world";
 import { type Rng, createRng } from "./rng";
+import { type UltrasonicReading, lidarWorld, softWorld, ultrasonic } from "./sensors";
 
 /** Physical description of the course's reference rover (a small two-wheeled robot). */
 export type RoverParams = {
@@ -22,6 +23,21 @@ export type RoverParams = {
    * is a single ray straight ahead, which looks past the corner of a crate that the body is about to clip.
    */
   rangeBeam?: number;
+  /**
+   * How the distance sensor works. "ray" (the default) reports the nearest thing straight ahead, whatever it is.
+   * "sonar" is a cone of sound 15° to each side (`ultrasonic` in sensors.ts): a flat surface answers only within
+   * about 20° of square-on, a soft thing swallows the sound, and nothing closer than 2 cm can be told apart.
+   */
+  rangeModel?: "ray" | "sonar";
+  /** How often the sensor makes a new reading, Hz. The reading holds in between. 0 (the default) is a new one every step. */
+  rangeRate?: number;
+  /** How old a reading is when the program gets it, s: it describes the world this long ago. Default 0. */
+  rangeLatency?: number;
+  /**
+   * Readings that are wrong. Each new reading has the chance `short` of being falsely short (somewhere between
+   * 0.03 and 0.30 m) and the chance `dropout` of being a missed echo, which reads `rangeMax`.
+   */
+  rangeOutliers?: { short?: number; dropout?: number };
   /** Positions of the downward-facing line sensors in the robot frame (x forward, y left), m. */
   lineSensors: Vec2[];
   /** Motor time constant while speeding up, s. 0 means the wheels reach the commanded speed instantly. */
@@ -97,6 +113,14 @@ export class Rover {
   private cw: CompiledWorld;
   private rng: Rng;
   private moving: boolean;
+  /** The scene without its glass, for the scanner, and its soft things alone, for the sonar. Rebuilt when the scene moves. */
+  private seen: { of: CompiledWorld; light: CompiledWorld; soft: CompiledWorld | null } | null = null;
+  /** True when the distance sensor has a rate, a lateness or outliers of its own, so its readings are made on a clock. */
+  private readonly timedRange: boolean;
+  /** The reading `range()` returns while the sensor runs on its clock, when the next one is due, and those still on their way. */
+  private rangeHeld: number | null = null;
+  private rangeDue = 0;
+  private rangeLate: { at: number; value: number }[] = [];
   /** The world as it stands now: scripted obstacles are where they have got to. Draw this one. */
   scene: World;
 
@@ -129,6 +153,10 @@ export class Rover {
     this.rng = createRng(seed);
     this.pose = { ...world.start };
     this.gyroHeading = world.start.theta;
+    const { rangeRate = 0, rangeLatency = 0, rangeOutliers } = this.params;
+    this.timedRange = rangeRate > 0 || rangeLatency > 0 || (rangeOutliers?.short ?? 0) > 0 || (rangeOutliers?.dropout ?? 0) > 0;
+    // The sensor's clock starts with the program: what it saw when switched on, then a new reading every period.
+    this.rangeDue = rangeRate > 0 ? 1 / rangeRate : 0;
   }
 
   /** Command each wheel as a fraction of full speed, -1..1. */
@@ -270,26 +298,84 @@ export class Rover {
     for (const goal of this.world.goals ?? []) {
       if (!this.reached.has(goal.id) && insideGoal(goal, this.pose)) this.reached.add(goal.id);
     }
+    if (this.timedRange) this.tickRange();
   }
 
-  /** Front distance sensor, m. */
-  range(): number {
-    const origin = robotToWorld(this.pose, { x: this.params.bodyRadius, y: 0 });
-    const beam = this.params.rangeBeam ?? 0;
-    let d = raycast(this.cw, origin, this.pose.theta, this.params.rangeMax);
-    if (beam > 0) {
-      for (const k of [-1, -0.5, 0.5, 1]) d = Math.min(d, raycast(this.cw, origin, this.pose.theta + k * beam, this.params.rangeMax));
+  /** The scene as light and as sound meet it, compiled once for each position of the scene. */
+  private views(): { light: CompiledWorld; soft: CompiledWorld | null } {
+    if (this.seen === null || this.seen.of !== this.cw) {
+      const glass = this.scene.obstacles.some((o) => o.glass === true);
+      this.seen = { of: this.cw, light: glass ? lidarWorld(this.scene) : this.cw, soft: softWorld(this.scene) };
     }
-    const noisy = d + (this.noise.range ? this.rng.gauss(this.noise.range) : 0);
-    return clamp(noisy, 0, this.params.rangeMax);
+    return this.seen;
   }
 
-  /** A ring of `count` distance readings, starting straight ahead and going counter-clockwise. */
+  /**
+   * The sound cone of a sonar-model sensor as it is this instant, ray by ray: where each ray landed and whether it
+   * came back. For drawing, and for the reading. It adds no noise and uses no random numbers.
+   */
+  soundCone(): UltrasonicReading {
+    const origin = robotToWorld(this.pose, { x: this.params.bodyRadius, y: 0 });
+    return ultrasonic(this.cw, { ...origin, theta: this.pose.theta }, { maxRange: this.params.rangeMax }, undefined, this.views().soft);
+  }
+
+  /** What the distance sensor makes of the world as it is this instant. */
+  private measureRange(): number {
+    const { rangeMax, bodyRadius } = this.params;
+    const origin = robotToWorld(this.pose, { x: bodyRadius, y: 0 });
+    const noise = this.noise.range ? this.rng.gauss(this.noise.range) : 0;
+    if (this.params.rangeModel === "sonar") {
+      const heard = this.soundCone();
+      // Nothing came back: the sensor reports its maximum, and there is nothing for noise to act on.
+      return heard.echo ? clamp(heard.distance + noise, 0.02, rangeMax) : rangeMax;
+    }
+    const beam = this.params.rangeBeam ?? 0;
+    let d = raycast(this.cw, origin, this.pose.theta, rangeMax);
+    if (beam > 0) {
+      for (const k of [-1, -0.5, 0.5, 1]) d = Math.min(d, raycast(this.cw, origin, this.pose.theta + k * beam, rangeMax));
+    }
+    return clamp(d + noise, 0, rangeMax);
+  }
+
+  /** The sensor's own clock: make a reading when one is due, and hand over those that have had time to arrive. */
+  private tickRange(): void {
+    const { rangeRate = 0, rangeLatency = 0, rangeOutliers, rangeMax } = this.params;
+    if (this.time + 1e-9 >= this.rangeDue) {
+      let value = this.measureRange();
+      const short = rangeOutliers?.short ?? 0;
+      const dropout = rangeOutliers?.dropout ?? 0;
+      if (short > 0 || dropout > 0) {
+        const u = this.rng.next();
+        if (u < short) value = this.rng.range(0.03, 0.3);
+        else if (u < short + dropout) value = rangeMax;
+      }
+      this.rangeLate.push({ at: this.time + rangeLatency, value });
+      if (rangeRate > 0) {
+        const period = 1 / rangeRate;
+        while (this.time + 1e-9 >= this.rangeDue) this.rangeDue += period;
+      }
+    }
+    while (this.rangeLate.length > 0 && this.rangeLate[0].at <= this.time + 1e-9) this.rangeHeld = this.rangeLate.shift()!.value;
+  }
+
+  /**
+   * Front distance sensor, m, measured from the front of the body. With `rangeRate`, `rangeLatency` or `rangeOutliers`
+   * set it is the most recent reading the sensor has delivered, so two calls between readings give the same number.
+   */
+  range(): number {
+    if (!this.timedRange) return this.measureRange();
+    // Before the first reading has arrived, the sensor reports what it saw when it was switched on.
+    if (this.rangeHeld === null) this.rangeHeld = this.measureRange();
+    return this.rangeHeld;
+  }
+
+  /** A ring of `count` distance readings from the centre of the body, starting straight ahead and going counter-clockwise. Glass is invisible to it. */
   scan(count = 36, maxRange = this.params.rangeMax): number[] {
+    const { light } = this.views();
     const out: number[] = [];
     for (let i = 0; i < count; i++) {
       const a = this.pose.theta + (i / count) * Math.PI * 2;
-      const d = raycast(this.cw, this.pose, a, maxRange);
+      const d = raycast(light, this.pose, a, maxRange);
       out.push(clamp(d + (this.noise.range ? this.rng.gauss(this.noise.range) : 0), 0, maxRange));
     }
     return out;

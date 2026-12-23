@@ -11,11 +11,12 @@ export type Motion = { keys: [t: number, dx: number, dy: number][]; loop?: boole
 
 /**
  * `glass: true` marks an obstacle that is solid but that light passes through, so a lidar does not see it (see `lidarWorld`).
+ * `soft: true` marks one that is solid but swallows sound, so a sonar hears nothing from it (see `softWorld`): a cushion, a curtain.
  * `motion` makes it move on a script (see `worldAt`).
  */
-export type RectObstacle = { kind: "rect"; x: number; y: number; w: number; h: number; angle?: number; label?: string; glass?: boolean; motion?: Motion };
-export type CircleObstacle = { kind: "circle"; x: number; y: number; r: number; label?: string; glass?: boolean; motion?: Motion };
-export type WallObstacle = { kind: "wall"; a: Vec2; b: Vec2; label?: string; glass?: boolean; motion?: Motion };
+export type RectObstacle = { kind: "rect"; x: number; y: number; w: number; h: number; angle?: number; label?: string; glass?: boolean; soft?: boolean; motion?: Motion };
+export type CircleObstacle = { kind: "circle"; x: number; y: number; r: number; label?: string; glass?: boolean; soft?: boolean; motion?: Motion };
+export type WallObstacle = { kind: "wall"; a: Vec2; b: Vec2; label?: string; glass?: boolean; soft?: boolean; motion?: Motion };
 export type Obstacle = RectObstacle | CircleObstacle | WallObstacle;
 
 /** A strip of dark tape on the floor, for line-following. `width` in metres. */

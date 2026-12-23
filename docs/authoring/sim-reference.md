@@ -169,7 +169,8 @@ Notes:
 | `packWorld(cw)`, `rayRange(rw, x, y, angle, maxRange)` | The same distance as `raycast`, with no allocation. For loops that cast thousands of rays. |
 | `insideSolid(rw, x, y)`, `clearanceAt(rw, x, y)` | Is a point inside an obstacle or outside the room; distance from a point to the nearest surface. |
 | `UltrasonicParams`, `DEFAULT_ULTRASONIC` | HC-SR04 figures: 2 cm to 4 m, a 30° cone, 31 rays. |
-| `ultrasonic(cw, sensorPose, params?, rng?)` | One reading: `{ echo, distance, point, rays }`. `rays` is every ray of the cone, for drawing. |
+| `ultrasonic(cw, sensorPose, params?, rng?, soft?)` | One reading: `{ echo, distance, point, rays }`. `rays` is every ray of the cone, for drawing; each says whether it `returned` or was `absorbed`. |
+| `softWorld(world)` | The obstacles marked `soft: true`, compiled alone, or null when there are none. Pass it to `ultrasonic` as `soft` and they swallow the sound. |
 | `lidarWorld(world, ignore?)` | The world as a lidar sees it: a compiled copy without the obstacles marked `glass: true`. |
 | `beamAngles(count, fov?)` | Beam directions relative to the nose, in the same order as `Rover.scan`. |
 | `lidarScan(cw, pose, options?)` | One sweep: `{ angles, ranges, points, hits }`. Options: `count` (90), `fov` (full circle), `maxRange` (4 m), `noise`, `rng`. |
@@ -198,8 +199,20 @@ useFrame((dt) => {
 
 Notes:
 
-- **Glass.** Mark an obstacle `glass: true` in the world data. The rover still collides with it, `Rover.range()` and
-  `Rover.scan()` still see it, and `lidarScan` on a `lidarWorld` does not. Compile both worlds once, not per frame.
+- **Glass.** Mark an obstacle `glass: true` in the world data. The rover still collides with it and `Rover.range()`
+  still sees it. `Rover.scan()` does not (the scanner is a lidar), and neither does `lidarScan` on a `lidarWorld`.
+  Compile both worlds once, not per frame.
+- **Soft things.** Mark an obstacle `soft: true` (a cushion, a curtain). The rover still collides with it, and a
+  lidar and the plain ray sensor see it. A sonar hears nothing from it and nothing through it. `WorldScene` draws it
+  as a cushion.
+- **The rover's own distance sensor.** `Rover.range()` is a single ray by default: fresh and exact on every call,
+  which is what chapters 1 to 3 assume. Four `RoverParams` change that, and a scene sets them under `rover`:
+  `rangeModel: "sonar"` (the cone above, at most `rangeMax` and at least 2 cm, so a wall met at a slant or a soft
+  thing reads `rangeMax`); `rangeRate` in Hz (a new reading that often, held in between; 0 is every step);
+  `rangeLatency` in seconds (each reading describes the world that long ago); and
+  `rangeOutliers: { short, dropout }`, the chance per new reading of a false short one (0.03 to 0.30 m) or of a
+  missed echo (`rangeMax`). With any of the last three set, two calls between readings return the same number, and
+  the outliers repeat exactly for a seed. `scripts/test-rover.mjs` pins all of it.
 - **Ultrasonic echoes.** Sound reflects like a ball off a wall. A ray counts only if it meets the surface within
   `maxIncidence` (5°) of square-on. With the default cone a flat wall stops answering once it is turned about 20°
   away, and the reading jumps to `maxRange` with `echo` false. A round post answers whenever its centre is inside the

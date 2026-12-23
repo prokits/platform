@@ -72,6 +72,27 @@ export default function Page() {
             codeNames
           />
         </Step>
+        <Step>
+          <p>A sonar-model sensor: it hears the crate, loses the slanted wall, and gets nothing from the cushion. The pane is glass.</p>
+          <DriveRoom
+            scene={{
+              title: "Sonar room",
+              bounds: { minX: -1.5, maxX: 1.5, minY: -1, maxY: 1 },
+              obstacles: [
+                { kind: "rect", x: 0.2, y: 0.55, w: 0.3, h: 0.3 },
+                { kind: "rect", x: 0.3, y: -0.5, w: 0.22, h: 0.36, soft: true },
+                { kind: "circle", x: -0.4, y: -0.6, r: 0.12, soft: true },
+                { kind: "wall", a: { x: 0.7, y: -0.2 }, b: { x: 1.3, y: 0.6 } },
+                { kind: "wall", a: { x: -0.3, y: 0.2 }, b: { x: -0.3, y: 0.9 }, glass: true },
+              ],
+              start: { x: -1.1, y: 0, theta: 0 },
+              rover: { rangeModel: "sonar", rangeRate: 20 },
+            }}
+            show={{ range: true }}
+            readouts={["range", "heading", "bumper"]}
+            codeNames
+          />
+        </Step>
       </Lesson>
     </main>
   );

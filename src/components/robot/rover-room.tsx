@@ -3,7 +3,7 @@
 import { type CSSProperties, type ReactNode, useId } from "react";
 import { RoverGlyph, type Tone, Trail, type View, World, WorldScene, useWorld } from "@/components/stage";
 import type { Vec2 } from "@/lib/math/vec";
-import { type World as SimWorld, robotToWorld } from "@/lib/sim";
+import { type UltrasonicReading, type World as SimWorld, robotToWorld } from "@/lib/sim";
 import type { RoverSim } from "./use-rover-sim";
 
 /** The whole room with a little air around it, for <World view>. */
@@ -52,6 +52,29 @@ function Beam({ from, angle, length, spread, hit }: { from: Vec2; angle: number;
   );
 }
 
+/**
+ * What a sonar-model sensor's sound does: the wedge it fills, cut off where it lands, and a line to the spot that
+ * sent an echo back. With no echo there is only the wedge, however near the wall it lands on.
+ */
+function SoundCone({ from, cone }: { from: Vec2; cone: UltrasonicReading }) {
+  const w = useWorld();
+  const o = w.p(from);
+  const wedge = `M${o.x.toFixed(1)} ${o.y.toFixed(1)}${cone.rays.map((r) => `L${w.x(r.point.x).toFixed(1)} ${w.y(r.point.y).toFixed(1)}`).join("")}Z`;
+  const heard = cone.point ? w.p(cone.point) : null;
+  return (
+    <g>
+      <path d={wedge} fill="var(--cyan)" fillOpacity={cone.echo ? 0.16 : 0.09} />
+      {heard && (
+        <g>
+          <line x1={o.x} y1={o.y} x2={heard.x} y2={heard.y} stroke="var(--cyan)" strokeWidth={2} strokeLinecap="round" />
+          <circle cx={heard.x} cy={heard.y} r={6} fill="var(--cyan)" fillOpacity={0.22} />
+          <circle cx={heard.x} cy={heard.y} r={3} fill="var(--cyan)" />
+        </g>
+      )}
+    </g>
+  );
+}
+
 export type RoverRoomProps = {
   sim: RoverSim;
   /** What the picture shows, for people who cannot see it. */
@@ -95,7 +118,7 @@ export type RoverRoomProps = {
  */
 export function RoverRoom({ sim, label, view, grid = 0.1, beam = false, range, trail = true, blind = false, markReached = true, tone = "accent", lineSensors = false, children, overlay }: RoverRoomProps) {
   const { rover, world } = sim;
-  const reading = beam ? (range ?? rover.range()) : 0;
+  const reading = beam && rover.params.rangeModel !== "sonar" ? (range ?? rover.range()) : 0;
   const [ticksLeft, ticksRight] = rover.encoders();
   const perTick = (Math.PI * 2 * rover.params.wheelRadius) / rover.params.ticksPerRev;
   return (
@@ -106,7 +129,8 @@ export function RoverRoom({ sim, label, view, grid = 0.1, beam = false, range, t
         {!blind && <WorldScene world={rover.scene} reached={markReached ? rover.reached : undefined} grid={grid} />}
         {children}
         {trail && <Trail points={sim.trail} tone="accent" width={3} />}
-        {beam && (
+        {beam && rover.params.rangeModel === "sonar" && <SoundCone from={robotToWorld(rover.pose, { x: rover.params.bodyRadius, y: 0 })} cone={rover.soundCone()} />}
+        {beam && rover.params.rangeModel !== "sonar" && (
           <Beam
             from={robotToWorld(rover.pose, { x: rover.params.bodyRadius, y: 0 })}
             angle={rover.pose.theta}

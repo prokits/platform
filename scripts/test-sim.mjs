@@ -659,10 +659,13 @@ test("sensors: a lidar scan lands on the walls, matches Rover.scan, and misses g
     near(sim.clearance(solid, p), 0, 1e-9, "hit points lie on a surface");
     near(dist(p, pose), scan.ranges[i], 1e-9);
   });
-  // The same convention as the rover's own scan.
+  // The same convention as the rover's own scan, which does not see glass either.
   const rover = new sim.Rover(world);
   rover.pose = { ...pose };
-  assert.deepEqual(scan.ranges, rover.scan(72, 5));
+  assert.deepEqual(sim.lidarScan(seen, pose, { count: 72, maxRange: 5 }).ranges, rover.scan(72, 5));
+  const plain = new sim.Rover({ ...world, obstacles: world.obstacles.map((o) => ({ ...o, glass: false })) });
+  plain.pose = { ...pose };
+  assert.deepEqual(scan.ranges, plain.scan(72, 5), "with the pane made of something else, the rover's scan sees it");
   assert.deepEqual(scan.angles, sim.beamAngles(72));
   assert.deepEqual(sim.scanPoints(pose, scan.angles, scan.ranges), scan.points);
 
