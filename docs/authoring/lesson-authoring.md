@@ -806,9 +806,20 @@ Do all of these before you report a lesson as done.
 
 1. **Content check.** `node scripts/check-content.mjs <chapter>/<lesson>` must show no errors, and you should have
    a reason for any warning you leave.
-2. **Types.** `pnpm exec tsc --noEmit --incremental false 2>&1 | grep "content/<chapter>/"` must print nothing.
+2. **Types and lint.** `pnpm exec tsc --noEmit --incremental false 2>&1 | grep "content/<chapter>/"` must print
+   nothing, and `pnpm exec eslint content/<chapter>/<lesson>` must be clean. The lint rules include React's
+   compiler rules: do not read a ref while rendering, and do not assign to something a hook returned (give the
+   object a method that does the change, as `loop-room.tsx` in lesson 1.1 does).
 3. **Look at it.** A dev server is already running on port 3210. Do not start another, and do not run
-   `next build`. Take screenshots with the script and open them:
+   `next build`. First take the four standard looks (laptop and phone, light and dark, every step visible):
+
+   ```sh
+   node scripts/lesson-shots.mjs /learn/<chapter>/<lesson> /path/to/folder
+   ```
+
+   It reports page errors, pictures that did not load and sideways overflow, and saves the page in readable
+   pieces plus each stage by itself. Open the pictures: all four looks, not only the laptop one. For a single
+   shot or a click-through, use `shot.mjs`:
 
    ```sh
    # the whole lesson on one page, every step visible, no gating
