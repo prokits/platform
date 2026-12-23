@@ -47,6 +47,8 @@ export { BeliefBars } from "./belief-bars";
 export type { BeliefBarsProps, BeliefBarsGate } from "./belief-bars";
 export { ParticleView } from "./particle-view";
 export type { ParticleViewProps, ParticleViewGate } from "./particle-view";
+export { GridSearch } from "./grid-search";
+export type { GridSearchProps, GridSearchGate, GridSearchSwitch } from "./grid-search";
 export { StateMachineView } from "./state-machine";
 export type { StateMachineViewProps, StateMachineGate } from "./state-machine";
 export { StateDiagram, StateLane } from "./state-machine/diagram";

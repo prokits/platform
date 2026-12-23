@@ -587,6 +587,7 @@ the scene a `view` that shows only the part where things happen.
 | `box-on-line` | The test loop, cargo rover, with a box across the top straight (goals `east` and `west` on its faces). |
 | `station-loop` | The test loop with a 2 cm stripe across the tape at the start line and at every quarter of a lap: 0, 1.17, 2.34 and 3.51 m round. All four line sensors read dark over a stripe. Standard rover. No goals. |
 | `particle-room` | Lesson 7.5's living room, 2.4 by 2.0 m, with a sofa against the top wall, a cabinet by the left wall and a post, placed so that no two parts of the room look alike to a scanner. The rover starts at (-0.6, -0.6) facing 30° and carries a scanner of 36 readings with 1 cm of noise. No goals. |
+| `plan-flat` | Chapter 8's flat, 2.6 by 2.2 m. A bookshelf runs up from the bottom wall to y = 0.50 and walls off a bay on the right, where the dock is (a pad of radius 0.08 m at (1.00, -0.75)). A cabinet stands by the left wall, a table's four thin legs near the top, and a pillar in the middle of the floor. The rover starts in the top-left corner at (-0.95, 0.85) facing down the screen, the middle of cell (3, 2) of a 10 cm grid, with a scanner of 36 readings and 1 cm of noise. Laid at 10 cm the room is 26 × 22 cells with 80 blocked. |
 
 The code lab's scenes (`open-floor`, `corridor`, `wall-stop`, `square-course`, `slalom`, `line-loop`,
 `line-s-curve`, `maze-simple`, `parking`, `obstacle-field`) work here too, and these rooms work in a code lab.
@@ -1636,6 +1637,89 @@ rover (about 9 cm in 0.5 s).
 
 The model, with no React, is `src/components/robot/state-machine/model.ts`: `StateLog` turns "the state at time t"
 into bands, changes and a count for each arrow; `boxFollower(guard)` is the program.
+
+### A grid you can search by hand: `<GridSearch>`
+
+Chapter 8's widget: a room becomes cells, the learner checks one cell at a time, and searches are compared by how
+many cells they check. Nothing drives; the picture is the map and the search. A global.
+
+```mdx
+<GridSearch mode="map" gate={{ type: "tried-sizes" }} />
+
+<GridSearch
+  mode="step"
+  grid={["..........", "..#####...", "..#...#...", "..#...#...", "..#...#...", "......#..."]}
+  start={[0, 5]}
+  goal={[4, 3]}
+  gate={{ type: "steps", count: 5 }}
+/>
+
+<PredictPanel question="The search takes the newest cell first. What route does it find?" options={[...]}>
+  <GridSearch mode="run" switches={["newest-first"]} />
+</PredictPanel>
+
+<GridSearch mode="run" algorithm="astar" inflate={{ max: 3 }} gate={{ type: "tried", values: [0, 1, 2, 3] }} />
+```
+
+| Mode | What the learner does | Reads |
+| --- | --- | --- |
+| `map` | Switches the cell size and taps cells. The room is drawn with the grid over it, blocked cells shaded. | Cells ("26 × 22 = 572"), Blocked, Free; and for a tapped cell its column, its row and where its middle is in the room. |
+| `step` | Taps **Step** to take one cell off the frontier and check it, or **Play** to let it go on at 5 cells a second. Found cells show their steps from the start, the frontier is ringed in cyan, checked cells turn pale violet, and the cell just checked is the dark one. A line says what the step did. | Cells checked (of the free ones), On the frontier, Route. |
+| `run` | Presses **Run** and watches the search play at 60 cells a second, the counter climbing; the route is drawn in yellow at the end. | The same, and the route's length in metres. |
+
+| Prop | Default | What it does |
+| --- | --- | --- |
+| `mode` | (required) | `"map"`, `"step"` or `"run"`. |
+| `scene` | `"plan-flat"` | The room, by name or as an object. Its map is laid at 10 cm (S25's rule: a cell is blocked when anything overlaps it by more than a touch). |
+| `grid` | `"scene"` | Or rows written out, top row first, `"#"` blocked and `"."` free: then there is no scene, the rows are drawn as a small walled room of 10 cm cells, and the start and goal are lettered tiles, S and G. |
+| `cellSizes` | `[0.05, 0.1, 0.2]` | `map` mode: the sizes on the switch, m. It opens at 10 cm. |
+| `start`, `goal` | the scene's start and first goal | Cells as `[col, row]`, columns from the left and rows from the top, both from 0. With rows, give both. |
+| `algorithm` | `"bfs"` | `"bfs"`, `"astar"` or `"greedy"`. |
+| `switches` | none | Controls under the picture: `"newest-first"` ("Take the newest cell first", breadth-first only), `"algorithm"` (Breadth-first, A*, Greedy), `"diagonal"` ("Diagonal steps"). |
+| `inflate` | 0 | Grow the blocked cells by this many cells before searching; `{ max: 3 }` gives the learner a slider from 0. Grown cells are shaded lighter than blocked ones. |
+| `numbers` | `"steps"` in `step`, else `"none"` | What a found cell shows: `"steps"`, `"steps+guess"` ("3+3", for A*), or `"none"`. Numbers are left out when a cell is under 19 px across, which is every cell of the flat on a phone. |
+| `speed` | 60 in `run`, 5 in `step` | Cells checked per second while playing. |
+| `gate` | none | `{ type: "tried-sizes" }`, `{ type: "steps", count }` (cells checked in `step` mode, by Step or Play), `{ type: "ran" }` (a search reached its end) or `{ type: "tried", values: [0, 1, 2, 3] }` (a search reached its end at each of those growths). |
+| `title`, `caption` | the scene's title, or "A small room" | The name in the strip; a line under the stage. |
+
+**The searches are the course's own.** `grid-search/model.ts` is written line for line as chapter 8's Python: the
+neighbours in the order right, up, left, down; a queue for breadth-first search; a heap of (steps + guess, guess,
+cell) for A*, with old entries skipped; a heap of (guess, cell) for greedy. So the counts on the stage are the
+ones a learner's program prints, and `scripts/test-grid-search.mjs` pins them:
+
+| Search, on `plan-flat` from the rover (3, 2) | Route | Cells checked |
+| --- | --- | --- |
+| Breadth-first, to the dock (22, 18) | 35 steps | 469 of 492 free |
+| Breadth-first, newest cell first | 209 steps (20.90 m) | 298 |
+| A*, to the dock | 35 steps | 206 |
+| Greedy, to the dock | 61 steps | 169 |
+| A* with diagonal steps | 30 steps, 3.21 m | 286 |
+| Breadth-first and A*, to the open spot (15, 20) | 30 steps | 437 and 31 |
+| A*, blocked cells grown by 1, 2, 3 | 43 steps, 47 steps, no route | 212, 121, 1 |
+| The small room, (0, 5) to (4, 3): breadth-first, A* | 6 steps | 20, 11 |
+
+The flat is 26 × 22 = 572 cells at 10 cm with 80 blocked; 52 × 44 = 2,288 with 280 at 5 cm; 13 × 11 = 143 with 28
+at 20 cm. Grown by 1, 2 and 3 cells it has 310, 151 and 22 free cells.
+
+**Things to know before writing around it.**
+
+- **Grown by three cells the rover's own cell is blocked** (it starts 0.25 m from the top wall), so the search ends
+  after one cell; the dock's cell is blocked too. The stage says so. A lesson that explains "no route" by the bay
+  closing is right about the bay and should mention the rover's cell as well.
+- **A run answers a prediction only once the learner has moved what the question is about.** Inside a
+  `<PredictPanel>` every control is held until the guess is locked in. With no switch and no slider, the first
+  search to reach its end finishes the prediction. With a switch, it is the first search to end with a switch
+  changed; with a slider, the first to end with the slider at its far end. So ask about the changed setting ("newest
+  first", "grown by three"), not about the plain run.
+- **After the first run, changing a switch or the slider runs the search again by itself** (`run` mode), and the
+  route from the run before stays as a faint dotted line to compare against.
+- **Tapping a cell** in `step` and `run` modes shows how many steps it is from the start and which cell it was
+  found from, with the way back dotted in violet: lesson 8.2's `came_from`, to look at. Tapping needs a pointer;
+  nothing a gate asks for depends on it.
+- **"Show the order checked"** (`step` mode) swaps the numbers for 1, 2, 3 in the order the cells were checked.
+- Diagonal steps cost √2 and never cut a corner: both cells beside the step must be free. Lengths are in metres.
+
+Try it at `/dev/grid`.
 
 ### Tape tracks: `src/lib/sim/tracks.ts`
 

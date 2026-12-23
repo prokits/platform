@@ -80,6 +80,10 @@
   --pad: #ffe9a6;
   --pad-done: #c8efd8;
   --tape: #1c2033;
+  /* A map laid over the floor: cells that are blocked, and cells closed by growing them. Free floor stays the lightest. */
+  --cell-blocked: rgb(21 26 48 / 0.34);
+  --cell-grown: rgb(21 26 48 / 0.13);
+  --cell-line: rgb(88 96 122 / 0.4);
   --tyre: #262d52;
   --visor: #121841;
   --eye: #e6fbff;
@@ -164,6 +168,9 @@
   --pad: #4b4016;
   --pad-done: #17402c;
   --tape: #04050a;
+  --cell-blocked: rgb(0 0 0 / 0.62);
+  --cell-grown: rgb(0 0 0 / 0.36);
+  --cell-line: rgb(150 162 204 / 0.26);
   --tyre: #0e1222;
   --visor: #0b0f2c;
   --eye: #d9f8ff;
