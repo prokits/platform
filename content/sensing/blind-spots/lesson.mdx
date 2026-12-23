@@ -1,0 +1,257 @@
+<Lesson>
+
+<Step>
+
+## The corridor, with eyes
+
+Chapter 3 ended in this corridor. The rover counted its wheel turns, drifted left and scraped the wall.
+
+This time it looks. The program is your loop from lesson 1.5: keep driving while the distance ahead is more than 0.30 m, then stop. The pale wedge in front of the rover is where its distance sensor listens, and the Range readout is what `robot.range()` gives.
+
+<Try>Run it. Watch the Range readout all the way to the end.</Try>
+
+<CodeLab
+  id="blind-spots-corridor"
+  kind="rover"
+  scene={{ base: "encoder-corridor", rover: { rangeModel: "sonar", rangeRate: 20 } }}
+  show={{ range: true }}
+  recorder={["range", "bumper"]}
+  readOnly
+  gate="ran"
+  hint="Run the program and watch it to the end to continue."
+  maxTime={25}
+  starter={`
+    while robot.range() > 0.3:
+        robot.wheels(0.5, 0.5)
+        sleep(0.05)
+    robot.stop()
+  `}
+/>
+
+It was looking the whole time. For the first 2 m the readout says "max": nothing within reach. Then the sensor hears the wall at the far end and counts down to it, and the rover stops 0.29 m short, as the program asked. By then it has scraped along the left wall for most of a metre. It never heard that wall at all.
+
+</Step>
+
+<Step>
+
+## A click and an echo
+
+<Figure
+  src="/media/sensing/blind-spots/hc-sr04-ultrasonic-sensor.webp"
+  alt="A small blue circuit board with two round metal cans side by side, each covered by a mesh. One is marked T and the other R."
+  caption="A common ultrasonic sensor. The can marked T sends the click. The one marked R listens."
+  credit="https://commons.wikimedia.org/wiki/File:HC_SR04_Ultrasonic_Module.jpg"
+  width={800}
+  height={520}
+  maxWidth={460}
+/>
+
+The rover's distance sensor is a <Term def="A distance sensor that sends out a click of sound and times its echo.">sonar</Term>. It sends a click of sound, too high to hear, and times the echo. Sound covers 343 m every second.
+
+<PredictPanel
+  question="The wall is 1 m away. How long until the echo comes back?"
+  options={[
+    { label: "2.9 ms", feedback: "That would be right if the sound only had to reach the wall. It has to come back too." },
+    { label: "5.8 ms", correct: true },
+    { label: "343 ms", feedback: "For that, the sound would have to travel about 118 m. The trip here is 2 m." },
+    { label: "1 second", feedback: "For that, sound would have to crawl at 2 m every second. It covers 343 m." },
+  ]}
+  explain="The echo is back after 5.83 ms. The sound covers 2 m, out to the wall and back, and 2 ÷ 343 = 0.00583 s. The sensor turns that time into the 1.00 m it reads."
+>
+  <RangeProbe timeOfFlight />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Time into distance
+
+Measuring a distance by timing how long a pulse takes to come back is called <Term def="Measuring a distance by timing how long a pulse of sound or light takes to go out and come back.">time of flight</Term>. The sensor knows how fast its pulse travels, so the time gives the distance.
+
+<Callout tone="math" title="Echo time to distance">
+
+Distance = 343 m/s × echo time ÷ 2.
+
+Divide by 2 because the sound goes there and back. Put the time in seconds: 1 ms is 0.001 s.
+
+</Callout>
+
+<NumericAnswer answer={1.5} unit="m" tolerance={0.01} hint="8.75 ms is 0.00875 s. Multiply by 343, then halve it." explain="343 × 0.00875 ÷ 2 = 1.50 m.">
+
+An echo returns after 8.75 ms. How far away is the wall?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Turn the wall
+
+So far the wall has faced the sensor square-on. Now turn it, as a wall would turn if the rover came at it from one side.
+
+<Try>Set your guess, lock it in, then move the Wall angle slider until the echo is lost.</Try>
+
+<PredictPanel
+  question="Turn the wall away from square-on. At what angle does the sensor stop hearing it?"
+  guess={{ label: "Angle when the echo is lost", unit: "°", min: 0, max: 90, step: 1, answer: "measured", tolerance: 5 }}
+  explain="The echo is lost at 21°. Up to 20°, some of the sound still bounces back to the sensor. Past that, every ray glances off the wall and leaves to one side. Look at the reading: 2.00 m (no echo). The sensor does not say that the wall is far away. It says nothing is there, with the wall less than 1 m in front of it."
+>
+  <RangeProbe objects={["wall"]} gate={{ type: "found", spots: ["angled-wall"] }} />
+</PredictPanel>
+
+A place or an angle where a sensor cannot detect something that is there is a <Term def="A place or an angle where a sensor cannot detect something that is there.">blind spot</Term>. That is what happened in the corridor. The rover met the side wall at 12°, so that wall was 78° from square-on to the sensor: far past 21°. The end wall was never more than 19° from square-on, so the sensor kept hearing it.
+
+</Step>
+
+<Step>
+
+## More blind spots
+
+<Figure
+  src="/media/sensing/blind-spots/robot-vacuum-laser-sensor.webp"
+  alt="A black plastic sensor unit on a round circuit board, with a small brass tube on the left and a larger lens on the right."
+  caption="The laser distance sensor from a robot vacuum cleaner. The laser shines out of the brass tube. The lens beside it watches for the light coming back."
+  credit="https://commons.wikimedia.org/wiki/File:LDS02RR_LIDAR_sensor.jpg"
+  width={1280}
+  height={960}
+  maxWidth={460}
+/>
+
+Some robots measure distance with light instead of sound. A <Term def="A distance sensor that sends out laser light and measures the light that comes back.">lidar</Term> sends one thin laser beam straight ahead. Here the rover has both: the sonar's cone in cyan and the laser in violet.
+
+<Try>Drag the glass, the cushion and the chair leg in front of the rover, one at a time, and compare the two readings. Then drag something right up to the sensor.</Try>
+
+<RangeProbe
+  sensor="both"
+  objects={["wall", "glass", "cushion", "post"]}
+  gate={{ type: "found", spots: ["glass", "cushion", "too-close"] }}
+/>
+
+Glass: the sonar hears it, and the laser reads the wall behind it. The cushion: the laser sees it, and the sonar reads 2.00 m (no echo). A chair leg just beside the laser's line: the sonar hears it, and the laser goes past. And neither sensor reads less than 0.02 m, however close the thing is.
+
+</Step>
+
+<Step>
+
+## Which sensor misses what
+
+<Sort
+  buckets={["Sonar can miss it", "Lidar can miss it", "Both can miss it"]}
+  items={[
+    { text: "A glass door", bucket: "Lidar can miss it" },
+    { text: "A thick cushion", bucket: "Sonar can miss it" },
+    { text: "A wall met at a shallow angle", bucket: "Sonar can miss it" },
+    { text: "A thin chair leg beside the beam", bucket: "Lidar can miss it" },
+    { text: "A box 3 m away", bucket: "Both can miss it" },
+    { text: "A box 1 cm from the sensor", bucket: "Both can miss it" },
+  ]}
+  explain="Sound bounces away from a slanted wall and sinks into a cushion. Laser light goes through glass, and a thin beam passes beside a thin leg. Both of the rover's sensors read at most 2 m and at least 2 cm, so each misses what is further or nearer than that."
+>
+
+Which sensor can miss each of these? The rover's sensors are the ones on this page.
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## A doorway that looks like a wall
+
+The rover faces the middle of a doorway 0.5 m wide. There is a room beyond it. The rover is 1.5 m from the doorway.
+
+<Try>Lock in your prediction. Then move the rover closer with the slider and watch both readings.</Try>
+
+<PredictPanel
+  question="From 1.5 m away, what does the sonar read?"
+  options={[
+    { label: "The back wall of the room: it hears through the gap", feedback: "For that, the whole cone of sound would have to fit through the gap. At 1.5 m the cone is wider than the doorway." },
+    { label: "About 1.5 m: it hears the wall around the doorway", correct: true },
+    { label: "Something in between the two", feedback: "For that, the sensor would have to mix its echoes. It reports the first echo it hears, and nothing else." },
+  ]}
+  explain="The sonar reads 1.50 m: the wall around the doorway. Its cone is 30° wide, so 1.5 m out it is 0.8 m across, wider than the 0.5 m gap, and the wall on each side answers first. The laser reads 1.95 m, the back wall of the room. Now move the rover closer. At 0.92 m the cone fits through the gap, and the sonar jumps to the back wall too."
+>
+  <RangeProbe sensor="both" objects={["doorway"]} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: a short echo
+
+<NumericAnswer answer={0.5} unit="m" tolerance={0.01} hint="2.9 ms is 0.0029 s. The sound went there and back." explain="343 × 0.0029 ÷ 2 = 0.497 m, about 0.50 m.">
+
+An echo returns 2.9 ms after the click. How far away is the object?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: why look at all
+
+<Quiz>
+
+In lesson 3.5, twenty rovers ran the same square and ended in twenty different places. Why would a distance sensor help more than better encoders?
+
+<Option correct>It measures the world, so the rover can correct errors it has built up</Option>
+<Option feedback="They do have noise: that is the next lesson. But a sensor's errors do not pile up over the trip the way drift does.">Sensors have no noise</Option>
+<Option feedback="They count every tick. They count the wheel, not the floor.">Encoders cannot count fast enough</Option>
+
+<Explain>
+
+Encoders tell the rover what its wheels did. A sensor tells it where things are now.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the glass wall
+
+<Quiz>
+
+Your loop from lesson 1.5 stopped the rover 0.30 m from a wall, using `robot.range()`. Suppose the wall had been glass and the sensor a lidar. What would have happened?
+
+<Option correct>It would have driven into the glass</Option>
+<Option feedback="The laser passes through glass, so the reading stays large and the loop keeps driving.">It would have stopped at 0.30 m as before</Option>
+<Option feedback="Nothing reflects the beam early. It reads whatever is beyond the glass.">It would have stopped early</Option>
+
+<Explain>
+
+The loop only knows the number. A laser reads the room beyond the glass, so the number never drops below 0.30 m.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A distance sensor times an echo: distance = 343 m/s × time ÷ 2.
+- Every sensor has blind spots. Sonar loses slanted walls and soft things. Lidar passes through glass and beside thin things. Both have a shortest and a longest range.
+- "No echo" means "heard nothing". It does not mean "nothing there".
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: find your sensor's blind spots">
+
+This works with any rover that has a distance sensor. Connect it, and its readings appear below.
+
+<LiveRange seconds={8} title="Distance ahead" />
+
+Stand a large book 50 cm in front of the sensor, square-on. Turn the book slowly and note the angle at which the reading jumps to its maximum. The simulator's sonar loses a wall at 21°. Cheap sensors vary from about 15° to 30°.
+
+Then try a cushion, a woolly jumper and a window at the same distance. Expect the cushion to read far too long, or nothing at all. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
