@@ -1,0 +1,392 @@
+import { RunGate } from "./run-gate";
+
+<Lesson>
+
+<Step>
+
+So far your hands or two wires made the decisions. Now you write them down.
+
+This is a program: three lines of Python, which the rover carries out from top to bottom. The words after each `#` are comments. They are notes for people, and Python skips them.
+
+The job is to park the rover with its centre on pad A, 0.5 m ahead.
+
+<Try>Press Run code and watch where the rover stops.</Try>
+
+<CodeLab
+  id="first-program-a"
+  kind="rover"
+  scene={{ base: "pad-strip", goals: [{ id: "A", x: -0.5, y: 0, r: 0.05, label: "A" }] }}
+  readOnly
+  maxTime={10}
+  starter={`
+    robot.wheels(0.5, 0.5)  # half speed
+    sleep(1)                # one second
+    robot.stop()            # stop wheels
+  `}
+/>
+
+<RunGate lab="first-program-a" />
+
+</Step>
+
+<Step>
+
+## Half way there
+
+The rover drove 0.25 m and stopped, a quarter of a metre short of the pad. The orange band under the picture is what the program told the wheels: on for one second, then off.
+
+<Quiz multiple>
+
+Which changes would put the rover on the pad? Pick every one that works.
+
+<Option correct>Change `sleep(1)` to `sleep(2)`</Option>
+<Option correct>Change both speeds from `0.5` to `1.0`</Option>
+<Option feedback="A command replaces the one before it. Two identical commands are one command.">Write `robot.wheels(0.5, 0.5)` twice in a row</Option>
+<Option feedback="The rover would still drive for only one second, so it gets no further. And the program would end with the wheels still switched on.">Delete `robot.stop()`</Option>
+
+<Explain>
+
+Half speed for 2 s and full speed for 1 s both cover 0.5 m. Two different programs, the same behaviour.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Make the change
+
+Now edit the program yourself. Change the time or the speed in the code, then run it. On a phone, tap Edit here first.
+
+The lab does not read your code to decide whether you got there. It watches what the rover does: the program must end with the wheels stopped and the rover's centre on the pad. So either change passes.
+
+<Try>Change one line so the rover stops on pad A, then press Run code.</Try>
+
+<CodeLab
+  id="first-program-pad-a"
+  kind="rover"
+  scene={{ base: "pad-strip", goals: [{ id: "A", x: -0.5, y: 0, r: 0.05, label: "A" }] }}
+  checks={[{ type: "stopped-in", goal: "A", label: "Stop with the rover's centre on pad A" }]}
+  hint="Stop the rover on pad A to continue."
+  ghosts={3}
+  maxTime={10}
+  starter={`
+    robot.wheels(0.5, 0.5)  # half speed
+    sleep(1)                # one second
+    robot.stop()            # stop wheels
+  `}
+  solution={`
+    robot.wheels(0.5, 0.5)  # half speed
+    sleep(2)                # two seconds
+    robot.stop()            # stop wheels
+  `}
+/>
+
+</Step>
+
+<Step>
+
+## What you wrote
+
+A <Term def="A list of instructions, written in advance, that a computer carries out one after another.">program</Term> is a list of instructions. Each line that tells the robot to do something is a <Term def="One instruction to the robot, such as a speed for each wheel.">command</Term>. The rover in the picture is not real: a <Term def="A program that works out what a robot would do, so that code can be tried without a real robot.">simulator</Term> works out what a real one would do.
+
+`robot.wheels(left, right)` takes two numbers, one for each wheel. Each is a fraction of full speed, from −1 to 1, and full speed is 0.5 m/s.
+
+| Command | Speed |
+| --- | --- |
+| `robot.wheels(1, 1)` | 0.5 m/s |
+| `robot.wheels(0.5, 0.5)` | 0.25 m/s |
+| `robot.wheels(-0.5, -0.5)` | 0.25 m/s, backwards |
+
+A command stays in force until another one replaces it. And time passes only inside `sleep(seconds)`. Every other line takes no time at all.
+
+</Step>
+
+<Step>
+
+## Take the waiting out
+
+Here is the first program again with the `sleep(1)` line deleted. The other two lines are untouched.
+
+<PredictPanel
+  question="What does the rover do when this program runs?"
+  options={[
+    { label: "It drives forever", feedback: "That would need the wheels command to stay in force. The very next line replaces it." },
+    { label: "It does not move at all", correct: true },
+    { label: "It drives for one second anyway", feedback: "That would need the wheels command to carry a time of its own. It carries none. Only sleep() lets time pass." },
+    { label: "Python shows an error", feedback: "That would need a line Python cannot read. Both lines are fine, so the program runs. It does nothing you can see." },
+  ]}
+  explain="The wheels were told to go, then at once told to stop, with no time in between. A command takes effect over time, and time only passes inside sleep(). The console says so too."
+>
+  <CodeLab
+    id="first-program-no-sleep"
+    kind="rover"
+    scene={{ base: "pad-strip", goals: [{ id: "A", x: -0.5, y: 0, r: 0.05, label: "A" }] }}
+    readOnly
+    maxTime={10}
+    starter={`
+      robot.wheels(0.5, 0.5)  # half speed
+      robot.stop()            # stop wheels
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## A pad further away
+
+Pad B is 0.75 m from the start. The rover will drive there at half speed, which is 0.25 m/s.
+
+<NumericAnswer
+  answer={3}
+  unit="s"
+  tolerance={0.05}
+  hint="Half speed is 0.25 m/s. Time = distance ÷ speed."
+  explain="0.75 m ÷ 0.25 m/s = 3 s. Distance is speed × time, so time is distance ÷ speed."
+>
+
+For how long must the rover drive to reach pad B?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Give the numbers names
+
+This program does the same job as the first one, with one difference: its two numbers have names. The line `speed = 0.5` stores 0.5 under the name `speed`. Every later line that says `speed` gets 0.5 back. A name like this is a <Term def="A name that holds a value. Writing the name later in the program gives the value back.">variable</Term>.
+
+A name says what a number is for. And `speed` is used twice here but set once, so one edit changes both wheels.
+
+<Try>Put your answer in the blank, then press Run code.</Try>
+
+<CodeLab
+  id="first-program-b"
+  kind="rover"
+  scene={{ base: "pad-strip", goals: [{ id: "B", x: -0.25, y: 0, r: 0.05, label: "B" }] }}
+  checks={[{ type: "stopped-in", goal: "B", label: "Stop with the rover's centre on pad B" }]}
+  hint="Stop the rover on pad B to continue."
+  maxTime={10}
+  starter={`
+    speed = 0.5     # of full speed
+    seconds = ___   # time to drive
+    robot.wheels(speed, speed)
+    sleep(seconds)
+    robot.stop()
+  `}
+  solution={`
+    speed = 0.5     # of full speed
+    seconds = 3     # time to drive
+    robot.wheels(speed, speed)
+    sleep(seconds)
+    robot.stop()
+  `}
+/>
+
+</Step>
+
+<Step>
+
+## Out and back
+
+A longer job, with a trip home. Every line the program needs is here, but shuffled. Remember that negative wheel numbers drive backwards.
+
+<OrderAndRun
+  id="first-program-order"
+  kind="rover"
+  scene={{
+    base: "pad-strip",
+    goals: [
+      { id: "B", x: -0.25, y: 0, r: 0.05, label: "B" },
+      { id: "home", x: -1, y: 0, r: 0.05, label: "Start" },
+    ],
+  }}
+  lines={["robot.wheels(0.5, 0.5)", "sleep(3)", "robot.stop()", "sleep(1)", "robot.wheels(-0.5, -0.5)", "sleep(3)", "robot.stop()"]}
+  checks={[
+    {
+      type: "expr",
+      python: "sum(1 for v, x in zip(sim.values('speed'), sim.values('x')) if abs(v) < 0.01 and abs(x + 0.25) < 0.05) >= 80",
+      label: "Wait on pad B for one second",
+      fail: "The rover was never still on pad B for a whole second.",
+    },
+    { type: "stopped-in", goal: "home", label: "End stopped, back at the start" },
+    { type: "no-collisions", label: "Touch nothing" },
+  ]}
+  maxTime={12}
+  hint="Put the lines in an order that does the whole trip to continue."
+  explain="Each wheels command stays in force through the sleep() after it, until stop() or the next command replaces it. Swap two lines and the same commands make a different trip."
+>
+
+Put the lines in order: drive to pad B, wait there for one second, then drive back to the start.
+
+</OrderAndRun>
+
+</Step>
+
+<Step>
+
+## Write the whole program
+
+Pad C is 0.6 m from the start. This time the editor is almost empty, and every line is yours to write. Choose a speed, work out the time, and end with the wheels stopped.
+
+This step needs typing, so it is easier at a keyboard. On a phone you can send yourself a link to it, or skip it.
+
+<CodeLab
+  id="first-program-park"
+  kind="rover"
+  scene={{ base: "pad-strip", goals: [{ id: "C", x: -0.4, y: 0, r: 0.05, label: "C" }] }}
+  checks={[
+    { type: "stopped-in", goal: "C", label: "Stop with the rover's centre on pad C" },
+    { type: "no-collisions", label: "Touch nothing" },
+    { type: "finish-within", seconds: 10 },
+  ]}
+  hint="Park the rover on pad C to continue."
+  hints={[
+    "How fast does the rover go at the speed you chose, in metres per second? How long does it take to cover 0.6 m at that speed?",
+    "Look at `sleep()`. Its number is the time in seconds. Distance = speed × time, so time = distance ÷ speed.",
+    "To drive 0.9 m at three quarters of full speed: 0.75 × 0.5 = 0.375 m/s, and 0.9 ÷ 0.375 = 2.4 s. So `robot.wheels(0.75, 0.75)`, then `sleep(2.4)`, then `robot.stop()`.",
+  ]}
+  ghosts={3}
+  maxTime={10}
+  starter={`
+    # Pad C is 0.6 m straight ahead.
+    # Full speed is 0.5 m/s.
+  `}
+  solution={`
+    speed = 0.5           # 0.25 m/s
+    seconds = 0.6 / 0.25  # 2.4 s
+    robot.wheels(speed, speed)
+    sleep(seconds)
+    robot.stop()
+  `}
+>
+
+Write a program that parks the rover's centre on pad C, 0.6 m straight ahead.
+
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## Now move the pad
+
+A program that parks on pad C is finished, until somebody moves the pad.
+
+Here are three strips. The pad is 0.45 m from the start in the first, 0.6 m in the second and 1.1 m in the third. Each rover runs the program in your editor above, exactly as you left it.
+
+<Try>Press Run and watch all three.</Try>
+
+<BatchRunner
+  scene={{ base: "pad-strip", view: { x: [-1.3, 0.4], y: [-0.34, 0.34] } }}
+  program={{ lab: "first-program-park", fallback: "robot.wheels(0.5, 0.5)\nsleep(2.4)\nrobot.stop()" }}
+  variants={[
+    { label: "Pad at 0.45 m", scene: { goals: [{ id: "C", x: -0.55, y: 0, r: 0.05, label: "C" }] } },
+    { label: "Pad at 0.6 m", scene: { goals: [{ id: "C", x: -0.4, y: 0, r: 0.05, label: "C" }] } },
+    { label: "Pad at 1.1 m", scene: { goals: [{ id: "C", x: 0.1, y: 0, r: 0.05, label: "C" }] } },
+  ]}
+  gate="ran"
+/>
+
+One rover parks. The other two stop in the same place it does: about 0.15 m past one pad and about 0.5 m short of the other. Your program cannot tell where the pad is. It drives for a time and hopes. The next lesson gives it eyes.
+
+</Step>
+
+<Step>
+
+## Check: how far
+
+<NumericAnswer
+  answer={1}
+  unit="m"
+  tolerance={0.01}
+  hint="First turn 0.8 of full speed into metres per second. Full speed is 0.5 m/s."
+  explain="0.8 of full speed is 0.8 × 0.5 = 0.4 m/s. For 2.5 s that is 0.4 × 2.5 = 1.0 m."
+>
+
+A program runs `robot.wheels(0.8, 0.8)`, then `sleep(2.5)`, then `robot.stop()`. How far does the rover travel?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: wires and lines
+
+<Quiz>
+
+To change a Braitenberg vehicle from afraid to aggressive, you crossed its two wires. What is the equivalent for a program?
+
+<Option correct>Edit a line of code</Option>
+<Option feedback="The hardware can stay the same. The decision lives in the code.">Buy a new robot</Option>
+<Option feedback="Changing behaviour without touching the hardware is the main reason robots run programs.">There is no equivalent: a program cannot change behaviour</Option>
+
+<Explain>
+
+Same rover, same wheels, same motors. You changed one number and it parked somewhere else.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the missing part
+
+<Quiz>
+
+Your pad-parking program drives, waits and stops. Which part of the sense, think, act loop does it never do?
+
+<Option correct>Sense</Option>
+<Option feedback="Someone thought: you, when you chose the numbers. The program just never checks anything.">Think</Option>
+<Option feedback="Driving the wheels is acting.">Act</Option>
+
+<Explain>
+
+It never reads a sensor, so it cannot notice a moved pad. It is not a loop yet.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `robot.wheels(left, right)` sets the wheel speeds as fractions of full speed, which is 0.5 m/s. A command stays in force until another replaces it.
+- Time passes only inside `sleep()`. Distance = speed × time.
+- A program that never senses cannot notice when the world changes.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: two seconds on a real floor">
+
+The code lab on this page drives the simulator only, so on a real rover you are the program.
+
+Put the rover on a hard floor with 1 m of clear space ahead, and stick a strip of tape on the floor under its centre. Connect it in the panel below. For the first try, hold it with its wheels off the ground.
+
+</Callout>
+
+<Wide>
+
+<DevicePanel />
+
+</Wide>
+
+<Callout tone="hardware" title="What to expect">
+
+Leave the top speed at 50%, hold the pad straight forward, count two seconds and let go. Then measure from the tape to the rover's centre.
+
+The simulator says 0.50 m. Expect something between 0.4 and 0.6 m: your count is not exactly two seconds, and a real floor and battery are never quite the ones in the simulator. Close, not equal. Chapter 2 is about the difference. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>

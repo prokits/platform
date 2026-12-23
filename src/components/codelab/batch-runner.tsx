@@ -2,7 +2,7 @@
 
 import { LoaderCircle, Lock, Pause, Play, RotateCcw } from "lucide-react";
 import { Slider } from "radix-ui";
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Wide, useGate } from "@/components/lesson";
 import { usePredictionLock } from "@/components/robot/prediction";
 import { Disc, Dot, Path, Readout, Readouts, RoverGlyph, Stage, type StageStatus, Trail, World, WorldScene, useConst, useFrame, useReducedMotion, useWorld } from "@/components/stage";
@@ -39,13 +39,17 @@ import { type Behaviour, type Pose, worldAt } from "@/lib/sim";
 import { tidyCode } from "./code-lab";
 import { useDelayed, useStable, useWarmPython } from "./hooks";
 import { ErrorCard } from "./output";
-import { findLab, useSharedLab } from "./registry";
+import { findLab, useLabCode, useSharedLab } from "./registry";
 
 export type BatchRunnerProps = {
   /** The room, exactly as a code lab takes it: a scene name or an override object. */
   scene: SceneInput;
-  /** What every rover runs: a ready-made behaviour, or `{ lab: "id" }` for the program of a code lab on the page, as it stands when Run is pressed. */
-  program: Behaviour | { lab: string };
+  /**
+   * What every rover runs: a ready-made behaviour, or `{ lab: "id" }` for the program of a code lab on the page, as it
+   * stands when Run is pressed. `fallback` is the program to run while that lab holds no code of its own (a learner who
+   * skipped it); the line under the button says when it was used.
+   */
+  program: Behaviour | { lab: string; fallback?: string };
   /** "lanes" (default): up to four small pictures, one per run. "overlay": one picture with every run's trail in it. */
   layout?: "lanes" | "overlay";
   /** The runs, when they differ by more than chance: another room, the package on board, another seed. Each needs a `label`. */
@@ -83,6 +87,14 @@ export type BatchRunnerProps = {
 const PYTHON_SECONDS = 30;
 const LANE_LIMIT = 4;
 const OVERLAY_COUNT = 20;
+/** True for a program with nothing to run in it: only blank lines and comments. */
+function isBlank(code: string): boolean {
+  return code.split("\n").every((line) => line.trim() === "" || line.trim().startsWith("#"));
+}
+
+const SPARE_READY = "The code lab above is still empty, so Run uses a program of ours that parks there.";
+const SPARE_RAN = "The code lab was empty, so these ran a program of ours.";
+
 /** How long to wait for a code lab to turn up on the page before saying it is missing, ms. */
 const LAB_WAIT_MS = 1500;
 
@@ -332,8 +344,13 @@ function Batch({
   const lock = usePredictionLock();
   const instant = useReducedMotion();
   const programKey = JSON.stringify(program);
-  const plan = useMemo(() => JSON.parse(programKey) as Behaviour | { lab: string }, [programKey]);
+  const plan = useMemo(() => JSON.parse(programKey) as Behaviour | { lab: string; fallback?: string }, [programKey]);
   const labId = "lab" in plan ? plan.lab : undefined;
+  const spare = "lab" in plan ? plan.fallback : undefined;
+  const written = useLabCode(labId);
+  /** The lab holds nothing to run, and the lesson gave a program to use instead. */
+  const useSpare = spare !== undefined && written !== null && isBlank(written);
+  const [ranSpare, setRanSpare] = useState(false);
   const python = "lab" in plan || plan.type === "python";
   const lab = useSharedLab(labId);
   const missing = useDelayed(labId !== undefined && lab === null, LAB_WAIT_MS);
@@ -373,8 +390,11 @@ function Batch({
   const run = () => {
     if (lock.locked) return;
     if ("lab" in plan || plan.type === "python") {
-      const source = "lab" in plan ? findLab(plan.lab)?.code() : tidyCode(plan.code);
-      if (source === undefined) return batch.fail(`There is no code lab called "${labId}" on this page.`);
+      const typed = "lab" in plan ? findLab(plan.lab)?.code() : tidyCode(plan.code);
+      if (typed === undefined) return batch.fail(`There is no code lab called "${labId}" on this page.`);
+      const stand = spare !== undefined && isBlank(typed);
+      const source = stand ? tidyCode(spare) : typed;
+      setRanSpare(stand);
       if (findBlanks(source).length > 0) return batch.fail("The program still has a blank in it. Fill it in, then run again.");
       lock.begin();
       batch.compute(
@@ -418,9 +438,10 @@ function Batch({
     // An overlay says these in the strip above its picture; lanes have a strip each, so the count goes here.
     else if (hasPads && layout === "lanes") parts.push(n === 1 ? (summary.onPad === 1 ? "It ended on the pad." : "It did not end on the pad.") : `${summary.onPad} of ${n} ended on the pad.`);
     if (summary.contact > 0 && layout === "lanes") parts.push(n === 1 ? "It touched something." : `${summary.contact} of ${n} touched something.`);
+    if (ranSpare) parts.unshift(SPARE_RAN);
     message = parts.join(" ");
   } else if (phase === "idle") {
-    message = lock.locked ? "" : labId !== undefined ? "Runs the program from the code lab as it stands now." : "";
+    message = lock.locked ? "" : useSpare ? SPARE_READY : labId !== undefined ? "Runs the program from the code lab as it stands now." : "";
   }
 
   const controls = (
