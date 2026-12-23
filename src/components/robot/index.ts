@@ -27,6 +27,8 @@ export { RangeProbe } from "./range-probe";
 export type { RangeProbeGate, RangeProbeProps } from "./range-probe";
 export { FilterScope } from "./filter-scope";
 export type { FilterScopeGate, FilterScopeProps, FilterScopeSlider } from "./filter-scope";
+export { GainSweep } from "./gain-sweep";
+export type { GainSweepGate, GainSweepProps, GainSweepShow } from "./gain-sweep";
 export { LineSensorZoom } from "./line-sensor-zoom";
 export type { LineSensorZoomGate, LineSensorZoomProps } from "./line-sensor-zoom";
 export { ScanView } from "./scan-view";

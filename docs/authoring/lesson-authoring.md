@@ -973,6 +973,80 @@ Things to know when writing around it:
   The regions are decided from what the sensors see, so they stay right when the rover is turned.
 - The numbers above are pinned by `scripts/test-line-zoom.mjs`.
 
+### A controller to tune by hand: `<GainSweep>`
+
+One thing to control, one small controller, and sliders for its gains. The learner sets a gain, presses Run and
+watches the signal head for its setpoint on a plot; every finished run stays on the plot in grey and in a table
+under it, so one setting can be compared with the last. A global.
+
+```mdx
+<GainSweep plant="park" gains={{ kp: [0.5, 30] }} log initial={{ kp: 1 }}
+  spec={{ settle: 3, band: 0.02 }} gate={{ type: "tried", count: 4 }} />
+
+<GainSweep plant="lift" gains={{ kd: [0, 1] }} initial={{ kp: 1.5 }} show={["slope", "terms"]}
+  spec={{ overshoot: 3, settle: 1.3, band: 0.2 }} gate={{ type: "met-spec" }} />
+```
+
+**What can be controlled** (`plant`):
+
+| `plant` | The job | The controller's output | A run |
+| --- | --- | --- | --- |
+| `"park"` | The rover starts with its front 1.31 m from a wall and holds 0.30 m. Its distance sensor gives 20 readings a second, each off by about 1 cm. | Forward speed, limited to ±0.5 m/s (±0.46 with the package). Gain in /s. | 6 s. The plot is the real gap, m, from 0.2 to 0.8. |
+| `"heading"` | The rover drives at 0.25 m/s toward a 0.5 m doorway 3 m ahead, with a right wheel that runs 1% fast, and holds heading 0. | Turn rate. Gain in /s. | 14 s, played at double speed. The plot is the heading, °. |
+| `"lift"` | A motor winds a platform up to a mark 10 cm above the floor (2.2 rad/s per volt, a lag of 0.25 s, 2 cm of lift for each radian). | Motor voltage, limited to ±6 V. Gains in V/cm, V/cm·s and V·s/cm. | 3 s (4 s with the package). The plot is the height, cm, with the lift drawn on its left edge at the same scale. |
+
+| Prop | What it does |
+| --- | --- |
+| `gains` | Which gains get a slider, with the ends of each: `{ kp: [0.25, 5] }`, `{ kd: [0, 1] }`. A gain with no slider keeps its `initial` value. No sliders at all shows one finished run to look at and scrub. |
+| `initial` | Where the gains start: `{ kp: 1.5, kd: 0.25 }`. Gains not named start at 0. |
+| `log` | Sliders on a logarithmic scale that stops at round numbers (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8 in every decade). Use it for a range like 0.5 to 30. A straight slider stops on a round step with about twenty stops, so `[0, 1]` moves in 0.05 and `[0.25, 5]` in 0.25: quote gains that are stops. |
+| `law` | `"on-off"` replaces the controller with full ahead above the setpoint and full astern below it. No sliders are needed. |
+| `payload` | The rover carries its package (slower, and slower to respond), or the lift carries one: a steady load worth 1.5 V. |
+| `show` | `"slope"`: once a run is over the learner scrubs the plot, and a short violet line touches the curve at that moment with its slope printed. `"area"`: the error between the curve and the setpoint is shaded, with a readout "Error added up". `"terms"`: a bar each for P, I and D and one for the command, in the command's unit, live during a run and at the scrubbed moment afterwards. |
+| `disturbance` | The label of a second button that disturbs a run while it plays, once: the rover is shoved 15 cm toward the wall (`park`), knocked 20° round (`heading`), or half a package more lands on the platform (`lift`, 0.75 V). Name it for what it does: "Shove it", "Knock it 20°", "Add a weight". |
+| `spec` | A target, drawn green on the plot: `settle` (seconds by which it must be inside the band and stay there), `band` (how close counts, in the signal's unit; defaults to 0.02 m, 1° and 0.2 cm), `overshoot` (most it may go past the setpoint, in percent of the step) and `error` (most it may be off at the end). The strip then says "On target" or "Off target", and a run that touches the wall is never on target. |
+| `ghosts` | How many earlier runs stay on the plot. Defaults to 5. |
+| `view` | `"plot"` leaves out the picture of the rover, `"stage"` the plot. Defaults to `"both"`. The lift's picture is part of its plot. |
+| `prerun` | `true` shows a finished run with the starting gains before the learner has pressed anything, marked "(start)" in the table. That is already what happens with no sliders and inside a `<PredictPanel>`. |
+| `gate` | `{ type: "tried", count }`: that many different settings have been run to the end. `{ type: "met-spec" }`: a run has met `spec`. `{ type: "saw", behaviours }`: each of `"overshoot"`, `"oscillation"`, `"sag"`, `"contact"` listed has happened in some run. `{ type: "tried-above", gain: "kd", value: 0.5 }`: a run has finished with that gain at or above the value. Only runs the learner started count. |
+
+The table under the plot has a row for each run: when it settled, and for parking the closest it came to the wall
+and the wheel shake (the spread of the wheel speed over the last two seconds); for the heading, how far off the
+line it went through the doorway and its heading at the end; for the lift, the highest point and where it ended.
+Pressing an earlier row brings its line forward on the plot.
+
+Inside a `<PredictPanel>` the sliders and Run stay locked until the learner has committed, with the starting
+gains' run already on the plot. The first run they make afterwards shows the outcome.
+
+Numbers to quote, all pinned by `scripts/test-gain-sweep.mjs`:
+
+- **Lift, P only.** 1.5 V/cm peaks at 12.0 cm and settles (within 2 mm) at 1.8 s. 0.5 V/cm still peaks at 10.6 cm
+  and takes 2.0 s. 0.25 V/cm does not go past, and takes 2.5 s. Under 1.5 V/cm the curve climbs at 22 cm/s when it
+  is 3 cm short of the mark and still at 17 cm/s as it reaches it.
+- **Lift, P 1.5 with D.** 0.25 peaks at 10.1 cm and settles at 0.9 s. 0.5 never goes past and takes 1.7 s. 1.0 has
+  not settled when the run ends at 3 s.
+- **Lift with the package.** P 1.5, D 0.25 stops at 9.0 cm: short by load ÷ gain, 1.5 V ÷ 1.5 V/cm. P 5 stops at
+  9.7 cm after peaking at 10.4 cm. Adding I 1 to P 1.5, D 0.25 peaks at 10.1 cm, settles at 1.0 s, and ends with
+  the I bar at 1.5 V and the P bar at nothing. I 2 goes 0.9 cm past; I 0.5 is still 2 mm short after 4 s.
+- **Parking.** A gain of 0.5 /s is still 5 cm out after 6 s. 2 to 8 /s park in 2.0 to 2.8 s. 20 /s goes 1.5 cm
+  past and its wheels shake at 0.15 m/s (0.03 at a gain of 4, 0.07 at 10). With P 4, a D of 0.3 shakes at 0.07
+  m/s, 0.5 at 0.10 and 1.0 at 0.16. On-off control shakes at 0.29 m/s. The loaded rover at P 4 takes 2.8 s where
+  the empty one takes 2.2 s.
+- **Heading.** Drift at the doorway: 8.9 cm at a gain of 0.5 /s, 2.6 cm at 2, 1.1 cm at 5, 0.5 cm at 10. At 0.2
+  and below the rover touches the door frame (it clears the frame only up to 16 cm off the line). After a 20°
+  knock at a gain of 5 the heading comes back within about a second, and the rover carries on about 2 cm to the
+  side of its old line.
+
+Things to know when writing around it:
+
+- The plot draws the real gap, heading or height, not the noisy readings the controller acts on. On the parking
+  plot the noise shows up as the wobble of the line and in the wheel shake.
+- The D term works on the raw readings, two passes of the loop apart, so it multiplies their noise. The I term
+  stops adding up while the command is at its limit, so a sweep never shows windup.
+- The plot draws height, so a slope is positive on the way up. The error's slope is the same number with the
+  other sign.
+- Not built: a line-following plant and the choice of rover that goes with it.
+
 ### Your own rover widget: `useRoverSim`, `RoverRoom`, `DrivePad`
 
 When the lesson needs a rule or a gate the shared widgets do not have, write a small client component.
