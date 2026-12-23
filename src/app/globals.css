@@ -417,6 +417,10 @@
 /*  Lesson prose                                                              */
 /* -------------------------------------------------------------------------- */
 
+/*
+ * Lesson text. Each rule leaves alone anything inside a `.not-prose` subtree (stages, code labs, question cards):
+ * these rules are not in a layer, so without that they would beat the utility classes on a widget's own markup.
+ */
 .prose {
   font-size: 1.125rem;
   line-height: 1.65;
@@ -425,7 +429,7 @@
 .prose > * + * {
   margin-top: 1.15em;
 }
-.prose h2 {
+.prose h2:not(:where(.not-prose, .not-prose *)) {
   font-family: var(--font-display);
   font-size: 1.875rem;
   font-weight: 700;
@@ -433,7 +437,7 @@
   line-height: 1.12;
   text-wrap: balance;
 }
-.prose h3 {
+.prose h3:not(:where(.not-prose, .not-prose *)) {
   font-family: var(--font-display);
   font-size: 1.3125rem;
   font-weight: 700;
@@ -445,14 +449,14 @@
 .prose h3 + * {
   margin-top: 0.7em;
 }
-.prose p {
+.prose p:not(:where(.not-prose, .not-prose *)) {
   text-wrap: pretty;
   max-width: 68ch;
 }
-.prose strong {
+.prose strong:not(:where(.not-prose, .not-prose *)) {
   font-weight: 700;
 }
-.prose a {
+.prose a:not(:where(.not-prose, .not-prose *)) {
   color: inherit;
   text-decoration: underline;
   text-decoration-color: var(--ink-4);
@@ -461,22 +465,22 @@
   transition: text-decoration-color 150ms ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  .prose a:hover {
+  .prose a:not(:where(.not-prose, .not-prose *)):hover {
     text-decoration-color: var(--ink);
   }
 }
-.prose ul,
-.prose ol {
+.prose ul:not(:where(.not-prose, .not-prose *)),
+.prose ol:not(:where(.not-prose, .not-prose *)) {
   padding-left: 1.4em;
   max-width: 66ch;
 }
-.prose ul {
+.prose ul:not(:where(.not-prose, .not-prose *)) {
   list-style: none;
 }
-.prose ul > li {
+.prose ul:not(:where(.not-prose, .not-prose *)) > li {
   position: relative;
 }
-.prose ul > li::before {
+.prose ul:not(:where(.not-prose, .not-prose *)) > li::before {
   content: "";
   position: absolute;
   left: -1.1em;
@@ -486,18 +490,18 @@
   background: var(--accent);
   border-radius: 999px;
 }
-.prose ol {
+.prose ol:not(:where(.not-prose, .not-prose *)) {
   list-style: decimal;
 }
-.prose ol > li::marker {
+.prose ol:not(:where(.not-prose, .not-prose *)) > li::marker {
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-.prose li + li {
+.prose li:not(:where(.not-prose, .not-prose *)) + li {
   margin-top: 0.4em;
 }
-.prose :not(pre) > code {
+.prose :not(pre) > code:not(:where(.not-prose, .not-prose *)) {
   font-family: var(--font-mono);
   font-size: 0.86em;
   background: var(--sunken);
@@ -505,30 +509,30 @@
   border-radius: var(--radius-xs);
   padding: 0.08em 0.34em;
 }
-.prose blockquote {
+.prose blockquote:not(:where(.not-prose, .not-prose *)) {
   border-left: 3px solid var(--line-strong);
   padding-left: 1em;
   color: var(--ink-2);
 }
-.prose hr {
+.prose hr:not(:where(.not-prose, .not-prose *)) {
   border: 0;
   border-top: 1px solid var(--line);
   margin-block: 2em;
 }
-.prose table {
+.prose table:not(:where(.not-prose, .not-prose *)) {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.94em;
   font-variant-numeric: tabular-nums;
 }
-.prose th {
+.prose th:not(:where(.not-prose, .not-prose *)) {
   text-align: left;
   font-weight: 600;
   color: var(--ink-2);
   border-bottom: 1px solid var(--line-strong);
   padding: 0.5em 0.75em 0.5em 0;
 }
-.prose td {
+.prose td:not(:where(.not-prose, .not-prose *)) {
   border-bottom: 1px solid var(--line);
   padding: 0.55em 0.75em 0.55em 0;
   vertical-align: top;

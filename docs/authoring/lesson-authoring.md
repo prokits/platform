@@ -1103,6 +1103,9 @@ Outside a lesson `useGate` is harmless, so widgets also work on other pages.
 - Readout values go through `fmt(value, decimals)` so their width stays steady.
 - Keep per-frame work light: mutate simulation objects, then `redraw()`. Do not put per-frame values in `useState`.
 - Keep a widget under about 250 lines. If it is growing past that, the step is trying to teach too much.
+- A `Stage` is a `not-prose` subtree: the lesson's text styles (paragraph spacing, list bullets, table rules, the
+  grey chip behind `code`) stop at its edge. Style any `p`, `ul`, `table` or `code` inside your widget yourself.
+  A widget that is not a `Stage` gets the same by putting `not-prose` on its outer element.
 
 ## 6. The simulation core (`@/lib/sim`, `@/lib/math/vec`)
 
