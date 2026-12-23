@@ -130,12 +130,15 @@ export function PredictPanel({ children, scene, behaviour, payload, question, op
     return () => setManual((n) => n - 1);
   }, []);
 
+  if (phase === "done" && !seen) setSeen(true);
+  // The first run's end opens the step and says so, once.
+  const told = useRef(false);
   useEffect(() => {
-    if (phase !== "done" || seen) return;
-    setSeen(true);
+    if (!seen || told.current) return;
+    told.current = true;
     gate.pass();
     if (judged && right) setFeedback({ tone: "correct", text: "You predicted it" });
-  }, [phase, seen, judged, right, gate, setFeedback]);
+  }, [seen, judged, right, gate, setFeedback]);
 
   useEffect(() => {
     if (phase !== "running" || manual > 0) return;

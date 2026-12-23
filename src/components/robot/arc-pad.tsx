@@ -160,16 +160,18 @@ function Pad({
   const finished = playback.finished;
   const done = plan.real;
   const turned = deg(done.poses[done.poses.length - 1].theta - origin.theta);
-  useEffect(() => {
-    if (finished === 0) return;
-    finish();
+  // Only a finished run counts: each time the count goes up, note what that run was and what it did.
+  const [counted, setCounted] = useState(0);
+  if (finished !== counted) {
+    setCounted(finished);
     setTried((kinds) => (kinds.includes(kind) ? kinds : [...kinds, kind]));
     setPast((trails) => (trails[trails.length - 1] === done.trace ? trails : [...trails, done.trace].slice(-4)));
     if (gate?.type === "reach" && done.reachedAt[gate.goal] !== undefined) setPassed(true);
     if (gate?.type === "turned" && turned >= gate.min && turned <= gate.max) setPassed(true);
-    // Only a finished run counts, so this reacts to `finished` and nothing else.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [finished]);
+  }
+  useEffect(() => {
+    if (finished > 0) finish();
+  }, [finished, finish]);
   const triedAll = gate?.type === "tried" && gate.kinds.every((k) => tried.includes(k));
 
   const change = (next: [number, number]) => {

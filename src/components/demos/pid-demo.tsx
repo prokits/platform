@@ -26,7 +26,7 @@ export function PidDemo({ caption }: { caption?: string }) {
   const redraw = useRedraw();
 
   useFrame((dt) => {
-    pid.gains = { kp, ki, kd };
+    pid.tune({ kp, ki, kd });
     // Control at 200 Hz no matter the display's frame rate.
     const n = Math.max(1, Math.round(dt / 0.005));
     for (let i = 0; i < n; i++) {

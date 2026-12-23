@@ -96,7 +96,8 @@ export function World({
   className,
 }: WorldProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
+  // The drawing's element is state and not a ref: `toWorld` below measures it, and that function is handed to children.
+  const [svg, setSvg] = useState<SVGSVGElement | null>(null);
   const [layers, setLayers] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const pressed = useRef<number | null>(null);
@@ -136,7 +137,7 @@ export function World({
       s: (length) => length * scale,
       p: (point) => ({ x: x(point.x), y: y(point.y) }),
       toWorld: (clientX, clientY) => {
-        const rect = svgRef.current?.getBoundingClientRect();
+        const rect = svg?.getBoundingClientRect();
         const px = clientX - (rect?.left ?? 0);
         const py = clientY - (rect?.top ?? 0);
         return { x: cx + (px - width / 2) / scale, y: cy - (py - height / 2) / scale };
@@ -147,7 +148,7 @@ export function World({
       },
       layers,
     };
-  }, [size, x0, x1, y0, y1, padding, layers]);
+  }, [size, x0, x1, y0, y1, padding, layers, svg]);
 
   const handle = useCallback(
     (phase: PointerPhase) => (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -175,7 +176,7 @@ export function World({
     <div ref={containerRef} className={cn("absolute inset-0 overflow-hidden", className)}>
       <div ref={setLayers} className="pointer-events-none absolute inset-0" />
       <svg
-        ref={svgRef}
+        ref={setSvg}
         className="absolute inset-0 block size-full select-none"
         width={size?.width ?? 0}
         height={size?.height ?? 0}

@@ -152,6 +152,15 @@ export class Rover {
     this.cmdRight = 0;
   }
 
+  /** Pick the rover up and set it down at a pose (the world's start by default), wheels at rest. The clock and the counters carry on. */
+  place(pose: Pose = this.world.start): void {
+    this.pose = { ...pose };
+    this.left = 0;
+    this.right = 0;
+    this.gyroHeading = pose.theta;
+    this.bumper = false;
+  }
+
   /** Move the scripted obstacles on by one step. One that runs into the rover pushes it along. Returns true if the rover was pushed. */
   private advanceScene(dt: number): boolean {
     const r = this.params.bodyRadius;

@@ -1,5 +1,5 @@
-import { type Vec2, angleDiff, angleOf, clamp, sub } from "@/lib/math/vec";
-import { type Rover, type World as SimWorld, room } from "@/lib/sim";
+import { type Vec2, angleDiff, angleOf, clamp, dist, sub } from "@/lib/math/vec";
+import { Rover, type World as SimWorld, compileWorld, discCollides, room } from "@/lib/sim";
 
 /**
  * The landing page's rover: its arena, the tour it takes by itself, and the few lines that drive it.
@@ -114,4 +114,72 @@ export function createHeroDriver() {
       side = 0;
     },
   };
+}
+
+/**
+ * Everything the page's scene holds from one frame to the next: the rover, where it is going, the trail behind
+ * it and what it last read. The component calls these and redraws; nothing here knows about React.
+ */
+export function createHeroScene() {
+  const rover = new Rover(ARENA, { motorTau: 0.1 });
+  const cw = compileWorld(ARENA);
+  const driver = createHeroDriver();
+  const trail: Vec2[] = [];
+  // The tour: the target moves on by itself a moment after the rover arrives, until a visitor takes over.
+  const tour = { on: true, index: 0, wait: 0 };
+
+  const scene = {
+    rover,
+    trail,
+    target: { ...TOUR[0] } as Vec2,
+    reading: { error: 0, v: 0, w: 0, distance: 0, scan: [LOOK, LOOK, LOOK] } as HeroReading,
+
+    /** Drive for `dt` seconds. */
+    step(dt: number): void {
+      const reading = driver.step(rover, scene.target, dt);
+
+      const last = trail[trail.length - 1];
+      if (!last || dist(last, rover.pose) > 0.02) {
+        trail.push({ x: rover.pose.x, y: rover.pose.y });
+        if (trail.length > 520) trail.shift();
+      }
+
+      if (tour.on && reading.distance <= ARRIVE) {
+        tour.wait += dt;
+        if (tour.wait > 0.9) {
+          tour.wait = 0;
+          tour.index = (tour.index + 1) % TOUR.length;
+          scene.target = { ...TOUR[tour.index] };
+        }
+      }
+      scene.reading = reading;
+    },
+
+    /** Send the rover to a point, kept inside the walls. A visitor's choice ends the tour. */
+    aim(p: Vec2, byVisitor = true): void {
+      const b = ARENA.bounds;
+      const q = { x: clamp(p.x, b.minX + 0.14, b.maxX - 0.14), y: clamp(p.y, b.minY + 0.14, b.maxY - 0.14) };
+      // A target inside an obstacle can never be reached: keep the last good one.
+      if (discCollides(cw, q, rover.params.bodyRadius + 0.03)) return;
+      scene.target = q;
+      if (byVisitor) tour.on = false;
+    },
+
+    /** Leave the target where it is from now on. */
+    endTour(): void {
+      tour.on = false;
+    },
+
+    /** Back to the start. `touring` says whether the target moves by itself again. */
+    reset(touring: boolean): void {
+      rover.place();
+      trail.splice(0);
+      driver.reset();
+      scene.target = { ...TOUR[0] };
+      tour.on = touring;
+      tour.index = 0;
+      tour.wait = 0;
+    },
+  };
+  return scene;
 }

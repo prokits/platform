@@ -35,10 +35,8 @@ export function DriveDemo({ caption }: { caption?: string }) {
   });
 
   const reset = () => {
-    rover.pose = { ...WORLD.start };
-    rover.left = 0;
-    rover.right = 0;
-    trail.length = 0;
+    rover.place();
+    trail.splice(0);
     redraw();
   };
 

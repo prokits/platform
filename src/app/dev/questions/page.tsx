@@ -13,7 +13,7 @@ export default function Page() {
       </Order>
 
       <Order lines={["Read the distance sensor", "Compare it with 20 cm", "Set the wheel speeds", "Wait a moment, then repeat"]}>
-        Put one pass of the robot's loop in order.
+        Put one pass of the robot&rsquo;s loop in order.
       </Order>
 
       <Sort

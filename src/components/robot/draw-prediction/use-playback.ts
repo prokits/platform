@@ -21,6 +21,13 @@ export type Playback = {
   seek: (time: number) => void;
 };
 
+class Clock {
+  time = 0;
+  set(time: number): void {
+    this.time = time;
+  }
+}
+
 /**
  * Play a recorded run back in real time. Whenever a different run is handed in, playback returns to the start.
  * `speed` is simulated seconds per real second.
@@ -30,37 +37,37 @@ export function usePlayback(run: RecordedRun, speed = 1): Playback {
   const redraw = useRedraw();
   const [state, setState] = useState<{ run: RecordedRun; status: PlaybackStatus; finished: number }>({ run, status: "idle", finished: 0 });
   // The clock is mutable, like a simulation object: it changes every frame and a redraw shows it.
-  const clock = useConst(() => ({ time: 0 }));
+  const clock = useConst(() => new Clock());
 
   // A new run (other wheel speeds, another room) starts from the beginning. Deriving it here keeps the first paint right.
   let live = state;
   if (state.run !== run) {
     live = { run, status: "idle", finished: state.finished };
     setState(live);
-    clock.time = 0;
+    clock.set(0);
   }
 
   useFrame((dt) => {
-    clock.time = Math.min(run.duration, clock.time + dt * speed);
+    clock.set(Math.min(run.duration, clock.time + dt * speed));
     if (clock.time >= run.duration) setState((s) => (s.status === "playing" ? { ...s, status: "done", finished: s.finished + 1 } : s));
     else redraw();
   }, live.status === "playing");
 
   const play = useCallback(() => {
-    clock.time = instant ? run.duration : 0;
+    clock.set(instant ? run.duration : 0);
     setState((s) => (instant || run.duration === 0 ? { ...s, status: "done", finished: s.finished + 1 } : { ...s, status: "playing" }));
     redraw();
   }, [instant, run, redraw, clock]);
 
   const reset = useCallback(() => {
-    clock.time = 0;
+    clock.set(0);
     setState((s) => ({ ...s, status: "idle" }));
     redraw();
   }, [redraw, clock]);
 
   const seek = useCallback(
     (t: number) => {
-      clock.time = Math.max(0, Math.min(run.duration, t));
+      clock.set(Math.max(0, Math.min(run.duration, t)));
       redraw();
     },
     [run, redraw, clock],

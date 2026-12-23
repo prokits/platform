@@ -79,3 +79,33 @@ test("it reaches wherever a visitor sends it", () => {
   assert.ok(late <= sent * 0.02, `${late} of ${sent} targets not reached`);
   assert.ok(touches <= sent * 2, `${touches} steps spent touching something`);
 });
+
+test("the page's scene tours by itself, takes a visitor's target, and starts again", async () => {
+  const { createHeroScene } = await import("@/components/site/hero-drive");
+  const scene = createHeroScene();
+  assert.deepEqual(scene.target, TOUR[0]);
+  for (let i = 0; i < 30 / DT; i++) scene.step(DT);
+  assert.notDeepEqual(scene.target, TOUR[0], "the target moved on by itself");
+  assert.ok(scene.trail.length > 10, "a trail is kept");
+
+  // A point inside the round obstacle is refused; one on open floor is taken and ends the tour.
+  const before = scene.target;
+  scene.aim({ x: -0.3, y: 0.22 });
+  assert.equal(scene.target, before);
+  scene.aim({ x: 0.9, y: -0.5 });
+  assert.deepEqual(scene.target, { x: 0.9, y: -0.5 });
+  for (let i = 0; i < 30 / DT; i++) scene.step(DT);
+  assert.deepEqual(scene.target, { x: 0.9, y: -0.5 }, "the tour does not take the target back");
+  assert.ok(scene.reading.distance <= ARRIVE, "it got there");
+
+  // A point outside the walls is pulled inside them.
+  scene.aim({ x: 9, y: 9 });
+  assert.ok(scene.target.x < ARENA.bounds.maxX && scene.target.y < ARENA.bounds.maxY);
+
+  scene.reset(true);
+  assert.deepEqual(scene.target, TOUR[0]);
+  assert.equal(scene.trail.length, 0);
+  assert.deepEqual({ ...scene.rover.pose }, { ...ARENA.start });
+  for (let i = 0; i < 30 / DT; i++) scene.step(DT);
+  assert.notDeepEqual(scene.target, TOUR[0], "touring again after a reset");
+});

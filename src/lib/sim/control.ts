@@ -33,6 +33,11 @@ export class Pid {
     };
   }
 
+  /** Change the gains while it runs. What it has added up so far is kept. */
+  tune(gains: PidGains): void {
+    this.gains = gains;
+  }
+
   reset(): void {
     this.integral = 0;
     this.lastError = null;
