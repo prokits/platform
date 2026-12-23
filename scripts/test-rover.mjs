@@ -71,6 +71,26 @@ test("a timed spin of 0.44 s at wheels(-0.5, 0.5) turns about 86 degrees", () =>
   near((rover.pose.theta * 180) / Math.PI, 86, 1.5);
 });
 
+test("a stopped wheel is at rest, so a spin after a stop starts both wheels together", () => {
+  const rover = new Rover(open(), LAG);
+  const drive = (left, right, seconds) => {
+    rover.setWheels(left, right);
+    for (let k = 0; k < Math.round(seconds / DT); k++) rover.step(DT);
+  };
+  drive(0.5, 0.5, 1);
+  drive(0, 0, 0.5);
+  assert.equal(rover.left, 0, "left wheel at rest");
+  assert.equal(rover.right, 0, "right wheel at rest");
+  const before = { ...rover.pose };
+  // The left wheel now turns the other way. It must not lose a step to "braking" from a speed of nothing.
+  rover.setWheels(-0.5, 0.5);
+  rover.step(DT);
+  near(rover.left, -rover.right, 1e-12, "both wheels start at once:");
+  drive(-0.5, 0.5, 0.43);
+  drive(0, 0, 0.5);
+  near(Math.hypot(rover.pose.x - before.x, rover.pose.y - before.y), 0, 1e-9, "a spin on the spot stays on the spot:");
+});
+
 test("with brakeTau switched off a rover has one lag for everything, as it always did", () => {
   const rover = new Rover(open(), { motorTau: 0.08, brakeTau: undefined });
   rover.setWheels(1, 1);

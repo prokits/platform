@@ -74,6 +74,9 @@ export const DEFAULT_ROVER: RoverParams = {
   brakeTau: 0.01,
 };
 
+/** A wheel turning slower than this, m/s, is at rest. */
+const REST = 0.001;
+
 /** How much of its sideways speed a rover keeps while scraping along something it is pressed against. */
 const SCRAPE = 0.5;
 
@@ -232,13 +235,16 @@ export class Rover {
       const target = load > 0 ? Math.sign(command) * Math.max(0, Math.abs(command) - load) : command;
       // One time constant for everything: how the rover behaved before motors could brake.
       if (legacy) return ease(speed, target, motorTau);
-      if (speed !== 0 && target !== 0 && Math.sign(target) !== Math.sign(speed)) {
+      if (Math.abs(speed) >= REST && target !== 0 && Math.sign(target) !== Math.sign(speed)) {
         // Told to go the other way: the driver brakes the wheel to a stop first, and only then speeds it up again.
         const slowed = ease(speed, 0, brakeTau);
-        return Math.abs(slowed) < 0.001 ? 0 : slowed;
+        return Math.abs(slowed) < REST ? 0 : slowed;
       }
       // Slowing toward a smaller command of the same sign brakes; anything else (speeding up, starting from rest) is the motor's own lag.
-      return ease(speed, target, Math.abs(target) < Math.abs(speed) ? brakeTau : motorTau);
+      const next = ease(speed, target, Math.abs(target) < Math.abs(speed) ? brakeTau : motorTau);
+      // A braked wheel stops: without this its speed only ever halves, and the leftover made a wheel told to
+      // reverse spend one step "braking" from nothing while the other wheel was already away.
+      return target === 0 && Math.abs(next) < REST ? 0 : next;
     };
     this.left = follow(this.cmdLeft, this.left);
     this.right = follow(this.cmdRight, this.right);
