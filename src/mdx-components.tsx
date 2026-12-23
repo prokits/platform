@@ -1,7 +1,7 @@
 import type { MDXComponents } from "mdx/types";
 import { Callout, Columns, Explain, Figure, Lesson, NumericAnswer, Option, Order, Quiz, Recap, Reveal, Sort, Step, Term, Try, Video, Wide } from "@/components/lesson";
 import { ConnectButton, DevicePanel, LiveEncoders, LiveLine, LiveRange, UnsupportedNotice } from "@/components/hardware";
-import { ArcPad, DrawPrediction, DriveRoom, FilterScope, FrameExplorer, MotorBench, NumbersOnlyDriver, PredictPanel, RangeProbe, WiringBoard } from "@/components/robot";
+import { ArcPad, DrawPrediction, DriveRoom, FilterScope, FrameExplorer, MotorBench, NumbersOnlyDriver, PredictPanel, RangeProbe, ScanView, WiringBoard } from "@/components/robot";
 import { CodeBlock } from "@/components/lesson/code-block";
 import { LessonLab } from "@/components/codelab/lesson-lab";
 import { BatchRunner } from "@/components/codelab/batch-runner";
@@ -31,6 +31,7 @@ const components: MDXComponents = {
   FrameExplorer,
   RangeProbe,
   FilterScope,
+  ScanView,
   // One of the rover's wheel motors on a test stand: speed, load or servo.
   MotorBench,
   // Write Python and run it on the simulated robot. Wide, and holds Continue until its checks pass.

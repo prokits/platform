@@ -11,7 +11,7 @@
     "shot": "node scripts/shot.mjs",
     "check": "node scripts/check-content.mjs",
     "postinstall": "node scripts/copy-pyodide.mjs",
-    "test": "pnpm run test:sim && pnpm run test:rover && pnpm run test:bench && pnpm run test:frames && pnpm run test:course && pnpm run test:hero && pnpm run test:gears && pnpm run test:probe && pnpm run test:scope",
+    "test": "pnpm run test:sim && pnpm run test:rover && pnpm run test:bench && pnpm run test:frames && pnpm run test:course && pnpm run test:hero && pnpm run test:gears && pnpm run test:probe && pnpm run test:scope && pnpm run test:scan",
     "test:sim": "node --import ./scripts/ts-hooks.mjs scripts/test-sim.mjs",
     "test:rover": "node --import ./scripts/ts-hooks.mjs scripts/test-rover.mjs",
     "test:bench": "node --import ./scripts/ts-hooks.mjs scripts/test-bench-motor.mjs",
@@ -21,6 +21,7 @@
     "test:gears": "node --import ./scripts/ts-hooks.mjs scripts/test-gear-race.mjs",
     "test:probe": "node --import ./scripts/ts-hooks.mjs scripts/test-range-probe.mjs",
     "test:scope": "node --import ./scripts/ts-hooks.mjs scripts/test-filter-scope.mjs",
+    "test:scan": "node --import ./scripts/ts-hooks.mjs scripts/test-scan-view.mjs",
     "test:codelab": "node --import ./scripts/ts-hooks.mjs scripts/test-codelab.mjs"
   },
   "dependencies": {

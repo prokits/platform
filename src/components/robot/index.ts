@@ -27,6 +27,8 @@ export { RangeProbe } from "./range-probe";
 export type { RangeProbeGate, RangeProbeProps } from "./range-probe";
 export { FilterScope } from "./filter-scope";
 export type { FilterScopeGate, FilterScopeProps, FilterScopeSlider } from "./filter-scope";
+export { ScanView } from "./scan-view";
+export type { ScanViewAsk, ScanViewGate, ScanViewProps, ScanViewReadout } from "./scan-view";
 export { WiringBoard } from "./wiring-board";
 export type { WiringBoardGate, WiringBoardLamp, WiringBoardProps } from "./wiring-board";
 export { MotorBench } from "./motor-bench";

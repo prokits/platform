@@ -874,6 +874,45 @@ Three things to know when writing around it:
 Not built yet: the plan's `gain` trace (lesson 5.2) and `threshold` light (lesson 6.2). Ask for them when you write
 those lessons.
 
+### A ring of readings, three ways: `<ScanView>`
+
+The 360° scanner as a picture, a row of bars and a list. The rover stands in a room with a ray for each reading;
+tap a ray, a bar or a number and the same reading lights up in all three, with a sentence that says where it points
+("`scan[9]` is 0.37 m. It points 90° round from straight ahead: to the left."). The learner can drag the rover and
+turn it by the diamond at its nose. A global.
+
+```mdx
+<ScanView
+  scene="scan-room"
+  ask={{ prompt: "Tap the reading that points at the doorway", angle: 270, within: 15, at: { x: 0.55, y: 0 } }}
+  gate={{ type: "tapped", angle: 270, within: 15, at: { x: 0.55, y: 0 } }}
+/>
+```
+
+| Prop | What it does |
+| --- | --- |
+| `scene` | The room, as a code lab takes it: a scene name or an object. The rover starts at the scene's start pose. |
+| `beams` | Readings in the ring. Defaults to the scene's `scanner`, or 36: `scan[0]` points straight ahead and the list goes round to the left, 10° a step, as `robot.scan()` does. |
+| `views` | Which of `"rays"`, `"ring"` (the bars) and `"list"` to show. Defaults to all three. |
+| `draggableRover` | `false` fixes the rover where the scene starts it. |
+| `poses` | Fixed moments to step through with buttons in place of dragging: `[{ label: "1.0 m along", x, y, theta }]`. Keep labels short, three or four of them. |
+| `view` | The part of a long room to show. |
+| `readouts` | Numbers under the picture: `"front"` (the front distance sensor, `robot.range()`), `"left"`, `"right"`, `"behind"` (the readings at 90°, 270° and 180°, each with its `scan[i]`), `"nearest"`. |
+| `noise` | Spread of the wobble on each reading, m. Defaults to 0.01. A rover standing still reads the same numbers twice. |
+| `ask` | A question answered by tapping: `prompt`, the `angle` it is at in the rover's frame at the start, and how many degrees `within` counts. Give `at`, the spot in the room, whenever the rover can be moved: the right answer then moves with the rover. The strip says "Found it" or "Not that one". |
+| `gate` | `{ type: "tapped", angle, within, at? }`: such a reading has been tapped. `{ type: "moved" }`: the rover has been moved or turned, or with `poses`, every moment has been looked at. |
+
+Things to know when writing around it:
+
+- A beam with nothing within 2 m reads 2.00, as it does in a program. It is drawn fainter with an open ring at its
+  end, its bar is an empty outline and its number is grey, so a miss does not pass for a far wall.
+- The scanner looks straight through glass and the front sensor (with `rover: { rangeModel: "sonar" }`) hears it,
+  as in the code lab. Glass is drawn cyan. Inside a `<PredictPanel>` the glass is left out of the picture until the
+  learner commits: until then they see what the scanner sees.
+- Scan readings start at the rover's centre and `robot.range()` at the front of its body, 9 cm further on. With the
+  list and the `"front"` readout both on show, the line under the list says so.
+- The rover cannot be dragged into a wall or a box.
+
 ### Your own rover widget: `useRoverSim`, `RoverRoom`, `DrivePad`
 
 When the lesson needs a rule or a gate the shared widgets do not have, write a small client component.
