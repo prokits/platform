@@ -1378,6 +1378,85 @@ still play, because they are the simulation. The model, with no React, is
 `src/components/robot/odometry-view/model.ts`: `moveBy()` for one move, `straightRun()` for the drive,
 `LoopCount` for the loop.
 
+### A chance for every place: `<BeliefBars>`
+
+Lesson 7.4's widget: a corridor of ten places seen from above, four of them with a doorway, and over each place a
+tube filled as far as the chance that the robot is there. The learner updates the chances by hand. **Sense**
+multiplies every bar by how well the reading fits its place, then rescales them to add to 1. **Move** carries
+every bar one place on and spreads a little to the places either side.
+
+```mdx
+<BeliefBars steps={[]} />
+
+<BeliefBars steps={["doorway"]} byHand />
+
+<BeliefBars after={["doorway"]} steps={["move"]} />
+
+<BeliefBars robot={{ start: 4 }} gate={{ type: "one-above", value: 0.6 }} />
+
+<BeliefBars robot={{ start: 4, wrongAt: [6] }} trustSwitch />
+```
+
+There are three ways to use it, chosen by which props are given:
+
+- **A script** (`steps`): the learner makes those updates in that order, with one button showing at a time.
+  `"doorway"` and `"wall"` are a Sense with that reading; `"move"` is a Move. `steps={[]}` is a still picture with
+  no buttons. `after` lists updates already made when the widget appears, so each step of a lesson can pick up
+  where the last one stopped.
+- **A hidden robot** (`robot`): its sensor supplies the readings, and Sense and Move light in turn. The robot
+  moves exactly one place a time. It appears in the corridor, in blue, once some bar has reached `reveal`
+  (the gate's value for a `one-above` gate, otherwise 0.5), and from then on it is seen moving and sensing.
+- **A free corridor** (neither): the learner picks the reading and presses Sense and Move in any order.
+
+| Prop | Default | |
+| --- | --- | --- |
+| `places` | `10` | Numbered from 0. |
+| `doorways` | `[1, 4, 5, 8]` | The places with a doorway. |
+| `loop` | `true` | The corridor joins up: moving on from the last place lands on place 0, and each end shows its neighbour's number faintly. With `false` the corridor has end walls and chances pile up against the far one. |
+| `sensorRight` | `0.9` | How often the doorway sensor is right. A bar is multiplied by this where the reading fits and by 1 minus this where it does not. |
+| `moveNoise` | `{ exact: 0.8, short: 0.1, long: 0.1 }` | The chances that a move goes one place, none, or two. |
+| `steps`, `after` | | Lists of `"doorway"`, `"wall"` and `"move"`, as above. |
+| `robot` | | `{ start, wrongAt?, reveal? }`. The sensor is wrong the first time the robot stands at a place in `wrongAt`. |
+| `byHand` | `false` | Sense takes two presses, **Multiply** and then **Rescale**, and the bars wait in between, adding to less than 1. Without it one press plays both parts with a short pause between. |
+| `sensorSlider` | `false` | A slider for how often the sensor is right, 50 to 100 times in 100. |
+| `trustSwitch` | `false` | The switch "Trust the sensor completely": bars are multiplied by 1 and 0. Turning it on or off starts the run again, so the same readings can be replayed. |
+| `reading` | `"doorway"` | The reading a free corridor starts on. |
+| `gate` | | `{ type: "sensed" }`: one Sense made. `{ type: "one-above", value }`: some bar has reached `value`. `{ type: "done" }`: every step of the script made. |
+| `title`, `caption` | `"Corridor"` | |
+
+**What is drawn.** The number over each tube is its chance to two decimals. During a Sense, each bar shows its
+factor (×0.9 or ×0.1) and the tubes and floor of the places the reading fits are tinted cyan. Under the corridor,
+"Bars end to end" lays every bar along a track one unit long: after a doorway reading from even bars it is 0.42
+full, and rescaling stretches it back to the end. That is the picture of "rescale so they add to 1". During a
+Move each bar splits into its three shares, which slide to where they land; a share going round the join leaves
+at one side and arrives at the other. A line under the buttons says what the last press did, with its numbers.
+
+**Inside a `<PredictPanel>`** the buttons are locked until the learner commits. The panel's outcome shows when the
+script is finished (or, with no script, after the first update), and a `guess` with `answer: "measured"` is
+marked against the highest bar.
+
+**Numbers the lesson can quote** (`pnpm test:belief` holds them).
+
+| | |
+| --- | --- |
+| Even bars, one "doorway" reading | Multiplied: 0.09 at each doorway, 0.01 at each wall, 0.42 together. Rescaled: 0.21 and 0.02. |
+| Then a move | 0.20 at places 5 and 6, 0.18 at places 2 and 9, 0.04 elsewhere. |
+| Then "doorway" again | 0.49 at place 5. |
+| Hidden robot from place 4, five readings (doorway, doorway, wall, wall, doorway) | The highest bar is 0.21 at place 1, 0.49 at 5, 0.50 at 6, 0.55 at 7, 0.63 at 8. |
+| The same with `wrongAt: [6]` | The third reading says "doorway": the highest bar sags to 0.45 (still at place 5), then 0.48 at 6, then 0.55 at 8. |
+| Trusting the sensor, `wrongAt: [6]` | After the wrong reading the true place holds 0.00 and place 5 holds 0.85. Two readings later the highest is 0.89 at place 8. |
+| Trusting the sensor, perfect wheels (`moveNoise={{ exact: 1, short: 0, long: 0 }}`), `wrongAt: [6]` | 0.25 at each doorway, then 1.00 at place 5, then every bar 0: "Every place is now impossible", and the buttons stop. |
+
+Two things here differ from the plan for 7.4. First, the highest bar passes 0.5 on the *third* reading (0.502 at
+place 6), so a gate of `one-above` 0.5 opens two readings early; use 0.6 to ask for all five. Second, trusting the
+sensor does not make every bar 0 with the lesson's wheels: a move spreads chance into the places next door, so
+the true place gets some back and the bars recover. What the learner sees there is a robot sure of the wrong
+place, with 0.00 over the place it is really at. Every bar reaches 0 only when the wheels are perfect too.
+
+With reduced motion the bars jump from one state to the next; a Sense still pauses on the multiplied bars. The
+model, with no React, is `src/components/robot/belief-bars/model.ts`: `sense()` and `move()` return a step with its
+parts (factors, the total before rescaling, where each share went).
+
 ### Tape tracks: `src/lib/sim/tracks.ts`
 
 The loops of tape for the line-following lessons, with no React. A widget or a scene takes its world from here.
