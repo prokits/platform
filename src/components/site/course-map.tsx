@@ -113,21 +113,24 @@ export function CourseMap({ published }: { published: string[] }) {
                         >
                           {state?.done ? <Check className="size-4" strokeWidth={3.25} /> : ref.lessonNumber}
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-bold leading-snug">{ref.lesson.title}</span>
-                          <span className="mt-0.5 block text-[0.9375rem] leading-snug text-ink-3">{ref.lesson.summary}</span>
-                        </span>
-                        <span className="flex shrink-0 items-center gap-2.5 text-sm font-semibold text-ink-3">
-                          {ref.lesson.hardware && (
-                            <span title="Has an optional part with a real robot" className="inline-flex text-cyan">
-                              <Cpu className="size-4" strokeWidth={2.25} aria-hidden />
-                              <span className="sr-only">Has an optional part with a real robot</span>
-                            </span>
-                          )}
-                          {ref.lesson.kind && KIND_LABEL[ref.lesson.kind] && (
-                            <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-bold", tone.soft, tone.text)}>{KIND_LABEL[ref.lesson.kind]}</span>
-                          )}
-                          {isOpen ? <span className="tabular w-12 text-right">{ref.lesson.minutes} min</span> : <span className="text-ink-4">Soon</span>}
+                        {/* On a phone the tags go under the summary, so the summary keeps the row's width. */}
+                        <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-bold leading-snug">{ref.lesson.title}</span>
+                            <span className="mt-0.5 block text-[0.9375rem] leading-snug text-ink-3">{ref.lesson.summary}</span>
+                          </span>
+                          <span className="flex shrink-0 items-center gap-2.5 text-sm font-semibold text-ink-3">
+                            {ref.lesson.hardware && (
+                              <span title="Has an optional part with a real robot" className="inline-flex text-cyan">
+                                <Cpu className="size-4" strokeWidth={2.25} aria-hidden />
+                                <span className="sr-only">Has an optional part with a real robot</span>
+                              </span>
+                            )}
+                            {ref.lesson.kind && KIND_LABEL[ref.lesson.kind] && (
+                              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-bold", tone.soft, tone.text)}>{KIND_LABEL[ref.lesson.kind]}</span>
+                            )}
+                            {isOpen ? <span className="tabular sm:w-12 sm:text-right">{ref.lesson.minutes} min</span> : <span className="text-ink-4">Soon</span>}
+                          </span>
                         </span>
                       </>
                     );
