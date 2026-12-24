@@ -1314,8 +1314,9 @@ Numbers to quote, all pinned by `scripts/test-gain-sweep.mjs`:
   the empty one takes 2.2 s.
 - **Heading.** Drift at the doorway: 8.9 cm at a gain of 0.5 /s, 2.6 cm at 2, 1.1 cm at 5, 0.5 cm at 10. At 0.2
   and below the rover touches the door frame (it clears the frame only up to 16 cm off the line). After a 20°
-  knock at a gain of 5 the heading comes back within about a second, and the rover carries on about 2 cm to the
-  side of its old line.
+  knock at a gain of 5 the heading comes back within about a second, and the rover carries on beside its old
+  line: it goes through the doorway 2.4 to 2.6 cm off the centre line (the table's figure moves a little with
+  when the button is pressed), against 1.1 cm with no knock.
 
 Things to know when writing around it:
 
