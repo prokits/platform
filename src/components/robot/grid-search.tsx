@@ -12,7 +12,7 @@ import type { SceneInput } from "@/lib/python/types";
 import { tidy } from "./frame-explorer/geometry";
 import { type Algorithm, type Cell, GridSearcher, Pace, grow, mapFromRows, mapFromWorld, onMap, routeCells, routeSteps, tally, toCell, toXY } from "./grid-search/model";
 import { CELL_KEYS_HINT, cellKeys } from "./grid-search/keys";
-import { type CellNumbers, GridLayer, Marker, PickedCell, RouteLine, SearchLayer, roomFromMap } from "./grid-search/picture";
+import { type CellNumbers, CellNumbersLayer, GridLayer, Marker, PickedCell, RouteLine, SearchLayer, roomFromMap } from "./grid-search/picture";
 import { GatePass } from "./motor-bench/gate-pass";
 import { usePredictionLock } from "./prediction";
 import { roverScene, sceneKey } from "./scene";
@@ -423,10 +423,11 @@ export function GridSearch({
           >
             <WorldScene world={floor} grid={false} />
             <GridLayer map={map} shade={!hand} />
-            {mode !== "map" && <SearchLayer searcher={searcher} numbers={numbers} />}
+            {mode !== "map" && <SearchLayer searcher={searcher} />}
             {now.ghost && !now.playing && <RouteLine points={now.ghost} ghost />}
             {routePoints && <RouteLine points={routePoints} />}
             {way && <RouteLine points={way} tone="violet" />}
+            {mode !== "map" && <CellNumbersLayer searcher={searcher} numbers={numbers} />}
             {picked && onMap(map, picked[0], picked[1]) && <PickedCell map={map} cell={picked} />}
             {mode !== "map" && !ownGoal && <Marker map={map} cell={to} letter="G" tone="yellow" />}
             {ownStart ? <RoverGlyph pose={resolved.world.start} /> : mode !== "map" && <Marker map={map} cell={from} letter="S" tone="accent" />}

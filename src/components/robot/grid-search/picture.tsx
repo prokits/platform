@@ -77,8 +77,8 @@ export function GridLayer({ map, shade }: { map: GridMap; shade: boolean }) {
   );
 }
 
-/** What a search has done so far: the cells it has checked, the frontier, and a number in each cell it has found. */
-export function SearchLayer({ searcher, numbers }: { searcher: GridSearcher; numbers: CellNumbers }) {
+/** What a search has done so far: the cells it has checked and the frontier. */
+export function SearchLayer({ searcher }: { searcher: GridSearcher }) {
   const w = useWorld();
   const map = searcher.map;
   const size = w.s(map.cell);
@@ -97,6 +97,23 @@ export function SearchLayer({ searcher, numbers }: { searcher: GridSearcher; num
   const inset = size >= 14 ? 2 : 1;
   for (const key of frontier) rings += box(key, inset);
 
+  return (
+    <g>
+      {checked && <path d={checked} fill="var(--violet)" opacity={0.2} data-grid-checked />}
+      {head !== null && <path d={box(head, 0.5)} fill="var(--violet)" opacity={0.55} />}
+      {/* Once the search is over the frontier is what it never got to: still there, but it steps back for the route. */}
+      {rings && <path d={rings} fill="var(--cyan-soft)" stroke="var(--cyan)" strokeWidth={size >= 14 ? 2 : 1.25} strokeLinejoin="round" opacity={searcher.done ? 0.45 : 1} data-grid-frontier />}
+    </g>
+  );
+}
+
+/** A number in each cell a search has found. It goes over the route, with a light edge so that the line does not cross it out. */
+export function CellNumbersLayer({ searcher, numbers }: { searcher: GridSearcher; numbers: CellNumbers }) {
+  const w = useWorld();
+  const map = searcher.map;
+  const size = w.s(map.cell);
+  const x0 = w.x(map.left);
+  const y0 = w.y(map.top);
   const texts: { key: number; x: number; y: number; text: string; waiting: boolean }[] = [];
   if (numbers !== "none" && size >= READABLE) {
     const place = (key: number, text: string, waiting: boolean) => {
@@ -113,14 +130,11 @@ export function SearchLayer({ searcher, numbers }: { searcher: GridSearcher; num
   const long = texts.some((t) => t.text.length > 3);
   const font = Math.min(15, size * (numbers === "steps+guess" ? (long ? 0.27 : 0.33) : 0.42));
 
+  if (texts.length === 0) return null;
   return (
-    <g>
-      {checked && <path d={checked} fill="var(--violet)" opacity={0.2} data-grid-checked />}
-      {head !== null && <path d={box(head, 0.5)} fill="var(--violet)" opacity={0.55} />}
-      {/* Once the search is over the frontier is what it never got to: still there, but it steps back for the route. */}
-      {rings && <path d={rings} fill="var(--cyan-soft)" stroke="var(--cyan)" strokeWidth={size >= 14 ? 2 : 1.25} strokeLinejoin="round" opacity={searcher.done ? 0.45 : 1} data-grid-frontier />}
+    <g fontSize={font} fontWeight={700} textAnchor="middle" stroke="var(--surface)" strokeWidth={searcher.done ? 4 : 0} strokeLinejoin="round" paintOrder="stroke" className="tabular select-none">
       {texts.map((t) => (
-        <text key={t.key} x={t.x} y={t.y} textAnchor="middle" dominantBaseline="central" fontSize={font} fontWeight={700} fill={t.waiting ? "var(--cyan)" : "var(--ink)"} className="tabular select-none">
+        <text key={t.key} x={t.x} y={t.y} dominantBaseline="central" fill={t.waiting ? "var(--cyan)" : "var(--ink)"}>
           {t.text}
         </text>
       ))}
