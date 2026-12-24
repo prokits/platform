@@ -1,0 +1,431 @@
+<Lesson>
+
+<Step>
+
+## Set down somewhere
+
+A robot is set down in a corridor, and nobody tells it where. The corridor runs in a loop round a building, so place 9 leads back to place 0. It is ten places long, and four of them have a doorway. The robot has a map that says which four.
+
+A sensor on its side tells a doorway from a wall. It is right 9 times in 10.
+
+Give each place a chance that the robot is there: a number from 0, impossible, to 1, certain.
+
+<Quiz>
+
+Before the robot senses anything, how likely is each place?
+
+<Option correct>0.1 each</Option>
+<Option feedback="It has not sensed anything yet. The map says where the doorways are, not that the robot is at one.">0.25 for each doorway, 0 for each wall</Option>
+<Option feedback="Something can. The robot is at one of the ten places, and nothing makes one likelier than another.">Nothing can be said</Option>
+
+<Explain>
+
+Ten places, a tenth each. The robot's chances for all the places it might be are its <Term def="A robot's chances for every place it might be, adding up to 1.">belief</Term>. They always add up to 1, because it has to be somewhere.
+
+Here is the corridor from above, with a violet bar over each place as tall as its chance.
+
+<div className="mt-4">
+<BeliefBars steps={[]} />
+</div>
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The sensor says: doorway
+
+The robot reads its sensor for the first time.
+
+<Try>Lock in your prediction. Then press Multiply, read the bars, and press Rescale.</Try>
+
+<PredictPanel
+  question="The sensor says doorway. What happens to the ten bars?"
+  options={[
+    { label: "The wall places drop to 0", feedback: "For that, the sensor would have to be right every time. It is wrong 1 time in 10, so the robot might be at a wall." },
+    { label: "The doorway places go up and the wall places go down", correct: true },
+    { label: "Every bar goes up", feedback: "For that, the bars would have to add to more than 1. When some places become likelier, others must become less likely." },
+  ]}
+  explain="Multiply: a robot at a doorway would get this reading 9 times in 10, so each doorway bar is multiplied by 0.9 and goes from 0.10 to 0.09. At a wall the sensor would have to be wrong, 1 time in 10, so each wall bar is multiplied by 0.1 and goes to 0.01. Rescale: every bar then grows by the same factor, to 0.21 at each doorway and 0.02 at each wall."
+>
+  <BeliefBars steps={["doorway"]} byHand />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Multiply, then rescale
+
+Every reading changes the belief in the same two moves.
+
+1. **Multiply** each chance by how likely the reading would be at that place: 0.9 where it fits the map, 0.1 where it does not.
+2. **Rescale**: divide every chance by what they now add up to, so that they add to 1 again.
+
+After "doorway", four bars held 0.09 and six held 0.01. That is 4 × 0.09 + 6 × 0.01 = 0.42 in all, and 0.09 ÷ 0.42 = 0.21.
+
+Now go back to ten even bars of 0.1, and suppose the sensor had said "wall" instead.
+
+<NumericAnswer answer={0.155} tolerance={0.01} hint="Place 0 is a wall, so the reading fits it: 0.1 × 0.9. Six places are walls and four are doorways. Add up all ten bars, then divide." explain="The reading fits the six walls: 0.1 × 0.9 = 0.09 each. It does not fit the four doorways: 0.1 × 0.1 = 0.01 each. Together 6 × 0.09 + 4 × 0.01 = 0.58, and 0.09 ÷ 0.58 = 0.155. That is less than the 0.21 a doorway got: there are more walls than doorways, so &quot;wall&quot; tells the robot less.">
+
+What would the chance at place 0, a wall, be after that reading?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## The robot moves
+
+Back to the robot that read "doorway". It drives on one place. Its wheels are good, not perfect: 8 times in 10 it goes one place, once in 10 it stays put, and once in 10 it goes two.
+
+<PredictPanel
+  question="The robot moves one place on and has not sensed again. What happens to the bars?"
+  options={[
+    { label: "They stay where they are", feedback: "For that, the robot would have to stay where it is. It moved, so each chance moves with it." },
+    { label: "They move one place on and get sharper", feedback: "For that, the move would have to tell the robot something new about where it is. It does not, and the wheels add doubt." },
+    { label: "They move one place on and spread a little", correct: true },
+  ]}
+  explain="Each bar splits three ways: 0.8 of it lands one place on, 0.1 stays behind and 0.1 goes a place too far. The highest bars fall from 0.21 to 0.20, and the lowest rise from 0.02 to 0.04. Sensing makes the robot more sure. Moving makes it less sure."
+>
+  <BeliefBars after={["doorway"]} steps={["move"]} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Another doorway
+
+The robot reads its sensor at the new place. It says "doorway" again.
+
+<Try>Before you press Sense, find the place on the map where a doorway comes straight after a doorway.</Try>
+
+<BeliefBars after={["doorway", "move"]} steps={["doorway"]} gate={{ type: "sensed" }} />
+
+Only place 5 has a doorway with another just before it. Its bar rises to 0.49. The other places keep some chance, for the times the sensor was wrong or the robot did not move exactly one place.
+
+Working out where a robot is on a map is <Term def="Working out where a robot is on a map from what it senses and how it moves.">localisation</Term>. The map here is the list of doorways.
+
+</Step>
+
+<Step>
+
+## Find the hidden robot
+
+Now a robot is hidden somewhere in the corridor. The readings come from wherever it really is. It shows itself once one bar reaches 0.60.
+
+<Try>Press Sense and Move one place in turn, until the robot appears.</Try>
+
+<BeliefBars robot={{ start: 4 }} gate={{ type: "one-above", value: 0.6 }} />
+
+It takes five readings: doorway, doorway, wall, wall, doorway. No single one of them could find the robot, because each fits at least four places. Only one place fits all five in a row.
+
+The bar over the robot stands at 0.63. The other 0.37 is spread over the nine other places, so the robot is likely there, not certainly there.
+
+</Step>
+
+<Step>
+
+## One wrong reading
+
+A sensor that is right 9 times in 10 will be wrong sooner or later. Here is the same robot, starting from the same place. This time its third reading is wrong: it stands at place 6, a wall, and the sensor says "doorway".
+
+<Try>Take five readings again. Watch the highest bar after the third.</Try>
+
+<BeliefBars robot={{ start: 4, wrongAt: [6] }} gate={{ type: "one-above", value: 0.5 }} />
+
+After the wrong reading the highest bar sags from 0.49 to 0.45 and stays over place 5, one behind the robot. After the fourth it is still one behind. The fifth reading puts it over the robot, at 0.55. Without the mistake it was 0.63.
+
+One wrong reading cost some certainty, not the answer.
+
+</Step>
+
+<Step>
+
+## Never say never
+
+Why does a place that does not fit keep a tenth of its chance? This switch takes that away. With it on, the robot multiplies by 1 where the reading fits, and by 0 everywhere else.
+
+<Try>Turn on the switch and take three readings. The third is the wrong one. Compare the bar over the robot with the bar at place 5.</Try>
+
+<BeliefBars robot={{ start: 4, wrongAt: [6] }} trustSwitch />
+
+<Quiz>
+
+After a "doorway" reading, why multiply the wall places by 0.1, and not by 0?
+
+<Option feedback="Rescaling takes care of size: it brings the bars back to 1 after every reading. The question is what a 0 does.">To keep the numbers from getting too small</Option>
+<Option correct>The sensor is sometimes wrong, and no later reading can raise a place from 0</Option>
+<Option feedback="Turn on the switch and take three readings. Look at the bar over the robot after the wrong one.">0 would work as well</Option>
+
+<Explain>
+
+With the switch on, the wrong reading leaves 0.00 over the robot and 0.85 over place 5. The robot is surer than before, and it is wrong. Zero times anything is zero, so no reading can undo that. Only a move can, by bringing in a little chance from next door.
+
+A reading is evidence, not proof.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="What if the wheels were perfect too?">
+
+Then a move spreads nothing, and nothing can repair a 0. This robot trusts its sensor and its wheels completely, and its third reading is wrong. Take three readings.
+
+<BeliefBars robot={{ start: 4, wrongAt: [6] }} sensorRight={1} moveNoise={{ exact: 1, short: 0, long: 0 }} />
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Code it: the sense update
+
+Now write the sense update as a function. This lab has no robot and no picture. After each of the five readings the program prints one line: the ten bars as a row of blocks, then the highest bar and its place.
+
+New here:
+
+- `range(len(belief))` counts through the places: 0, 1, 2, up to 9.
+- `DOORS[i] == saw_door` is true where the map agrees with the sensor.
+- `[0] * n` is a list of `n` zeros.
+- `x += 2` adds 2 to `x`.
+- `(i + 1) % n` is the next place on. After place 9 it gives 0, so the corridor is a loop.
+
+The last three are in `move`, which is written for you.
+
+<CodeLab
+  id="belief"
+  kind="python"
+  checks={[
+    { type: "expr", python: "abs(sense([0.1] * 10, True)[1] - 0.214) < 0.001", label: "One doorway reading: each doorway place goes from 0.10 to 0.21", fail: "`sense` gave {sense([0.1] * 10, True)[1]:.2f}, not 0.21." },
+    { type: "expr", python: "abs(sum(sense([0.1] * 10, False)) - 1) < 0.000001", label: "The bars still add to 1", fail: "After a wall reading the bars add to {sum(sense([0.1] * 10, False)):.2f}. Divide each by the total." },
+    { type: "console", contains: "at place 8", label: "Five readings find the robot at place 8" },
+  ]}
+  notes={[
+    { when: "min(sense([0.1] * 10, True)) == 0", text: "A place that does not fit the reading went to 0, and no later reading can raise it. The sensor is wrong 1 time in 10: keep a little chance." },
+  ]}
+  blankChoices={[
+    ["1 - RIGHT", "RIGHT", "1"],
+    ["0", "RIGHT", "1 - RIGHT"],
+    ["new[i]", "new[i] / len(new)", "new[i] / total"],
+  ]}
+  hints={[
+    "Where the reading fits the map, it is as likely as the sensor is right. Where it does not, it is as likely as the sensor is wrong.",
+    "`RIGHT` where it fits, and `1 - RIGHT` where it does not. Then divide each bar by the total.",
+    "`likely = RIGHT`, `likely = 1 - RIGHT`, `new[i] = new[i] / total`",
+  ]}
+  starter={`
+    # the map: doorways at
+    # places 1, 4, 5, 8
+    DOORS = [False, True, False, False,
+             True, True, False, False,
+             True, False]
+    # how often the sensor is right
+    RIGHT = 0.9
+
+    def sense(belief, saw_door):
+        new = []
+        for i in range(len(belief)):
+            # how likely is this reading?
+            if DOORS[i] == saw_door:
+                # it fits the map
+                likely = ___
+            else:
+                # it does not
+                likely = ___
+            new.append(belief[i] * likely)
+        total = sum(new)
+        for i in range(len(new)):
+            # rescale, to add to 1 again
+            new[i] = ___
+        return new
+
+    def move(belief):
+        # On one place 8 times in 10,
+        # two places 1 in 10,
+        # no move 1 in 10.
+        # The corridor is a loop.
+        n = len(belief)
+        new = [0] * n
+        for i in range(n):
+            b = belief[i]
+            new[(i + 1) % n] += b * 0.8
+            new[(i + 2) % n] += b * 0.1
+            new[i] += b * 0.1
+        return new
+
+    def show(belief):
+        # The bars as a row of blocks,
+        # then the highest
+        blocks = "▁▂▃▄▅▆▇█"
+        top = max(belief)
+        row = ""
+        for b in belief:
+            height = int(b / top * 7)
+            row += blocks[height]
+        print(row, "  highest",
+              round(top, 2), "at place",
+              belief.index(top))
+
+    # Try it: the robot starts at place 4.
+    # As it moves it reads doorway,
+    # doorway, wall, wall, doorway.
+    belief = [0.1] * 10
+    readings = [True, True, False,
+                False, True]
+    for k in range(len(readings)):
+        if k > 0:
+            belief = move(belief)
+        belief = sense(belief, readings[k])
+        show(belief)
+  `}
+  solution={`
+    # the map: doorways at
+    # places 1, 4, 5, 8
+    DOORS = [False, True, False, False,
+             True, True, False, False,
+             True, False]
+    # how often the sensor is right
+    RIGHT = 0.9
+
+    def sense(belief, saw_door):
+        new = []
+        for i in range(len(belief)):
+            # how likely is this reading?
+            if DOORS[i] == saw_door:
+                # it fits the map
+                likely = RIGHT
+            else:
+                # it does not
+                likely = 1 - RIGHT
+            new.append(belief[i] * likely)
+        total = sum(new)
+        for i in range(len(new)):
+            # rescale, to add to 1 again
+            new[i] = new[i] / total
+        return new
+
+    def move(belief):
+        # On one place 8 times in 10,
+        # two places 1 in 10,
+        # no move 1 in 10.
+        # The corridor is a loop.
+        n = len(belief)
+        new = [0] * n
+        for i in range(n):
+            b = belief[i]
+            new[(i + 1) % n] += b * 0.8
+            new[(i + 2) % n] += b * 0.1
+            new[i] += b * 0.1
+        return new
+
+    def show(belief):
+        # The bars as a row of blocks,
+        # then the highest
+        blocks = "▁▂▃▄▅▆▇█"
+        top = max(belief)
+        row = ""
+        for b in belief:
+            height = int(b / top * 7)
+            row += blocks[height]
+        print(row, "  highest",
+              round(top, 2), "at place",
+              belief.index(top))
+
+    # Try it: the robot starts at place 4.
+    # As it moves it reads doorway,
+    # doorway, wall, wall, doorway.
+    belief = [0.1] * 10
+    readings = [True, True, False,
+                False, True]
+    for k in range(len(readings)):
+        if k > 0:
+            belief = move(belief)
+        belief = sense(belief, readings[k])
+        show(belief)
+  `}
+>
+  Fill in the three blanks of `sense`: how likely the reading is where it fits the map, how likely it is where it does not, and the rescale.
+</CodeLab>
+
+The highest bars are 0.21, 0.49, 0.5, 0.55 and 0.63: the same as you got by hand with the hidden robot.
+
+</Step>
+
+<Step>
+
+## Check: three places
+
+<NumericAnswer answer={0.1} tolerance={0.01} hint="Multiply each of the three first. Then divide place 0's number by what the three add up to." explain="Multiply: 0.05, 0.27 and 0.18. They add to 0.50. Rescale: 0.05 ÷ 0.50 = 0.10. Place 0 was the favourite. Now it is the least likely, but it is not ruled out.">
+
+A robot's belief over places 0, 1 and 2 is 0.5, 0.3 and 0.2. A reading fits places 1 and 2 (multiply by 0.9) and does not fit place 0 (multiply by 0.1). What is place 0's chance after rescaling?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: a doorway on the right
+
+<Quiz>
+
+A rover at (0, 0) faces 90°, up the screen. It sees the middle of a doorway 0.4 m away at −90°, to its right. Where is the doorway in the room?
+
+<Option feedback="That is to the rover's left. When it faces up the screen, its right is toward +x.">(−0.4, 0)</Option>
+<Option correct>(0.4, 0)</Option>
+<Option feedback="That is −90° in the room. The reading's angle is measured from the rover's nose, so add the heading: 90° + (−90°) = 0°.">(0, −0.4)</Option>
+
+<Explain>
+
+As in lesson 7.3, add the reading's angle to the heading: 90° + (−90°) = 0°. The doorway is 0.4 m from the rover along +x.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: 3 cm out
+
+<Quiz>
+
+In lesson 4.2 a range sensor's readings had a spread of 1 cm. The same sensor now reads 1.03 m. Could the wall be at 1.00 m?
+
+<Option feedback="Readings wobble. One reading is evidence, not proof.">No: the sensor says 1.03 m</Option>
+<Option feedback="About two thirds of them are. The rest land further out: the very first reading in lesson 4.2 was 2.8 cm off.">No: a reading is always within 1 cm</Option>
+<Option correct>Yes, though a reading that far out is rare</Option>
+<Option feedback="It tells you a lot. A wall at 1.03 m would give this reading far more often than a wall at 1.00 m.">Yes, and the reading tells you nothing</Option>
+
+<Explain>
+
+1.03 m is 3 spreads out. About 3 readings in 1,000 land that far off or further.
+
+How likely a reading would be, if the robot were at a given place, is the number a sense update multiplies by. A doorway sensor has two such numbers, 0.9 and 0.1. A range sensor has one for every distance.
+
+Ten bars are enough for a corridor. In a room the robot could be at any x and y, facing any way, and that is far too many places for bars. In lesson 7.5, A cloud of guesses, a few hundred guesses take their place.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Belief is a chance for every place, adding up to 1. With nothing known, every place gets the same.
+- Sense: multiply each chance by how likely the reading would be there, then rescale. It sharpens belief.
+- Move: shift every chance with the robot, and spread it a little for the wheels' doubt. It blurs belief.
+- Never multiply by 0. Sensors are sometimes wrong, and no later reading can raise a place from 0.
+
+</Recap>
+
+</Step>
+
+</Lesson>
