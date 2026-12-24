@@ -1,7 +1,7 @@
 import type { MDXComponents } from "mdx/types";
 import { Callout, Columns, Explain, Figure, Lesson, NumericAnswer, Option, Order, Quiz, Recap, Reveal, Sort, Step, Term, Try, Video, Wide } from "@/components/lesson";
 import { ConnectButton, DevicePanel, LiveEncoders, LiveLine, LiveRange, UnsupportedNotice } from "@/components/hardware";
-import { ArcPad, BeliefBars, DrawPrediction, DriveRoom, FilterScope, FrameExplorer, GainMap, GainSweep, GridSearch, LineSensorZoom, MotorBench, NumbersOnlyDriver, OdometryView, ParticleView, PredictPanel, RangeProbe, ScanView, StateMachineView, TraceCompare, WiringBoard } from "@/components/robot";
+import { ArcPad, ArmExplorer, BeliefBars, DrawPrediction, DriveRoom, FilterScope, FrameExplorer, GainMap, GainSweep, GridSearch, LineSensorZoom, MotorBench, NumbersOnlyDriver, OdometryView, ParticleView, PredictPanel, RangeProbe, ScanView, StateMachineView, TraceCompare, WiringBoard } from "@/components/robot";
 import { CodeBlock } from "@/components/lesson/code-block";
 import { LessonLab } from "@/components/codelab/lesson-lab";
 import { BatchRunner } from "@/components/codelab/batch-runner";
@@ -35,6 +35,7 @@ const components: MDXComponents = {
   RangeProbe,
   FilterScope,
   ScanView,
+  ArmExplorer,
   LineSensorZoom,
   GainSweep,
   GainMap,

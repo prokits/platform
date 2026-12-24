@@ -241,3 +241,106 @@ test("on a 2° grid of every pose the tall-box bench leaves about seven in ten c
   assert.equal(poses, 16650);
   assert.equal(free, 11671);
 });
+
+// What the arm explorer (W25) works out from the model.
+
+const { SWEEP_ROWS, rowElbow, sweepRow, playMove, poseAt, poseGrid, STRETCH, stretchAt, stretchLimit } = await import("@/components/robot/arm-explorer/model");
+
+test("a workspace sweep paints a ring from 0.105 m to 0.35 m round the shoulder, cut off above the table", () => {
+  const plain = bench("arm-bench");
+  const around = solids(plain);
+  assert.equal(SWEEP_ROWS, 299);
+  near(deg(rowElbow(0)), -148.97, 0.01, "first row's elbow");
+  near(deg(rowElbow(149)), 0, 1e-9, "middle row's elbow");
+  near(deg(rowElbow(298)), 148.97, 0.01, "last row's elbow");
+  let inner = Infinity;
+  let outer = 0;
+  let lowest = Infinity;
+  let arcs = 0;
+  for (let row = 0; row < SWEEP_ROWS; row++) {
+    const swept = sweepRow(plain, around, "open", row);
+    assert.ok(swept.arcs.length >= 1, `row ${row} has somewhere clear`);
+    assert.ok(swept.widest, `row ${row} has a widest clear stretch`);
+    assert.ok(clear(plain, [swept.widest[0], swept.elbow], "open", around) && clear(plain, [swept.widest[1], swept.elbow], "open", around), `row ${row}'s widest stretch is clear at both ends`);
+    for (const arc of swept.arcs) {
+      arcs++;
+      inner = Math.min(inner, arc.radius);
+      outer = Math.max(outer, arc.radius);
+      assert.ok(arc.to > arc.from, "an arc runs anticlockwise");
+      for (const direction of [arc.from, arc.to, (arc.from + arc.to) / 2]) lowest = Math.min(lowest, arc.radius * Math.sin(direction));
+    }
+  }
+  near(inner, REACH.inner, 1e-4, "inside of the ring");
+  near(outer, 0.35, 1e-9, "outside of the ring");
+  // The fingers hang 5.5 cm below the hand and the table is 10 cm below the shoulder.
+  near(lowest, -0.045, 0.002, "lowest painted point");
+  assert.ok(arcs >= SWEEP_ROWS && arcs < SWEEP_ROWS * 3, `${arcs} arcs`);
+  // A quarter turn of the elbow puts the hand 0.25 m out: the 3-4-5 triangle.
+  near(sweepRow(plain, around, "open", 59).arcs[0].radius, 0.25, 1e-9, "radius with the elbow at -90°");
+});
+
+test("a played joint move beside the tall box stops when the fingers reach it; the asked-for route goes on", () => {
+  const tall = bench({ start: [1.571, -1.571], items: [{ kind: "box", x: 0.2 }, { kind: "tall box", x: 0.265 }] });
+  const around = solids(tall);
+  const played = playMove(tall, around, "open", { from: [0.2, 0.15], to: [0.2, -0.04], how: "joint" });
+  angles(played.samples[0].q, 90, -90, "start");
+  angles(played.goal, 55.5, -110.4, "goal");
+  assert.deepEqual(played.stopped?.contact, { part: "fingers", with: "the tall box" });
+  near(played.stopped.t, 0.12, 1e-9, "first sample that touches");
+  near(played.duration, 0.11, 1e-9, "the arm stops at the sample before");
+  assert.equal(played.samples.length, 12);
+  assert.equal(played.route.length, 32);
+  near(played.route.at(-1).t, 0.301, 0.001, "the whole move");
+  angles(played.route.at(-1).q, 55.5, -110.4, "end of the route");
+  for (const sample of played.samples) assert.ok(clear(tall, sample.q, "open", around), `clear at ${sample.t.toFixed(2)} s`);
+  at(poseAt(played, 99).hand, 0.221, 0.078, 0.001, "where it stops");
+  assert.equal(poseAt(played, -1), played.samples[0]);
+  const between = poseAt(played, 0.055);
+  near(between.q[0], (played.samples[5].q[0] + played.samples[6].q[0]) / 2, 1e-9, "halfway between two samples");
+});
+
+test("the same trip as a straight move runs to its end in 1.9 s, and the swing over the top in 2.06 s", () => {
+  const tall = bench({ start: [1.571, -1.571], items: [{ kind: "box", x: 0.2 }, { kind: "tall box", x: 0.265 }] });
+  const straight = playMove(tall, solids(tall), "open", { from: [0.2, 0.15], to: [0.2, -0.04], how: "straight", speed: 0.1 });
+  assert.equal(straight.stopped, null);
+  near(straight.duration, 1.9, 0.011, "straight move");
+  assert.equal(straight.route, straight.samples);
+  for (const sample of straight.samples) near(sample.hand.x, 0.2, 2e-4, `on the line at ${sample.t.toFixed(2)} s`);
+  at(straight.samples.at(-1).hand, 0.2, -0.04, 1e-3, "end of the line");
+
+  const sorting = bench("sorting-bench");
+  const swing = playMove(sorting, solids(sorting), "open", { from: [0.23, 0.05], to: [-0.12, 0.05], elbowFrom: -1, elbowTo: 1, how: "joint" });
+  assert.equal(swing.stopped, null);
+  near(swing.duration, 2.062, 0.002, "swing");
+  angles(swing.samples[0].q, 69.8, -96.8, "swing start");
+  angles(swing.goal, 66.5, 139.5, "swing end");
+  near(Math.max(...swing.samples.map((sample) => sample.hand.y)), 0.339, 0.001, "top of the swing");
+});
+
+test("the joint-space square: 16,650 poses on a 2° grid, 4,979 of them touching on the tall-box bench", () => {
+  const tall = bench({ start: [1.571, -1.571], items: [{ kind: "box", x: 0.2 }, { kind: "tall box", x: 0.265 }] });
+  const grid = poseGrid(tall, solids(tall), "open");
+  assert.equal(grid.shoulders.length, 111);
+  assert.equal(grid.elbows.length, 150);
+  assert.equal(grid.touching.length, 16650);
+  assert.equal(grid.touching.reduce((sum, value) => sum + value, 0), 16650 - 11671);
+  // The start of the tall-box move is clear, its end is clear, and straight between them is not.
+  const cell = (shoulder, elbow) => grid.touching[grid.elbows.indexOf(elbow) * grid.shoulders.length + grid.shoulders.indexOf(shoulder)];
+  assert.equal(cell(90, -89), 0);
+  assert.equal(cell(56, -111), 0);
+  assert.equal(cell(72, -101), 1);
+});
+
+test("reaching straight out at 10 cm/s: the elbow needs more than 2 rad/s from 0.335 m, the shoulder from a little further", () => {
+  assert.deepEqual(STRETCH, { y: 0, from: 0.2, to: 0.349, speed: 0.1 });
+  for (const [x, shoulder, elbow] of [[0.2, 0.52, 0.72], [0.3, 0.67, 1.13], [0.34, 1.4, 2.43], [0.349, 4.37, 7.64]]) {
+    const { q, speeds } = stretchAt(STRETCH, x);
+    at(handOf(q), x, 0, 1e-9, `hand ${x} m out`);
+    near(speeds[0], shoulder, 0.006, `shoulder speed at ${x}`);
+    near(speeds[1], elbow, 0.006, `elbow speed at ${x}`);
+  }
+  near(stretchLimit(STRETCH, 1), 0.335, 0.0005, "elbow passes its limit");
+  const shoulder = stretchLimit(STRETCH, 0);
+  assert.ok(shoulder > 0.335 && shoulder < 0.349, `shoulder passes its limit at ${shoulder}`);
+  assert.equal(stretchLimit({ ...STRETCH, to: 0.3 }, 1), null);
+});

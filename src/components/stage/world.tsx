@@ -51,8 +51,8 @@ export type WorldProps = {
   axes?: boolean;
   /** Show a scale bar in the corner. Defaults to true. */
   scaleBar?: boolean;
-  /** Pixels kept clear around the view. Defaults to 16. */
-  padding?: number;
+  /** Pixels kept clear around the view. Defaults to 16. Give each side its own to make room for labels along one edge. */
+  padding?: number | { top?: number; right?: number; bottom?: number; left?: number };
   /**
    * Pointer events on the background, in world coordinates. "down", "move" (while pressed) and "up" form a drag;
    * "hover" fires when moving without pressing; "leave" when the pointer exits.
@@ -116,18 +116,24 @@ export function World({
   const [x0, x1] = view.x;
   const [y0, y1] = view.y;
 
+  const sides = typeof padding === "object" ? padding : { top: padding, right: padding, bottom: padding, left: padding };
+  const { top: padTop, right: padRight, bottom: padBottom, left: padLeft } = sides;
   const api = useMemo<WorldApi | null>(() => {
     if (!size || size.width === 0 || size.height === 0) return null;
     const { width, height } = size;
     const spanX = x1 - x0;
     const spanY = y1 - y0;
     // Less empty margin on a phone, where every pixel of the picture counts.
-    const pad = padding ?? (width < 420 ? 11 : 16);
-    const scale = Math.min((width - 2 * pad) / spanX, (height - 2 * pad) / spanY);
+    const pad = width < 420 ? 11 : 16;
+    const [top, right, bottom, left] = [padTop ?? pad, padRight ?? pad, padBottom ?? pad, padLeft ?? pad];
+    const scale = Math.min((width - left - right) / spanX, (height - top - bottom) / spanY);
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
-    const x = (wx: number) => width / 2 + (wx - cx) * scale;
-    const y = (wy: number) => height / 2 - (wy - cy) * scale;
+    // The middle of what is left inside the padding, in pixels: the view is centred there.
+    const ox = left + (width - left - right) / 2;
+    const oy = top + (height - top - bottom) / 2;
+    const x = (wx: number) => ox + (wx - cx) * scale;
+    const y = (wy: number) => oy - (wy - cy) * scale;
     return {
       width,
       height,
@@ -140,15 +146,15 @@ export function World({
         const rect = svg?.getBoundingClientRect();
         const px = clientX - (rect?.left ?? 0);
         const py = clientY - (rect?.top ?? 0);
-        return { x: cx + (px - width / 2) / scale, y: cy - (py - height / 2) / scale };
+        return { x: cx + (px - ox) / scale, y: cy - (py - oy) / scale };
       },
       view: {
-        x: [cx - width / 2 / scale, cx + width / 2 / scale],
-        y: [cy - height / 2 / scale, cy + height / 2 / scale],
+        x: [cx - ox / scale, cx + (width - ox) / scale],
+        y: [cy - (height - oy) / scale, cy + oy / scale],
       },
       layers,
     };
-  }, [size, x0, x1, y0, y1, padding, layers, svg]);
+  }, [size, x0, x1, y0, y1, padTop, padRight, padBottom, padLeft, layers, svg]);
 
   const handle = useCallback(
     (phase: PointerPhase) => (event: ReactPointerEvent<SVGSVGElement>) => {

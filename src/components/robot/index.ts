@@ -36,6 +36,8 @@ export { GainMap } from "./gain-map";
 export type { GainMapGate, GainMapProps } from "./gain-map";
 export { LineSensorZoom } from "./line-sensor-zoom";
 export type { LineSensorZoomGate, LineSensorZoomProps } from "./line-sensor-zoom";
+export { ArmExplorer } from "./arm-explorer";
+export type { ArmExplorerGate, ArmExplorerProps, ArmExplorerReadout } from "./arm-explorer";
 export { ScanView } from "./scan-view";
 export type { ScanViewAsk, ScanViewGate, ScanViewProps, ScanViewReadout } from "./scan-view";
 export { WiringBoard } from "./wiring-board";

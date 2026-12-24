@@ -1770,6 +1770,99 @@ at 20 cm. Grown by 1, 2 and 3 cells it has 310, 151 and 22 free cells.
 
 Try it at `/dev/grid`.
 
+### An arm to pose by hand: `<ArmExplorer>`
+
+Chapter 9's widget: the two-joint bench arm seen from the side. The learner sets the two angles and sees where
+the hand goes, drags the hand and sees the angles, paints every place it can reach, sees a pose as one point in
+joint space, and reads the joint speeds and efforts a motion asks for. No code runs. A global.
+
+```mdx
+<ArmExplorer mode="sliders" readouts={["angles", "hand"]} gate={{ type: "moved" }} />
+
+<ArmExplorer mode="sliders" workspace readouts={["distance"]} gate={{ type: "swept" }} />
+
+<ArmExplorer mode="drag" showOther pad={[0.2, 0.15]} gate={{ type: "dragged", bothElbows: true }} />
+
+<ArmExplorer
+  mode="sliders"
+  scene={{ start: [1.571, -1.571], items: [{ kind: "box", x: 0.2 }, { kind: "tall box", x: 0.265 }] }}
+  view={{ x: [-0.12, 0.4], y: [-0.14, 0.34] }}
+  jointSpace
+  obstacles
+  play={{ from: [0.2, 0.15], to: [0.2, -0.04], how: "joint" }}
+  gate={{ type: "moved" }}
+/>
+
+<ArmExplorer mode="stretch" gate={{ type: "ran" }} />
+```
+
+The arm: an upper arm of 0.15 m and a forearm of 0.20 m. The shoulder is the origin, 0.10 m above the table, and
+turns from −20° to 200° measured from level; the elbow turns from −149° to 149° measured from the line of the
+upper arm. Anticlockwise is positive. The gripper hangs straight down from the hand whatever the pose, with its
+fingertips 5.5 cm below it. Distances are in metres, x across and y up from the shoulder.
+
+| Prop | What it does |
+| --- | --- |
+| `mode` | `"sliders"`: a Shoulder and an Elbow slider, in steps of 1°. `"drag"`: a handle on the hand; the widget solves the angles (lesson 9.2's formulas) and the arm follows. `"stretch"`: the hand moves straight out along one line at a steady speed, with play, pause, a slider to scrub, and two bars for the joint speeds that asks for. |
+| `scene` | The bench: `"arm-bench"` (default: a bare table), `"sorting-bench"` (three bins on the left, a yellow tray on the right), or an object `{ base?, title?, start?, pad?, items?, holding? }`. `start` is the pose the arm begins in, **in radians**; `items` are `{ kind, x, colour? }` standing on the table (`box`, `can`, `bottle`, `package`, `tall box`); `holding` puts one in the fingers. |
+| `elbow` | Drag mode: which of the two answers the arm takes, `-1` (default) or `1`: the sign of the elbow's angle. |
+| `showOther` | Drag mode: the other answer as a pale blue ghost, and a switch (−1, 1) to change to it. Under the switch a line says which of the two is elbow up on the side the hand is on. |
+| `hand` | Drag mode: where the hand starts, `[x, y]`. |
+| `workspace` | A "Sweep" button. The elbow steps through its range and, at each step, the widget paints every direction the shoulder can take with nothing touching. It takes about 3 s (all at once with reduced motion). |
+| `jointSpace` | The joint-space square beside the picture (under it on a phone): the shoulder's angle across, the elbow's up, and a dot for the pose. Dragging the dot poses the arm. |
+| `obstacles` | With `jointSpace`: shade every pose in which the arm, the fingers or a held item would touch something. A line under the controls says what the shading means. |
+| `play` | A move to play in both views: `{ from, to, elbowFrom?, elbowTo?, how, speed? }`. `from` and `to` are hand positions; `how: "joint"` turns both joints together (a straight line in the square, a curve in the room), `how: "straight"` keeps the hand on a line in the room at `speed` m/s (0.1 by default; a curve in the square, with the joint move's line dotted for comparison). The asked-for route is dotted in both views before the learner presses Play. |
+| `stretch` | Stretch mode's line: `{ y, from, to, speed }`, any of them. `{ y: 0, from: 0.20, to: 0.349, speed: 0.10 }` by default. |
+| `load` | A weight in the fingers, newtons: two bars for the effort each joint needs to hold it, against the 0.6 N·m (shoulder) and 0.5 N·m (elbow) they have. The arm in the picture does not sink; the code lab's does. |
+| `pad` | A yellow target for the hand, `[x, y]`. It turns green with the hand within 1 cm, and the hand snaps onto it from 2 cm. |
+| `readouts` | Any of `"angles"` (also draws each angle at its joint), `"hand"`, `"distance"` (hand to shoulder), `"speeds"` (stretch mode), `"efforts"` (with `load`). Sliders show angles and hand, drag shows angles, and stretch shows none (its bars carry the numbers) unless you say otherwise. |
+| `view` | The part of the bench in the picture, `{ x: [from, to], y: [from, to] }`. All the arm can reach by default (0.8 m across); a stretch shows the right-hand side only. Crop it when the action is in one place, as the tall-box example does: the arm is drawn half as big again. |
+| `gate` | `{ type: "moved" }`: both sliders moved, or the dot in the square. `{ type: "swept" }`: a sweep finished. `{ type: "dragged", to?, bothElbows? }`: the hand within 1 cm of `to` (the pad when left out), with each of the two answers when `bothElbows`. `{ type: "ran" }`: a play or a stretch reached its end. |
+| `title`, `caption` | The name in the strip above the picture (the bench's own by default), and one line under the widget. |
+
+Measured, and pinned by `scripts/test-bench-arm.mjs`:
+
+- **Hand positions.** (90°, −90°) puts the hand at (0.20, 0.15); (60°, −60°) at (0.275, 0.130); (−16.3°, 90°) at
+  (0.20, 0.15) again. (0.30, 0) solves to (36.3°, −62.7°). At (0.25, −0.04) the arm is at (43.1°, −88.5°); the
+  other answer needs the shoulder at −61.2°, past its limit, and the widget says so.
+- **The sweep** paints a ring from 0.105 m to 0.35 m round the shoulder, cut off where the hand would be lower than
+  4.5 cm below the shoulder (the fingertips would be in the table).
+- **The tall-box bench** (the example above). The joint move from (0.20, 0.15) to (0.20, −0.04) would take 0.30 s;
+  the fingers reach the tall box after 0.12 s with the hand at (0.22, 0.08), and the arm stops there. The same trip
+  with `how: "straight"` takes 1.9 s and touches nothing. Of the square's 16,650 poses (a 2° grid), 4,979 are
+  shaded.
+- **The swing** on the sorting bench, `play={{ from: [0.23, 0.05], to: [-0.12, 0.05], elbowFrom: -1, elbowTo: 1, how: "joint" }}`:
+  (69.8°, −96.8°) to (66.5°, 139.5°) in 2.06 s, the hand 0.339 m up at the top, nothing touched.
+- **The default stretch** plays for 1.49 s. Joint speeds at 0.20 m out: shoulder 0.52, elbow 0.72 rad/s; at
+  0.30 m, 0.67 and 1.13; at 0.34 m, 1.40 and 2.43; at 0.349 m, 4.37 and 7.64. The elbow needs more than its 2 rad/s
+  from 0.335 m, the shoulder from 0.345 m.
+- **Efforts** for a 2 N load (the bottle, the package): hand 0.20 m across, shoulder 0.40 N·m; 0.30 m, 0.60 N·m,
+  exactly its limit; 0.33 m, 0.66 N·m. The elbow's share is the weight times how far across the hand is from the
+  elbow, so it depends on the pose: 0.36 N·m at (0.30, 0).
+
+Things to know:
+
+- **The widget allows poses the real arm could not take.** With the sliders or the dot, the arm can be put through
+  the table or a box: the part that touches turns red and the strip above says which ("Forearm in the table").
+  Dragging the hand is stricter: the arm stays at its last usable pose, and the answer it could not take is drawn
+  as a red ghost with the reason ("the shoulder would be past its limit").
+- **Outside the ring** the dragged hand stops at the nearest point it can reach and the strip says "Out of reach".
+- **A play stops at the first touch**, with the strip in red ("Touched the tall box") and the time and place in
+  the line under the controls. The dotted route still shows where it was going. After a play the learner can drag
+  the dot (with `jointSpace`); Play then starts the move again from its beginning. A play has no sliders.
+- **A stretch shows what the motion asks of the joints, not what the arm does.** Past 2 rad/s the hand in the
+  widget keeps up anyway and the bars turn red. The code lab's arm falls behind instead.
+- **Inside a `<PredictPanel>`.** With `play`, or in stretch mode, the panel only locks the guess in and the learner
+  presses the widget's Play. Otherwise the widget holds still while the learner predicts, hides the other answer,
+  and shows it (with the reason it fails, if it does) the moment they commit. So "would the other answer work
+  here?" is a question to ask with `mode="drag" showOther hand={[x, y]}`.
+- **`start` is in radians, positions are in metres, and the page shows degrees.** `[1.571, -1.571]` is (90°, −90°).
+- A bench, a `play` or a `hand` the arm cannot do shows a notice in place of the widget that says what is wrong.
+- Not built: `replay={{ lab }}` (the last run of an arm code lab in both views). It waits for the arm lab. Until
+  then, lesson 9.3's "two views of your line" can use `play` with `how: "straight"`.
+
+Try it at `/dev/arm`.
+
 ### Tape tracks: `src/lib/sim/tracks.ts`
 
 The loops of tape for the line-following lessons, with no React. A widget or a scene takes its world from here.
@@ -1896,9 +1989,10 @@ md, lg). Sliders that drive something coloured on the stage take the same `tone`
 angles in **radians, counter-clockwise from the x axis**. It fits the view to the viewport and keeps the aspect
 ratio, so a circle stays a circle.
 
-Props: `view`, `grid` (spacing in metres, or `false`), `axes`, `scaleBar`, `padding`, `cursor`, `label` (describe
-the picture for screen readers; always set it), and `onPointer(point, phase)` for clicks and drags on the
-background (`phase` is `"down" | "move" | "up" | "hover" | "leave"`, `point` is in metres).
+Props: `view`, `grid` (spacing in metres, or `false`), `axes`, `scaleBar`, `padding` (pixels kept clear round the
+view: one number, or `{ top, right, bottom, left }` to leave room for labels along one edge), `cursor`, `label`
+(describe the picture for screen readers; always set it), and `onPointer(point, phase)` for clicks and drags on
+the background (`phase` is `"down" | "move" | "up" | "hover" | "leave"`, `point` is in metres).
 
 Children are shapes, all positioned in metres with sizes of strokes and text in pixels:
 
