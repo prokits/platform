@@ -19,6 +19,8 @@ a filter, a planner or a particle filter yourself.
 | `known-map.ts` | What a robot can be told about a room: a pose on open floor drawn at random, and the scan from any pose. |
 | `bench-arm.ts`, `grasp.ts`, `bench-sim.ts`, `bench-programs.ts` | Chapter 9's arm beside a table: its geometry, what holds an item, the bench as it runs, and the chapter's programs. |
 
+Chapter 10's corridors, driver and small network are in a folder of their own, `src/lib/learn/` (section 11).
+
 Import everything from `@/lib/sim`, except the arm bench's four files, which are imported by their own names. Every export has a one-line comment in the source with its units.
 
 ## Conventions
@@ -669,6 +671,60 @@ sim.t; // 62.7
 - **In the code lab** `BenchModel` (`src/lib/python/arm-bench.ts`) steps a `BenchSim` and records it. The calls of
   `arm` go to an `ArmDriver` (`arm-driver.ts`), which knows nothing of a bench: an arm on something else implements the
   same nine members.
+
+## 11. `src/lib/learn`: a corridor, a driver and a small network
+
+What `<TeachRecorder>` runs on: chapter 10's corridors driven round with only the steering to decide, a modelled
+person who drives them, and a network that learns to steer from the driving. Plain TypeScript with no React, on the
+rover and the scanner of `@/lib/sim`. `scripts/test-teach.mjs` pins every number the lessons quote, and
+`scripts/study-teach.mjs` prints the ranges for other seeds and other drivers. Import each file by its own name.
+
+| File | What to take from it |
+| --- | --- |
+| `route.ts` | A line to drive, made of straights and bends: `makeRoute(start, pieces)`, `routePoint(route, s)`, `onRoute(route, point)` (how far along, how far to the left), `routeBend(route, s)`, `reverseRoute(route)`. |
+| `corridors.ts` | `corridorOf(scene, way)`: the room, its middle line and its scanner noise. |
+| `corridor.ts` | `CorridorDrive`: a rover driven at 0.25 m/s. `look()` gives the five readings, `steer(turn)`, `step()`, and `outcome()` says `"round"`, `"touched"` or `"late"`. `varied(corridor, seed)` is a world a little different from the clean one. |
+| `network.ts` | Five readings, 16 units, one turn: 113 knobs. `teach(rows)` trains one, `Trainer` does it a few passes at a time, `askNetwork(knobs, readings)` gives its turn. |
+| `driver.ts` | `Driver`, with `SAMPLE`'s habits or other people's: reaction time, firmness, wobble, a line of their own, keys. |
+| `session.ts` | `LapSession` (laps driven, examples written, touches set back), `TakeoverSession` (the network drives, somebody takes the wheel), `runNetwork(knobs, start, frames)` (one run of a test). |
+| `tests.ts`, `project.ts`, `report.ts` | Tests as data and the starts they mean; the project's test, practice and pass rule; how a report is judged. |
+| `jobs.ts` | The long work as generators, a slice at a time, for a page: drive the laps, train, run a test. `finish(job)` runs one to its end in a script. |
+| `notebook.ts`, `drive-link.ts` | A learner's recordings, networks and results as text for this browser's storage; one run as a link. |
+
+```ts
+import { corridorOf } from "@/lib/learn/corridors";
+import { teach } from "@/lib/learn/network";
+import { runNetwork, sampleLaps } from "@/lib/learn/session";
+import { gotRound, startsOf } from "@/lib/learn/tests";
+
+const laps = sampleLaps(corridorOf("corridor-loop"), 3, 1); // three laps by the sample driver, seed 1
+laps.examples.count; // 1157
+const { knobs } = teach(laps.examples.rows);
+const runs = startsOf("corridor-loop", { label: "30 starts", starts: 30 }).map((start) => runNetwork(knobs, start));
+runs.filter((run) => run.outcome === "round").length; // 25
+```
+
+**The corridors** are scenes like any other (`src/lib/python/course-scenes.ts`), with their middle lines beside them in
+`CORRIDOR_ROUTES`. Both are 0.4 m wide everywhere, so a rover in the middle has 11 cm on each side.
+
+| Scene | The room | Middle line | A lap |
+| --- | --- | --- | --- |
+| `corridor-loop` | 2.0 × 1.4 m with a block 1.2 × 0.6 m in its middle | 4.857 m, four left-hand bends of radius 0.2 m | 19.3 s |
+| `corridor-l` | 2.4 × 1.8 m, an L-shaped block and a filled corner | 6.285 m, five left-hand bends and one right-hand | 24.8 s |
+
+The `-clockwise` twins are the same rooms with the rover facing the other way.
+
+- **What the network sees** is five beams of the scanner's 36: right, 40° right, ahead, 40° left and left, each at most
+  1 m, 20 times a second. The readings are rounded to 0.1 mm and the turns to 0.001 rad/s, and the network squashes with
+  its own hyperbolic tangent, made of plain arithmetic: that is why it learns the same knobs in every browser.
+- **A varied world** (`VARIED`): every wall moved by up to 2 cm, scanner noise of 2 cm instead of 1, 3 readings in 100
+  lost, all of them scaled by one factor from 0.97 to 1.03, wheel slip of 2%, a motor lag of 0.03 to 0.10 s, in half the
+  worlds readings that come 0.05 s late, and about once in four seconds a skid that turns the rover by up to 30°.
+- **The pull** (`PULL`): in a `LapSession` for a person the rover turns by itself at about 0.2 rad/s, for about 0.4 s one
+  way and then another. The examples do not say so. The sample driver has none.
+- **A network belongs to its examples.** Changing anything that changes an example (the noise, the driver's habits, the
+  rounding) changes every count in the lessons: run the study before and after, and correct
+  `docs/authoring/learning-labs.md`.
 
 ## Which call for which demo
 

@@ -8,6 +8,7 @@
  * watches: in a room much wider than this it is a speck on a phone. Where a lesson needs a long room, `view`
  * shows only the part where things happen.
  */
+import { type Route, makeRoute, reverseRoute } from "@/lib/learn/route";
 import { CARGO, type Goal, type Obstacle, type Track, type World, boxOnLine, raceA, raceB, room, stationLoop, stoolLegs, testLoop } from "@/lib/sim";
 import { MAP_CELL } from "./lesson-map";
 import type { RoverScene, SceneItem } from "./types";
@@ -470,6 +471,64 @@ export function trackScene(title: string, track: Track, cargo = false): RoverSce
   return { kind: "rover", title, world: track.world, show: { range: false }, track: numbers, ...(cargo ? { rover: CARGO } : {}) };
 }
 
+/**
+ * Chapter 10's corridors: the middle line of each, in driving order from the start (widgets.md S30). The `-clockwise`
+ * twins are the same rooms with the rover facing the other way, and the same line driven backwards.
+ */
+const LOOP_ROUTE = makeRoute({ x: 0, y: -0.5, theta: 0 }, [{ straight: 0.6 }, { left: 0.2 }, { straight: 0.6 }, { left: 0.2 }, { straight: 1.2 }, { left: 0.2 }, { straight: 0.6 }, { left: 0.2 }, { straight: 0.6 }]);
+const L_ROUTE = makeRoute({ x: 0, y: -0.7, theta: 0 }, [
+  { straight: 0.8 },
+  { left: 0.2 },
+  { straight: 0.5 },
+  { left: 0.2 },
+  { straight: 0.4 },
+  { right: 0.2 },
+  { straight: 0.1 },
+  { left: 0.2 },
+  { straight: 0.8 },
+  { left: 0.2 },
+  { straight: 1.0 },
+  { left: 0.2 },
+  { straight: 0.8 },
+]);
+
+export const CORRIDOR_ROUTES = {
+  "corridor-loop": LOOP_ROUTE,
+  "corridor-loop-clockwise": reverseRoute(LOOP_ROUTE),
+  "corridor-l": L_ROUTE,
+  "corridor-l-clockwise": reverseRoute(L_ROUTE),
+} satisfies Record<string, Route>;
+
+/** Lessons 10.2, 10.3 and 10.5. A corridor 0.4 m wide round a block. */
+function corridorLoop(route: Route): RoverScene {
+  return {
+    kind: "rover",
+    title: "Corridor loop",
+    world: { bounds: room(2.0, 1.4), obstacles: [{ kind: "rect", x: 0, y: 0, w: 1.2, h: 0.6, label: "Block" }], start: route.start },
+    scanner: 36,
+    noise: { range: 0.01 },
+  };
+}
+
+/** Lesson 10.6. A corridor 0.4 m wide round an L-shaped block, with a filler block in the top-right corner that makes one bend go the other way. */
+function corridorL(route: Route): RoverScene {
+  return {
+    kind: "rover",
+    title: "L corridor",
+    world: {
+      bounds: room(2.4, 1.8),
+      obstacles: [
+        { kind: "rect", x: 0, y: -0.25, w: 1.6, h: 0.5, label: "Block" },
+        { kind: "rect", x: -0.4, y: 0.25, w: 0.8, h: 0.5 },
+        { kind: "rect", x: 0.8, y: 0.65, w: 0.8, h: 0.5 },
+      ],
+      start: route.start,
+    },
+    scanner: 36,
+    noise: { range: 0.01 },
+  };
+}
+
 export const COURSE_SCENES = {
   "first-room": firstRoom,
   "dark-room": darkRoom,
@@ -511,6 +570,10 @@ export const COURSE_SCENES = {
   "open-room": openRoom,
   "vacuum-practice": vacuumPractice,
   "dock-room": dockRoom,
+  "corridor-loop": corridorLoop(CORRIDOR_ROUTES["corridor-loop"]),
+  "corridor-loop-clockwise": corridorLoop(CORRIDOR_ROUTES["corridor-loop-clockwise"]),
+  "corridor-l": corridorL(CORRIDOR_ROUTES["corridor-l"]),
+  "corridor-l-clockwise": corridorL(CORRIDOR_ROUTES["corridor-l-clockwise"]),
 } satisfies Record<string, RoverScene>;
 
 /** One line about each, for the authoring docs and scene pickers. */
@@ -557,4 +620,8 @@ export const COURSE_SCENE_SUMMARIES: Record<CourseSceneName, string> = {
   "vacuum-practice": "A 2.6 by 2.0 m room with a box near the right wall, two stools, and the top of a staircase (a drop) along the left wall. The rover starts on its dock, bottom left.",
   "lost-flat": "The flat of `plan-flat`, with the rover set down at random on open floor, facing anywhere: another place for each seed. The dock `dock` is in the bay behind the bookshelf.",
   "dock-room": "The open room with a 6 cm dock `dock` under the rover's start.",
+  "corridor-loop": "A 2.0 by 1.4 m room with a block 1.2 by 0.6 m in its middle: a corridor 0.4 m wide all the way round. Its middle line is 4.86 m long. The rover starts on the bottom straight, heading anticlockwise. 36-reading scanner.",
+  "corridor-loop-clockwise": "The corridor loop, with the rover starting the other way round.",
+  "corridor-l": "A 2.4 by 1.8 m room with an L-shaped block and a filled corner: a corridor 0.4 m wide and 6.29 m round, with one right-hand bend among the left-hand ones. 36-reading scanner.",
+  "corridor-l-clockwise": "The L corridor, with the rover starting the other way round.",
 };

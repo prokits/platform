@@ -53,6 +53,8 @@ export { ParticleView } from "./particle-view";
 export type { ParticleViewProps, ParticleViewGate } from "./particle-view";
 export { GridSearch } from "./grid-search";
 export type { GridSearchProps, GridSearchGate, GridSearchSwitch } from "./grid-search";
+export { TeachRecorder } from "./teach-recorder";
+export type { TeachGate, TeachMode, TeachRecorderProps, TeachTest } from "./teach-recorder";
 export { StateMachineView } from "./state-machine";
 export type { StateMachineViewProps, StateMachineGate } from "./state-machine";
 export { StateDiagram, StateLane } from "./state-machine/diagram";

@@ -2045,6 +2045,124 @@ Things to know:
 
 Try it at `/dev/grip`.
 
+### Teach by driving: `<TeachRecorder>`
+
+Chapter 10's widget. The learner steers a rover round a corridor, the page writes down five scanner readings and the
+turn 20 times a second, and a small network (113 knobs) learns to steer from that. Then the network drives, from one
+start or from many; the learner takes over where it gets into trouble, looks into a failed run, and teaches it again.
+A global. The steps of 10.2, 10.3, 10.5 and 10.6, ready to paste, with every number they give, are in
+[learning-labs.md](./learning-labs.md).
+
+```mdx
+<TeachRecorder id="teach-by-driving" modes={["drive"]} gate="recorded" />
+
+<PredictPanel question="Now start it the other way round, clockwise. What happens?" options={[...]}>
+  <TeachRecorder id="teach-by-driving" modes={["test"]} tests={[{ label: "Clockwise", way: "clockwise" }]} />
+</PredictPanel>
+
+<TeachRecorder
+  id="errors-that-grow"
+  from="teach-by-driving"
+  network="takeovers"
+  modes={["takeover", "train", "test"]}
+  tests={[{ label: "30 starts", starts: 30 }]}
+  gate="tested"
+/>
+```
+
+**One recorder for each step.** A step names what it needs with `modes`, and the learner sees that and one next
+button. With more than one mode, small numbered labels above the picture say where the learner is ("Drive, Train,
+Test"), and "Next: train it" leads on; a part that is done has a tick and can be gone back to. The recorders of a
+lesson share one notebook, so the laps driven in step 2 are what step 3 trains on.
+
+| Mode | What the learner does | Reads |
+| --- | --- | --- |
+| `drive` | Steers with the arrow keys or A and D, or with the slider under the picture. The speed is always 0.25 m/s. The trail is green. A touch sets the rover back 30 cm and takes the second before it out of the examples. **Pause**, **Half speed**, **Drive again**, and **Use the sample driving**, which plays 8 times as fast and can be skipped to its end. | Laps, Examples, Nearest wall |
+| `takeover` | **Let it drive**: the network drives from one practice start after another. Steering takes the wheel from it, and letting go gives it back; what the learner drove is orange, and only that is kept. **Next start** moves on. A start ends by itself after a lap, a touch, or 5 seconds in which the network drove well alone. **Use the sample driver** does it for them, 6 times as fast. | Start, Takeovers, Examples |
+| `train` | **Train the network**, and watches the miss fall over 300 passes, in 1.3 s. | Examples, Passes, Miss |
+| `test` | Sends the network off. A single run is watched, over the faint green laps it learned from, and its result is told when it ends. Many starts fill in as tiles, a tick or a cross with the seconds in each, and any tile can be pressed to watch its run. A list underneath compares the networks taught so far on the same test. | "25 of 30 got round." |
+| `replay` | Plays one failed run of the first network, with the nearest wall drawn as a line against time and a grey band for where the driving was, 19 times in 20. The line can be dragged through. | "From 1.5 s on it was nearer a wall than your driving almost ever was. It touched at 1.8 s." |
+| `improve` | The project's workshop: tests a network, chooses what to add (a lap clockwise, takeovers, or three more laps), trains, tests on the same starts, and goes back to an earlier network when a change made it worse. Hints open one by one as networks fail to pass. | The count against the one before, and what passes |
+| `report` | Hands in the before and the after, what was added, and the failed run with the learner's words. | What is still missing, in one sentence |
+
+| Prop | Default | What it does |
+| --- | --- | --- |
+| `id` | (required) | This recorder's name, and the notebook its work is kept in, unless `from` names another. Recorders with the same `id` share their work, on one page and in two tabs. |
+| `from` | none | Works in the notebook of the recorder with this `id`. It names the notebook itself, not a chain: a lesson that follows two others names the first. |
+| `scene` | `"corridor-loop"` | Or `"corridor-l"`, the project's. Both in [sim-reference.md](./sim-reference.md#11-srcliblearn-a-corridor-a-driver-and-a-small-network). Every step of one notebook uses the same one. |
+| `modes` | `["drive", "train", "test"]` | What the step does, in order. |
+| `network` | `"laps"` | The network the step is about, named after what it learns from. `"laps"`: three laps anticlockwise. `"more-laps"`: those and three more. `"takeovers"`: the three laps and the takeovers. `"other-way"`: the three laps and one clockwise. `"everything"`: the three laps, the takeovers and the clockwise lap. In `drive` mode the learner drives the part that is new. |
+| `networks` | none | `test` mode: several of those names, tested one after the other. |
+| `tests` | one run from the start; on `corridor-l` the project's | `test` mode: a list of tests, run in order, each a set of starts (below). |
+| `practice` | 10 starts, seed 7000 | `takeover` mode: the starts the network drives from. The same in every step that has anything to do with takeovers, or the sample driver's network will differ between steps. |
+| `replay` | `{ run: "failure", speed: 0.5 }` | `replay` mode. `run`: `"failure"` finds a run that shows how a small mistake grows; `"choose"` lets the learner pick among the failed ones; a number is that start, counted from 1. `test`: which test to look in (100 starts that are in no other test; on `corridor-l` the project's). `speed`: 0.5 or 1 (1 with `"choose"`). `write: true` adds the box "What went wrong in this run?", at least 15 words, and a button that copies a link to the run. `prompt` words the question. |
+| `project` | chapter 10's | `improve` and `report` modes, and the tests of `corridor-l`. Name only what differs from `src/lib/learn/project.ts`: `test`, `practice`, `atLeast` (45), `orMore` (8), `hints`. |
+| `sample` | `true` | Offer the sample driver. |
+| `gate` | none | See below. |
+| `title`, `caption` | the corridor's name, or the test's | The name in the strip; a line under the stage. |
+
+**A test** is `{ label, starts, way, seed, off, turn, varied }`, and only `label` is needed. Without `starts` it is one
+run from the corridor's own start. `way` is `"anticlockwise"` (the default), `"clockwise"` or `"both"`, half each.
+Start *i* is drawn from `seed + i` (2024 by default): a place along the corridor, up to `off` metres to either side of
+the middle (0.06) and turned up to `turn` degrees (45). `varied: 5000` puts start *i* in the varied world 5000 + *i*;
+with `way: "both"` give `seed` and `varied` a pair, one for each half. A run gets round when the rover goes once round
+and back past its start, without a touch, within 40 s. Two tests with the same starts are the same test, whatever they
+are called: a result from one step shows in the next.
+
+| Gate | Passes when |
+| --- | --- |
+| `recorded` | The step's laps (or takeovers) are recorded, by hand or by the sample driver. |
+| `trained` | The step's network has been trained, by pressing the button. |
+| `tested` | Every test of the step has been run with every network of the step. |
+| `watched` | The replayed run has played to its end. |
+| `explained` | What went wrong in a failed run is saved. Passes by itself for a network that failed nowhere. |
+| `reported` | A report that passes is handed in. |
+
+**What it says.** The widget words its own results; the lesson does not have to.
+
+- Under a drive: "1,157 examples from the sample driver's 3 laps." With a few touches: "2 touches: the second before
+  each was left out." With more touches than laps, a warning: "You touched a wall 5 times. A network copies what it is
+  shown, so this one may touch walls too. Drive again at half speed, or use the sample driving." From the third touch
+  on it offers half speed while driving.
+- Under takeovers: "7 takeovers by you, 120 examples of getting back to the middle." After long ones: "Some of them
+  were long. Short ones teach recovering; long ones teach your driving over again." After none: "You never took the
+  wheel, so there is nothing new to learn from."
+- When a part is missing (a learner who skipped a step): "Nothing of yours is recorded here, so this is the sample
+  driver's network", or "You have not recorded the takeovers, so those are the sample driver's."
+- Under a test, for a network taught by the learner: "The sample driver's network gets round from 25.", where that
+  differs. After three more laps: "With three laps it was 25.", and why, when it moved by more than four. After a
+  single run that ended differently from the sample driver's, a sentence on why it may have.
+- Under a test in varied worlds: "In the clean corridor the same network gets round from 16 of these 20."
+
+**Things to know before writing around it.**
+
+- **Quote the sample driver, not the learner.** Its numbers are the same for everyone and in every browser. A learner's
+  own come out otherwise, and for some of them a prediction's answer does too. Which ones, and what the widget says
+  then, is in [learning-labs.md](./learning-labs.md#other-drivers).
+- **Inside a `<PredictPanel>` the next test waits for the guess**; driving and training do not. The first test to end
+  answers the prediction, and `answer: "measured"` gets its count of starts got round (1 or 0 for a single run). Put no
+  `gate` on the recorder there: the panel has its own. The exception is a recorder with two tests or two networks,
+  where `gate="tested"` keeps the step closed until both have run.
+- **A result that is already there does not answer a prediction.** If the same test was run before (the learner came
+  back, or an earlier step ran it), a recorder inside a panel hides the old result until the guess is in and the test
+  has run again. So do not run the same test in a step before its panel.
+- **Everything is kept in this browser** and survives a reload: the examples, every network, every result, the words.
+  Laps finished before a reload are kept too: "Carry on with lap 2". A network whose laps have been driven again since
+  is out of date, and has to be trained again; the widget asks for that by itself. New first laps under a project that
+  has been built on start the project again, and it asks first.
+- **While a person drives laps the rover pulls a little**, now to one side and now to the other, and the learner corrects
+  it without thinking. Those corrections are what makes the laps of a steady driver worth learning from. Nothing on the
+  screen says so.
+- **The arrow keys steer while the picture has the focus**, which a blue frame shows; it gets the focus when driving
+  starts. When it loses it, the rover pauses, and the keys scroll the page again.
+- **A report that passes is stored as a passed lab** under the recorder's `id`, like a code lab's. The course map
+  counts finished lessons, so the project counts once its lesson is finished; put `gate="reported"` on the report.
+- **The link to a run** opens at `/replay#drive=…` and carries the network, the start and the world, about 1,300 characters
+  and nothing else. The run is driven again there, so nothing is uploaded.
+- Laps are three, three and one, and cannot be set. Laps cannot be driven in varied worlds.
+
+Try it at `/dev/teach`; `?preview=all` opens every step.
+
 ### Tape tracks: `src/lib/sim/tracks.ts`
 
 The loops of tape for the line-following lessons, with no React. A widget or a scene takes its world from here.

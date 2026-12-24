@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { DriveReplay } from "@/components/robot/teach-recorder/drive-replay";
 import { Button } from "@/components/ui/button";
+import { readDriveLink } from "@/lib/learn/drive-link";
 import { type ReplaySpec, SIM_VERSION, readReplayLink, unpackReplay } from "@/lib/python";
 import { FromSpec } from "./flight-recorder";
 import { SetupProblem } from "./recorder-deck";
@@ -10,6 +12,14 @@ import { CodeLines } from "./static-code";
 function onHash(listener: () => void): () => void {
   window.addEventListener("hashchange", listener);
   return () => window.removeEventListener("hashchange", listener);
+}
+
+function Damaged() {
+  return (
+    <SetupProblem what="This replay link is damaged">
+      Part of the link is missing, so the run cannot be made again. Links cut short by a message or an email are the usual cause: copy the whole link and open it again.
+    </SetupProblem>
+  );
 }
 
 /**
@@ -40,22 +50,18 @@ export function ReplayLab() {
   }, [packed]);
 
   if (hash === null) return null;
+  const drive = readDriveLink(hash);
+  if (drive) return <DriveReplay packed={drive} damaged={<Damaged />} />;
   if (!packed) {
     return (
       <SetupProblem what="There is no run in this address">
-        A replay link ends in #run= and a long run of letters. Copy the whole link from the code lab it was made in and open it again.
+        A replay link ends in #run= or #drive= and a long run of letters. Copy the whole link from the lab it was made in and open it again.
       </SetupProblem>
     );
   }
   if (read?.packed !== packed) return <div className="aspect-[16/9] rounded-xl border-2 border-line bg-surface" aria-hidden />;
   const spec = read.spec;
-  if (!spec) {
-    return (
-      <SetupProblem what="This replay link is damaged">
-        Part of the link is missing, so the run cannot be made again. Links cut short by a message or an email are the usual cause: copy the whole link and open it again.
-      </SetupProblem>
-    );
-  }
+  if (!spec) return <Damaged />;
 
   const other = spec.sim !== SIM_VERSION;
   const held = other && agreed !== packed;
