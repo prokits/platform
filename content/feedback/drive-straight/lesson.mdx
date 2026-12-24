@@ -1,0 +1,352 @@
+<Lesson>
+
+<Step>
+
+## The doorway, again
+
+Chapter 2 ended with this run, and chapter 3 explained it. Both wheels get the same command, but the right tyre covers 1% more ground. The encoders count turns of the wheels, not the floor going by, so they cannot see it.
+
+<Try>Watch the run to the wall.</Try>
+
+<CodeLab
+  id="drive-straight-open"
+  kind="rover"
+  scene="doorway"
+  recorder={["wheels", "bumper"]}
+  readOnly
+  autoRun
+  gate="ran"
+  checks={[
+    { type: "reach", goal: "through", label: "Get through the doorway", fail: "The rover did not get through the doorway." },
+    { type: "no-collisions", label: "Touch nothing" },
+  ]}
+  maxTime={14}
+  starter={`
+    robot.wheels(0.5, 0.5)
+    sleep(13)
+    robot.stop()
+  `}
+/>
+
+The rover meets the wall beside the doorway at 11.7 s, 30 cm to the left of where it was aimed. Look at the Wheels lane: the two commands are the same flat line from start to finish. Nothing in this program measures which way the rover is facing.
+
+</Step>
+
+<Step>
+
+## A sensor that feels turning
+
+This rover now has a <Term def="A sensor that measures how fast the thing it is fixed to is turning.">gyro</Term>: a sensor that measures how fast the robot is turning. The rover adds that up, many times a second, to keep track of its heading.
+
+<Figure
+  src="/media/feedback/drive-straight/gy-521-gyro-board.webp"
+  alt="A small blue circuit board with a row of eight solder pads down its left side. In the middle is a square black chip marked Invensense MPU-6050. Arrows printed on the board show the directions it measures turning about."
+  caption="A gyro board for a small robot. The gyro is inside the black chip in the middle, 4 mm across."
+  credit="https://commons.wikimedia.org/wiki/File:GY-521_MPU-6050_Module_3_Axis_Gyroscope_%2B_Accelerometer_0487.jpg"
+  width={1091}
+  height={1400}
+  maxWidth={340}
+/>
+
+<Try>Drive at least a metre. Turn left, turn right, then hold the pad straight forward and watch the Heading readout.</Try>
+
+<DriveRoom
+  scene="doorway"
+  jog={{ forward: 0.5, spin: 0.5 }}
+  show={{ trail: true }}
+  readouts={["heading", "speed"]}
+  codeNames
+  gate={{ type: "drove", metres: 1 }}
+/>
+
+Turning left raises the heading and turning right lowers it. Straight forward, it creeps up by itself, about a degree every second.
+
+The readout is in degrees. In a program, `robot.heading()` gives the same heading in radians: 0 where the program started, growing as the rover turns left.
+
+</Step>
+
+<Step>
+
+## How fast it creeps
+
+The rover drives at 0.25 m/s. Its right wheel covers 1% more ground, so that side does 0.2525 m/s. The wheels are 0.14 m apart.
+
+Lesson 3.1 gave the turn rate of two wheels: the difference of their speeds divided by the distance between them, in radians per second. One radian is 57.3°.
+
+<NumericAnswer answer={1.02} unit="°/s" tolerance={0.09} hint="Find the difference of the two wheel speeds. Divide it by 0.14 m to get radians per second, then multiply by 57.3 to get degrees." explain="The difference is 0.2525 − 0.25 = 0.0025 m/s. Divided by 0.14 m, that is 0.018 rad/s, and 0.018 × 57.3 is 1.0° a second: the creep you watched in the last step. The doorway is 12 s away, so the rover is facing 12° to the left by the time it gets there.">
+
+How fast does the heading creep, in degrees per second?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## P control, on a new measurement
+
+Steering to keep the heading at a setpoint is <Term def="Steering all the time to keep a robot facing a chosen direction, using a measurement of its heading.">heading hold</Term>. It is the P control of the last lesson again. The measurement is the heading now, and the command is a turn rate.
+
+<Callout tone="math" title="Heading hold">
+
+turn rate = $k_p \times (\theta_{set} - \theta)$, where $\theta$ is the heading and $\theta_{set}$ is the heading to keep.
+
+The error is the setpoint minus the measurement, as in lesson 2.4. Lesson 5.2 had to turn that subtraction round. Here it stays as it is: a positive turn rate turns left, and turning left makes the heading bigger.
+
+Say the rover has drifted left, to a heading of 0.02 rad, and the setpoint is 0. The error is −0.02 rad. With $k_p$ = 5 /s the turn rate is −0.1 rad/s: a turn to the right.
+
+The gain turns radians of error into radians per second of turn, so its unit is /s again.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Try gains, and a knock
+
+The same rover drives at the same doorway with heading hold on, and the slider marked P gain sets the gain. The plot draws the heading. The run is 14 s long and plays at double speed.
+
+Each finished run stays on the plot in grey and gets a row in the table.
+
+<Try>Run it at 0.5, then at 5, then at a gain of your own. During the run at 5, press "Knock it 20°".</Try>
+
+<GainSweep
+  plant="heading"
+  gains={{ kp: [0.1, 50] }}
+  log
+  initial={{ kp: 0.5 }}
+  disturbance="Knock it 20°"
+  ghosts={5}
+  gate={{ type: "tried", count: 3 }}
+/>
+
+At 0.5 /s the rover goes through the doorway 8.9 cm off the line. At 2 /s it is 2.6 cm off, at 5 /s 1.1 cm and at 10 /s 0.5 cm. At 0.2 /s and below it still touches the door frame.
+
+Now the knock. At 5 /s the heading is back within about a second. But the rover does not go back to its old line. It carries on beside it, and goes through the doorway about 2.5 cm off the line, not 1.1 cm.
+
+</Step>
+
+<Step>
+
+## The error that stays
+
+Look at the Heading column of that table. The run at 0.5 /s ended at 2.0°, not at 0°. The run at 5 /s ended at 0.2°. Here is why.
+
+The mismatched tyres turn the rover left at 0.018 rad/s, all the time. To drive straight, the controller has to ask for 0.018 rad/s the other way, all the time. A P controller only asks for a turn when there is an error.
+
+<NumericAnswer answer={0.009} unit="rad" tolerance={0.0006} hint="The turn rate is the gain times the error. What error makes a gain of 2 /s give 0.018 rad/s?" explain="2 × error = 0.018, so the error is 0.018 ÷ 2 = 0.009 rad. That is 0.5°, the number in the Heading column for a run at 2 /s. The rover settles facing half a degree to the left and stays there. A gain of 5 /s shrinks that to 0.0036 rad, or 0.2°. No gain makes it zero: with no error, a P controller asks for no turn, and the creep comes back. Lesson 5.6 is about errors like this one.">
+
+With a gain of 2 /s, how big is the heading error the rover settles at?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: hold the heading
+
+The loop below reads the heading, works out the error and steers at `KP * error`, 20 times a second, while it drives forward at 0.25 m/s. The gain is missing.
+
+Three rovers run your program: one with the larger tyre on the right, one with it on the left, and one carrying the package. One gain has to work for all three.
+
+<CodeLab
+  id="drive-straight-hold"
+  kind="rover"
+  scene="doorway"
+  show={{ heading: true }}
+  recorder={["wheels", "heading"]}
+  log={["KP"]}
+  maxTime={20}
+  variants={[
+    { label: "Right larger" },
+    { label: "Left larger", noise: { wheelBias: -0.01 } },
+    { label: "Package on", payload: true },
+  ]}
+  checks={[
+    { type: "reach", goal: "through", label: "Get through the doorway", fail: "The rover did not get through the doorway." },
+    { type: "no-collisions", label: "Touch nothing" },
+    { type: "trace", signal: "y", stat: "abs-max", max: 0.03, label: "Never more than 3 cm off the centre line", fail: "The rover got {cm} cm off the centre line. The limit is 3 cm." },
+  ]}
+  notes={[
+    { when: "max(abs(h) for h in sim.values('heading')) > 6.3", on: "fail", text: "The rover turned the way it was already drifting, faster and faster, until it spun on the spot. A controller that steers away from its setpoint has a sign the wrong way round. Check `error` and `KP`." },
+    { when: "sim.x < -2.2", on: "fail", text: "The rover backed into the wall behind it. `robot.drive(v, w)` takes the forward speed first and the turn rate second. Check the order on that line." },
+    { when: "sim.distance < 0.05", on: "fail", text: "The rover did not move. Check what the `robot.drive` line asks for: the forward speed comes first, then the turn rate. With the package on, a wheel that is asked for less than 0.04 m/s does not turn at all (lesson 2.1)." },
+    { when: "KP >= 65 and 'through' not in sim.reached and sim.collisions == 0", on: "fail", text: "The loop looks at the gyro every 0.05 s. At `KP = {KP}` the rover turns {KP * 0.05:g} times its error before the next look, so every correction goes past zero and the wheels flip back and forth. Their speed goes into turning, and the rover crawls." },
+    { when: "sim.time < 15.9 and sim.x > 0 and sim.x < 1.3 and sim.collisions == 0", on: "fail", text: "The rover was on course when the program stopped it at {sim.time:g} s, {sim.x + 2:.2f} m from its start. To be through the doorway it has to get 3.3 m from its start." },
+  ]}
+  hint="Find a gain that passes in all three cases to continue."
+  blankChoices={[["0.5", "1", "2", "5", "10", "100"]]}
+  hints={[
+    "The error is already worked out for you. How hard should the rover turn for each radian of error? Try a small gain and a large one, and read each row in the log.",
+    "Try 0.5, then 2, then 10, and read the last number in each row of the log. A small gain lets the rover drift a long way before the error is big enough to hold it. The table two steps back shows the drift shrinking as the gain grows.",
+    "Try `KP = 5`.",
+  ]}
+  starter={`
+    # gain: rad/s of turn for each
+    # radian of heading error
+    KP = ___
+
+    while clock() < 16:
+        # setpoint: the starting heading
+        error = 0 - robot.heading()
+        robot.drive(0.25, KP * error)
+        sleep(0.05)
+    robot.stop()
+  `}
+  solution={`
+    # gain: rad/s of turn for each
+    # radian of heading error
+    KP = 5
+
+    while clock() < 16:
+        # setpoint: the starting heading
+        error = 0 - robot.heading()
+        robot.drive(0.25, KP * error)
+        sleep(0.05)
+    robot.stop()
+  `}
+>
+  Fill in the gain and run it. Try a small gain, then larger ones. Each run adds a row to the log. Press a chip to see that rover's run.
+</CodeLab>
+
+Gains from 2.5 /s to 50 /s pass. At 5 /s the rover stays within 1.4 cm of the line over its 4 m. At 2 /s it ends 3.5 cm off. The drift grows all the way, because the leftover error keeps the rover pointing a little to one side.
+
+At 100 /s the wheels flip back and forth, and the rover runs out of time in front of the doorway.
+
+</Step>
+
+<Step>
+
+## Twist: knocked off course
+
+Here is your program from the last step again, on the rover with the larger right tyre. This time, 4 s into the run, something knocks the rover 20° to the left. If the gain is still blank, use 5.
+
+<Try>Lock in your prediction, then press Run code.</Try>
+
+<PredictPanel
+  question="After the knock, what does the rover do?"
+  options={[
+    { label: "It turns back and returns to its old path", feedback: "For that, the program would have to know where the old path was. It only reads `robot.heading()`, and a heading says which way the rover faces, not where it is." },
+    { label: "It turns back to its old heading, on a new path a little to the side", correct: true },
+    { label: "It keeps the new heading and misses the doorway", feedback: "For that, the controller would have to ignore the gyro. The knock is a 20° error, far bigger than the creep, and `KP * error` steers it away." },
+  ]}
+  explain="It turns back to its old heading and carries on beside its old path. At a gain of 5 /s the heading is back within about 1° half a second after the knock. In that half second the rover drove on while pointing left, so its path moved 1.5 cm to the left, and nothing in the program measures that. It ends 3.0 cm from the centre line, where the run without a knock ended 1.4 cm from it. Heading hold keeps a direction, not a line. To get back onto a line, the rover has to measure where the line is. That is the next lesson."
+>
+  <CodeLab
+    id="drive-straight-knock"
+    storageKey="drive-straight-hold"
+    kind="rover"
+    scene="doorway"
+    show={{ heading: true }}
+    recorder={["wheels", "heading"]}
+    log={["KP"]}
+    gate={false}
+    maxTime={20}
+    variants={[{ label: "Knocked at 4 s", knock: { t: 4, angle: 0.35 } }]}
+    checks={[
+      { type: "reach", goal: "through", label: "Get through the doorway", fail: "The rover did not get through the doorway." },
+      { type: "no-collisions", label: "Touch nothing" },
+    ]}
+    notes={[
+      { when: "max(abs(h) for h in sim.values('heading')) < 1", text: "The knock turned the rover to {math.degrees(max(sim.values('heading'))):.0f}°. It ended facing {math.degrees(sim.values('heading')[-1]):.1f}°, {abs(sim.y) * 100:.1f} cm to the {'left' if sim.y > 0 else 'right'} of the centre line." },
+    ]}
+    blankChoices={[["0.5", "1", "2", "5", "10", "100"]]}
+    starter={`
+      # gain: rad/s of turn for each
+      # radian of heading error
+      KP = ___
+
+      while clock() < 16:
+          # setpoint: the starting heading
+          error = 0 - robot.heading()
+          robot.drive(0.25, KP * error)
+          sleep(0.05)
+      robot.stop()
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: a bigger mismatch
+
+<NumericAnswer answer={0.012} unit="rad" tolerance={0.0006} hint="The controller has to cancel the whole 0.036 rad/s. Its turn rate is the gain times the error." explain="3 × error = 0.036, so the error is 0.036 ÷ 3 = 0.012 rad, about 0.7°. The leftover error is the turn rate to cancel, divided by the gain.">
+
+A rover with a 2% mismatch turns by itself at 0.036 rad/s. Heading hold has a gain of 3 /s. What heading error does it settle at?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: why not a huge gain?
+
+<Quiz>
+
+Doubling the gain halves the leftover error. So why not use a gain of 1,000 /s?
+
+<Option correct>The loop looks at the gyro 20 times a second, and a huge gain turns the rover past zero before the next look</Option>
+<Option feedback="The gyro reads small errors well: the rover held half a degree at a gain of 2 /s. The trouble is how far a huge gain turns the rover on each reading before the loop looks again.">The gyro cannot measure errors that small</Option>
+<Option feedback="The program asks for 0.25 m/s whatever the gain is. The gain only sets how hard the rover turns.">A bigger gain makes the program ask for less forward speed</Option>
+
+<Explain>
+
+In 0.05 s, a gain of 1,000 /s turns the rover 50 times its error. Each correction lands far past zero on the other side, and the next one is bigger. In the lab on this page, that rover swings up to 15° either way with its wheels flipping back and forth, and covers 13 cm in 16 s. A gain also multiplies the sensor's noise, as lesson 5.2 found, and a real gyro has some.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the square
+
+<Quiz>
+
+In lesson 3.5, a rover with a tyre 1% larger drove a square by counting encoder ticks, and ended 22 cm from its start. Most of that came from the four sides, which each bent a little. If each side used heading hold, what would change?
+
+<Option correct>Each side would stay straight, so the square would end much closer to its start. Small errors in the turns would remain</Option>
+<Option feedback="The encoders counted the wheels correctly, and that was not enough. The larger tyre bent each side by 4.1°, and counting cannot see a bend. A gyro can.">Nothing: the encoders already counted correctly</Option>
+<Option feedback="Each turn still comes out a little off, and P leaves a small heading error on every side. A real gyro also drifts slowly, as lesson 7.2 shows. Much better is not perfect.">The square would close exactly</Option>
+
+<Explain>
+
+The sides added 16.4° of the 19° that square was off by, and heading hold takes nearly all of that away.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A gyro measures how fast the robot is turning. `robot.heading()` is that turning added up.
+- Heading hold is P control on heading: turn rate = gain × (setpoint − heading). It cut the 30 cm miss at the doorway to about 1 cm.
+- P leaves a small error behind: the turn rate it has to cancel, divided by the gain.
+- Heading hold keeps a direction, not a line.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: be the heading hold">
+
+This needs a rover with a gyro. The code labs on this page run in the simulator only, so on a real rover you are the controller again.
+
+On a hard floor, mark a start with tape and a target 3 m straight ahead. Connect the rover below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Hold the pad straight forward for the whole 3 m and measure how far to the side of the target the rover ends. Then drive it again with your eye on the Heading reading, nudging the pad to keep it at 0°.
+
+Expect the first run to miss by more than the simulator's 30 cm: real motors often differ by more than 1%. Expect the second to end within a few centimetres. If the rover zig-zags, you are turning too hard for each degree of error: your gain is too big. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
