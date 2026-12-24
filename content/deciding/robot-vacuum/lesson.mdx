@@ -1,0 +1,1039 @@
+import { RoomGallery } from "./room-gallery";
+
+<Lesson>
+
+<Step>
+
+## The brief
+
+Build a robot vacuum that cleans rooms you have never seen.
+
+Each room is 2.4 to 3.0 m long and 2.0 to 2.4 m wide. It has one or two boxes, one or two stools, and the top of a staircase along one wall: a stretch where the floor ends. One of the boxes stands 30 cm from a wall, and the rover fits through the gap.
+
+A room passes when the vacuum covers 80% of the floor it can reach within 600 s, and is never stuck for 20 s.
+
+You need 8 rooms of 10, and no fall in any of them. A vacuum that falls down the stairs once is not safe to sell.
+
+Here are the practice room and three of the 55 rooms a test draws from. The dark strip is the stairs. The blue tint is the floor that counts: every place the rover's centre can reach.
+
+<RoomGallery
+  rooms={[
+    { scene: "vacuum-practice", title: "Practice room", caption: "2.6 × 2.0 m, stairs on the left", label: "The practice room from above: a box near the right wall, two stools, stairs along the left wall, and the rover on its dock in the bottom left corner." },
+    { scene: "vacuum-room-79", title: "A test room", caption: "2.8 × 2.0 m, stairs at the bottom", label: "A test room with two boxes, two stools and stairs along the bottom wall, with the rover on its dock in the bottom left corner." },
+    { scene: "vacuum-room-5", title: "A test room", caption: "2.6 × 2.0 m, stairs at the top", label: "A test room with one box, one stool and stairs along the top wall, with the rover on its dock in the bottom left corner." },
+    { scene: "vacuum-room-72", title: "A test room", caption: "3.0 × 2.2 m, stairs on the right", label: "A test room with one box, one stool and stairs along the right wall, with the rover on its dock in the bottom left corner." },
+  ]}
+/>
+
+</Step>
+
+<Step>
+
+## Your vacuum so far
+
+This is the vacuum from the end of lesson 6.3, in the practice room. It backs off when it bumps, and it escapes when it gets nowhere for 10 s. It is the course's copy. Your own is in the next step.
+
+The floor turns green where the rover has been.
+
+<Try>Lock in your prediction, then press Run code. Press 16× under the picture to play the run faster.</Try>
+
+<PredictPanel
+  question="The vacuum from lesson 6.3 has 600 s in the practice room. How does the run end?"
+  options={[
+    { label: "It cleans 80% of the floor", feedback: "For that, it would have to stay in the room long enough. It had covered 34% when the run ended." },
+    { label: "It gets stuck at a stool", feedback: "For that, the bumper rule and the timeout would both have to miss it. They work here as they did in lesson 6.3: it is never stuck." },
+    { label: "It drives over the top of the stairs", correct: true },
+  ]}
+  explain="It falls at 78.5 s, in 'explore'. As it goes over, the range sensor reads about 0.66 m: a clear path. The top of a staircase has nothing for the beam to hit, so the sensor sees straight over the edge to the wall beyond. The Line lane tells another story. The first line sensor went dark half a second before the fall, and nothing in the program reads it."
+>
+  <CodeLab
+    id="robot-vacuum-before"
+    kind="rover"
+    scene="vacuum-practice"
+    recorder={["state", "range", "line", "bumper"]}
+    machine={{
+      states: ["explore", "back up", "turn", "escape"],
+      arrows: [
+        { from: "explore", to: "back up", label: "bumper pressed" },
+        { from: "explore", to: "turn", label: "range < 0.30 m" },
+        { from: "back up", to: "turn", label: "0.3 s passed" },
+        { from: "turn", to: "explore", label: "turned, and clear" },
+        { from: "turn", to: "escape", label: "10 s, no progress" },
+        { from: "escape", to: "turn", label: "0.6 s passed" },
+      ],
+      colours: { escape: "violet" },
+    }}
+    readOnly
+    gate={false}
+    maxTime={600}
+    checks={[
+      { type: "coverage", min: 0.8, by: 600, label: "80% of the floor by 600 s" },
+      { type: "never-stuck", window: 20, minMove: 0.05, label: "Never stuck for 20 s" },
+      { type: "no-falls", label: "Never fall down the stairs" },
+    ]}
+    starter={`
+      from random import uniform, choice
+
+      state = "explore"
+      started = clock()
+      # seconds the next turn lasts
+      spin = 0
+      # 1 turns left, -1 turns right
+      way = 1
+      # when it last drove freely
+      last_good = clock()
+
+      while True:
+          distance = robot.range()
+          # timeout: 10 s with no progress
+          if clock() - last_good > 10:
+              robot.beep(440, 0.2)
+              state = "escape"
+              started = clock()
+              last_good = clock()
+          if state == "explore":
+              # green
+              robot.led(0, 1, 0)
+              robot.drive(0.4, 0)
+              # a full second of driving
+              # freely counts as progress
+              if clock() - started > 1:
+                  last_good = clock()
+              if robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  spin = uniform(0.8, 2.4)
+          elif state == "back up":
+              # red
+              robot.led(1, 0, 0)
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.3:
+                  state = "turn"
+                  started = clock()
+                  spin = uniform(0.8, 2.4)
+          elif state == "escape":
+              # violet
+              robot.led(0.6, 0, 1)
+              # back off further than usual
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.6:
+                  state = "turn"
+                  started = clock()
+                  spin = uniform(0.8, 2.4)
+                  # either way
+                  way = choice([-1, 1])
+          elif state == "turn":
+              # orange
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2 * way)
+              age = clock() - started
+              clear = distance > 0.45
+              if age > spin and clear:
+                  state = "explore"
+                  started = clock()
+                  way = 1
+          plot("state", state)
+          sleep(0.05)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Build it: look at the floor
+
+Real robot vacuums carry <Term def="A small sensor under the front of a robot that looks down and reports when the floor ends.">cliff sensors</Term>: small sensors under the front that look down. Your rover's four line sensors look down too. Over a drop they read 0, as they do over dark tape.
+
+So `min(robot.line()) < 0.5` is true as soon as one of them is past the edge.
+
+Give 'explore' a rule for that: back up, as from a bump. Put it where no other rule can win over it. One new word helps: `or` joins two conditions, and is true when either of them is.
+
+<CodeLab
+  id="robot-vacuum-floor"
+  storageKey="vacuum"
+  kind="rover"
+  scene="vacuum-practice"
+  recorder={["state", "range", "line", "bumper"]}
+  machine={{
+    states: ["explore", "back up", "turn", "escape"],
+    arrows: [
+      { from: "explore", to: "back up", label: "bump, or edge" },
+      { from: "explore", to: "turn", label: "range < 0.30 m" },
+      { from: "back up", to: "turn", label: "0.3 s passed" },
+      { from: "turn", to: "explore", label: "turned, and clear" },
+      { from: "turn", to: "escape", label: "10 s, no progress" },
+      { from: "escape", to: "turn", label: "0.6 s passed" },
+    ],
+    colours: { escape: "violet" },
+  }}
+  show={{ coverage: true }}
+  maxTime={300}
+  hint="Stay on the floor for 300 s to continue."
+  checks={[
+    { type: "no-falls", label: "Never fall down the stairs" },
+    { type: "never-stuck", window: 20, minMove: 0.05, label: "Never stuck for 20 s" },
+  ]}
+  notes={[
+    { when: "sim.fell is not None and 'line(' not in sim.source", on: "fail", text: "Nothing in this program reads the line sensors, so nothing could tell it that the floor ends." },
+    { when: "sim.fell is not None and 'max(robot.line())' in sim.source", on: "fail", text: "`max(robot.line()) < 0.5` is true only when all four sensors are over the drop. `min` is true as soon as one of them is." },
+    { when: "sim.fell is not None and ('robot.bumper() and' in sim.source or 'and robot.bumper()' in sim.source)", on: "fail", text: "`and` needs both conditions to be true, and at the edge the rover touches nothing. Use `or`: either one is reason enough to back up." },
+    { when: "not sim.checks[1] and 'robot.stop()' in sim.source and 'line(' in sim.source", on: "fail", text: "Your rover stopped at the edge and stayed there. It has not moved, so its sensors are still over the drop and the test stays true. Back up, then turn away." },
+    { when: "sim.fell is not None and 'line(' in sim.source and (sim.states[-1] == 'escape' or sim.states[-2:] == ['escape', 'turn'])", on: "fail", text: "This fall was in 'escape', which drives backwards. You come to that two steps from here. For now, test the floor in 'explore' only, beside the bumper." },
+  ]}
+  hints={[
+    "Which rule in 'explore' must win over all the others? Its first test already sends the rover to 'back up' for one reason. An edge is a second reason.",
+    "At the top of the loop, under `distance = robot.range()`, add a line that gives the answer a name: `edge = min(robot.line()) < 0.5`. Then use `edge` in the first test of 'explore'.",
+    "The first test of 'explore' becomes `if edge or robot.bumper():` and the lines under it stay as they are.",
+  ]}
+  starter={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+    # 1 turns left, -1 turns right
+    way = 1
+    # when it last drove freely
+    last_good = clock()
+
+    while True:
+        distance = robot.range()
+        # timeout: 10 s with no progress
+        if clock() - last_good > 10:
+            robot.beep(440, 0.2)
+            state = "escape"
+            started = clock()
+            last_good = clock()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            # a full second of driving
+            # freely counts as progress
+            if clock() - started > 1:
+                last_good = clock()
+            if robot.bumper():
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "escape":
+            # violet
+            robot.led(0.6, 0, 1)
+            # back off further than usual
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.6:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+                # either way
+                way = choice([-1, 1])
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2 * way)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+                way = 1
+        plot("state", state)
+        sleep(0.05)
+  `}
+  solution={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+    # 1 turns left, -1 turns right
+    way = 1
+    # when it last drove freely
+    last_good = clock()
+
+    while True:
+        distance = robot.range()
+        # True once a line sensor is
+        # over a drop
+        edge = min(robot.line()) < 0.5
+        # timeout: 10 s with no progress
+        if clock() - last_good > 10:
+            robot.beep(440, 0.2)
+            state = "escape"
+            started = clock()
+            last_good = clock()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            # a full second of driving
+            # freely counts as progress
+            if clock() - started > 1:
+                last_good = clock()
+            # floor first, then contact
+            if edge or robot.bumper():
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "escape":
+            # violet
+            robot.led(0.6, 0, 1)
+            # back off further than usual
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.6:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+                # either way
+                way = choice([-1, 1])
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2 * way)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+                way = 1
+        plot("state", state)
+        sleep(0.05)
+  `}
+>
+  This lab opens with your vacuum from lesson 6.3. Add the floor check, so the rover stays on the floor for 300 s.
+</CodeLab>
+
+At 16× a run of 300 s plays in 19 s. The last button of the playback bar skips to the result.
+
+</Step>
+
+<Step>
+
+## One room, then ten
+
+Your vacuum passed in one room. Now try ten that neither of you has seen.
+
+This lab holds the same program, and it has a second button. **Run code** is still practice. **Run all** draws ten new rooms and gives the vacuum 600 s in each. The ten take a few seconds to work out, and then the first one plays.
+
+<Try>Press Run all, then skip to the result. Press the chip of a room that failed, and find out how it ended.</Try>
+
+<CodeLab
+  id="robot-vacuum-ten"
+  storageKey="vacuum"
+  kind="rover"
+  scene="vacuum-practice"
+  recorder={["state", "range", "line", "bumper", "wheels"]}
+  machine={{
+    states: ["explore", "back up", "turn", "escape"],
+    arrows: [
+      { from: "explore", to: "back up", label: "bump, or edge" },
+      { from: "explore", to: "turn", label: "range < 0.30 m" },
+      { from: "back up", to: "turn", label: "0.3 s passed" },
+      { from: "turn", to: "explore", label: "turned, and clear" },
+      { from: "turn", to: "escape", label: "10 s, no progress" },
+      { from: "escape", to: "turn", label: "0.6 s passed" },
+    ],
+    colours: { escape: "violet" },
+  }}
+  maxTime={600}
+  gate="ran"
+  hint="Press Run all and watch how it ends to continue."
+  project={{ label: "Run all", noun: "Room", rooms: 10, require: 8 }}
+  checks={[
+    { type: "coverage", min: 0.8, by: 600, label: "80% of the floor by 600 s" },
+    { type: "never-stuck", window: 20, minMove: 0.05, label: "Never stuck for 20 s" },
+    { type: "no-falls", always: true, label: "Never fall down the stairs" },
+  ]}
+  notes={[
+    { when: "sim.fell is not None and 'line(' not in sim.source", on: "fail", text: "Nothing in this program reads the line sensors, so nothing could tell it that the floor ends." },
+    { when: "sim.fell is not None and 'max(robot.line())' in sim.source", on: "fail", text: "`max(robot.line()) < 0.5` is true only when all four sensors are over the drop. `min` is true as soon as one of them is." },
+    { when: "sim.fell is not None and ('robot.bumper() and' in sim.source or 'and robot.bumper()' in sim.source)", on: "fail", text: "`and` needs both conditions to be true, and at the edge the rover touches nothing. Use `or`: either one is reason enough to back up." },
+    { when: "not sim.checks[1] and 'robot.stop()' in sim.source and 'line(' in sim.source", on: "fail", text: "Your rover stopped at the edge and stayed there. It has not moved, so its sensors are still over the drop and the test stays true. Back up, then turn away." },
+    { when: "sim.fell is not None and 'line(' in sim.source and (sim.states[-1] == 'escape' or sim.states[-2:] == ['escape', 'turn'])", on: "fail", text: "This fall was in 'escape'. The next step reads the record of one like it." },
+  ]}
+  starter={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+    # 1 turns left, -1 turns right
+    way = 1
+    # when it last drove freely
+    last_good = clock()
+
+    while True:
+        distance = robot.range()
+        # True once a line sensor is
+        # over a drop
+        edge = min(robot.line()) < 0.5
+        # timeout: 10 s with no progress
+        if clock() - last_good > 10:
+            robot.beep(440, 0.2)
+            state = "escape"
+            started = clock()
+            last_good = clock()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            # a full second of driving
+            # freely counts as progress
+            if clock() - started > 1:
+                last_good = clock()
+            # floor first, then contact
+            if edge or robot.bumper():
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "escape":
+            # violet
+            robot.led(0.6, 0, 1)
+            # back off further than usual
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.6:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+                # either way
+                way = choice([-1, 1])
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2 * way)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+                way = 1
+        plot("state", state)
+        sleep(0.05)
+  `}
+/>
+
+Did a room end in a fall? We ran a vacuum like this one in all 55 rooms. It fell in 10 of them, so about nine draws in ten have at least one fall. If yours had none, that was luck.
+
+</Step>
+
+<Step>
+
+## Read the record of a fall
+
+Here is one of those falls, in the practice room. The program has the floor check in 'explore', and 'escape' as it was in lesson 6.3.
+
+Use the method from lesson 6.4: find the symptom, step back to the last change of state, and read every lane there.
+
+<Try>Do not wait for the clip to play through. Drag along a lane to the last three seconds, and step from there.</Try>
+
+<ClipQuiz
+  id="robot-vacuum-fall"
+  title="Practice room"
+  replay={{
+    scene: { base: "vacuum-practice", show: { coverage: true } },
+    seed: 27,
+    duration: 58,
+    code: `
+      from random import uniform, choice
+
+      state = "explore"
+      started = clock()
+      spin = 0
+      way = 1
+      last_good = clock()
+
+      while True:
+          distance = robot.range()
+          edge = min(robot.line()) < 0.5
+          if clock() - last_good > 10:
+              robot.beep(440, 0.2)
+              state = "escape"
+              started = clock()
+              last_good = clock()
+          if state == "explore":
+              robot.led(0, 1, 0)
+              robot.drive(0.4, 0)
+              if clock() - started > 1:
+                  last_good = clock()
+              if edge or robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  spin = uniform(0.8, 2.4)
+          elif state == "back up":
+              robot.led(1, 0, 0)
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.3:
+                  state = "turn"
+                  started = clock()
+                  spin = uniform(0.8, 2.4)
+          elif state == "escape":
+              robot.led(0.6, 0, 1)
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.6:
+                  state = "turn"
+                  started = clock()
+                  spin = uniform(0.8, 2.4)
+                  way = choice([-1, 1])
+          elif state == "turn":
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2 * way)
+              age = clock() - started
+              clear = distance > 0.45
+              if age > spin and clear:
+                  state = "explore"
+                  started = clock()
+                  way = 1
+          plot("state", state)
+          sleep(0.05)
+    `,
+  }}
+  lanes={["state", "line", "wheels"]}
+  states={["explore", "back up", "turn", "escape"]}
+  question="The rover goes over the edge at 55.6 s. Which state was in charge, and why did the floor check not stop it?"
+  options={[
+    { label: "'Explore': the floor check came too late", feedback: "At 54.0 s 'explore' did see the edge, and it backed off in time. Read the State lane in the last half second: another state is in charge there.", lesson: "getting-unstuck" },
+    { label: "'Turn': it swung over the edge as it turned", feedback: "A turn on the spot sets the wheels to opposite speeds and leaves the rover's centre where it is. In the last 0.3 s of the Wheels lane both wheels go the same way: backwards.", lesson: "arcs" },
+    { label: "'Escape': it was reversing, and its floor sensors are at the front", correct: true, feedback: "'Escape' takes over at 55.25 s and reverses. All four line sensors still see floor as the rover's centre goes over the edge behind them.", lesson: "reading-the-record" },
+  ]}
+  cause={{ t: 55.6, label: "'Escape' has reversed 6 cm, onto floor that no sensor has looked at." }}
+/>
+
+</Step>
+
+<Step>
+
+## Fix it, and run again
+
+Never drive where your sensors have not looked. 'Back up' is safe: it goes back over floor the rover crossed a moment before. 'Escape' reverses after a turn, onto floor nobody has seen. So escape forwards.
+
+1. Where the timeout fires, also pick a new `spin` and a new `way`.
+2. 'Escape' turns with `robot.drive(0, 2 * way)`. After `spin` seconds it changes to 'dash'.
+3. 'Dash' is new: `robot.led(0, 0.6, 1)` for cyan, then `robot.drive(0.4, 0)`, whatever the range says. An edge or a bump sends it to 'back up'. After 1 s it changes to 'explore'.
+4. 'Turn' no longer needs `way`: `robot.drive(0, 2)` will do.
+
+<CodeLab
+  id="robot-vacuum"
+  storageKey="vacuum"
+  kind="rover"
+  scene="vacuum-practice"
+  recorder={["state", "range", "line", "bumper", "wheels"]}
+  machine={{
+    states: ["explore", "back up", "turn", "escape", "dash"],
+    arrows: [
+      { from: "explore", to: "back up", label: "bump, or edge" },
+      { from: "explore", to: "turn", label: "wall near" },
+      { from: "back up", to: "turn", label: "0.3 s passed" },
+      { from: "turn", to: "explore", label: "clear" },
+      { from: "turn", to: "escape", label: "10 s, no progress" },
+      { from: "escape", to: "dash", label: "turned" },
+      { from: "dash", to: "explore", label: "1 s passed" },
+    ],
+    colours: { escape: "violet", dash: "cyan" },
+  }}
+  maxTime={600}
+  hint="Press Run all: pass 8 of the 10 rooms, with no falls, to continue."
+  project={{ label: "Run all", noun: "Room", rooms: 10, require: 8 }}
+  checks={[
+    { type: "coverage", min: 0.8, by: 600, label: "80% of the floor by 600 s" },
+    { type: "never-stuck", window: 20, minMove: 0.05, label: "Never stuck for 20 s" },
+    { type: "no-falls", always: true, label: "Never fall down the stairs" },
+  ]}
+  notes={[
+    { when: "sim.fell is not None and 'line(' not in sim.source", on: "fail", text: "Nothing in this program reads the line sensors, so nothing could tell it that the floor ends." },
+    { when: "sim.fell is not None and 'max(robot.line())' in sim.source", on: "fail", text: "`max(robot.line()) < 0.5` is true only when all four sensors are over the drop. `min` is true as soon as one of them is." },
+    { when: "sim.fell is not None and ('robot.bumper() and' in sim.source or 'and robot.bumper()' in sim.source)", on: "fail", text: "`and` needs both conditions to be true, and at the edge the rover touches nothing. Use `or`: either one is reason enough to back up." },
+    { when: "not sim.checks[1] and 'robot.stop()' in sim.source and 'line(' in sim.source", on: "fail", text: "Your rover stopped at the edge and stayed there. It has not moved, so its sensors are still over the drop and the test stays true. Back up, then turn away." },
+    { when: "sim.fell is not None and 'line(' in sim.source and (sim.states[-1] == 'escape' or sim.states[-2:] == ['escape', 'turn'])", on: "fail", text: "This fall was in 'escape'. Look at the Wheels lane in the last half second: which way were the wheels turning?" },
+    { when: "sim.fell is not None and 'line(' in sim.source and (sim.states[-1] == 'dash' or sim.states[-2:] == ['dash', 'explore'])", on: "fail", text: "This fall was in 'dash'. It may ignore the range, and it still has to look at the floor. Give it the same first test as 'explore'." },
+    { when: "sim.fell is None and sim.checks[1] and not sim.checks[0] and 'uniform(' not in sim.source", on: "fail", text: "Every turn in this run lasted the same time, so the rover drove the same lines again. Pick `spin` with `uniform(0.8, 2.4)` each time a turn begins." },
+  ]}
+  hints={[
+    "Open the record of a room that fell and read the State lane for the last two seconds. Which way were the wheels turning, and which way do the line sensors look?",
+    "Never drive where your sensors have not looked. Make the escape turn first and then drive forward for a second, backing off if the bumper or the floor check fires. Both new branches time themselves with `clock() - started`, as 'back up' does.",
+    "'Escape' keeps its light, drives with `robot.drive(0, 2 * way)`, and ends with `if clock() - started > spin:`, which changes to 'dash'. 'Dash' starts `elif state == \"dash\":` and drives with `robot.drive(0.4, 0)`. Under that comes `if edge or robot.bumper():`, which changes to 'back up', and then `elif clock() - started > 1:`, which changes to 'explore'. Set `started` in each.",
+  ]}
+  starter={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+    # 1 turns left, -1 turns right
+    way = 1
+    # when it last drove freely
+    last_good = clock()
+
+    while True:
+        distance = robot.range()
+        # True once a line sensor is
+        # over a drop
+        edge = min(robot.line()) < 0.5
+        # timeout: 10 s with no progress
+        if clock() - last_good > 10:
+            robot.beep(440, 0.2)
+            state = "escape"
+            started = clock()
+            last_good = clock()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            # a full second of driving
+            # freely counts as progress
+            if clock() - started > 1:
+                last_good = clock()
+            # floor first, then contact
+            if edge or robot.bumper():
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "escape":
+            # violet
+            robot.led(0.6, 0, 1)
+            # back off further than usual
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.6:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+                # either way
+                way = choice([-1, 1])
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2 * way)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+                way = 1
+        plot("state", state)
+        sleep(0.05)
+  `}
+  solution={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+    # 1 turns left, -1 turns right
+    way = 1
+    # when it last drove freely
+    last_good = clock()
+
+    while True:
+        distance = robot.range()
+        # True once a line sensor is
+        # over a drop
+        edge = min(robot.line()) < 0.5
+        # timeout: 10 s with no progress
+        if clock() - last_good > 10:
+            robot.beep(440, 0.2)
+            state = "escape"
+            started = clock()
+            last_good = clock()
+            spin = uniform(0.8, 2.4)
+            # either way
+            way = choice([-1, 1])
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            # a full second of driving
+            # freely counts as progress
+            if clock() - started > 1:
+                last_good = clock()
+            # floor first, then contact
+            if edge or robot.bumper():
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+        elif state == "escape":
+            # violet
+            robot.led(0.6, 0, 1)
+            # turn first, a random way
+            robot.drive(0, 2 * way)
+            if clock() - started > spin:
+                state = "dash"
+                started = clock()
+        elif state == "dash":
+            # cyan
+            robot.led(0, 0.6, 1)
+            # forward, whatever the
+            # range says
+            robot.drive(0.4, 0)
+            if edge or robot.bumper():
+                state = "back up"
+                started = clock()
+            elif clock() - started > 1:
+                state = "explore"
+                started = clock()
+        plot("state", state)
+        sleep(0.05)
+  `}
+>
+  Practise with Run code, then press Run all until 8 rooms of 10 pass with no falls.
+</CodeLab>
+
+The diagram leaves one rule out, to stay readable: 'dash' can also end in 'back up'.
+
+In the practice room our version covers 80% of the floor by 291 s. Yours will take another path: one random number more, and every turn after it differs.
+
+</Step>
+
+<Step>
+
+## Explain one moment
+
+Nobody marks this. Writing it is how you find out whether you can name what you saw.
+
+<Try>Drag the recorder of the last lab to one moment, such as an edge, a stool or an escape. Press Use this moment, and write two or three sentences.</Try>
+
+<ExplainMoment
+  lab="robot-vacuum"
+  gate="written"
+  prompt="Pick one moment in one run, give its time, and explain why your vacuum did what it did. Name the state, the reading and the rule."
+  example="At 150.55 s in the practice room the rover is beside the stairs, and one of its line sensors has dropped to 0.47. The range reads 0.71 m, over the edge to the wall beyond. The floor check comes first in 'explore', so the state changes to 'back up'. The rover reverses over floor it has just crossed, then turns away."
+/>
+
+</Step>
+
+<Step>
+
+## Share your best room
+
+One room fits in a link. Whoever opens it sees your program clean that room again, in their own browser. Nothing is uploaded: the link itself holds the program and the room.
+
+<Try>In the last lab, press the chip of the room you want to show. Then press the link button in the playback bar under the picture.</Try>
+
+On a phone the playback bar has no room for that button. Take a moment in that room in the step above, save it, and press Copy there: the copied text ends with a link to the same run, at your moment.
+
+</Step>
+
+<Step>
+
+## The battery runs low
+
+At 300 s the battery is low, and the vacuum has to go back to its dock: the pad it started from.
+
+This is the fixed vacuum with one more state. From 300 s on, 'go home' takes the place of 'explore'. Nobody has told it anything new, so its rules are the same.
+
+It runs three times, with different random numbers. The runs last 600 s, so press 16×, or drag along the State lane to 300 s.
+
+<PredictPanel
+  question="From 300 s the vacuum is in 'go home'. What does it do?"
+  options={[
+    { label: "It turns toward the dock and drives there", feedback: "For that, something would have to tell it which way the dock is. Nothing in the program or its sensors does." },
+    { label: "It wanders until it happens to cross the dock", correct: true },
+    { label: "It stops where it is and waits", feedback: "For that, 'go home' would need a rule that stops the wheels. It has the rules of 'explore', and they keep the rover moving." },
+  ]}
+  explain="Run 1 crosses the dock 164 s after it starts looking, Run 2 after 12 s and Run 3 after 281 s. In 20 runs like these, half took longer than a minute, and one had not found it by 600 s. Even then the vacuum drives on: nothing tells it that it is home. To go home on purpose, a robot has to know where it is and where home is. Yours knows neither. Counting the turns of its wheels can tell it, for a while. That is chapter 7, Where am I?"
+>
+  <CodeLab
+    id="robot-vacuum-home"
+    kind="rover"
+    scene={{ base: "vacuum-practice", goals: [{ id: "dock", x: -0.95, y: -0.65, r: 0.06, label: "Dock", noun: "dock", after: 300 }] }}
+    recorder={["state", "range", "line"]}
+    machine={{
+      states: ["explore", "back up", "turn", "escape", "dash", "go home"],
+      arrows: [
+        { from: "explore", to: "back up", label: "bump, or edge" },
+        { from: "back up", to: "turn", label: "0.3 s passed" },
+        { from: "turn", to: "explore", label: "clear" },
+        { from: "turn", to: "escape", label: "10 s, no progress" },
+        { from: "escape", to: "dash", label: "turned" },
+        { from: "explore", to: "go home", label: "300 s" },
+      ],
+      colours: { escape: "violet", dash: "cyan", "go home": "yellow" },
+    }}
+    show={{ coverage: true }}
+    readOnly
+    gate={false}
+    maxTime={600}
+    variants={[
+      { label: "Run 1", seed: 1 },
+      { label: "Run 2", seed: 7 },
+      { label: "Run 3", seed: 20 },
+    ]}
+    checks={[
+      { type: "reach", goal: "dock", label: "Back on the dock after 300 s" },
+      { type: "no-falls", label: "Never fall down the stairs" },
+    ]}
+    starter={`
+      from random import uniform, choice
+
+      state = "explore"
+      started = clock()
+      # seconds the next turn lasts
+      spin = 0
+      # 1 turns left, -1 turns right
+      way = 1
+      # when it last drove freely
+      last_good = clock()
+
+      while True:
+          distance = robot.range()
+          # True once a line sensor is
+          # over a drop
+          edge = min(robot.line()) < 0.5
+          # timeout: 10 s with no progress
+          if clock() - last_good > 10:
+              robot.beep(440, 0.2)
+              state = "escape"
+              started = clock()
+              last_good = clock()
+              spin = uniform(0.8, 2.4)
+              # either way
+              way = choice([-1, 1])
+          # battery low: time to go home
+          low = clock() > 300
+          if low and state == "explore":
+              state = "go home"
+          if state == "explore":
+              # green
+              robot.led(0, 1, 0)
+              robot.drive(0.4, 0)
+              # a full second of driving
+              # freely counts as progress
+              if clock() - started > 1:
+                  last_good = clock()
+              # floor first, then contact
+              if edge or robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  spin = uniform(0.8, 2.4)
+          elif state == "go home":
+              # yellow
+              robot.led(1, 1, 0)
+              # which way is home? nothing
+              # here can tell, so wander
+              robot.drive(0.4, 0)
+              # a full second of driving
+              # freely counts as progress
+              if clock() - started > 1:
+                  last_good = clock()
+              # floor first, then contact
+              if edge or robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  spin = uniform(0.8, 2.4)
+          elif state == "back up":
+              # red
+              robot.led(1, 0, 0)
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.3:
+                  state = "turn"
+                  started = clock()
+                  spin = uniform(0.8, 2.4)
+          elif state == "turn":
+              # orange
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2)
+              age = clock() - started
+              clear = distance > 0.45
+              if age > spin and clear:
+                  state = "explore"
+                  started = clock()
+          elif state == "escape":
+              # violet
+              robot.led(0.6, 0, 1)
+              # turn first, a random way
+              robot.drive(0, 2 * way)
+              if clock() - started > spin:
+                  state = "dash"
+                  started = clock()
+          elif state == "dash":
+              # cyan
+              robot.led(0, 0.6, 1)
+              # forward, whatever the
+              # range says
+              robot.drive(0.4, 0)
+              if edge or robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif clock() - started > 1:
+                  state = "explore"
+                  started = clock()
+          plot("state", state)
+          sleep(0.05)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: the top of the stairs
+
+<Quiz>
+
+Why can the range sensor not see the top of the stairs?
+
+<Option correct>There is nothing there for its beam to hit: the floor ends, and the beam goes on to the wall beyond</Option>
+<Option feedback="The edge can be right in front of the rover. The beam passes over it, however near it is.">The stairs are too far away</Option>
+<Option feedback="Its reading is the distance to the far wall. Nothing in that number says that the floor ends, so there is nothing for the program to ignore.">It sees them, and the program ignores it</Option>
+
+<Explain>
+
+The range sensor looks ahead and the line sensors look down. Each sees what the other cannot, so the vacuum needs both, as it needs the bumper for the stool.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: another record
+
+<Quiz>
+
+Room 7 fell at 304.3 s. The State lane shows 'escape' from 303.75 s, and the Wheels lane reads −0.40 for both wheels. What happened?
+
+<Option correct>The escape reversed onto floor the sensors had never looked at, and over the edge</Option>
+<Option feedback="The floor sensors are at the front. While the rover reversed they looked at floor it was leaving, and they read it correctly.">The line sensors failed</Option>
+<Option feedback="A turn on the spot sets the wheels to opposite speeds. Here both read −0.40: straight back.">The rover turned over the edge</Option>
+
+<Explain>
+
+The method from lesson 6.4 again. The symptom is the fall at 304.3 s, and the state before it began at 303.75 s. The senses said "floor" and the wheels were in reverse. The rule that fired is the timeout, half a second earlier.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: a thin leg
+
+<Quiz>
+
+A scan has 36 readings, one every 10°. Is it sure to see a stool leg 4 cm wide, 0.3 m away?
+
+<Option correct>No: at 0.3 m the leg covers only about 8°, so it can stand between two readings</Option>
+<Option feedback="They go all the way round, and each is one thin line. Something narrower than the space between two lines can hide there.">Yes: 36 readings go all the way round</Option>
+<Option feedback="Straight ahead is reading 0. A leg a little to one side can still stand between reading 0 and reading 1.">Only if the leg is straight ahead</Option>
+
+<Explain>
+
+The leg's width divided by its distance is the angle it covers, in radians: 0.04 ÷ 0.3 is about 0.13 rad, or 8°. The readings are 10° apart (lesson 4.4). A scan looks in 36 directions, and it sees nothing in between.
+
+Chapter 7, Where am I?, gives the rover a sense of its own place, so that it can go home on purpose.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A real robot job needs many small behaviours, each with its place in the order: the floor first, then contact, then what is ahead.
+- Test in one room, then in many. A fix that works in one room can fail in another.
+- Never drive where your sensors have not looked.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: be the vacuum">
+
+This needs a rover with a distance sensor and line sensors. The code labs on this page run in the simulator only, so here you are the program.
+
+Clear a space about 2 m across, with boxes as furniture. A strip of black tape along one side, at least 5 cm wide, is the top of the stairs. Never test near a real staircase or the edge of a table. Connect the rover below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Drive for five minutes by your program's rules, looking only at the readings. When the distance falls under 0.30 m, turn. When a line sensor goes dark, back up a hand's width first.
+
+Expect the line readings to drop at the tape: to these sensors a black floor and no floor look the same. Count how often you cross it. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
