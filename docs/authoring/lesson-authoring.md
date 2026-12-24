@@ -1863,6 +1863,83 @@ Things to know:
 
 Try it at `/dev/arm`.
 
+### Two fingertips and what they can hold: `<GripLab>`
+
+Lesson 9.5's widget: a close-up, from the side, of one item on the table between the gripper's two fingers. Each
+fingertip pushes straight across. The picture draws the friction cone at each contact and the push as an orange
+arrow, so the learner can see whether the push lies inside the cone, and "Lift" plays what happens. No code runs.
+A global.
+
+```mdx
+<GripLab item="box" squeeze={{ min: 0, max: 8 }} mu={{ min: 0.1, max: 1 }}
+  gate={{ type: "lifted", outcomes: ["held", "slid"] }} />
+
+<GripLab item="bottle" height={{ min: 0, max: 0.04 }} gate={{ type: "lifted", heights: 3 }} />
+
+<PredictPanel question="Gripped 1 cm above the table, 1 cm below the bottle's middle. Will it hold?" options={[...]}>
+  <GripLab item="bottle" height={0.01} />
+</PredictPanel>
+
+<GripLab item="bottle" height={0.01} mu={1} />
+```
+
+| Prop | What it does |
+| --- | --- |
+| `item` | `"box"` (3 cm square, 0.5 N, μ 0.5), `"can"` (standing, 3 cm wide and 4 cm tall, 1 N, μ 0.4) or `"bottle"` (lying on its side and seen end on: a circle 4 cm across, 2 N, μ 0.3). |
+| `squeeze` | The push of each finger, N. 5 unless told. `{ min, max }` gives the learner a slider (steps of 0.1 N). |
+| `mu` | The friction coefficient. The item's own unless told. `{ min, max }` gives a slider (steps of 0.05). |
+| `height` | How high above the table the fingertips meet the item, in metres. 0.01 unless told. `{ min, max }` gives a slider in millimetre steps, cut to the heights the fingers can grip at. |
+| `weight` | The item's weight, N, when it should differ from the item's own. |
+| `colour` | The item's colour, from the bench's set. A box is red and the others blue unless told. |
+| `readouts` | Any of `"weight"`, `"carry"` (the most friction can carry, 2 × μ × squeeze), `"tilt"` (how far the surface under each fingertip leans from upright) and `"cone"` (the cone's half-angle, tan⁻¹ μ). A round item shows tilt and cone unless told, a flat-sided one weight and carry. |
+| `gate` | `{ type: "lifted" }` holds Continue until a lift has played. `outcomes: ["held", "slid", "squirted"]` asks for a lift that ended each way listed; `heights: 3` asks for lifts at that many different heights. |
+| `title`, `caption` | The stage's title ("A box", "A can", "A bottle on its side" unless told) and a caption. |
+
+**What Lift decides**, in this order (the model is `src/lib/sim/grasp.ts`, shared with the arm lab to come):
+
+1. **Squirted out.** On a round side the surface under a fingertip leans from upright by the angle whose sine is
+   (distance from the middle height) ÷ (radius). If that tilt is more than the cone's half-angle, the contacts
+   slide as the fingers close and the squeeze pushes the item out: up when gripped below its middle, down when
+   above. A harder squeeze does not help. The bottle then rolls off the end of the table.
+2. **Slid out.** Otherwise, if 2 × μ × squeeze is less than the weight, the fingers rise and the item stays.
+3. **Held.** Otherwise it rises 2 cm with the fingers.
+
+The line under the controls shows the working for the setting on screen, and after a lift says which of the three
+happened and why, with the numbers.
+
+Numbers to quote, pinned by `scripts/test-bench-arm.mjs`:
+
+- **The box**, μ 0.5: friction carries 2 × 0.5 × squeeze, so it holds from a squeeze of 0.5 N and slides below it.
+  At the gripper's 5 N it could carry 5 N, ten times the box.
+- **The can**, μ 0.4: holds from 1.25 N (the slider stops at 1.2 and 1.3).
+- **The bottle**, μ 0.3: the cone is 16.7° either side. At 1 cm the tilt is 30°, so it squirts up. It holds from
+  1.43 cm to 2.57 cm (on the slider, 1.5 to 2.5 cm; at 1.4 and 2.6 cm the tilt is 17.5°). At 3 cm the tilt is 30°
+  again and it squirts down. Through its middle, at 2 cm, it needs a squeeze of 3.33 N: 3.4 holds, 3.3 slides.
+- **Rubber fingertips on the bottle at 1 cm:** it holds once μ is 0.6 (cone 31.0°) and not at 0.55 (28.8°). At μ 1
+  the cone is 45° and friction could carry 10 N.
+
+Things to know:
+
+- **The height slider stops short of the plan's 0 to 4 cm.** The fingertips reach 5 mm below the point where they
+  meet, so the lowest grasp is 0.5 cm, and the grasp point has to be 5 mm under the item's top: 0.5 to 3.5 cm on
+  the bottle and the can, 0.5 to 2.5 cm on the box. At the ends of the bottle's slider the tilt is 48.6°.
+- **Flat sides have no tilt.** On the box and the can the dotted line is level, the push runs along it, and only
+  the weight question is left. Their height slider changes nothing but the picture.
+- **The picture is a drawing of the model, not of a real gripper.** The item is drawn in front of the fingers,
+  as if they held it further along its length, and a squirting bottle rolls away in front of them. Real fingers
+  with straight sides would meet the bottle at its widest point whatever the height; the model has two point
+  contacts at the fingertips. If a lesson talks about that, say the fingertips are small pads.
+- **Inside a `<PredictPanel>`** the cones are grey, the line under the controls says only where the fingertips
+  are, the sliders are locked and Lift waits for the guess. The readouts still show the tilt and the cone, so do
+  not ask for either number as the prediction.
+- **Lift can be pressed again** after any ending, and moving a slider puts the item back.
+- With reduced motion a lift shows its ending at once. After a squirt that is an empty table with closed fingers,
+  and the status and the line under the controls say what happened.
+- A height the fingers cannot grip at (a fixed `height` above the item, say) shows a notice in place of the widget.
+- Not built: a grasp that is not level (the fingers always push straight across), and a second item.
+
+Try it at `/dev/grip`.
+
 ### Tape tracks: `src/lib/sim/tracks.ts`
 
 The loops of tape for the line-following lessons, with no React. A widget or a scene takes its world from here.

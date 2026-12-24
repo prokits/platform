@@ -344,3 +344,133 @@ test("reaching straight out at 10 cm/s: the elbow needs more than 2 rad/s from 0
   assert.ok(shoulder > 0.335 && shoulder < 0.349, `shoulder passes its limit at ${shoulder}`);
   assert.equal(stretchLimit({ ...STRETCH, to: 0.3 }, 1), null);
 });
+
+// The grasp model (S28) and what the grip lab (W26) plays.
+
+const { grasp, graspHeights, holdingHeights, squeezeNeeded, halfWidthAt, GRASP } = await import("@/lib/sim/grasp");
+const { LIFT, liftPose, restPose } = await import("@/components/robot/grip-lab/model");
+
+test("friction carries an item when 2 × μ × squeeze is at least its weight", () => {
+  const box = grasp({ kind: "box" });
+  assert.equal(box.outcome, "held");
+  near(box.carry, 5, 1e-9, "the box at 5 N a finger");
+  assert.equal(box.tilt, 0);
+  assert.equal(grasp({ kind: "box", squeeze: 0.49 }).outcome, "slid");
+  assert.equal(grasp({ kind: "box", squeeze: 0.5 }).outcome, "held");
+  near(squeezeNeeded("box"), 0.5, 1e-9, "least squeeze for the box");
+  near(squeezeNeeded("bottle"), 3.333, 0.001, "least squeeze for the bottle");
+  near(squeezeNeeded("can"), 1.25, 1e-9, "least squeeze for the can");
+  assert.equal(grasp({ kind: "can" }).outcome, "held");
+  assert.equal(grasp({ kind: "can", mu: 0.1, squeeze: 4 }).outcome, "slid");
+  assert.equal(grasp({ kind: "box", squeeze: 0 }).outcome, "slid");
+});
+
+test("the lying bottle squirts out when the tilt under the fingertips is outside the cone", () => {
+  const low = grasp({ kind: "bottle", height: 0.01 });
+  near(deg(low.tilt), 30, 1e-9, "tilt 1 cm up");
+  near(deg(low.cone), 16.7, 0.01, "cone for μ = 0.3");
+  assert.equal(low.inside, false);
+  assert.equal(low.outcome, "squirted");
+  assert.equal(low.squirts, "up");
+  near(low.halfWidth, 0.01732, 1e-5, "half width 1 cm up");
+  assert.equal(grasp({ kind: "bottle", height: 0.03 }).squirts, "down");
+  // A harder squeeze does not help; grippier fingertips do.
+  assert.equal(grasp({ kind: "bottle", height: 0.01, squeeze: 50 }).outcome, "squirted");
+  const rubber = grasp({ kind: "bottle", height: 0.01, mu: 1 });
+  near(deg(rubber.cone), 45, 1e-9, "cone for μ = 1");
+  assert.equal(rubber.outcome, "held");
+  near(rubber.carry, 10, 1e-9, "rubber fingertips carry");
+  // Through the middle the surface is upright.
+  const middle = grasp({ kind: "bottle", height: 0.02 });
+  assert.equal(middle.tilt, 0);
+  assert.equal(middle.outcome, "held");
+  assert.equal(grasp({ kind: "bottle", height: 0.02, squeeze: 3.3 }).outcome, "slid");
+  assert.equal(grasp({ kind: "bottle", height: 0.02, squeeze: 3.34 }).outcome, "held");
+  const [from, to] = holdingHeights("bottle");
+  near(from, 0.01425, 5e-5, "lowest height that holds");
+  near(to, 0.02575, 5e-5, "highest height that holds");
+  assert.equal(grasp({ kind: "bottle", height: 0.0143 }).outcome, "held");
+  assert.equal(grasp({ kind: "bottle", height: 0.0142 }).outcome, "squirted");
+  assert.equal(grasp({ kind: "bottle", height: 0.0257 }).outcome, "held");
+  assert.equal(grasp({ kind: "bottle", height: 0.0258 }).outcome, "squirted");
+  assert.deepEqual(holdingHeights("box"), graspHeights("box"));
+});
+
+test("the fingers close on nothing below an item's bottom or within 5 mm of its top", () => {
+  assert.equal(GRASP.top, 0.005);
+  assert.equal(graspHeights("box")[0], 0);
+  near(graspHeights("box")[1], 0.025, 1e-12, "highest grasp on the box");
+  near(graspHeights("bottle")[1], 0.035, 1e-12, "highest grasp on the bottle");
+  assert.equal(grasp({ kind: "box", height: 0.025 }).outcome, "held");
+  assert.equal(grasp({ kind: "box", height: 0.026 }).outcome, "missed");
+  assert.equal(grasp({ kind: "box", height: 0 }).outcome, "missed");
+  assert.equal(grasp({ kind: "can", height: 0.035 }).outcome, "held");
+  assert.equal(halfWidthAt("box", 0.01), 0.015);
+  assert.equal(halfWidthAt("box", 0.031), 0);
+  near(halfWidthAt("bottle", 0.02), 0.02, 1e-12, "the bottle's middle");
+  assert.throws(() => grasp({ kind: "brick" }), /no item called/);
+});
+
+test("the grasp numbers the authoring guide quotes, at the stops of the widget's sliders", () => {
+  const ending = (input) => grasp(input).outcome;
+  assert.deepEqual([0.4, 0.5].map((squeeze) => ending({ kind: "box", squeeze })), ["slid", "held"]);
+  assert.deepEqual([1.2, 1.3].map((squeeze) => ending({ kind: "can", squeeze })), ["slid", "held"]);
+  assert.deepEqual([3.3, 3.4].map((squeeze) => ending({ kind: "bottle", height: 0.02, squeeze })), ["slid", "held"]);
+  assert.deepEqual([0.014, 0.015, 0.025, 0.026].map((height) => ending({ kind: "bottle", height })), ["squirted", "held", "held", "squirted"]);
+  near((grasp({ kind: "bottle", height: 0.014 }).tilt * 180) / Math.PI, 17.46, 0.01, "just outside the cone");
+  near((grasp({ kind: "bottle", height: 0.005 }).tilt * 180) / Math.PI, 48.59, 0.01, "the slider's end");
+  assert.deepEqual([0.55, 0.6].map((mu) => ending({ kind: "bottle", mu })), ["squirted", "held"]);
+  near((grasp({ kind: "bottle", mu: 0.6 }).cone * 180) / Math.PI, 30.96, 0.01, "rubber enough");
+  near(grasp({ kind: "bottle", mu: 1 }).carry, 10, 1e-12, "carry with μ 1");
+  assert.equal(grasp({ kind: "bottle", height: 0.03 }).squirts, "down");
+});
+
+test("a lift plays its ending: held rises with the fingers, slid stays, squirted pops out and rolls away", () => {
+  const held = grasp({ kind: "box" });
+  assert.deepEqual(restPose(held), { fingerY: 0.01, half: 0.015, item: { x: 0, bottom: 0, spin: 0 } });
+  assert.deepEqual(liftPose(held, 0), restPose(held));
+  const up = liftPose(held, 1);
+  near(up.fingerY, 0.01 + LIFT.rise, 1e-12, "fingers up");
+  near(up.item.bottom, LIFT.rise, 1e-12, "the box with them");
+  assert.equal(up.half, 0.015);
+
+  const slid = grasp({ kind: "box", squeeze: 0.2 });
+  const left = liftPose(slid, 1);
+  near(left.fingerY, 0.03, 1e-12, "fingers at the box's top");
+  assert.equal(left.item.bottom, 0);
+  // From higher up the fingers come clear of the top and close.
+  near(liftPose(grasp({ kind: "box", squeeze: 0.2, height: 0.025 }), 1).half, LIFT.shut, 1e-12, "fingers shut above the box");
+  // On the round bottle they follow its side.
+  const round = grasp({ kind: "bottle", height: 0.02, squeeze: 1 });
+  near(liftPose(round, 1).half, LIFT.shut, 1e-9, "fingers shut over the bottle");
+  assert.ok(liftPose(round, 0.2).half < 0.02 && liftPose(round, 0.2).half > 0.01);
+
+  const squirt = grasp({ kind: "bottle", height: 0.01 });
+  // While the fingers close, the bottle's side stays on the fingertips: its middle is one radius from each.
+  for (const u of [0.05, 0.15, 0.25, 0.35]) {
+    const pose = liftPose(squirt, u);
+    near(Math.hypot(pose.half, pose.item.bottom + 0.02 - pose.fingerY), 0.02, 1e-9, `on the fingertips at ${u}`);
+    assert.equal(pose.item.x, 0);
+  }
+  const perched = liftPose(squirt, LIFT.closing);
+  near(perched.half, LIFT.shut, 1e-12, "fingers shut");
+  near(perched.item.bottom, 0.0099, 1e-4, "the bottle sits on the shut fingertips");
+  // It comes down onto the table and rolls along it as far as the table's end, then falls.
+  const rolling = liftPose(squirt, LIFT.closing + (1 - LIFT.closing) * 0.6);
+  near(rolling.item.bottom, 0, 1e-12, "on the table");
+  assert.ok(rolling.item.x > 0.03 && rolling.item.x < LIFT.edge, `still on the table at ${rolling.item.x}`);
+  const gone = liftPose(squirt, 1);
+  near(gone.item.x, LIFT.roll, 1e-12, "rolled past the table's end");
+  assert.ok(LIFT.roll > LIFT.edge);
+  near(gone.item.bottom, -LIFT.drop, 1e-12, "and fell off it");
+  near(gone.item.spin, LIFT.roll / 0.02, 1e-9, "turned as far as it rolled");
+
+  const pressed = grasp({ kind: "bottle", height: 0.03 });
+  const over = liftPose(pressed, LIFT.closing);
+  assert.equal(over.item.bottom, 0);
+  near(over.fingerY, 0.0399, 1e-4, "fingertips ride up to the bottle's top");
+  assert.deepEqual(liftPose(pressed, 0), restPose(pressed));
+
+  const missed = liftPose(grasp({ kind: "box", height: 0.028 }), 1);
+  near(missed.half, LIFT.shut, 1e-12, "closed on nothing");
+});

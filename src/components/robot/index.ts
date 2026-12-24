@@ -38,6 +38,8 @@ export { LineSensorZoom } from "./line-sensor-zoom";
 export type { LineSensorZoomGate, LineSensorZoomProps } from "./line-sensor-zoom";
 export { ArmExplorer } from "./arm-explorer";
 export type { ArmExplorerGate, ArmExplorerProps, ArmExplorerReadout } from "./arm-explorer";
+export { GripLab } from "./grip-lab";
+export type { GripLabGate, GripLabOutcome, GripLabProps, GripLabReadout } from "./grip-lab";
 export { ScanView } from "./scan-view";
 export type { ScanViewAsk, ScanViewGate, ScanViewProps, ScanViewReadout } from "./scan-view";
 export { WiringBoard } from "./wiring-board";
