@@ -1184,7 +1184,8 @@ been.
 Under the picture are Run (then Pause, Carry on, Run again), a speed of 1× or 4×, and a choice of what the marks
 sit on: "Room" (the furniture), "Marks" (nothing but the grid, so the marks are all there is) and "Against the
 map", which outlines the map's blocked cells and colours each marked cell green where the map agrees and red where
-the map says free. Tapping a cell says how many readings ended in it and what the map says. The readouts are
+the map says free. Tapping a cell says how many readings ended in it and what the map says; with the keyboard, the
+arrow keys move from cell to cell once the picture has the focus, and Escape lets go. The readouts are
 "Scans taken", "Cells marked" (two readings or more), "Of the map's 80 blocked cells, found" and "Marked where the
 map says free". Inside a `<PredictPanel>` Run waits for the prediction, and the outcome shows when the wander ends.
 
@@ -1764,8 +1765,9 @@ at 20 cm. Grown by 1, 2 and 3 cells it has 310, 151 and 22 free cells.
 - **After the first run, changing a switch or the slider runs the search again by itself** (`run` mode), and the
   route from the run before stays as a faint dotted line to compare against.
 - **Tapping a cell** in `step` and `run` modes shows how many steps it is from the start and which cell it was
-  found from, with the way back dotted in violet: lesson 8.2's `came_from`, to look at. Tapping needs a pointer;
-  nothing a gate asks for depends on it.
+  found from, with the way back dotted in violet: lesson 8.2's `came_from`, to look at. With the keyboard, the
+  arrow keys move from cell to cell once the picture has the focus (the first press picks the start's cell, Home
+  goes back to it, Escape lets go). Nothing a gate asks for depends on it.
 - **"Show the order checked"** (`step` mode) swaps the numbers for 1, 2, 3 in the order the cells were checked.
 - Diagonal steps cost √2 and never cut a corner: both cells beside the step must be free. Lengths are in metres.
 

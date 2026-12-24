@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import type { SceneInput } from "@/lib/python/types";
 import { tidy } from "./frame-explorer/geometry";
 import { type Algorithm, type Cell, GridSearcher, Pace, grow, mapFromRows, mapFromWorld, onMap, routeCells, routeSteps, tally, toCell, toXY } from "./grid-search/model";
+import { CELL_KEYS_HINT, cellKeys } from "./grid-search/keys";
 import { type CellNumbers, GridLayer, Marker, PickedCell, RouteLine, SearchLayer, roomFromMap } from "./grid-search/picture";
 import { GatePass } from "./motor-bench/gate-pass";
 import { usePredictionLock } from "./prediction";
@@ -394,7 +395,18 @@ export function GridSearch({
           </>
         }
       >
-        <div className="absolute inset-0" data-grid={mode} data-grid-checked-count={searcher.checked} data-grid-done={searcher.done ? (route ? "route" : "none") : undefined} data-grid-playing={now.playing ? "" : undefined}>
+        <div
+          className="absolute inset-0 -outline-offset-4"
+          role="group"
+          aria-label={`The grid. ${CELL_KEYS_HINT}`}
+          tabIndex={0}
+          onKeyDown={cellKeys({ cols: map.cols, rows: map.count, picked, first: from, disabled: lock.locked, pick: setPicked })}
+          data-grid={mode}
+          data-grid-checked-count={searcher.checked}
+          data-grid-done={searcher.done ? (route ? "route" : "none") : undefined}
+          data-grid-playing={now.playing ? "" : undefined}
+          data-grid-picked={picked ? `${picked[0]},${picked[1]}` : undefined}
+        >
           <World
             view={{ x: [floor.bounds.minX, floor.bounds.maxX], y: [floor.bounds.minY, floor.bounds.maxY] }}
             grid={false}

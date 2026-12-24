@@ -8,6 +8,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
 import { roverParams, roverView } from "@/lib/python/scenes";
 import type { SceneInput } from "@/lib/python/types";
+import { CELL_KEYS_HINT, cellKeys } from "../grid-search/keys";
 import type { Cell } from "../grid-search/model";
 import { PickedCell } from "../grid-search/picture";
 import { GatePass } from "../motor-bench/gate-pass";
@@ -213,7 +214,18 @@ export function ScanGrid({ scene: sceneInput, beams: beamCount, noise: noiseInpu
           </>
         }
       >
-        <div className="absolute inset-0" data-scan-grid={show} data-scan-count={run.scans} data-scan-done={run.done ? "" : undefined} data-scan-playing={playing ? "" : undefined}>
+        <div
+          className="absolute inset-0 -outline-offset-4"
+          role="group"
+          aria-label={`The grid. ${CELL_KEYS_HINT}`}
+          tabIndex={0}
+          onKeyDown={cellKeys({ cols: map.cols, rows: map.count, picked, first: run.cellAt(run.rover.pose) ?? [0, 0], disabled: lock.locked, pick: setPicked })}
+          data-scan-grid={show}
+          data-scan-count={run.scans}
+          data-scan-done={run.done ? "" : undefined}
+          data-scan-playing={playing ? "" : undefined}
+          data-scan-picked={picked ? `${picked[0]},${picked[1]}` : undefined}
+        >
           <World
             view={view}
             grid={false}
