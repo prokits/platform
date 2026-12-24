@@ -1,0 +1,1188 @@
+import { NextWaypoint } from "./next-waypoint";
+
+<Lesson>
+
+<Step>
+
+## Not one cell at a time
+
+Your route is a list of cells. The obvious way to drive it is one cell at a time: turn, drive to the middle of the next cell, stop, repeat. We tried that on lesson 8.4's route of 43 steps, and it took 40 s. The driver you used there took under 17 s.
+
+That driver never stops at a cell. It aims at a point a little way ahead and keeps moving that point on, the way you look down the road on a bicycle.
+
+Each cell's middle on the route is a <Term def="One of the points a route is made of. Here, the middle of each cell on it.">waypoint</Term>. The least distance the rover aims ahead is its <Term def="How far ahead on its route a robot aims while it drives.">lookahead</Term>: here 0.15 m, the dashed circle.
+
+<Try>Drag the rover along the yellow route and round the corner. Then pull it off the route and see where it aims.</Try>
+
+<NextWaypoint />
+
+The aim is the first waypoint that is not inside the circle. The same rule steers a rover that has strayed back to its route.
+
+</Step>
+
+<Step>
+
+## How far ahead?
+
+One rover drives the same route three times. Only the lookahead changes: 0.05 m, 0.15 m, 0.40 m. The route is planned on the grown map, so it keeps clear of everything.
+
+<Try>Lock in your prediction and press Run code. Then press the chips to see each run.</Try>
+
+<PredictPanel
+  question="Which lookahead makes the rover touch something?"
+  options={[
+    { label: "0.05 m: it aims too close", feedback: "For that, aiming close would have to take the rover off its route. It swings a few centimetres past each corner and comes back. That is slow, not dangerous." },
+    { label: "0.40 m: it cuts the corners", correct: true },
+    { label: "None of them: the route is clear", feedback: "For that, the rover's middle would have to stay on the route. The grown map only promises room for a rover that does." },
+  ]}
+  explain="At 0.40 m the rover aims past the first corner, cuts across it and touches a table leg at 2.2 s, 16 cm off its route. At 0.05 m it starts each turn late, turns hard and swings past the corner: look at its trail. It docks at 18.2 s. At 0.15 m it rounds the corners smoothly and docks at 16.5 s. So too short is jerky and slow, and too long leaves the cells the plan made safe. About one and a half cells works here."
+>
+  <CodeLab
+    id="follow-lookahead"
+    kind="rover"
+    scene="plan-flat"
+    maxTime={30}
+    recorder={["wheels", "bumper"]}
+    toolbox={["update_pose", "turn_to_face", "to_cell", "to_xy", "astar", "inflate", "draw"]}
+    variants={[
+      { label: "0.05 m", noise: "realistic-1", seed: 1, call: "go(0.05)" },
+      { label: "0.15 m", noise: "realistic-1", seed: 1, call: "go(0.15)" },
+      { label: "0.40 m", noise: "realistic-1", seed: 1, call: "go(0.40)" },
+    ]}
+    readOnly
+    gate="ran"
+    checks={[
+      { type: "stopped-in", goal: "dock" },
+      { type: "no-collisions" },
+    ]}
+    starter={`
+      import math
+      from toolbox import update_pose
+      from toolbox import turn_to_face
+      from toolbox import to_cell, to_xy
+      from toolbox import astar, draw
+      from toolbox import inflate
+
+      # m/s
+      SPEED = 0.25
+      # the dock's middle
+      GOAL = task.goal
+
+      def follow(path, pose, lookahead):
+          # Drive along path from pose.
+          # Gives the pose on arrival
+          last_left, last_right = (
+              robot.encoders())
+          # the route cell being aimed at
+          i = 0
+          while True:
+              left, right = (
+                  robot.encoders())
+              x, y, theta = update_pose(
+                  pose, left - last_left,
+                  right - last_right)
+              # 7.2: heading from the gyro
+              theta = (task.start[2]
+                       + robot.heading())
+              pose = (x, y, theta)
+              last_left = left
+              last_right = right
+              plot("est_x", x)
+              plot("est_y", y)
+              plot("est_theta", theta)
+              # move the aim along until it
+              # is far enough ahead
+              while i < len(path) - 1:
+                  cx, cy = to_xy(path[i])
+                  away = math.hypot(
+                      cx - x, cy - y)
+                  if away >= lookahead:
+                      break
+                  i = i + 1
+              aim_x, aim_y = to_xy(path[i])
+              speed = SPEED
+              if i == len(path) - 1:
+                  # the last cell: aim at
+                  # the goal
+                  aim_x, aim_y = GOAL
+                  to_go = math.hypot(
+                      aim_x - x, aim_y - y)
+                  if to_go < 0.03:
+                      robot.stop()
+                      return pose
+                  # slow down over the last
+                  # 12 cm
+                  speed = min(SPEED,
+                              2 * to_go)
+              turn = 3 * turn_to_face(
+                  pose, aim_x, aim_y)
+              robot.drive(speed, turn)
+              sleep(0.05)
+
+      def go(lookahead):
+          grid = inflate(task.map, 1)
+          path, checked = astar(
+              grid,
+              to_cell(task.start[0],
+                      task.start[1]),
+              to_cell(GOAL[0], GOAL[1]))
+          draw(path)
+          follow(path, task.start,
+                 lookahead)
+
+      # Try it
+      go(0.15)
+    `}
+  >
+    The same route, driven three times. Only the lookahead changes.
+  </CodeLab>
+</PredictPanel>
+
+<Reveal label="Where this comes from">
+
+Steering at a point a fixed distance ahead on the path is called pure pursuit. Carnegie Mellon University's robot vehicles used it in the 1980s, and it is still a common first choice for robots that follow a path.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Code it: move the aim along
+
+Now write the part of `follow` that picks the aim. `i` is the waypoint it aims at, and it only ever moves forward. The inner loop looks at waypoint `i`. If that one is too close, `i` goes up by one and the loop looks again. When it finds one far enough away, `break` ends the loop.
+
+The rest you know. The turn rate is 3 times the angle to the aim: heading hold from lesson 5.3. At the last cell the rover aims at the dock itself, slows down, and stops when it is 3 cm away.
+
+<CodeLab
+  id="follow-the-plan"
+  kind="rover"
+  scene="plan-flat"
+  maxTime={30}
+  recorder={["range", "wheels", "bumper", "est"]}
+  toolbox={["update_pose", "turn_to_face", "to_cell", "to_xy", "astar", "inflate", "draw"]}
+  variants={[
+    { label: "Realistic 1", noise: "realistic-1", seed: 1 },
+    { label: "Realistic 2", noise: "realistic-2", seed: 2 },
+    { label: "Realistic 3", noise: "realistic-3", seed: 3 },
+  ]}
+  checks={[
+    { type: "stopped-in", goal: "dock" },
+    { type: "no-collisions" },
+    { type: "finish-within", seconds: 30 },
+  ]}
+  notes={[
+    { when: "'< LOOKAHEAD' in sim.source and math.hypot(sim.x - task.start[0], sim.y - task.start[1]) < 0.4", on: "fail", text: "Your rover circled its start. The aim should move on while cells are too close and stop at the first one far enough away." },
+    { when: "'== LOOKAHEAD' in sim.source", on: "fail", text: "No waypoint was ever exactly 0.15 m away, so the aim ran on to the last cell and the rover drove straight at the dock. Stop at the first one that is at least that far." },
+    { when: "'away=cx-x' in ''.join(sim.source.split()) or 'away=abs(cx-x)' in ''.join(sim.source.split())", on: "fail", text: "`cx - x` is only how far the cell is to the side. The cells straight below the rover counted as 0 m away, so the aim skipped them and the rover cut the corner. The distance needs both `cx - x` and `cy - y`." },
+    { when: "'away=math.hypot(cx,cy)' in ''.join(sim.source.split())", on: "fail", text: "`math.hypot(cx, cy)` is how far the cell is from (0, 0), the middle of the room. Measure from the rover: `cx - x` and `cy - y`." },
+    { when: "'robot.heading()' not in sim.source", on: "fail", text: "Your heading comes from the wheels. Over 17 s their small difference adds up; take the heading from the gyro (7.2)." },
+    { when: "list(grid) == list(task.map)", on: "fail", text: "Plan on the grown map: `inflate(task.map, 1)`." },
+  ]}
+  blankChoices={[
+    ["cx - x", "math.hypot(cx - x, cy - y)", "math.hypot(cx, cy)"],
+    ["away < LOOKAHEAD", "away == LOOKAHEAD", "away >= LOOKAHEAD"],
+  ]}
+  hints={[
+    "`away` is how far the waypoint, (cx, cy), is from the rover's estimate, (x, y). The loop should stop at the first waypoint that is far enough.",
+    "The distance is Pythagoras, as in lesson 7.1: `math.hypot(across, up)`, with the two differences. Far enough means at least `LOOKAHEAD`.",
+    "`away = math.hypot(cx - x, cy - y)` and `if away >= LOOKAHEAD:`",
+  ]}
+  starter={`
+    import math
+    from toolbox import update_pose
+    from toolbox import turn_to_face
+    from toolbox import to_cell, to_xy
+    from toolbox import astar, draw
+    from toolbox import inflate
+
+    # aim at the first route cell at
+    # least this far away, m
+    LOOKAHEAD = 0.15
+    # m/s
+    SPEED = 0.25
+    # the dock's middle
+    GOAL = task.goal
+
+    def follow(path, pose):
+        # Drive along path from pose.
+        # Gives the pose on arrival
+        last_left, last_right = (
+            robot.encoders())
+        # the route cell being aimed at
+        i = 0
+        while True:
+            left, right = (
+                robot.encoders())
+            x, y, theta = update_pose(
+                pose, left - last_left,
+                right - last_right)
+            # 7.2: heading from the gyro
+            theta = (task.start[2]
+                     + robot.heading())
+            pose = (x, y, theta)
+            last_left = left
+            last_right = right
+            plot("est_x", x)
+            plot("est_y", y)
+            plot("est_theta", theta)
+            # move the aim along until it
+            # is far enough ahead
+            while i < len(path) - 1:
+                cx, cy = to_xy(path[i])
+                away = ___
+                if ___:
+                    break
+                i = i + 1
+            aim_x, aim_y = to_xy(path[i])
+            speed = SPEED
+            if i == len(path) - 1:
+                # the last cell: aim at
+                # the goal
+                aim_x, aim_y = GOAL
+                to_go = math.hypot(
+                    aim_x - x, aim_y - y)
+                if to_go < 0.03:
+                    robot.stop()
+                    return pose
+                # slow down over the last
+                # 12 cm
+                speed = min(SPEED,
+                            2 * to_go)
+            turn = 3 * turn_to_face(
+                pose, aim_x, aim_y)
+            robot.drive(speed, turn)
+            sleep(0.05)
+
+    grid = inflate(task.map, 1)
+    path, checked = astar(
+        grid,
+        to_cell(task.start[0],
+                task.start[1]),
+        to_cell(GOAL[0], GOAL[1]))
+    draw(path)
+    follow(path, task.start)
+  `}
+  solution={`
+    import math
+    from toolbox import update_pose
+    from toolbox import turn_to_face
+    from toolbox import to_cell, to_xy
+    from toolbox import astar, draw
+    from toolbox import inflate
+
+    # aim at the first route cell at
+    # least this far away, m
+    LOOKAHEAD = 0.15
+    # m/s
+    SPEED = 0.25
+    # the dock's middle
+    GOAL = task.goal
+
+    def follow(path, pose):
+        # Drive along path from pose.
+        # Gives the pose on arrival
+        last_left, last_right = (
+            robot.encoders())
+        # the route cell being aimed at
+        i = 0
+        while True:
+            left, right = (
+                robot.encoders())
+            x, y, theta = update_pose(
+                pose, left - last_left,
+                right - last_right)
+            # 7.2: heading from the gyro
+            theta = (task.start[2]
+                     + robot.heading())
+            pose = (x, y, theta)
+            last_left = left
+            last_right = right
+            plot("est_x", x)
+            plot("est_y", y)
+            plot("est_theta", theta)
+            # move the aim along until it
+            # is far enough ahead
+            while i < len(path) - 1:
+                cx, cy = to_xy(path[i])
+                away = math.hypot(
+                    cx - x, cy - y)
+                if away >= LOOKAHEAD:
+                    break
+                i = i + 1
+            aim_x, aim_y = to_xy(path[i])
+            speed = SPEED
+            if i == len(path) - 1:
+                # the last cell: aim at
+                # the goal
+                aim_x, aim_y = GOAL
+                to_go = math.hypot(
+                    aim_x - x, aim_y - y)
+                if to_go < 0.03:
+                    robot.stop()
+                    return pose
+                # slow down over the last
+                # 12 cm
+                speed = min(SPEED,
+                            2 * to_go)
+            turn = 3 * turn_to_face(
+                pose, aim_x, aim_y)
+            robot.drive(speed, turn)
+            sleep(0.05)
+
+    grid = inflate(task.map, 1)
+    path, checked = astar(
+        grid,
+        to_cell(task.start[0],
+                task.start[1]),
+        to_cell(GOAL[0], GOAL[1]))
+    draw(path)
+    follow(path, task.start)
+  `}
+>
+  Fill in how far away the waypoint is, and the test that says it is far enough.
+</CodeLab>
+
+All three rovers dock in about 16.5 s, within 4 cm of the dock's middle. The estimate is never more than 1.7 cm out.
+
+</Step>
+
+<Step>
+
+## A box on the route
+
+This is your own program from the last step, unchanged, on Realistic 1. If you skipped that step, it is the course's.
+
+At 3 s somebody puts a box down, 20 cm wide, right on the yellow line.
+
+<PredictPanel
+  question="What does the rover do?"
+  options={[
+    { label: "It drives round the box", feedback: "For that, something in `follow` would have to tell it the box is there. It knows its own estimate and the route, and nothing else." },
+    { label: "It stops in front of the box", feedback: "For that, the program would have to read the range sensor. The sensor sees the box: look at the Range lane. Nothing in `follow` asks it." },
+    { label: "It pushes into the box", correct: true },
+  ]}
+  explain="It touches the box at 4.2 s and scrapes along it with its wheels still turning. The counts go on, so at 16.5 s the program believes it is at the dock. The rover is 73 cm away. The plan was right for the map it was made on. Now the map is wrong, and nothing in the program looks."
+>
+  <CodeLab
+    id="follow-the-plan-box"
+    program={{ lab: "follow-the-plan" }}
+    kind="rover"
+    scene="plan-flat"
+    maxTime={30}
+    recorder={["range", "bumper", "est"]}
+    toolbox={["update_pose", "turn_to_face", "to_cell", "to_xy", "astar", "inflate", "draw"]}
+    variants={[
+      { label: "Box 1", noise: "realistic-1", seed: 1, scene: { appear: { at: 3, x: -0.25, y: 0.25, w: 0.2, h: 0.2 } } },
+    ]}
+    readOnly
+    gate="ran"
+    checks={[
+      { type: "stopped-in", goal: "dock" },
+      { type: "no-collisions" },
+    ]}
+    starter={`
+      import math
+      from toolbox import update_pose
+      from toolbox import turn_to_face
+      from toolbox import to_cell, to_xy
+      from toolbox import astar, draw
+      from toolbox import inflate
+
+      # aim at the first route cell at
+      # least this far away, m
+      LOOKAHEAD = 0.15
+      # m/s
+      SPEED = 0.25
+      # the dock's middle
+      GOAL = task.goal
+
+      def follow(path, pose):
+          # Drive along path from pose.
+          # Gives the pose on arrival
+          last_left, last_right = (
+              robot.encoders())
+          # the route cell being aimed at
+          i = 0
+          while True:
+              left, right = (
+                  robot.encoders())
+              x, y, theta = update_pose(
+                  pose, left - last_left,
+                  right - last_right)
+              # 7.2: heading from the gyro
+              theta = (task.start[2]
+                       + robot.heading())
+              pose = (x, y, theta)
+              last_left = left
+              last_right = right
+              plot("est_x", x)
+              plot("est_y", y)
+              plot("est_theta", theta)
+              # move the aim along until it
+              # is far enough ahead
+              while i < len(path) - 1:
+                  cx, cy = to_xy(path[i])
+                  away = math.hypot(
+                      cx - x, cy - y)
+                  if away >= LOOKAHEAD:
+                      break
+                  i = i + 1
+              aim_x, aim_y = to_xy(path[i])
+              speed = SPEED
+              if i == len(path) - 1:
+                  # the last cell: aim at
+                  # the goal
+                  aim_x, aim_y = GOAL
+                  to_go = math.hypot(
+                      aim_x - x, aim_y - y)
+                  if to_go < 0.03:
+                      robot.stop()
+                      return pose
+                  # slow down over the last
+                  # 12 cm
+                  speed = min(SPEED,
+                              2 * to_go)
+              turn = 3 * turn_to_face(
+                  pose, aim_x, aim_y)
+              robot.drive(speed, turn)
+              sleep(0.05)
+
+      grid = inflate(task.map, 1)
+      path, checked = astar(
+          grid,
+          to_cell(task.start[0],
+                  task.start[1]),
+          to_cell(GOAL[0], GOAL[1]))
+      draw(path)
+      follow(path, task.start)
+    `}
+  >
+    The program from the last step. At 3 s a box is put down on its route.
+  </CodeLab>
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## See it, mark it, plan again
+
+So the program has to look. When the range sensor reads less than 20 cm, `to_world` from lesson 7.3 turns the reading into a point in the room, and `to_cell` gives its cell.
+
+Is that something new? Ask the grown map. If the cell is blocked there, the reading comes from something the map already has, or from right beside it. If the cell is free even on the grown map, nothing the map knows can explain it.
+
+Then the plan is out of date. Making a new one because the world is not as the map says is called <Term def="Making a new plan from where the robot is, because the world is not as the old plan assumed.">replanning</Term>.
+
+<Order
+  lines={[
+    "Read something close ahead",
+    "Look up its cell on the grown map: free",
+    "Stop the rover",
+    "Mark the cell as blocked on the map",
+    "Grow the marked map",
+    "Search for a route from where the rover is",
+  ]}
+  explain="The rover stops first, because working out a new plan while driving at the box is no help. The mark goes on the map before it is grown, so that the box gets room round it too, like everything else."
+>
+
+The rover meets a box that is not on its map. Put its next steps in order.
+
+</Order>
+
+</Step>
+
+<Step>
+
+## Code it: plan again
+
+`follow` now also reads the range sensor, and `go_to` plans, drives, and plans again until the rover arrives.
+
+New here:
+
+- `list(task.map)` is a copy of the map whose rows can be changed.
+- `line[:col]` is the text before column `col`, and `line[col + 1:]` the text after it. `mark` puts a `"#"` between the two.
+- `pose, arrived, seen = follow(...)` gives names to the three values `follow` returns.
+- `while not arrived:` goes round until `arrived` is `True`.
+
+<CodeLab
+  id="replan"
+  kind="rover"
+  scene="plan-flat"
+  maxTime={30}
+  recorder={["range", "wheels", "bumper", "est"]}
+  toolbox={["update_pose", "turn_to_face", "to_cell", "to_xy", "to_world", "is_free", "astar", "inflate", "draw"]}
+  saves={["go_to"]}
+  variants={[
+    { label: "Box 1", noise: "realistic-1", seed: 1, scene: { appear: { at: 3, x: -0.25, y: 0.25, w: 0.2, h: 0.2 } } },
+    { label: "Box 2", noise: "realistic-1", seed: 1, scene: { appear: { at: 3, x: 0, y: 0.25, w: 0.2, h: 0.2 } } },
+    { label: "No box", noise: "realistic-2", seed: 2 },
+  ]}
+  checks={[
+    { type: "stopped-in", goal: "dock" },
+    { type: "no-collisions" },
+    { type: "finish-within", seconds: 30 },
+  ]}
+  notes={[
+    { when: "'not is_free(' in sim.source", on: "fail", text: "A reading that ends in a free cell of the grown map is the new one: plan again when `is_free` is true." },
+    { when: "'not is_free(' in sim.source", on: "error", text: "A reading that ends in a free cell of the grown map is the new one: plan again when `is_free` is true." },
+    { when: "'is_free(known' in sim.source", on: "error", text: "`follow` is handed the grown map as `grid`: check against that." },
+    { when: "'is_free(task.map' in sim.source", text: "Check against the grown map, `grid`: a reading near something the map has is that thing." },
+    { when: "'inflate(task.map' in sim.source and sim.error == 'Stuck'", on: "error", text: "Grow the map you marked: `known`." },
+    { when: "'mark(task.map' in sim.source", text: "Each new mark replaces the last one. Mark `known`, so that marks add up." },
+    { when: "'known=mark(grid' in ''.join(sim.source.split())", text: "`grid` has been grown already. Marked and grown again, everything on it gets bigger every time, and ways through close. Mark `known`." },
+    { when: "'grid=known' in ''.join(sim.source.split())", on: "fail", text: "You planned on the marked map without growing it, so the new route leaves no room for the rover's body." },
+  ]}
+  blankChoices={[
+    ["not is_free(grid, spot)", "is_free(grid, spot)", "is_free(task.map, spot)"],
+    ["mark(known, seen)", "mark(grid, seen)", "mark(task.map, seen)"],
+    ["known", "inflate(task.map, 1)", "inflate(known, 1)"],
+  ]}
+  hints={[
+    "`spot` is the cell the reading ended in. Something new is there if that cell is free on the grown map, which `follow` calls `grid`.",
+    "`mark(known, seen)` gives a new map with that cell blocked. The plan needs the grown version of it.",
+    "`if is_free(grid, spot):`, `known = mark(known, seen)` and `grid = inflate(known, 1)`",
+  ]}
+  starter={`
+    import math
+    from toolbox import update_pose
+    from toolbox import turn_to_face
+    from toolbox import to_cell, to_xy
+    from toolbox import to_world, is_free
+    from toolbox import astar, draw
+    from toolbox import inflate
+
+    LOOKAHEAD = 0.15
+    SPEED = 0.25
+    GOAL = task.goal
+
+    def mark(grid, point):
+        # A copy of grid with the cell
+        # that holds point blocked
+        col, row = to_cell(point[0],
+                           point[1])
+        new = list(grid)
+        line = grid[row]
+        new[row] = (line[:col] + "#"
+                    + line[col + 1:])
+        return new
+
+    def follow(path, pose, grid, goal):
+        # Drive along the route to goal.
+        # Gives pose, arrived, seen: seen
+        # is a point the map did not have
+        last_left, last_right = (
+            robot.encoders())
+        # the route cell being aimed at
+        i = 0
+        while True:
+            left, right = (
+                robot.encoders())
+            x, y, theta = update_pose(
+                pose, left - last_left,
+                right - last_right)
+            theta = (task.start[2]
+                     + robot.heading())
+            pose = (x, y, theta)
+            last_left = left
+            last_right = right
+            plot("est_x", x)
+            plot("est_y", y)
+            plot("est_theta", theta)
+            # move the aim along until it
+            # is far enough ahead
+            while i < len(path) - 1:
+                cx, cy = to_xy(path[i])
+                away = math.hypot(
+                    cx - x, cy - y)
+                if away >= LOOKAHEAD:
+                    break
+                i = i + 1
+            aim_x, aim_y = to_xy(path[i])
+            speed = SPEED
+            if i == len(path) - 1:
+                aim_x, aim_y = goal
+                to_go = math.hypot(
+                    aim_x - x, aim_y - y)
+                if to_go < 0.03:
+                    robot.stop()
+                    return (pose, True,
+                            None)
+                speed = min(SPEED,
+                            2 * to_go)
+            d = robot.range()
+            # something close ahead?
+            if d < 0.20:
+                # 9 cm to the sensor, and
+                # 2 cm into the thing
+                seen = to_world(
+                    pose, d + 0.11, 0)
+                spot = to_cell(
+                    seen[0], seen[1])
+                # is it new to the map?
+                if ___:
+                    robot.stop()
+                    return (pose, False,
+                            seen)
+            turn = 3 * turn_to_face(
+                pose, aim_x, aim_y)
+            robot.drive(speed, turn)
+            sleep(0.05)
+
+    def go_to(goal, pose):
+        # Plan from pose to goal, drive,
+        # and plan again when something
+        # new is in the way.
+        # Gives the pose on arrival
+        # the map, plus what it finds
+        known = list(task.map)
+        grid = inflate(known, 1)
+        arrived = False
+        while not arrived:
+            path, checked = astar(
+                grid,
+                to_cell(pose[0],
+                        pose[1]),
+                to_cell(goal[0],
+                        goal[1]))
+            if path is None:
+                print("No route")
+                return pose
+            draw(path)
+            pose, arrived, seen = follow(
+                path, pose, grid, goal)
+            if not arrived:
+                print("Something new at",
+                      round(seen[0], 2),
+                      round(seen[1], 2))
+                # mark it on the map
+                known = ___
+                # and grow the map again
+                grid = ___
+        return pose
+
+    go_to(GOAL, task.start)
+  `}
+  solution={`
+    import math
+    from toolbox import update_pose
+    from toolbox import turn_to_face
+    from toolbox import to_cell, to_xy
+    from toolbox import to_world, is_free
+    from toolbox import astar, draw
+    from toolbox import inflate
+
+    LOOKAHEAD = 0.15
+    SPEED = 0.25
+    GOAL = task.goal
+
+    def mark(grid, point):
+        # A copy of grid with the cell
+        # that holds point blocked
+        col, row = to_cell(point[0],
+                           point[1])
+        new = list(grid)
+        line = grid[row]
+        new[row] = (line[:col] + "#"
+                    + line[col + 1:])
+        return new
+
+    def follow(path, pose, grid, goal):
+        # Drive along the route to goal.
+        # Gives pose, arrived, seen: seen
+        # is a point the map did not have
+        last_left, last_right = (
+            robot.encoders())
+        # the route cell being aimed at
+        i = 0
+        while True:
+            left, right = (
+                robot.encoders())
+            x, y, theta = update_pose(
+                pose, left - last_left,
+                right - last_right)
+            theta = (task.start[2]
+                     + robot.heading())
+            pose = (x, y, theta)
+            last_left = left
+            last_right = right
+            plot("est_x", x)
+            plot("est_y", y)
+            plot("est_theta", theta)
+            # move the aim along until it
+            # is far enough ahead
+            while i < len(path) - 1:
+                cx, cy = to_xy(path[i])
+                away = math.hypot(
+                    cx - x, cy - y)
+                if away >= LOOKAHEAD:
+                    break
+                i = i + 1
+            aim_x, aim_y = to_xy(path[i])
+            speed = SPEED
+            if i == len(path) - 1:
+                aim_x, aim_y = goal
+                to_go = math.hypot(
+                    aim_x - x, aim_y - y)
+                if to_go < 0.03:
+                    robot.stop()
+                    return (pose, True,
+                            None)
+                speed = min(SPEED,
+                            2 * to_go)
+            d = robot.range()
+            # something close ahead?
+            if d < 0.20:
+                # 9 cm to the sensor, and
+                # 2 cm into the thing
+                seen = to_world(
+                    pose, d + 0.11, 0)
+                spot = to_cell(
+                    seen[0], seen[1])
+                # is it new to the map?
+                if is_free(grid, spot):
+                    robot.stop()
+                    return (pose, False,
+                            seen)
+            turn = 3 * turn_to_face(
+                pose, aim_x, aim_y)
+            robot.drive(speed, turn)
+            sleep(0.05)
+
+    def go_to(goal, pose):
+        # Plan from pose to goal, drive,
+        # and plan again when something
+        # new is in the way.
+        # Gives the pose on arrival
+        # the map, plus what it finds
+        known = list(task.map)
+        grid = inflate(known, 1)
+        arrived = False
+        while not arrived:
+            path, checked = astar(
+                grid,
+                to_cell(pose[0],
+                        pose[1]),
+                to_cell(goal[0],
+                        goal[1]))
+            if path is None:
+                print("No route")
+                return pose
+            draw(path)
+            pose, arrived, seen = follow(
+                path, pose, grid, goal)
+            if not arrived:
+                print("Something new at",
+                      round(seen[0], 2),
+                      round(seen[1], 2))
+                # mark it on the map
+                known = mark(known, seen)
+                # and grow the map again
+                grid = inflate(known, 1)
+        return pose
+
+    go_to(GOAL, task.start)
+  `}
+>
+  Fill in the test for something new, then mark it on `known` and grow the map again.
+</CodeLab>
+
+Box 1 is seen at 3.4 s, 20 cm ahead. The rover marks one cell, plans a route two rows lower and docks at 17.8 s. Box 2 is seen at 4.4 s, and the rover docks at 18.2 s. Neither is touched.
+
+<Try>To see the mark, add `plot("grid", grid)` under `draw(path)`, with the same indent, and run it again.</Try>
+
+</Step>
+
+<Step>
+
+## Why not a perfect map?
+
+<Quiz>
+
+Why not give the robot a perfect map to start with, and skip the watching?
+
+<Option correct>Rooms change: boxes are put down, chairs move, doors close</Option>
+<Option feedback="Size is not the trouble. This map has 572 cells, and A* checks a few hundred of them in about a thousandth of a second. The trouble is that a map shows the room as it was.">A perfect map would be too big to search</Option>
+<Option feedback="Here the map was exact when it was made, to the cell. The sensor is better at one thing only: it sees the room as it is now.">The range sensor is more accurate than any map</Option>
+
+<Explain>
+
+A map is out of date as soon as something moves. Robots that work among people plan, drive, watch, and plan again.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## One more errand
+
+There is a package on the bottom shelf of the bookshelf. Send the rover to it.
+
+This lab opens with your own program from the last lab, or the course's if you skipped it. It needs one change. On a phone, press Edit here first.
+
+<CodeLab
+  id="to-the-shelf"
+  program={{ lab: "replan" }}
+  hint="Park the rover beside the shelf to continue."
+  kind="rover"
+  scene={{ base: "plan-flat", shelf: true }}
+  maxTime={30}
+  recorder={["range", "wheels", "bumper", "est"]}
+  toolbox={["update_pose", "turn_to_face", "to_cell", "to_xy", "to_world", "is_free", "astar", "inflate", "draw"]}
+  variants={[{ label: "Realistic 1", noise: "realistic-1", seed: 1 }]}
+  checks={[
+    { type: "stopped-in", goal: "shelf", label: "Park beside the shelf" },
+    { type: "no-collisions" },
+  ]}
+  notes={[
+    { when: "tuple(GOAL) == tuple(task.goal)", on: "fail", text: "`GOAL` is still the dock. The shelf is at (0.85, −0.30)." },
+  ]}
+  hints={[
+    "`GOAL` is set near the top of the program. The last line sends the rover there.",
+    "`GOAL = (0.85, -0.30)`",
+  ]}
+  starter={`
+    import math
+    from toolbox import update_pose
+    from toolbox import turn_to_face
+    from toolbox import to_cell, to_xy
+    from toolbox import to_world, is_free
+    from toolbox import astar, draw
+    from toolbox import inflate
+
+    LOOKAHEAD = 0.15
+    SPEED = 0.25
+    GOAL = task.goal
+
+    def mark(grid, point):
+        # A copy of grid with the cell
+        # that holds point blocked
+        col, row = to_cell(point[0],
+                           point[1])
+        new = list(grid)
+        line = grid[row]
+        new[row] = (line[:col] + "#"
+                    + line[col + 1:])
+        return new
+
+    def follow(path, pose, grid, goal):
+        # Drive along the route to goal.
+        # Gives pose, arrived, seen: seen
+        # is a point the map did not have
+        last_left, last_right = (
+            robot.encoders())
+        # the route cell being aimed at
+        i = 0
+        while True:
+            left, right = (
+                robot.encoders())
+            x, y, theta = update_pose(
+                pose, left - last_left,
+                right - last_right)
+            theta = (task.start[2]
+                     + robot.heading())
+            pose = (x, y, theta)
+            last_left = left
+            last_right = right
+            plot("est_x", x)
+            plot("est_y", y)
+            plot("est_theta", theta)
+            # move the aim along until it
+            # is far enough ahead
+            while i < len(path) - 1:
+                cx, cy = to_xy(path[i])
+                away = math.hypot(
+                    cx - x, cy - y)
+                if away >= LOOKAHEAD:
+                    break
+                i = i + 1
+            aim_x, aim_y = to_xy(path[i])
+            speed = SPEED
+            if i == len(path) - 1:
+                aim_x, aim_y = goal
+                to_go = math.hypot(
+                    aim_x - x, aim_y - y)
+                if to_go < 0.03:
+                    robot.stop()
+                    return (pose, True,
+                            None)
+                speed = min(SPEED,
+                            2 * to_go)
+            d = robot.range()
+            # something close ahead?
+            if d < 0.20:
+                # 9 cm to the sensor, and
+                # 2 cm into the thing
+                seen = to_world(
+                    pose, d + 0.11, 0)
+                spot = to_cell(
+                    seen[0], seen[1])
+                # is it new to the map?
+                if is_free(grid, spot):
+                    robot.stop()
+                    return (pose, False,
+                            seen)
+            turn = 3 * turn_to_face(
+                pose, aim_x, aim_y)
+            robot.drive(speed, turn)
+            sleep(0.05)
+
+    def go_to(goal, pose):
+        # Plan from pose to goal, drive,
+        # and plan again when something
+        # new is in the way.
+        # Gives the pose on arrival
+        # the map, plus what it finds
+        known = list(task.map)
+        grid = inflate(known, 1)
+        arrived = False
+        while not arrived:
+            path, checked = astar(
+                grid,
+                to_cell(pose[0],
+                        pose[1]),
+                to_cell(goal[0],
+                        goal[1]))
+            if path is None:
+                print("No route")
+                return pose
+            draw(path)
+            pose, arrived, seen = follow(
+                path, pose, grid, goal)
+            if not arrived:
+                print("Something new at",
+                      round(seen[0], 2),
+                      round(seen[1], 2))
+                # mark it on the map
+                known = mark(known, seen)
+                # and grow the map again
+                grid = inflate(known, 1)
+        return pose
+
+    go_to(GOAL, task.start)
+  `}
+  solution={`
+    import math
+    from toolbox import update_pose
+    from toolbox import turn_to_face
+    from toolbox import to_cell, to_xy
+    from toolbox import to_world, is_free
+    from toolbox import astar, draw
+    from toolbox import inflate
+
+    LOOKAHEAD = 0.15
+    SPEED = 0.25
+    GOAL = (0.85, -0.30)
+
+    def mark(grid, point):
+        # A copy of grid with the cell
+        # that holds point blocked
+        col, row = to_cell(point[0],
+                           point[1])
+        new = list(grid)
+        line = grid[row]
+        new[row] = (line[:col] + "#"
+                    + line[col + 1:])
+        return new
+
+    def follow(path, pose, grid, goal):
+        # Drive along the route to goal.
+        # Gives pose, arrived, seen: seen
+        # is a point the map did not have
+        last_left, last_right = (
+            robot.encoders())
+        # the route cell being aimed at
+        i = 0
+        while True:
+            left, right = (
+                robot.encoders())
+            x, y, theta = update_pose(
+                pose, left - last_left,
+                right - last_right)
+            theta = (task.start[2]
+                     + robot.heading())
+            pose = (x, y, theta)
+            last_left = left
+            last_right = right
+            plot("est_x", x)
+            plot("est_y", y)
+            plot("est_theta", theta)
+            # move the aim along until it
+            # is far enough ahead
+            while i < len(path) - 1:
+                cx, cy = to_xy(path[i])
+                away = math.hypot(
+                    cx - x, cy - y)
+                if away >= LOOKAHEAD:
+                    break
+                i = i + 1
+            aim_x, aim_y = to_xy(path[i])
+            speed = SPEED
+            if i == len(path) - 1:
+                aim_x, aim_y = goal
+                to_go = math.hypot(
+                    aim_x - x, aim_y - y)
+                if to_go < 0.03:
+                    robot.stop()
+                    return (pose, True,
+                            None)
+                speed = min(SPEED,
+                            2 * to_go)
+            d = robot.range()
+            # something close ahead?
+            if d < 0.20:
+                # 9 cm to the sensor, and
+                # 2 cm into the thing
+                seen = to_world(
+                    pose, d + 0.11, 0)
+                spot = to_cell(
+                    seen[0], seen[1])
+                # is it new to the map?
+                if is_free(grid, spot):
+                    robot.stop()
+                    return (pose, False,
+                            seen)
+            turn = 3 * turn_to_face(
+                pose, aim_x, aim_y)
+            robot.drive(speed, turn)
+            sleep(0.05)
+
+    def go_to(goal, pose):
+        # Plan from pose to goal, drive,
+        # and plan again when something
+        # new is in the way.
+        # Gives the pose on arrival
+        # the map, plus what it finds
+        known = list(task.map)
+        grid = inflate(known, 1)
+        arrived = False
+        while not arrived:
+            path, checked = astar(
+                grid,
+                to_cell(pose[0],
+                        pose[1]),
+                to_cell(goal[0],
+                        goal[1]))
+            if path is None:
+                print("No route")
+                return pose
+            draw(path)
+            pose, arrived, seen = follow(
+                path, pose, grid, goal)
+            if not arrived:
+                print("Something new at",
+                      round(seen[0], 2),
+                      round(seen[1], 2))
+                # mark it on the map
+                known = mark(known, seen)
+                # and grow the map again
+                grid = inflate(known, 1)
+        return pose
+
+    go_to(GOAL, task.start)
+  `}
+>
+  Change `GOAL` to the place beside the shelf: (0.85, −0.30).
+</CodeLab>
+
+At 14.4 s the rover parks beside the shelf, and the package is 12 cm from its side. It found its way across the flat, round a table and over the top of the bookshelf, and stopped where it was sent.
+
+There it stands. It has no hand.
+
+</Step>
+
+<Step>
+
+## Check: which waypoint?
+
+<Quiz>
+
+The lookahead is 0.15 m. The next waypoints on the route are 0.06, 0.12, 0.18 and 0.24 m from the rover. Which one does it aim at?
+
+<Option feedback="0.12 m is under 0.15 m, so it is still too close, and the aim moves on. The rule is the first one far enough, not the nearest to 0.15 m.">The one 0.12 m away</Option>
+<Option correct>The one 0.18 m away</Option>
+<Option feedback="It is far enough, but the loop has stopped by then: 0.18 m was far enough too, and it came first.">The one 0.24 m away</Option>
+
+<Explain>
+
+0.06 m and 0.12 m are too close, so `i` moves past them. 0.18 m is the first that is at least 0.15 m, and `break` ends the loop there.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: free on one map, blocked on the other
+
+<Quiz>
+
+A reading ends in a cell that is free on the plain map and blocked on the grown map. The program does not replan. Why not?
+
+<Option feedback="They can. Grown cells are free floor, blocked only to keep the rover's middle away from what is beside them. But that thing beside them already explains the reading.">Nothing can ever stand in a grown cell</Option>
+<Option correct>The cell is right beside something the map has, so the reading is most likely that thing</Option>
+<Option feedback="Every reading under 20 cm is checked, wherever it comes from. This one is looked up like the others, and found blocked.">The program only checks readings that are far from any wall</Option>
+
+<Explain>
+
+It is a bet. A new box standing close beside the bookshelf would be taken for the bookshelf. In return, the rover does not stop and plan again for every shelf and table leg it passes.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the 3 in the turn
+
+<Quiz>
+
+In lesson 5.3 the rover held its heading with turn rate = gain × heading error. What does `3 * turn_to_face(pose, aim_x, aim_y)` give?
+
+<Option feedback="An angle would say how far to turn. This is a turn rate, in radians per second, and it is worked out again every 0.05 s.">A turn of 3 radians toward the aim</Option>
+<Option correct>The same thing: a turn rate of 3 times the heading error, with the aim as the setpoint</Option>
+<Option feedback="The forward speed is `speed`, the other number `robot.drive` gets. The 3 only sets how hard the rover turns.">Three times the speed toward the aim</Option>
+
+<Explain>
+
+`turn_to_face` is the angle between where the rover faces and where the aim is: the error. In 5.3 the setpoint stayed at 0. Here it moves along the route, and the rover follows it.
+
+Your rover can now get to any place on its map that it fits through to. Lesson 8.6 looks back over runs that went wrong and asks why. After that, in chapter 9, the package on the shelf needs an arm.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Aim at the first waypoint at least a lookahead away. Too short swings past every corner, and too long cuts across them.
+- A plan is only as good as its map. Watch for what the map does not have: a close reading in a cell that is free even on the grown map.
+- Seen something new? Stop, mark it, grow the map again and plan from where you are.
+- The rover can get to the package. It cannot pick it up.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: plan it, then drive it">
+
+This works with any rover. The code labs on this page run in the simulator only, so here you do the planning and the driving.
+
+Tape a grid of 0.3 m squares on the floor, 6 across and 5 down. Stand two boxes on squares, and draw the map on paper as five rows of six cells. Choose a start and a goal, and search outward by hand for a shortest route. Connect the rover below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Drive the route without stopping. Steer at the middle of the next square, and move your aim to the one after it before you get there. A rover up to about 25 cm across fits, if its middle stays close to the route.
+
+Then have someone stand a third box on the route while you drive. Stop, mark it on the paper and plan again from the square you are in. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
