@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 import createMDX from "@next/mdx";
 
@@ -20,10 +21,15 @@ const nextConfig: NextConfig = {
   },
 };
 
-// Plugins are named by string so Turbopack can load them (functions can't cross into Rust).
+// Plugins are named by string so Turbopack can load them (functions can't cross into Rust). The loader resolves a
+// name from the folder of the MDX file being compiled, so the course's own plugin is given by its full path
+// (`next dev` and `next build` both run from the repo root).
+const keepUnits = path.resolve("src/lib/mdx/remark-keep-units.mjs");
+
 const withMDX = createMDX({
   options: {
-    remarkPlugins: ["remark-gfm", "remark-math"],
+    // The number is only there to be raised when the plugin's own file changes: see the note in that file.
+    remarkPlugins: ["remark-gfm", "remark-math", [keepUnits, { edition: 2 }]],
     rehypePlugins: [["rehype-katex", { strict: false, throwOnError: false }]],
   },
 });
