@@ -1,0 +1,440 @@
+import { DirectionAndOpening, PadTriangle } from "./triangle-figures";
+
+<Lesson>
+
+<Step>
+
+## Drag the hand
+
+A robot is told where a thing is: a place. An arm can only be told angles. So you need to go backwards, from the place to the angles.
+
+This widget already does it. You move the hand, and it works out both joints.
+
+<Try>Drag the hand onto the yellow pad at (0.20, 0.15). Then set Elbow to 1 and watch the arm. The hand stays where it is.</Try>
+
+<ArmExplorer mode="drag" showOther pad={[0.2, 0.15]} readouts={["angles"]} gate={{ type: "dragged", bothElbows: true }} />
+
+Working out the joint angles that put the hand at a place is <Term def="Working out the joint angles that put an arm's hand at a given place. It is forward kinematics the other way round.">inverse kinematics</Term>.
+
+The pad has two answers: (90°, −90°) with the elbow up, and (−16.3°, 90°) with the elbow down. In this lesson you work both out, then write the code that finds them.
+
+</Step>
+
+<Step>
+
+## A right angle
+
+Start with the elbow. The shoulder, the elbow and the hand make a triangle. Two of its sides are the links, and they never change. The third side, $d$, is the distance from the shoulder to the hand.
+
+<PadTriangle />
+
+<NumericAnswer answer={0.25} unit="m" tolerance={0.002} hint="The pad is 0.20 m across and 0.15 m up. Square both, add them, and take the square root." explain="√(0.20² + 0.15²) = √0.0625 = 0.25 m. The sides 0.15, 0.20 and 0.25 are 3, 4 and 5 times 0.05. That is the 3-4-5 triangle, which has a right angle between its two short sides. So on the pad the elbow turns 90°, one way or the other.">
+
+The pad is at (0.20, 0.15). How far is it from the shoulder?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## The rule for any distance
+
+Most places don't make a right angle. But the distance still settles the elbow: the straighter the elbow, the further away the hand. The rule is called the law of cosines.
+
+<Callout tone="math" title="The elbow, from the distance">
+
+$$
+\cos q_2 = \frac{d^2 - L_1^2 - L_2^2}{2 \, L_1 L_2}
+$$
+
+$q_2$ is the elbow angle, and $L_1$ and $L_2$ are the links, 0.15 and 0.20.
+
+</Callout>
+
+Try it on the pad. $d^2$ is 0.0625. The links' squares are 0.0225 and 0.04, which add up to 0.0625 as well. The top is 0, so the cosine is 0 and the elbow turns 90°.
+
+<NumericAnswer answer={0.458} tolerance={0.005} hint="d is 0.30, so d² is 0.09. Take away 0.0225 and 0.04, then divide by 2 × 0.15 × 0.20 = 0.06." explain="(0.09 − 0.0225 − 0.04) ÷ 0.06 = 0.0275 ÷ 0.06 = 0.458. The angle with that cosine is 62.7°. The hand is further out than on the pad, so the elbow is straighter: 62.7° in place of 90°.">
+
+Now the hand is at (0.30, 0). What is $\cos q_2$?
+
+</NumericAnswer>
+
+<Reveal label="Where the rule comes from">
+
+Stand at the shoulder and look along the upper arm. The hand is $L_1 + L_2 \cos q_2$ ahead of you and $L_2 \sin q_2$ to your left. By Pythagoras:
+
+$$
+d^2 = (L_1 + L_2 \cos q_2)^2 + (L_2 \sin q_2)^2
+$$
+
+Multiply out and use $\cos^2 q_2 + \sin^2 q_2 = 1$:
+
+$$
+d^2 = L_1^2 + L_2^2 + 2 \, L_1 L_2 \cos q_2
+$$
+
+Solve that for $\cos q_2$. Schoolbooks have a minus sign before the last term, because they use the angle inside the triangle. That is 180° minus the elbow's turn.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Two turns, one cosine
+
+You have the cosine, 0.458. `math.acos` undoes a cosine, and gives 62.7°.
+
+<Quiz>
+
+`math.acos` only ever gives an angle from 0° to 180°. What does that mean for the elbow?
+
+<Option feedback="This elbow turns from −149° to 149°. acos can't know which way you want.">The elbow only bends one way</Option>
+<Option correct>It gives the size of the turn, and the program chooses which way</Option>
+<Option feedback="cos 62.7° and cos(−62.7°) are both 0.458. Turned either way, the elbow puts the hand 0.30 m from the shoulder.">62.7° is the only answer</Option>
+
+<Explain>
+
+An angle and its negative have the same cosine. So the program needs one more number, `elbow`, which is −1 or 1:
+
+`q2 = elbow * math.acos(c)`
+
+That is the switch you used in the first step.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Then the shoulder
+
+With the elbow set, the arm is one stiff piece. Turn it at the shoulder until the hand is on the pad.
+
+<DirectionAndOpening />
+
+- The **direction** goes from level to the pad: `atan2(y, x)`.
+- The **opening** goes from the upper arm to the same line. Seen along the upper arm, the hand is $L_1 + L_2 \cos q_2$ ahead and $L_2 \sin q_2$ to the left. So:
+
+$$
+\text{opening} = \operatorname{atan2}(L_2 \sin q_2, \; L_1 + L_2 \cos q_2)
+$$
+
+Both use `math.atan2` from lesson 7.3. Angles add along the chain: shoulder angle + opening = direction. So **shoulder angle = direction − opening**.
+
+<NumericAnswer answer={90} unit="°" tolerance={0.5} hint="Direction minus opening. Taking away a negative number adds it." explain="36.9° − (−53.1°) = 90°: the upper arm points straight up. With the elbow at +90° the opening is +53.1°. Then the shoulder angle is 36.87° − 53.13° = −16.26°, which is the elbow-down answer.">
+
+On the pad with the elbow at −90°, the direction is atan2(0.15, 0.20) = 36.9° and the opening is atan2(−0.20, 0.15) = −53.1°. What is the shoulder angle?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: from a place to the angles
+
+`ik(x, y, elbow)` is those two rules in Python. The name is short for inverse kinematics. `reach` calls it, moves the arm, and checks the answer with your `hand_at`.
+
+New here:
+
+- `math.acos(c)` gives the angle whose cosine is `c`, in radians.
+- `return None` hands back "no answer". `if q is None:` tests for it.
+- `print((x, y))` prints both numbers in brackets, as one pair.
+
+<CodeLab
+  id="working-backwards"
+  kind="arm"
+  scene="arm-bench"
+  maxTime={5}
+  toolbox={["hand_at"]}
+  saves={["ik"]}
+  variants={[
+    {
+      label: "Pad 1",
+      scene: { pad: [0.2, 0.15] },
+      call: "reach(0.20, 0.15, -1)",
+      checks: [
+        { type: "tip-at", target: "pad", tolerance: 0.002 },
+        { type: "no-collisions" },
+        { type: "expr", python: "arm.joints()[1] < 0", label: "Elbow up", fail: "The elbow is at {math.degrees(arm.joints()[1]):.0f}°. On the right, elbow up is a negative angle." },
+        { type: "expr", python: "[round(math.degrees(a), 1) for a in (ik(0.30, 0.0, -1) or [])] == [36.3, -62.7]", label: "ik(0.30, 0, -1) is (36.3°, −62.7°)", fail: "Yours gives {[round(math.degrees(a), 1) for a in (ik(0.30, 0.0, -1) or [])] or None}." },
+      ],
+    },
+    {
+      label: "Pad 2",
+      scene: { pad: [0.3, 0] },
+      call: "reach(0.30, 0.00, -1)",
+      checks: [
+        { type: "tip-at", target: "pad", tolerance: 0.002 },
+        { type: "no-collisions" },
+        { type: "expr", python: "arm.joints()[1] < 0", label: "Elbow up", fail: "The elbow is at {math.degrees(arm.joints()[1]):.0f}°. On the right, elbow up is a negative angle." },
+        { type: "expr", python: "[round(math.degrees(a), 1) for a in (ik(0.30, 0.0, -1) or [])] == [36.3, -62.7]", label: "ik(0.30, 0, -1) is (36.3°, −62.7°)", fail: "Yours gives {[round(math.degrees(a), 1) for a in (ik(0.30, 0.0, -1) or [])] or None}." },
+      ],
+    },
+    {
+      label: "Pad 3, left",
+      scene: { pad: [-0.25, 0] },
+      call: "reach(-0.25, 0.00, 1)",
+      checks: [
+        { type: "tip-at", target: "pad", tolerance: 0.002 },
+        { type: "no-collisions" },
+        { type: "expr", python: "[round(math.degrees(a), 1) for a in (ik(0.30, 0.0, -1) or [])] == [36.3, -62.7]", label: "ik(0.30, 0, -1) is (36.3°, −62.7°)", fail: "Yours gives {[round(math.degrees(a), 1) for a in (ik(0.30, 0.0, -1) or [])] or None}." },
+      ],
+    },
+    {
+      label: "Too far",
+      scene: { pad: [0.4, 0] },
+      call: "reach(0.40, 0.00, -1)",
+      checks: [
+        { type: "console", contains: "(0.4, 0.0) is out of reach" },
+        { type: "expr", python: "[round(math.degrees(a), 1) for a in (ik(0.30, 0.0, -1) or [])] == [36.3, -62.7]", label: "ik(0.30, 0, -1) is (36.3°, −62.7°)", fail: "Yours gives {[round(math.degrees(a), 1) for a in (ik(0.30, 0.0, -1) or [])] or None}." },
+      ],
+    },
+  ]}
+  notes={[
+    { when: "ik(0.20, 0.15, -1) is None", on: "fail", text: "Every point came out of reach. The law of cosines uses the squares of the lengths: `L1 * L1`." },
+    { when: "'atan2(x, y)' in sim.source", on: "fail", text: "`math.atan2` takes up first, then across: `atan2(y, x)`." },
+    { when: "abs(math.degrees(ik(0.20, 0.15, -1)[0]) + 16.3) < 1 and ik(0.20, 0.15, -1)[1] < 0", on: "fail", text: "The arm headed under the table. The shoulder's angle is the direction to the point minus the opening." },
+    { when: "ik(0.20, 0.15, -1)[1] > 0", on: "fail", text: "Multiply by `elbow`: the program that calls `ik` chooses which way the elbow turns." },
+    { when: "abs(math.degrees(ik(0.20, 0.15, -1)[0]) + 106.3) < 1", on: "fail", text: "The opening's two parts are the wrong way round. Up is the forearm's sine part, across is the upper arm and the forearm's cosine part." },
+    { when: "round(abs(math.degrees(ik(0.30, 0.0, -1)[1]))) == 117", on: "fail", text: "The top of the fraction is the wrong way round. It starts with `d2`: the further out the hand, the straighter the elbow." },
+    { when: "round(abs(math.degrees(ik(0.30, 0.0, -1)[1]))) in (24, 88)", on: "fail", text: "The bottom of the fraction is off. Pad 1 can't show it, because there the top is 0. It should be 2 × L1 × L2." },
+    { when: "round(math.degrees(ik(0.20, 0.15, -1)[0])) in (37, 127)", on: "fail", text: "One part of the opening is off. Up is `L2 * math.sin(q2)`, across is `L1 + L2 * math.cos(q2)`." },
+  ]}
+  hints={[
+    "`d2` is already d². The law of cosines needs L1² and L2² as well: `L1 * L1`.",
+    "The opening between the upper arm and the direction to the point is atan2(L2 × sin q2, L1 + L2 × cos q2).",
+    "`c = ((d2 - L1 * L1 - L2 * L2) / (2 * L1 * L2))` and `opening = math.atan2(L2 * math.sin(q2), L1 + L2 * math.cos(q2))`",
+  ]}
+  blankChoices={[
+    ["d2 - L1 - L2", "L1 * L1 + L2 * L2 - d2", "d2 - L1 * L1 - L2 * L2"],
+    ["L1 * L2", "2 * L1 * L2", "2 * (L1 + L2)"],
+    ["L2 * math.cos(q2)", "L2 * math.sin(q2)", "L1 + L2 * math.cos(q2)"],
+    ["L1 + L2 * math.cos(q2)", "L2 * math.cos(q2)", "L2 * math.sin(q2)"],
+  ]}
+  starter={`
+    import math
+    from toolbox import hand_at
+
+    def ik(x, y, elbow):
+        # The shoulder and elbow angles
+        # (radians) that put the hand at
+        # (x, y), or None. elbow is the
+        # sign of the elbow's angle, -1 or
+        # 1: on the right, -1 is elbow up
+        L1, L2 = arm.LINKS
+        d2 = x * x + y * y
+        # cos of the elbow's angle, by
+        # the law of cosines
+        c = ((___)
+             / (___))
+        if c < -1 or c > 1:
+            # too far, or too near
+            return None
+        q2 = elbow * math.acos(c)
+        # atan2 takes up, then across
+        direction = math.atan2(y, x)
+        opening = math.atan2(
+            ___,
+            ___)
+        q1 = direction - opening
+        return (q1, q2)
+
+    def reach(x, y, elbow):
+        q = ik(x, y, elbow)
+        if q is None:
+            print((x, y),
+                  "is out of reach")
+            return
+        a = round(math.degrees(q[0]), 1)
+        b = round(math.degrees(q[1]), 1)
+        print("shoulder", a, "elbow", b)
+        arm.move_joints([q[0], q[1]])
+        hx, hy = hand_at(q[0], q[1])
+        print("hand_at says",
+              round(hx, 3), round(hy, 3))
+
+    # Try it
+    reach(0.20, 0.15, -1)
+  `}
+  solution={`
+    import math
+    from toolbox import hand_at
+
+    def ik(x, y, elbow):
+        # The shoulder and elbow angles
+        # (radians) that put the hand at
+        # (x, y), or None. elbow is the
+        # sign of the elbow's angle, -1 or
+        # 1: on the right, -1 is elbow up
+        L1, L2 = arm.LINKS
+        d2 = x * x + y * y
+        # cos of the elbow's angle, by
+        # the law of cosines
+        c = ((d2 - L1 * L1 - L2 * L2)
+             / (2 * L1 * L2))
+        if c < -1 or c > 1:
+            # too far, or too near
+            return None
+        q2 = elbow * math.acos(c)
+        # atan2 takes up, then across
+        direction = math.atan2(y, x)
+        opening = math.atan2(
+            L2 * math.sin(q2),
+            L1 + L2 * math.cos(q2))
+        q1 = direction - opening
+        return (q1, q2)
+
+    def reach(x, y, elbow):
+        q = ik(x, y, elbow)
+        if q is None:
+            print((x, y),
+                  "is out of reach")
+            return
+        a = round(math.degrees(q[0]), 1)
+        b = round(math.degrees(q[1]), 1)
+        print("shoulder", a, "elbow", b)
+        arm.move_joints([q[0], q[1]])
+        hx, hy = hand_at(q[0], q[1])
+        print("hand_at says",
+              round(hx, 3), round(hy, 3))
+
+    # Try it
+    reach(0.20, 0.15, -1)
+  `}
+>
+  Write `ik`, then send the hand to three pads and one point it can't reach.
+</CodeLab>
+
+Pad 1 takes (90°, −90°), as you worked out. Pad 2 takes (36.3°, −62.7°). Pad 3 is on the left and takes (126.9°, 90°): there the elbow is up when its angle is positive, so `reach` is called with 1.
+
+The last line for Pad 2 ends in `-0.0`. That is a number a hair under zero, rounded.
+
+</Step>
+
+<Step>
+
+## Which answer?
+
+The hand is at (0.25, −0.04), with the elbow up. This is where it would take something off the table.
+
+<PredictPanel
+  question="Could the arm put its hand there with the elbow down as well?"
+  options={[
+    { label: "Yes, either way works", feedback: "For that, the elbow would need room below the line from the shoulder to the hand. Look at where the red ghost's elbow is." },
+    { label: "No: the elbow would be under the table", correct: true },
+    { label: "No: there is only one answer here", feedback: "On paper there are two. The point is 0.253 m from the shoulder, well inside the ring, and `ik` gives angles for −1 and for 1." },
+  ]}
+  explain="Elbow down needs the shoulder at −61°, and it stops at −20°. The elbow would also be 3 cm below the table top. `ik` knows nothing about limits or tables, so choosing is the program's job. For work on the table to the right, use elbow up: −1. On the left, elbow up is 1."
+>
+  <ArmExplorer mode="drag" showOther hand={[0.25, -0.04]} readouts={["angles"]} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Out of reach
+
+<Quiz>
+
+What does `ik(0.40, 0, -1)` do?
+
+<Option feedback="That could be a sensible thing to do, but the program that called `ik` has to decide it. `ik` only reports that no angles reach the point.">Gives the angles for the arm at full stretch</Option>
+<Option feedback="`math.acos(1.625)` would, with a math domain error. That is why `ik` tests `c` first.">Stops the program with an error</Option>
+<Option correct>Returns None</Option>
+
+<Explain>
+
+The cosine comes out as (0.16 − 0.0225 − 0.04) ÷ 0.06 = 1.625, and no angle has a cosine above 1. Every point beyond 0.35 m is like that. Nearer than 0.05 m, the cosine is below −1.
+
+From 0.05 m to 0.105 m `ik` does answer, but the elbow can't fold that far. The arm stops at its limit, and the console says so.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: full stretch
+
+<Quiz>
+
+A point is exactly 0.35 m from the shoulder. How many poses put the hand there?
+
+<Option correct>One</Option>
+<Option feedback="Here cos q2 = (0.1225 − 0.0625) ÷ 0.06 = 1, so the elbow's turn is 0°. +0° and −0° are the same pose.">Two</Option>
+<Option feedback="0.35 m is 0.15 + 0.20, both links in a line. The arm just reaches it.">None</Option>
+
+<Explain>
+
+The arm is straight, with the elbow at 0°. Move the point nearer and the elbow has to bend, one way or the other: two answers. Move it further and there are none.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: angles to a place
+
+<Quiz>
+
+Shoulder 45°, elbow −45°. Where is the hand?
+
+<Option feedback="Across and up are swapped. The forearm points at 45° − 45° = 0°, straight out to the right, so its 0.20 m goes across.">(0.106, 0.306)</Option>
+<Option feedback="That is the whole arm straight, at 45°, with the elbow at 0°.">(0.247, 0.247)</Option>
+<Option correct>(0.306, 0.106)</Option>
+
+<Explain>
+
+The upper arm adds 0.15 × cos 45° = 0.106 across and the same up. The forearm points at 0°, so it adds 0.20 across and nothing up.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: which way is the dock?
+
+<Quiz>
+
+On the map of a room, the dock is 0.3 m to the left of the rover and 0.3 m below it. What does `math.atan2(-0.3, -0.3)` give, in degrees?
+
+<Option feedback="Up ÷ across is 1, and 45° has that too, but it points up and to the right. atan2 sees that both numbers are negative.">45°</Option>
+<Option correct>−135°</Option>
+<Option feedback="That is the same direction, but atan2 answers between −180° and 180°.">225°</Option>
+
+<Explain>
+
+Down and to the left is midway between straight down, −90°, and straight left, −180°.
+
+You can now find the angles for any place the arm can reach. But how does the hand travel on its way there? That is lesson 9.3, Two views of one motion.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Inverse kinematics goes from a place to the angles. The elbow comes first, from the distance, by the law of cosines. Then the shoulder: the direction to the point minus the opening.
+- Most points have two answers, elbow up and elbow down. A point at full stretch has one. A point too far or too near has none.
+- An answer on paper is not always one the arm can use. Its limits and the table rule some out.
+- `ik` returns `None` when there is no answer, and the program that called it decides what to do.
+
+</Recap>
+
+</Step>
+
+</Lesson>
