@@ -1,0 +1,453 @@
+<Lesson>
+
+<Step>
+
+## One cell at a time
+
+Your program can read the map. Before it searches the whole flat, search a small room by hand. S is the start, and G, the goal, stands in a cup that is open at the bottom.
+
+At first only S has been found. Each press of Step checks one cell: is it G? If not, the free cells beside it are found, and wait for their turn. The number in a cell says how many steps it is from S, where each step goes one cell right, up, left or down.
+
+<Try>Press Step a few times and watch where the numbers appear. Then press Play and let the search find G.</Try>
+
+<GridSearch
+  mode="step"
+  grid={["..........", "..#####...", "..#...#...", "..#...#...", "..#...#...", "......#..."]}
+  start={[0, 5]}
+  goal={[4, 3]}
+  gate={{ type: "ran" }}
+/>
+
+<NumericAnswer answer={6} tolerance={0} hint="Let the search reach G, then read the line under the buttons. Can you find those steps in the picture?" explain="Four steps right along the bottom, then two up into the cup. Each cell's number is one more than that of the cell it was found from, so the numbers spread out from S in rings.">
+
+How many steps is the shortest route from S to G?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## The frontier
+
+The cells ringed in cyan have been found but not yet checked. They are the search's <Term def="The cells a search has found but not yet checked.">frontier</Term>.
+
+The search always takes the oldest one, the cell that has waited longest. This is called <Term def="A search that always checks the oldest cell on its frontier, so it spreads outward one step at a time.">breadth-first search</Term>.
+
+<Try>In the room above, switch on Show the order checked and press Play again.</Try>
+
+S is checked first. Next come the two cells one step away, numbers 2 and 3, then the three cells two steps away, numbers 4 to 6, and so on. Nothing is tried at random, and no cell is checked twice.
+
+A queue keeps this order, like people waiting at a shop: cells join at the back and leave from the front.
+
+</Step>
+
+<Step>
+
+## Oldest first, or newest?
+
+Now the flat, from the rover to the dock. Here you can also make the search do the opposite: check the newest cell on the frontier, the one it found last.
+
+<Try>Lock in your prediction and press Run, to see oldest first. Then switch on Take the newest cell first.</Try>
+
+<PredictPanel
+  question="With the newest cell first, what route does the search find?"
+  options={[
+    { label: "The same route", feedback: "For that, the order would have to make no difference. But the newest cell is nearly always beside the one just checked, so the search follows one trail, however long it gets." },
+    { label: "A longer route", correct: true },
+    { label: "No route at all", feedback: "For that, some cells would have to be lost. Every cell found stays on the frontier until it is checked. Only the order changes." },
+  ]}
+  explain="Oldest first finds 35 steps. It checks every cell one step away before any cell two steps away, so when it gets to the dock there is no shorter route left to find. Newest first finds 209 steps, or 20.9 m, up and down the flat. It follows one trail until it can go no further, and keeps whatever route that gives. It did check fewer cells, 298 against 469, for a route six times as long."
+>
+  <GridSearch mode="run" switches={["newest-first"]} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Put the search in order
+
+Here is the same search as a program. `neighbours(grid, cell)` gives the free cells beside a cell. You will see how in the next step.
+
+New here:
+
+- `deque([start])` makes a queue with one cell in it. `append` adds a cell at the back, and `popleft()` takes one from the front.
+- `while frontier:` goes round as long as there is something in the queue.
+- `came_from` is a dictionary: it keeps a value for each key. Here the key is a cell, and the value is the cell it was found from.
+- `n not in came_from` is true when `n` has not been found yet.
+- `None` means nothing. The start was not found from any cell.
+
+<OrderAndRun
+  id="search-order"
+  kind="rover"
+  scene="plan-flat"
+  maxTime={5}
+  recorder={[]}
+  before={`
+    from collections import deque
+    from toolbox import to_cell, to_xy
+    from toolbox import neighbours
+
+    grid = task.map
+    start = to_cell(task.start[0],
+                    task.start[1])
+    goal = to_cell(task.goal[0],
+                   task.goal[1])
+
+    # found but not yet checked
+    frontier = deque([start])
+    # every cell found, and the cell
+    # it was found from
+    came_from = {start: None}
+    checked = 0
+    while frontier:
+  `}
+  lines={[
+    "    cell = frontier.popleft()",
+    "    checked += 1",
+    "    if cell == goal: break",
+    "    for n in neighbours(grid, cell):",
+    "        if n not in came_from:",
+    "            came_from[n] = cell",
+    "            frontier.append(n)",
+  ]}
+  after={`
+
+    print("Checked", checked, "cells")
+    for cell in came_from:
+        plot("found", to_xy(cell))
+  `}
+  checks={[
+    { type: "expr", python: "goal in came_from", label: "The search finds the dock" },
+    { type: "console", contains: "Checked 469 cells", label: "It checks 469 cells, the dock's included" },
+  ]}
+  hint="Run the search in an order that works to continue."
+  explain="Take the oldest cell, count it, and stop if it is the goal. If not, look at the free cells beside it. Each one that is new gets a note of where it was found from, and joins the back of the queue. The last two lines work either way round."
+>
+  Put the loop of the search in order. The program draws a cyan dot on every cell it finds.
+</OrderAndRun>
+
+</Step>
+
+<Step>
+
+## Code it: the way back
+
+The loop stops when it reaches the goal, but it has no route yet. The route is in `came_from`, in pieces. In the small room, G is (4, 3) and was found from (4, 4), which was found from (4, 5), and so on back to S.
+
+New here:
+
+- `cell is not None` is true until `cell` is `None`.
+- `path.reverse()` turns a list round.
+- `return path, checked` gives back two values.
+- `0 <= row < len(grid)` is two comparisons in one.
+
+<CodeLab
+  id="search"
+  kind="rover"
+  scene="plan-flat"
+  maxTime={5}
+  recorder={[]}
+  height={640}
+  toolbox={["to_cell", "to_xy"]}
+  saves={["bfs", "neighbours", "is_free", "draw"]}
+  variants={[
+    {
+      label: "Small room",
+      call: "report(SMALL, (0, 5), (4, 3))",
+      checks: [
+        { type: "console", contains: "Route of 6 steps; checked 20 cells", label: "6 steps, after checking 20 cells" },
+        { type: "expr", python: "bfs(SMALL, (0, 5), (4, 3))[0] == [(0, 5), (1, 5), (2, 5), (3, 5), (4, 5), (4, 4), (4, 3)]", label: "The route runs from S to G", fail: "Your route is {bfs(SMALL, (0, 5), (4, 3))[0]}. It should start at S, (0, 5), and end at G, (4, 3)." },
+      ],
+    },
+    { label: "The flat", call: "draw(report(task.map, START, DOCK))" },
+  ]}
+  checks={[
+    { type: "console", contains: "Route of 35 steps; checked 469 cells", label: "35 steps, after checking 469 cells" },
+  ]}
+  notes={[
+    { when: "bfs(SMALL, (0, 5), (4, 3))[0][0] == (1, 5)", on: "fail", text: "In the small room your route has 6 cells. It should have 7, from the start to the goal. Did the loop stop before adding the start?" },
+    { when: "bfs(SMALL, (0, 5), (4, 3))[0] == []", on: "fail", text: "Your route is empty: the loop never began. `cell` starts as the goal, so the condition after `while` has to be true for the goal." },
+    { when: "bfs(SMALL, (0, 5), (4, 3))[0][0] == (4, 3) and bfs(SMALL, (0, 5), (4, 3))[0][-1] == (0, 5)", on: "fail", text: "Your route runs from the goal back to the start. It was built goal-first: reverse it." },
+  ]}
+  blankChoices={[
+    ["cell != start", "cell is not None", "cell != goal"],
+    ["came_from[goal]", "came_from[path]", "came_from[cell]"],
+  ]}
+  hints={[
+    "Start at the goal. Each cell's found-from cell is `came_from[cell]`. Keep stepping until there is nothing to step to.",
+    "The start was found from nothing: `came_from[start]` is `None`. So keep going while `cell is not None`.",
+    "`while cell is not None:` and `cell = came_from[cell]`",
+  ]}
+  starter={`
+    from collections import deque
+    from toolbox import to_cell, to_xy
+
+    # right, up, left, down
+    STEPS = [(1, 0), (0, -1),
+             (-1, 0), (0, 1)]
+
+    def is_free(grid, cell):
+        col, row = cell
+        return (0 <= row < len(grid)
+                and 0 <= col < len(grid[0])
+                and grid[row][col] == ".")
+
+    def neighbours(grid, cell):
+        # The free cells beside this one:
+        # right, up, left, down
+        found = []
+        for dc, dr in STEPS:
+            n = (cell[0] + dc,
+                 cell[1] + dr)
+            if is_free(grid, n):
+                found.append(n)
+        return found
+
+    def bfs(grid, start, goal):
+        # found but not yet checked,
+        # oldest first
+        frontier = deque([start])
+        # every cell found, and the cell
+        # it was found from
+        came_from = {start: None}
+        checked = 0
+        while frontier:
+            cell = frontier.popleft()
+            checked += 1
+            if cell == goal: break
+            for n in neighbours(grid, cell):
+                if n not in came_from:
+                    came_from[n] = cell
+                    frontier.append(n)
+        if goal not in came_from:
+            # no route
+            return None, checked
+        # Walk back from the goal, one
+        # found-from link at a time
+        path = []
+        cell = goal
+        while ___:
+            path.append(cell)
+            cell = ___
+        # it was built goal-first
+        path.reverse()
+        return path, checked
+
+    def report(grid, start, goal):
+        path, checked = bfs(
+            grid, start, goal)
+        print("Route of", len(path) - 1,
+              "steps; checked", checked,
+              "cells")
+        return path
+
+    def draw(path):
+        points = []
+        for cell in path:
+            points.append(to_xy(cell))
+        plot("route", points)
+
+    SMALL = [
+        "..........",
+        "..#####...",
+        "..#...#...",
+        "..#...#...",
+        "..#...#...",
+        "......#...",
+    ]
+    START = to_cell(task.start[0],
+                    task.start[1])
+    DOCK = to_cell(task.goal[0],
+                   task.goal[1])
+
+    # Try it
+    report(SMALL, (0, 5), (4, 3))
+  `}
+  solution={`
+    from collections import deque
+    from toolbox import to_cell, to_xy
+
+    # right, up, left, down
+    STEPS = [(1, 0), (0, -1),
+             (-1, 0), (0, 1)]
+
+    def is_free(grid, cell):
+        col, row = cell
+        return (0 <= row < len(grid)
+                and 0 <= col < len(grid[0])
+                and grid[row][col] == ".")
+
+    def neighbours(grid, cell):
+        # The free cells beside this one:
+        # right, up, left, down
+        found = []
+        for dc, dr in STEPS:
+            n = (cell[0] + dc,
+                 cell[1] + dr)
+            if is_free(grid, n):
+                found.append(n)
+        return found
+
+    def bfs(grid, start, goal):
+        # found but not yet checked,
+        # oldest first
+        frontier = deque([start])
+        # every cell found, and the cell
+        # it was found from
+        came_from = {start: None}
+        checked = 0
+        while frontier:
+            cell = frontier.popleft()
+            checked += 1
+            if cell == goal: break
+            for n in neighbours(grid, cell):
+                if n not in came_from:
+                    came_from[n] = cell
+                    frontier.append(n)
+        if goal not in came_from:
+            # no route
+            return None, checked
+        # Walk back from the goal, one
+        # found-from link at a time
+        path = []
+        cell = goal
+        while cell is not None:
+            path.append(cell)
+            cell = came_from[cell]
+        # it was built goal-first
+        path.reverse()
+        return path, checked
+
+    def report(grid, start, goal):
+        path, checked = bfs(
+            grid, start, goal)
+        print("Route of", len(path) - 1,
+              "steps; checked", checked,
+              "cells")
+        return path
+
+    def draw(path):
+        points = []
+        for cell in path:
+            points.append(to_xy(cell))
+        plot("route", points)
+
+    SMALL = [
+        "..........",
+        "..#####...",
+        "..#...#...",
+        "..#...#...",
+        "..#...#...",
+        "......#...",
+    ]
+    START = to_cell(task.start[0],
+                    task.start[1])
+    DOCK = to_cell(task.goal[0],
+                   task.goal[1])
+
+    # Try it
+    report(SMALL, (0, 5), (4, 3))
+  `}
+>
+  Walk back from the goal. Fill in how long the loop goes on, and which cell comes next.
+</CodeLab>
+
+Press the chip The flat to see your route to the dock, in yellow.
+
+</Step>
+
+<Step>
+
+## The price of rings
+
+Your program found a route of 35 steps, or 3.5 m, after checking 469 cells. This is the same search, slowed down so that you can watch it.
+
+<Try>Press Run and watch the corner behind the rover. When the search has ended, look for the cells it never checked.</Try>
+
+<GridSearch mode="run" gate={{ type: "ran" }} />
+
+The flat has 492 free cells, and only 23 were left unchecked, all in the corner beyond the dock. The search went through the corner behind the rover too, where no short route to the dock could lead.
+
+It does not know which way the dock is. Of each cell it asks only one thing: is this the dock?
+
+</Step>
+
+<Step>
+
+## Check: why the first is the shortest
+
+<Quiz>
+
+Breadth-first search stops at the first route it finds to the goal. Why is that a shortest one?
+
+<Option feedback="It never compares routes. It finds each cell once, and because of the order that is by a shortest way.">It tries every route and keeps the shortest</Option>
+<Option correct>It checks every cell one step away before any cell two steps away, and so on, so nothing shorter was left</Option>
+<Option feedback="In the flat it was checked after 469 of 492 cells, but in the small room after 20 of 48. The order makes the route short, not the count.">The goal is always the last cell it checks</Option>
+
+<Explain>
+
+When the search reaches a cell 35 steps away, it has already checked every cell 34 steps away or nearer. If the dock were nearer, it would have been found by then.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: a point and its cell
+
+<Quiz>
+
+On the flat's map, LEFT is −1.30, TOP is 1.10 and CELL is 0.10, all in metres. Which cell holds the point (−0.42, 0.13)?
+
+<Option feedback="That row was counted from the bottom edge. Rows count down from the top: (1.10 − 0.13) ÷ 0.10 = 9.7, so row 9.">(8, 12)</Option>
+<Option feedback="8.8 and 9.7 were rounded here. Drop the fraction instead: a cell holds everything from its left edge to its right edge.">(9, 10)</Option>
+<Option correct>(8, 9)</Option>
+
+<Explain>
+
+(−0.42 + 1.30) ÷ 0.10 = 8.8, so column 8. (1.10 − 0.13) ÷ 0.10 = 9.7, so row 9. The column comes first.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: which rule wins
+
+<Quiz>
+
+In lesson 6.2 the wall follower tested 'avoid' before 'follow'. What decided which of them won when both conditions were true?
+
+<Option correct>The order of the `if` and `elif` lines: the first true one runs</Option>
+<Option feedback="The rules had no numbers to compare. The chain stops at the first true condition.">The rule with the bigger number</Option>
+<Option feedback="In an `if`/`elif` chain only one branch runs. The rest are skipped, true or not.">Both ran, one after the other</Option>
+
+<Explain>
+
+Order decides here too. The queue sets which cell is checked next, and that order is what makes the route short.
+
+But rings spread every way alike. In lesson 8.3, A hint saves work, the search gets a guess of how far each cell still is from the dock.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- The frontier is what has been found and not yet checked. Breadth-first search checks it oldest first, one ring after another.
+- `came_from` holds the cell each cell was found from. Walk it back from the goal to get the route.
+- The first route breadth-first search finds has the fewest steps. It may check almost every cell to find it.
+
+</Recap>
+
+</Step>
+
+</Lesson>
