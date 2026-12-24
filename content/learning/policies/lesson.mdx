@@ -1,0 +1,399 @@
+import { BottleReplay } from "./bottle-replay";
+import { FitTheLine } from "./fit-the-line";
+import { MyAnswersLab } from "./my-answers-lab";
+import { SteerAtSpots } from "./steer-at-spots";
+
+<Lesson>
+
+<Step>
+
+## The bottle that got away
+
+This is the fourth item in lesson 9.6's last run. The fingertips close 1 cm above the table, as they do for every box and can. The bottle squirts out and rolls off the table.
+
+<BottleReplay />
+
+The console said "Missed the blue bottle", and the other nine items were sorted by 59.3 s.
+
+Show a person that once, and they hold the next bottle by its middle. Nobody writes them a rule. They learn from seeing it done and from trying. This chapter asks how much of that a robot can do.
+
+<Quiz>
+
+New kinds of object keep arriving on a sorting line. What does its program need?
+
+<Option feedback="That is what 9.6 did, and the bottle was the first object without one. A line with a thousand kinds of object would need a thousand rules, each written and tested by someone.">A rule for each new object</Option>
+<Option correct>Behaviour it can learn from examples</Option>
+<Option feedback="Speed doesn't help an arm that holds the object in the wrong place.">A faster arm</Option>
+
+<Explain>
+
+Then a new object needs new examples, not new code. Grasping from examples needs cameras and very large networks, which lesson 10.5 looks at. Steering a rover from examples needs neither, so this chapter starts there.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Your programs are policies
+
+Look back at the line follower of lesson 5.4:
+
+```python
+turn = KP * line_error()
+```
+
+Each time round the loop it takes what the sensors say and turns it into a command. A rule from what the robot observes to what it does is a <Term def="A rule that turns what a robot observes into what it does.">policy</Term>. What it observes is its <Term def="What a policy gets to work with: the sensor readings, or numbers worked out from them.">observation</Term>. What it does is its <Term def="What a policy tells the robot to do, such as a speed and a turn rate.">action</Term>.
+
+The vacuum of lesson 6.5 and the route follower of 8.5 are policies too, written by hand.
+
+<Sort
+  buckets={["Observation", "Action"]}
+  items={[
+    { text: "line_error() reads 0.67", bucket: "Observation" },
+    { text: "robot.drive(0.25, 1.5)", bucket: "Action" },
+    { text: "The scanner reads 0.31 m ahead", bucket: "Observation" },
+    { text: "Open the fingers", bucket: "Action" },
+    { text: "The bumper is pressed", bucket: "Observation" },
+    { text: "Turn at 2 rad/s", bucket: "Action" },
+  ]}
+  explain="A policy's whole job is to get from the first box to the second."
+>
+
+Sort these into what a policy gets and what it gives.
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Steer it yourself
+
+Now you are the policy. The rover is set down beside the tape at nine places. A window in its nose shows its two outer floor sensors.
+
+<Try>At each place, choose how hard to turn to bring the rover back to the tape. The green line is where it goes in the next 0.5 s, at 0.25 m/s, if it holds that turn.</Try>
+
+<SteerAtSpots />
+
+`line_error()` is the right sensor minus the left, as in lesson 5.4. It is positive when the tape is to the left, and a turn to the left is positive too.
+
+Each answer is an <Term def="One observation together with the action someone chose for it. A policy can be fitted to many of them.">example</Term>: what you saw, and what you would do.
+
+</Step>
+
+<Step>
+
+## One line through the answers
+
+Here are the nine answers as dots, with the reading across and the turn up. The thin upright sticks are the misses: how far each answer is from the blue line.
+
+<Try>Drag the end of the line, or use the slider, until the total squared miss is as small as you can make it.</Try>
+
+<FitTheLine />
+
+The line is a policy with one knob, its slope k:
+
+$$
+\text{turn} = k \times \text{error}
+$$
+
+Choosing k so that the policy's turns match the examples as closely as possible is called <Term def="Choosing a rule's numbers so that what it gives matches a set of examples as closely as possible.">fitting</Term>. For the sample answers, the smallest total is 0.41 (rad/s)².
+
+</Step>
+
+<Step>
+
+## Why square the misses?
+
+<Quiz>
+
+The total adds up the square of each miss. Why square them first?
+
+<Option feedback="Squaring makes a small miss smaller: 0.2² = 0.04.">To make the numbers bigger</Option>
+<Option feedback="Units don't decide it. Without squaring, a miss of +1 and a miss of −1 would add up to nothing.">Because turns are in rad/s</Option>
+<Option correct>So misses above and below the line can't cancel, and one big miss counts for more than two small ones</Option>
+
+<Explain>
+
+A miss of 1 adds 1 to the total. Two misses of 0.5 add only 0.25 each, 0.5 together. So the best line would rather be a little wrong in many places than very wrong in one.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The best k, worked out
+
+Dragging gets you close. A formula gets you there exactly. Σ means "add these up for all the examples":
+
+$$
+k = \frac{\Sigma(\text{error} \times \text{turn})}{\Sigma(\text{error}^2)}
+$$
+
+Multiply each example's error by its turn and add those up. Add up the squares of the errors. Divide the first sum by the second.
+
+<Reveal label="Why this formula">
+
+Draw the total squared miss, $\Sigma(\text{turn} - k \times \text{error})^2$, against $k$ and you get a bowl. At its lowest point, a small change of $k$ changes the total by nothing. That happens when
+
+$$
+\Sigma\,\text{error} \times (\text{turn} - k \times \text{error}) = 0
+$$
+
+Rearranged, that is the formula above.
+
+</Reveal>
+
+<NumericAnswer answer={2.16} unit="rad/s" tolerance={0.01} hint="Divide 10.71 by 4.96." explain="10.71 ÷ 4.96 = 2.16 rad/s. The places with an error of 1 or −1 count most: their error multiplies their turn, and their squares are the largest.">
+
+For the sample answers, Σ(error × turn) = 10.71 and Σ(error²) = 4.96. What is k?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: fit the gain
+
+Write `fit_gain`, then let the fitted policy drive.
+
+New here:
+
+- `SAMPLE` is a list of pairs, one for each place.
+- `for e, turn in examples:` takes each pair apart: its error goes into `e` and its turn into `turn`.
+
+The program keeps two running totals: `sxy` for the top of the formula and `sxx` for the bottom.
+
+<MyAnswersLab label="Your answers">
+
+<CodeLab
+  id="policies"
+  kind="rover"
+  scene="test-loop"
+  recorder={["wheels", "line"]}
+  toolbox={["line_error"]}
+  maxTime={30}
+  hint="Pass the Sample answers case to continue."
+  variants={[
+    { label: "Sample answers", call: "drive(SAMPLE)" },
+    { label: "Your answers", call: "print(\"Your nine answers are not all in yet. Give them in the step 'Steer it yourself', then run this again.\")", checks: [], maxTime: 22 },
+  ]}
+  checks={[
+    { type: "laps", count: 1, maxLapTime: 25, label: "One lap, in under 25 s" },
+    { type: "stays-on-line", label: "Never off the tape for more than 0.5 s" },
+    { type: "expr", python: "abs(fit_gain([(0.5, 1), (1, 3)]) - 2.8) < 0.001", label: "`fit_gain([(0.5, 1), (1, 3)])` is 2.8", fail: "It gave {fit_gain([(0.5, 1), (1, 3)]):.2f}. The sums are 0.5 × 1 + 1 × 3 = 3.5 and 0.25 + 1 = 1.25, and 3.5 ÷ 1.25 = 2.8." },
+    { type: "expr", python: "abs(fit_gain(SAMPLE) - 2.16) < 0.01", label: "The sample answers give k = 2.16", fail: "They gave {fit_gain(SAMPLE):.2f}." },
+  ]}
+  notes={[
+    { when: "sim.error == 'ZeroDivisionError' and 'sxx/sxy' not in sim.source.replace(' ', '')", on: "error", text: "`sxx` came to 0, because the errors left and right of the tape cancel. Add up their squares, which are never negative." },
+    { when: "'MINE' not in globals() and abs(fit_gain(SAMPLE)) < 0.005", on: "fail", text: "K = 0.0, so the rover never turned. In `sxy`, left of the tape cancels right of it. Multiply each turn by its error before you add it: two negative numbers make a positive one." },
+    { when: "'sxx/sxy' in sim.source.replace(' ', '') and 0.005 < fit_gain(SAMPLE) < 0.83", on: "fail", text: "K = {fit_gain(SAMPLE):.2f}, too gentle for a corner, which needs 0.83 rad/s. Is the division the right way up?" },
+    { when: "'sxx+turn*turn' in sim.source.replace(' ', '')", on: "fail", text: "`sxx` adds up the squares of the errors, not of the turns." },
+    { when: "'MINE' not in globals() and abs(fit_gain(SAMPLE) - 1) < 0.005", on: "fail", text: "K = 1.0, because your two sums are the same. `sxy` adds up error times turn, and `sxx` adds up error times error." },
+    { when: "'MINE' in globals() and abs(fit_gain([(0.5, 1), (1, 3)]) - 2.8) < 0.001 and fit_gain(MINE) <= -0.05", text: "Your nine answers give K = {fit_gain(MINE):.2f}. A gain below 0 turns away from the tape, so the rover left it at the first corner. When the reading is positive, the tape is to the left: turn left." },
+    { when: "'MINE' in globals() and abs(fit_gain([(0.5, 1), (1, 3)]) - 2.8) < 0.001 and abs(fit_gain(MINE)) < 0.05", text: "Your nine answers give K = {abs(fit_gain(MINE)):.2f}, a policy that hardly steers at all. It drove straight on at the first corner. Give some firmer turns in the step 'Steer it yourself', then run this again." },
+    { when: "'MINE' in globals() and abs(fit_gain([(0.5, 1), (1, 3)]) - 2.8) < 0.001 and fit_gain(MINE) >= 0.05 and sim.off_tape > 0.5", text: "Your nine answers give K = {fit_gain(MINE):.2f}. That may do on a straight, but a corner of this loop needs a turn of about 0.83 rad/s, and this policy never turns faster than {fit_gain(MINE):.2f}. For a policy that gets round, turn harder where the reading is 1 or −1." },
+    { when: "'MINE' in globals() and abs(fit_gain([(0.5, 1), (1, 3)]) - 2.8) < 0.001 and len(sim.laps) > 0 and sim.off_tape <= 0.5", text: "Your nine answers give K = {fit_gain(MINE):.2f}, and the rover laps in {sim.laps[0]:.1f} s. That is your steering, driving by itself." },
+  ]}
+  hints={[
+    "Each example adds its error times its turn to `sxy`.",
+    "`sxx` adds up the squares of the errors: `e * e`.",
+    "`sxy = sxy + e * turn` and `sxx = sxx + e * e`",
+  ]}
+  blankChoices={[
+    ["turn", "e * turn", "e * e"],
+    ["e * e", "e", "e * turn"],
+  ]}
+  starter={`
+    from toolbox import line_error
+
+    # (error, turn) for the nine places
+    SAMPLE = [
+        (-1, -2.5), (-1, -2.0),
+        (-0.67, -1.2), (-0.17, -0.3),
+        (0, 0),
+        (0.17, 0.3), (0.67, 1.2),
+        (1, 2.0), (1, 2.5),
+    ]
+
+    def fit_gain(examples):
+        # The k for turn = k * error
+        # with the least squared miss
+        sxy = 0
+        sxx = 0
+        for e, turn in examples:
+            sxy = sxy + ___
+            sxx = sxx + ___
+        return sxy / sxx
+
+    def drive(examples):
+        K = fit_gain(examples)
+        print("K =", round(K, 2))
+        while True:
+            turn = K * line_error()
+            robot.drive(0.25, turn)
+            sleep(0.02)
+  `}
+  solution={`
+    from toolbox import line_error
+
+    # (error, turn) for the nine places
+    SAMPLE = [
+        (-1, -2.5), (-1, -2.0),
+        (-0.67, -1.2), (-0.17, -0.3),
+        (0, 0),
+        (0.17, 0.3), (0.67, 1.2),
+        (1, 2.0), (1, 2.5),
+    ]
+
+    def fit_gain(examples):
+        # The k for turn = k * error
+        # with the least squared miss
+        sxy = 0
+        sxx = 0
+        for e, turn in examples:
+            sxy = sxy + e * turn
+            sxx = sxx + e * e
+        return sxy / sxx
+
+    def drive(examples):
+        K = fit_gain(examples)
+        print("K =", round(K, 2))
+        while True:
+            turn = K * line_error()
+            robot.drive(0.25, turn)
+            sleep(0.02)
+  `}
+>
+  Fill in what each example adds to the two sums. The case "Your answers" runs `drive` with the nine answers you gave.
+</CodeLab>
+
+</MyAnswersLab>
+
+With the sample answers K is 2.16, and the rover laps in 18.8 s. Look at the line that steers: `turn = K * line_error()`. That is lesson 5.4's P controller. This time nobody chose the gain. It came out of nine examples.
+
+<Try>Press the chip "Your answers" to watch your own steering drive.</Try>
+
+</Step>
+
+<Step>
+
+## What the line can't copy
+
+<Quiz>
+
+The sample answers turned at 2.5 rad/s at 40 mm from the tape's middle, and at 2.0 rad/s at 25 mm. What does the fitted policy do at those two places?
+
+<Option correct>The same at both: the reading is 1 at both, so it turns at 2.16 × 1 both times</Option>
+<Option feedback="Only if the reading could tell the two apart. From 16 mm to 44 mm it is 1.">Turns harder at 40 mm</Option>
+<Option feedback="Same reading, same turn: the policy has nothing else to go on.">Turns harder at 25 mm</Option>
+
+<Explain>
+
+You saw where the rover was. The policy sees only what its sensors report. So a learned policy can copy only the part of what you did that shows in its observations.
+
+Here that costs little. With a camera, deciding what the robot should look at is most of the problem.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Half as firm
+
+<NumericAnswer answer={1.08} unit="rad/s" tolerance={0.01} hint="Every turn is halved and the errors stay as they are. What happens to the two sums?" explain="Half the turns, half the gain: 2.16 ÷ 2 = 1.08 rad/s. At full error the rover then turns at 1.08 rad/s. This loop's corners need 0.25 ÷ 0.30 = 0.83, so it still laps, with less to spare. In our runs a gain of 0.9 gets round too, and 0.8 leaves the tape at 7.5 s.">
+
+Suppose every sample answer had been half as firm: 1.25 rad/s instead of 2.5, and so on. What gain would `fit_gain` give?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: two examples
+
+<Quiz>
+
+Two examples: error 0.5 with turn 1.0, and error 1.0 with turn 2.0. What gain does `fit_gain` give?
+
+<Option feedback="That is the average of the two turns. The fit asks which k makes k × error match each turn, and 2 matches both exactly.">1.5</Option>
+<Option correct>2.0</Option>
+<Option feedback="That is Σ(error × turn): 0.5 + 2.0. Divide it by Σ(error²) = 0.25 + 1 = 1.25.">2.5</Option>
+
+<Explain>
+
+2.5 ÷ 1.25 = 2.0. Both dots lie on the line turn = 2 × error, so the total squared miss is 0.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the bottle
+
+<Quiz>
+
+In lesson 9.6, why did the bottle get away?
+
+<Option feedback="It weighed 2 N, the same as the package in lesson 9.4. Where the fingers touched it decided it.">It was too heavy for the arm</Option>
+<Option feedback="`arm.look()` reported a blue bottle. The program then gripped it like a box.">`arm.look()` didn't see it</Option>
+<Option correct>The fingertips closed 1 cm above the table, below its middle, and it squirted out</Option>
+
+<Explain>
+
+The program knew it was a bottle and had no rule for one. The fix was one more rule, for that one kind of object.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the hand-made follower
+
+<Quiz>
+
+In lesson 5.4, how long did the proportional follower take to lap the test loop, with KP at 3 rad/s and a speed of 0.25 m/s?
+
+<Option feedback="That was the follower with one sensor, which wriggles along the tape's edge.">25.8 s</Option>
+<Option correct>18.7 s</Option>
+<Option feedback="That was the two-sensor follower, which turns at full rate one way or the other.">24.5 s</Option>
+
+<Explain>
+
+The fitted gain, 2.16 rad/s, took 18.8 s. Fitted to examples, the policy came out as a P controller much like the one you wrote by hand.
+
+One reading and one gain are enough for tape. A corridor takes more: how near the walls are, ahead and to each side. In the next lesson, Teach by driving, you drive three laps yourself, and a small network with 113 knobs is fitted to them.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A policy is a rule from observation to action. Every program in this course that reads a sensor and acts on it is one, written by hand.
+- A policy can be fitted to examples instead: turn = k × error, with k = Σ(error × turn) ÷ Σ(error²). That line has the least total squared miss.
+- Fitted to the sample answers, k = 2.16 rad/s, and the rover laps like 5.4's follower. The examples gave back a P controller.
+- A fitted policy copies only what its observations show. The reading is the same at 25 mm and at 40 mm, so no policy that uses it can copy a difference you made there.
+
+</Recap>
+
+</Step>
+
+</Lesson>
