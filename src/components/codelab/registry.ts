@@ -10,6 +10,7 @@
 import { useSyncExternalStore } from "react";
 import type { LabKind, LabResult, LabWorld, Recording, ReplaySpec } from "@/lib/python";
 import type { Playback } from "./playback";
+import type { StateLook } from "./recorder";
 
 /** A run of a lab that has played to its end. */
 export type SharedRun = {
@@ -39,6 +40,8 @@ export type SharedLab = {
    * "which moment is the learner looking at?". It changes on every playback frame, so subscribe to it directly.
    */
   player?: Playback;
+  /** The lab's `machine`: its states in order, and their colours. A recorder of this lab's run colours its state lane the same way. */
+  states?: StateLook;
 };
 
 const labs = new Map<string, SharedLab>();

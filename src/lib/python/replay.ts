@@ -32,12 +32,14 @@ export type ReplaySpec = {
   rover?: Partial<RoverParams> | "cargo";
   /** A race on generated tracks: the seeds of all its tracks, in order. The run in the link is on the one its `variant` names. */
   tracks?: number[];
+  /** A project in generated rooms: the seeds of all its rooms, in order. The run in the link is in the one its `variant` names. */
+  rooms?: number[];
   /** Seeds the simulator's noise and Python's `random`. Left out, the simulator's own. */
   seed?: number;
   /** Cap on simulated seconds. */
   maxTime?: number;
   pen?: boolean;
-  show?: { range?: boolean; heading?: boolean };
+  show?: { range?: boolean; heading?: boolean; coverage?: boolean };
   /** The toolbox functions the program imports, as they were when it ran. */
   toolbox?: { name: string; source: string; lesson: string }[];
   /** The lab the run was made in. */

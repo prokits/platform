@@ -10,7 +10,7 @@ import { DEFAULT_MAX_TIME, type Recording, type ReplaySpec, type Scene, SceneErr
 import { useDelayed, useStable } from "./hooks";
 import { CodeText } from "./inline";
 import { type Mark, type PickMoment, type Player, judgePick, numberMarks } from "./playback";
-import { type Lane, type TimeFlag, lanesFor } from "./recorder";
+import { type Lane, type StateLook, type TimeFlag, lanesFor } from "./recorder";
 import { DeckRow, RecorderDeck, SetupProblem, WorldNotes, usePlayer } from "./recorder-deck";
 import { useLabRun, useSharedLab } from "./registry";
 import { type RunJob, useComputedRun, useSeen } from "./replay-run";
@@ -26,8 +26,16 @@ export type FlightRecorderProps = {
    * `replay`: the world and a timeline only, played once by itself when it comes on screen.
    */
   mode?: "full" | "replay";
-  /** The lanes under the picture, top to bottom. A rover run shows `["wheels"]` unless told otherwise. */
+  /**
+   * The lanes under the picture, top to bottom. A rover run shows `["wheels"]` unless told otherwise, with the
+   * state lane above it when the program plotted its state.
+   */
   lanes?: Lane[];
+  /**
+   * The states in the order of the lab's `machine`, so that the state lane gives each the colour it has in the lab.
+   * A recorder of a lab on the page (`source: { lab }`) takes them from that lab; say them for a replay link.
+   */
+  states?: string[];
   /** Notes on the run: a time and a few words, and a place in the world (`x`, `y`, metres) when there is one to point at. */
   marks?: Mark[];
   /** Ask the learner to find a moment. Holds the step until the time they pick falls inside `window`. */
@@ -69,7 +77,7 @@ function FromLab({ id, ...rest }: Rest & { id: string }) {
   const take = run?.takes[run.shown]?.layout ? run.takes[run.shown] : null;
   const scene = (take && run ? run.worlds[run.shown] : lab.worlds()[0])?.scene;
   if (!scene) return <Placeholder />;
-  return <Recorder {...rest} take={take} scene={scene} idle="Run the program in the code lab first. Its run shows up here." />;
+  return <Recorder {...rest} take={take} scene={scene} look={lab.states} idle="Run the program in the code lab first. Its run shows up here." />;
 }
 
 function FromLink({ link, ...rest }: Rest & { link: string }) {
@@ -121,6 +129,8 @@ function Recorder({
   scene,
   mode = "full",
   lanes: asked,
+  states: rawStates,
+  look,
   marks: rawMarks,
   pickMoment: rawPick,
   title,
@@ -133,6 +143,8 @@ function Recorder({
 }: Rest & {
   take: Recording | null;
   scene: Scene;
+  /** The machine of the lab the run came from. `states` goes first when both are given. */
+  look?: StateLook;
   /** Where to open the run, s. */
   at?: number;
   /** What to say while there is no run and none is on its way. */
@@ -143,7 +155,11 @@ function Recorder({
   const frame = useRef<HTMLDivElement>(null);
   const player = usePlayer(take, frame, { autoplay: mode === "replay", at });
   const askedLanes = useStable(asked);
-  const lanes = useMemo(() => lanesFor(scene.kind, askedLanes), [scene.kind, askedLanes]);
+  // With no lanes asked for, a run that plotted its state shows it: the wheels alone say little about a state machine.
+  const hasStates = Boolean(take?.texts.has("state"));
+  const lanes = useMemo(() => lanesFor(scene.kind, askedLanes ?? (hasStates ? ["state", "wheels"] : undefined)), [scene.kind, askedLanes, hasStates]);
+  const ownStates = useStable(rawStates);
+  const states = useMemo<StateLook | undefined>(() => (ownStates ? { states: ownStates } : look), [ownStates, look]);
   const marks = useStable(rawMarks);
   const pickMoment = useStable(rawPick);
   const numbered = useMemo(() => numberMarks(marks, take?.duration ?? 0), [marks, take]);
@@ -169,7 +185,7 @@ function Recorder({
   else if (!take && problem) status = { tone: "red", text: "Could not run" };
 
   return (
-    <RecorderDeck frame={frame} player={player} scene={scene} mode={mode} lanes={lanes} title={title} status={status} flags={flags} caption={caption} over={<WorldNotes player={player} pins={numbered} />}>
+    <RecorderDeck frame={frame} player={player} scene={scene} mode={mode} lanes={lanes} states={states} title={title} status={status} flags={flags} caption={caption} over={<WorldNotes player={player} pins={numbered} />}>
       {!take && !busy && (problem || idle) && (
         <DeckRow className={cn("text-sm font-semibold leading-snug", problem ? "text-red" : "text-ink-2")} data-recorder-idle>
           {problem ?? idle}

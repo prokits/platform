@@ -124,11 +124,21 @@ function ghostPlot(points: PlotSample[]): PlotSample[] {
 function Plots({ lab }: { lab: LabController }) {
   useLabFrame(lab);
   const recording = lab.recording;
-  const names = recording ? [...recording.plots.keys()] : [];
+  // Numbers are lines on this chart. Text (a state's name) is bands in a lane of the recorder strip, not a line here.
+  const names = recording ? [...recording.plots.keys()].filter((name) => !recording.texts.has(name)) : [];
   if (!recording || names.length === 0) {
+    const text = recording ? [...recording.texts.keys()] : [];
     return (
-      <div className="absolute inset-0 px-3 py-2 text-[0.8125rem] leading-snug text-ink-3">
-        Nothing plotted yet. Call <span className="font-mono text-ink-2">plot(&quot;name&quot;, value)</span> inside your loop to chart a value over time.
+      <div className="absolute inset-0 px-3 py-2 text-[0.8125rem] leading-snug text-ink-3" data-lab-plots-empty>
+        {text.length > 0 ? (
+          <>
+            <span className="font-mono text-ink-2">plot(&quot;{text[0]}&quot;, ...)</span> was given text, which is drawn as bands of colour under the picture. A number you plot is charted here.
+          </>
+        ) : (
+          <>
+            Nothing plotted yet. Call <span className="font-mono text-ink-2">plot(&quot;name&quot;, value)</span> inside your loop to chart a value over time.
+          </>
+        )}
       </div>
     );
   }
@@ -182,10 +192,10 @@ export function OutputPanel({ lab, onGoToLine, className }: { lab: LabController
   const [tab, setTab] = useState("console");
   // Once the learner has picked a tab, it is theirs: only an error moves it after that.
   const [byHand, setByHand] = useState(false);
-  const plots = useLab(lab, (l) => l.recording?.plots.size ?? 0);
+  const plots = useLab(lab, (l) => l.recording?.charted ?? 0);
   const error = useLab(lab, (l) => Boolean(l.outcome?.error));
   // The whole program has run and it plotted nothing.
-  const bare = useLab(lab, (l) => Boolean(l.recording?.done) && l.recording?.plots.size === 0);
+  const bare = useLab(lab, (l) => Boolean(l.recording?.done) && l.recording?.charted === 0);
   const plotted = plots > 0;
   const [seen, setSeen] = useState({ plotted: false, error: false, bare: false });
   if (seen.plotted !== plotted || seen.error !== error || seen.bare !== bare) {

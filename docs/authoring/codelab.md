@@ -88,10 +88,11 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 | `hints` | `string[]` | none | Up to three hints, from a nudge to nearly the answer. See [Hints](#hints). |
 | `blankChoices` | `string[][]` | none | On a phone, a list to pick from for each `___` in the starter, in order. See [Blanks](#blanks). |
 | `recorder` | `Lane[]` | `["wheels"]` for a rover lab | The lanes of the strip under the picture. `[]` hides it. See [Recorder strip](#recorder-strip). |
+| `machine` | `{ states, arrows, colours? }` | none | Rover labs: the program's state diagram, drawn beside the picture and lit from `plot("state", state)` as the run plays. See [States](#states-text-in-plot-the-state-lane-and-the-diagram). |
 | `measure` | `string` | none | Inside a `<PredictPanel>` whose answer is `"measured"`: the number of the run to hand back. See [Inside a PredictPanel](#inside-a-predictpanel). |
 | `ghosts` | `number` | 0 | Keep this many earlier runs in the picture, faint, to compare with the newest. See [Ghosts of earlier runs](#ghosts-of-earlier-runs). |
 | `pen` | `boolean` | the scene's | Rover labs: the rover's pen is down, so its path stays as a solid ink line. A scene can say `pen: true` as well. See [Drawing a shape](#drawing-a-shape-the-pen-and-trail-near). |
-| `show` | `{ range?: boolean, heading?: boolean }` | decided by the program | Rover labs: draw the distance sensor and its Range readout, or the Heading readout, whatever the program does (`true`), or never (`false`). See [The sensor in the picture](#the-sensor-in-the-picture). |
+| `show` | `{ range?: boolean, heading?: boolean, coverage?: boolean }` | decided by the program and the checks | Rover labs: draw the distance sensor and its Range readout, or the Heading readout, whatever the program does (`true`), or never (`false`). See [The sensor in the picture](#the-sensor-in-the-picture). `coverage` tints the floor the rover has been over and shows the Covered readout; a lab with a `coverage` check has both without asking. See [Coverage](#coverage-getting-stuck-and-floor-that-ends). |
 | `saves` | `string[]` | none | Functions to keep when the lab passes: `saves={["forward", "turn"]}`. See [The toolbox](#the-toolbox-functions-kept-between-labs). |
 | `toolbox` | `string[]` | none | Functions from earlier labs this lab's programs may import: `toolbox={["forward", "turn"]}`. Adds a Toolbox tab beside `main.py`. |
 | `lesson` | `string` | the page's lesson | The lesson the lab belongs to, as `"3.4"`. Inside a lesson it is read from the page; give it only where there is none. It decides which version of a toolbox function the lab gets and where a saved one is filed. |
@@ -132,6 +133,7 @@ type LabResult = {
   notes?: string[];      // what the lab's `notes` said about the case `checks` describes
   world?: string;        // with variants: the label of the case `checks` describes
   run?: "project" | "practice"; // a lab with a `project`: which button this run came from
+  broken?: { world: string; check: ... }[]; // enough cases passed, and the run failed because these broke a check marked `always`
 };
 ```
 
@@ -164,7 +166,7 @@ The reference rover has a 9 cm body radius, a 14 cm wheel base, 0.5 m/s at full 
 | `parking` | A row of parked vehicles along the far wall, with one free bay 42 cm wide. | `bay` |
 | `obstacle-field` | Scattered boxes and posts between the rover and a goal. This rover has a 360° scanner. | `goal` |
 
-The course's own rooms (`pad-strip`, `wall-corridor`, `doorway`, chapter 4's `wall-1m`, `outlier-corridor`, `scan-room`, `dock-wall` and the rest) work here by name too. They are listed, with their goal ids, under "The rooms" in `lesson-authoring.md`.
+The course's own rooms (`pad-strip`, `wall-corridor`, `doorway`, chapter 4's `wall-1m`, `outlier-corridor`, `scan-room`, `dock-wall` and the rest) work here by name too. They are listed, with their goal ids, under "The rooms" in `lesson-authoring.md`. Chapter 6's rooms (`edge-room`, `stool-room`, `pocket-room`, `open-room`, `vacuum-practice`, `dock-room` and the generated `vacuum-room-<seed>`) are listed in this file, under [Chapter 6's rooms](#chapter-6s-rooms-and-what-its-programs-do-in-them).
 
 #### The sensor in the picture
 
@@ -237,7 +239,7 @@ Pass an object instead of a name. It starts from `base` (a scene name; the plain
 />
 ```
 
-- **Rover:** `title`, `bounds`, `walled` (default `true`), `obstacles` (`{ kind: "rect", x, y, w, h, angle?, label? }`, `{ kind: "circle", x, y, r }`, `{ kind: "wall", a: {x, y}, b: {x, y} }`), `tapes` (`{ points: [{x, y}, ...], width, closed? }`), `goals` (`{ id, x, y, r, label? }`), `start` (`{ x, y, theta }`), `view` (`{ x: [min, max], y: [min, max] }`), `grid`, `rover` (changes to the reference rover), `scanner` (number of rays; 0 means none), `noise`.
+- **Rover:** `title`, `bounds`, `walled` (default `true`), `obstacles` (`{ kind: "rect", x, y, w, h, angle?, label? }`, `{ kind: "circle", x, y, r }`, `{ kind: "wall", a: {x, y}, b: {x, y} }`), `tapes` (`{ points: [{x, y}, ...], width, closed? }`), `goals` (`{ id, x, y, r, label? }`), `drops` (`{ x, y, w, h, label? }`: floor that ends, with `x` and `y` the centre; see [Floor that ends](#floor-that-ends-drops)), `start` (`{ x, y, theta }`), `view` (`{ x: [min, max], y: [min, max] }`), `grid`, `rover` (changes to the reference rover), `scanner` (number of rays; 0 means none), `noise`.
 - **Arm:** `title`, `links`, `limits` (one `[min, max]` per link), `start` (one angle per link), `jointSpeed` (default 2 rad/s), `gripRange`, `objects` (`{ id, x, y, r, label?, tone? }`), `zones` and `targets` (`{ id, x, y, r, label? }`), `view`.
 - **Motor:** `title`, `mode` (`"position"` or `"speed"`), `params` (`{ gain, tau, maxInput, deadband, load }`), `target`, `targetLabel` (what the dashed line is called, "Target" by default; `false` leaves the line out when the lab asks the learner to read the value off the plot), `tolerance`, `duration` (seconds of plot shown before a run), `visual` (`"dial"` or `"weight"`).
 
@@ -245,11 +247,13 @@ To change one thing about a preset, name it as the base: `scene={{ base: "wall-s
 
 A goal is `{ id, x, y, r, label?, noun? }`. `label` is the word drawn on it. `noun` is what the lesson calls the thing when "pad" is the wrong word: with `noun: "mark"`, a missed `stopped-in` check reads "The rover ended 25 cm from the centre of the mark", and a `<BatchRunner>` says "On the mark" and "2 of 3 ended on the mark."
 
-A scene that cannot work (an unknown name, or a scene of another kind) shows a panel headed "This code lab is set up wrong" with the reason, in place of the lab.
+A goal can also have `faint: true` (a checkpoint: a thin ring and no pad) and `after: 300` (it counts only from that time on). Both are shown under [Chapter 6's rooms](#chapter-6s-rooms-and-what-its-programs-do-in-them).
+
+A scene that cannot work (an unknown name, a scene of another kind, or a rover scene written as an object whose rover starts over a drop, outside the room or inside something solid) shows a panel headed "This code lab is set up wrong" with the reason, in place of the lab.
 
 ## Checks
 
-Each check is an object with a `type`. All of them also take `label` (replaces the wording in the list; code between backticks is set in the code font), `hint` (replaces the line under it before the run) and `fail` (said when the check does not pass, in place of the lab's own sentence; code between backticks is set in the code font). Use `fail` when the lesson has a better word for the thing than the lab does. A check that is set up wrong ("This scene has no goal called ...") keeps its own words, so a typo in the lab is not hidden. Labels are written for you from the scene, so `{ type: "reach", goal: "stop" }` in `wall-stop` reads "Reach “Stop here”".
+Each check is an object with a `type`. All of them also take `label` (replaces the wording in the list; code between backticks is set in the code font), `hint` (replaces the line under it before the run) and `fail` (said when the check does not pass, in place of the lab's own sentence; code between backticks is set in the code font). Use `fail` when the lesson has a better word for the thing than the lab does. A check that is set up wrong ("This scene has no goal called ...") keeps its own words, so a typo in the lab is not hidden. Labels are written for you from the scene, so `{ type: "reach", goal: "stop" }` in `wall-stop` reads "Reach “Stop here”". `always: true` marks a check that no case may fail, whatever `require` says: see [`always`](#always-a-check-no-case-may-fail).
 
 A `fail` text can quote what the check measured. On the built-in checks, `{value}` is the number ("0.31"; `{value:1}` for one decimal), `{cm}` the same number as centimetres ("3.5"; `{cm:0}` for none after the point) and `{time}` the moment it was decided ("3.2 s"), on the checks that have them (`trace`, `settles`, `overshoot`, `laps`, `stays-on-line`). On an `expr` check, anything in braces is filled in by Python as in an f-string, so it can quote the learner's own values: `fail: "Your average was {round(average, 3)}."`.
 
@@ -271,6 +275,12 @@ A `fail` text can quote what the check measured. On the built-in checks, `{value
 | `placed` | arm | `object`, `zone` | The object ends inside the zone and the gripper has let go of it. |
 | `expr` | any | `python`, `label` (required) | The Python expression is true after the run. See below. |
 | `trail-near` | rover | `shape`, `tolerance`, `closed?`, `frame?`, `messages?` | The line the rover draws follows an outline. See [Drawing a shape](#drawing-a-shape-the-pen-and-trail-near). |
+| `visited` | any | `states` | Every state listed was in charge at least once, by `plot("state", state)`. See [State checks](#state-checks). |
+| `state-changes` | any | `max`, `until?` (a goal id, rover) | The state changed no more than `max` times, counted until the goal is reached or to the end of the run. |
+| `state-count` | any | `state`, `max` | The program changed into `state` no more than `max` times. |
+| `coverage` | rover | `min` (0 to 1), `by?` | The rover's body has been over that share of the floor it can reach. See [The three checks](#the-three-checks). |
+| `never-stuck` | rover | `window`, `minMove` | The rover's centre never stays within `minMove` metres of one spot for `window` seconds. |
+| `no-falls` | rover, with `drops` | none | The rover's centre never crosses onto a drop. |
 
 One example of each:
 
@@ -298,6 +308,12 @@ One example of each:
 { type: "expr", python: "arm.holding() is None", label: "The gripper ends up empty" }
 { type: "trail-near", shape: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]], closed: true, tolerance: 0.05 }
 { type: "trail-near", shape: { variable: "corners" }, closed: true, tolerance: 0.1 }
+{ type: "visited", states: ["follow", "back up", "turn around"] }
+{ type: "state-changes", max: 30, until: "home" }
+{ type: "state-count", state: "escape", max: 1 }
+{ type: "coverage", min: 0.8, by: 600 }
+{ type: "never-stuck", window: 20, minMove: 0.05 }
+{ type: "no-falls", always: true }
 ```
 
 ### Signals
@@ -321,6 +337,8 @@ The escape hatch. `python` is one expression, evaluated after the run in the lea
 | `x`, `y`, `theta`, `pose` | rover | where the rover ended |
 | `distance`, `collisions`, `reached`, `stopped` | rover | metres driven, number of hits, goal ids reached in order, whether the program left the wheels at zero |
 | `laps`, `par`, `off_tape` | rover | on a track: the seconds each finished lap took, and the track's par (`None` without one); on tape: the seconds spent off it in all |
+| `fell` | rover | the time the rover went over a drop, or `None` |
+| `states`, `state_changes`, `state_times` | any | only when the program plotted text as `"state"`: the name of each stretch it spent in a state, in order; how many times the state changed; when each stretch began, s |
 | `source` | any | the text of the program that ran, for a note about how it is written |
 | `joints`, `tip`, `holding`, `objects`, `reached` | arm | final joint angles, tip `(x, y)`, held object id or `None`, `{id: [x, y]}`, target ids touched |
 | `angle`, `speed`, `input` | motor | final values |
@@ -443,6 +461,7 @@ notes={[
 - `on: "fail"` says it only when the case did not pass, `on: "pass"` only when it did. Without `on`, whenever `when` is true.
 - Every note whose `when` holds is listed under the checks, in the order written, once the run has played to its end. With variants each case has its own. They come back in `result.notes`.
 - A `when` that raises says nothing. A note never changes whether the run passed.
+- A program that plots its state gets up to two notes from the lab itself under a failed run, ahead of yours: a state it never left, and states that change many times a second. See [What the lab says about the states by itself](#what-the-lab-says-about-the-states-by-itself).
 
 ## The run log
 
@@ -609,17 +628,463 @@ A project is a second button beside Run. Run practises in the lab's own cases. T
 | `noun` | What one world is called. "Track" names the chips "Track 1", "Track 2" and words the progress line and the verdict. Defaults to "Case". |
 | `variants` | The worlds, written out as a lab's `variants` are: ten rooms, twenty seeds. Ten to twenty is the intended size. |
 | `tracks` | Instead of `variants`: this many generated tracks, drawn afresh from the pool each time the button is pressed, each with the cargo rover and its own par. |
-| `seeds` | The seeds `tracks` draws from. Defaults to the course's race pool, `RACE_SEEDS` in `src/lib/python/scenes.ts`: 30 of the 36 generated tracks. On each of them the reference pairs (kp 3 with kd 0.4, kp 4 with kd 0.6) lap three times inside par with at least 0.6 s to spare, and no follower without D does. The six left out are tracks where a P-only follower can just meet par. |
+| `rooms` | Instead of `variants` or `tracks`: this many generated rooms for the robot vacuum, drawn afresh from the pool each time. See [Rooms for a project](#rooms-for-a-project-rooms). |
+| `seeds` | The seeds `tracks` (or `rooms`) draws from. For tracks it defaults to the course's race pool, `RACE_SEEDS` in `src/lib/python/scenes.ts`: 30 of the 36 generated tracks. On each of them the reference pairs (kp 3 with kd 0.4, kp 4 with kd 0.6) lap three times inside par with at least 0.6 s to spare, and no follower without D does. The six left out are tracks where a P-only follower can just meet par. |
 | `checks`, `maxTime` | What a world of the project has to do, and its cap. Default to the lab's. |
-| `require` | How many of the worlds have to pass. Defaults to all of them. |
+| `require` | How many of the worlds have to pass. Defaults to all of them. A check with `always: true` has to hold in every world all the same. |
 
 How it behaves:
 
 - The worlds are worked out one after another in the background while the first plays. The status line counts them: "Running. Track 2 of 3". Stop cancels the whole run and nothing is judged.
 - The learner always sees a run played before a verdict: the chips and the checks are decided when playback of the world on screen reaches its end, at whatever speed, or at once with "Skip to the result".
-- The verdict is in the project's words: "Passed on all 3 tracks", "2 of 3 tracks passed."
+- The verdict is in the project's words: "Passed on all 3 tracks", "2 of 3 tracks passed." When enough worlds passed and one broke a check marked `always`: "8 of 10 rooms passed. Room 4: fell at 47.0 s."
 - An ordinary Run in a lab with a project is practice. It is checked and logged as usual, its result has `run: "practice"`, and it does not call `onPass`: the status line says "Passed in both cases. Now press Race." In a lesson, the Continue button asks for the project: "Press Race and pass all 3 tracks to continue."
 - A replay link made after a race carries the seeds of all its tracks and the one that was showing. No checks travel in a link, so the replay runs for the lab's `maxTime` where the race stopped at the finish line.
+
+## States: text in `plot`, the state lane and the diagram
+
+Chapter 6's programs keep the behaviour in charge in a variable and say so on every pass: `plot("state", state)`. The lab reads that one series for three things: a lane of coloured bands in the recorder strip, a diagram that lights up beside the picture, and the state checks.
+
+```mdx
+<CodeLab
+  id="edge-cleaner"
+  kind="rover"
+  scene="edge-room"
+  maxTime={30}
+  recorder={["state", "range", "bumper"]}
+  machine={{
+    states: ["follow", "avoid"],
+    arrows: [
+      { from: "follow", to: "avoid", label: "range < 0.30 m" },
+      { from: "avoid", to: "follow", label: "range > 0.45 m" },
+    ],
+    colours: { avoid: "orange" },
+  }}
+  checks={[
+    { type: "no-collisions" },
+    { type: "reach", goals: ["right", "top", "left", "home"], inOrder: true, label: "Once round the room" },
+    { type: "visited", states: ["follow", "avoid"] },
+    { type: "state-changes", max: 30, until: "home" },
+  ]}
+  starter={`
+    state = "follow"
+
+    while True:
+        side = robot.scan()[27]      # distance to the wall on the right
+        ahead = robot.range()        # distance to anything in front
+        # Decide which behaviour is in charge: the first true condition wins.
+        if ahead < 0.30:
+            state = "avoid"
+        elif side < 1.0:
+            state = "follow"
+        # Act on the decision.
+        if state == "follow":
+            robot.led(0, 1, 0)
+            robot.drive(0.25, 3 * (0.20 - side))
+        elif state == "avoid":
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+        plot("state", state)
+        sleep(0.05)
+  `}
+  solution={`
+    state = "follow"
+
+    while True:
+        side = robot.scan()[27]      # distance to the wall on the right
+        ahead = robot.range()        # distance to anything in front
+        # Switch to avoid under 0.30 m, and back only above 0.45 m.
+        if state == "follow" and ahead < 0.30:
+            state = "avoid"
+        elif state == "avoid" and ahead > 0.45:
+            state = "follow"
+        # Act on the decision.
+        if state == "follow":
+            robot.led(0, 1, 0)
+            robot.drive(0.25, 3 * (0.20 - side))
+        elif state == "avoid":
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+        plot("state", state)
+        sleep(0.05)
+  `}
+>
+  One threshold flickers. Give "avoid" its own way back.
+</CodeLab>
+```
+
+The starter goes round the room in 22.1 s and fails the last check: "80 changes of state, about 4 a second. The limit is 30." The solution is home at 22.3 s with "22 changes of state."
+
+### Text in `plot`
+
+`plot(name, value)` takes a number or a piece of text. A series is one kind or the other for the whole run:
+
+| The program | What the learner gets |
+| --- | --- |
+| `plot("state", 1)` and later `plot("state", "follow")` | PlotKinds: `plot("state", ...) was given a number earlier and text now. Use one kind per series.` The line is marked. |
+| `plot("gap", "wide")` and later `plot("gap", 0.3)` | PlotKinds: `plot("gap", ...) was given text earlier and a number now. Use one kind per series.` |
+| A 25th different piece of text in one series | TooManyValues: `plot("state", ...) has been given 24 different pieces of text, and "s24" would be one more. A lane of bands is for a few names, such as the states of a state machine.` |
+
+- A piece of text longer than 40 characters is cut to 40 and an ellipsis. `True` and `False` are still numbers (1 and 0), as before.
+- Text is never charted. The Plot tab draws the series of numbers and counts only those in its badge. After a run that plotted only text it says: "`plot("state", ...)` was given text, which is drawn as bands of colour under the picture. A number you plot is charted here."
+- The lab keeps a text series as the moments it changed, so plotting the state on every pass of a 600 s run costs nothing.
+- `trace`, `settles` and `overshoot` are for numbers. Pointed at a text series (`signal: "plot:state"`) they read each value's place in the order the values first came (0, 1, 2), which is never what a lesson means. Use the state checks below, or an `expr` check: `sim.states`, or `sim.series("state")`, which gives `(time, text)` pairs.
+
+### The state lane
+
+`recorder={["state", ...]}` adds a lane named State: one band of colour for each stretch the program spent in a state, with the state's name inside the band where it fits. Under the lane is a legend: a coloured square and the name of every state the run has been in, the one in charge at the playback time in darker ink. A press or a drag on the lane goes to that moment, like any lane.
+
+- The lane is drawn from the series called `"state"`. It is in the strip from the start, empty until the program plots a state, so the lab does not change height when it does.
+- Any other text series can have a lane too: `"plot:mood"` draws `plot("mood", ...)` as bands, with the value at the playback time in the lane's value column (cut short when long, whole in its tooltip). Only the `"state"` lane has a legend.
+- Colours are given in the order the states first appear: green, red, orange, violet, cyan, blue, yellow, then round again. With a `machine`, they follow the order of its `states` instead, and `colours` overrides any of them. These are the lane's colours and the diagram's. They are not read from `robot.led()`: if the lesson wants the band to match the status light, order the states or set `colours` to match.
+- A very long run with many changes (the vacuum's 600 s) is a lane of thin stripes. It is still exact when scrubbed; the name inside a band is left out when the band is narrower than the name.
+- `<FlightRecorder>` and `<ClipQuiz>` draw the same lane when their `lanes` include `"state"`. A `<FlightRecorder>` given no `lanes` shows `["state", "wheels"]` when the run plotted its state, and so does `/replay`. In a lesson, say the `lanes`: a recorder of a lab on the page is one lane taller after the first run with states than before it.
+- One state should be one colour everywhere in a lesson. `<FlightRecorder source={{ lab: "that-id" }}>` takes the order and colours from that lab's `machine`. A `<ClipQuiz>`, and a `<FlightRecorder>` of a replay link, do not know the lab: give them `states`, the same list as the lab's `machine.states`, or their colours go by order of first appearance and "turn" can be red in the clip and orange in the lab above it. `/replay` always goes by first appearance.
+
+```mdx
+<ClipQuiz
+  id="fell-in-escape"
+  replay={{ scene: { base: "vacuum-practice", show: { coverage: true } }, seed: 27, duration: 58, code: `...` }}
+  lanes={["state", "line", "wheels"]}
+  states={["explore", "back up", "turn", "escape", "dash"]}
+  question="Which state was the rover in when it went over the edge?"
+  options={[
+    { label: "escape: it was reversing, and its floor sensors only look ahead", correct: true },
+    { label: "explore: the floor check was too slow", feedback: "Explore saw the edge earlier and backed off. Read the state lane in the last second." },
+  ]}
+  cause={{ t: 55.6, label: "Escape reverses onto floor no sensor has looked at." }}
+/>
+```
+
+- In a clip or a recorder the floor is tinted when the scene says `show: { coverage: true }`, but there is no "Covered" number above the picture: that readout is the lab's.
+
+### `machine`: the diagram beside the picture
+
+```tsx
+machine={{
+  states: ["explore", "back up", "turn", "escape"],
+  arrows: [
+    { from: "explore", to: "back up", label: "bumper pressed" },
+    { from: "explore", to: "turn", label: "range < 0.30 m" },
+    { from: "back up", to: "turn", label: "0.3 s passed" },
+    { from: "turn", to: "explore", label: "turned, and clear" },
+    { from: "explore", to: "escape", label: "10 s, no progress" },
+    { from: "escape", to: "turn", label: "0.6 s passed" },
+  ],
+  colours: { escape: "violet" },
+}}
+```
+
+| Field | What it is |
+| --- | --- |
+| `states` | The names, top to bottom, exactly as the program writes them in `plot("state", ...)`. |
+| `arrows` | `{ from, to, label }` for each rule that changes the state. `label` is the rule in a few words. |
+| `colours` | Optional. A colour for a state by name: `"green"`, `"red"`, `"orange"`, `"violet"`, `"cyan"`, `"accent"` (blue) or `"yellow"`. States not named take the next colour in that order. |
+
+What the learner sees:
+
+- The diagram is the one `<StateMachineView>` draws (`StateDiagram` in `src/components/robot/state-machine/`), in the lane's colours. Before a run every box is outlined. As the run plays, the box of the state in charge is filled, each arrow flashes as it is taken and stays dark once it has been, and a box's dot fills once that state has had a turn. Scrubbing the run moves the diagram with it, backwards too.
+- The lit box is the state named by `plot("state", state)` at the playback time. Nothing reads the program's text, so the diagram is only as true as the strings: a program in a state the diagram does not have gets a line under it, "The program is in 'lost', which the diagram does not have.", and a finished run that plotted no state gets "The diagram follows `plot("state", state)`."
+- A change of state that matches no arrow lights the new box and flashes nothing. That is how to leave a rule off a crowded diagram.
+- Where the lab is 1024 px wide or more (a lab in a lesson is 1120 px), the diagram stands beside the picture and the code column narrows from 5/11 to 2/5 of the lab. In a lesson that is 446 px of code, 46 characters to a line before the learner has to scroll sideways, against 54 without a diagram, and a picture 353 px wide against 609. Keep lines and trailing comments short in these labs. Below 1024 px the diagram goes under the picture and the lab grows by its height.
+- The diagram is 292 px wide and 44 px for each box and each gap. Three states are 264 px with the panel's margins, four 352 px, five 440 px. Beside the picture, a lab grows only by what the diagram is taller than the picture's own 259 px: 5 px for three states, 93 px for four, 181 px for five. With three lanes in its strip, a lab in a lesson is 665 px tall without a diagram and 670, 758 and 846 px with one of three, four and five states. Under the picture (a lab 1000 px wide) the same labs are 929 px and 1,105 px for three and five states.
+- An arrow to the next state down is straight, with its label beside it. Every other arrow leaves the right of its box and takes a lane 12 px wide at the diagram's right, which leaves less room for labels with each one. Four such arrows with labels of about 16 characters fit; two arrows leaving the same box have their labels 13 px apart, so keep those two short ("wall near", "10 s stuck"). Order `states` along the usual path so that most arrows go straight down.
+- `/dev/deciding` shows diagrams of two, three, four and five states. The five-state vacuum has eight rules; the page draws seven and leaves "dash to back up" off, and the diagram is still readable. Eight is too many.
+
+`<StateMachineView source={{ lab: "edge-cleaner" }} states={[...]} arrows={[...]} />` further down the page shows the same lab's last run as a diagram and a full-width lane with readouts (state in charge, for how long, changes of state, time). It follows the lab's playback and scrubbing. Before the lab has run it shows the diagram unlit.
+
+### State checks
+
+All three read the `"state"` series. A program that never plots it fails each of them with "The lab reads your states from `plot("state", state)`, and your program never gave it text."
+
+| Type | Fields | Passes when | What it says |
+| --- | --- | --- | --- |
+| `visited` | `states` | Every state listed was in charge at least once. | "Each had a turn, the last from 9.3 s." / "'turn around' never had a turn." |
+| `state-changes` | `max`, `until?` | The state changed no more than `max` times: counted to the moment the goal `until` is reached, or to the end of the run without it (or when the goal is never reached). | "22 changes of state." / "80 changes of state, about 4 a second. The limit is 30." (the rate is said when it is above 2 a second) |
+| `state-count` | `state`, `max` | The program changed into `state` no more than `max` times. Starting in a state is not a change into it. | "Never changed into 'escape'." / "Changed into 'escape' once, at 43.1 s." / "Changed into 'escape' 5 times: at 10.1, 20.1, 30.2, 40.2 and 50.3 s. The limit is once." |
+
+```tsx
+{ type: "visited", states: ["follow", "back up", "turn around"] }
+{ type: "state-changes", max: 30, until: "home" }
+{ type: "state-count", state: "escape", max: 1 }
+```
+
+Their labels are written for you: "Be in every state: 'follow', 'back up' and 'turn around'", "No more than 30 changes of state before reaching “Home”", "Change into 'escape' no more than once". A failed `state-changes` is decided at the change that broke the limit and a failed `state-count` at the entry that did, so the check turns red at that moment of the playback.
+
+An `expr` check or a note can read the same facts: `sim.states` (the name of each stretch, in order, so `sim.states[0]` is the state the program started in), `sim.state_changes` (how many changes) and `sim.state_times` (when each stretch began, s). They are only there when the program plotted text as `"state"`, so guard with `hasattr(sim, "states")` in a lab where it might not.
+
+### What the lab says about the states by itself
+
+Under a run that failed at least one check, the lab adds up to two notes from the same series, in the learner's own names. Nothing has to be asked for; they come back in `result.notes` ahead of the lesson's own notes. A run that passes gets none.
+
+| When | The note |
+| --- | --- |
+| The run ended in a state it changed into at least 20 s before | Your rover spent the last 31 s in 'turn around' and never left it. Every state needs a way out. |
+| The program was in one state from start to end, for at least 20 s | Your rover never left 'explore': it was in that state from start to end. |
+| Ten changes or more, at more than 2 a second counted from the first change | Your rover changed state 3 times a second. |
+
+The rate is counted from the first change, not from the start of the run: a rover that follows a line for 9 s and then rattles against a box for 31 s is told about the rattle (94 changes in 31 s is "3 times a second"), while the `state-changes` check, which counts over the whole run, says "about 2 a second" of the same run.
+
+## Coverage, getting stuck, and floor that ends
+
+For the robot vacuum of lesson 6.5 and the rooms that lead up to it.
+
+```mdx
+<CodeLab
+  id="robot-vacuum"
+  kind="rover"
+  scene="vacuum-practice"
+  maxTime={600}
+  recorder={["state", "line", "bumper"]}
+  checks={[
+    { type: "coverage", min: 0.8, by: 600 },
+    { type: "never-stuck", window: 20, minMove: 0.05 },
+    { type: "no-falls", always: true },
+  ]}
+  project={{ label: "Run all", noun: "Room", rooms: 10, require: 8 }}
+  starter={`
+    import random
+
+    state = "explore"
+    started = clock()
+    turn_time = 0
+    direction = 1
+    last_good = clock()
+
+    while True:
+        distance = robot.range()
+        floor_ends = min(robot.line()) < 0.5         # a line sensor sees the drop
+        if clock() - last_good > 10:                 # timeout: 10 s with no progress
+            robot.beep(440, 0.2)
+            state = "escape"
+            started = clock()
+            turn_time = random.uniform(0.8, 2.4)
+            direction = random.choice([-1, 1])
+            last_good = clock()
+        if state == "explore":
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            if clock() - started > 1:
+                last_good = clock()
+            if robot.bumper() or floor_ends:         # touching something, or the floor ends
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "back up":
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)                     # back along the path it came by
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "turn":
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+            if clock() - started > turn_time and distance > 0.45:
+                state = "explore"
+                started = clock()
+        elif state == "escape":
+            robot.led(0.6, 0, 1)
+            robot.drive(0, 2 * direction)            # turn a random way, a random amount
+            if clock() - started > turn_time:
+                state = "dash"
+                started = clock()
+        elif state == "dash":
+            robot.led(0, 0.6, 1)
+            robot.drive(0.4, 0)                      # forward, whatever the range says
+            if robot.bumper() or floor_ends:
+                state = "back up"
+                started = clock()
+            elif clock() - started > 1:
+                state = "explore"
+                started = clock()
+        plot("state", state)
+        sleep(0.05)
+  `}
+>
+  Clean the practice room, then press Run all.
+</CodeLab>
+```
+
+This is lesson 6.5's reference. In the practice room it says "Covered 80% by 291 s, and 92% by the end.", "Never stuck." and "Stayed on the floor."
+
+### The three checks
+
+| Type | Fields | Passes when | What it says |
+| --- | --- | --- | --- |
+| `coverage` | `min` (a share, 0 to 1), `by?` (s) | The rover's body has been over at least `min` of the floor it can reach, by time `by` if given. | "Covered 80% by 291 s, and 92% by the end." / "Covered 34% of the floor. It needs 80%. The run ended when the rover fell." / with `by: 240`: "Covered 74% of the floor by 240 s. It needs 80%. It reached 80% at 291 s." |
+| `never-stuck` | `window` (s), `minMove` (m) | There is no `window`-second stretch in which the rover's centre stays within `minMove` of where it was when the stretch began. | "Never stuck." / "Stuck at 21.5 s: the rover's centre had not moved 5 cm since 1.5 s, when it was in 'explore'." |
+| `no-falls` | none | The rover's centre never crosses onto a drop. | "Stayed on the floor." / "Fell down the stairs at 78.5 s, in 'explore'." |
+
+```tsx
+{ type: "coverage", min: 0.8, by: 600 }
+{ type: "never-stuck", window: 20, minMove: 0.05 }
+{ type: "no-falls" }
+{ type: "no-falls", always: true }
+```
+
+**Coverage.** The floor is cut into cells 5 cm on a side. A cell counts as floor to cover when the rover's centre could get to the cell's centre from the start: found by flood fill, with every wall and obstacle grown by the body's radius (9 cm). So the 9 cm strip along each wall, the floor under a stool and behind a gap too narrow for the rover, and a drop are all left out of the count, and 100% can be reached. A cell is covered once its centre has been within 9 cm of the rover's centre. The percentage is cut down to a whole number, never rounded up: 79.6% reads 79% and does not pass `min: 0.8`.
+
+- A lab with a `coverage` check tints the floor pale green where the rover's body has passed and shows a "Covered" readout by the picture, in step with playback. `show={{ coverage: true }}` does the same in a lab with no such check, and `show={{ coverage: false }}` hides both.
+- The tint is the whole swept floor, right up to the walls, because that is what a vacuum cleans. The number counts the reachable cells only. So a rover that has hugged every wall can show a room that looks all green at 97%: the last few cells are somewhere in the middle.
+- Where the floor is tinted, the trail is cut to its latest 500 points (about 5 m) and the hit marks to the latest 12, so a ten-minute run is not a scribble. A lab with no tint keeps 6,000 points, and a `pen` line is never cut.
+
+**Stuck.** It is the furthest the rover got during the window that counts, not where it stood at the end of it. A rover that shuffles back and forth over 3 cm for 20 s is stuck although its wheels never stop, and one that drives a lap and comes back to the same spot is not. The check is decided at the end of the first such window ("Stuck at 21.5 s") and names the moment the window began ("since 1.5 s") and the state the program was in then. A run shorter than `window` cannot fail it. When playback of a failed run reaches that moment, the picture carries a red "Stuck" badge.
+
+**Wheels against a wall.** The encoders keep counting while the rover is pressed against something and its wheels turn: wedged in the stool for 30 s at 0.4 m/s, each wheel counts 12 m of travel (11.95 m measured) while the rover goes 65 cm. A program that judges progress by its encoders is fooled by a wall. That is why 6.3's timeout is a clock, not a distance.
+
+### Floor that ends: `drops`
+
+A rover scene can have `drops`: rectangles where the floor ends. `{ x, y, w, h, label? }`, with `x` and `y` the centre and the sides along the axes.
+
+```tsx
+scene={{ base: "open-room", drops: [{ x: 0.9, y: 0.6, w: 0.6, h: 0.6, label: "Stairs" }] }}
+```
+
+- A drop is drawn dark and hatched, with a pale lip and a hard edge on each side that meets floor, and its `label` across it when there is room ("Stairs" fits a drop 30 cm deep and 60 cm long).
+- Over a drop every line sensor reads 0, as over the middle of dark tape, with the same soft edge. The sensors are 7.5 to 8 cm ahead of the rover's centre, so a rover driving at the edge at 0.4 m/s has them over it 0.19 s before its centre is. A loop that looks 20 times a second and backs up on `min(robot.line()) < 0.5` stops in time. Reversing is blind: nothing looks down behind the rover.
+- The range sensor and the scanner do not see a drop: they read the wall beyond it. The bumper does not feel it either.
+- When the rover's centre crosses the edge, the run ends there. The console says "The rover fell down the stairs at 78.5 s, so the run ends here.", the status line "Fell down the stairs at 78.5 s. 1 of 3 checks passed.", the picture gets a red mark where it went over and a "Fell down the stairs at 78.5 s" badge, and the recording stops at that frame, so the learner can scrub back and watch the fall again. The run's `status` is `"ok"`, not `"time-limit"`, and its checks are judged on the part that happened. `sim.fell` is the time, or `None`.
+- `no-falls` names the state that gave the last wheel command before the edge. A program that changes state, plots it and sleeps is still moving on the old state's command, and the check blames that one.
+- The wording says "stairs" whatever the drop's `label` is.
+- `no-falls` in a scene with no drops is a mistake in the lab and says so: "This scene has no drops, so there is nowhere to fall. Give the scene `drops`."
+- A drop is not reachable floor, so it is no part of a `coverage` count.
+
+### `always`: a check no case may fail
+
+`require` lets a lab or a project pass with some of its cases failed. A check with `always: true` is outside that bargain: it has to hold in every case that is judged. The vacuum may miss 80% in two rooms of ten, and may not fall down the stairs in any.
+
+- In the checks list such a check carries a small "in every room" (or "in every case") mark once there are cases.
+- When enough cases passed and one broke an `always` check, the verdict says so: "8 of 10 rooms passed, which would be enough, but Room 4 failed a check that no room may fail." and the status line names it: "8 of 10 rooms passed. Room 4: fell at 47.0 s." The result has `passed: false` and `broken: [{ world: "Room 4", check }]`.
+- Without `require` (every case has to pass anyway) and in a lab with no cases, `always` changes nothing.
+
+### Rooms for a project: `rooms`
+
+`project={{ label: "Run all", noun: "Room", rooms: 10, require: 8 }}` draws ten rooms afresh from the pool each time the button is pressed, the way `tracks` draws tracks, and names the chips "Room 1" to "Room 10". Each is a scene by the name `vacuum-room-<seed>`, which works anywhere a scene name does: `scene="vacuum-room-12"` is always the same room.
+
+| Field | What it does |
+| --- | --- |
+| `rooms` | Instead of `variants` or `tracks`: this many generated rooms. |
+| `seeds` | The seeds `rooms` draws from. Defaults to `ROOM_SEEDS` in `src/lib/python/scenes.ts`. |
+| `require` | How many rooms have to pass. A check with `always: true` has to hold in all of them. |
+
+A generated room (`vacuumRoom(seed)` in `src/lib/sim/rooms.ts`) is 2.4 to 3.0 m by 2.0 to 2.4 m, walled, with a box standing 30 cm off one wall, in about half the rooms a second box out on the floor, one or two stools, and one staircase 30 cm deep and 60 to 90 cm long against a wall. Furniture keeps 30 cm apart, so the rover fits between any two pieces, and 97% or more of the floor the rover could stand on is floor it can reach. The rover starts on its dock (goal `dock`, radius 6 cm) 35 cm from the left and bottom walls, facing 0.5 rad, and the stairs are at least 60 cm from it. It has chapter 6's rover (see the rooms below).
+
+The pool is 55 of the rooms from seeds 1 to 80: those on which the reference above covers 80% within 600 s, is never stuck for 20 s and never falls, five times out of five (with the lab's own random numbers and with seeds 1 to 4). `scripts/test-deciding.mjs --pool` runs all 275. A room the reference passes only some of the time is one a good program can lose by luck, so it is left out. On the pool, with the lab's own random numbers:
+
+| Program | Rooms passed, of 55 | What goes wrong |
+| --- | --- | --- |
+| The reference | 55 | 80% covered at 198 to 594 s, half of them by 342 s; 83% to 94% at the end. |
+| No floor check (6.3's wander) | 0 | Falls in all 55, at 8 to 386 s, half by 65 s. |
+| Floor check, with 6.3's reversing escape | 43 | Backs over the edge in 10. |
+| Stops and waits at the edge | 0 | Stuck in all 55. |
+| Always turns the same amount | 5 | Under 80% in 50. |
+| A dash that does not look down | 25 | Falls in 28. |
+
+So with `require: 8` of 10 and `always` on the fall, the reference passes "Run all" on any draw, and of the planned wrong programs only the reversing escape can pass by luck: about one draw of ten rooms in ten has none of the ten rooms it falls in.
+
+A 600 s run is worked out in about a quarter of a second, and ten rooms in about two seconds; the status line counts them ("Running. Room 3 of 10"). Played at 16× a 600 s run takes 37.5 s, at a steady 60 frames a second on a laptop (measured in Chrome; 30 frames a second or better with the processor slowed four times). "Skip to the result" is immediate, and so is a press anywhere on a lane.
+
+## Chapter 6's rooms, and what its programs do in them
+
+Every room has chapter 6's rover: the standard rover with the range sensor of chapter 5 (a cone 12° either side of straight ahead, 20 readings a second, each off by about 1 cm) and a scanner of 36 readings with the same noise, so `robot.scan()[27]` points right. `robot.bumper()`, `robot.led(r, g, b)` and `robot.beep(hz, seconds)` work as in `robot-api.md`: the light is drawn on the rover in the colour last set, a `bumper` lane is red while the rover is pressed against something, and a beep is drawn as three arcs by the rover for as long as it sounds (at least 0.35 s). A beep makes no sound.
+
+| Scene | Lesson | What is in it | Goal ids |
+| --- | --- | --- | --- |
+| `box-on-line` | 6.1 | The 4.69 m test loop with a box across the tape. Use `rover="cargo"` and `toolbox={["line_error"]}`. | `east`, `west`: marks just short of each face of the box |
+| `edge-room` | 6.2, 6.4 | 2.0 × 1.4 m, empty. Start (−0.5, −0.5) facing along the bottom wall, 0.20 m from it. | `right`, `top`, `left`, `home`: checkpoints of radius 0.15 m, drawn as thin dashed rings that turn green when reached |
+| `stool-room` | 6.3, 6.4 | 2.0 × 1.6 m. A stool straight ahead: four legs of radius 2 cm at the corners of a 19 cm square centred on (0.3, 0), 15 cm between legs. Start (−0.5, 0) facing it. | none |
+| `pocket-room` | 6.3, 6.4 | 2.0 × 1.6 m. A box 0.26 × 0.66 m centred at (−0.57, 0.14). Start (−0.58, 0.58) facing 2.5 rad: in the gap above the box. | none |
+| `open-room` | 6.4 | 2.4 × 2.0 m, empty. Start (−0.85, −0.65) facing 0.5 rad. | none |
+| `vacuum-practice` | 6.5 | 2.6 × 2.0 m. A box 0.32 × 0.70 m at (0.84, 0), stools at (−0.27, 0.58) and (0.18, 0.26), and stairs along the left wall: x −1.3 to −1.0, y 0.18 to 0.78. Start (−0.95, −0.65) facing 0.5 rad. 1,391 cells of reachable floor. | `dock`: a pad of radius 6 cm under the start |
+| `dock-room` | 7.1, 7.2 | `open-room` with a dock under the start. | `dock` |
+| `vacuum-room-<seed>` | 6.5 | A generated room (above). | `dock` |
+
+A stool is four posts labelled "Stool". The picture draws a see-through seat over each set of four, so it reads as a stool, and the rover can be seen under it.
+
+A goal has two fields these rooms use. `faint: true` draws a checkpoint as a thin ring with no pad, for a goal that is a place to pass and not a place to aim for. `after: 300` makes a goal count only from that time on: the rover can stand on it before then and nothing is reached. 6.5's "go home" uses it on the dock the rover starts on:
+
+```tsx
+scene={{ base: "vacuum-practice", goals: [{ id: "dock", x: -0.95, y: -0.65, r: 0.06, label: "Dock", noun: "dock", after: 300 }] }}
+checks={[{ type: "reach", goal: "dock" }, { type: "no-falls" }]}
+```
+
+The numbers below are what this simulator gives for the programs in `src/app/dev/deciding/programs.ts`, which are the programs of `docs/curriculum/chapters/06-deciding.md` as written there. `scripts/test-deciding.mjs` holds every one of them, and `/dev/deciding` shows the labs. "The lab's own" means a run with no `seed`; a case with a `seed` seeds both the noise and Python's `random`, and gives the same run every time.
+
+**6.1, `box-on-line` with the cargo rover.**
+
+| Program | What happens |
+| --- | --- |
+| Lesson 5.8's racer (KP 4, KD 0.6, 0.5 m/s) | Passes the east mark at 5.43 s, is against the box from 5.51 s, and pushes for the rest of the run without moving a millimetre. The bumper lane is red from there on. |
+| Three states: follow, back up 0.5 s, turn around until tape and at least 1 s | East mark at 8.62 s; back up at 8.78 s; turn around at 9.30 s; following again at 11.40 s; west mark at 28.91 s ("All reached, the last at 28.9 s."); back at the east face at 49.36 s. A trip between the two faces takes about 20 s. |
+| The starter, with no way out of "turn around" | Spins beside the box to the end of a 40 s run. Note: "Your rover spent the last 31 s in 'turn around' and never left it. Every state needs a way out." |
+| No guard: `if min(robot.line()) < 0.5:` (or `or` in place of `and`) | Rattles against the box: 94 changes of state in 40 s, never reaches the west mark. Note: "Your rover changed state 3 times a second." |
+| A turn that ends on `line_error() == 0` | Rattles more slowly: 32 changes and 29 touches in 40 s, never gets round. |
+
+Two things to know. With the cargo rover, "back up for 0.5 s" moves the rover one millimetre: its wheels take that long to stop and reverse. The rover stops pushing and turns on the spot beside the box, which is enough. Do not write that it "backs away". And `box-on-line` is a track, so the lab's header shows a lap stopwatch for it ("Lap 1 40.4 s"); no check reads it.
+
+**6.2, `edge-room`, 30 s.** The checks are `no-collisions`, the four checkpoints in order, and `state-changes` with `max: 30, until: "home"`.
+
+| Program | What happens |
+| --- | --- |
+| Follow the right wall only (hold `scan[27]` at 0.20 m, gain 3, 0.25 m/s) | Touches the end wall at 5.68 s and stays pressed against it. |
+| The starter, "follow" tested first | The same: "avoid" never has a turn. Note: "Your rover never left 'follow': it was in that state from start to end." |
+| "avoid" tested first, one threshold at 0.30 m | Home at 22.1 to 22.3 s without a touch, with 62 to 80 changes of state before home (eleven runs: the lab's own, which gives 80, "about 4 a second", and seeds 1 to 10). Left to run for 40 s: 122 to 136 changes. With the range noise off (`scene={{ base: "edge-room", noise: { range: 0 } }}`) every run is the same: 148 changes in 40 s, 90 of them before home. |
+| Two thresholds, 0.30 and 0.45 m | Home at 22.2 to 22.5 s with 22 changes, in every seed. |
+| The two thresholds without `state ==` in the tests | 22 changes as well: the gap does the work. |
+| Thresholds the wrong way round (0.45 then 0.30) | 228 changes. |
+| Two `if`s in place of `if` and `elif` | Still goes round, with 80 changes. |
+| "avoid" turns right | Reaches `right` at 9.3 s and never `top`. |
+| Switch-back at 0.35, 0.4, 0.5, 0.6, 0.7, 0.8 m | Goes round, with 30, 24, 22, 18, 17 and 14 changes. |
+| Switch-back at 0.9 m or more | Loses the wall: at 0.9 m it misses the first checkpoint by a centimetre, at 1.0 and 1.2 m it never gets round. |
+
+**6.3, `stool-room` and `pocket-room`, 90 s.** The check is `never-stuck` with `window: 20, minMove: 0.05`.
+
+| Program | What happens |
+| --- | --- |
+| The starter (range only), stool room | Wedges between the two near legs at 1.65 s, at (0.15, 0), with the range reading 0.72 to 0.79 m: the cone looks between the legs at the far wall. "Stuck at 21.5 s: the rover's centre had not moved 5 cm since 1.5 s, when it was in 'explore'." Note: "Your rover never left 'explore': it was in that state from start to end." |
+| The starter, pocket room | Not stuck: with no bumper rule it scrapes past the box's corner. The pocket catches the next program, not this one. |
+| Task 1's reference (bumper, back up 0.3 s, turn), stool room | Never stuck, in eleven seeds. Covers 52% to 74% of the floor in 90 s. |
+| Task 1's reference, pocket room | Repeats itself at the box's top-right corner and is stuck in 17 seeds of 20, at 22.2 to 56.4 s (most at 22.2 s). Seeds 1, 2 and 3: stuck at 22.2, 40.0 and 39.5 s. The lab's own: "Stuck at 22.2 s: the rover's centre had not moved 5 cm since 2.1 s, when it was in 'explore'." |
+| Task 2's reference (escape after 10 s with no progress), both rooms | Never stuck: 20 seeds of 20 in the pocket, eleven of eleven by the stool. Covers 42% to 71% of the pocket room in 90 s. |
+| "back up" with no timer, pocket room | Reverses into a wall and stays: stuck in 18 seeds of 20. Note: "Your rover spent the last 88 s in 'back up' and never left it. Every state needs a way out." (85 to 88 s by seed) |
+| The timer never reset after an escape, pocket room | Escapes once and is caught again: stuck in 17 of 20, at 32.0 to 56.5 s. |
+| An escape that always turns left, pocket room | Stuck in 2 of 20. |
+
+The pocket room's start is 4 cm right of and 5 cm below the plan's (−0.62, 0.63). From the plan's start this simulator's rover clears the corner and is stuck in only 2 seeds of 20, so the trap did not hold; from (−0.58, 0.58) it holds in 17.
+
+**6.4, `open-room`, 60 s.** The check is `state-count` with `state: "escape", max: 1`.
+
+| Program | What happens |
+| --- | --- |
+| 6.3's reference with its progress line removed | Escapes on open floor every 10 s, with a beep each time: "Changed into 'escape' 5 times: at 10.1, 20.1, 30.2, 40.2 and 50.3 s. The limit is once." The same in nine seeds of nine. |
+| 6.3's reference | "Never changed into 'escape'." with the lab's own random numbers and in seven seeds of eight. Seed 5 escapes once, at 43.1 s, and passes. That is why the limit is once and not never. |
+
+**6.5, `vacuum-practice`, 600 s.** The checks are those of the example above.
+
+| Program | What happens |
+| --- | --- |
+| The reference | "Covered 80% by 291 s, and 92% by the end." with the lab's own random numbers. Never falls, in that run or in seeds 1 to 10. Of those ten seeds it passes six (80% covered at 237 to 375 s): seeds 2, 4 and 7 end at 77%, 69% and 79%, and seed 10 is stuck once, at 360.4 s. So do not make seeds of the practice room the lab's cases: use the lab's own run for practice and let the generated rooms judge. |
+| No floor check (6.3's reference) | "Fell down the stairs at 78.5 s, in 'explore'." with 34% covered. Falls in 10 seeds of 10, at 11.5 to 209.8 s. |
+| Floor check, with 6.3's reversing escape | Backs over the edge: falls in 29 of 41 runs (the lab's own and seeds 1 to 40), 27 of them in 'escape'. The earliest are seed 12 at 50.5 s and seed 27 at 55.6 s, both "in 'escape'". Seed 4, the plan's clip, falls at 570.4 s here. For a `<ClipQuiz>`, use `seed: 27`. |
+| Stops and waits where the floor ends | Stuck at 97.9 s with 33% covered. |
+| A dash that does not look down | "Fell down the stairs at 146.8 s, in 'dash'." |
+| Always turns the same amount | 48% covered. |
+| "Go home" after 300 s, by wandering until it finds the dock (radius 6 cm) | Reaches the dock in 19 seeds of 20, from at once to 281 s after it starts looking, about 52 s in the middle; seed 1 at 464.0 s. With a pad of radius 15 cm: 20 of 20, about 28 s in the middle. |
+
+### Things to know
+
+- **One pass late.** These programs decide, act and plot in one pass, then sleep. A transition taken on this pass shows in the lane from this pass, but the wheels keep the old state's command until the next one. At `sleep(0.05)` that is 50 ms, which is why the fall is blamed on the state that gave the last command and why a turn runs one pass longer than its timer.
+- **Random numbers.** `random` is seeded: by the case's `seed` when it has one, otherwise the same way on every run. A learner who presses Run twice sees the same wander twice. Changing a line that calls `random` changes everything after it. To show that luck matters, give the lab cases with different seeds.
+- **The same in every case.** A case's `seed` also seeds the sensor noise, so "Seed 3" is one exact run of one program. A different program draws a different number of random values and takes a different path from the first turn on.
+- **Checks that need something the scene lacks say so**, in place of passing or failing quietly: `state-changes` with an `until` that is no goal ("This scene has no goal called “kitchen”."), `no-falls` with no drops, `coverage` with `min` outside 0 to 1, `never-stuck` without both numbers.
+- **A scene the rover cannot start in is refused** with the panel "This code lab is set up wrong": "The rover starts at (-1.15, 0.48), which is over the drop "Stairs": it would fall before the program ran. Move the start or the drop.", "The rover starts at (2, 0), which is outside the room (x from -1.2 to 1.2, y from -1 to 1).", "The rover starts at (-0.57, 0.5), where its body (radius 0.09 m) overlaps a wall or an obstacle. Move the start, or what is in its way." Half a centimetre of overlap is allowed, so a rover can start parked against a wall. Named scenes are not checked.
+- **A note adds a line.** The lab keeps its height through a run, but a note under the checks is one more line (44 px) below everything else. The state notes appear by themselves on failed runs, so expect it.
+- **`storageKey` across tasks.** 6.2's two tasks and 6.3's two tasks continue one program: give both labs the same `storageKey` and the second opens with what the learner wrote in the first.
+- **The six rooms are in `src/lib/python/course-scenes.ts`**, the generator in `src/lib/sim/rooms.ts`, and coverage in `src/lib/sim/coverage.ts` (see `sim-reference.md`).
 
 ## Hints
 
@@ -699,9 +1164,10 @@ Under the picture, a strip of thin lanes shows what happened over the time of th
 | `encoders` | Wheel ticks counted so far. |
 | `heading` | The gyro heading. |
 | `bumper` | Red while the rover is pressed against something. |
-| `plot:<name>` | A series the program sent to `plot("<name>", value)`. Any kind of lab. |
+| `plot:<name>` | A series the program sent to `plot("<name>", value)`. Any kind of lab. A series of text is drawn as bands of colour, with its value at the playback time beside the lane. |
+| `state` | The series `plot("state", state)`: a band of colour for each stretch in a state, named, with a legend under the lane. Any kind of lab. See [The state lane](#the-state-lane). |
 
-A rover lab shows `["wheels"]` unless you say otherwise. `recorder={["wheels", "range"]}` asks for more, top to bottom; `recorder={[]}` hides the strip. Arm and motor labs have no strip unless they ask for `plot:` lanes. `state` is reserved for a later round and is not drawn yet.
+A rover lab shows `["wheels"]` unless you say otherwise. `recorder={["wheels", "range"]}` asks for more, top to bottom; `recorder={[]}` hides the strip. Arm and motor labs have no strip unless they ask for `plot:` lanes or `state`. A name that is no lane is left out.
 
 The same lanes, with a replay of the world above them, are a widget of their own: `<FlightRecorder source={{ lab: "that-id" }}>` shows the lab's last run further down the page, with your notes on it or a moment for the learner to find. `<ExplainMoment lab="that-id">` asks the learner to pick a moment on the lab's recorder and write about it. Both are in lesson-authoring.md.
 
@@ -709,7 +1175,8 @@ The same lanes, with a replay of the world above them, are a widget of their own
 
 Once a run in the simulator has played, the transport has a link button, "Copy a link to this run". The link is an address on this site, `/replay#run=…`, and everything after `#run=` is the run itself, packed: the program, the scene as the lab was given it, the case that was showing, its noise and seed, the pen, the time limit, and the text of any toolbox functions the program imported. Nothing is stored on a server and no recording travels with the link: whoever opens it gets the program run again in their own browser, which gives the same run because the simulator is deterministic for a seed.
 
-- `/replay` shows the program, read-only, over a `<FlightRecorder>` of the run. A link made by `<ExplainMoment>` also carries a time, and the page opens on that moment.
+- `/replay` shows the program, read-only, over a `<FlightRecorder>` of the run: the wheels lane, with the state lane above it when the program plotted its state. A link made by `<ExplainMoment>` also carries a time, and the page opens on that moment.
+- A link from a project's Run all is to the room in the picture and carries the seeds of all its rooms, so `/replay` makes that room again, with its tint when the lab showed coverage. Each press of Run all draws its rooms afresh, so the third room of one press is not the third room of the next.
 - `<FlightRecorder source={{ replay: "…" }}>` and `<ClipQuiz>` use the same thing inside a lesson. Paste the whole address or only what follows `#run=`.
 - A link holds the simulator's version (`SIM_VERSION` in `src/lib/python/replay.ts`, now 1). Raise it whenever a change to the simulation would make an old program drive differently. `/replay` then says the link was made with an older version, shows the program, and runs it only when asked ("Run it on this version"). A link that cannot be read gets a plain message in place of the run.
 - A program too long to fit (about 8,000 characters of link) gets no link, and the status line says so: "This program is too long for a link (a link holds about 8,000 characters once packed). Shorten it, or share the code itself."
@@ -1143,6 +1610,8 @@ These are the exact strings, so that lesson text can refer to them.
 | A project being worked out | Running. Track 2 of 3 |
 | A project passed | Passed on all 3 tracks (with `require`: "Passed on 10 of 12 rovers") |
 | A project not passed | 2 of 3 tracks passed. |
+| Enough cases passed, and one broke a check marked `always` | 8 of 10 rooms passed. Room 4: fell at 47.0 s. (in a lab's own cases: "2 of 3 cases passed. Top: fell at 4.0 s.") |
+| The rover went over a drop | Fell down the stairs at 78.5 s. 1 of 3 checks passed. |
 | Practice that went well, in a lab with a project | Passed in both cases. Now press Race. |
 | A link that could not be made | This program is too long for a link (a link holds about 8,000 characters once packed). Shorten it, or share the code itself. |
 | Run pressed with a blank left | Fill in the blank on line 2 first. |
@@ -1164,6 +1633,7 @@ The checks list is headed "Checks". Next to the heading it says:
 | Some did not | 1 of 2 passed. Change the code and run it again. (A `readOnly` lab says only "1 of 2 passed.": there is no code to change.) |
 | With variants, enough cases passed | Passed in all 3 cases |
 | With variants, not enough | 1 of 3 cases passed. Change the code and run it again. |
+| Enough cases passed, and one broke a check marked `always` | 8 of 10 rooms passed, which would be enough, but Room 4 failed a check that no room may fail. |
 | Practice that went well, in a lab with a project | Both cases passed. This was practice: press Race to pass the lab. |
 | A case with `checks: []` | This case is here to watch. It is not checked, and it is no part of passing the lab. |
 | The run ended in an error | Not checked, because the program did not finish. |
@@ -1264,4 +1734,6 @@ On a robot the same program runs in real time: `sleep(1)` waits one second, sens
 - `/playground` is the lab with a scene picker and five working examples. `/playground?example=follow-line` and `/playground?scene=maze-simple` link straight to one.
 - `/dev/codelab` shows one lab of each kind, then one for each of variants, hints, blanks, the prediction lock, the console's notes, the recorder's lanes and function calls. Narrow the window below 640 px for the phone view. `/dev/codelab/fixtures?lab=<name>` shows a single lab in a known state (`&w=600` sets its width; `&spec=<JSON of props>` describes a lab on the spot).
 - `node --import ./scripts/ts-hooks.mjs scripts/test-codelab.mjs` drives the labs in a real browser against the running dev server. `--only=text` runs the tests whose name contains the text, and `--shots` saves a screenshot of each into `.shots/codelab-test/`. Every `<CodeLab>` example in this file is run by it.
+- `/dev/deciding` shows chapter 6's labs: the state lane and the diagram, the rooms with stools and stairs, coverage, and a project of ten generated rooms. Its programs are in `src/app/dev/deciding/programs.ts`.
+- `node --import ./scripts/ts-hooks.mjs scripts/test-deciding.mjs` (`pnpm test:deciding`) runs those programs with no browser, in the lab's real worker, and holds every number this file quotes for chapter 6. It takes about 20 s. `--pool` adds the reference vacuum in every room of the pool, with five seeds each (about a minute more).
 - After installing dependencies, `node scripts/copy-pyodide.mjs` copies the Python runtime into `public/pyodide/`.

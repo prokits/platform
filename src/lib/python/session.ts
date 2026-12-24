@@ -8,7 +8,7 @@
  * Python reaches a session through the host object built by `createHost`.
  */
 import { type Vec2, clamp } from "@/lib/math/vec";
-import { DEFAULT_MOTOR, LapTimer, Motor, OFF_TAPE, PAYLOAD, Rover, type RoverNoise, type RoverParams, type Track, barOffset, clampJoints, insideGoal, tipOf, trackPoint, trackProgress } from "@/lib/sim";
+import { Coverage, DEFAULT_MOTOR, LapTimer, Motor, OFF_TAPE, PAYLOAD, Rover, type RoverNoise, type RoverParams, type Track, barOffset, clampJoints, coverGrid, dropAt, firstStuck, insideGoal, tipOf, trackPoint, trackProgress } from "@/lib/sim";
 import type { Facts, Trace } from "./checks";
 import {
   type ArmScene,
@@ -33,6 +33,9 @@ const FLUSH_MS = 16;
 const MAX_CONSOLE_LINES = 2000;
 const MAX_LINE_LENGTH = 1000;
 const MAX_SERIES = 12;
+/** The most different text values one series can take: a lane of bands, not a place for print(). */
+export const MAX_TEXT_VALUES = 24;
+const MAX_TEXT_LENGTH = 40;
 /** Longest the rover is given to coast to rest after its program ends, in steps. */
 const SETTLE_STEPS = 80;
 
@@ -72,6 +75,9 @@ export abstract class Session {
   private events: RunEvent[] = [];
   private series = new Map<string, number[]>();
   private seriesSent = new Map<string, number>();
+  /** A series of text: its different values, in the order they first came. Its points hold an index into this list. */
+  private labels = new Map<string, string[]>();
+  private labelsSent = new Map<string, number>();
   protected lastFlush = now();
 
   constructor(runId: number, maxTime: number, post: Post) {
@@ -109,8 +115,9 @@ export abstract class Session {
     this.emit({ t: this.clock(), k: "out", stream, text: clipped });
   }
 
-  plot(name: string, value: number): void {
+  plot(name: string, value: number | string): void {
     this.touch();
+    const text = typeof value === "string";
     let points = this.series.get(name);
     if (!points) {
       if (this.series.size >= MAX_SERIES) {
@@ -119,8 +126,48 @@ export abstract class Session {
       points = [];
       this.series.set(name, points);
       this.seriesSent.set(name, 0);
+      if (text) this.labels.set(name, []);
     }
-    points.push(this.clock(), value);
+    const labels = this.labels.get(name);
+    if (text !== (labels !== undefined)) {
+      throw new HostError("PlotKinds", `plot("${name}", ...) was given ${text ? "a number earlier and text now" : "text earlier and a number now"}. Use one kind per series.`);
+    }
+    if (!labels || !text) {
+      points.push(this.clock(), value as number);
+      return;
+    }
+    const word = value.length > MAX_TEXT_LENGTH ? `${value.slice(0, MAX_TEXT_LENGTH)}…` : value;
+    let index = labels.indexOf(word);
+    if (index < 0) {
+      if (labels.length >= MAX_TEXT_VALUES) {
+        throw new HostError("TooManyValues", `plot("${name}", ...) has been given ${MAX_TEXT_VALUES} different pieces of text, and "${word}" would be one more. A lane of bands is for a few names, such as the states of a state machine.`);
+      }
+      index = labels.push(word) - 1;
+    }
+    points.push(this.clock(), index);
+  }
+
+  /** The different values of a text series, in the order they first came. Null for a series of numbers, or one that does not exist. */
+  plotLabels(name: string): string[] | null {
+    return this.labels.get(name) ?? null;
+  }
+
+  /**
+   * A text series as the stretches it spent on one value: `{ value, from }` for each, in time order, up to `until`.
+   * Null when the program plotted no text under this name.
+   */
+  textRuns(name: string, until = Infinity): { value: string; from: number }[] | null {
+    const labels = this.labels.get(name);
+    const flat = this.series.get(name);
+    if (!labels || !flat) return null;
+    const runs: { value: string; from: number }[] = [];
+    let last = -1;
+    for (let i = 0; i < flat.length && flat[i] <= until + 1e-9; i += 2) {
+      if (flat[i + 1] === last) continue;
+      last = flat[i + 1];
+      runs.push({ value: labels[last], from: flat[i] });
+    }
+    return runs;
   }
 
   plotTrace(name: string): Trace | null {
@@ -148,6 +195,15 @@ export abstract class Session {
       }
     }
     const batch: Batch = { type: "batch", runId: this.runId, world: this.world, frames, count, events: this.events, plots, time: this.clock() };
+    // The names a text series has used so far travel whole whenever there is a new one: there are only ever a few.
+    const labels: [string, string[]][] = [];
+    for (const [name, values] of this.labels) {
+      if (values.length > (this.labelsSent.get(name) ?? 0)) {
+        labels.push([name, [...values]]);
+        this.labelsSent.set(name, values.length);
+      }
+    }
+    if (labels.length > 0) batch.labels = labels;
     this.events = [];
     const transfer: Transferable[] = plots.map(([, data]) => data.buffer as ArrayBuffer);
     if (frames) transfer.push(frames.buffer as ArrayBuffer);
@@ -188,6 +244,8 @@ class RoverModel {
   private armed = new Map<string, boolean>();
   private pressed = false;
   private scanStep = -1;
+  /** The rover's centre crossed onto floor that ends: when and where. The run is over. */
+  fell: { t: number; x: number; y: number } | null = null;
 
   constructor(scene: RoverScene, noise: RoverNoise | undefined, seed: number | undefined) {
     this.rover = new Rover(scene.world, { ...(scene.payload ? PAYLOAD : {}), ...(scene.rover ?? {}) }, { ...(scene.noise ?? {}), ...(noise ?? {}) }, seed ?? DEFAULT_SEED);
@@ -222,6 +280,10 @@ class RoverModel {
       emit({ t, k: "knock", angle: this.knock.angle });
     }
     rover.step(dt);
+    if (!this.fell && dropAt(rover.world, rover.pose)) {
+      this.fell = { t, x: rover.pose.x, y: rover.pose.y };
+      emit({ t, k: "fall", x: rover.pose.x, y: rover.pose.y });
+    }
     if (this.lapTimer && this.lapTimer.update(t, rover.pose)) {
       const seconds = this.lapTimer.laps[this.lapTimer.laps.length - 1];
       // The timer works out where between two steps the line was crossed: the lap ended then, not at the step.
@@ -245,6 +307,8 @@ class RoverModel {
     this.pressed = rover.bumper;
     for (const goal of rover.world.goals ?? []) {
       const inside = insideGoal(goal, rover.pose);
+      // A goal with `after` does not count before then, though leaving it early still arms it.
+      if (inside && goal.after !== undefined && t < goal.after - 1e-9) continue;
       if (!inside) this.armed.set(goal.id, true);
       else if (this.armed.get(goal.id) && !this.reached.some((r) => r.id === goal.id)) {
         this.reached.push({ id: goal.id, t });
@@ -415,6 +479,10 @@ export class SimSession extends Session {
   lapsWanted = 0;
   /** True when the run ended because the laps asked for were done, not because time ran out. */
   lapsDone = false;
+  /** The last light the program asked for, so asking for the same one on every pass is recorded once. */
+  private lit = "";
+  /** When the program last set the wheels, s. */
+  private commandedAt = 0;
   private traces = new Map<string, Trace | null>();
   private readonly seed: number | undefined;
 
@@ -513,6 +581,12 @@ export class SimSession extends Session {
         break;
       }
       this.step();
+      if (this.rover?.fell) {
+        // Over the edge: nothing the program does from here matters, so the run ends as it does at a time limit.
+        this.timeUp = true;
+        this.carry = 0;
+        break;
+      }
       if (this.lapsWanted > 0 && this.rover && this.rover.laps.length >= this.lapsWanted) {
         // The last lap is in: the race is over, and the program ends as it does at a time limit.
         this.timeUp = true;
@@ -535,13 +609,19 @@ export class SimSession extends Session {
       const rover = this.rover.rover;
       this.commandedStop = rover.cmdLeft === 0 && rover.cmdRight === 0;
       rover.stop();
-      for (let i = 0; i < SETTLE_STEPS && (Math.abs(rover.left) > 0.002 || Math.abs(rover.right) > 0.002); i++) this.step();
+      // A rover that has fallen is not coasting anywhere: the recording ends where the floor did.
+      for (let i = 0; !this.rover.fell && i < SETTLE_STEPS && (Math.abs(rover.left) > 0.002 || Math.abs(rover.right) > 0.002); i++) this.step();
     } else if (this.arm) {
       this.arm.target = [...this.arm.q];
     } else if (this.motor) {
       this.motor.input = 0;
     }
     this.flush();
+  }
+
+  /** When the rover went over an edge, s. Null if it did not. */
+  get fellAt(): number | null {
+    return this.rover?.fell?.t ?? null;
   }
 
   /** Seconds covered by the recording, including the rover coasting to rest. */
@@ -559,9 +639,14 @@ export class SimSession extends Session {
   wheels(left: number, right: number): void {
     this.touch();
     this.needRover().rover.setWheels(left, right);
+    this.commandedAt = this.clock();
   }
   led(r: number, g: number, b: number): void {
     this.touch();
+    // A state machine sets its light on every pass. Only a change is worth recording.
+    const key = `${r},${g},${b}`;
+    if (key === this.lit) return;
+    this.lit = key;
     this.emit({ t: this.clock(), k: "led", r, g, b });
   }
   beep(hz: number, seconds: number): void {
@@ -736,6 +821,7 @@ export class SimSession extends Session {
       maxTime: this.maxTime,
       console: this.console,
       trace: (signal) => this.trace(signal),
+      states: this.textRuns("state", this.programTime ?? this.steps * SIM_DT),
     };
     if (this.rover) {
       const rover = this.rover.rover;
@@ -746,6 +832,11 @@ export class SimSession extends Session {
         hits: this.rover.hits,
         reached: this.rover.reached,
         goals: rover.world.goals ?? [],
+        // The run ends at a fall, so the last wheel command is the one that drove the rover over the edge.
+        fell: this.rover.fell ? { ...this.rover.fell, commandedAt: this.commandedAt } : null,
+        drops: (rover.world.drops ?? []).length,
+        coverage: () => this.coverage(),
+        stuck: (window, minMove) => this.stuck(window, minMove),
       };
       const end = facts.programTime;
       // Laps and time off the tape are the program's own: the rover coasting to rest afterwards adds nothing.
@@ -774,6 +865,34 @@ export class SimSession extends Session {
     return facts;
   }
 
+  private covered: { reachable: number; times: Float64Array } | null = null;
+
+  /**
+   * Floor coverage over the program's own time (widgets.md S14): how many cells the rover's centre could reach, and
+   * when each one that was covered first was, in time order. Worked out once, from the recorded path.
+   */
+  coverage(): { reachable: number; times: Float64Array } {
+    if (this.covered) return this.covered;
+    const model = this.rover;
+    if (!model) return (this.covered = { reachable: 0, times: new Float64Array(0) });
+    const cover = new Coverage(coverGrid(model.rover.world, model.params.bodyRadius));
+    const n = this.programTime === null ? this.count : this.programFrames;
+    const stride = this.layout.stride;
+    const times: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const before = cover.count;
+      if (cover.visit(this.frames[i * stride], this.frames[i * stride + 1])) for (let k = before; k < cover.count; k++) times.push(i * SIM_DT);
+    }
+    return (this.covered = { reachable: cover.grid.count, times: Float64Array.from(times) });
+  }
+
+  /** The first span of `window` seconds in which the rover's centre never got `minMove` metres from where the span began. */
+  stuck(window: number, minMove: number): { from: number; at: number } | null {
+    const x = this.trace("x");
+    const y = this.trace("y");
+    return x && y ? firstStuck(x.v, y.v, SIM_DT, window, minMove) : null;
+  }
+
   /** The same facts as plain JSON, for the `sim` object that `expr` checks see in Python. */
   simObject(facts: Facts): Record<string, unknown> {
     const sim: Record<string, unknown> = { kind: facts.kind, time: facts.programTime, output: facts.console };
@@ -791,7 +910,14 @@ export class SimSession extends Session {
         laps: (r.track?.laps ?? []).map((lap) => lap.seconds),
         par: r.track?.par ?? null,
         off_tape: (r.offTape ?? []).reduce((sum, stretch) => sum + (stretch.to - stretch.from), 0),
+        fell: r.fell ? r.fell.t : null,
       });
+    }
+    if (facts.states) {
+      // The program's states as it named them: each one it was in, in order, and how often it changed.
+      sim.states = facts.states.map((run) => run.value);
+      sim.state_changes = Math.max(0, facts.states.length - 1);
+      sim.state_times = facts.states.map((run) => run.from);
     }
     if (facts.arm) {
       const a = facts.arm;
@@ -978,7 +1104,8 @@ export function createHost(current: () => Session | null) {
       return session.sleepAsync(seconds);
     },
     clock: () => any().clock(),
-    plot: (name: string, value: number) => any().plot(name, value),
+    plot: (name: string, value: number | string) => any().plot(name, value),
+    labels: (signal: string) => any().plotLabels(signal.replace(/^plot:/, "")) ?? [],
     out: (stream: "stdout" | "stderr" | "system", text: string) => any().out(stream, text),
     trace: (signal: string) => {
       const session = any();

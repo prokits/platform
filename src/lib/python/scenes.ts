@@ -6,8 +6,8 @@
  * Everything is in metres, +x right, +y up.
  */
 import type { Vec2 } from "@/lib/math/vec";
-import { CARGO, DEFAULT_ROVER, type Obstacle, PAYLOAD, type RoverNoise, type RoverParams, TRACK_SEEDS, type World, room, trackWorld } from "@/lib/sim";
-import { COURSE_SCENES, COURSE_SCENE_SUMMARIES, trackScene } from "./course-scenes";
+import { CARGO, DEFAULT_ROVER, type Obstacle, PAYLOAD, type RoverNoise, type RoverParams, TRACK_SEEDS, type World, compileWorld, discCollides, dropAt, room, trackWorld, vacuumRoom } from "@/lib/sim";
+import { COURSE_SCENES, COURSE_SCENE_SUMMARIES, trackScene, vacuumScene } from "./course-scenes";
 import type { ArmScene, LabKind, LabVariant, LabWorld, MotorScene, RoverScene, Scene, SceneInput } from "./types";
 
 const PI = Math.PI;
@@ -342,7 +342,7 @@ export function sceneNamesFor(kind: LabKind): SceneName[] {
   return SCENE_NAMES.filter((name) => SCENES[name].kind === kind);
 }
 
-const WORLD_KEYS = ["bounds", "walled", "obstacles", "tapes", "goals", "start"] as const;
+const WORLD_KEYS = ["bounds", "walled", "obstacles", "tapes", "goals", "drops", "start"] as const;
 
 export class SceneError extends Error {}
 
@@ -379,10 +379,39 @@ export function generatedTrack(name: string): RoverScene | null {
   return generated.get(seed) ?? null;
 }
 
+/**
+ * The seeds a robot-vacuum project draws its rooms from (lesson 6.5). Of the rooms `vacuumRoom` makes from seeds 1
+ * to 80, these are the 55 on which the lesson's reference vacuum covers 80% of the floor within 600 s, is never
+ * stuck for 20 s and never falls, five times out of five: with the lab's own random numbers and with seeds 1 to 4.
+ * A room the reference passes only some of the time is one a good program can lose by luck, so it is left out.
+ * `scripts/test-deciding.mjs --pool` runs the reference through every one of them.
+ */
+export const ROOM_SEEDS: readonly number[] = [
+  3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 21, 22, 23, 25, 26, 27, 28, 29, 30, 32, 33, 34, 35, 38, 39, 40, 41, 44, 45, 47, 48, 50, 51, 52, 57, 59, 60, 61, 62, 64, 66, 68, 69, 72,
+  73, 75, 76, 77, 78, 79, 80,
+];
+
+const rooms = new Map<number, RoverScene | null>();
+
+/**
+ * The scene of a generated room, by name: "vacuum-room-12" is the room `vacuumRoom(12)` makes, with chapter 6's
+ * rover in it. Null for a name that is not one, or a seed that makes no room.
+ */
+export function generatedRoom(name: string): RoverScene | null {
+  const match = /^vacuum-room-(\d{1,9})$/.exec(name);
+  if (!match) return null;
+  const seed = Number(match[1]);
+  if (!rooms.has(seed)) {
+    const world = vacuumRoom(seed);
+    rooms.set(seed, world ? vacuumScene(`Generated room ${seed}`, world) : null);
+  }
+  return rooms.get(seed) ?? null;
+}
+
 export function resolveScene(kind: LabKind, input: SceneInput | undefined, from?: Scene): Scene {
   if (input === undefined) return from ?? SCENES[DEFAULT_SCENE[kind]];
   if (typeof input === "string") {
-    const preset = (SCENES as Record<string, Scene>)[input] ?? generatedTrack(input);
+    const preset = (SCENES as Record<string, Scene>)[input] ?? generatedTrack(input) ?? generatedRoom(input);
     if (!preset) throw new SceneError(`There is no scene called "${input}". The ${kind} scenes are: ${sceneNamesFor(kind).join(", ")}.`);
     if (preset.kind !== kind) throw new SceneError(`The scene "${input}" is a ${preset.kind} scene, but this lab's kind is "${kind}".`);
     return preset;
@@ -403,7 +432,9 @@ export function resolveScene(kind: LabKind, input: SceneInput | undefined, from?
       else scene[key] = value;
     }
     if (untitled) scene.title = "Custom scene";
-    return { ...(scene as RoverScene), kind: "rover", world };
+    const made: RoverScene = { ...(scene as RoverScene), kind: "rover", world };
+    checkStart(made);
+    return made;
   }
   const merged = { ...start, ...rest, kind: start.kind } as Scene;
   if (untitled) merged.title = "Custom scene";
@@ -413,6 +444,28 @@ export function resolveScene(kind: LabKind, input: SceneInput | undefined, from?
     }
   }
   return merged;
+}
+
+/**
+ * A scene an author has put together has to be one the rover can stand in: over floor, clear of everything solid
+ * and inside the room. Anything else is a mistake in the lesson, said in plain words where the lab would be.
+ */
+function checkStart(scene: RoverScene): void {
+  const { world } = scene;
+  const { x, y } = world.start;
+  const at = `(${x}, ${y})`;
+  for (const drop of world.drops ?? []) {
+    if (!(drop.w > 0 && drop.h > 0)) throw new SceneError("A drop needs a width and a height above zero: { x, y, w, h }, with x and y its centre.");
+  }
+  const drop = dropAt(world, world.start);
+  if (drop) throw new SceneError(`The rover starts at ${at}, which is over the drop${drop.label ? ` "${drop.label}"` : ""}: it would fall before the program ran. Move the start or the drop.`);
+  const b = world.bounds;
+  if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) throw new SceneError(`The rover starts at ${at}, which is outside the room (x from ${b.minX} to ${b.maxX}, y from ${b.minY} to ${b.maxY}).`);
+  // Half a centimetre of overlap is a rover parked against something, which a lesson may want. More is a rover inside it.
+  const radius = roverParams(scene).bodyRadius;
+  if (discCollides(compileWorld(world), world.start, radius - 0.005)) {
+    throw new SceneError(`The rover starts at ${at}, where its body (radius ${radius} m) overlaps a wall or an obstacle. Move the start, or what is in its way.`);
+  }
 }
 
 /** A scene's changes to the rover with more put on top. "cargo" is the full crate; an object replaces what the scene had, as it always did. */

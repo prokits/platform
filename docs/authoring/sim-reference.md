@@ -1,7 +1,7 @@
 # Simulation reference: the larger pieces of `@/lib/sim`
 
 `docs/authoring/lesson-authoring.md` section 6 covers the rover, the world, the arm and the controllers. This page
-covers the rest of the simulation core: seven files of plain TypeScript in `src/lib/sim/`. Check it before you write
+covers the rest of the simulation core: nine files of plain TypeScript in `src/lib/sim/`. Check it before you write
 a filter, a planner or a particle filter yourself.
 
 | File | What is in it |
@@ -13,6 +13,8 @@ a filter, a planner or a particle filter yourself.
 | `localization.ts` | Odometry from encoder counts, belief bars in a corridor, a particle filter, two-guess fusion and a 1-D Kalman filter. |
 | `fsm.ts` | A state machine written as data. |
 | `runner.ts` | Runs without a screen: one rover, a fleet of them, random rooms. |
+| `coverage.ts` | How much of a room's floor a rover has been over, where it could go at all, and when it counts as stuck. |
+| `rooms.ts` | Rooms for a robot vacuum, made from a seed: boxes, stools and the top of a staircase. |
 
 Import everything from `@/lib/sim`. Every export has a one-line comment in the source with its units.
 
@@ -497,6 +499,83 @@ Notes:
 - **`randomRoom`** defaults: 3 m by 2 m, 5 obstacles, goal radius 0.15 m. A room is kept only if A* finds a route with the
   rover's body plus 4 cm to spare. The same `rng` state gives the same room.
 
+## 8. `coverage.ts` and `rooms.ts`: floor covered, stuck, and rooms with stairs
+
+These are what the code lab's `coverage`, `never-stuck` and `no-falls` checks and its room generator are made of
+(`docs/authoring/codelab.md`, "Coverage, getting stuck, and floor that ends"). Use them directly in a demo that has
+no code lab: a vacuum that paints the floor it has cleaned, a counter of stuck rovers.
+
+Two additions to the world go with them. A `World` can have `drops`: `Drop[]`, each `{ x, y, w, h, label? }` with
+`x` and `y` the centre of an upright rectangle where the floor ends. And a `Goal` can have `faint` (a checkpoint the
+code lab draws as a thin ring) and `after` (seconds: the goal counts only from then on).
+
+| Export | What it does |
+| --- | --- |
+| `Drop`, `World.drops` | Floor that ends. Nothing solid: rays and the bumper do not notice it. |
+| `dropDistance(drop, p)` | Metres from a point to a drop's edge: 0 on the edge, negative inside. |
+| `dropAt(world, p)` | The drop a point is over, or `null`. |
+| `reflectanceAt(world, p)` | As before, and now 0 over a drop, with the same soft edge as tape (the sensor's spot, 6 mm). So `rover.line()` reads 0 where the floor has ended. |
+| `COVER_CELL` | 0.05: the side of a coverage cell, m. |
+| `coverGrid(world, radius?, cell?)` | The floor as a grid. Returns a `CoverGrid`. `radius` defaults to the standard rover's 0.09 m. |
+| `CoverGrid` | `{ cell, cols, rows, minX, minY, radius, reachable, count, free, floor }`. `reachable[row * cols + col]` is 1 for a cell whose centre the rover's centre can get to from the world's start; `count` is how many there are. `free` counts the cells the rover could stand on, reachable or not. `floor` is 1 for every cell of plain floor, up to the walls. Row 0 is the bottom row. |
+| `Coverage` | `new Coverage(grid)`, then `visit(x, y, t?)` with the rover's centre on each step. `covered[i]` is 1 once cell i has been within `radius` of the centre, `when[i]` the time given to `visit` when that happened, `count` how many are covered, `fraction` the share of the reachable cells. `visit` returns true when it covered something new. |
+| `firstStuck(x, y, dt, window, minMove)` | The first `window`-second stretch in which the centre never got `minMove` metres from where the stretch began: `{ from, at }` in seconds, or `null`. `x` and `y` are the centre at each step. |
+| `vacuumRoom(seed)` | The room a seed makes: a `World` with one or two boxes, one or two stools, one drop labelled "Stairs" and a goal `dock` under the start. `null` if the seed makes no room, which no seed from 1 to 1,000 does. |
+| `VACUUM_ROOM` | The numbers the generator draws from: room sizes, the sizes of the box and the stairs, how far apart furniture stands. |
+| `stoolLegs(x, y)` | The four legs of a stool centred there: circles of radius 0.02 m at the corners of a 0.19 m square, each labelled "Stool". 15 cm between two legs; the rover is 18 cm wide. |
+
+```tsx
+import { Coverage, coverGrid, dropAt, firstStuck, vacuumRoom } from "@/lib/sim";
+
+const world = useConst(() => vacuumRoom(12)!);
+const rover = useConst(() => new Rover(world));
+const cover = useConst(() => new Coverage(coverGrid(world)));
+const path = useConst(() => ({ x: [] as number[], y: [] as number[] }));
+const run = useConst(() => ({ t: 0, fell: false }));
+
+useFrame((dt) => {
+  if (run.fell) return;
+  // ... set the wheels from the rover's sensors ...
+  rover.step(dt);
+  run.t += dt;
+  cover.visit(rover.pose.x, rover.pose.y, run.t);
+  path.x.push(rover.pose.x);
+  path.y.push(rover.pose.y);
+  if (dropAt(world, rover.pose)) run.fell = true; // the rover itself does not stop at an edge: this is the caller's job
+  redraw();
+});
+
+const percent = Math.floor(cover.fraction * 100);
+const stuck = firstStuck(path.x, path.y, 1 / 60, 20, 0.05); // { from, at } or null
+```
+
+**Things to know.**
+
+- **Reachable is not the same as floor.** The rover's centre cannot come within its body's radius of a wall, so the
+  outer 9 cm of every room is not reachable and a vacuum that has been everywhere it can go is at 100%. `floor` is
+  the mask to paint with: paint a `floor` cell once the rover's centre has been within `radius` of it and the green
+  reaches the skirting board. The code lab does exactly this (`src/components/codelab/cover.ts`): the number counts
+  `reachable`, the tint shows `floor`.
+- **The flood fill starts at `world.start`**, or at the nearest free cell within four cells of it, so a start parked
+  against a wall still counts. A room with no reachable cell has `count` 0 and `Coverage.fraction` 1.
+- **A cell is covered by its centre.** `visit` skips a call when the centre has moved less than 5 mm since the last
+  one, so calling it on every step of a parked rover costs nothing.
+- **Sizes.** A 2.6 by 2.0 m room is 52 by 40 cells, 1,391 of them reachable in the course's practice room. Building
+  its grid takes about 0.6 ms, the 60,000 visits of a ten-minute run at 100 steps a second about 2 ms in all,
+  `firstStuck` over that run under 1 ms, and `vacuumRoom` about 0.6 ms a room.
+- **`firstStuck` reads the furthest the rover got**, not where it stood when the window closed. A rover that
+  shuffles over 3 cm for 20 s is stuck although it never stops; one that drives a lap and comes back is not. It
+  needs more than `window / dt` samples to say anything, and it stops at the first stuck stretch.
+- **Nothing in the simulator stops a rover at a drop.** `Rover.step` drives on over it. The code lab's session ends
+  the run when `dropAt(world, pose)` is first true; a demo has to do the same.
+- **`vacuumRoom` rounds to the millimetre**, keeps furniture 30 cm apart and 35 cm from the start, puts the stairs
+  at least 60 cm from the dock and 35 cm from any furniture, and keeps a room only if 97% of the cells the rover
+  could stand on are reachable. About half the rooms have a second box and about half have two stools. The code
+  lab's pool of rooms (`ROOM_SEEDS` in `src/lib/python/scenes.ts`) is the 55 of seeds 1 to 80 on which the course's
+  reference vacuum passes five times out of five.
+
+`scripts/test-deciding.mjs` holds these numbers, with the chapter's programs run on top of them.
+
 ## Which call for which demo
 
 Rows are from the "Interactive moments" table in `docs/research/course-recommendation.md`.
@@ -535,5 +614,6 @@ Rows are from the "Interactive moments" table in `docs/research/course-recommend
 node --import ./scripts/ts-hooks.mjs scripts/test-sim.mjs
 ```
 
-This runs the tests for these seven files (about 10 seconds). `scripts/ts-hooks.mjs` lets Node load the TypeScript
+This runs the tests for the first seven files (about 10 seconds). Coverage, drops and the room generator are tested
+in `scripts/test-deciding.mjs` (`pnpm test:deciding`, about 20 seconds, with Python). `scripts/ts-hooks.mjs` lets Node load the TypeScript
 sources directly, including the `@/` imports. Run it after any change to `src/lib/sim/`.

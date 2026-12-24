@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import { type Recording, type Scene, roverView } from "@/lib/python";
 import { useLabFrame } from "./controller";
 import { type Mark, Player, STEP } from "./playback";
-import { type Lane, RecorderStrip, type TimeFlag } from "./recorder";
+import { type Lane, RecorderStrip, type StateLook, type TimeFlag } from "./recorder";
 import { useSeen } from "./replay-run";
 import { Clock, Scrubber } from "./transport";
 import { ReplayViewport } from "./viewports";
@@ -142,6 +142,8 @@ export type RecorderDeckProps = {
   /** `full`: lanes, and buttons to step by 0.05 s. `replay`: the picture and a timeline only. */
   mode: "full" | "replay";
   lanes: Lane[];
+  /** The states in a machine's order, and their colours: the state lane is coloured by them. In order of first appearance without. */
+  states?: StateLook;
   /** The name in the strip above the picture. The scene's own unless given. */
   title?: string;
   status?: StageStatus | null;
@@ -154,7 +156,7 @@ export type RecorderDeckProps = {
   caption?: ReactNode;
 };
 
-export function RecorderDeck({ frame, player, scene, mode, lanes, title, status, flags, over, children, caption }: RecorderDeckProps) {
+export function RecorderDeck({ frame, player, scene, mode, lanes, states, title, status, flags, over, children, caption }: RecorderDeckProps) {
   const aspect = aspectOf(scene);
   const strip = mode === "full" && lanes.length > 0;
   return (
@@ -168,7 +170,7 @@ export function RecorderDeck({ frame, player, scene, mode, lanes, title, status,
         caption={caption}
         readouts={
           <>
-            {strip && <RecorderStrip lab={player} lanes={lanes} scene={scene} flags={flags} first />}
+            {strip && <RecorderStrip lab={player} lanes={lanes} scene={scene} flags={flags} states={states} first />}
             <ReplayBar player={player} mode={mode} flags={flags} first={!strip} />
             {children}
           </>

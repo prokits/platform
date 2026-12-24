@@ -12,7 +12,7 @@ import { tidyCode } from "./code-lab";
 import { useDelayed, useStable } from "./hooks";
 import { CodeText } from "./inline";
 import { type ClipOption, causeStretch, rightOption } from "./playback";
-import { type Lane, type TimeFlag, lanesFor } from "./recorder";
+import { type Lane, type StateLook, type TimeFlag, lanesFor } from "./recorder";
 import { DeckRow, RecorderDeck, SetupProblem, WorldNotes, usePlayer } from "./recorder-deck";
 import { type RunJob, useComputedRun, useSeen, useStored, writeStored } from "./replay-run";
 
@@ -26,6 +26,8 @@ export type ClipQuizProps = {
   replay: ClipSpec;
   /** Recorder lanes under the clip. `["wheels", "range"]` unless told otherwise. */
   lanes?: Lane[];
+  /** The states in the order of the lab's `machine`, so that the state lane gives each the colour it has in the lab. */
+  states?: string[];
   question: string;
   /** One per answer. Exactly one is `correct`. `feedback` is shown when the learner picks it; `lesson` is the slug of the lesson to revisit. */
   options: ClipOption[];
@@ -81,7 +83,7 @@ export function ClipQuiz(props: ClipQuizProps) {
   return <Clip {...props} options={options} job={made.job} right={right} />;
 }
 
-function Clip({ id, job, lanes: asked, question, options, cause, title, right }: Omit<ClipQuizProps, "replay"> & { job: RunJob; right: number }) {
+function Clip({ id, job, lanes: asked, states: rawStates, question, options, cause, title, right }: Omit<ClipQuizProps, "replay"> & { job: RunJob; right: number }) {
   const root = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const near = useSeen(root, { rootMargin: "500px" });
@@ -90,6 +92,8 @@ function Clip({ id, job, lanes: asked, question, options, cause, title, right }:
   const reduced = useReducedMotion();
   const askedLanes = useStable(asked);
   const lanes = useMemo(() => lanesFor("rover", askedLanes ?? DEFAULT_LANES), [askedLanes]);
+  const ownStates = useStable(rawStates);
+  const states = useMemo<StateLook | undefined>(() => (ownStates ? { states: ownStates } : undefined), [ownStates]);
   const slow = useDelayed(run.status === "running", 250);
 
   const key = id ? STORE + id : null;
@@ -138,6 +142,7 @@ function Clip({ id, job, lanes: asked, question, options, cause, title, right }:
         scene={job.world.scene}
         mode="full"
         lanes={lanes}
+        states={states}
         title={title}
         status={stageStatus}
         flags={flags}

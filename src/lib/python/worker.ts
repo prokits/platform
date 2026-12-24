@@ -18,7 +18,7 @@
  */
 import type { PyodideInterface } from "pyodide";
 import { withCall } from "./call";
-import { evaluateCheck } from "./checks";
+import { evaluateCheck, stateNotes } from "./checks";
 import { HardwareSession, type Session, SimSession, createHost } from "./session";
 import { SETPOINT_PY } from "./setpoint-py";
 import type { CheckResult, CheckSpec, FromWorker, LabError, LabNote, LabWorld, LoggedValue, RunRequest, ToWorker } from "./types";
@@ -129,7 +129,8 @@ function runChecks(specs: CheckSpec[], notes: LabNote[], scene: RunRequest["scen
   });
   // Notes: what the lab has to say about this run beyond its checks. One that cannot be worked out says nothing.
   const passed = checks.every((check) => check.pass);
-  const said: string[] = [];
+  // What the lab itself notices about the program's states comes first; the lesson's own remarks follow.
+  const said: string[] = stateNotes(facts, checks);
   for (const note of notes) {
     if ((note.on === "fail" && passed) || (note.on === "pass" && !passed)) continue;
     try {
@@ -203,7 +204,11 @@ async function run(request: RunRequest): Promise<void> {
       result = crashed(error);
       broken = true;
     }
-    if (result.status === "time-limit" && sim.lapsDone) {
+    if (result.status === "time-limit" && sim.fellAt !== null) {
+      // Over the edge: the run is over, and it is judged as a run that ended, not as one that ran out of time.
+      result = { ...result, status: "ok" };
+      sim.out("system", `The rover fell down the stairs at ${sim.fellAt.toFixed(1)} s, so the run ends here.`);
+    } else if (result.status === "time-limit" && sim.lapsDone) {
       // Ending at the finish line is finishing, not running out of time.
       result = { ...result, status: "ok" };
       sim.out("system", sim.lapsWanted === 1 ? "The lap is done, so the run ends here." : `All ${sim.lapsWanted} laps are done, so the run ends here.`);

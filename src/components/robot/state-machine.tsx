@@ -2,6 +2,12 @@
 
 import { Pause, Play, RotateCcw } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { useLabFrame } from "@/components/codelab/controller";
+import { useStable } from "@/components/codelab/hooks";
+import { stateLogAt } from "@/components/codelab/machine";
+import type { Playback } from "@/components/codelab/playback";
+import { textTones } from "@/components/codelab/recorder";
+import { useSharedLab } from "@/components/codelab/registry";
 import { Disc, Readout, Readouts, Stage, useConst } from "@/components/stage";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
@@ -24,8 +30,12 @@ export type StateMachineViewProps = {
   arrows?: Arrow[];
   /** A colour for a state: green, red, orange, violet, cyan, accent or yellow. States without one are given the next unused. */
   colours?: Record<string, StateTone>;
-  /** A built-in machine to run beside the diagram. Without it the diagram is a still picture. */
-  source?: { behaviour: BuiltInName };
+  /**
+   * What lights the diagram. `{ behaviour }` runs a built-in machine on its track beside it. `{ lab }` follows a code
+   * lab on the same page, by its `id`: the diagram and the lane show that lab's last run, from what its program sent
+   * to `plot("state", ...)`, at the moment the lab's own playback stands at. Without a source the diagram is a still picture.
+   */
+  source?: { behaviour: BuiltInName } | { lab: string };
   /** A still picture: the state to light. */
   current?: string;
   /** Seconds a run lasts. Defaults to 40. */
@@ -47,13 +57,70 @@ type Run = { program: ReturnType<BuiltIn["create"]>; log: StateLog; told: boolea
  * both shows which state was in charge when.
  */
 export function StateMachineView(props: StateMachineViewProps) {
-  const built = useMemo(() => (props.source ? BUILT_IN[props.source.behaviour]() : null), [props.source?.behaviour]); // eslint-disable-line react-hooks/exhaustive-deps
+  const behaviour = props.source && "behaviour" in props.source ? props.source.behaviour : null;
+  const built = useMemo(() => (behaviour ? BUILT_IN[behaviour]() : null), [behaviour]);
   if (built) return <Running {...props} built={built} />;
+  if (props.source && "lab" in props.source) return <FromLab {...props} lab={props.source.lab} />;
   const states = props.states ?? [];
   return (
     <Stage title={props.title ?? "State machine"} aspect="auto" backdrop="plain" caption={props.caption}>
       <div className="flex w-full justify-center overflow-x-auto px-4 py-6">
         <StateDiagram states={states} arrows={props.arrows ?? []} tones={stateTones(states, props.colours)} current={props.current ?? null} />
+      </div>
+    </Stage>
+  );
+}
+
+/** The diagram of a code lab on the same page: nothing lit until that lab has a run to show. */
+function FromLab({ lab: id, states: givenStates, arrows: givenArrows, colours, title, caption }: StateMachineViewProps & { lab: string }) {
+  const shared = useSharedLab(id);
+  const states = useStable(givenStates ?? []);
+  const arrows = useStable(givenArrows ?? []);
+  const look = useStable({ states, colours });
+  if (shared?.player) return <Following player={shared.player} states={states} arrows={arrows} look={look} title={title} caption={caption} />;
+  return (
+    <Stage title={title ?? "State machine"} aspect="auto" backdrop="plain" caption={caption}>
+      <div className="flex w-full justify-center overflow-x-auto px-4 py-6" data-machine-lab={id}>
+        <StateDiagram states={states} arrows={arrows} tones={stateTones(states, colours)} />
+      </div>
+    </Stage>
+  );
+}
+
+/** The diagram and the lane, lit from a lab's playback: they move as its run plays and as the learner scrubs it. */
+function Following({ player, states, arrows, look, title, caption }: { player: Playback & { readonly speed?: number }; states: readonly string[]; arrows: readonly Arrow[]; look: { states: readonly string[]; colours?: Record<string, StateTone> }; title?: string; caption?: ReactNode }) {
+  useLabFrame(player);
+  const recording = player.recording?.layout ? player.recording : null;
+  const { tones } = textTones(recording?.texts.get("state"), look);
+  const time = player.t;
+  const log = stateLogAt(recording, arrows, time);
+  const last = log?.last ?? null;
+  const age = last ? (time - last.t) / (FLASH * (player.speed ?? 1)) : Infinity;
+  const flash = last && last.arrow >= 0 && age < 1 ? { arrow: last.arrow, k: Math.max(0, age) } : null;
+  const tone = log ? (tones[log.current] ?? "accent") : undefined;
+  return (
+    <Stage
+      title={title ?? "State machine"}
+      aspect="auto"
+      backdrop="plain"
+      caption={caption}
+      readouts={
+        <Readouts>
+          <Readout className="max-sm:min-w-[45%]" label="State in charge" value={log?.current ?? "none yet"} tone={tone === "accent" ? "accent" : tone} />
+          <Readout className="max-sm:min-w-[45%]" label="For" value={(log?.since ?? 0).toFixed(1)} unit="s" />
+          <Readout className="max-sm:min-w-[45%]" label="Changes of state" value={String(log?.changes.length ?? 0)} />
+          <Readout className="max-sm:min-w-[45%]" label="Time" value={time.toFixed(1)} unit="s" />
+        </Readouts>
+      }
+    >
+      <div className="flex w-full flex-col" data-machine={log?.current ?? ""} data-machine-time={time.toFixed(2)} data-machine-changes={log?.changes.length ?? 0}>
+        <div className="flex w-full justify-center overflow-x-auto px-4 py-6">
+          <StateDiagram states={states} arrows={arrows} tones={tones} current={log?.current ?? null} visited={log?.visited} taken={log?.taken} flash={flash} />
+        </div>
+        <div className="border-t-2 border-line bg-surface px-3.5 pb-2 pt-3">
+          <div className="mb-1.5 text-xs font-bold text-ink-2">{log ? "Which state was in charge" : "Run the lab to see which state is in charge"}</div>
+          <StateLane bands={log?.bands ?? []} tones={tones} time={time} span={Math.max(recording?.duration ?? 0, 1)} />
+        </div>
       </div>
     </Stage>
   );

@@ -8,7 +8,7 @@
  * watches: in a room much wider than this it is a speck on a phone. Where a lesson needs a long room, `view`
  * shows only the part where things happen.
  */
-import { CARGO, type Obstacle, type Track, boxOnLine, raceA, raceB, room, stationLoop, testLoop } from "@/lib/sim";
+import { CARGO, type Obstacle, type Track, type World, boxOnLine, raceA, raceB, room, stationLoop, stoolLegs, testLoop } from "@/lib/sim";
 import type { RoverScene } from "./types";
 
 const FRONT = 0.09;
@@ -340,6 +340,108 @@ const facingDown: RoverScene = {
  * A track from `src/lib/sim/tracks.ts` as a lab scene. `cargo` puts the full crate on the rover (lessons 5.7 and 5.8).
  * The scene carries the track's own numbers (`track`), so the lab can count laps on it and read its par.
  */
+/* -------------------------------------------------------------------------- */
+/*  Chapter 6: deciding what to do                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Chapter 6's rover: the standard one, with the front sensor of chapter 5 (20 readings a second, each off by about
+ * 1 cm) hearing the cone of `first-room`, 12° either side of straight ahead. The cone is what the chapter's traps
+ * depend on: wide enough to catch a corner a little off the nose, narrow enough to look between two stool legs.
+ * The scanner gives 36 readings with the same noise.
+ */
+const DECIDING = { rover: { rangeBeam: 0.21, rangeRate: 20 }, scanner: 36, noise: { range: 0.01 } } as const;
+
+/** Lesson 6.2. An empty room to clean the edges of, with four checkpoints that make "once round the room" a check. */
+const edgeRoom: RoverScene = {
+  kind: "rover",
+  title: "Edge room",
+  world: {
+    bounds: room(2.0, 1.4),
+    obstacles: [],
+    goals: [
+      { id: "right", x: 0.8, y: 0, r: 0.15, label: "Right", faint: true },
+      { id: "top", x: 0, y: 0.5, r: 0.15, label: "Top", faint: true },
+      { id: "left", x: -0.8, y: 0, r: 0.15, label: "Left", faint: true },
+      { id: "home", x: -0.5, y: -0.5, r: 0.15, label: "Home", faint: true },
+    ],
+    // 0.20 m from the bottom wall, facing along it.
+    start: { x: -0.5, y: -0.5, theta: 0 },
+  },
+  ...DECIDING,
+};
+
+/** Lesson 6.3. A stool straight ahead: the range cone passes between its two near legs, and the rover does not. */
+const stoolRoom: RoverScene = {
+  kind: "rover",
+  title: "Stool room",
+  world: {
+    bounds: room(2.0, 1.6),
+    obstacles: stoolLegs(0.3, 0),
+    start: { x: -0.5, y: 0, theta: 0 },
+  },
+  ...DECIDING,
+};
+
+/**
+ * Lesson 6.3. The rover starts in the gap above a box, where a bump-and-turn wander repeats itself: the first heading
+ * its turn finds clear looks past the box's top-right corner, and its body clips that corner.
+ *
+ * The plan (widgets.md, section 6) starts the rover at (-0.62, 0.63). From there this simulator's rover turns a
+ * tenth of a radian further before it drives (the reading it turns on is up to 0.05 s old, and the turn runs one
+ * more pass), clears the corner by under a centimetre and leaves: stuck in 2 seeds of 20. Starting 4 cm to the
+ * right and 5 cm lower, it is stuck in 17 of 20, and the lesson's timeout frees it in 20 of 20.
+ */
+const pocketRoom: RoverScene = {
+  kind: "rover",
+  title: "Pocket room",
+  world: {
+    bounds: room(2.0, 1.6),
+    obstacles: [{ kind: "rect", x: -0.57, y: 0.14, w: 0.26, h: 0.66, label: "Box" }],
+    start: { x: -0.58, y: 0.58, theta: 2.5 },
+  },
+  ...DECIDING,
+};
+
+/** Lesson 6.4. Nothing in the way: a wander that escapes here has a bug. */
+const openRoom: RoverScene = {
+  kind: "rover",
+  title: "Open room",
+  world: {
+    bounds: room(2.4, 2.0),
+    obstacles: [],
+    start: { x: -0.85, y: -0.65, theta: 0.5 },
+  },
+  ...DECIDING,
+};
+
+/** Lesson 6.5's practice room: a box near a wall, two stools, and the top of a staircase along the left wall. The rover starts on its dock. */
+const vacuumPractice: RoverScene = {
+  kind: "rover",
+  title: "Practice room",
+  world: {
+    bounds: room(2.6, 2.0),
+    obstacles: [{ kind: "rect", x: 0.84, y: 0, w: 0.32, h: 0.7, label: "Box" }, ...stoolLegs(-0.27, 0.58), ...stoolLegs(0.18, 0.26)],
+    // x from -1.3 to -1.0, y from 0.18 to 0.78.
+    drops: [{ x: -1.15, y: 0.48, w: 0.3, h: 0.6, label: "Stairs" }],
+    goals: [{ id: "dock", x: -0.95, y: -0.65, r: 0.06, label: "Dock", noun: "dock" }],
+    start: { x: -0.95, y: -0.65, theta: 0.5 },
+  },
+  ...DECIDING,
+};
+
+/** A room for the robot vacuum, from the generator (`vacuumRoom` in src/lib/sim/rooms.ts), with chapter 6's rover in it. */
+export function vacuumScene(title: string, world: World): RoverScene {
+  return { kind: "rover", title, world, ...DECIDING };
+}
+
+/** Lessons 7.1 and 7.2. The open room with a dock under the rover's start. */
+const dockRoom: RoverScene = {
+  ...openRoom,
+  title: "Dock room",
+  world: { ...openRoom.world, goals: [{ id: "dock", x: -0.85, y: -0.65, r: 0.06, label: "Dock", noun: "dock" }] },
+};
+
 export function trackScene(title: string, track: Track, cargo = false): RoverScene {
   const numbers = { centre: track.centre, along: track.along, length: track.length, ...(track.par !== undefined ? { par: track.par } : {}) };
   return { kind: "rover", title, world: track.world, show: { range: false }, track: numbers, ...(cargo ? { rover: CARGO } : {}) };
@@ -379,6 +481,12 @@ export const COURSE_SCENES = {
   "race-a": trackScene("Race A", raceA(), true),
   "race-b": trackScene("Race B", raceB(), true),
   "box-on-line": trackScene("Box on the line", boxOnLine(), true),
+  "edge-room": edgeRoom,
+  "stool-room": stoolRoom,
+  "pocket-room": pocketRoom,
+  "open-room": openRoom,
+  "vacuum-practice": vacuumPractice,
+  "dock-room": dockRoom,
 } satisfies Record<string, RoverScene>;
 
 /** One line about each, for the authoring docs and scene pickers. */
@@ -418,4 +526,10 @@ export const COURSE_SCENE_SUMMARIES: Record<CourseSceneName, string> = {
   "race-a": "The line race's first practice track: a rounded rectangle 2.2 by 1.6 m, 7.08 m round. Cargo rover. Par 17.7 s.",
   "race-b": "The second practice track: 7.76 m, with a bay of 25 cm curves both ways pushed into its top side. Cargo rover. Par 20.4 s.",
   "box-on-line": "The test loop with a box across the tape on the top straight, and marks `east` and `west` on its faces. Cargo rover.",
+  "edge-room": "An empty 2.0 by 1.4 m room. The rover starts 0.20 m from the bottom wall, facing along it. Checkpoints `right`, `top`, `left` and `home` mark one lap of the walls. 36-reading scanner.",
+  "stool-room": "A 2.0 by 1.6 m room with a stool 0.8 m ahead: four thin legs 15 cm apart, which the range sensor looks between and the 18 cm rover does not fit between.",
+  "pocket-room": "A 2.0 by 1.6 m room with a box near the left wall. The rover starts in the 0.33 m gap above the box, facing up and to the left.",
+  "open-room": "An empty 2.4 by 2.0 m room. The rover starts near the bottom-left corner, facing up and to the right.",
+  "vacuum-practice": "A 2.6 by 2.0 m room with a box near the right wall, two stools, and the top of a staircase (a drop) along the left wall. The rover starts on its dock, bottom left.",
+  "dock-room": "The open room with a 6 cm dock `dock` under the rover's start.",
 };

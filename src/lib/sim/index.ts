@@ -13,3 +13,5 @@ export * from "./fsm";
 export * from "./runner";
 export * from "./behaviours";
 export * from "./tracks";
+export * from "./coverage";
+export * from "./rooms";

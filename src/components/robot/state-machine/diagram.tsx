@@ -45,6 +45,9 @@ function layout(states: readonly string[], arrows: readonly Arrow[]): { laid: La
   return { laid, lanes: order.length, height: states.length * BOX_H + (states.length - 1) * GAP };
 }
 
+/** How tall the diagram of this many states is, px: for a frame that has to make room for it before it is drawn. */
+export const diagramHeight = (states: number): number => Math.max(0, states * BOX_H + (states - 1) * GAP);
+
 const laneX = (lane: number, lanes: number): number => DIAGRAM_WIDTH - LANE_INSET - (lanes - 1 - lane) * LANE_STEP;
 
 /** A path out of the right of one box, along a lane and back into the right of another, with rounded corners. */
@@ -165,7 +168,8 @@ export type StateLaneProps = {
 
 /** A run's states as bands of colour along a time line, in the colours of the diagram's boxes. */
 export function StateLane({ bands, tones, time, span, className }: StateLaneProps) {
-  const every = span <= 20 ? 5 : span <= 60 ? 10 : 30;
+  // A ten-minute run gets a tick every two minutes: more would run into each other on a phone.
+  const every = span <= 20 ? 5 : span <= 60 ? 10 : span <= 240 ? 30 : 120;
   const ticks = Array.from({ length: Math.floor(span / every) + 1 }, (_, i) => i * every);
   const pct = (t: number): string => `${(Math.min(span, Math.max(0, t)) / span) * 100}%`;
   return (

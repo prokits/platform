@@ -1,7 +1,8 @@
 /** The code lab: write Python, run it against a simulated rover, arm or motor, and see what happens. */
 export { CodeLab, tidyCode } from "./code-lab";
-export type { CodeLabProps, Measure } from "./code-lab";
+export type { CodeLabProps, LabProject, Measure } from "./code-lab";
 export type { Lane } from "./recorder";
+export type { LabMachine } from "./machine";
 export { BatchRunner } from "./batch-runner";
 export type { BatchRunnerProps } from "./batch-runner";
 export { OrderAndRun } from "./order-and-run";

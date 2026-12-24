@@ -20,6 +20,11 @@ export type Facts = {
   maxTime: number;
   console: string[];
   trace: (signal: string) => Trace | null;
+  /**
+   * What the program sent to `plot("state", text)`, as the stretches it spent in each state: the state and when it
+   * began, in time order, over the program's own time. Null when it plotted no text under that name.
+   */
+  states?: { value: string; from: number }[] | null;
   rover?: {
     pose: Pose;
     /** The program itself had commanded both wheels to zero when it ended. */
@@ -36,6 +41,14 @@ export type Facts = {
     };
     /** A scene with tape: each stretch the sensor bar spent off it. `to` is the program's end for one it never came back from. `bend` is which way the tape was turning where it left, on a track. */
     offTape?: { from: number; to: number; bend?: "left" | "right" | "straight" }[];
+    /** When and where the rover's centre crossed onto floor that ends. Null if it never did. */
+    fell?: { t: number; x: number; y: number; /** When the program last set the wheels before it, s. */ commandedAt?: number } | null;
+    /** How many drops the scene has. */
+    drops?: number;
+    /** Floor coverage: how many 5 cm cells the rover could reach, and when each cell it covered was first covered, in time order. */
+    coverage?: () => { reachable: number; times: ArrayLike<number> };
+    /** The first span of `window` seconds in which the centre never got `minMove` m from where the span began: when it began and ended. */
+    stuck?: (window: number, minMove: number) => { from: number; at: number } | null;
   };
   arm?: {
     q: number[];
@@ -142,6 +155,17 @@ function margin(value: number, signal: string, kind?: LabKind): string {
 }
 
 const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** A state's name in a sentence, as the learner wrote it: 'turn around'. */
+const quoted = (state: string): string => `'${state}'`;
+
+/** "once", "twice", "5 times". */
+const times = (n: number): string => (n === 1 ? "once" : n === 2 ? "twice" : `${num(n, 0)} times`);
+
+/** A share as a whole percentage that never rounds up past what was needed: 79.6% of the floor is "79%", not "80%". */
+const percent = (fraction: number): string => `${Math.floor(fraction * 100 + 1e-9)}%`;
+
+const NO_STATES = 'The lab reads your states from `plot("state", state)`, and your program never gave it text.';
 
 const STAT_WORDS: Record<string, string> = { final: "final", "abs-max": "largest", std: "spread of", max: "max", min: "min", mean: "mean" };
 
@@ -258,6 +282,32 @@ export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; 
       hint = `${yours ? `The outline is the list called ${(spec.shape as { variable: string }).variable} in your program. ` : ""}The rover's line has to cover all of it${spec.closed ? " and end where it started" : ""}.`;
       break;
     }
+    case "visited":
+      label = `Be in every state: ${list((spec.states ?? []).map(quoted))}`;
+      hint = 'The lab reads the state in charge from `plot("state", state)`.';
+      break;
+    case "state-changes": {
+      const goal = spec.until === undefined ? "" : ` before reaching ${nameOf(places.goals.find((g) => g.id === spec.until), "goal", spec.until)}`;
+      label = `No more than ${num(spec.max, 0)} ${spec.max === 1 ? "change" : "changes"} of state${goal}`;
+      hint = 'A change is counted each time `plot("state", state)` is given a different state from the last.';
+      break;
+    }
+    case "state-count":
+      label = `Change into ${quoted(spec.state)} no more than ${spec.max === 1 ? "once" : `${num(spec.max, 0)} times`}`;
+      hint = "Starting in a state is not a change into it.";
+      break;
+    case "coverage":
+      label = `Cover ${num(spec.min * 100, 0)}% of the floor${spec.by !== undefined ? ` within ${num(spec.by)} s` : ""}`;
+      hint = "The floor that counts is the floor the rover can reach. A patch is covered once the rover's body has been over it.";
+      break;
+    case "never-stuck":
+      label = `Never stuck for ${num(spec.window)} s`;
+      hint = `Stuck means the rover's centre stays within ${num(spec.minMove * 100, 1)} cm of one spot for ${num(spec.window)} s, whether or not its wheels are turning.`;
+      break;
+    case "no-falls":
+      label = "Do not fall down the stairs";
+      hint = "The run ends when the rover's centre crosses the edge. Over the edge, a line sensor reads 0.";
+      break;
   }
   return { label: spec.label ?? label, hint: spec.hint ?? hint };
 }
@@ -668,7 +718,146 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       const longest = stretches.reduce((most, stretch) => Math.max(most, stretch.to - stretch.from), 0);
       return ok(longest > 0 ? `Off the tape for ${fmt(longest, 1)} s at most.` : "On the tape all the way.", undefined, { value: longest, short: "on the tape" });
     }
+    case "visited": {
+      const wanted = spec.states ?? [];
+      if (wanted.length === 0) return wrong("This check names no states.");
+      const runs = facts.states;
+      if (!runs) return no(NO_STATES, undefined, { short: "no states plotted" });
+      const first = new Map<string, number>();
+      for (const run of runs) if (!first.has(run.value)) first.set(run.value, run.from);
+      const missing = wanted.filter((state) => !first.has(state));
+      if (missing.length > 0) {
+        return no(`${cap(list(missing.map(quoted)))} never had a turn.`, undefined, { value: wanted.length - missing.length, short: `never in ${quoted(missing[0])}` });
+      }
+      const last = Math.max(...wanted.map((state) => first.get(state) ?? 0));
+      return ok(wanted.length === 1 ? `In ${quoted(wanted[0])} from ${fmt(last, 1)} s.` : `Each had a turn, the last from ${fmt(last, 1)} s.`, last, { value: wanted.length, short: "every state visited" });
+    }
+    case "state-changes": {
+      if (!(spec.max >= 0)) return wrong("This check needs `max`: the most changes of state allowed, 0 or more.");
+      let until = end;
+      if (spec.until !== undefined) {
+        if (!(facts.rover?.goals ?? []).some((g) => g.id === spec.until)) return wrong(`This scene has no goal called “${spec.until}”.`);
+        until = facts.rover?.reached.find((r) => r.id === spec.until)?.t ?? end;
+      }
+      const runs = facts.states;
+      if (!runs) return no(NO_STATES, undefined, { short: "no states plotted" });
+      // The first stretch is the state the program started in; every one after it began with a change.
+      const changes = runs.slice(1).filter((run) => run.from <= until + 1e-9);
+      const count = changes.length;
+      const short = `${count} ${count === 1 ? "change" : "changes"} of state`;
+      if (count > spec.max) {
+        const rate = until > 0 ? count / until : 0;
+        const fast = rate > 2 ? `, about ${num(rate, 0)} a second` : "";
+        return no(`${cap(short)}${fast}. The limit is ${num(spec.max, 0)}.`, changes[spec.max].from, { value: count, short });
+      }
+      return ok(`${cap(short)}.`, until, { value: count, short });
+    }
+    case "state-count": {
+      if (typeof spec.state !== "string" || spec.state === "") return wrong("This check needs `state`: the name of the state to count.");
+      if (!(spec.max >= 0)) return wrong("This check needs `max`: the most times allowed, 0 or more.");
+      const runs = facts.states;
+      if (!runs) return no(NO_STATES, undefined, { short: "no states plotted" });
+      const entries = runs.slice(1).filter((run) => run.value === spec.state);
+      const count = entries.length;
+      const name = quoted(spec.state);
+      const short = count === 0 ? `never changed into ${name}` : `into ${name} ${times(count)}`;
+      if (count > spec.max) {
+        const when = count <= 6 ? ` at ${list(entries.map((run) => fmt(run.from, 1)))} s` : `, first at ${fmt(entries[0].from, 1)} s`;
+        return no(`Changed into ${name} ${times(count)}:${when.replace(/^,/, "")}. The limit is ${spec.max === 0 ? "never" : times(spec.max)}.`, entries[spec.max].from, { value: count, short });
+      }
+      return ok(count === 0 ? `Never changed into ${name}.` : `Changed into ${name} ${times(count)}, at ${list(entries.map((run) => fmt(run.from, 1)))} s.`, undefined, { value: count, short });
+    }
+    case "coverage": {
+      const rover = facts.rover;
+      if (!rover?.coverage) return wrong("This check only works in a rover lab.");
+      if (!(spec.min > 0 && spec.min <= 1)) return wrong("This check needs `min`: the share of the floor to cover, from 0 to 1, such as 0.8.");
+      const { reachable, times: when } = rover.coverage();
+      if (reachable === 0) return wrong("This scene has no floor the rover can reach from where it starts.");
+      const limit = Math.min(spec.by ?? end, end);
+      let inTime = 0;
+      while (inTime < when.length && when[inTime] <= limit + 1e-9) inTime += 1;
+      const needed = Math.ceil(spec.min * reachable - 1e-9);
+      const share = inTime / reachable;
+      const all = when.length / reachable;
+      if (inTime >= needed) {
+        const at = when[needed - 1];
+        const more = all > spec.min + 0.005 ? `, and ${percent(all)} by the end` : "";
+        return ok(`Covered ${num(spec.min * 100, 0)}% by ${fmt(at, 0)} s${more}.`, at, { value: all, short: `${percent(all)} covered` });
+      }
+      const late = spec.by !== undefined && when.length >= needed ? ` It reached ${num(spec.min * 100, 0)}% at ${fmt(when[needed - 1], 0)} s.` : "";
+      const fell = rover.fell ? " The run ended when the rover fell." : "";
+      return no(`Covered ${percent(share)} of the floor${spec.by !== undefined && limit < end ? ` by ${num(spec.by)} s` : ""}. It needs ${num(spec.min * 100, 0)}%.${late}${fell}`, undefined, { value: share, short: `${percent(share)} covered` });
+    }
+    case "never-stuck": {
+      const rover = facts.rover;
+      if (!rover?.stuck) return wrong("This check only works in a rover lab.");
+      if (!(spec.window > 0) || !(spec.minMove > 0)) return wrong("This check needs `window`, in seconds, and `minMove`, in metres: { type: \"never-stuck\", window: 20, minMove: 0.05 }.");
+      const stuck = rover.stuck(spec.window, spec.minMove);
+      if (!stuck) return ok("Never stuck.", undefined, { short: "never stuck" });
+      const state = stateAt(facts, stuck.from);
+      return no(
+        `Stuck at ${fmt(stuck.at, 1)} s: the rover's centre had not moved ${num(spec.minMove * 100, 1)} cm since ${fmt(stuck.from, 1)} s${state ? `, when it was in ${quoted(state)}` : ""}.`,
+        stuck.at,
+        { value: stuck.at, short: `stuck at ${fmt(stuck.at, 1)} s` },
+      );
+    }
+    case "no-falls": {
+      const rover = facts.rover;
+      if (!rover) return wrong("This check only works in a rover lab.");
+      if (!rover.drops) return wrong("This scene has no drops, so there is nowhere to fall. Give the scene `drops`.");
+      if (!rover.fell) return ok("Stayed on the floor.", undefined, { short: "no fall" });
+      // The state that drove it over the edge is the one that gave the last wheel command. A program that changes
+      // state, plots the new one and then sleeps is still moving on the old state's command until its next pass.
+      const state = stateAt(facts, (rover.fell.commandedAt ?? rover.fell.t) - 1e-6);
+      return no(`Fell down the stairs at ${fmt(rover.fell.t, 1)} s${state ? `, in ${quoted(state)}` : ""}.`, rover.fell.t, { value: rover.fell.t, short: `fell at ${fmt(rover.fell.t, 1)} s` });
+    }
   }
+}
+
+/** The state the program said was in charge at time `t`, if it plots its state. */
+function stateAt(facts: Facts, t: number): string | null {
+  let state: string | null = null;
+  for (const run of facts.states ?? []) {
+    if (run.from > t + 1e-9) break;
+    state = run.value;
+  }
+  return state;
+}
+
+/** A state held this long at the end of a failed run is one the program cannot get out of, s. */
+const HELD = 20;
+/** More changes of state than this each second, from the first change to the end of the run, is a rattle. */
+const RATTLE = 2;
+/** Fewer changes than this are not a rattle however close together they came. */
+const RATTLE_LEAST = 10;
+
+/**
+ * What the lab says about a program's states under a run that failed a check (widgets.md C18), in the learner's
+ * own names for them: a state it went into and never left, the one state it was in from start to end, and states
+ * that change many times a second.
+ */
+export function stateNotes(facts: Facts, checks: readonly { pass: boolean }[]): string[] {
+  const runs = facts.states;
+  if (!runs || runs.length === 0 || checks.length === 0 || checks.every((check) => check.pass)) return [];
+  const end = facts.programTime;
+  const notes: string[] = [];
+  const last = runs[runs.length - 1];
+  const held = end - last.from;
+  if (held >= HELD - 1e-9) {
+    // A state the rover changed into and stayed in has no way out. One it started in and never left may have a
+    // way out that was never taken, so that note only says what happened.
+    notes.push(
+      runs.length > 1
+        ? `Your rover spent the last ${fmt(held, 0)} s in ${quoted(last.value)} and never left it. Every state needs a way out.`
+        : `Your rover never left ${quoted(last.value)}: it was in that state from start to end.`,
+    );
+  }
+  // The rate is taken from the first change on: a rover that drives for 9 s and then rattles for 30 is rattling.
+  const changes = runs.length - 1;
+  const span = changes > 0 ? end - runs[1].from : 0;
+  const rate = span > 0 ? changes / span : 0;
+  if (changes >= RATTLE_LEAST && rate > RATTLE) notes.push(`Your rover changed state ${num(rate, 0)} times a second.`);
+  return notes;
 }
 
 /** The lesson's own `fail` text, with the check's number and time put in where it asks for them. */

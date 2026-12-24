@@ -25,10 +25,29 @@ export type Tape = { points: Vec2[]; width: number; closed?: boolean };
 /**
  * A circular region the robot should reach. `noun` is what the lesson calls it when it is not a pad
  * ("mark", "dock", "bay"): messages then say "on the mark" where they would say "on the pad".
+ * A goal the rover starts inside counts once it has left and come back.
  */
-export type Goal = { id: string; x: number; y: number; r: number; label?: string; noun?: string };
+export type Goal = {
+  id: string;
+  x: number;
+  y: number;
+  r: number;
+  label?: string;
+  noun?: string;
+  /** A checkpoint, not a place to aim for: the code lab draws it as a faint ring with no pad. */
+  faint?: boolean;
+  /** The goal only counts from this time on, s: "be back at the dock after 300 s". */
+  after?: number;
+};
 
 export type Bounds = { minX: number; maxX: number; minY: number; maxY: number };
+
+/**
+ * A rectangle where the floor ends, such as the top of a staircase. `x`,`y` is its centre, as for a box.
+ * Nothing stops the rover at its edge and no sensor ray sees it: a range reading passes over it to whatever
+ * lies beyond. Only a sensor that looks down knows (see `reflectanceAt`).
+ */
+export type Drop = { x: number; y: number; w: number; h: number; label?: string };
 
 export type World = {
   bounds: Bounds;
@@ -37,6 +56,8 @@ export type World = {
   obstacles: Obstacle[];
   tapes?: Tape[];
   goals?: Goal[];
+  /** Floor that ends. A rover whose centre crosses into one has fallen. */
+  drops?: Drop[];
   start: Pose;
 };
 
@@ -185,9 +206,15 @@ export function distanceToTape(world: World, p: Vec2): { distance: number; width
  * What a downward-facing reflectance sensor sees at `p`:
  * 1 over bare floor, 0 over the middle of dark tape, with a soft edge the size of the sensor spot.
  * Where tapes of different widths meet (a stripe across a track), the reading is the darkest any one of them gives.
+ * Over a drop it is 0 as well: a sensor that looks down gets no reflection where there is no floor.
  */
 export function reflectanceAt(world: World, p: Vec2, spot = 0.006): number {
   let darkest = 1;
+  for (const drop of world.drops ?? []) {
+    // Over a drop nothing comes back, as over the middle of tape. The edge is as soft as the sensor's spot is wide.
+    const t = (dropDistance(drop, p) + spot) / (2 * spot);
+    darkest = Math.min(darkest, Math.max(0, t));
+  }
   for (const tape of world.tapes ?? []) {
     const n = tape.points.length;
     const count = tape.closed ? n : n - 1;
@@ -198,6 +225,20 @@ export function reflectanceAt(world: World, p: Vec2, spot = 0.006): number {
     darkest = Math.min(darkest, Math.max(0, t));
   }
   return darkest;
+}
+
+/** How far a point is from a drop: 0 on its edge, negative inside it. */
+export function dropDistance(drop: Drop, p: Vec2): number {
+  const dx = Math.abs(p.x - drop.x) - drop.w / 2;
+  const dy = Math.abs(p.y - drop.y) - drop.h / 2;
+  if (dx <= 0 && dy <= 0) return Math.max(dx, dy);
+  return Math.hypot(Math.max(dx, 0), Math.max(dy, 0));
+}
+
+/** The drop a point is over, if any. */
+export function dropAt(world: World, p: Vec2): Drop | null {
+  for (const drop of world.drops ?? []) if (dropDistance(drop, p) < 0) return drop;
+  return null;
 }
 
 export function insideGoal(goal: Goal, p: Vec2): boolean {

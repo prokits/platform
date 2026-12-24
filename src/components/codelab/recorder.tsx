@@ -1,10 +1,11 @@
 "use client";
 
 import { type PointerEvent, useEffect, useRef } from "react";
+import { type StateTone, stateTones } from "@/components/robot/state-machine/model";
 import { type Tokens, useRedraw, useTokens } from "@/components/stage";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/math/vec";
-import { type LabKind, type Recording, type RoverScene, SIM_DT, type Scene, countUntil, roverParams } from "@/lib/python";
+import { type LabKind, type Recording, type RoverScene, SIM_DT, type Scene, type TextRun, countUntil, roverParams } from "@/lib/python";
 import { useLabFrame } from "./controller";
 import type { Playback } from "./playback";
 
@@ -17,8 +18,9 @@ import type { Playback } from "./playback";
  * - encoders: wheel ticks counted so far.
  * - heading: the gyro.
  * - bumper: red while the rover is pressed against something.
- * - plot:<name>: a series the program sent to plot().
- * - state: reserved for plot("state", text); not drawn yet.
+ * - plot:<name>: a series the program sent to plot(): a line for numbers, bands of colour for text.
+ * - state: the series the program sends with plot("state", text), as bands of colour, one colour a state, with
+ *   the states named under it. Any kind of lab can have it.
  */
 export type Lane = "wheels" | "speed" | "range" | "line" | "encoders" | "heading" | "bumper" | "state" | `plot:${string}`;
 
@@ -27,17 +29,48 @@ const ROVER_LANES = new Set<string>(["wheels", "speed", "range", "line", "encode
 /** The lanes a lab of this kind can draw, out of the ones it was asked for. Rover labs show the wheel commands unless told otherwise. */
 export function lanesFor(kind: LabKind, asked: readonly Lane[] | undefined): Lane[] {
   const lanes = asked ?? (kind === "rover" ? (["wheels"] as Lane[]) : []);
-  return [...new Set(lanes)].filter((lane) => lane.startsWith("plot:") || (kind === "rover" && ROVER_LANES.has(lane)));
+  return [...new Set(lanes)].filter((lane) => lane === "state" || lane.startsWith("plot:") || (kind === "rover" && ROVER_LANES.has(lane)));
 }
+
+/**
+ * The states a lab's machine names, and a colour for any that should have a particular one. The lane, the diagram
+ * and the ring round the rover all take their colours from this, so one state is one colour everywhere.
+ */
+export type StateLook = { states: readonly string[]; colours?: Readonly<Record<string, StateTone>> };
+
+/** The series a lane draws from when it is one the program plots: "state" for the state lane. */
+const seriesOf = (lane: Lane): string | null => (lane === "state" ? "state" : lane.startsWith("plot:") ? lane.slice(5) : null);
+
+/**
+ * A colour for every value a text series has taken: the machine's states first, in its order and colours, then
+ * every other value in the order it first appeared. The same value keeps its colour as a run grows.
+ */
+export function textTones(runs: readonly TextRun[] | undefined, look?: StateLook): { names: string[]; tones: Record<string, StateTone> } {
+  const names = [...(look?.states ?? [])];
+  const seen = new Set(names);
+  for (const run of runs ?? []) {
+    if (seen.has(run.value)) continue;
+    seen.add(run.value);
+    names.push(run.value);
+  }
+  return { names, tones: stateTones(names, look?.colours) };
+}
+
+/** Under the bands of a state lane: the name of every state beside its colour, px. */
+const LEGEND_HEIGHT = 18;
 
 type Look = {
   name: string;
   /** Tailwind class for the dot beside the name. Colour means what it means everywhere: orange commands, cyan sensing. */
   dot: string;
+  /** The lane itself, px. */
   height: number;
+  /** Room under the lane for the names of its values, px. */
+  legend?: number;
 };
 
 function lookOf(lane: Lane): Look {
+  if (lane === "state") return { name: "State", dot: "bg-violet", height: 22, legend: LEGEND_HEIGHT };
   if (lane.startsWith("plot:")) return { name: lane.slice(5), dot: "bg-violet", height: 22 };
   const looks: Record<string, Look> = {
     wheels: { name: "Wheels", dot: "bg-orange", height: 34 },
@@ -71,8 +104,11 @@ function ticks(recording: Recording, scene: RoverScene): { left: Float64Array; r
 
 /** The numbers shown at the right of a lane: what it reads at the playback time. */
 function readout(lane: Lane, recording: Recording | null, t: number, scene: Scene): string[] {
-  if (lane.startsWith("plot:")) {
-    const points = recording?.plots.get(lane.slice(5));
+  const series = seriesOf(lane);
+  if (series !== null) {
+    // Text: the state lane names its states underneath, and any other text series says its value here.
+    if (recording?.texts.has(series)) return lane === "state" ? [] : [recording.textAt(series, t) ?? ""];
+    const points = recording?.plots.get(series);
     const n = points ? countUntil(points, t) : 0;
     return [points && n > 0 ? fmt(points[n - 1].y, 2) : ""];
   }
@@ -106,7 +142,7 @@ function readout(lane: Lane, recording: Recording | null, t: number, scene: Scen
 export function recorderHeight(lanes: readonly Lane[]): number {
   if (lanes.length === 0) return 0;
   // The lanes, 6 px between them, 6 px above and below, and the line on top.
-  return lanes.reduce((sum, lane) => sum + lookOf(lane).height, 0) + 6 * (lanes.length - 1) + 13;
+  return lanes.reduce((sum, lane) => sum + lookOf(lane).height + (lookOf(lane).legend ?? 0), 0) + 6 * (lanes.length - 1) + 13;
 }
 
 type Drawing = {
@@ -121,6 +157,10 @@ type Drawing = {
   now: number;
   /** Show what comes after `now` too, faintly: the run is over and can be scrubbed. */
   future: boolean;
+  /** The page's own typeface, for words drawn in a lane. */
+  font: string;
+  /** The colours of a text series' values. */
+  tones: Record<string, StateTone>;
 };
 
 const FAINT = 0.28;
@@ -186,10 +226,41 @@ function twoRows(d: Drawing, tone: string, value: (frame: number, row: 0 | 1) =>
   }
 }
 
+/**
+ * A text series as bands: each value holds from the moment it was plotted until the next one, in its own colour,
+ * with its name on it where the band is wide enough to hold the word. A band is never thinner than a pixel, so a
+ * state that lasted a moment of a long run still leaves a mark.
+ */
+function drawBands(d: Drawing, runs: readonly TextRun[]): void {
+  const { ctx, W, H, tokens } = d;
+  const px = (t: number): number => (t / d.span) * W;
+  pastAndFuture(d, (from, to) => {
+    ctx.font = `700 10.5px ${d.font}`;
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < runs.length; i++) {
+      const x0 = px(runs[i].t);
+      const x1 = i + 1 < runs.length ? px(runs[i + 1].t) : W;
+      if (x1 < from - 1 || x0 > to + 1) continue;
+      ctx.fillStyle = tokens[d.tones[runs[i].value] ?? "accent"];
+      ctx.fillRect(x0, 0, Math.max(1, x1 - x0), H);
+      const room = x1 - x0 - 10;
+      if (room < 16 || ctx.measureText(runs[i].value).width > room) continue;
+      ctx.fillStyle = tokens.bg;
+      ctx.fillText(runs[i].value, x0 + 5, H / 2 + 0.5);
+    }
+  });
+}
+
 function drawLane(lane: Lane, d: Drawing, scene: Scene): void {
   const { ctx, W, H, tokens, recording } = d;
-  if (lane.startsWith("plot:")) {
-    const points = recording.plots.get(lane.slice(5));
+  const series = seriesOf(lane);
+  if (series !== null) {
+    const runs = recording.texts.get(series);
+    if (runs) {
+      drawBands(d, runs);
+      return;
+    }
+    const points = recording.plots.get(series);
     if (!points || points.length === 0) return;
     let lo = Infinity;
     let hi = -Infinity;
@@ -318,7 +389,7 @@ function drawFlags(d: Drawing, flags: readonly TimeFlag[]): void {
   }
 }
 
-function LaneRow({ lab, lane, scene, flags }: { lab: Playback; lane: Lane; scene: Scene; flags?: readonly TimeFlag[] }) {
+function LaneRow({ lab, lane, scene, flags, states }: { lab: Playback; lane: Lane; scene: Scene; flags?: readonly TimeFlag[]; states?: StateLook }) {
   useLabFrame(lab);
   const tokens = useTokens();
   const redraw = useRedraw();
@@ -327,6 +398,11 @@ function LaneRow({ lab, lane, scene, flags }: { lab: Playback; lane: Lane; scene
   // A run on a real robot has no frames, so there is nothing here to draw from.
   const recording = lab.recording?.layout ? lab.recording : null;
   const values = readout(lane, recording, lab.t, scene);
+  // A series of text: its values and their colours. Only the state lane takes the machine's.
+  const series = seriesOf(lane);
+  const runs = series !== null ? recording?.texts.get(series) : undefined;
+  const { names, tones } = textTones(runs, lane === "state" ? states : undefined);
+  const value = series !== null && runs ? (recording?.textAt(series, lab.t) ?? null) : null;
 
   // The picture is redrawn on every playback frame, and when the lane changes size.
   useEffect(() => {
@@ -355,7 +431,7 @@ function LaneRow({ lab, lane, scene, flags }: { lab: Playback; lane: Lane; scene
     if (!recording || recording.count < 2) return;
     const span = Math.max(recording.duration, SIM_DT);
     const now = (lab.t / span) * W;
-    const drawing: Drawing = { ctx, W, H, tokens, recording, span, now, future: lab.complete };
+    const drawing: Drawing = { ctx, W, H, tokens, recording, span, now, future: lab.complete, font: getComputedStyle(el).fontFamily || "sans-serif", tones };
     drawLane(lane, drawing, scene);
     if (flags && flags.length > 0) drawFlags(drawing, flags);
     // Where playback is.
@@ -369,8 +445,8 @@ function LaneRow({ lab, lane, scene, flags }: { lab: Playback; lane: Lane; scene
   };
   const usable = recording !== null && lab.duration > 0;
 
-  return (
-    <div className="flex items-stretch gap-2" style={{ height: look.height }} data-lane={lane}>
+  const row = (
+    <div className="flex items-stretch gap-2" style={{ height: look.height }} data-lane={look.legend ? undefined : lane} data-lane-text={value ?? undefined}>
       <span className="flex w-[4.25rem] shrink-0 items-center gap-1.5 overflow-hidden text-2xs font-bold text-ink-3">
         <span className={cn("size-1.5 shrink-0 rounded-full", look.dot)} aria-hidden />
         <span className="truncate">{look.name}</span>
@@ -389,14 +465,36 @@ function LaneRow({ lab, lane, scene, flags }: { lab: Playback; lane: Lane; scene
         <canvas ref={canvas} className="absolute inset-0 size-full" aria-hidden />
       </div>
       <span className="tabular flex w-11 shrink-0 flex-col justify-around text-right text-2xs font-bold leading-none text-ink-2" data-lane-value>
-        {values.map((value, i) => (
-          <span key={i} className="flex justify-between gap-1">
-            {/* Two rows are the two wheels: left above right, as in the lane. */}
-            <span className="font-semibold text-ink-4">{values.length === 2 ? (i === 0 ? "L" : "R") : ""}</span>
-            {value}
+        {values.map((shown, i) =>
+          value !== null ? (
+            // A word, not a number: it is cut short with its whole self a hover away.
+            <span key={i} className="truncate" title={shown}>
+              {shown}
+            </span>
+          ) : (
+            <span key={i} className="flex justify-between gap-1">
+              {/* Two rows are the two wheels: left above right, as in the lane. */}
+              <span className="font-semibold text-ink-4">{values.length === 2 ? (i === 0 ? "L" : "R") : ""}</span>
+              {shown}
+            </span>
+          ),
+        )}
+      </span>
+    </div>
+  );
+  if (!look.legend) return row;
+  return (
+    <div className="flex flex-col" data-lane={lane} data-lane-state={value ?? undefined}>
+      {row}
+      {/* The states by name, each beside its colour: the one in charge at the playback time stands out. */}
+      <div className="[scrollbar-width:none] flex items-end gap-x-3 overflow-x-auto pl-[4.75rem] text-2xs font-bold leading-none text-ink-3 @max-md/strip:gap-x-2.5 @max-md/strip:pl-0" style={{ height: look.legend }} data-lane-legend>
+        {names.map((name) => (
+          <span key={name} className={cn("flex shrink-0 items-center gap-1 whitespace-nowrap", name === value && "text-ink")} data-on={name === value ? "" : undefined}>
+            <span className="size-2 shrink-0 rounded-[3px]" style={{ background: `var(--${tones[name] ?? "accent"})`, opacity: value === null || name === value ? 1 : 0.55 }} aria-hidden />
+            {name}
           </span>
         ))}
-      </span>
+      </div>
     </div>
   );
 }
@@ -405,13 +503,29 @@ function LaneRow({ lab, lane, scene, flags }: { lab: Playback; lane: Lane; scene
  * The flight recorder as a strip under the picture: one thin lane per signal, over the same time as the
  * playback bar and in step with it. Press or drag on a lane to go to that moment.
  */
-export function RecorderStrip({ lab, lanes, scene, flags, first = false }: { lab: Playback; lanes: Lane[]; scene: Scene; flags?: readonly TimeFlag[]; /** Nothing of the same block sits above it, so it draws no line on top. */ first?: boolean }) {
+export function RecorderStrip({
+  lab,
+  lanes,
+  scene,
+  flags,
+  states,
+  first = false,
+}: {
+  lab: Playback;
+  lanes: Lane[];
+  scene: Scene;
+  flags?: readonly TimeFlag[];
+  /** The lab's machine: the state lane takes its states and their colours from it. */
+  states?: StateLook;
+  /** Nothing of the same block sits above it, so it draws no line on top. */
+  first?: boolean;
+}) {
   if (lanes.length === 0) return null;
   const names = lanes.map((lane) => lookOf(lane).name.toLowerCase()).join(", ");
   return (
-    <div className={cn("flex shrink-0 flex-col gap-1.5 bg-surface px-3 py-1.5", !first && "border-t border-line")} role="group" aria-label={`Recorder: ${names}, over the time of the run`} data-lab-recorder>
+    <div className={cn("@container/strip flex shrink-0 flex-col gap-1.5 bg-surface px-3 py-1.5", !first && "border-t border-line")} role="group" aria-label={`Recorder: ${names}, over the time of the run`} data-lab-recorder>
       {lanes.map((lane) => (
-        <LaneRow key={lane} lab={lab} lane={lane} scene={scene} flags={flags} />
+        <LaneRow key={lane} lab={lab} lane={lane} scene={scene} flags={flags} states={states} />
       ))}
     </div>
   );

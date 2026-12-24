@@ -25,6 +25,14 @@ function decided(lab: LabController, count: number): string {
   return key;
 }
 
+/** "Room 4", "Room 4 and Room 7", "Room 2, Room 4 and Room 7"; past three, the first three "and 2 more". */
+function list(names: string[]): string {
+  const unique = [...new Set(names.filter((name) => name !== ""))];
+  if (unique.length === 0) return "one of them";
+  const shown = unique.length > 4 ? [...unique.slice(0, 3), `${unique.length - 3} more`] : unique;
+  return shown.length === 1 ? shown[0] : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+}
+
 /**
  * The lab's checks and how the run did against them. With variants the rows are those of the case in the
  * picture, named by `caseLabel`, and the verdict counts cases.
@@ -92,6 +100,13 @@ export function ChecksPanel({
   else if (ended && outcome.status === "stopped") verdict = "Not checked, because the run was stopped.";
   else if (cases && held && practiceFor !== undefined) verdict = `${total === 1 ? "Passed" : total === 2 ? "Both cases passed" : `All ${total} cases passed`}. This was practice: press ${practiceFor} to pass the lab.`;
   else if (ran && held && practiceFor !== undefined) verdict = `Every check passed. This was practice: press ${practiceFor} to pass the lab.`;
+  else if (cases && result?.broken?.length)
+    // Enough cases passed, and the run failed all the same: say which case broke a check no case may fail.
+    verdict = (
+      <span data-lab-broken>
+        {good} of {total} {total === 1 ? one : many} passed, which would be enough, but {list(result.broken.map((b) => b.world))} failed a check that no {one} may fail.{advice}
+      </span>
+    );
   else if (cases)
     verdict = (
       <>
@@ -170,6 +185,12 @@ export function ChecksPanel({
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-bold leading-snug text-ink">
                   <CodeText text={label} boxed />
+                  {spec.always && (cases !== undefined || caseLabel !== "") && (
+                    // Not part of "enough of them": one case that fails this fails the run.
+                    <span className="ml-2 whitespace-nowrap rounded-full bg-sunken px-2 py-0.5 text-2xs font-bold text-ink-3" data-check-always>
+                      in every {one}
+                    </span>
+                  )}
                 </div>
                 {/* The hint and the message share one cell, so the row is as tall as the taller of the two
                     and swapping them moves nothing. Narrow labs keep room for two lines. */}

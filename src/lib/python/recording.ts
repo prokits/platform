@@ -7,6 +7,8 @@ import { type ArmSample, type Batch, type FrameLayout, type MotorSample, type Ro
 
 export type ConsoleLine = { t: number; stream: "stdout" | "stderr" | "system"; text: string };
 export type PlotSample = { t: number; y: number };
+/** One stretch a text series spent on one value: the value, and when the stretch began. It lasts until the next one begins. */
+export type TextRun = { t: number; value: string };
 type Timed<T> = T & { t: number };
 
 /** Number of items with time <= t in a list sorted by time. */
@@ -36,6 +38,13 @@ export class Recording {
 
   readonly console: ConsoleLine[] = [];
   readonly plots = new Map<string, PlotSample[]>();
+  /**
+   * The series the program plotted as text (`plot("state", "follow")`), as the stretches each spent on one value.
+   * Such a series is in `plots` too, with each sample's `y` its value's place among the values the series has used.
+   */
+  readonly texts = new Map<string, TextRun[]>();
+  private labels = new Map<string, string[]>();
+  private lastText = new Map<string, number>();
   readonly goals: Timed<{ id: string }>[] = [];
   readonly hits: Timed<{ x: number; y: number }>[] = [];
   readonly leds: Timed<{ r: number; g: number; b: number }>[] = [];
@@ -45,6 +54,8 @@ export class Recording {
   readonly laps: Timed<{ lap: number; seconds: number }>[] = [];
   /** Shoves the scene gave the rover (`knock`). */
   readonly knocks: Timed<{ angle: number }>[] = [];
+  /** The rover went over an edge: when and where. At most one, and the run ends with it. */
+  readonly falls: Timed<{ x: number; y: number }>[] = [];
 
   /** The rover's path, thinned to one point every centimetre or so, with the frame each point came from. */
   readonly trail: Vec2[] = [];
@@ -87,6 +98,10 @@ export class Recording {
       this.duration = Math.max(this.duration, batch.time);
     }
     for (const event of batch.events) this.addEvent(event);
+    for (const [name, values] of batch.labels ?? []) {
+      this.labels.set(name, values);
+      if (!this.texts.has(name)) this.texts.set(name, []);
+    }
     for (const [name, flat] of batch.plots) {
       let points = this.plots.get(name);
       if (!points) {
@@ -94,6 +109,17 @@ export class Recording {
         this.plots.set(name, points);
       }
       for (let i = 0; i < flat.length; i += 2) points.push({ t: flat[i], y: flat[i + 1] });
+      const labels = this.labels.get(name);
+      const runs = this.texts.get(name);
+      if (!labels || !runs) continue;
+      // A text series is plotted on every pass of a loop: keep only where it changes.
+      let last = this.lastText.get(name) ?? -1;
+      for (let i = 0; i < flat.length; i += 2) {
+        if (flat[i + 1] === last) continue;
+        last = flat[i + 1];
+        runs.push({ t: flat[i], value: labels[last] ?? "" });
+      }
+      this.lastText.set(name, last);
     }
     this.version += 1;
   }
@@ -124,6 +150,9 @@ export class Recording {
       case "knock":
         this.knocks.push({ t: event.t, angle: event.angle });
         break;
+      case "fall":
+        this.falls.push({ t: event.t, x: event.x, y: event.y });
+        break;
     }
   }
 
@@ -152,7 +181,9 @@ export class Recording {
       hold(this.scans);
       hold(this.laps);
       hold(this.knocks);
+      hold(this.falls);
       for (const points of this.plots.values()) hold(points);
+      for (const runs of this.texts.values()) hold(runs);
     }
     this.version += 1;
   }
@@ -181,8 +212,30 @@ export class Recording {
     cut(this.scans);
     cut(this.laps);
     cut(this.knocks);
+    cut(this.falls);
     for (const points of this.plots.values()) cut(points);
+    for (const [name, runs] of this.texts) {
+      cut(runs);
+      // What comes next is compared with the last stretch kept.
+      const labels = this.labels.get(name) ?? [];
+      this.lastText.set(name, runs.length > 0 ? labels.indexOf(runs[runs.length - 1].value) : -1);
+    }
     this.version += 1;
+  }
+
+  /** How many of the plotted series are numbers: the ones a chart can draw as lines. A text series is drawn as bands in a lane instead. */
+  get charted(): number {
+    let n = 0;
+    for (const name of this.plots.keys()) if (!this.texts.has(name)) n += 1;
+    return n;
+  }
+
+  /** The value a text series had at time t: the state in charge then. Null before its first value, or for a series that is not text. */
+  textAt(name: string, t: number): string | null {
+    const runs = this.texts.get(name);
+    if (!runs) return null;
+    const n = countUntil(runs, t);
+    return n > 0 ? runs[n - 1].value : null;
   }
 
   /** Points of the trail laid down by time t. */

@@ -500,8 +500,11 @@ export class LabController implements Playback {
     const judged = sim && !outcomes.some((outcome) => outcome.status === "stopped" || outcome.status === "unavailable");
     const counted = open.filter((skip) => !skip).length;
     const needed = Math.max(1, Math.min(counted, Math.round((this.project ? this.project.require : this.config.require) ?? counted)));
+    // A check marked `always` is outside the "enough of them" bargain: one case that fails it fails the run.
+    const specsOf = (i: number): CheckSpec[] => worlds[i]?.checks ?? this.project?.checks ?? this.config.checks;
+    const broken = outcomes.flatMap((outcome, i) => (!sim || open[i] ? [] : outcome.checks.filter((check) => !check.pass && specsOf(i)[check.index]?.always === true).map((check) => ({ index: i, world: worlds[i]?.label ?? "", check }))));
     // With nothing to judge, a run passes as a lab without checks does: by finishing.
-    const passed = judged && (counted === 0 ? outcomes.every(ran) : passes.filter(Boolean).length >= needed);
+    const passed = judged && (counted === 0 ? outcomes.every(ran) : passes.filter(Boolean).length >= needed && broken.length === 0);
     this.verdicts = passes.map((pass, i) => (!judged || open[i] ? "-" : pass ? "p" : "f")).join("");
     // In a lab that is passed by its project, an ordinary run is practice: it can go well, and it never passes the lab.
     const practice = this.config.passBy === "project" && !this.project;
@@ -509,7 +512,8 @@ export class LabController implements Playback {
     if (passed && !practice) this.passedBefore = true;
 
     // The world that explains the result: the first that passed when the run passed, otherwise the first that did not.
-    let tells = passes.findIndex((pass, i) => !open[i] && pass === passed);
+    // When enough passed and a check no case may fail did not hold, it is the case that broke it.
+    let tells = !passed && broken.length > 0 && passes.filter(Boolean).length >= needed ? broken[0].index : passes.findIndex((pass, i) => !open[i] && pass === passed);
     if (tells < 0) tells = Math.max(0, open.indexOf(false));
     const telling = outcomes[tells];
     const result: LabResult = {
@@ -543,6 +547,8 @@ export class LabController implements Playback {
     if (telling.notes?.length) result.notes = telling.notes;
     if (this.project) result.run = "project";
     else if (practice) result.run = "practice";
+    // Only worth saying when it is what failed the run: enough cases passed, and these checks did not hold in some.
+    if (judged && !passed && broken.length > 0 && passes.filter(Boolean).length >= needed) result.broken = broken.map(({ world, check }) => ({ world, check }));
     this.result = result;
     this.config.onResult?.(result);
     if (passed && !practice) this.config.onPass?.(result);

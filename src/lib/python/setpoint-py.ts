@@ -74,6 +74,7 @@ _clock = _h.clock
 _plot = _h.plot
 _out = _h.out
 _trace = _h.trace
+_labels = _h.labels
 
 _THING = {"rover": "rover", "arm": "arm", "motor": "motor"}
 _OBJECT = {"rover": "robot", "arm": "arm", "motor": "motor"}
@@ -407,9 +408,14 @@ def clock():
 
 
 def plot(name, value):
-    """Add the point (clock(), value) to the plot series called name."""
+    """Add the point (clock(), value) to the plot series called name. A number draws a line; text, such as the name of a state, draws a band."""
     if not isinstance(name, str):
         raise TypeError('plot(name, value): name must be text, such as "speed", not ' + _show(name) + ".")
+    if isinstance(value, str):
+        _plot(name, value)
+        return
+    if not isinstance(value, _numbers.Real):
+        raise TypeError('plot(name, value): value must be a number or text, such as 0.25 or "follow", not ' + _show(value) + ".")
     _plot(name, _num(value, "plot(name, value)", "value"))
 
 
@@ -1218,13 +1224,18 @@ class _Sim:
         return "<sim: " + ", ".join(sorted(k for k in self.__dict__)) + ">"
 
     def trace(self, signal):
-        """A recorded signal as a list of (time, value) pairs."""
+        """A recorded signal as a list of (time, value) pairs. A series of text gives its text."""
         flat = _trace(signal).to_py()
-        return list(zip(flat[0::2], flat[1::2]))
+        return list(zip(flat[0::2], self._named(signal, flat[1::2])))
 
     def values(self, signal):
         """Just the values of a recorded signal."""
-        return _trace(signal).to_py()[1::2]
+        return self._named(signal, _trace(signal).to_py()[1::2])
+
+    def _named(self, signal, values):
+        # A series the program plotted as text is kept as numbers: the place of each piece of text among those it used.
+        names = list(_labels(signal).to_py()) if signal.startswith("plot:") else []
+        return [names[int(v)] for v in values] if names else values
 
     def series(self, name):
         """What the program sent to plot(name, ...), as (time, value) pairs."""

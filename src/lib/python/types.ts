@@ -35,9 +35,10 @@ export type RoverScene = {
   /**
    * What the lab's picture shows of the rover's sensors. Left out, the distance sensor's beam and its Range readout
    * appear when the program reads `robot.range()`, and the Heading readout when it reads `robot.heading()`.
-   * `true` shows one whatever the program does; `false` hides it.
+   * `true` shows one whatever the program does; `false` hides it. `coverage` tints the floor the rover has been
+   * over and adds a "Covered" readout: on by itself in a lab with a `coverage` check, off otherwise.
    */
-  show?: { range?: boolean; heading?: boolean };
+  show?: { range?: boolean; heading?: boolean; coverage?: boolean };
   /** A tape track's own numbers, on scenes that are one: where a lap starts, how far round it is, its par. Laps are counted on these. */
   track?: SceneTrack;
   /** A shove: at time `t` (s) the rover's heading jumps by `angle` (rad, positive to the left) without its centre moving. The gyro reads the change. */
@@ -192,6 +193,12 @@ type CheckBase = {
    * f-string, so it can quote the learner's own values: "Your average was {round(average, 3)}".
    */
   fail?: string;
+  /**
+   * In a lab that lets some of its cases fail (`require`), this check has to hold in every case all the same.
+   * "Pass 8 of the 10 rooms and fall in none" is `require: 8` with `{ type: "no-falls", always: true }`.
+   * Where every case has to pass anyway it changes nothing.
+   */
+  always?: boolean;
 };
 
 export type CheckSpec =
@@ -263,7 +270,25 @@ export type CheckSpec =
       tolerance: number;
       frame?: "world" | "start";
       messages?: { off?: string; missed?: string; open?: string };
-    });
+    })
+  /** The program's `plot("state", text)`: each of these states was in charge at some time. */
+  | (CheckBase & { type: "visited"; states: string[] })
+  /**
+   * The program's `plot("state", text)`: no more than `max` changes of state, counted from the start until the rover
+   * reaches the goal named in `until`, or to the end of the run when there is no `until` or the goal is never reached.
+   */
+  | (CheckBase & { type: "state-changes"; max: number; until?: string })
+  /** The program's `plot("state", text)`: it changed into `state` from another state no more than `max` times. */
+  | (CheckBase & { type: "state-count"; state: string; max: number })
+  /**
+   * Rover: the share of the floor it can reach that its body has been over is at least `min` (0 to 1), by `by`
+   * seconds or by the end of the run. The floor is a 5 cm grid; a cell counts once its centre has been under the body.
+   */
+  | (CheckBase & { type: "coverage"; min: number; by?: number })
+  /** Rover: in every span of `window` seconds its centre gets at least `minMove` metres from where the span began. */
+  | (CheckBase & { type: "never-stuck"; window: number; minMove: number })
+  /** Rover, in a scene with `drops`: its centre never crosses onto floor that ends. */
+  | (CheckBase & { type: "no-falls" });
 
 export type CheckResult = {
   /** Index into the lab's `checks`. */
@@ -373,6 +398,11 @@ export type LabResult = {
   world?: string;
   /** "project": a run of the lab's project (a race, ten rooms). "practice": an ordinary run of a lab that is passed by its project, which never passes the lab. */
   run?: "project" | "practice";
+  /**
+   * Set when enough cases passed and the run failed all the same: the checks marked `always` that did not hold,
+   * each with the case it failed in.
+   */
+  broken?: { world: string; check: CheckResult }[];
 };
 
 export type VariantResult = {
@@ -417,7 +447,9 @@ export type RunEvent =
   /** A lap of a track was finished at `t`: its number (1 for the first) and how long it took, s. */
   | { t: number; k: "lap"; lap: number; seconds: number }
   /** Something shoved the rover round by `angle` rad. */
-  | { t: number; k: "knock"; angle: number };
+  | { t: number; k: "knock"; angle: number }
+  /** The rover's centre crossed onto floor that ends, here. The run stops. */
+  | { t: number; k: "fall"; x: number; y: number };
 
 export type RoverSample = {
   t: number;
@@ -527,8 +559,10 @@ export type Batch = {
   frames: Float32Array | null;
   count: number;
   events: RunEvent[];
-  /** plot() samples as [t, value, t, value, ...] per series name. */
+  /** plot() samples as [t, value, t, value, ...] per series name. For a series of text, each value is an index into its `labels`. */
   plots: [string, Float32Array][];
+  /** Series of text: every different value each has had so far, in the order they first came. Sent whenever one gains a value. */
+  labels?: [string, string[]][];
   /** Latest clock() value. On hardware this is what drives the display. */
   time: number;
 };

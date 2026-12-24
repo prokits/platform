@@ -9,6 +9,8 @@ import { type ArmScene, type MotorScene, type RoverSample, type RoverScene, type
 import { DEFAULT_MOTOR, Rover, compileWorld, forwardKinematics, robotToWorld, softWorld, ultrasonic, worldAt } from "@/lib/sim";
 import { RangeBeam, SoundCone } from "./beams";
 import { type Ghost, type LabController, useLab, useLabFrame } from "./controller";
+import { floorCover, shareBy } from "./cover";
+import { BeepMark, Checkpoints, CoverTint, Drops, StoolSeats } from "./floor";
 import type { Playback } from "./playback";
 import { ghostSignal, ghostTake, ghostTrail } from "./ghosts";
 
@@ -94,23 +96,51 @@ function sensorsShown(scene: RoverScene, lab: Playback, reads: string | undefine
 /** Earlier runs to draw faintly behind the one on screen: a lab's own, read fresh on every frame. */
 type GhostSource = { readonly ghosts: Ghost[]; readonly shown: number; readonly emphasis: number | null };
 
-function RoverView({ lab, scene, reads, behind, over }: { lab: Playback; scene: RoverScene; reads?: string; behind?: GhostSource; over?: ReactNode }) {
+/**
+ * A trail longer than this many points shows only its newest part: a ten-minute run lays down some fifteen thousand,
+ * and redrawing them all on every frame is what makes a long run stutter. Where the floor is tinted, the tint says
+ * where the rover has been; the trail says where it has just come from.
+ */
+const TRAIL_POINTS = 6000;
+/** Where the floor is tinted, the trail is only the last few metres: the tint is the record of the rest, and a scribble over it hides both. */
+const TRAIL_POINTS_TINTED = 500;
+/** The picture marks this many of the latest bumps. */
+const HIT_MARKS = 12;
+/** A beep is drawn for at least this long, s, so a short one is still seen at 1× speed. */
+const BEEP_SHOWN = 0.35;
+
+/** Whether the picture tints the floor the rover has covered: what the scene says, or else what the lab's checks ask for. */
+const coverShown = (scene: RoverScene, cover: boolean | undefined): boolean => scene.show?.coverage ?? cover ?? false;
+
+function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; scene: RoverScene; reads?: string; behind?: GhostSource; over?: ReactNode; cover?: boolean }) {
   useLabFrame(lab);
   const params = useMemo(() => roverParams(scene), [scene]);
+  // Checkpoints are drawn here, as faint rings: the shared room would give each a target pad.
+  const faint = useMemo(() => (scene.world.goals ?? []).filter((goal) => goal.faint), [scene]);
   const idle: RoverSample = { t: 0, pose: scene.world.start, left: 0, right: 0, cmdLeft: 0, cmdRight: 0, range: idleRange(scene), bumper: false, line: [] };
 
   const recording = lab.recording?.layout?.kind === "rover" ? lab.recording : null;
   const t = lab.t;
   const sample = recording?.rover(t) ?? idle;
   const reached = recording ? recording.goals.slice(0, countUntil(recording.goals, t)).map((goal) => goal.id) : [];
-  const hits = recording ? recording.hits.slice(0, countUntil(recording.hits, t)) : [];
+  // Every bump so far, up to a dozen: a vacuum bumps a hundred times in ten minutes, and a floor of crosses says nothing.
+  const hitCount = recording ? countUntil(recording.hits, t) : 0;
+  const hits = recording ? recording.hits.slice(Math.max(0, hitCount - HIT_MARKS), hitCount) : [];
   const led = recording && recording.leds.length > 0 ? recording.leds[countUntil(recording.leds, t) - 1] : undefined;
   const lastScan = recording && recording.scans.length > 0 ? recording.scans[countUntil(recording.scans, t) - 1] : undefined;
   const scan = lastScan && t - lastScan.t < 0.35 ? lastScan : undefined;
   const sensor = robotToWorld(sample.pose, { x: params.bodyRadius, y: 0 });
   const sees = sample.range < params.rangeMax - 1e-3;
   // Obstacles that move on a script are drawn where they have got to. A world without any comes back as it is.
-  const world = worldAt(scene.world, recording ? t : 0);
+  const moved = worldAt(scene.world, recording ? t : 0);
+  const world = useMemo(() => (faint.length > 0 ? { ...moved, goals: (moved.goals ?? []).filter((goal) => !goal.faint) } : moved), [moved, faint]);
+  const tinted = coverShown(scene, cover) && recording ? floorCover(recording, scene) : null;
+  const lastBeep = recording && recording.beeps.length > 0 ? recording.beeps[countUntil(recording.beeps, t) - 1] : undefined;
+  const beeping = lastBeep !== undefined && t - lastBeep.t < Math.max(BEEP_SHOWN, lastBeep.seconds);
+  const fall = recording && recording.falls.length > 0 && recording.falls[0].t <= t + 1e-6 ? recording.falls[0] : undefined;
+  const allTrail = recording ? recording.trailUntil(t) : [];
+  const most = tinted ? TRAIL_POINTS_TINTED : TRAIL_POINTS;
+  const trail = !scene.pen && allTrail.length > most ? allTrail.slice(allTrail.length - most) : allTrail;
   const beam = sensorsShown(scene, lab, reads).range;
   // A sonar's sound is worked out again from where the rover is now. Only a room with moving things changes between frames.
   const sonar = beam && params.rangeModel === "sonar";
@@ -121,6 +151,10 @@ function RoverView({ lab, scene, reads, behind, over }: { lab: Playback; scene: 
   return (
     <World view={roverView(scene)} grid={false} scaleBar={false} label={`Top view of the rover in the scene “${scene.title}”.`}>
       <WorldScene world={world} reached={reached} grid={scene.grid ?? 0.1} />
+      {tinted && <CoverTint cover={tinted} t={t} />}
+      <Drops world={scene.world} />
+      <StoolSeats world={scene.world} />
+      <Checkpoints goals={faint} reached={reached} />
       {scene.track && <StartLine at={scene.world.start} />}
       {/* Earlier runs, faint, under the one on screen. The one picked out in the row below is drawn boldly. */}
       {(behind?.ghosts ?? []).map((ghost) => {
@@ -145,10 +179,10 @@ function RoverView({ lab, scene, reads, behind, over }: { lab: Playback; scene: 
         (scene.pen ? (
           // Pen down: the whole path stays, as a line of ink.
           <g data-lab-pen>
-            <Path points={recording.trailUntil(t)} tone="ink" width={3} />
+            <Path points={trail} tone="ink" width={3} />
           </g>
         ) : (
-          <Trail points={recording.trailUntil(t)} tone="accent" width={2.5} />
+          <Trail points={trail} tone="accent" width={2.5} />
         ))}
       {scan && <ScanPoints scan={scan} rangeMax={params.rangeMax} />}
       {heard && <SoundCone from={sensor} cone={ultrasonic(heard.solid, { ...sensor, theta: sample.pose.theta }, { maxRange: params.rangeMax }, undefined, heard.soft)} />}
@@ -158,6 +192,13 @@ function RoverView({ lab, scene, reads, behind, over }: { lab: Playback; scene: 
       ))}
       <RoverGlyph pose={sample.pose} params={params} wheelSpeeds={{ left: sample.left, right: sample.right }} lineSensors={(scene.world.tapes?.length ?? 0) > 0} bumper={sample.bumper} />
       {led && led.r + led.g + led.b > 0 && <Led at={robotToWorld(sample.pose, { x: -params.bodyRadius * 0.42, y: 0 })} color={[led.r, led.g, led.b]} />}
+      {beeping && <BeepMark at={sample.pose} radius={params.bodyRadius} />}
+      {/* Over the edge: a red ring round the rover where it went down. */}
+      {fall && (
+        <g data-lab-fall={fall.t.toFixed(2)}>
+          <Disc at={fall} radius={params.bodyRadius + 0.025} tone="red" width={3} />
+        </g>
+      )}
       {over}
     </World>
   );
@@ -425,10 +466,10 @@ function RobotView({ lab }: { lab: LabController }) {
  * The lab's picture. `reads` is what `sensorsRead()` makes of the program as it stands: a rover's distance sensor is
  * drawn only for a program that reads it. Without `reads` the beam is always drawn.
  */
-export function LabViewport({ lab, scene, reads }: { lab: LabController; scene: Scene; reads?: string }) {
+export function LabViewport({ lab, scene, reads, cover }: { lab: LabController; scene: Scene; reads?: string; /** Tint the floor the rover has covered: the lab has a `coverage` check. */ cover?: boolean }) {
   const target = useLab(lab, (l) => l.target);
   if (target === "hardware") return <RobotView lab={lab} />;
-  return <ReplayViewport play={lab} scene={scene} reads={reads} behind={lab} />;
+  return <ReplayViewport play={lab} scene={scene} reads={reads} behind={lab} cover={cover} />;
 }
 
 /**
@@ -436,8 +477,8 @@ export function LabViewport({ lab, scene, reads }: { lab: LabController; scene: 
  * and so is the picture of every widget that replays a run. `behind` is earlier runs, drawn faintly; `over` is
  * drawn inside the world, on top of everything (a ring round a place, an author's pins).
  */
-export function ReplayViewport({ play, scene, reads, behind, over }: { play: Playback; scene: Scene; reads?: string; behind?: GhostSource; over?: ReactNode }) {
-  if (scene.kind === "rover") return <RoverView lab={play} scene={scene} reads={reads} behind={behind} over={over} />;
+export function ReplayViewport({ play, scene, reads, behind, over, cover }: { play: Playback; scene: Scene; reads?: string; behind?: GhostSource; over?: ReactNode; cover?: boolean }) {
+  if (scene.kind === "rover") return <RoverView lab={play} scene={scene} reads={reads} behind={behind} over={over} cover={cover} />;
   if (scene.kind === "arm") return <ArmView lab={play} scene={scene} over={over} />;
   return <MotorView lab={play} scene={scene} behind={behind} />;
 }
@@ -446,11 +487,11 @@ export function ReplayViewport({ play, scene, reads, behind, over }: { play: Pla
 /*  Live values for the header                                                */
 /* -------------------------------------------------------------------------- */
 
-function Value({ label, value, unit, tone, width, className }: { label: string; value: string; unit?: string; tone?: "cyan" | "blue" | "orange"; width: number; className?: string }) {
+function Value({ label, value, unit, tone, width, className }: { label: string; value: string; unit?: string; tone?: "cyan" | "blue" | "orange" | "green"; width: number; className?: string }) {
   return (
     <span className={cn("inline-flex items-baseline gap-1.5 whitespace-nowrap text-xs", className)}>
       <span className="inline-flex items-center gap-1.5 font-semibold text-ink-3">
-        {tone && <span className={cn("size-2 translate-y-[-0.5px] rounded-full", tone === "cyan" && "bg-cyan", tone === "blue" && "bg-blue", tone === "orange" && "bg-orange")} />}
+        {tone && <span className={cn("size-2 translate-y-[-0.5px] rounded-full", tone === "cyan" && "bg-cyan", tone === "blue" && "bg-blue", tone === "orange" && "bg-orange", tone === "green" && "bg-green")} />}
         {label}
       </span>
       {/* A steady width, so the label does not shuffle as the number changes. */}
@@ -466,7 +507,7 @@ function Value({ label, value, unit, tone, width, className }: { label: string; 
 const FINISH_SECONDS = 1.5;
 
 /** Two or three numbers that tie the picture to what the program can read. */
-export function ViewportValues({ lab, scene, reads }: { lab: LabController; scene: Scene; reads?: string }) {
+export function ViewportValues({ lab, scene, reads, cover }: { lab: LabController; scene: Scene; reads?: string; /** Show how much of the floor is covered: the lab has a `coverage` check. */ cover?: boolean }) {
   useLabFrame(lab);
   const t = lab.t;
   if (lab.target === "hardware") return null;
@@ -504,10 +545,17 @@ export function ViewportValues({ lab, scene, reads }: { lab: LabController; scen
         </>
       );
     }
+    // The share of the floor covered, cut down to a whole percent as the check's own sentence cuts it: 79.6% is not yet 80%.
+    const covered = coverShown(scene, cover) ? Math.floor((recording?.layout?.kind === "rover" ? shareBy(floorCover(recording, scene), t) : 0) * 100 + 1e-9) : null;
     return (
       <>
         {shown.heading && <Value label="Heading" value={fmt(turned, 2)} unit="rad" width={8} className="@max-md/lab:hidden" />}
-        {shown.range && <Value label="Range" value={range >= max - 1e-3 ? "max" : fmt(range, 2)} unit={range < max - 1e-3 ? "m" : undefined} tone="cyan" width={6} />}
+        {shown.range && <Value label="Range" value={range >= max - 1e-3 ? "max" : fmt(range, 2)} unit={range < max - 1e-3 ? "m" : undefined} tone="cyan" width={6} className={covered !== null ? "@max-md/lab:hidden" : undefined} />}
+        {covered !== null && (
+          <span data-lab-covered={covered} className="contents">
+            <Value label="Covered" value={`${covered}%`} tone="green" width={4} />
+          </span>
+        )}
       </>
     );
   }

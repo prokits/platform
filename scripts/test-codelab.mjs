@@ -35,6 +35,8 @@ import { resolveScene, resolveWorlds, roverParams } from "../src/lib/python/scen
 import { Rover } from "../src/lib/sim/rover.ts";
 import { SHARE_LIMIT, readShareLink, shareLink } from "../src/lib/python/share.ts";
 import { readReplayLink, unpackReplay } from "../src/lib/python/replay.ts";
+// Chapter 6's programs, as the development page /dev/deciding shows them.
+import * as CH6 from "../src/app/dev/deciding/programs.ts";
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(`--${name}`);
@@ -53,6 +55,8 @@ const measured = {};
 let current = null;
 
 class Failure extends Error {}
+/** Text as it reads: the page keeps a number and its unit on one line with a space that does not break. */
+const spaced = (text) => text.replace(/\u00a0/g, " ");
 function check(condition, message) {
   if (!condition) throw new Failure(message);
 }
@@ -114,8 +118,8 @@ async function open(name, { width = 1180, height = 900, query = "", path = `/dev
     status: (status, timeout) => until((s) => document.querySelector("[data-codelab]")?.dataset.status === s, status, timeout, `status "${status}"`),
     until,
     clock: async () => Number(await lab.locator("[data-lab-clock]").getAttribute("data-t")),
-    statusText: () => lab.locator("[data-lab-status]").innerText(),
-    consoleText: () => lab.locator("[data-lab-console]").innerText(),
+    statusText: () => lab.locator("[data-lab-status]").innerText().then(spaced),
+    consoleText: () => lab.locator("[data-lab-console]").innerText().then(spaced),
     checks: () => lab.locator("[data-check]").evaluateAll((nodes) => nodes.map((node) => node.dataset.check)),
     /** The state of each variant chip: "pass", "fail" or "pending". */
     chips: () => lab.locator("[data-variant]").evaluateAll((nodes) => nodes.map((node) => node.dataset.variant)),
@@ -186,7 +190,7 @@ function docExamples() {
       return source === null ? undefined : new Function(`return (${source})`)();
     };
     const props = { id: text("id"), kind: text("kind"), scene: text("scene") ?? js("scene"), checks: js("checks"), starter: js("starter"), solution: js("solution"), maxTime: js("maxTime") };
-    for (const name of ["variants", "require", "hints", "blankChoices", "recorder", "noise", "ghosts", "saves", "toolbox", "log", "notes", "project", "realism", "consoleLines"]) {
+    for (const name of ["variants", "require", "hints", "blankChoices", "recorder", "noise", "ghosts", "saves", "toolbox", "log", "notes", "project", "realism", "consoleLines", "machine", "show"]) {
       const given = js(name);
       if (given !== undefined) props[name] = given;
     }
@@ -211,7 +215,9 @@ async function ran(name, program, props = {}) {
 
 /** Plain equality for the logic tests, with both sides in the message. */
 function same(got, wanted, what) {
-  check(JSON.stringify(got) === JSON.stringify(wanted), `${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(wanted)}`);
+  // The page joins a number to its unit with a space that does not break ("3 s"). To a reader it is a space.
+  const read = spaced(JSON.stringify(got) ?? "undefined");
+  check(read === (JSON.stringify(wanted) ?? "undefined"), `${what}: got ${read}, wanted ${JSON.stringify(wanted)}`);
 }
 
 /**
@@ -1229,11 +1235,13 @@ const tests = {
     check(Math.abs(after.height - before.height) < 1, `the lab changed height: ${before.height} to ${after.height}`);
     await t.close();
 
-    // Asked for, in order. A lane the lab cannot draw is left out; an empty list hides the strip.
+    // Asked for, in order. A lane the lab does not know is left out; an empty list hides the strip. The state lane
+    // is there from the start, empty until the program plots a state, so the strip does not change height.
     const program = "robot.wheels(1, 1)\nwhile robot.range() > 0.4:\n    plot('gap', robot.range())\n    sleep(0.02)\nrobot.stop()\n";
-    t = await open("lanes", { query: spec({ kind: "rover", scene: "wall-stop", recorder: ["wheels", "speed", "range", "bumper", "plot:gap", "state"], starter: program }) });
+    t = await open("lanes", { query: spec({ kind: "rover", scene: "wall-stop", recorder: ["wheels", "speed", "range", "bumper", "plot:gap", "state", "tides"], starter: program }) });
     await t.runToEnd();
-    same(await t.lab.locator("[data-lane]").evaluateAll((nodes) => nodes.map((node) => node.dataset.lane)), ["wheels", "speed", "range", "bumper", "plot:gap"], "lanes");
+    same(await t.lab.locator("[data-lane]").evaluateAll((nodes) => nodes.map((node) => node.dataset.lane)), ["wheels", "speed", "range", "bumper", "plot:gap", "state"], "lanes");
+    same(await t.lab.locator('[data-lane="state"] [data-lane-legend] > span').count(), 0, "the legend of a state lane with no states");
     await t.close();
     t = await open("no-lanes", { query: spec({ kind: "rover", scene: "wall-stop", recorder: [], starter: program }) });
     check((await t.lab.locator("[data-lab-recorder]").count()) === 0, "an empty recorder list should hide the strip");
@@ -2803,7 +2811,7 @@ const tests = {
     await t.page.waitForTimeout(400);
     same(await clock(), 2, "the clock, paused on the cause");
     same([await root.locator("[data-world-ring]").count(), await root.locator("[data-time-flag]").count()], [1, 1], "the ring in the world and on the timeline");
-    check((await root.locator("[data-clip-cause]").innerText()).includes("0.40 m, not 0.50 m: the package slowed the wheels."), "the cause's label should show");
+    check(spaced(await root.locator("[data-clip-cause]").innerText()).includes("0.40 m, not 0.50 m: the package slowed the wheels."), "the cause's label should show");
     const feedback = (await root.locator("[data-clip-feedback]").innerText()).replace(/\s+/g, " ");
     check(feedback.startsWith("Not quite.") && feedback.includes("The trail is straight: robot.wheels(0.5, 0.5) turns both wheels alike.") && !feedback.includes("`"), `feedback: ${feedback}`);
     same(await root.locator("[data-clip-lesson]").getAttribute("href"), "/learn/driving/whose-left", "the lesson the wrong answer points back to");
@@ -3289,11 +3297,356 @@ const tests = {
     });
     same(await t.root.locator("[data-batch-lane]").evaluateAll((lanes) => lanes.map((lane) => lane.dataset.note)), ["", "", ""], "no line before the runs have played");
     await t.runToEnd();
-    const lanes = await t.root.locator("[data-batch-lane]").evaluateAll((nodes) => nodes.map((node) => ({ label: node.dataset.label, note: node.dataset.note, said: node.querySelector("[data-batch-note]")?.textContent.trim() })));
+    const lanes = await t.root.locator("[data-batch-lane]").evaluateAll((nodes) => nodes.map((node) => ({ label: node.dataset.label, note: node.dataset.note, said: node.querySelector("[data-batch-note]")?.textContent.replace(/\u00a0/g, " ").trim() })));
     same(lanes[0], { label: "Rover 1", note: "Stopped on a reading of 0.08 m.", said: "Stopped on a reading of 0.08 m." }, "the first lane's line");
     check(lanes.length === 3 && lanes.every((lane) => lane.note === lane.said), `every lane: ${JSON.stringify(lanes)}`);
     check((await t.message()).endsWith("ended on the mark."), `the summary uses the goal's word: ${await t.message()}`);
     measured["batch lanes, seeds 1, 2, 4"] = lanes.map((lane) => lane.note || "(no line)").join(" | ");
+    return t;
+  },
+
+  "ch6 state lane: text given to plot is bands with a legend that follow the scrubber, and it stays off the Plot tab": async () => {
+    const t = await open("ch6-lane", { query: spec({ kind: "rover", scene: "open-room", maxTime: 5, recorder: ["state", "plot:mood", "plot:count", "wheels"], starter: STATES_PROGRAM }) });
+    const result = await t.runToEnd();
+    check(!result.error, `the program ended with ${result.error?.message}`);
+    same(await t.lab.locator("[data-lab-recorder] [data-lane]").evaluateAll((nodes) => nodes.map((node) => node.dataset.lane)), ["state", "plot:mood", "plot:count", "wheels"], "lanes");
+    const state = t.lab.locator('[data-lane="state"]');
+    same(await state.locator("[data-lane-legend] > span").allInnerTexts(), ["wait", "go"], "the legend names each state once, in the order they came");
+    same(await state.getAttribute("data-lane-state"), "wait", "the state when the program ended");
+    // Press the lane at 60% of its 3.0 s: the rover was in 'go' then, and the other text lane says 'keen'.
+    const track = await state.locator("canvas").boundingBox();
+    const press = async (share) => {
+      await t.page.mouse.click(track.x + track.width * share, track.y + track.height / 2);
+      return t.clock();
+    };
+    let at = await press(0.6);
+    check(Math.abs(at - 1.8) < 0.1, `pressed at 60% of 3.0 s, playback went to ${at} s`);
+    same(await state.getAttribute("data-lane-state"), "go", "the state at 1.8 s");
+    same(await state.locator("[data-lane-legend] > span[data-on]").allInnerTexts(), ["go"], "the legend marks the state in charge");
+    same(await t.lab.locator('[data-lane="plot:mood"]').getAttribute("data-lane-text"), "keen", "a text lane's value at 1.8 s");
+    same((await t.lab.locator('[data-lane="plot:mood"] [data-lane-value]').innerText()).trim(), "keen", "the value column of a text lane");
+    at = await press(0.2);
+    same([await state.getAttribute("data-lane-state"), await t.lab.locator('[data-lane="plot:mood"]').getAttribute("data-lane-text")], ["wait", "calm"], `at ${at} s`);
+
+    // The Plot tab charts the one series of numbers; the two of text are not lines.
+    await t.lab.getByRole("tab", { name: /Plot/ }).click();
+    await t.lab.locator("[data-lab-plots]").waitFor({ timeout: 5_000 });
+    same((await t.lab.getByRole("tab", { name: /Plot/ }).innerText()).replace(/\s+/g, " ").trim(), "Plot 1", "the Plot tab counts series of numbers");
+    await t.setCode('for i in range(20):\n    plot("state", "wait" if i < 10 else "go")\n    sleep(0.05)\n');
+    await t.runToEnd();
+    await t.lab.getByRole("tab", { name: /Plot/ }).click();
+    const empty = await t.lab.locator("[data-lab-plots-empty]").innerText();
+    check(empty.includes('plot("state", ...) was given text, which is drawn as bands of colour under the picture.'), `the Plot tab of a run that only plotted text: ${empty}`);
+
+    // One kind per series (A3), both ways round.
+    await t.setCode('plot("state", 1)\nsleep(0.1)\nplot("state", "follow")\n');
+    let wrong = await t.runToEnd();
+    same([wrong.error?.message, wrong.error?.line], ['plot("state", ...) was given a number earlier and text now. Use one kind per series.', 3], "a number, then text");
+    await t.setCode('plot("gap", "wide")\nsleep(0.1)\nplot("gap", 0.3)\n');
+    wrong = await t.runToEnd();
+    same(wrong.error?.message, 'plot("gap", ...) was given text earlier and a number now. Use one kind per series.', "text, then a number");
+    await t.close();
+
+    // A flight recorder further down the page draws the same lane from the lab's last run.
+    const w = await widget({
+      lessonLab: { id: "rec6", kind: "rover", scene: "open-room", readOnly: true, maxTime: 5, starter: STATES_PROGRAM },
+      recorder: { source: { lab: "rec6" }, lanes: ["state", "wheels"] },
+    });
+    await playThrough(w);
+    const deck = w.page.locator("[data-recorder-deck]");
+    await deck.waitFor({ timeout: 10_000 });
+    same(await deck.locator("[data-lane]").evaluateAll((nodes) => nodes.map((node) => node.dataset.lane)), ["state", "wheels"], "the flight recorder's lanes");
+    same(await deck.locator('[data-lane="state"] [data-lane-legend] > span').allInnerTexts(), ["wait", "go"], "the flight recorder's legend");
+    return w;
+  },
+
+  "ch6 machine: the diagram stands beside the picture, lights the state in charge, follows the scrubber, and the lab names the state with no way out": async () => {
+    let t = await open("ch6-machine", { width: 1280, query: spec({ ...FOLLOW_LAB, starter: CH6.FOLLOWER_STARTER }) });
+    const panel = t.lab.locator("[data-lab-machine]");
+    same(await panel.locator("[data-machine-box]").evaluateAll((boxes) => boxes.map((box) => box.dataset.machineBox)), ["follow", "back up", "turn around"], "the diagram's boxes");
+    same([await panel.getAttribute("data-lab-machine"), await panel.locator("[data-machine-box][data-on]").count()], ["", 0], "nothing is lit before a run");
+    const picture = await t.lab.locator("[data-lab-viewport]").boundingBox();
+    let box = await panel.boundingBox();
+    check(box.x >= picture.x + picture.width - 2 && Math.abs(box.y - picture.y) < 4, `at 1280 px the diagram should stand beside the picture: picture ${JSON.stringify(picture)}, diagram ${JSON.stringify(box)}`);
+    const before = await t.lab.boundingBox();
+    const checksAt = (await t.lab.locator("[data-lab-checks]").boundingBox()).y;
+
+    // The starter turns round for ever: the lab says which state it never left.
+    let result = await t.runToEnd();
+    same([result.passed, result.checks.map((c) => c.pass)], [false, [false, true]], "the starter");
+    same(result.notes, ["Your rover spent the last 31 s in 'turn around' and never left it. Every state needs a way out."], "the note");
+    same((await t.lab.locator("[data-lab-note]").allInnerTexts()).map((text) => spaced(text).trim()), result.notes, "the note in the checks panel");
+    same([await panel.getAttribute("data-lab-machine"), await panel.getAttribute("data-lab-machine-changes")], ["turn around", "2"], "the diagram at the end");
+    same(await panel.locator("[data-machine-box][data-on]").evaluateAll((boxes) => boxes.map((b) => b.dataset.machineBox)), ["turn around"], "the lit box");
+    same(await panel.locator("[data-machine-arrow][data-taken]").count(), 2, "arrows taken");
+    // The note is a line more under the checks. Nothing above it moves.
+    const noted = (await t.lab.locator("[data-lab-checks]").boundingBox()).y;
+    check(Math.abs(noted - checksAt) < 1, `the checks moved: ${checksAt} to ${noted}`);
+    // Scrubbing: 4 s in it follows the tape, 9.0 s in it is backing off the box.
+    const track = await t.lab.locator('[data-lane="state"] canvas').boundingBox();
+    await t.page.mouse.click(track.x + track.width * 0.1, track.y + track.height / 2);
+    same([await panel.getAttribute("data-lab-machine"), await panel.getAttribute("data-lab-machine-changes")], ["follow", "0"], `the diagram at ${await t.clock()} s`);
+    await t.page.mouse.click(track.x + track.width * 0.225, track.y + track.height / 2);
+    same([await panel.getAttribute("data-lab-machine"), await panel.getAttribute("data-lab-machine-changes")], ["back up", "1"], `the diagram at ${await t.clock()} s`);
+
+    // The reference meets the box from both sides.
+    await t.setCode(CH6.FOLLOWER);
+    result = await t.runToEnd();
+    same([result.passed, result.checks[0].message], [true, "All reached, the last at 28.9 s."], "the reference");
+    same(await panel.getAttribute("data-lab-machine-changes"), "6", "changes of state in 40 s");
+    same(await t.lab.locator("[data-lab-note]").count(), 0, "a run that passes gets no note");
+    const after = await t.lab.boundingBox();
+    check(Math.abs(after.height - before.height) < 1, `the lab changed height: ${before.height} to ${after.height}`);
+    measured["6.1 reference"] = brief(result);
+
+    // A state the diagram does not have, and a program that plots none.
+    await t.setCode('robot.drive(0.2, 0)\nfor i in range(20):\n    plot("state", "lost")\n    sleep(0.05)\n');
+    await t.runToEnd();
+    check((await panel.locator("[data-lab-machine-note]").innerText()).includes("which the diagram does not have"), `the line under the diagram: ${await panel.locator("[data-lab-machine-note]").innerText()}`);
+    await t.setCode("robot.drive(0.2, 0)\nsleep(1)\n");
+    await t.runToEnd();
+    check((await panel.locator("[data-lab-machine-note]").innerText()).includes('The diagram follows plot("state", state).'), `the line under the diagram of a run with no state: ${await panel.locator("[data-lab-machine-note]").innerText()}`);
+    await t.close();
+
+    // On a phone the diagram goes under the picture, and nothing spills sideways.
+    t = await open("ch6-machine-phone", { width: 390, height: 844, query: spec({ ...FOLLOW_LAB, starter: CH6.FOLLOWER }) });
+    await t.runToEnd();
+    const small = await t.lab.locator("[data-lab-viewport]").boundingBox();
+    box = await t.lab.locator("[data-lab-machine]").boundingBox();
+    check(box.y >= small.y + small.height - 2, `at 390 px the diagram should be under the picture: picture ${JSON.stringify(small)}, diagram ${JSON.stringify(box)}`);
+    const spill = await t.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(spill <= 0, `the page scrolls sideways by ${spill} px`);
+    same(await t.lab.locator('[data-lane="state"] [data-lane-legend] > span').allInnerTexts(), ["follow", "back up", "turn around"], "the legend on a phone");
+    return t;
+  },
+
+  "ch6 6.2 to 6.4: flicker is counted until the lap is done, a wedged rover is called stuck, and the escapes are counted": async () => {
+    // 6.2: one threshold flickers; two do not.
+    let t = await open("ch6-edge", { query: spec({ ...EDGE_LAB, starter: CH6.EDGE_PRIORITY }) });
+    same(await t.lab.locator("[data-lab-checkpoints] [data-reached]").count(), 0, "no checkpoint is reached before a run");
+    let result = await t.runToEnd();
+    same([result.passed, result.checks.map((c) => c.pass), result.checks[2].message], [false, [true, true, false], "80 changes of state, about 4 a second. The limit is 30."], "one threshold");
+    same(result.notes, ["Your rover changed state 4 times a second."], "the note");
+    check((await t.lab.locator("[data-lab-checkpoints] > *").count()) === 4, "the four checkpoints are drawn as rings");
+    await t.setCode(CH6.EDGE_HYSTERESIS);
+    result = await t.runToEnd();
+    same([result.passed, result.checks[2].message], [true, "22 changes of state."], "two thresholds");
+    measured["6.2 hysteresis"] = brief(result);
+    await t.close();
+
+    // 6.3: the starter wedges in the stool; the bumper rule frees it there and not in the pocket; the timeout frees it everywhere.
+    t = await open("ch6-wander", { query: spec({ ...WANDER_LAB, starter: CH6.WANDER_STARTER }) });
+    check((await t.lab.locator("[data-lab-stools]").count()) === 1, "the stool's seat is drawn over its legs");
+    result = await t.runToEnd();
+    // With no bumper rule the rover scrapes past the pocket's corner: it is the stool that catches the starter.
+    same(result.variants.map((one) => one.passed), [false, true, true, true], `the starter: ${brief(result)}`);
+    same(result.variants[0].checks[0].message, "Stuck at 21.5 s: the rover's centre had not moved 5 cm since 1.5 s, when it was in 'explore'.", "the stool");
+    check((await t.lab.innerText()).includes("Stuck"), "the picture should carry a Stuck badge at the end of a stuck run");
+    await t.setCode(CH6.WANDER_BUMPER);
+    result = await t.runToEnd();
+    same(result.variants.map((one) => one.passed), [true, false, false, false], `the bumper rule alone: ${brief(result)}`);
+    same(result.variants.slice(1).map((one) => one.checks[0].short), ["stuck at 22.2 s", "stuck at 40.0 s", "stuck at 39.5 s"], "the pocket, seeds 1 to 3");
+    await t.setCode(CH6.WANDER_TIMEOUT);
+    result = await t.runToEnd();
+    same([result.passed, result.variants.map((one) => one.passed)], [true, [true, true, true, true]], `with the timeout: ${brief(result)}`);
+    same(await t.statusText(), "Passed in all 4 cases", "the status line");
+    await t.close();
+
+    // 6.4: an escape every 10 s on open floor is a bug the count finds.
+    t = await open("ch6-bug", { query: spec({ ...BUG_LAB, starter: CH6.BUG_STARTER }) });
+    result = await t.runToEnd();
+    same([result.passed, result.checks[0].message], [false, "Changed into 'escape' 5 times: at 10.1, 20.1, 30.2, 40.2 and 50.3 s. The limit is once."], "the bug");
+    await t.setCode(CH6.BUG_FIXED);
+    result = await t.runToEnd();
+    same([result.passed, result.checks[0].message], [true, "Never changed into 'escape'."], "the fix");
+    return t;
+  },
+
+  "ch6 coverage and falls: the floor is tinted where the rover has been, Covered counts it, and going over the edge ends the run": async () => {
+    const t = await open("ch6-vacuum", { width: 1280, query: spec({ ...VACUUM_LAB, starter: CH6.VACUUM_NO_FLOOR }) });
+    same([await t.lab.locator("[data-lab-drops]").count(), await t.lab.locator("[data-lab-stools]").count()], [1, 1], "the stairs and the stools' seats are drawn before a run");
+    check((await t.lab.locator("[data-lab-drops]").innerText().catch(() => "")).includes("Stairs") || (await t.lab.locator("[data-lab-drops] text").allTextContents()).includes("Stairs"), "the drop is labelled Stairs");
+    same(await t.lab.locator("[data-lab-covered]").getAttribute("data-lab-covered"), "0", "nothing is covered before a run");
+    let result = await t.runToEnd();
+    same(
+      result.checks.map((c) => c.message),
+      ["Covered 34% of the floor. It needs 80%. The run ended when the rover fell.", "Never stuck.", "Fell down the stairs at 78.5 s, in 'explore'."],
+      "without a floor check",
+    );
+    check(Math.abs(result.time - 78.5) < 0.1, `the run should end at the fall: ${result.time}`);
+    check((await t.statusText()).startsWith("Fell down the stairs at 78.5 s"), `the status line: ${await t.statusText()}`);
+    same(await t.lab.locator("[data-lab-covered]").getAttribute("data-lab-covered"), "34", "the Covered readout at the end");
+    check((await t.lab.locator("[data-lab-cover]").count()) === 1, "the covered floor is tinted");
+    check((await t.lab.locator("[data-lab-fall]").count()) === 1, "the fall is marked in the picture");
+    check((await t.lab.locator("[data-lab-viewport]").innerText()).includes("Fell down the stairs at 78.5 s"), "the badge over the picture");
+    check(spaced(await t.consoleText()).includes("The rover fell down the stairs at 78.5 s, so the run ends here."), `the console: ${(await t.consoleText()).slice(-200)}`);
+    // The fall can be played again: scrub back and the tint, the number and the badge go back with it.
+    const track = await t.lab.locator('[data-lane="state"] canvas').boundingBox();
+    await t.page.mouse.click(track.x + track.width * 0.25, track.y + track.height / 2);
+    const earlier = Number(await t.lab.locator("[data-lab-covered]").getAttribute("data-lab-covered"));
+    check(earlier > 0 && earlier < 34, `a quarter of the way in, Covered should be part of 34%: ${earlier}`);
+    same(await t.lab.locator("[data-lab-fall]").count(), 0, "no fall mark before the fall");
+    check(!(await t.lab.locator("[data-lab-viewport]").innerText()).includes("Fell down"), "no badge before the fall");
+
+    // The reference: ten minutes of floor, worked out in a moment and played in step.
+    await t.setCode(CH6.VACUUM);
+    const pressed = Date.now();
+    result = await t.runToEnd();
+    measured["6.5 practice room, 600 s: wall-clock to the result"] = `${((Date.now() - pressed) / 1000).toFixed(1)} s`;
+    same(result.checks.map((c) => c.message), ["Covered 80% by 291 s, and 92% by the end.", "Never stuck.", "Stayed on the floor."], "the reference");
+    same([result.passed, await t.lab.locator("[data-lab-covered]").getAttribute("data-lab-covered")], [true, "92"], "the reference");
+    measured["6.5 practice room"] = brief(result);
+    return t;
+  },
+
+  "ch6 project: Run all draws ten rooms from the pool, and a check marked always has to hold in every one": async () => {
+    let t = await open("ch6-project", { width: 1280, query: spec({ ...VACUUM_LAB, starter: CH6.VACUUM }) });
+    check((await t.lab.locator("[data-check-always]").count()) === 0, "a lab with no cases does not say 'in every room'");
+    let result = await race(t);
+    same([result.run, result.passed, result.variants.length], ["project", true, 10], `Run all with the reference: ${brief(result)}`);
+    same(await t.lab.locator("[data-variant]").allInnerTexts(), Array.from({ length: 10 }, (_, i) => `Room ${i + 1}`), "the rooms' names");
+    same(await t.statusText(), "Passed on all 10 rooms", "the status line");
+    same(await t.passes(), 1, "onPass after Run all");
+    check((await t.lab.locator("[data-check-always]").count()) === 1, "the check that no room may fail says so");
+    measured["6.5 Run all, reference"] = result.variants.map((one) => one.checks[0].short).join(", ");
+    // The link to the run names its rooms.
+    await t.page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await t.lab.locator("[data-lab-replay-link]").click();
+    await t.until(() => document.querySelector("[data-lab-replay-link]")?.dataset.labReplayLink === "copied", null, 5_000, "the link to be copied");
+    const packed = await unpackReplay(readReplayLink(await t.page.evaluate(() => navigator.clipboard.readText())));
+    same([packed.rooms?.length, /^vacuum-room-\d+$/.test(packed.variant?.scene ?? "")], [10, true], `what the link carries: ${JSON.stringify({ ...packed, code: "…" })}`);
+    // Opened, the link makes the same room and the same run again, with the state lane over the wheels and the floor it covered.
+    const length = (await t.lab.locator("[data-lab-clock]").innerText()).replace(/\s+/g, "").split("/")[1];
+    await t.page.goto(await t.page.evaluate(() => navigator.clipboard.readText()), { waitUntil: "domcontentloaded" });
+    await t.until(() => Number(document.querySelector("[data-recorder-deck] [data-lab-clock]")?.dataset.t) >= 0 && document.querySelectorAll("[data-recorder-deck] [data-lane]").length > 1, null, 90_000, "the replay page to work out the run");
+    const lane = await t.page.locator("[data-recorder-deck] [data-lane] .cursor-pointer").first().boundingBox();
+    await t.page.mouse.click(lane.x + lane.width * 0.99, lane.y + lane.height / 2);
+    await t.until(() => Number(document.querySelector("[data-recorder-deck] [data-lab-clock]").dataset.t) > 500, null, 5_000, "the replay to go near its end");
+    const replayed = await t.page.evaluate(() => ({
+      lanes: [...document.querySelectorAll("[data-recorder-deck] [data-lane]")].map((node) => node.dataset.lane),
+      length: document.querySelector("[data-recorder-deck] [data-lab-clock]").textContent.replace(/\s+/g, "").split("/")[1],
+      room: /Generated room \d+/.test(document.querySelector("[data-replay-lab]").textContent),
+      tint: document.querySelectorAll("[data-replay-lab] [data-lab-cover]").length,
+    }));
+    same(replayed, { lanes: ["state", "wheels"], length, room: true, tint: 1 }, "the replay page");
+    await t.close();
+
+    // Without a floor check it falls in nearly every room.
+    t = await open("ch6-project-falls", { width: 1280, query: spec({ ...VACUUM_LAB, starter: CH6.VACUUM_NO_FLOOR }) });
+    result = await race(t);
+    check(!result.passed && result.variants.filter((one) => !one.passed).length >= 8, `without a floor check: ${brief(result)}`);
+    await t.close();
+
+    // Two cases of three are enough for this lab, and two pass. The third falls, which no case may do.
+    t = await open("ch6-always", { query: spec(ALWAYS_LAB) });
+    result = await t.runToEnd();
+    same([result.passed, result.variants.map((one) => one.passed)], [false, [true, true, false]], `two of three: ${brief(result)}`);
+    same(result.broken?.map((b) => [b.world, b.check.message]), [["Top", "Fell down the stairs at 4.0 s."]], "what broke the run");
+    const said = (await t.lab.locator("[data-lab-broken]").innerText()).replace(/\s+/g, " ");
+    check(said.startsWith("2 of 3 cases passed, which would be enough, but Top failed a check that no case may fail."), `the verdict: ${said}`);
+    check((await t.lab.locator("[data-check-always]").count()) === 1, "the check says it has to hold in every case");
+    same(await t.passes(), 0, "onPass");
+    // Without `always`, two of three is a pass.
+    await t.close();
+    t = await open("ch6-always-off", { query: spec({ ...ALWAYS_LAB, checks: [ALWAYS_LAB.checks[0], { type: "no-falls" }] }) });
+    result = await t.runToEnd();
+    same([result.passed, result.broken], [true, undefined], `the same lab without always: ${brief(result)}`);
+    return t;
+  },
+
+  "ch6 recorders: a recorder and a clip colour the states as the lab does, and the legend fits a phone": async () => {
+    const program = 'plot("state", "wait")\nsleep(1)\nplot("state", "go")\nrobot.wheels(0.5, 0.5)\nsleep(1)\nrobot.stop()\n';
+    const legend = (root) => root.locator('[data-lane="state"] [data-lane-legend] > span').evaluateAll((nodes) => nodes.map((node) => `${node.textContent.trim()}=${node.querySelector("span").style.background.replace(/var\(--|\)/g, "")}`));
+    // By itself a state lane colours the states in the order they came: "wait" is first here, so it is green.
+    // The lab's machine names "go" first, and a recorder of that lab takes its order. It shows the state lane without being asked.
+    const t = await widget({
+      lessonLab: { id: "rec6", kind: "rover", scene: "pad-strip", readOnly: true, maxTime: 4, recorder: ["state", "wheels"], machine: { states: ["go", "wait"], arrows: [{ from: "wait", to: "go", label: "1 s passed" }] }, starter: program },
+      recorder: { source: { lab: "rec6" } },
+    });
+    await playThrough(t);
+    const deck = t.page.locator("[data-recorder-deck]");
+    await deck.locator('[data-lane="state"]').waitFor({ timeout: 10_000 });
+    same(await deck.locator("[data-lane]").evaluateAll((nodes) => nodes.map((node) => node.dataset.lane)), ["state", "wheels"], "the lanes of a recorder that asked for none");
+    same(await legend(t.page.locator("[data-lab-recorder]").first()), ["go=green", "wait=red"], "the lab's legend");
+    same(await legend(deck), ["go=green", "wait=red"], "the recorder's legend");
+    await t.close();
+
+    // A clip is told the states. Five of them fit under the lane at 390 px.
+    const clip = {
+      replay: { scene: "pad-strip", duration: 3, code: program },
+      lanes: ["state", "wheels"],
+      question: "Why does the rover wait?",
+      options: [{ label: "It starts in wait", correct: true }, { label: "The wheels are slow" }],
+      cause: { t: 1, label: "The state changes here." },
+    };
+    let c = await widget({ clip });
+    await c.until(() => document.querySelector("[data-clip-quiz]").dataset.clipStatus === "ready", null, 90_000, "the clip's run to be worked out");
+    same(await legend(c.page.locator("[data-clip-quiz]")), ["wait=green", "go=red"], "a clip not told the states");
+    await c.close();
+    const vacuum = { ...clip, replay: { ...clip.replay, code: program.replace('"wait"', '"turn"').replace('"go"', '"explore"') }, states: ["explore", "back up", "turn", "escape", "dash"] };
+    c = await widget({ clip: vacuum }, { width: 390, height: 844, phone: true });
+    await c.until(() => document.querySelector("[data-clip-quiz]").dataset.clipStatus === "ready", null, 90_000, "the clip's run to be worked out");
+    same(await legend(c.page.locator("[data-clip-quiz]")), ["explore=green", "back up=red", "turn=orange", "escape=violet", "dash=cyan"], "a clip told the states");
+    const fits = await c.page.locator('[data-clip-quiz] [data-lane="state"] [data-lane-legend]').evaluate((node) => node.scrollWidth - node.clientWidth);
+    check(fits <= 0, `the legend of five states should fit at 390 px: ${fits} px too wide`);
+    same(await c.overflow(), 0, "page overflow at 390 px");
+    return c;
+  },
+
+  "ch6 authoring: a start over the stairs, and a check the scene cannot answer, are said in plain words": async () => {
+    let t = await open("ch6-bad-start", { query: spec({ kind: "rover", scene: { base: "vacuum-practice", start: { x: -1.15, y: 0.48, theta: 0 } }, starter: "robot.stop()\n" }) });
+    const problem = await t.page.locator("[data-codelab-problem]").innerText();
+    check(problem.includes('The rover starts at (-1.15, 0.48), which is over the drop "Stairs": it would fall before the program ran. Move the start or the drop.'), `a start over the drop: ${problem}`);
+    await t.close();
+    t = await open("ch6-bad-check", { query: spec({ kind: "rover", scene: "open-room", maxTime: 3, checks: [{ type: "no-falls" }, { type: "state-changes", max: 3, until: "kitchen" }], starter: "robot.drive(0.2, 0)\nsleep(1)\n" }) });
+    const result = await t.runToEnd();
+    same(result.checks.map((c) => c.message), ["This scene has no drops, so there is nowhere to fall. Give the scene `drops`.", "This scene has no goal called “kitchen”."], "checks the scene cannot answer");
+    return t;
+  },
+
+  "ch6 dev page: /dev/deciding opens every lab, and the state machine view follows the lab it names": async () => {
+    const t = await open(null, { path: "/dev/deciding", width: 1280, height: 1000 });
+    // Each step is opened by the lesson's Continue button: thirteen steps, twelve presses.
+    for (let step = 2; step <= 13; step++) {
+      await t.until(
+        (wanted) => {
+          const steps = document.querySelectorAll("[data-step]").length;
+          if (steps >= wanted) return true;
+          [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Continue" && !button.disabled)?.click();
+          return false;
+        },
+        step,
+        30_000,
+        `step ${step} of /dev/deciding`,
+      );
+    }
+    const ids = await t.page.locator("[data-codelab]").evaluateAll((labs) => labs.map((lab) => lab.dataset.codelab));
+    same(
+      ids,
+      ["racer", "follower", "no-guard", "wall", "edge-1", "edge-2", "wander-1", "wander-2", "bug", "vacuum", "fall", "home"].map((name) => `dev-deciding-${name}`),
+      "the labs on the page",
+    );
+    check((await t.page.locator("[data-codelab-problem]").count()) === 0, `a lab on the page could not be set up: ${await t.page.locator("[data-codelab-problem]").allInnerTexts()}`);
+    // The view that names the follower lab shows that lab's last run.
+    const follower = t.page.locator('[data-codelab="dev-deciding-follower"]');
+    await follower.locator("[data-lab-run]").click();
+    await t.until(
+      () => {
+        const lab = document.querySelector('[data-codelab="dev-deciding-follower"]');
+        const skip = lab.querySelector('button[aria-label="Skip to the result"]:not(:disabled)');
+        if (lab.dataset.phase === "live" && skip) skip.click();
+        return lab.dataset.phase === "ended";
+      },
+      null,
+      60_000,
+      "the follower's run to end",
+    );
+    const view = t.page.locator("[data-machine]");
+    await t.until(() => document.querySelector("[data-machine]")?.dataset.machine === "turn around", null, 10_000, "the state machine view to follow the lab");
+    same([await view.getAttribute("data-machine"), await view.getAttribute("data-machine-changes")], ["turn around", "2"], "the view at the end of the starter's run");
+    check((await view.locator("[data-machine-lane]").count()) === 1, "the view draws the lab's states as a lane");
+    const spill = await t.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(spill <= 0, `the page scrolls sideways by ${spill} px`);
     return t;
   },
 };
@@ -3366,6 +3719,78 @@ const RACE_LAB = {
   checks: [{ type: "laps", count: 3, maxLapTime: "par" }, { type: "stays-on-line", maxOff: 0.5 }],
   variants: [{ label: "Race A" }, { label: "Race B", scene: "race-b" }],
   project: { label: "Race", noun: "Track", tracks: 3 },
+};
+
+/* ---- chapter 6's labs: programs and settings ---- */
+
+const STATES_PROGRAM = `state = "wait"
+for i in range(60):
+    if i == 20:
+        state = "go"
+    if i == 40:
+        state = "wait"
+    plot("state", state)
+    plot("mood", "calm" if i < 30 else "keen")
+    plot("count", i)
+    robot.drive(0.2 if state == "go" else 0, 0)
+    sleep(0.05)
+`;
+const FOLLOW_LAB = {
+  kind: "rover",
+  scene: "box-on-line",
+  rover: "cargo",
+  toolbox: ["line_error"],
+  lesson: "6.1",
+  maxTime: 40,
+  recorder: ["state", "line", "bumper"],
+  machine: {
+    states: ["follow", "back up", "turn around"],
+    arrows: [
+      { from: "follow", to: "back up", label: "bumper pressed" },
+      { from: "back up", to: "turn around", label: "0.5 s passed" },
+      { from: "turn around", to: "follow", label: "tape again, after 1 s" },
+    ],
+  },
+  checks: [
+    { type: "reach", goals: ["east", "west"], inOrder: true, label: "Met the box from both sides" },
+    { type: "visited", states: ["follow", "back up", "turn around"] },
+  ],
+};
+const NEVER_STUCK = { type: "never-stuck", window: 20, minMove: 0.05 };
+const EDGE_LAB = {
+  kind: "rover",
+  scene: "edge-room",
+  maxTime: 30,
+  recorder: ["state", "range", "bumper"],
+  checks: [{ type: "no-collisions" }, { type: "reach", goals: ["right", "top", "left", "home"], inOrder: true, label: "Once round the room" }, { type: "state-changes", max: 30, until: "home" }],
+};
+const WANDER_LAB = {
+  kind: "rover",
+  scene: "stool-room",
+  maxTime: 90,
+  recorder: ["state", "range", "bumper"],
+  checks: [NEVER_STUCK],
+  variants: [{ label: "Stool" }, { label: "Pocket 1", scene: "pocket-room", seed: 1 }, { label: "Pocket 2", scene: "pocket-room", seed: 2 }, { label: "Pocket 3", scene: "pocket-room", seed: 3 }],
+};
+const BUG_LAB = { kind: "rover", scene: "open-room", maxTime: 60, recorder: ["state", "range", "bumper"], checks: [{ type: "state-count", state: "escape", max: 1 }] };
+const CLEAN = [{ type: "coverage", min: 0.8, by: 600 }, NEVER_STUCK, { type: "no-falls", always: true }];
+const VACUUM_LAB = {
+  kind: "rover",
+  scene: "vacuum-practice",
+  maxTime: 600,
+  recorder: ["state", "line", "bumper"],
+  checks: CLEAN,
+  project: { label: "Run all", noun: "Room", rooms: 10, require: 8, checks: CLEAN, maxTime: 600 },
+};
+/** Three starts in a room with stairs along its right wall. The rover drives straight: from the top start it goes over the edge. */
+const ALWAYS_LAB = {
+  kind: "rover",
+  scene: { base: "open-room", drops: [{ x: 0.9, y: 0.6, w: 0.6, h: 0.6, label: "Stairs" }], start: { x: -0.6, y: -0.6, theta: 0 } },
+  maxTime: 8,
+  require: 2,
+  checks: [{ type: "trace", signal: "x", stat: "final", min: 0.2, label: "End on the right half of the room" }, { type: "no-falls", always: true }],
+  variants: [{ label: "Bottom" }, { label: "Middle", scene: { start: { x: -0.6, y: 0, theta: 0 } } }, { label: "Top", scene: { start: { x: -0.6, y: 0.6, theta: 0 } } }],
+  starter: "robot.drive(0.3, 0)\nsleep(5)\nrobot.stop()\nsleep(0.5)\n",
 };
 
 /** A result in a line: each case, and each of its checks in the lab's own words. */

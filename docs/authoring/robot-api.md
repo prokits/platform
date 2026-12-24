@@ -41,7 +41,8 @@ robot.RANGE_MAX               # m
 # --- time and output --------------------------------------------------------
 sleep(seconds)                # let time pass. In the simulator this advances simulated time; on hardware it really waits
 clock()                       # seconds since the program started
-plot(name, value)             # add a point (clock(), value) to the live plot series called `name`
+plot(name, value)             # add a point (clock(), value) to the series called `name`. A number is charted; text ("follow") is drawn
+                              # as bands of colour in the lab's recorder strip. One kind per series: mixing them is an error
 print(...)                    # goes to the console panel
 ```
 
