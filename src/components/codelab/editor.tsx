@@ -204,7 +204,10 @@ function completionSource(kind: ProgramKind) {
     robot: membersOf("robot").map((doc) => toCompletion(doc, doc.kind === "constant" ? 0 : 1)),
     arm: membersOf("arm").map((doc) => toCompletion(doc, doc.kind === "constant" ? 0 : 1)),
     motor: membersOf("motor").map((doc) => toCompletion(doc, doc.kind === "constant" ? 0 : 1)),
-    task: membersOf("task").map((doc) => toCompletion(doc, 1)),
+    // An arm's program is told where its bins are, and a rover's about its room: neither has the other's.
+    task: membersOf("task")
+      .filter((doc) => (doc.name === "bins") === (kind === "arm"))
+      .map((doc) => toCompletion(doc, 1)),
   };
   // The object this lab is about comes first, the other two last. A lab with no robot has none of these names to offer.
   const bare = kind === "python" ? [] : BARE_NAMES.map((doc) => toCompletion(doc, doc.kind === "object" ? (doc.name === OWNER_OF[kind] ? 3 : -2) : 2));

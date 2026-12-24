@@ -11,7 +11,9 @@ import { Stage, type StageStatus, useConst, useFrame, useReducedMotion, useWorld
 import { IconButton } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
-import { type Recording, type Scene, roverView } from "@/lib/python";
+import { type Recording, type Scene, isBench, roverView } from "@/lib/python";
+import { handOf } from "@/lib/sim/bench-arm";
+import { type Beside, JointBars, JointSpaceView } from "./bench";
 import { useLabFrame } from "./controller";
 import { type Mark, Player, STEP } from "./playback";
 import { type Lane, RecorderStrip, type StateLook, type TimeFlag } from "./recorder";
@@ -111,9 +113,11 @@ export function WorldNotes({ player, pins, ring }: { player: Player; pins?: read
     () => player.recording,
     () => null,
   );
-  // A ring with no place of its own goes round the rover, where it was at that moment.
-  const place = !ring ? null : ring.x !== undefined && ring.y !== undefined ? { x: ring.x, y: ring.y } : (recording?.rover(ring.t)?.pose ?? null);
-  const radius = Math.max(20, w.s(ring?.r ?? 0.17));
+  // A ring with no place of its own goes round the rover, or the arm's hand, where it was at that moment.
+  const arm = ring ? recording?.bench(ring.t) : null;
+  const place = !ring ? null : ring.x !== undefined && ring.y !== undefined ? { x: ring.x, y: ring.y } : arm ? handOf(arm.q) : (recording?.rover(ring.t)?.pose ?? null);
+  // The arm's bench is a metre across where a rover's room is several.
+  const radius = Math.max(20, w.s(ring?.r ?? (arm ? 0.045 : 0.17)));
   return (
     <g aria-hidden>
       {place && (
@@ -145,6 +149,8 @@ export type RecorderDeckProps = {
   /** `full`: lanes, and buttons to step by 0.05 s. `replay`: the picture and a timeline only. */
   mode: "full" | "replay";
   lanes: Lane[];
+  /** The arm on its bench: its joint-space square beside the picture, or a bar for each joint under it. */
+  beside?: Beside;
   /** The states in a machine's order, and their colours: the state lane is coloured by them. In order of first appearance without. */
   states?: StateLook;
   /** How far an estimate was allowed to be from the truth, m: the dashed line across the `est` lane. */
@@ -163,8 +169,11 @@ export type RecorderDeckProps = {
   caption?: ReactNode;
 };
 
-export function RecorderDeck({ frame, player, scene, mode, lanes, states, within, title, status, flags, speeds, over, children, caption }: RecorderDeckProps) {
-  const aspect = aspectOf(scene);
+export function RecorderDeck({ frame, player, scene, mode, lanes, beside, states, within, title, status, flags, speeds, over, children, caption }: RecorderDeckProps) {
+  const square = beside === "joint-space" && isBench(scene);
+  const bars = beside === "speed" || beside === "effort" ? beside : null;
+  // The square stands at the picture's side, and under it on a phone, where it needs the more height of the two.
+  const aspect = square ? Math.min(2.3, aspectOf(scene) * 1.45) : aspectOf(scene);
   const strip = mode === "full" && lanes.length > 0;
   return (
     <div ref={frame} data-recorder-deck={mode} data-scene-kind={scene.kind}>
@@ -172,20 +181,32 @@ export function RecorderDeck({ frame, player, scene, mode, lanes, states, within
         title={title ?? scene.title}
         status={status}
         aspect={aspect}
-        aspectMobile={Math.max(1.25, Math.min(aspect, 1.7))}
+        aspectMobile={square ? 0.68 : Math.max(1.25, Math.min(aspect, 1.7))}
         backdrop={scene.kind === "motor" ? "plain" : "scene"}
         caption={caption}
         readouts={
           <>
-            {strip && <RecorderStrip lab={player} lanes={lanes} scene={scene} flags={flags} states={states} within={within} first />}
-            <ReplayBar player={player} mode={mode} flags={flags} first={!strip} speeds={speeds} />
+            {bars && <JointBars lab={player} what={bars} />}
+            {strip && <RecorderStrip lab={player} lanes={lanes} scene={scene} flags={flags} states={states} within={within} first={!bars} />}
+            <ReplayBar player={player} mode={mode} flags={flags} first={!strip && !bars} speeds={speeds} />
             {children}
           </>
         }
       >
         <Ticker player={player} />
         {/* The beam is drawn for a run that read the sensor: the recording says whether it did. */}
-        <ReplayViewport play={player} scene={scene} reads="" over={over} />
+        {square ? (
+          <div className="absolute inset-0 flex max-sm:flex-col">
+            <div className="relative min-h-0 min-w-0 grow-[41] basis-0 sm:grow-[62]">
+              <ReplayViewport play={player} scene={scene} reads="" over={over} />
+            </div>
+            <div className="relative min-h-0 min-w-0 grow-[59] basis-0 border-line max-sm:border-t-2 sm:grow-[38] sm:border-l-2" data-lab-beside="joint-space">
+              <JointSpaceView lab={player} scene={scene} />
+            </div>
+          </div>
+        ) : (
+          <ReplayViewport play={player} scene={scene} reads="" over={over} />
+        )}
       </Stage>
     </div>
   );

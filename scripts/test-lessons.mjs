@@ -5,6 +5,9 @@
  *
  *   node --import ./scripts/ts-hooks.mjs scripts/test-lessons.mjs [part of a lesson's route]
  *
+ * Chapter 9's labs are also run as docs/authoring/arm-labs.md writes them out, so that what a lesson is pasted from works
+ * before the lesson is there ("arm-labs" as the part of a route runs only those).
+ *
  * A lab with no solution, such as a read-only one that shows a failure, only has to run: what it does is up to the lesson.
  * Not looked at: labs inside a lesson's own components (3.6's shape labs), and batches, which run the
  * programs of the labs above them.
@@ -97,8 +100,8 @@ function collect(element, names, found = []) {
 }
 
 const stub = (name) => Object.assign(() => null, { standsFor: name });
-async function labsOf(file) {
-  const source = readFileSync(file, "utf8");
+const labsOf = (file) => labsIn(readFileSync(file, "utf8"), file);
+async function labsIn(source, file) {
   const components = Object.fromEntries([...source.matchAll(/<([A-Z]\w*)/g)].map(([, name]) => [name, stub(name)]));
   const { default: Content } = await evaluate(source, { ...jsxRuntime, baseUrl: pathToFileURL(file).href, remarkPlugins: [remarkGfm, remarkMath, withoutImports] });
   return collect(Content({ components }), ["CodeLab", "OrderAndRun", "ClipQuiz"]);
@@ -168,6 +171,24 @@ async function checkClip({ replay }) {
 
 /* ---- the tests ------------------------------------------------------------------------------------------------ */
 
+/** One test for everything that runs in a lesson, or in what a document writes out for it. */
+function testAll(title, labs, number) {
+  test(`${title}: ${labs.length} program${labs.length === 1 ? "" : "s"}`, async () => {
+    const wrong = [];
+    for (const { name, props } of labs) {
+      const check = name === "CodeLab" ? checkLab : name === "OrderAndRun" ? checkPuzzle : checkClip;
+      let said;
+      try {
+        said = await check(props, number);
+      } catch (error) {
+        said = `throws: ${error.message}`;
+      }
+      if (said) wrong.push(`<${name} id="${props.id ?? ""}"> ${said}`);
+    }
+    assert.equal(wrong.length, 0, `\n${wrong.join("\n")}`);
+  });
+}
+
 for (const [c, chapter] of course.chapters.entries()) {
   for (const [l, lesson] of chapter.lessons.entries()) {
     const number = `${c + 1}.${l + 1}`;
@@ -183,19 +204,19 @@ for (const [c, chapter] of course.chapters.entries()) {
       continue;
     }
     if (labs.length === 0) continue;
-    test(`${number} ${route}: ${labs.length} program${labs.length === 1 ? "" : "s"}`, async () => {
-      const wrong = [];
-      for (const { name, props } of labs) {
-        const check = name === "CodeLab" ? checkLab : name === "OrderAndRun" ? checkPuzzle : checkClip;
-        let said;
-        try {
-          said = await check(props, number);
-        } catch (error) {
-          said = `throws: ${error.message}`;
-        }
-        if (said) wrong.push(`<${name} id="${props.id ?? ""}"> ${said}`);
-      }
-      assert.equal(wrong.length, 0, `\n${wrong.join("\n")}`);
-    });
+    testAll(`${number} ${route}`, labs, number);
+  }
+}
+
+// The labs a document writes out, a section for each lesson: "## Lesson 9.1's labs".
+const written = "docs/authoring/arm-labs.md";
+if (written.includes(only)) {
+  const file = path.join(root, written);
+  const sections = readFileSync(file, "utf8").split(/^## /m).filter((section) => /^Lesson \d+\.\d+/.test(section));
+  test(`${written} has a section for each of its lessons`, () => assert.equal(sections.length, 6));
+  for (const section of sections) {
+    const [, number] = section.match(/^Lesson (\d+\.\d+)/);
+    const blocks = [...section.matchAll(/^```mdx\n([\s\S]*?)\n```$/gm)].map(([, block]) => block);
+    testAll(`${number} as ${written} has it`, await labsIn(blocks.join("\n\n"), file), number);
   }
 }

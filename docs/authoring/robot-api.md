@@ -107,20 +107,39 @@ These are the facts a lesson gives the robot, not things it senses: that is why 
 
 `from toolbox import forward, turn` brings in functions the learner saved in earlier labs, or the course's version of one they have not finished. The lab builds the `toolbox` module at the start of every run, the same way in the simulator and on a real robot, from the names in its `toolbox` prop. A lab without that prop has no such module, and importing it is an error that says so. The names are fixed by the course (course-plan.md §6.2). How saving, versions and the drawer work is in [codelab.md](codelab.md#the-toolbox-functions-kept-between-labs).
 
-## Arm (planar arm used in the manipulation chapters; simulator only in v1)
+## Arm (the bench arm of chapter 9; simulator only in v1)
 
 ```python
 from setpoint import arm
 
-arm.joints()                  # current joint angles, radians, as a list
-arm.set_joints([q1, q2, ...]) # command joint targets; joints move at a limited speed, so sleep() to let them get there
-arm.move_joints([q1, q2, ...])# blocking: command and wait until the arm arrives
-arm.tip()                     # (x, y) of the tool tip, m
-arm.grip(True | False)        # close / open the gripper
-arm.holding()                 # name of the held object, or None
-arm.LINKS                     # list of link lengths, m
-arm.LIMITS                    # list of (min, max) joint limits, rad
+arm.joints()                  # [shoulder, elbow]: the joint angles now, radians
+arm.set_joints([q1, q2])      # start turning to these angles and go straight on; sleep() to let the arm get there
+arm.move_joints([q1, q2])     # the same, and wait until the arm arrives, or until something stops it
+arm.tip()                     # (x, y) of the hand (the wrist), metres from the shoulder
+arm.grip(True | False)        # close / open the fingers; takes 0.2 s and does not wait
+arm.holding()                 # what the fingers hold, such as "red box", or None
+arm.look()                    # (colour, kind, x) of the item on the pad, or None while the pad is empty (benches with a camera)
+arm.LINKS                     # [0.15, 0.20]: the upper arm and the forearm, m
+arm.LIMITS                    # [(-0.35, 3.49), (-2.6, 2.6)]: how far the shoulder and the elbow turn, rad
 ```
+
+```python
+from setpoint import task
+
+task.bins                     # {"red": (-0.12, -0.04), ...}: each bin's middle and the height of its lips, m (sorting bench)
+```
+
+- **Angles.** The shoulder's is measured from level, pointing right, counter-clockwise; the elbow's from the line of the upper arm, counter-clockwise. So the forearm points at `q1 + q2`. The arm starts straight up, at (π/2, 0), unless the lesson says otherwise.
+- **Places** are in metres from the shoulder, x to the right and y up. The table top is at y = -0.10. The gripper hangs straight down from the hand whatever the joints do, and its fingertips meet 5 cm below it.
+- **Moves.** Both joints arrive together, the one with further to go at 2 rad/s. `set_joints` while the arm is moving gives it a new place to go from where it is. An angle past a limit is taken as the limit, and the console says so. A move to where the arm already is takes no time.
+- **Any pair of numbers will do**: a list, or the tuple `ik` returns. None raises "arm.move_joints(q) needs a list of joint angles, such as [0.5, -1.0], and got None. …" and one number too few "This arm has 2 joints: give 2 angles, in radians. arm.move_joints(q) got 1."
+- **Touching.** The arm stops where a part of it, or what it holds, meets the table, a bin or an item it is not gripping; the program goes on. The next move starts from there.
+- **Holding.** The fingers hold an item when they close with their tips inside it, at least 5 mm below its top, and friction carries it. A round item gripped far from its middle height squirts out. A joint that would need more than its 0.6 N·m (shoulder) or 0.5 N·m (elbow) gives way, and the arm sinks.
+- **`arm.look()`** sees the pad on the table and nothing else, takes no time and has no noise. `colour` is "red", "blue" or "yellow" and `kind` "box", "can" or "bottle". Where there is no such pad it raises "There is no camera over a pad in this scene."
+- **`task.bins`** can be read and not changed. Without bins it raises "There are no bins in this scene.", and for a name that is no colour "There is no bin called 'red can'. `task.bins` is looked up by colour: 'red', 'blue' or 'yellow'."
+- **An older arm** in the scenes `reach-targets` and `pick-and-place`, seen from above, answers the same calls but `look`, with links of 0.30 and 0.25 m. No lesson uses it.
+
+What a lesson can put on the bench, and what a lab checks and records there, is in [codelab.md](codelab.md#the-arm-on-its-bench-what-chapter-9-adds).
 
 ## Motor (single DC motor with an encoder, for the feedback-control chapters; simulator only in v1)
 

@@ -7,9 +7,11 @@
  */
 import type { Vec2 } from "@/lib/math/vec";
 import { type Behaviour, CARGO, DEFAULT_ROVER, OPEN_CLEARANCE, type Obstacle, OpenFloor, PAYLOAD, type Pose, REALISTIC, type RoverNoise, type RoverParams, TRACK_SEEDS, type World, compileWorld, discCollides, dropAt, insideSolid, packWorld, room, standing, streamFor, trackWorld, vacuumRoom, worldAt } from "@/lib/sim";
+import { BENCH_ARM, ITEMS, contacts } from "@/lib/sim/bench-arm";
+import { benchOf } from "./arm-bench";
 import { COURSE_SCENES, COURSE_SCENE_SUMMARIES, SHELF, trackScene, vacuumScene } from "./course-scenes";
 import { MAP_CELL } from "./lesson-map";
-import { type AppearingBox, type ArmScene, type CheckSpec, DEFAULT_SEED, type LabKind, type LabVariant, type LabWorld, type MotorScene, type NoiseInput, type ProgramKind, type PythonScene, type RoverScene, type Scene, type SceneInput } from "./types";
+import { type AppearingBox, type ArmScene, type BenchScene, type CheckSpec, DEFAULT_SEED, type LabKind, type LabVariant, type LabWorld, type MotorScene, type NoiseInput, type ProgramKind, type PythonScene, type RoverScene, type Scene, type SceneInput, type SceneView, isBench } from "./types";
 
 const PI = Math.PI;
 
@@ -213,7 +215,18 @@ const obstacleField: RoverScene = {
 };
 
 /* -------------------------------------------------------------------------- */
-/*  Arm: a two-link arm seen from above, working on a table top               */
+/*  Arm: chapter 9's bench, seen from the side                                */
+/* -------------------------------------------------------------------------- */
+
+/** The whole bench: the table from end to end, and as high as the hand goes. */
+const WHOLE_BENCH: SceneView = { x: [-0.47, 0.47], y: [-0.17, 0.37] };
+
+const armBench: BenchScene = { kind: "arm", bench: "arm-bench", title: "Arm bench", view: WHOLE_BENCH };
+
+const sortingBench: BenchScene = { kind: "arm", bench: "sorting-bench", title: "Sorting bench", feed: { seed: 1 }, view: WHOLE_BENCH };
+
+/* -------------------------------------------------------------------------- */
+/*  Arm: an older two-link arm seen from above, working on a table top        */
 /* -------------------------------------------------------------------------- */
 
 const ARM = {
@@ -326,6 +339,8 @@ export const SCENES = {
   "maze-simple": mazeSimple,
   parking,
   "obstacle-field": obstacleField,
+  "arm-bench": armBench,
+  "sorting-bench": sortingBench,
   "reach-targets": reachTargets,
   "pick-and-place": pickAndPlace,
   "position-step": positionStep,
@@ -353,8 +368,10 @@ export const SCENE_SUMMARIES: Record<SceneName, string> = {
   "maze-simple": "A small maze of 50 cm cells with three dead ends. This rover has a 360° scanner.",
   parking: "A row of parked vehicles along the far wall, with one free bay 42 cm wide.",
   "obstacle-field": "Scattered boxes and posts between the rover and a goal. This rover has a 360° scanner.",
-  "reach-targets": "A two-link arm on a table top, seen from above, with three points to touch.",
-  "pick-and-place": "The same arm, with a block to pick up and a tray to put it in.",
+  "arm-bench": "A two-link arm beside a table, seen from the side, with a gripper that hangs straight down.",
+  "sorting-bench": "The same arm, with a feeder that brings boxes and cans to a pad on the right, and a red, a blue and a yellow bin on the left.",
+  "reach-targets": "An older two-link arm on a table top, seen from above, with three points to touch.",
+  "pick-and-place": "The arm seen from above, with a block to pick up and a tray to put it in.",
   "position-step": "A motor with nothing on its shaft. Turn it to 2 rad and hold it there.",
   "speed-step": "The same motor. Bring it to 12 rad/s and hold that speed.",
   "arm-with-gravity": "The motor lifts a weight that pulls back all the time. Hold 1.5 rad.",
@@ -365,7 +382,7 @@ export const SCENE_SUMMARIES: Record<SceneName, string> = {
 
 const DEFAULT_SCENE: Record<LabKind, SceneName> = {
   rover: "open-floor",
-  arm: "reach-targets",
+  arm: "arm-bench",
   motor: "position-step",
 };
 
@@ -490,6 +507,7 @@ export function resolveScene(kind: ProgramKind, input: SceneInput | undefined, f
     checkStart(made);
     return made;
   }
+  if (isBench(start)) return benchScene(start, rest);
   const merged = { ...start, ...rest, kind: start.kind } as Scene;
   if (untitled) merged.title = "Custom scene";
   if (merged.kind === "motor" && merged.shown !== undefined) {
@@ -500,12 +518,61 @@ export function resolveScene(kind: ProgramKind, input: SceneInput | undefined, f
     if (["angle", "speed", "input"].includes(name)) throw new SceneError(`\`shown\` cannot be called "${name}": the motor already has a signal of that name.`);
     if (merged.mode !== "position") throw new SceneError('`shown` says the angle another way, so it needs a scene with mode: "position".');
   }
-  if (merged.kind === "arm") {
+  if (merged.kind === "arm" && !isBench(merged)) {
     if (merged.links.length !== merged.start.length || merged.links.length !== merged.limits.length) {
       throw new SceneError("An arm scene needs one start angle and one [min, max] limit for every link.");
     }
   }
   return merged;
+}
+
+/** What a lesson may change on a bench, by name. */
+const BENCH_KEYS = ["title", "start", "pad", "items", "holding", "feed", "view"] as const;
+const pair = (value: unknown): value is [number, number] => Array.isArray(value) && value.length === 2 && value.every((one) => typeof one === "number" && Number.isFinite(one));
+const KINDS = Object.keys(ITEMS).join(", ");
+const COLOURS = ["red", "blue", "yellow"];
+
+/** A bench with a lesson's changes on it. Whatever could not stand there is a mistake in the lesson, said where the lab would be. */
+function benchScene(start: BenchScene, changes: Record<string, unknown>): BenchScene {
+  const odd = Object.keys(changes).find((key) => changes[key] !== undefined && !(BENCH_KEYS as readonly string[]).includes(key));
+  if (odd) throw new SceneError(`The arm bench has no "${odd}". A lesson can set ${BENCH_KEYS.slice(0, -1).join(", ")} and view on it.${["links", "limits", "objects", "zones", "targets"].includes(odd) ? ' That belongs to the arm seen from above: base: "reach-targets".' : ""}`);
+  const scene: BenchScene = { ...start };
+  for (const key of BENCH_KEYS) if (changes[key] !== undefined) (scene as Record<string, unknown>)[key] = changes[key];
+
+  const { table, limits } = BENCH_ARM;
+  if (scene.start !== undefined) {
+    if (!pair(scene.start)) throw new SceneError("The bench's start is two joint angles in radians, the shoulder's and the elbow's: start: [1.571, -1.571].");
+    scene.start.forEach((angle, i) => {
+      const [low, high] = limits[i];
+      if (angle < low - 1e-9 || angle > high + 1e-9) throw new SceneError(`The arm cannot start with its ${i === 0 ? "shoulder" : "elbow"} at ${angle}: it turns from ${low.toFixed(2)} to ${high.toFixed(2)} rad.`);
+    });
+  }
+  if (scene.pad !== undefined && !pair(scene.pad)) throw new SceneError("The bench's pad is where the hand should go, in metres from the shoulder: pad: [0.2, 0.15].");
+  if (scene.items !== undefined) {
+    if (!Array.isArray(scene.items)) throw new SceneError('The bench\'s items are a list, each with a kind and an x: items: [{ kind: "box", colour: "red", x: 0.23 }].');
+    for (const item of scene.items) {
+      if (!ITEMS[item?.kind]) throw new SceneError(`There is no item called "${String(item?.kind)}". The items are ${KINDS}.`);
+      if (item.colour !== undefined && !COLOURS.includes(item.colour)) throw new SceneError(`An item is ${COLOURS.slice(0, -1).join(", ")} or yellow, not "${String(item.colour)}".`);
+      const half = ITEMS[item.kind].width / 2;
+      if (typeof item.x !== "number" || item.x - half < table.minX || item.x + half > table.maxX) throw new SceneError(`The ${item.kind} needs an x on the table, from ${table.minX + half} to ${table.maxX - half}. It is ${String(item.x)}.`);
+    }
+  }
+  if (scene.holding !== undefined) {
+    if (!ITEMS[scene.holding]) throw new SceneError(`The arm cannot hold a "${String(scene.holding)}". The items are ${KINDS}.`);
+    if (ITEMS[scene.holding].fixed) throw new SceneError(`The ${scene.holding} is fixed to the table, so the arm cannot start with it in its fingers.`);
+  }
+  if (scene.feed !== undefined) {
+    if (scene.bench !== "sorting-bench") throw new SceneError('Only "sorting-bench" has a feeder. Leave `feed` out, or start from base: "sorting-bench".');
+    const { seed, count = 10, bottle } = scene.feed ?? {};
+    if (!Number.isInteger(seed)) throw new SceneError("A feed needs a seed, a whole number that decides which items come: feed: { seed: 1 }.");
+    if (!Number.isInteger(count) || count < 1 || count > 40) throw new SceneError("A feed brings from 1 to 40 items: feed: { seed: 1, count: 10 }.");
+    if (bottle !== undefined && (!Number.isInteger(bottle) || bottle < 1 || bottle > count)) throw new SceneError(`bottle says which of the ${count} items is the bottle, counting from 1.`);
+  }
+  if (!pair(scene.view?.x) || !pair(scene.view?.y) || !(scene.view.x[1] > scene.view.x[0]) || !(scene.view.y[1] > scene.view.y[0])) throw new SceneError("view is the part of the bench to show, in metres: view: { x: [-0.1, 0.45], y: [-0.17, 0.37] }.");
+  const bench = benchOf(scene);
+  const touching = contacts(bench, bench.start, scene.holding ?? "open")[0];
+  if (touching) throw new SceneError(`The arm starts with its ${touching.part === "held item" ? scene.holding : touching.part} touching ${touching.with}. Move its start, or what is in its way.`);
+  return scene;
 }
 
 /** `map: true` gives the program a map of the room in cells of 10 cm, `{ cell: 0.05 }` one in cells of that size, `false` none. */
@@ -642,6 +709,11 @@ export function withAutopilot(scene: Scene, autopilot: Behaviour | undefined): S
     if (backOff !== undefined && !(backOff >= 0)) throw new SceneError("backOff is how long the rover backs away after a bump, in seconds, 0 or more.");
   }
   return { ...scene, autopilot };
+}
+
+/** The part of a scene its picture shows, m. A motor and a program about numbers have none. */
+export function viewOf(scene: RoverScene | ArmScene | BenchScene): SceneView {
+  return scene.kind === "rover" ? roverView(scene) : scene.view;
 }
 
 /** The region a rover scene shows when it does not say. */

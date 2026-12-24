@@ -3,6 +3,8 @@
  * lines, plot samples and events. The page plays it back by asking for the state at a time `t`.
  */
 import type { Vec2 } from "@/lib/math/vec";
+import { type ArmPart, type Joints, handOf } from "@/lib/sim/bench-arm";
+import { BENCH_COLUMN, type BenchSample, SPEED_STEPS, readBench } from "./arm-bench";
 import { isEstimate } from "./belief";
 import { type ArmSample, type Batch, type FrameLayout, type MotorSample, type MotorShown, type RoverSample, type RunEvent, type RunOutcome, SIM_DT } from "./types";
 
@@ -86,6 +88,13 @@ export class Recording {
 
   /** Boxes somebody put down part-way through (`appear`). */
   readonly appeared: Timed<{ x: number; y: number; w: number; h: number }>[] = [];
+
+  /** Contacts on the arm bench: which part touched what, and the lab's sentence for it. */
+  readonly touches: Timed<{ part: ArmPart; with: string; what: string }>[] = [];
+  /** Joints of the arm that were asked for more than they have: 0 the shoulder, 1 the elbow. At most once each. */
+  readonly gaveWay: Timed<{ joint: 0 | 1 }>[] = [];
+  /** Items from the feeder that came to rest, and whether that was in the right bin. */
+  readonly landings: Timed<{ item: string; where: "bin" | "table" | "off"; right: boolean }>[] = [];
 
   /** Places the program put a dot at (`plot(name, (x, y))`), by name, in time order. */
   readonly dots = new Map<string, PlacedDot[]>();
@@ -218,6 +227,15 @@ export class Recording {
       case "appear":
         this.appeared.push({ t: event.t, x: event.x, y: event.y, w: event.w, h: event.h });
         break;
+      case "touch":
+        this.touches.push({ t: event.t, part: event.part, with: event.with, what: event.what });
+        break;
+      case "gave-way":
+        this.gaveWay.push({ t: event.t, joint: event.joint });
+        break;
+      case "landed":
+        this.landings.push({ t: event.t, item: event.item, where: event.where, right: event.right });
+        break;
     }
   }
 
@@ -249,6 +267,9 @@ export class Recording {
       hold(this.falls);
       hold(this.pickups);
       hold(this.appeared);
+      hold(this.touches);
+      hold(this.gaveWay);
+      hold(this.landings);
       for (const points of this.plots.values()) hold(points);
       for (const placed of this.dots.values()) hold(placed);
       for (const drawn of this.clouds.values()) hold(drawn);
@@ -286,6 +307,9 @@ export class Recording {
     cut(this.falls);
     cut(this.pickups);
     cut(this.appeared);
+    cut(this.touches);
+    cut(this.gaveWay);
+    cut(this.landings);
     for (const points of this.plots.values()) cut(points);
     for (const placed of this.dots.values()) cut(placed);
     for (const drawn of this.clouds.values()) cut(drawn);
@@ -374,6 +398,54 @@ export class Recording {
     return { t, q, gripper: mix(n), held: Math.round(m[a + n + 1]), objects };
   }
 
+  /** The arm bench at time t, ready to draw. */
+  bench(t: number): BenchSample | null {
+    const at = this.locate(t);
+    if (!at || this.layout?.kind !== "bench") return null;
+    return readBench(this.frames, this.layout, at.a, t, at.b, at.f);
+  }
+
+  /** The bench arm's joint angles in one frame, rad. */
+  joints(frame: number): Joints {
+    return [this.at(frame, BENCH_COLUMN.shoulder), this.at(frame, BENCH_COLUMN.elbow)];
+  }
+
+  /** How fast each joint of the bench arm was turning at a frame, rad/s: how far it came over the last `SPEED_STEPS` steps. */
+  jointSpeeds(frame: number): Joints {
+    if (frame < 1 || frame >= this.count) return [0, 0];
+    const [now, before] = [this.joints(frame), this.joints(Math.max(0, frame - SPEED_STEPS))];
+    return [(now[0] - before[0]) / (SPEED_STEPS * SIM_DT), (now[1] - before[1]) / (SPEED_STEPS * SIM_DT)];
+  }
+
+  /** The bench arm's poses from `from` to `to`, s, leaving out those that are all but the one before: its route through joint space. */
+  poses(from: number, to: number): Joints[] {
+    if (this.layout?.kind !== "bench") return [];
+    const last = Math.min(this.count - 1, Math.floor(to / SIM_DT + 1e-6));
+    const out: Joints[] = [];
+    for (let i = Math.max(0, Math.ceil(from / SIM_DT - 1e-6)); i <= last; i++) {
+      const q = this.joints(i);
+      const before = out[out.length - 1];
+      if (!before || Math.abs(q[0] - before[0]) + Math.abs(q[1] - before[1]) > 4e-3) out.push(q);
+    }
+    return out;
+  }
+
+  /**
+   * Where the bench arm's hand has been from `from` to `to`, s: a point a frame while it moves, none while it stands
+   * still. The recording is the same whichever way it is watched, so scrubbing back takes the line back.
+   */
+  handPath(from: number, to: number): Vec2[] {
+    if (this.layout?.kind !== "bench") return [];
+    const last = Math.min(this.count - 1, Math.floor(to / SIM_DT + 1e-6));
+    const out: Vec2[] = [];
+    for (let i = Math.max(0, Math.ceil(from / SIM_DT - 1e-6)); i <= last; i++) {
+      const hand = handOf(this.joints(i));
+      const before = out[out.length - 1];
+      if (!before || Math.hypot(hand.x - before.x, hand.y - before.y) > 5e-4) out.push(hand);
+    }
+    return out;
+  }
+
   motor(t: number): MotorSample | null {
     const at = this.locate(t);
     if (!at || this.layout?.kind !== "motor") return null;
@@ -411,6 +483,14 @@ export class Recording {
       }
       const column = { x: 0, y: 1, heading: 2, range: 5 }[what];
       return column === undefined ? NaN : this.at(last, column);
+    }
+    if (layout.kind === "bench") {
+      if (what === "contact") return this.touches[0]?.t ?? NaN;
+      if (what === "gave-way") return this.gaveWay[0]?.t ?? NaN;
+      if (what === "sorted") return this.at(last, BENCH_COLUMN.sorted);
+      const q = this.joints(last);
+      const value = { q1: q[0], q2: q[1], "tip-x": handOf(q).x, "tip-y": handOf(q).y }[what];
+      return value ?? NaN;
     }
     if (layout.kind === "motor") {
       // A scene that says its angle another way hands the angle back that way: the lift's height, in centimetres.

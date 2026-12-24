@@ -5,9 +5,12 @@ import { type ReactNode, useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { ArmGlyph, Box, Disc, Dot, Label, Path, Plot, type PlotSeries, RoverGlyph, Trail, World, WorldScene, useFrame, useRedraw, useWorld } from "@/components/stage";
 import { type Vec2, fmt } from "@/lib/math/vec";
-import { type ArmScene, type MotorScene, type PlotSample, type Recording, type RoverSample, type RoverScene, type Scene, countUntil, motorShown, roverParams, roverView, trailPieces } from "@/lib/python";
+import { type ArmScene, type MotorScene, type PlotSample, type Recording, type RoverSample, type RoverScene, type Scene, countUntil, isBench, motorShown, roverParams, roverView, trailPieces } from "@/lib/python";
+import { benchOf } from "@/lib/python/arm-bench";
+import { handOf } from "@/lib/sim/bench-arm";
 import { DEFAULT_MOTOR, Rover, compileWorld, forwardKinematics, robotToWorld, softWorld, ultrasonic, worldAt } from "@/lib/sim";
 import { RangeBeam, SoundCone } from "./beams";
+import { BenchView } from "./bench";
 import { BeliefGhost, DrawnClouds, DrawnGrids, DrawnRoutes, PlacedDots } from "./belief";
 import { type Ghost, type LabController, useLab, useLabFrame } from "./controller";
 import { floorCover, shareBy } from "./cover";
@@ -273,6 +276,7 @@ function TargetMark({ at, radius, reached, label }: { at: Vec2; radius: number; 
   );
 }
 
+/** The older arm, seen from above. Chapter 9's bench is `BenchView`. */
 function ArmView({ lab, scene, over }: { lab: Playback; scene: ArmScene; over?: ReactNode }) {
   useLabFrame(lab);
   const recording = lab.recording?.layout?.kind === "arm" ? lab.recording : null;
@@ -528,6 +532,7 @@ export function LabViewport({ lab, scene, reads, cover }: { lab: LabController; 
  */
 export function ReplayViewport({ play, scene, reads, behind, over, cover }: { play: Playback; scene: Scene; reads?: string; behind?: GhostSource; over?: ReactNode; cover?: boolean }) {
   if (scene.kind === "rover") return <RoverView lab={play} scene={scene} reads={reads} behind={behind} over={over} cover={cover} />;
+  if (isBench(scene)) return <BenchView lab={play} scene={scene} behind={behind} over={over} />;
   if (scene.kind === "arm") return <ArmView lab={play} scene={scene} over={over} />;
   // A program about numbers has nothing to look at.
   if (scene.kind === "python") return null;
@@ -538,11 +543,11 @@ export function ReplayViewport({ play, scene, reads, behind, over, cover }: { pl
 /*  Live values for the header                                                */
 /* -------------------------------------------------------------------------- */
 
-function Value({ label, value, unit, tone, width, className }: { label: string; value: string; unit?: string; tone?: "cyan" | "blue" | "orange" | "green"; width: number; className?: string }) {
+function Value({ label, value, unit, tone, width, className }: { label: string; value: string; unit?: string; tone?: "cyan" | "blue" | "orange" | "green" | "red"; width: number; className?: string }) {
   return (
     <span className={cn("inline-flex items-baseline gap-1.5 whitespace-nowrap text-xs", className)}>
       <span className="inline-flex items-center gap-1.5 font-semibold text-ink-3">
-        {tone && <span className={cn("size-2 translate-y-[-0.5px] rounded-full", tone === "cyan" && "bg-cyan", tone === "blue" && "bg-blue", tone === "orange" && "bg-orange", tone === "green" && "bg-green")} />}
+        {tone && <span className={cn("size-2 translate-y-[-0.5px] rounded-full", tone === "cyan" && "bg-cyan", tone === "blue" && "bg-blue", tone === "orange" && "bg-orange", tone === "green" && "bg-green", tone === "red" && "bg-red")} />}
         {label}
       </span>
       {/* A steady width, so the label does not shuffle as the number changes. */}
@@ -607,6 +612,24 @@ export function ViewportValues({ lab, scene, reads, cover }: { lab: LabControlle
             <Value label="Covered" value={`${covered}%`} tone="green" width={4} />
           </span>
         )}
+      </>
+    );
+  }
+  if (isBench(scene)) {
+    const now = recording?.bench(t);
+    const hand = handOf(now?.q ?? benchOf(scene).start);
+    const place = <Value label="Hand" value={`${fmt(hand.x, 2)}, ${fmt(hand.y, 2)}`} unit="m" width={12} className={scene.feed ? "@max-xl/lab:hidden" : undefined} />;
+    if (!scene.feed) return place;
+    // With both counts of what went wrong there is no room left for the scene's name on a phone: see the lab's header.
+    const crowded = now !== null && now !== undefined && now.wrong > 0 && now.dropped > 0;
+    return (
+      <>
+        {place}
+        <span data-lab-sorted={now?.sorted ?? 0} data-lab-wrong={now?.wrong ?? 0} data-lab-dropped={now?.dropped ?? 0} data-lab-crowded={crowded || undefined} className="contents">
+          {now !== null && now !== undefined && now.wrong > 0 && <Value label="Wrong bin" value={String(now.wrong)} width={1} tone="red" />}
+          {now !== null && now !== undefined && now.dropped > 0 && <Value label="Dropped" value={String(now.dropped)} width={1} tone="red" />}
+          <Value label="Sorted" value={`${now?.sorted ?? 0} of ${scene.feed.count ?? 10}`} width={7} tone="green" />
+        </span>
       </>
     );
   }

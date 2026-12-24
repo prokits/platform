@@ -10,9 +10,9 @@
  */
 import type { Behaviour, RoverParams } from "@/lib/sim";
 import { COURSE_TOOLBOX } from "./course-toolbox";
-import { placed, resolveScene, resolveWorlds, withAutopilot, withRover } from "./scenes";
+import { SCENES, placed, resolveScene, resolveWorlds, withAutopilot, withRover } from "./scenes";
 import { type ToolboxEntry, resolveToolbox, toolboxImports, usesToolbox } from "./toolbox";
-import type { LabVariant, LabWorld, NoiseInput, ProgramKind, SceneInput } from "./types";
+import type { LabVariant, LabWorld, NoiseInput, ProgramKind, Scene, SceneInput } from "./types";
 
 /**
  * Goes up whenever a change to the simulator can alter how an old program plays back (the rover's physics, the
@@ -61,8 +61,9 @@ export function replayName(spec: ReplaySpec): string | undefined {
   return spec.rooms || spec.tracks ? spec.variant?.label : undefined;
 }
 
-/** What a `ClipQuiz` is given: a short failing run of a rover, written out by the lesson. */
+/** What a `ClipQuiz` is given: a short failing run of a rover or of the arm, written out by the lesson. */
 export type ClipSpec = {
+  /** The scene's name says which robot it is about: "sorting-bench", or `{ base: "arm-bench", items: [...] }`, is a clip of the arm. */
   scene: SceneInput;
   code: string;
   seed?: number;
@@ -190,10 +191,17 @@ export function replayWorld(spec: ReplaySpec): LabWorld {
   return { ...world, seed, scene: { ...world.scene, ...(spec.pen === undefined ? {} : { pen: spec.pen }), ...(spec.show === undefined ? {} : { show: { ...world.scene.show, ...spec.show } }) } };
 }
 
-/** The world a clip runs in: a rover scene with the clip's own rover, package, noise and seed. */
+/** Whether a clip is about the arm: its scene, or the one it starts from, is an arm's. */
+function clipKind(scene: SceneInput): "rover" | "arm" {
+  const name = typeof scene === "string" ? scene : scene?.base;
+  return name !== undefined && (SCENES as Record<string, Scene>)[name]?.kind === "arm" ? "arm" : "rover";
+}
+
+/** The world a clip runs in: a rover scene with the clip's own rover, package, noise and seed, or an arm's scene. */
 export function clipWorld(clip: ClipSpec): LabWorld {
-  const scene = withAutopilot(resolveScene("rover", clip.scene), clip.autopilot);
-  const world = resolveWorlds("rover", scene, [{ label: "Clip", rover: clip.rover, payload: clip.payload, noise: clip.noise, seed: clip.seed }])[0];
+  const kind = clipKind(clip.scene);
+  const scene = withAutopilot(resolveScene(kind, clip.scene), clip.autopilot);
+  const world = resolveWorlds(kind, scene, [{ label: "Clip", rover: clip.rover, payload: clip.payload, noise: clip.noise, seed: clip.seed }])[0];
   return { ...world, label: "" };
 }
 

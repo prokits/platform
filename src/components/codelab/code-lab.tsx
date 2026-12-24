@@ -33,6 +33,7 @@ import {
   type SharedLab,
   checkNumbers,
   findBlanks,
+  isBench,
   mixNoise,
   motorShown,
   readShareLink,
@@ -54,6 +55,7 @@ import { Hints } from "./hints";
 import { CodeText } from "./inline";
 import { type LogRow, addRow, readRows, restoreValues, rowOf, valuesIn } from "./log";
 import { type Progress, STORAGE_PREFIX, keepPassing, progressIn, readSaved, saveLab, watchSaved } from "./saved";
+import { BenchBadge, type Beside, JointBars, JointSpacePanel, besideHeight, checkBeside } from "./bench";
 import { type LabMachine, MachinePanel, machineHeight } from "./machine";
 import { LOG_HEIGHT, RunLog } from "./run-log";
 import { useAwake, useDelayed, useLessonLabel, usePassing, useRuntimeStatus, useStable } from "./hooks";
@@ -71,10 +73,12 @@ import { LabViewport, ViewportValues, sensorsRead } from "./viewports";
 /**
  * A number a run can be summed up by, for a prediction to be compared with: how things stood when it was over.
  * "time" is the program's own seconds. A rover lab also has "distance" (metres driven), "x", "y", "heading" and
- * "range"; a motor lab "angle" and "speed". "plot:<name>" is the last value the program sent to plot() under that name.
+ * "range"; a motor lab "angle" and "speed"; an arm on its bench "tip-x" and "tip-y" (m), "q1" and "q2" (rad), "sorted",
+ * and two moments, in seconds: "contact", when it first touched something, and "gave-way", when a joint first gave way
+ * (no number when it never did). "plot:<name>" is the last value the program sent to plot() under that name.
  * In a motor scene that says its angle another way (`shown`: the lift's height in cm), "angle" is handed back that way.
  */
-export type Measure = "time" | "distance" | "x" | "y" | "heading" | "range" | "angle" | "speed" | `plot:${string}`;
+export type Measure = "time" | "distance" | "x" | "y" | "heading" | "range" | "angle" | "speed" | "tip-x" | "tip-y" | "q1" | "q2" | "sorted" | "contact" | "gave-way" | `plot:${string}`;
 
 /**
  * A lab's project run: its button runs the program in worlds of the project's own, and only that run passes the
@@ -115,7 +119,7 @@ export type CodeLabProps = {
   /** A unique name for this lab. It comes back in results and names the learner's saved code. */
   id: string;
   /**
-   * What the program controls: the rover, the planar arm or the single motor. "python" is a lab with no robot: a
+   * What the program controls: the rover, the arm on its bench or the single motor. "python" is a lab with no robot: a
    * program about numbers, with its console where the picture would be, judged by `console` and `expr` checks.
    */
   kind: ProgramKind;
@@ -183,6 +187,12 @@ export type CodeLabProps = {
    * `plot("state", state)`, and the state lane takes its colours from here. The names are the program's own strings.
    */
   machine?: LabMachine;
+  /**
+   * Arm labs on the bench: something in step with the picture. "joint-space" is the square of shoulder angle against
+   * elbow angle, with the run's motion in it, at the picture's side. "speed" and "effort" are a bar for each joint
+   * under the picture, with the joint's limit marked.
+   */
+  beside?: Beside;
   /** Inside a `<PredictPanel>` whose answer is measured: the number of the run to hand back to it. */
   measure?: Measure;
   /**
@@ -327,7 +337,7 @@ function callList(names: readonly string[]): string {
  *   </CodeLab>
  */
 export function CodeLab(props: CodeLabProps) {
-  const { kind, scene, variants, noise: plainNoise, require, pen, show, rover, realism, autopilot, checks, project } = props;
+  const { kind, scene, variants, noise: plainNoise, require, pen, show, rover, realism, autopilot, checks, project, beside } = props;
   // "Realistic sensors": while the switch is on, its imperfections are added to every world, the project's too.
   const [real, setReal] = useState(false);
   const noise = useStable(real && realism ? mixNoise(plainNoise, realism.noise) : plainNoise);
@@ -341,6 +351,8 @@ export function CodeLab(props: CodeLabProps) {
         checkNumbers(checks);
         checkNumbers(project?.checks, "This lab's project");
       }
+      const odd = checkBeside(beside, base);
+      if (odd) return { problem: odd };
       const worlds = dressed(resolveWorlds(kind, base, variants, noise), pen, show, autopilot);
       // A case with an empty list of checks is played, not judged: it is no part of what `require` counts.
       const judged = worlds.filter((world) => world.checks?.length !== 0).length;
@@ -354,7 +366,7 @@ export function CodeLab(props: CodeLabProps) {
     }
     // Inline scene and variant objects are new on every render; their JSON says whether they really changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, worldsKey, checksKey]);
+  }, [kind, worldsKey, checksKey, beside]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const origin = useMemo<LabOrigin>(() => ({ scene, variants, noise, pen, show, rover, autopilot }), [worldsKey]);
@@ -403,6 +415,7 @@ function Lab({
   blankChoices,
   recorder,
   machine: rawMachine,
+  beside,
   measure,
   ghosts: rawGhosts = 0,
   saves: rawSaves,
@@ -969,25 +982,29 @@ function Lab({
   const chipRow = worlds.length > 1 || worlds[0].label !== "" || Boolean(project);
   // The console: five lines unless the lesson asks for more, and the lab grows by the difference.
   const outHeight = Math.round(CONSOLE_FRAME + CONSOLE_LINE * Math.max(3, Math.min(30, consoleLines ?? (numbers ? 8 : 5))));
-  const strips = (chipRow ? CHIPS_HEIGHT : 0) + (ghosts > 0 ? CHIPS_HEIGHT : 0) + recorderHeight(lanes);
+  const strips = (chipRow ? CHIPS_HEIGHT : 0) + (ghosts > 0 ? CHIPS_HEIGHT : 0) + recorderHeight(lanes, kind);
   // A state diagram sits beside the picture where the lab is wide, and under it where it is not. Under it, the lab
   // grows by the diagram's height; beside it, only by what the diagram is taller than the picture's own room.
   const diagram = machine ? machineHeight(machine) : 0;
-  const beside = Math.max(0, diagram - PICTURE_ROOM);
+  // An arm's joint-space square goes where a diagram would, and is no taller than the picture's own room; the bars of its joints are a row under the picture.
+  const square = beside === "joint-space" && !machine;
+  const more = besideHeight(square || beside !== "joint-space" ? beside : undefined);
+  const wider = Math.max(0, diagram - PICTURE_ROOM) + more.wide;
   const extras = strips + (outHeight - 156);
-  const paneHeight = Math.min(height ?? DEFAULT_HEIGHT, 340) + strips + diagram;
+  const paneHeight = Math.min(height ?? DEFAULT_HEIGHT, 340) + strips + diagram + more.under;
   // One column wide, a program that is only there to be read gets a pane as tall as its code: three lines do not sit in
   // a tall empty box. Never taller than the usual pane, where a long program scrolls, and never shorter than three lines.
   // The run log sits under the code and brings its own height with it.
   const codeHeight = readOnly && file === "main" ? `min(${paneHeight}px, ${heightToRead(starter)})` : `${paneHeight + (logged ? LOG_HEIGHT : 0)}px`;
   const vars = {
     // With no picture beside it, the code decides: short programs do not sit in a tall empty box.
-    "--lab-height": numbers && height === undefined ? `clamp(${Math.max(NUMBERS_HEIGHT[0], outHeight + strips)}px, ${heightToRead(starter)}, ${Math.max(NUMBERS_HEIGHT[1], outHeight + strips)}px)` : `${height ?? DEFAULT_HEIGHT + extras + beside}px`,
-    "--lab-tall": `${(height ?? DEFAULT_HEIGHT + extras) + diagram}px`,
+    "--lab-height": numbers && height === undefined ? `clamp(${Math.max(NUMBERS_HEIGHT[0], outHeight + strips)}px, ${heightToRead(starter)}, ${Math.max(NUMBERS_HEIGHT[1], outHeight + strips)}px)` : `${height ?? DEFAULT_HEIGHT + extras + wider}px`,
+    "--lab-tall": `${(height ?? DEFAULT_HEIGHT + extras) + diagram + more.under}px`,
     "--pane-height": `${paneHeight}px`,
     "--code-height": codeHeight,
     "--out-height": `${outHeight}px`,
     "--log-height": `${LOG_HEIGHT}px`,
+    "--bars-height": `${more.under}px`,
   } as CSSProperties;
   const hasText = children != null && children !== false;
   // Beside the file's name: that it cannot be changed here, and in a lab that opens with another lab's program, whose it is.
@@ -1103,7 +1120,7 @@ function Lab({
             "@3xl/lab:grid @3xl/lab:grid-cols-2",
             // With a diagram the picture's side takes more of the width, since it holds two things; and between the two
             // widths, where the diagram goes under the picture, the lab is taller by the diagram.
-            machine ? "@3xl/lab:h-(--lab-tall) @5xl/lab:h-(--lab-height) @5xl/lab:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "@3xl/lab:h-(--lab-height) @5xl/lab:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]",
+            machine || square ? "@3xl/lab:h-(--lab-tall) @5xl/lab:h-(--lab-height) @5xl/lab:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "@3xl/lab:h-(--lab-height) @5xl/lab:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]",
           )}
         >
           <div ref={codePane} className={cn("flex h-(--code-height) min-w-0 scroll-mt-24 flex-col @3xl/lab:h-auto @3xl/lab:min-h-0 @3xl/lab:border-r-2 @3xl/lab:border-line", pane !== "code" && !numbers && "@max-3xl/lab:hidden")} data-lab-code-pane>
@@ -1192,7 +1209,7 @@ function Lab({
             <div className="flex min-w-0 flex-col @3xl/lab:min-h-0">
               <div className={cn("flex h-(--pane-height) min-h-0 flex-col @3xl/lab:h-auto @3xl/lab:flex-1", pane !== "sim" && "@max-3xl/lab:hidden")}>
                 <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line px-3">
-                  <span className="truncate text-[0.8125rem] font-bold text-ink">{target === "hardware" ? "Robot" : scene.title}</span>
+                  <span className="truncate text-[0.8125rem] font-bold text-ink @max-md/lab:[&:has(+*_[data-lab-crowded])]:hidden">{target === "hardware" ? "Robot" : scene.title}</span>
                   <div className="ml-auto flex items-center gap-4" data-lab-values>
                     <ViewportValues lab={lab} scene={scene} reads={reads} cover={cover} />
                   </div>
@@ -1209,9 +1226,12 @@ function Lab({
                       </div>
                     )}
                     <Badges lab={lab} checks={shownChecks} />
+                    {onSim && kind === "arm" && <BenchBadge lab={lab} />}
                   </div>
+                  {square && isBench(scene) && <JointSpacePanel lab={lab} scene={scene} />}
                   {machine && onSim && <MachinePanel lab={lab} machine={machine} className="shrink-0 overflow-auto border-t border-line @5xl/lab:justify-center @5xl/lab:border-l @5xl/lab:border-t-0" />}
                 </div>
+                {(beside === "speed" || beside === "effort") && <JointBars lab={lab} what={beside} className="h-(--bars-height) shrink-0 border-t border-line" />}
                 {onSim && cases && <VariantChips lab={lab} worlds={inView} />}
                 {onSim && ghosts > 0 && <GhostChips lab={lab} kind={kind} />}
                 {onSim && <RecorderStrip lab={lab} lanes={lanes} scene={scene} states={machine} within={allowed} />}

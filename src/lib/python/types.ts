@@ -4,6 +4,8 @@
  */
 import type { Vec2 } from "@/lib/math/vec";
 import type { Behaviour, MotorParams, Pose, RoverNoise, RoverParams, World } from "@/lib/sim";
+import type { ArmPart, ItemColour, ItemKind } from "@/lib/sim/bench-arm";
+import type { Feed } from "@/lib/sim/bench-sim";
 import type { ToolboxEntry } from "./toolbox";
 
 /** The robots a lab can be about. */
@@ -96,6 +98,7 @@ export type ArmZone = { id: string; x: number; y: number; r: number; label?: str
 /** A point the tool tip has to touch. Reached when the tip comes within `r`. */
 export type ArmTarget = { id: string; x: number; y: number; r: number; label?: string };
 
+/** The older arm, seen from above on a table top (`reach-targets`, `pick-and-place`). The course's own arm is `BenchScene`. */
 export type ArmScene = {
   kind: "arm";
   title: string;
@@ -112,6 +115,29 @@ export type ArmScene = {
   objects: ArmObject[];
   zones: ArmZone[];
   targets: ArmTarget[];
+  view: SceneView;
+};
+
+/**
+ * Chapter 9's arm, in an upright plane beside a table and seen from the side (`arm-bench`, `sorting-bench`): the same
+ * machine `<ArmExplorer>` and `<GripLab>` show, run by `BenchSim`. Metres from the shoulder, x to the right, y up.
+ */
+export type BenchScene = {
+  kind: "arm";
+  /** Which bench it is. A scene has this and an `ArmScene` does not: see `isBench`. */
+  bench: "arm-bench" | "sorting-bench";
+  title: string;
+  /** Joint angles at the start, rad: the shoulder's from level, the elbow's from the line of the upper arm. Straight up, [π/2, 0], unless told otherwise. */
+  start?: [number, number];
+  /** A yellow target for the hand, in the air: [x, y]. The checks call it "pad". */
+  pad?: [number, number];
+  /** What stands on the table: each a kind, a colour (red unless told otherwise) and where its middle is along the table. */
+  items?: { kind: ItemKind; colour?: ItemColour; x: number }[];
+  /** An item in the fingers from the start, gripped 1 cm above its bottom. */
+  holding?: ItemKind;
+  /** `sorting-bench` only: what the feeder brings, one item at a time. `count` items (10) drawn from `seed`; the `bottle`-th, counting from 1, is a bottle lying on its side instead. */
+  feed?: Feed;
+  /** The part of the bench the picture shows. */
   view: SceneView;
 };
 
@@ -159,7 +185,12 @@ export function motorShown(scene: Scene | undefined): MotorShown | undefined {
 /** Where a program with no robot runs: nowhere. It has a title so that whatever names a scene still can. */
 export type PythonScene = { kind: "python"; title: string };
 
-export type Scene = RoverScene | ArmScene | MotorScene | PythonScene;
+export type Scene = RoverScene | ArmScene | BenchScene | MotorScene | PythonScene;
+
+/** True for an arm scene that is the bench seen from the side, not the older arm seen from above. */
+export function isBench(scene: Scene | undefined): scene is BenchScene {
+  return scene?.kind === "arm" && "bench" in scene;
+}
 
 /**
  * What a lesson author may pass as `scene`: the name of a preset, or an object.
@@ -183,6 +214,7 @@ export type SceneInput =
         map?: boolean | { cell: number };
       })
   | (Partial<Omit<ArmScene, "kind">> & { base?: string })
+  | (Partial<Omit<BenchScene, "kind" | "bench">> & { base?: string })
   | (Partial<Omit<MotorScene, "kind">> & { base?: string });
 
 /**
@@ -280,7 +312,7 @@ export type CheckSpec =
   | (CheckBase & { type: "reach"; goal?: string; goals?: string[]; inOrder?: boolean; by?: number })
   /** Rover: finish at rest, with the wheels commanded to zero, inside a goal. */
   | (CheckBase & { type: "stopped-in"; goal: string })
-  /** Rover: never press against a wall or obstacle. */
+  /** Rover: never press against a wall or obstacle. Arm on the bench: never touch the table, a bin or an item it is not gripping. */
   | (CheckBase & { type: "no-collisions" })
   /** The program ends by itself within this many seconds of simulated time. */
   | (CheckBase & { type: "finish-within"; seconds: number })
@@ -308,7 +340,7 @@ export type CheckSpec =
       after?: number;
       before?: number;
     })
-  /** Arm: where the tip is at the end. Give a point, or the id of a target. */
+  /** Arm: where the tip is at the end. Give a point, or the id of a target: "pad" is the bench's yellow one. */
   | (CheckBase & { type: "tip-at"; x?: number; y?: number; target?: string; tolerance?: number })
   /** Arm: an object lies inside a zone at the end and the gripper has let go of it. */
   | (CheckBase & { type: "placed"; object: string; zone: string })
@@ -516,11 +548,13 @@ export const DEFAULT_SEED = 7;
  * Frame layouts (Float32, one frame per simulation step, frame i is at t = i * SIM_DT).
  * rover: x, y, theta, left, right, range, bumper, left command, right command (-1..1), line[0..n)
  * arm:   q[0..n), gripper (0 closed .. 1 open), held object index or -1, then x, y per object
+ * bench: see `arm-bench.ts`, which writes and reads it. `items` is everything that can come onto the bench in the run, in the order it comes
  * motor: angle, speed, input
  */
 export type FrameLayout =
   | { kind: "rover"; stride: number; lineSensors: number }
   | { kind: "arm"; stride: number; joints: number; objects: number }
+  | { kind: "bench"; stride: number; items: { kind: ItemKind; colour: ItemColour; /** It comes from the feeder, so it is one to sort. */ fed: boolean }[] }
   | { kind: "motor"; stride: number };
 
 export type RunEvent =
@@ -539,7 +573,13 @@ export type RunEvent =
   /** Somebody lifted the rover and set it down here. */
   | { t: number; k: "pickup"; x: number; y: number }
   /** Somebody put a box down here. */
-  | { t: number; k: "appear"; x: number; y: number; w: number; h: number };
+  | { t: number; k: "appear"; x: number; y: number; w: number; h: number }
+  /** The arm, or what it holds, came against something on the bench. `what` is the lab's sentence for it, without the stop. */
+  | { t: number; k: "touch"; part: ArmPart; with: string; what: string }
+  /** A joint of the arm was asked for more effort than it has: 0 the shoulder, 1 the elbow. */
+  | { t: number; k: "gave-way"; joint: 0 | 1 }
+  /** An item from the feeder came to rest. `right` when that is the bin of its own colour. */
+  | { t: number; k: "landed"; item: string; where: "bin" | "table" | "off"; right: boolean };
 
 export type RoverSample = {
   t: number;

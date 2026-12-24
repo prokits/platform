@@ -9,6 +9,9 @@
  */
 import { type Vec2, clamp } from "@/lib/math/vec";
 import { type BehaviourController, Coverage, DEFAULT_MOTOR, LapTimer, MapScanner, Motor, OFF_TAPE, OpenFloor, PAYLOAD, type Pose, type Rng, Rover, type RoverNoise, type RoverParams, type Track, barOffset, clampJoints, coverGrid, createBehaviour, dropAt, firstStuck, insideGoal, streamFor, standing, tipOf, trackPoint, trackProgress } from "@/lib/sim";
+import { handOf } from "@/lib/sim/bench-arm";
+import { BENCH_COLUMN, BenchModel, PAD_REACHED, SPEED_STEPS } from "./arm-bench";
+import { type ArmDriver, NO_CAMERA, type Seen } from "./arm-driver";
 import type { Facts, Trace } from "./checks";
 import { lessonMap } from "./lesson-map";
 import {
@@ -27,6 +30,7 @@ import {
   type Scene,
   DEFAULT_SEED,
   SIM_DT,
+  isBench,
   motorShown,
 } from "./types";
 
@@ -116,7 +120,8 @@ export abstract class Session {
     this.events.push(event);
   }
 
-  out(stream: "stdout" | "stderr" | "system", text: string): void {
+  /** `at` is for something that happened within the step just taken; anything else is happening now. */
+  out(stream: "stdout" | "stderr" | "system", text: string, at?: number): void {
     if (stream !== "system") this.touch();
     if (stream === "stdout") this.console.push(text);
     if (this.lines >= MAX_CONSOLE_LINES) {
@@ -128,7 +133,7 @@ export abstract class Session {
     }
     this.lines += 1;
     const clipped = text.length > MAX_LINE_LENGTH ? `${text.slice(0, MAX_LINE_LENGTH)}…` : text;
-    this.emit({ t: this.clock(), k: "out", stream, text: clipped });
+    this.emit({ t: at ?? this.clock(), k: "out", stream, text: clipped });
   }
 
   plot(name: string, value: number | string): void {
@@ -514,8 +519,11 @@ class RoverModel {
   }
 }
 
-class ArmModel {
+/** The older arm, seen from above. The bench seen from the side is `BenchModel` in arm-bench.ts. */
+class ArmModel implements ArmDriver {
   readonly scene: ArmScene;
+  readonly links: readonly number[];
+  readonly limits: readonly (readonly [number, number])[];
   q: number[];
   target: number[];
   closed = false;
@@ -525,9 +533,13 @@ class ArmModel {
   readonly objects: { id: string; x: number; y: number; r: number }[];
   readonly reached: { id: string; t: number }[] = [];
   private warned = new Set<number>();
+  private readonly warn: (text: string) => void;
 
-  constructor(scene: ArmScene) {
+  constructor(scene: ArmScene, warn: (text: string) => void) {
     this.scene = scene;
+    this.links = scene.links;
+    this.limits = scene.limits;
+    this.warn = warn;
     this.q = clampJoints([...scene.start], scene.limits);
     this.target = [...this.q];
     this.objects = scene.objects.map((o) => ({ id: o.id, x: o.x, y: o.y, r: o.r }));
@@ -537,13 +549,25 @@ class ArmModel {
     return tipOf(this.q, this.scene.links);
   }
 
-  setTargets(q: number[], warn: (text: string) => void): void {
+  joints(): number[] {
+    return [...this.q];
+  }
+
+  holding(): string | null {
+    return this.held >= 0 ? this.objects[this.held].id : null;
+  }
+
+  look(): never {
+    throw new HostError("RobotError", NO_CAMERA);
+  }
+
+  setJoints(q: number[]): void {
     const limited = clampJoints(q, this.scene.limits);
     limited.forEach((value, i) => {
       if (Math.abs(value - q[i]) > 1e-9 && !this.warned.has(i)) {
         this.warned.add(i);
         const [lo, hi] = this.scene.limits[i];
-        warn(`Joint ${i + 1} cannot reach ${q[i].toFixed(2)} rad. Its limits are ${lo.toFixed(2)} to ${hi.toFixed(2)}, so it stops at ${value.toFixed(2)}.`);
+        this.warn(`Joint ${i + 1} cannot reach ${q[i].toFixed(2)} rad. Its limits are ${lo.toFixed(2)} to ${hi.toFixed(2)}, so it stops at ${value.toFixed(2)}.`);
       }
     });
     this.target = limited;
@@ -627,7 +651,10 @@ export class SimSession extends Session {
   readonly scene: Scene;
   readonly layout: FrameLayout;
   private rover: RoverModel | null = null;
-  private arm: ArmModel | null = null;
+  /** The arm the program's calls go to, whatever it stands on. One of the two below. */
+  private arm: ArmDriver | null = null;
+  private topDown: ArmModel | null = null;
+  private bench: BenchModel | null = null;
   private motor: MotorModel | null = null;
 
   /** The rover's sensors the program has read, by method name. The lab's picture shows a sensor's beam only for a program that looks. */
@@ -665,8 +692,13 @@ export class SimSession extends Session {
     if (scene.kind === "rover") {
       this.rover = new RoverModel(scene, noise, seed);
       this.layout = { kind: "rover", stride: ROVER_COLUMNS + this.rover.lineCount, lineSensors: this.rover.lineCount };
+    } else if (isBench(scene)) {
+      this.bench = new BenchModel(scene, (event) => this.emit(event), (text, t) => this.out("system", text, t));
+      this.arm = this.bench;
+      this.layout = this.bench.layout;
     } else if (scene.kind === "arm") {
-      this.arm = new ArmModel(scene);
+      this.topDown = new ArmModel(scene, (text) => this.out("system", text));
+      this.arm = this.topDown;
       this.layout = { kind: "arm", stride: scene.links.length + 2 + 2 * scene.objects.length, joints: scene.links.length, objects: scene.objects.length };
     } else if (scene.kind === "motor") {
       this.motor = new MotorModel(scene);
@@ -688,7 +720,10 @@ export class SimSession extends Session {
       if (this.rover.piloted) config.piloted = true;
       config.task = this.lesson();
     }
-    if (this.arm) config.arm = { links: this.arm.scene.links, limits: this.arm.scene.limits };
+    if (this.arm) config.arm = { links: this.arm.links, limits: this.arm.limits };
+    // The bins are the one thing a lesson tells an arm's program: `task.bins`.
+    const bins = this.bench?.bins();
+    if (bins) config.task = { bins };
     if (this.motor) config.motor = { maxInput: this.motor.motor.params.maxInput };
     return config;
   }
@@ -706,7 +741,8 @@ export class SimSession extends Session {
     }
     const o = this.count * stride;
     if (this.rover) this.rover.write(this.frames, o);
-    else if (this.arm) this.arm.write(this.frames, o);
+    else if (this.bench) this.bench.write(this.frames, o);
+    else if (this.topDown) this.topDown.write(this.frames, o);
     else if (this.motor) this.motor.write(this.frames, o);
     this.count += 1;
   }
@@ -716,7 +752,8 @@ export class SimSession extends Session {
     const t = this.steps * SIM_DT;
     const emit = (event: RunEvent) => this.emit(event);
     if (this.rover) this.rover.step(SIM_DT, t, emit);
-    else if (this.arm) this.arm.step(SIM_DT, t, emit);
+    else if (this.bench) this.bench.step(SIM_DT, t);
+    else if (this.topDown) this.topDown.step(SIM_DT, t, emit);
     else if (this.motor) this.motor.step(SIM_DT);
     this.record();
   }
@@ -786,8 +823,12 @@ export class SimSession extends Session {
       rover.stop();
       // A rover that has fallen is not coasting anywhere: the recording ends where the floor did.
       for (let i = 0; !this.rover.fell && i < SETTLE_STEPS && (Math.abs(rover.left) > 0.002 || Math.abs(rover.right) > 0.002); i++) this.step();
-    } else if (this.arm) {
-      this.arm.target = [...this.arm.q];
+    } else if (this.bench) {
+      // The arm stays where it is. What it has let go of finishes falling, so an item dropped over its bin with the last line lands in it.
+      this.bench.halt();
+      for (let i = 0; i < SETTLE_STEPS && this.bench.settling; i++) this.step();
+    } else if (this.topDown) {
+      this.topDown.target = [...this.topDown.q];
     } else if (this.motor) {
       this.motor.input = 0;
     }
@@ -921,18 +962,18 @@ export class SimSession extends Session {
 
   /* -------------------------------- arm API ------------------------------- */
 
-  private needArm(): ArmModel {
+  private needArm(): ArmDriver {
     if (!this.arm) throw new HostError("WrongLab", "This lab has no arm.");
     return this.arm;
   }
 
   armJoints(): number[] {
     this.touch();
-    return [...this.needArm().q];
+    return this.needArm().joints();
   }
   armSet(q: number[]): void {
     this.touch();
-    this.needArm().setTargets(Array.from(q), (text) => this.out("system", text));
+    this.needArm().setJoints(Array.from(q));
   }
   armArrived(): boolean {
     return this.needArm().arrived();
@@ -948,8 +989,11 @@ export class SimSession extends Session {
   }
   armHolding(): string {
     this.touch();
-    const arm = this.needArm();
-    return arm.held >= 0 ? arm.objects[arm.held].id : "";
+    return this.needArm().holding() ?? "";
+  }
+  armLook(): Seen | null {
+    this.touch();
+    return this.needArm().look();
   }
 
   /* ------------------------------- motor API ------------------------------ */
@@ -1020,8 +1064,20 @@ export class SimSession extends Session {
       };
       return table[signal] ?? null;
     }
-    if (this.arm) {
-      const links = this.arm.scene.links;
+    if (this.bench) {
+      const column = { q1: BENCH_COLUMN.shoulder, q2: BENCH_COLUMN.elbow, "effort-1": BENCH_COLUMN.shoulderEffort, "effort-2": BENCH_COLUMN.elbowEffort }[signal];
+      if (column !== undefined) return (f, o) => f[o + column];
+      const speed = { "speed-1": BENCH_COLUMN.shoulder, "speed-2": BENCH_COLUMN.elbow }[signal];
+      // How far a joint came over the last few steps, as `Recording.jointSpeeds` has it: before the first frame it stood still.
+      if (speed !== undefined) return (f, o) => (f[o + speed] - f[Math.max(0, o - SPEED_STEPS * this.layout.stride) + speed]) / (SPEED_STEPS * SIM_DT);
+      if (signal === "tip-x" || signal === "tip-y") {
+        const axis = signal === "tip-x" ? "x" : "y";
+        return (f, o) => handOf([f[o + BENCH_COLUMN.shoulder], f[o + BENCH_COLUMN.elbow]])[axis];
+      }
+      return null;
+    }
+    if (this.topDown) {
+      const links = this.topDown.scene.links;
       const n = links.length;
       const joint = /^q(\d+)$/.exec(signal);
       if (joint) {
@@ -1082,8 +1138,23 @@ export class SimSession extends Session {
         facts.rover.offTape = this.rover.offTape.filter((stretch) => stretch.from <= end + 1e-9).map((stretch) => ({ ...stretch, to: Math.min(stretch.to, end) }));
       }
     }
-    if (this.arm) {
-      const arm = this.arm;
+    if (this.bench) {
+      const { sim, reached, touches } = this.bench;
+      const pad = sim.bench.pad;
+      facts.arm = {
+        q: [...sim.q],
+        tip: sim.tip(),
+        holding: sim.holding(),
+        objects: [],
+        zones: [],
+        targets: pad ? [{ id: "pad", x: pad.x, y: pad.y, r: PAD_REACHED, label: "Pad" }] : [],
+        reached,
+        touches,
+        sorting: { sorted: sim.sorted, wrong: sim.wrong, dropped: sim.dropped },
+      };
+    }
+    if (this.topDown) {
+      const arm = this.topDown;
       const scene = arm.scene;
       facts.arm = {
         q: [...arm.q],
@@ -1166,6 +1237,9 @@ export class SimSession extends Session {
         holding: a.holding,
         objects: Object.fromEntries(a.objects.map((o) => [o.id, [o.x, o.y]])),
         reached: a.reached.map((g) => g.id),
+        ...(a.touches ? { collisions: a.touches.length } : {}),
+        // Items from the feeder: in the bin of their colour, in another's, and anywhere else.
+        ...a.sorting,
       });
     }
     if (facts.motor) Object.assign(sim, { angle: facts.motor.angle, speed: facts.motor.speed, input: facts.motor.input });
@@ -1210,8 +1284,8 @@ export class NumbersSession extends Session {
   /** A loop with no sleep() in it is what these programs are made of. */
   protected override touch(): void {}
 
-  override out(stream: "stdout" | "stderr" | "system", text: string): void {
-    super.out(stream, text);
+  override out(stream: "stdout" | "stderr" | "system", text: string, at?: number): void {
+    super.out(stream, text, at);
     // A program caught in a loop is ended from outside: what it had printed by then should be on the page. The first
     // lines go at once, because a program that is stuck has often printed only a few.
     if (this.console.length <= 20 || now() - this.lastFlush >= FLUSH_MS) this.flush();
@@ -1429,6 +1503,11 @@ export function createHost(current: () => Session | null) {
     arm_tip: () => sim().armTip(),
     arm_grip: (closed: boolean) => sim().armGrip(closed),
     arm_holding: () => sim().armHolding(),
+    // [colour, kind, x], with an empty colour for a thing that has none; nothing at all for an empty pad.
+    arm_look: () => {
+      const seen = sim().armLook();
+      return seen ? [seen.colour ?? "", seen.kind, seen.x] : undefined;
+    },
     motor_set: (u: number) => sim().motorSet(u),
     motor_angle: () => sim().motorAngle(),
     motor_speed: () => sim().motorSpeed(),

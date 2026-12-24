@@ -7,8 +7,9 @@
  */
 import { type Pose } from "@/lib/sim";
 import { angleDiff, deg, dist, fmt } from "@/lib/math/vec";
+import { PAD_REACHED } from "./arm-bench";
 import { type Estimate, type EstimateGap, estimatesOf, gapsOf } from "./belief";
-import { type ArmObject, type ArmTarget, type ArmZone, type CheckResult, type CheckSpec, type MotorShown, type ProgramKind, type Scene, motorShown } from "./types";
+import { type ArmObject, type ArmTarget, type ArmZone, type CheckResult, type CheckSpec, type MotorShown, type ProgramKind, type Scene, isBench, motorShown } from "./types";
 
 export type Trace = { t: ArrayLike<number>; v: ArrayLike<number> };
 
@@ -59,6 +60,10 @@ export type Facts = {
     zones: ArmZone[];
     targets: ArmTarget[];
     reached: { id: string; t: number }[];
+    /** On the bench: each time the arm or what it holds came against something, and the lab's sentence for it. */
+    touches?: { t: number; what: string }[];
+    /** On the bench: items from the feeder in the bin of their colour, in another's, and anywhere else. */
+    sorting?: { sorted: number; wrong: number; dropped: number };
   };
   motor?: { angle: number; speed: number; input: number };
   /** A motor scene that says its angle another way (the lift: a height in centimetres). The checks' sentences say it that way too. */
@@ -72,6 +77,9 @@ export type Facts = {
 /* -------------------------------------------------------------------------- */
 
 const num = (value: number, decimals = 2): string => String(Number(value.toFixed(decimals)));
+
+/** A place on the bench, "(0.20, −0.04)". */
+const spot = (x: number, y: number, decimals = 2): string => `(${[x, y].map((v) => fmt(v, decimals).replace("-", "\u2212")).join(", ")})`;
 
 /** "goal A" for single-character labels, “Finish” for words, the id when there is no label. */
 function nameOf(thing: { id: string; label?: string } | undefined, noun: string, id: string): string {
@@ -91,6 +99,12 @@ function padName(goal: { id: string; label?: string; noun?: string } | undefined
   const noun = goal?.noun?.trim() || "pad";
   if (/^[\p{L}\p{N}]$/u.test(label)) return `${noun} ${label}`;
   return short || label.toLowerCase() === noun.toLowerCase() ? `the ${noun}` : `the “${label}” ${noun}`;
+}
+
+/** A small distance on the bench, where millimetres count: "0.4 mm", "2 mm", "6.4 cm", "21 cm". Never "0 mm". */
+function small(metres: number): string {
+  if (metres < 0.00995) return `${num(Math.max(0.1, metres * 1000), 1)} mm`;
+  return metres < 0.0995 ? `${num(metres * 100, 1)} cm` : `${(metres * 100).toFixed(0)} cm`;
 }
 
 /** A distance in whole centimetres, or to a millimetre when whole centimetres would read the same as `beside`. */
@@ -127,10 +141,17 @@ const SIGNAL_NAMES: Record<string, string> = {
   "turn-rate": "turn rate",
   "tip-x": "tip x",
   "tip-y": "tip y",
+  "speed-1": "shoulder speed",
+  "speed-2": "elbow speed",
+  "effort-1": "shoulder effort",
+  "effort-2": "elbow effort",
 };
+/** On the bench the tip is the hand, x is across from the shoulder and y is up, and the two joints have names. */
+const BENCH_SIGNALS: Record<string, string> = { q1: "shoulder angle", q2: "elbow angle", "tip-x": "hand x", "tip-y": "hand height" };
 
-function signalName(signal: string): string {
+function signalName(signal: string, bench = false): string {
   if (signal.startsWith("plot:")) return `“${signal.slice(5)}”`;
+  if (bench && BENCH_SIGNALS[signal]) return BENCH_SIGNALS[signal];
   if (/^q\d+$/.test(signal)) return `joint ${signal.slice(1)}`;
   return SIGNAL_NAMES[signal] ?? signal;
 }
@@ -146,6 +167,14 @@ const SIGNAL_UNITS: Record<string, string> = {
   speed: "m/s",
   heading: "rad",
   "turn-rate": "rad/s",
+  q1: "rad",
+  q2: "rad",
+  "tip-x": "m",
+  "tip-y": "m",
+  "speed-1": "rad/s",
+  "speed-2": "rad/s",
+  "effort-1": "N·m",
+  "effort-2": "N·m",
 };
 
 const unitOf = (signal: string, kind?: ProgramKind): string => (kind === "motor" ? "" : (SIGNAL_UNITS[signal] ?? ""));
@@ -204,6 +233,7 @@ type Places = {
 
 function placesOf(scene: Scene | undefined): Places {
   if (scene?.kind === "rover") return { goals: scene.world.goals ?? [], targets: [], objects: [], zones: [] };
+  if (isBench(scene)) return { goals: [], targets: scene.pad ? [{ id: "pad", label: "pad" }] : [], objects: [], zones: [] };
   if (scene?.kind === "arm") return { goals: [], targets: scene.targets, objects: scene.objects, zones: scene.zones };
   return { goals: [], targets: [], objects: [], zones: [] };
 }
@@ -214,15 +244,17 @@ const goalIds = (spec: { goal?: string; goals?: string[] }): string[] => spec.go
 export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; hint: string } {
   const places = placesOf(scene);
   const arm = scene?.kind === "arm";
+  const bench = isBench(scene);
   let label = "";
   let hint = "";
   switch (spec.type) {
     case "reach": {
       const ids = goalIds(spec);
-      const names = ids.map((id) => (arm ? nameOf(places.targets.find((g) => g.id === id), "target", id) : nameOf(places.goals.find((g) => g.id === id), "goal", id)));
-      label = `${arm ? "Touch" : "Reach"} ${list(names, spec.inOrder ? "then" : "and")}`;
+      const names = ids.map((id) => (bench && id === "pad" ? "the pad" : arm ? nameOf(places.targets.find((g) => g.id === id), "target", id) : nameOf(places.goals.find((g) => g.id === id), "goal", id)));
+      // "Touch" is what an arm should not do on the bench.
+      label = `${arm && !bench ? "Touch" : "Reach"} ${list(names, spec.inOrder ? "then" : "and")}`;
       if (spec.by !== undefined) label += ` within ${num(spec.by)} s`;
-      hint = arm ? "Bring the tip of the arm onto the marked point." : ids.length > 1 ? (spec.inOrder ? "Drive through each circle, in this order." : "Drive through each circle.") : "Drive the rover into the circle.";
+      hint = bench ? "Bring the hand onto the yellow mark, at any time in the run." : arm ? "Bring the tip of the arm onto the marked point." : ids.length > 1 ? (spec.inOrder ? "Drive through each circle, in this order." : "Drive through each circle.") : "Drive the rover into the circle.";
       break;
     }
     case "stopped-in":
@@ -230,8 +262,8 @@ export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; 
       hint = "End the program with the rover at rest and its centre on the pad.";
       break;
     case "no-collisions":
-      label = "Do not hit anything";
-      hint = "The rover must not press against a wall or an obstacle.";
+      label = arm ? "Touch nothing on the way" : "Do not hit anything";
+      hint = bench ? "The arm, its fingers and what it holds must stay clear of the table, the bins and everything on them. The item it grips does not count." : arm ? "" : "The rover must not press against a wall or an obstacle.";
       break;
     case "finish-within":
       label = `Finish within ${num(spec.seconds)} s`;
@@ -257,20 +289,20 @@ export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; 
     case "settles": {
       const as = shownAs(spec.signal, motorShown(scene));
       const say = (value: number, decimals = 2): string => (as ? `${num(value * as.scale, decimals)} ${as.unit}` : num(value, decimals));
-      label = `${cap(as?.name ?? signalName(spec.signal))} settles at ${say(spec.target)} by ${num(spec.by)} s`;
+      label = `${cap(as?.name ?? signalName(spec.signal, bench))} settles at ${say(spec.target)} by ${num(spec.by)} s`;
       hint = `It has to stay within ±${say(spec.tolerance, 3)} from then until the program ends.`;
       break;
     }
     case "overshoot": {
       const as = shownAs(spec.signal, motorShown(scene));
       label = `Overshoot under ${num(spec.maxPercent)}%`;
-      hint = `How far the ${as?.name ?? signalName(spec.signal)} goes past ${as ? `${num(spec.target * as.scale)} ${as.unit}` : num(spec.target)}, as a share of the step.`;
+      hint = `How far the ${as?.name ?? signalName(spec.signal, bench)} goes past ${as ? `${num(spec.target * as.scale)} ${as.unit}` : num(spec.target)}, as a share of the step.`;
       break;
     }
     case "trace": {
       const as = shownAs(spec.signal, motorShown(scene));
       const say = (value: number, decimals = 2): string => (as ? `${num(value * as.scale, decimals)} ${as.unit}` : num(value, decimals));
-      const what = `${cap(STAT_WORDS[spec.stat] ?? spec.stat)} ${as?.name ?? signalName(spec.signal)}`;
+      const what = `${cap(STAT_WORDS[spec.stat] ?? spec.stat)} ${as?.name ?? signalName(spec.signal, bench)}`;
       if (spec.near !== undefined) label = `${what} within ±${say(spec.tolerance ?? 0, 3)} of ${say(spec.near)}`;
       else if (spec.min !== undefined && spec.max !== undefined) label = `${what} between ${say(spec.min)} and ${say(spec.max)}`;
       else if (spec.min !== undefined) label = `${what} at least ${say(spec.min)}`;
@@ -279,6 +311,11 @@ export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; 
       break;
     }
     case "tip-at":
+      if (bench) {
+        label = spec.target !== undefined ? "End with the hand on the pad" : `End with the hand at ${spot(spec.x ?? 0, spec.y ?? 0)}`;
+        hint = `Within ${small(spec.tolerance ?? (spec.target !== undefined ? PAD_REACHED : 0.02))} when the program ends. The hand is the wrist, which is what \`arm.tip()\` gives.`;
+        break;
+      }
       label = spec.target !== undefined ? `End with the tip on ${nameOf(places.targets.find((t) => t.id === spec.target), "target", spec.target)}` : `End with the tip at (${num(spec.x ?? 0)}, ${num(spec.y ?? 0)})`;
       hint = `Within ${num((spec.tolerance ?? 0.02) * 100, 1)} cm when the program ends.`;
       break;
@@ -526,7 +563,8 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
         const hit = reached.find((r) => r.id === id);
         if (!hit) {
           const gap = closestApproach(facts, place.x, place.y);
-          const who = arm ? "The tip" : "The rover";
+          const who = facts.arm?.touches ? "The hand" : arm ? "The tip" : "The rover";
+          if (facts.arm?.touches) return no(`The hand never reached the pad.${gap === null ? "" : ` It came within ${small(gap)} of it.`}`, undefined, { short: "not reached" });
           // The nearest it came, in whole centimetres. A miss by millimetres is "1 cm", never 0: it did not get there.
           // Inside the ring and still not counted: the scene only counts it later (`after`).
           const near = gap === null ? "" : gap <= place.r && place.after !== undefined ? ` It was there before ${num(place.after)} s, which does not count.` : ` It came within ${Math.max(1, Math.round((gap - place.r) * 100))} cm of it.`;
@@ -568,6 +606,15 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       return ok(`Stopped ${d < 0.005 ? "less than 1" : cm(d)} cm from the centre of ${pad}.`);
     }
     case "no-collisions": {
+      const touches = facts.arm?.touches;
+      if (touches) {
+        if (touches.length === 0) return ok("The arm touched nothing.", undefined, { short: "no contact" });
+        const [first] = touches;
+        const others = touches.length > 1 ? `, and there ${touches.length === 2 ? "was 1 more touch" : `were ${touches.length - 1} more touches`} after that` : "";
+        const when = `${fmt(first.t, first.t < 10 ? 2 : 1)} s`;
+        return no(`${first.what} at ${when}${others}.`, first.t, { value: first.t, when: first.t, short: `touched at ${when}` });
+      }
+      if (facts.arm) return wrong("The arm seen from above has nothing to hit. This check needs a rover, or the arm on its bench.");
       const hits = facts.rover?.hits ?? [];
       if (hits.length === 0) return ok("Nothing was hit.", undefined, { short: "no contact" });
       const more = hits.length > 1 ? `, and ${hits.length - 1} more ${hits.length === 2 ? "time" : "times"} after that` : "";
@@ -614,7 +661,7 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       // The lift says its angle as a height in centimetres: so do these sentences, and the number a `fail` text quotes.
       const as = shownAs(spec.signal, facts.shown);
       const k = as?.scale ?? 1;
-      const name = as?.name ?? signalName(spec.signal);
+      const name = as?.name ?? signalName(spec.signal, facts.arm?.touches !== undefined);
       const measured = (value: number): string => (as ? `${fmt(value * k, 2)} ${as.unit}` : fmt(value, 2));
       const asked = (value: number, decimals = 2): string => (as ? `${num(value * k, decimals)} ${as.unit}` : num(value, decimals));
       if (end < spec.by - 1e-6) return no(`The program ended at ${fmt(end, 1)} s, before the ${num(spec.by)} s mark. Let it run longer.`);
@@ -700,7 +747,7 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       }
       // The lift says its angle as a height in centimetres: so do these sentences, and the number a `fail` text quotes.
       const as = shownAs(spec.signal, facts.shown);
-      const what = `${STAT_WORDS[spec.stat] ?? spec.stat} ${as?.name ?? signalName(spec.signal)}`;
+      const what = `${STAT_WORDS[spec.stat] ?? spec.stat} ${as?.name ?? signalName(spec.signal, facts.arm?.touches !== undefined)}`;
       // A distance held to a few centimetres is said in centimetres: "3.5 cm" against "3 cm", where metres to two places would say 0.03 against 0.03.
       const fine = unitOf(spec.signal, facts.kind) === "m" && Math.abs(spec.near !== undefined ? (spec.tolerance ?? 0) : (spec.max ?? spec.min ?? 1)) < 0.1 && (spec.near === undefined || (spec.tolerance ?? 0) > 0);
       const shown = (v: number): string => (as ? `${fmt(v * as.scale, 2)} ${as.unit}` : fine ? `${fmt(v * 100, 1)} cm` : fmt(v, 2));
@@ -719,6 +766,8 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
     case "tip-at": {
       const arm = facts.arm;
       if (!arm) return wrong("This check only works in an arm lab.");
+      // The bench has touches to report, the arm seen from above has not.
+      const bench = arm.touches !== undefined;
       let point = { x: spec.x ?? 0, y: spec.y ?? 0 };
       let tolerance = spec.tolerance ?? 0.02;
       if (spec.target !== undefined) {
@@ -728,6 +777,15 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
         tolerance = spec.tolerance ?? target.r;
       }
       const d = dist(arm.tip, point);
+      if (bench) {
+        const where = spec.target !== undefined ? "the pad" : spot(point.x, point.y);
+        // A miss by less than the text shows gets the digit that tells the two apart.
+        const off = d > tolerance && small(d) === small(tolerance) ? `${(d * 1000).toFixed(2)} mm` : small(d);
+        const more = { value: d, short: `${off} from ${where}` };
+        return d <= tolerance + 1e-9
+          ? ok(d < 0.0005 ? `The hand is on ${where}.` : `The hand is ${small(d)} from ${where}.`, undefined, more)
+          : no(`The hand ended at ${spot(arm.tip.x, arm.tip.y, 3)}, ${off} from ${where}. It has to be within ${small(tolerance)}.`, undefined, more);
+      }
       return d <= tolerance ? ok(`The tip is ${fmt(d * 100, 1)} cm from the point.`) : no(`The tip ended ${fmt(d * 100, 1)} cm away. It has to be within ${num(tolerance * 100, 1)} cm.`);
     }
     case "placed": {
@@ -962,22 +1020,23 @@ export function stateNotes(facts: Facts, checks: readonly { pass: boolean }[]): 
   if (!runs || runs.length === 0 || checks.length === 0 || checks.every((check) => check.pass)) return [];
   const end = facts.programTime;
   const notes: string[] = [];
+  const mine = facts.arm && !facts.rover ? "Your arm" : "Your rover";
   const last = runs[runs.length - 1];
   const held = end - last.from;
   if (held >= HELD - 1e-9) {
-    // A state the rover changed into and stayed in has no way out. One it started in and never left may have a
+    // A state it changed into and stayed in has no way out. One it started in and never left may have a
     // way out that was never taken, so that note only says what happened.
     notes.push(
       runs.length > 1
-        ? `Your rover spent the last ${fmt(held, 0)} s in ${quoted(last.value)} and never left it. Every state needs a way out.`
-        : `Your rover never left ${quoted(last.value)}: it was in that state from start to end.`,
+        ? `${mine} spent the last ${fmt(held, 0)} s in ${quoted(last.value)} and never left it. Every state needs a way out.`
+        : `${mine} never left ${quoted(last.value)}: it was in that state from start to end.`,
     );
   }
   // The rate is taken from the first change on: a rover that drives for 9 s and then rattles for 30 is rattling.
   const changes = runs.length - 1;
   const span = changes > 0 ? end - runs[1].from : 0;
   const rate = span > 0 ? changes / span : 0;
-  if (changes >= RATTLE_LEAST && rate > RATTLE) notes.push(`Your rover changed state ${num(rate, 0)} times a second.`);
+  if (changes >= RATTLE_LEAST && rate > RATTLE) notes.push(`${mine} changed state ${num(rate, 0)} times a second.`);
   return notes;
 }
 

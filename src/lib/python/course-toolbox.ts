@@ -469,4 +469,132 @@ def go_to(goal, pose):
     return pose
 `,
   },
+  // Chapter 9: the arm on its bench. Each calls the ones before it.
+  {
+    name: "hand_at",
+    lesson: "9.1",
+    source: `import math
+
+def hand_at(q1, q2):
+    # Where the wrist is when the
+    # shoulder is at q1 and the elbow
+    # at q2 (radians)
+    # the links: 0.15 and 0.20 m
+    L1, L2 = arm.LINKS
+    elbow_x = L1 * math.cos(q1)
+    elbow_y = L1 * math.sin(q1)
+    x = elbow_x + L2 * math.cos(q1 + q2)
+    y = elbow_y + L2 * math.sin(q1 + q2)
+    return (x, y)
+`,
+  },
+  {
+    name: "ik",
+    lesson: "9.2",
+    source: `import math
+
+def ik(x, y, elbow):
+    # The shoulder and elbow angles
+    # (radians) that put the hand at
+    # (x, y), or None. elbow is the
+    # sign of the elbow's angle, -1 or
+    # 1: on the right, -1 is elbow up
+    L1, L2 = arm.LINKS
+    d2 = x * x + y * y
+    # cos of the elbow's angle, by
+    # the law of cosines
+    c = ((d2 - L1 * L1 - L2 * L2)
+         / (2 * L1 * L2))
+    if c < -1 or c > 1:
+        # too far, or too near
+        return None
+    q2 = elbow * math.acos(c)
+    # atan2 takes up, then across
+    direction = math.atan2(y, x)
+    opening = math.atan2(
+        L2 * math.sin(q2),
+        L1 + L2 * math.cos(q2))
+    q1 = direction - opening
+    return (q1, q2)
+`,
+  },
+  {
+    name: "move_straight",
+    lesson: "9.3",
+    source: `import math
+from toolbox import ik
+
+def move_straight(x, y, elbow, speed):
+    # Move the hand along a line from
+    # where it is to (x, y), at speed
+    # m/s
+    x0, y0 = arm.tip()
+    distance = math.hypot(x - x0,
+                          y - y0)
+    # one small step every 0.02 s
+    steps = max(1, round(
+        distance / (speed * 0.02)))
+    for i in range(1, steps + 1):
+        t = i / steps
+        q = ik(x0 + (x - x0) * t,
+               y0 + (y - y0) * t,
+               elbow)
+        arm.set_joints([q[0], q[1]])
+        sleep(0.02)
+`,
+  },
+  {
+    name: "pick",
+    lesson: "9.5",
+    source: `from toolbox import ik, move_straight
+
+def pick(x, y):
+    # Pick up the item standing at x
+    # on a surface at height y.
+    # Returns the name of what the
+    # fingers hold, or None
+    if x > 0:
+        # elbow up, on the right
+        elbow = -1
+    else:
+        elbow = 1
+    arm.grip(False)
+    # 8 cm above the grip
+    q = ik(x, y + 0.14, elbow)
+    arm.move_joints([q[0], q[1]])
+    # down: the fingertips meet 1 cm
+    # above the surface
+    move_straight(x, y + 0.06,
+                  elbow, 0.10)
+    arm.grip(True)
+    # the fingers take 0.2 s to close
+    sleep(0.2)
+    # up: the item's bottom 3 cm
+    # above the tops of the bins
+    move_straight(x, y + 0.15,
+                  elbow, 0.10)
+    return arm.holding()
+`,
+  },
+  {
+    name: "place",
+    lesson: "9.6",
+    source: `from toolbox import ik
+
+def place(x, y):
+    # Swing the hand over (x, y) with
+    # a joint move and let go, with
+    # the bottom of the held item 3 cm
+    # above y
+    if x > 0:
+        elbow = -1
+    else:
+        elbow = 1
+    q = ik(x, y + 0.09, elbow)
+    # the joint move
+    arm.move_joints([q[0], q[1]])
+    arm.grip(False)
+    sleep(0.2)
+`,
+  },
 ];

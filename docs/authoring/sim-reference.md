@@ -1,7 +1,8 @@
 # Simulation reference: the larger pieces of `@/lib/sim`
 
 `docs/authoring/lesson-authoring.md` section 6 covers the rover, the world, the arm and the controllers. This page
-covers the rest of the simulation core: ten files of plain TypeScript in `src/lib/sim/`. Check it before you write
+covers the rest of the simulation core: ten files of plain TypeScript in `src/lib/sim/`, and the four of chapter 9's
+arm bench (section 10). Check it before you write
 a filter, a planner or a particle filter yourself.
 
 | File | What is in it |
@@ -16,8 +17,9 @@ a filter, a planner or a particle filter yourself.
 | `coverage.ts` | How much of a room's floor a rover has been over, where it could go at all, and when it counts as stuck. |
 | `rooms.ts` | Rooms for a robot vacuum, made from a seed: boxes, stools and the top of a staircase. |
 | `known-map.ts` | What a robot can be told about a room: a pose on open floor drawn at random, and the scan from any pose. |
+| `bench-arm.ts`, `grasp.ts`, `bench-sim.ts`, `bench-programs.ts` | Chapter 9's arm beside a table: its geometry, what holds an item, the bench as it runs, and the chapter's programs. |
 
-Import everything from `@/lib/sim`. Every export has a one-line comment in the source with its units.
+Import everything from `@/lib/sim`, except the arm bench's four files, which are imported by their own names. Every export has a one-line comment in the source with its units.
 
 ## Conventions
 
@@ -633,6 +635,40 @@ Three smaller things chapter 7's labs brought to the rover and its drivers:
   after a bump. The turns come from the `rng` you pass, so give each run its own.
 
 `scripts/test-where-am-i.mjs` holds these.
+
+## 10. `bench-arm.ts`, `grasp.ts`, `bench-sim.ts` and `bench-programs.ts`: the arm bench
+
+One arm in three places: `<ArmExplorer>` and `<GripLab>` draw it, and the code lab steps it for a learner's Python.
+Metres from the shoulder, x to the right and y up; the shoulder's angle from level, the elbow's from the line of the
+upper arm. "The hand" is the wrist. `scripts/test-bench-arm.mjs` and `scripts/test-bench-sim.mjs` pin the numbers.
+
+| File | What to take from it |
+| --- | --- |
+| `bench-arm.ts` | `BENCH_ARM` (links, limits, 2 rad/s, efforts, the table, the gripper), `ITEMS` (sizes, weights, friction), `bench(input)` (a bench from its name, or from `{ base, start, pad, items, holding }`), `handOf(q)`, `elbowOf(q)`, `solveHand(point, elbow)`, `contacts(bench, q)`, `jointMove(from, to)`, `straightMove(from, to, elbow, speed)`, `jointSpeedsFor(q, velocity)`, `effortsFor(q, weight)`. No clock of its own. |
+| `grasp.ts` | `grasp({ kind, height, squeeze, mu })`: `"held"`, `"slid"`, `"squirted"` or `"missed"`, with the tilt and the cone it was decided by. `holdingHeights(kind, mu)`, `squeezeNeeded(kind, mu)`. |
+| `bench-sim.ts` | `BenchSim`: the bench running. Contacts, items that are gripped, fall, roll and land, a joint that gives way, the feeder. |
+| `bench-programs.ts` | `armRun(sim)` and `sortItems(sim, run)`: 9.2 to 9.6's programs in TypeScript, for a page that plays one back without Python. |
+
+```ts
+import { BenchSim } from "@/lib/sim/bench-sim";
+import { armRun, sortItems } from "@/lib/sim/bench-programs";
+
+const sim = new BenchSim("sorting-bench", { feed: { seed: 1 } });
+const frames = [];
+sortItems(sim, armRun(sim, { onStep: (now) => frames.push(now.frame()) }));
+sim.sorted; // 10
+sim.t; // 62.7
+```
+
+- **`BenchSim`** takes `setJoints(q)` and `grip(closed)`, moves in `step(dt)`, and answers `q`, `tip()`, `arrived()`,
+  `holding()`, `look()` and `bins()`. `events` is everything that happened, in order: what the console says
+  (`"note"`), contacts, joints that gave way, items gripped, squirted and landed. `frame()` is one moment to draw.
+- **The code lab's Python takes the same steps.** `scripts/test-arm-lab.mjs` runs 9.3's moves, 9.4's, 9.5's picks and
+  9.6's sorts in both and compares every step. One call differs: a move to where the arm already is takes no time in
+  Python and one step of 0.01 s in `armRun`. No program of the chapter makes one.
+- **In the code lab** `BenchModel` (`src/lib/python/arm-bench.ts`) steps a `BenchSim` and records it. The calls of
+  `arm` go to an `ArmDriver` (`arm-driver.ts`), which knows nothing of a bench: an arm on something else implements the
+  same nine members.
 
 ## Which call for which demo
 

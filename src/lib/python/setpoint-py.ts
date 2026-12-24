@@ -54,7 +54,7 @@ class _Stuck(BaseException):
         self.value = value
 
 
-_state = {"backend": "sim", "kind": "rover", "caps": {}, "max_time": None, "drove": False, "loops": [], "notes": set(), "tools": {}, "tool_problems": {}, "tool_names": None, "no_task": None, "piloted": False, "task": {}, "patience": 4.0, "beat": 0, "spent": 0.0, "now": 0.0, "half": None}
+_state = {"backend": "sim", "kind": "rover", "caps": {}, "max_time": None, "drove": False, "loops": [], "notes": set(), "tools": {}, "tool_problems": {}, "tool_names": None, "no_task": None, "piloted": False, "task": {}, "arm": False, "armed": False, "patience": 4.0, "beat": 0, "spent": 0.0, "now": 0.0, "half": None}
 _last_namespace = None
 _last_source = ""
 
@@ -75,6 +75,7 @@ _arm_arrived = _h.arm_arrived
 _arm_tip = _h.arm_tip
 _arm_grip = _h.arm_grip
 _arm_holding = _h.arm_holding
+_arm_look = _h.arm_look
 _motor_set = _h.motor_set
 _motor_angle = _h.motor_angle
 _motor_speed = _h.motor_speed
@@ -95,6 +96,7 @@ _task_scan = _h.task_scan
 _task_random = _h.task_random
 
 _THING = {"rover": "rover", "arm": "arm", "motor": "motor"}
+_A_THING = {"rover": "a rover", "arm": "an arm", "motor": "a motor"}
 _OBJECT = {"rover": "robot", "arm": "arm", "motor": "motor"}
 
 
@@ -125,9 +127,10 @@ def _need(kind):
     have = _state["kind"]
     if have == "python":
         raise RobotError(_NO_ROBOT)
-    if have != kind:
+    # An arm can stand on something else, such as a rover: what counts is whether this run has one.
+    if have != kind and not (kind == "arm" and _state["arm"]):
         raise RobotError(
-            "This lab has no " + _THING[kind] + ". It has a " + _THING[have] + ": use " + _OBJECT[have] + " here."
+            "This lab has no " + _THING[kind] + ". It has " + _A_THING[have] + ": use " + _OBJECT[have] + " here."
         )
 
 
@@ -338,40 +341,45 @@ class _Arm:
         raise _unknown("arm", self, name)
 
     def _angles(self, q, call):
+        if q is None:
+            raise TypeError(
+                call + " needs a list of joint angles, such as [0.5, -1.0], and got None. None is what a function gives back "
+                "when it found nothing, or when it ends without a " + _code("return") + "."
+            )
         if isinstance(q, (str, bytes)) or not hasattr(q, "__iter__"):
             raise TypeError(call + " needs a list of joint angles, such as [0.5, -1.0], not " + _show(q) + ".")
         values = [_num(v, call, "joint " + str(i + 1)) for i, v in enumerate(q)]
-        if len(values) != len(self.LINKS):
-            raise ValueError(
-                call + " needs " + str(len(self.LINKS)) + " joint angles, one per joint, but got " + str(len(values)) + "."
-            )
+        joints = len(self.LINKS)
+        if len(values) != joints:
+            raise ValueError("This arm has " + str(joints) + " joints: give " + str(joints) + " angles, in radians. " + call + " got " + str(len(values)) + ".")
         return values
 
     def joints(self):
         """Current joint angles, radians."""
         _need("arm")
-        return _arm_joints().to_py()
+        return [float(a) for a in _arm_joints().to_py()]
 
     def set_joints(self, q):
         """Command joint targets. The joints take time to get there, so sleep() afterwards."""
         _need("arm")
+        _state["armed"] = True
         _arm_set(_to_js(self._angles(q, "arm.set_joints(q)")))
 
     def move_joints(self, q):
-        """Command joint targets and wait until the arm arrives."""
+        """Command joint targets and wait until the arm arrives, or stops short: at a limit, or against something."""
         _need("arm")
         _arm_set(_to_js(self._angles(q, "arm.move_joints(q)")))
         while not _arm_arrived():
             sleep(0.01)
 
     def tip(self):
-        """(x, y) of the tool tip, metres."""
+        """(x, y) of the end of the arm, metres: on the bench the wrist, from which the gripper hangs."""
         _need("arm")
         x, y = _arm_tip().to_py()
-        return (x, y)
+        return (float(x), float(y))
 
     def grip(self, closed=True):
-        """Close (True) or open (False) the gripper."""
+        """Close (True) or open (False) the gripper. It takes 0.2 s on the bench, and this does not wait."""
         _need("arm")
         _arm_grip(bool(closed))
 
@@ -379,6 +387,15 @@ class _Arm:
         """Name of the held object, or None."""
         _need("arm")
         return _arm_holding() or None
+
+    def look(self):
+        """(colour, kind, x) of what is on the pad, or None while the pad is empty."""
+        _need("arm")
+        seen = _arm_look()
+        if seen is None:
+            return None
+        colour, kind, x = seen.to_py()
+        return (colour or None, kind, float(x))
 
 
 class _Motor:
@@ -420,6 +437,22 @@ def _task_beams(count):
     if count != len(_task_out):
         _task_out = _array.array("d", bytes(8 * count))
         _h.task_buffer(_task_out)
+
+
+def _no_change(self, *args, **kwargs):
+    raise RobotError("task values are given by the lesson and cannot be changed.")
+
+
+class _Bins(dict):
+    """Each bin by its colour. A dictionary to read."""
+
+    __setitem__ = __delitem__ = __ior__ = clear = pop = popitem = setdefault = update = _no_change
+
+    def __missing__(self, key):
+        error = KeyError(key)
+        # For _explain, which can say what the bins are called.
+        error.bins = list(self)
+        raise error
 
 
 class _Task:
@@ -478,6 +511,16 @@ class _Task:
     def goal(self):
         """(x, y) of the middle of the goal, in the room."""
         return self._given("goal")
+
+    @property
+    def bins(self):
+        """Where each bin is, by its colour: (x of its middle, height of the tops of its lips), metres."""
+        bins = _state["task"].get("bins")
+        if bins is None:
+            if _state["backend"] != "sim" or _state["kind"] == "python":
+                raise RobotError(_state["no_task"])
+            raise RobotError("There are no bins in this scene.")
+        return bins
 
     def scan_at(self, pose):
         """The readings a perfect scanner would give from pose = (x, y, theta), on the lesson's map."""
@@ -652,6 +695,8 @@ def _configure(config):
     _state["patience"] = float(config.get("patience") or 4.0)
     _time_moved()
     _state["drove"] = False
+    _state["arm"] = bool(config.get("arm"))
+    _state["armed"] = False
     _state["piloted"] = bool(config.get("piloted"))
     _state["loops"] = []
     _state["notes"] = set()
@@ -666,23 +711,26 @@ def _configure(config):
         _Arm.LIMITS = [tuple(pair) for pair in config["arm"]["limits"]]
     if config.get("motor"):
         _Motor.MAX_INPUT = float(config["motor"]["maxInput"])
-    # Why there is nothing in the task object in this run, if there is nothing.
+    told = config.get("task") or {}
+    # Why there is nothing about a room in the task object in this run, if there is nothing.
     if config["backend"] != "sim":
         _state["no_task"] = "This lesson's task data is only available in the simulator."
     elif config["kind"] == "python":
         _state["no_task"] = _NO_ROBOT
+    elif config["kind"] != "rover" and told.get("bins"):
+        _state["no_task"] = "This lab has no rover. What the lesson tells the arm here is " + _code("task.bins") + "."
     elif config["kind"] != "rover":
-        _state["no_task"] = "This lab has no rover, so there is nothing for " + _code("task") + " to say. It has a " + _THING[config["kind"]] + ": use " + _OBJECT[config["kind"]] + " here."
+        _state["no_task"] = "This lab has no rover, so there is nothing for " + _code("task") + " to say. It has " + _A_THING[config["kind"]] + ": use " + _OBJECT[config["kind"]] + " here."
     else:
         _state["no_task"] = None
         _task_beams(int(config.get("beams") or 36))
-    told = config.get("task") or {}
     _state["task"] = {
         "map": tuple(told["map"]) if told.get("map") else None,
         "cell": float(told["cell"]) if told.get("map") else None,
         # JavaScript has one kind of number, so a 1 would come as an int beside the floats of task.start.
         "top_left": tuple(map(float, told["topLeft"])) if told.get("map") else None,
         "goal": tuple(map(float, told["goal"])) if told.get("goal") else None,
+        "bins": _Bins((name, tuple(map(float, at))) for name, at in told["bins"].items()) if told.get("bins") else None,
     }
 
 
@@ -996,6 +1044,9 @@ def _explain(exc, line, raw, full, node=None, around=None, names=None):
         if grid:
             return grid
         return _sentence(raw) + " The position you asked for is past the end. A list of 4 items has positions 0 to 3."
+    if isinstance(exc, KeyError) and getattr(exc, "bins", None):
+        names = [repr(name) for name in exc.bins]
+        return "There is no bin called " + raw + ". " + _code("task.bins") + " is looked up by colour: " + ", ".join(names[:-1]) + " or " + names[-1] + "."
     if isinstance(exc, KeyError):
         return "There is no entry " + raw + " in that dictionary."
     return _sentence(raw) if raw else type(exc).__name__ + " was raised on " + at + "."
@@ -1618,6 +1669,8 @@ def _afterthoughts():
             return
     if _state["drove"]:
         _note("no-time", "No time passed while the wheels were on. Time only passes inside " + _code("sleep()") + ".")
+    elif _state["armed"]:
+        _note("no-time", "No time passed after " + _code("arm.set_joints()") + ", so the arm never moved. Time only passes inside " + _code("sleep()") + ".")
 
 
 def _run(source, config_json):

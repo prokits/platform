@@ -173,6 +173,7 @@ export function OrderLine({
   position,
   count,
   onMove,
+  hang,
 }: {
   value: number;
   text: string;
@@ -182,6 +183,8 @@ export function OrderLine({
   position: number;
   count: number;
   onMove: (by: number) => void;
+  /** Where the later rows of a line that wraps start, in characters from the left. */
+  hang?: number;
 }) {
   const controls = useDragControls();
   const reduced = useReducedMotion();
@@ -244,6 +247,7 @@ export function OrderLine({
           "flex min-w-0 flex-1 items-center py-2.5 pr-2",
           code ? "overflow-x-auto font-mono text-[0.9375rem] whitespace-pre" : "text-[1.0625rem] font-medium leading-snug",
         )}
+        style={hang === undefined ? undefined : { paddingLeft: `${hang}ch`, textIndent: `-${hang}ch` }}
       >
         {text}
       </span>

@@ -44,6 +44,9 @@ import * as CH7 from "../src/app/dev/where-am-i/labs.ts";
 // Chapter 8's labs and programs, as the development page /dev/finding-a-way shows them.
 import * as CH8 from "../src/app/dev/finding-a-way/labs.ts";
 import * as CH8P from "../src/app/dev/finding-a-way/programs.ts";
+// Chapter 9's, as the development page /dev/arm-lab shows them.
+import * as CH9 from "../src/app/dev/arm-lab/labs.ts";
+import * as CH9P from "../src/app/dev/arm-lab/programs.ts";
 // The lift of lessons 5.5 and 5.6, as the development page /dev/tuning shows it.
 import * as LIFT from "../src/app/dev/tuning/lift.ts";
 
@@ -215,8 +218,11 @@ function docExamples() {
       const given = text(name) ?? js(name);
       if (given !== undefined) props[name] = given;
     }
-    const measure = text("measure");
-    return measure ? { ...props, measure } : props;
+    for (const name of ["measure", "beside"]) {
+      const given = text(name);
+      if (given !== undefined) props[name] = given;
+    }
+    return props;
   });
 }
 
@@ -4316,6 +4322,121 @@ const tests = {
     const spill = await t.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(spill <= 0, `the page scrolls sideways by ${spill} px`);
     return t;
+  },
+  "order and run: a tile that wraps goes on two characters in from where its own line starts": async () => {
+    // Lines at four depths, each too long for a phone's tile. They are shown two spaces a level there, not four.
+    const lines = ["for first_name in range(2 + 1):", "    for other_name in range(3):", "        for third_name in range(4):", "            total_so_far = first_name"];
+    const t = await puzzle({ id: "test-wrap", kind: "rover", scene: "open-floor", before: "a_rather_long_name = 3 + 4 + 5 + 6 + 7\n", lines, checks: [] }, { width: 390, height: 844, phone: true });
+    const rows = await t.root.locator("[data-order-lines] [role=listitem] > span:first-of-type, [data-order-fixed] span:last-child").evaluateAll((spans) =>
+      spans.map((span) => {
+        const text = [...span.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
+        const lead = text.data.length - text.data.trimStart().length;
+        const box = (i) => {
+          const range = document.createRange();
+          range.setStart(text, i);
+          range.setEnd(text, i + 1);
+          return range.getBoundingClientRect();
+        };
+        // The width of a character, from the first two of the line's first word.
+        const ch = box(lead + 1).left - box(lead).left;
+        const starts = [];
+        let top = box(lead).top;
+        for (let i = lead; i < text.data.length; i++) {
+          const at = box(i);
+          if (at.width === 0 || at.top <= top + 4) continue;
+          top = at.top;
+          starts.push(Math.round(((at.left - box(lead).left) / ch) * 10) / 10);
+        }
+        return starts;
+      }),
+    );
+    same([rows.length, rows.every((starts) => starts.length >= 1), [...new Set(rows.flat())]], [5, true, [2]], "how far in the later rows start, in characters from the line's first word");
+    return t;
+  },
+
+  "ch9 bench: the arm is drawn from the side, the square follows its joints, and a touch says what was touched": async () => {
+    const t = await open("ch9-line", { width: 1280, query: spec({ ...CH9.twoViews, solution: undefined, starter: CH9P.STRAIGHT_TO_THE_END }) });
+    same(await headerOf(t), "Hand 0.20, 0.15 m", "the header before a run is the pose the arm starts in");
+    let result = await t.runToEnd();
+    same([result.passed, result.checks.map((one) => one.pass)], [false, [false, false, true]], `a joint move after all: ${brief(result)}`);
+    same(await headerOf(t), "Hand 0.22, 0.07 m", "the header where it was stopped");
+    check((await t.consoleText()).includes("The arm touched the tall box."), `console: ${await t.consoleText()}`);
+    const square = t.lab.locator('[data-lab-beside="joint-space"]');
+    const [view, side] = [await t.lab.locator("[data-lab-viewport]").boundingBox(), await square.boundingBox()];
+    check(side.x >= view.x + view.width - 1 && side.width > 180, `the square stands at the picture's side: ${JSON.stringify([view, side])}`);
+    check((await t.lab.locator("[data-lab-checks]").innerText()).includes("Every step asked for the end"), "the note about the mistake");
+    // The program put right: both cases pass, and the function goes into the toolbox.
+    await t.setCode(CH9P.STRAIGHT);
+    result = await t.runToEnd();
+    same([result.passed, await t.chips()], [true, ["pass", "pass"]], `the line: ${brief(result)}`);
+    check((await t.statusText()).includes("move_straight() is in your toolbox now"), await t.statusText());
+    same(await headerOf(t), "Hand 0.20, -0.04 m", "the header at the end of the line");
+    return t;
+  },
+
+  "ch9 effort: a bar for each joint, a lane with their limits, and the shoulder gives way": async () => {
+    const t = await open("ch9-carry", { query: spec({ ...CH9.carryOut, gate: undefined }) });
+    const result = await t.runToEnd();
+    same([result.status, Math.round(result.time * 100)], ["ok", 240], `the run: ${brief(result)}`);
+    check((await t.consoleText()).includes("The shoulder gave way: holding 2 N 0.30 m out needs more than its 0.6 N·m."), `console: ${await t.consoleText()}`);
+    const bars = readable(await t.lab.locator('[data-lab-beside="effort"]').innerText());
+    check(/Shoulder 0\.00 N·m limit 0\.6 N·m Elbow 0\.00 N·m limit 0\.5 N·m/.test(bars), `with the package on the table the bars are empty: ${bars}`);
+    same(await t.lab.locator('[data-lane="effort"]').count(), 1, "the effort lane");
+    return t;
+  },
+
+  "ch9 project: one press runs three feeds, the counts follow the run, and a feed's link plays it again": async () => {
+    const t = await open("ch9-sort", { context: { permissions: ["clipboard-read", "clipboard-write"] }, query: spec({ ...CH9.sortingArm, solution: undefined, starter: CH9P.SORT }) });
+    same(await t.lab.locator("[data-lab-project]").innerText(), "Run all three", "the project's button");
+    const practice = await t.runToEnd();
+    same([practice.passed, await t.passes()], [true, 0], "a run on one feed is practice");
+    await t.lab.locator("[data-lab-project]").click();
+    await t.until(() => document.querySelector("[data-codelab]")?.dataset.phase === "live", null, 20_000, "the project to start playing");
+    await t.speed("16×");
+    await t.until(() => Number(document.querySelector("[data-lab-sorted]")?.dataset.labSorted) >= 2, null, 10_000, "two items to be sorted at 16×");
+    await t.skip();
+    await t.phase("ended", 5_000);
+    const result = (await t.results()).at(-1);
+    same([result.run, result.passed, result.variants.length, await t.chips()], ["project", true, 3, ["pass", "pass", "pass"]], `the project: ${brief(result)}`);
+    same(await t.lab.locator("[data-lab-sorted]").evaluate((node) => [node.dataset.labSorted, node.dataset.labWrong, node.dataset.labDropped]), ["10", "0", "0"], "the counts at the end");
+    await t.chip("Feed 2").click();
+    await t.lab.getByRole("button", { name: /link to this run/i }).click();
+    const link = await t.page.evaluate(() => navigator.clipboard.readText());
+    const replay = await unpackReplay(readReplayLink(new URL(link).hash));
+    same([replay.kind, replay.variant.scene], ["arm", { feed: { seed: 2 } }], "the run in the link");
+    await t.page.goto(link);
+    await t.page.locator('[data-recorder-deck][data-scene-kind="arm"]').waitFor({ timeout: 60_000 });
+    await t.until(() => document.body.innerText.includes("61.63"), null, 60_000, "the feed's run to be played again");
+    return t;
+  },
+
+  "ch9 order and run: the pick in order holds the box, and the picture says what a wrong order touched": async () => {
+    const t = await puzzle(CH9.pickOrder);
+    // Closed before going down: the shut fingers land on the box.
+    await t.arrange([0, 1, 2, 4, 5, 3, 6, 7]);
+    let result = await t.runToEnd();
+    same(result.passed, false, `closed too early: ${brief(result)}`);
+    check((await t.root.innerText()).includes("The arm touched the box"), "the console names what was touched");
+    await t.arrange([0, 1, 2, 3, 4, 5, 6, 7]);
+    result = await t.runToEnd();
+    same(result.passed, true, `in order: ${brief(result)}`);
+    return t;
+  },
+
+  "ch9 dev page: /dev/arm-lab opens every lab of the chapter, the puzzle, the clip and the replay of a lab": async () => {
+    for (const [width, height] of [[1280, 1000], [390, 844]]) {
+      const t = await open(null, { path: "/dev/arm-lab?preview=all", width, height });
+      const wanted = CH9.LABS.map((lab) => `dev-${lab.id}`);
+      await t.until((n) => document.querySelectorAll("[data-codelab]").length >= n, wanted.length, 30_000, "the labs to be on the page");
+      const ids = await t.page.locator("[data-codelab]").evaluateAll((labs) => labs.map((lab) => lab.dataset.codelab));
+      same(wanted.filter((id) => !ids.includes(id)), [], "labs that are not on the page");
+      const count = (selector) => t.page.locator(selector).count();
+      same([await count("[data-codelab-problem], [data-order-problem], [data-replay-problem]"), await count("[data-order-run]"), await count("[data-clip-quiz]"), await count("[data-explain-moment]")], [0, 1, 1, 1], "labs set up wrong, puzzles, clips, and moments to explain");
+      const spill = await t.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      check(spill <= 0, `the page scrolls sideways by ${spill} px at ${width} px`);
+      if (width === 390) return t;
+      await t.close();
+    }
   },
 };
 

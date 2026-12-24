@@ -14,6 +14,7 @@ import { ChecksPanel } from "./checks-panel";
 import { tidyCode } from "./code-lab";
 import { LabController, useLab } from "./controller";
 import { useDelayed, useLessonLabel, useRuntimeStatus, useStable, useWarmPython } from "./hooks";
+import { BenchBadge } from "./bench";
 import { ErrorCard, OutputPanel } from "./output";
 import { useNarrowScreen } from "./phone";
 import { type Lane, RecorderStrip, lanesFor } from "./recorder";
@@ -32,7 +33,7 @@ export type OrderAndRunProps = {
   before?: string;
   /** Code that always runs last. Shown below the lines. */
   after?: string;
-  /** What the program controls: the rover, the planar arm or the single motor. */
+  /** What the program controls: the rover, the arm on its bench or the single motor. */
   kind: LabKind;
   /** The name of a scene, or an object describing one, exactly as a code lab takes it. */
   scene?: SceneInput;
@@ -309,12 +310,10 @@ function Puzzle({
                 "[&>[role=listitem]]:[counter-increment:line] [&>[role=listitem]]:before:absolute [&>[role=listitem]]:before:right-full [&>[role=listitem]]:before:top-1/2 [&>[role=listitem]]:before:mr-2.5",
                 "[&>[role=listitem]]:before:-translate-y-1/2 [&>[role=listitem]]:before:font-mono [&>[role=listitem]]:before:text-xs [&>[role=listitem]]:before:font-medium [&>[role=listitem]]:before:text-ink-3",
                 "[&>[role=listitem]]:before:content-[counter(line)] [&>[data-divider]~[role=listitem]]:before:hidden",
-                // A line too long for its tile wraps, its later rows set in past any indentation, instead of being cut off.
+                // A line too long for its tile wraps instead of being cut off. `hangOf` says where its later rows start.
                 "[&>[role=listitem]>span:first-of-type]:whitespace-pre-wrap [&>[role=listitem]>span:first-of-type]:[overflow-wrap:anywhere]",
-                "[&>[role=listitem]>span:first-of-type]:pl-[6ch] [&>[role=listitem]>span:first-of-type]:[text-indent:-6ch]",
                 // On a phone the code is the editor's size, so that most lines keep to one row.
                 tight ? "@max-lg/lab:[&>[role=listitem]>span:first-of-type]:text-[0.8125rem]" : "@max-lg/lab:[&>[role=listitem]>span:first-of-type]:text-[0.84375rem]",
-                "@max-lg/lab:[&>[role=listitem]>span:first-of-type]:pl-[4ch] @max-lg/lab:[&>[role=listitem]>span:first-of-type]:[text-indent:-4ch]",
               )}
               style={{ counterReset: `line ${head.length}` } as CSSProperties}
             >
@@ -336,6 +335,7 @@ function Puzzle({
                     position={position}
                     count={order.length}
                     onMove={(by) => move(position, by)}
+                    hang={hangOf(shown(texts[line]))}
                   />
                 ),
               )}
@@ -372,6 +372,7 @@ function Puzzle({
           </div>
           <div className={cn("relative w-full", scene.kind === "motor" ? "bg-sunken" : "bg-stage")} style={{ aspectRatio: viewAspect(scene) }} data-lab-viewport>
             <LabViewport lab={lab} scene={scene} reads={reads} />
+            {kind === "arm" && <BenchBadge lab={lab} />}
           </div>
           <RecorderStrip lab={lab} lanes={lanes} scene={scene} />
           <Transport lab={lab} />
@@ -395,6 +396,11 @@ function Puzzle({
   );
 }
 
+/** Where the later rows of a line that wraps start, in characters: two in from the line's own first word. */
+function hangOf(line: string): number {
+  return line.length - line.trimStart().length + 2;
+}
+
 /** Code that is part of the program but not of the puzzle: numbered like the tiles, and still. */
 function FixedLines({ lines, from, small, className }: { lines: string[]; from: number; /** The smaller type the tiles have on a phone when their lines are far in. */ small: boolean; className?: string }) {
   return (
@@ -402,8 +408,10 @@ function FixedLines({ lines, from, small, className }: { lines: string[]; from: 
       {lines.map((line, i) => (
         <div key={i} className="flex min-w-0 items-baseline gap-2.5">
           <span className="w-[1.125rem] shrink-0 text-right text-xs font-medium text-ink-3">{from + i}</span>
-          {/* Wraps as the tiles do: later rows set in by six characters. The 2.875rem is the width of a tile's handle. */}
-          <span className="min-w-0 whitespace-pre-wrap pl-[calc(2.875rem+6ch)] [overflow-wrap:anywhere] [text-indent:-6ch]">{line === "" ? " " : line}</span>
+          {/* Wraps as the tiles do. The 2.875rem is the width of a tile's handle. */}
+          <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]" style={{ paddingLeft: `calc(2.875rem + ${hangOf(line)}ch)`, textIndent: `-${hangOf(line)}ch` }}>
+            {line === "" ? " " : line}
+          </span>
         </div>
       ))}
     </div>

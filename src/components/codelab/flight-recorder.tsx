@@ -7,11 +7,12 @@ import type { StateTone } from "@/components/robot/state-machine/model";
 import type { StageStatus } from "@/components/stage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { DEFAULT_MAX_TIME, type Recording, type ReplaySpec, type Scene, SceneError, readReplayLink, replayName, replayWorld, unpackReplay } from "@/lib/python";
+import { DEFAULT_MAX_TIME, type Recording, type ReplaySpec, type Scene, SceneError, isBench, readReplayLink, replayName, replayWorld, unpackReplay } from "@/lib/python";
+import type { Beside } from "./bench";
 import { useDelayed, useStable } from "./hooks";
 import { CodeText } from "./inline";
 import { type Mark, type PickMoment, type Player, judgePick, numberMarks } from "./playback";
-import { type Lane, type StateLook, type TimeFlag, lanesFor } from "./recorder";
+import { type Lane, type StateLook, type TimeFlag, lanesFor, usualLanes } from "./recorder";
 import { DeckRow, RecorderDeck, SetupProblem, WorldNotes, usePlayer } from "./recorder-deck";
 import { useLabRun, useSharedLab } from "./registry";
 import { type RunJob, useComputedRun, useSeen } from "./replay-run";
@@ -30,9 +31,11 @@ export type FlightRecorderProps = {
   mode?: "full" | "replay";
   /**
    * The lanes under the picture, top to bottom. A rover run shows `["wheels"]` unless told otherwise, with the
-   * state lane above it when the program plotted its state.
+   * state lane above it when the program plotted its state, and a run of the arm on its bench `["joints", "grip"]`.
    */
   lanes?: Lane[];
+  /** A run of the arm on its bench: what a code lab's `beside` puts in step with the picture. "joint-space" shows the run in both views. */
+  beside?: Beside;
   /**
    * The states in the order of the lab's `machine`, so that the state lane gives each the colour it has in the lab.
    * A recorder of a lab on the page (`source: { lab }`) takes them from that lab, and a replay link carries its lab's:
@@ -153,6 +156,7 @@ function Recorder({
   scene,
   mode = "full",
   lanes: asked,
+  beside,
   states: rawStates,
   colours: rawColours,
   look,
@@ -185,7 +189,7 @@ function Recorder({
   const askedLanes = useStable(asked);
   // With no lanes asked for, a run that plotted its state shows it: the wheels alone say little about a state machine.
   const hasStates = Boolean(take?.texts.has("state"));
-  const lanes = useMemo(() => lanesFor(scene.kind, askedLanes ?? (hasStates ? ["state", "wheels"] : undefined)), [scene.kind, askedLanes, hasStates]);
+  const lanes = useMemo(() => lanesFor(scene.kind, askedLanes ?? (isBench(scene) ? [...(hasStates ? (["state"] as const) : []), ...usualLanes(scene)] : hasStates ? ["state", "wheels"] : undefined)), [scene, askedLanes, hasStates]);
   const ownStates = useStable(rawStates);
   const ownColours = useStable(rawColours);
   const states = useMemo<StateLook | undefined>(() => (ownStates || ownColours ? { states: ownStates ?? look?.states ?? [], colours: ownColours ?? look?.colours } : look), [ownStates, ownColours, look]);
@@ -214,7 +218,7 @@ function Recorder({
   else if (!take && problem) status = { tone: "red", text: "Could not run" };
 
   return (
-    <RecorderDeck frame={frame} player={player} scene={scene} mode={mode} lanes={lanes} states={states} within={within} title={title} status={status} flags={flags} caption={caption} over={<WorldNotes player={player} pins={numbered} />}>
+    <RecorderDeck frame={frame} player={player} scene={scene} mode={mode} lanes={lanes} beside={isBench(scene) ? beside : undefined} states={states} within={within} title={title} status={status} flags={flags} caption={caption} over={<WorldNotes player={player} pins={numbered} />}>
       {!take && !busy && (problem || idle) && (
         <DeckRow className={cn("text-sm font-semibold leading-snug", problem ? "text-red" : "text-ink-2")} data-recorder-idle>
           {problem ?? idle}

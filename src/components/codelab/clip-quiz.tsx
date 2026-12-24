@@ -14,7 +14,7 @@ import { SPEEDS, type Speed } from "./controller";
 import { useDelayed, useStable } from "./hooks";
 import { CodeText } from "./inline";
 import { type ClipOption, causeStretch, rightOption } from "./playback";
-import { type Lane, type StateLook, type TimeFlag, lanesFor } from "./recorder";
+import { type Lane, type StateLook, type TimeFlag, lanesFor, usualLanes } from "./recorder";
 import { DeckRow, RecorderDeck, SetupProblem, WorldNotes, usePlayer } from "./recorder-deck";
 import { type RunJob, useComputedRun, useSeen, useStored, writeStored } from "./replay-run";
 
@@ -24,9 +24,9 @@ export type ClipQuizProps = {
    * `setpoint:clip:<id>` (so a summary can count the answers, and a return visit shows the clip answered).
    */
   id?: string;
-  /** The failing run: a rover scene, the program, and what makes this run go wrong. It is simulated in the page, out of sight. */
+  /** The failing run: a scene of the rover's or of the arm's bench, the program, and what makes this run go wrong. It is simulated in the page, out of sight. */
   replay: ClipSpec;
-  /** Recorder lanes under the clip. `["wheels", "range"]` unless told otherwise. */
+  /** Recorder lanes under the clip. `["wheels", "range"]` unless told otherwise, and for the arm on its bench `["joints", "grip"]`. */
   lanes?: Lane[];
   /** The states in the order of the lab's `machine`, so that the state lane gives each the colour it has in the lab. */
   states?: string[];
@@ -40,13 +40,12 @@ export type ClipQuizProps = {
   question: string;
   /** One per answer. Exactly one is `correct`. `feedback` is shown when the learner picks it; `lesson` is the slug of the lesson to revisit. */
   options: ClipOption[];
-  /** Where it went wrong: the time, what to say about it, and the place to ring (the rover's own position unless `x` and `y` say otherwise; `r` in metres). */
+  /** Where it went wrong: the time, what to say about it, and the place to ring (the rover's own position, or the arm's hand, unless `x` and `y` say otherwise; `r` in metres). */
   cause: { t: number; label: string; x?: number; y?: number; r?: number };
   /** The name in the strip above the picture. The scene's own unless given. */
   title?: string;
 };
 
-const DEFAULT_LANES: Lane[] = ["wheels", "range"];
 /** A clip longer than this, s, has speeds to choose from. */
 const LONG_CLIP = 20;
 const STORE = "setpoint:clip:";
@@ -102,7 +101,8 @@ function Clip({ id, job, lanes: asked, states: rawStates, colours: rawColours, s
   const player = usePlayer(run.take, frame, { autoplay: true, speed });
   const reduced = useReducedMotion();
   const askedLanes = useStable(asked);
-  const lanes = useMemo(() => lanesFor("rover", askedLanes ?? DEFAULT_LANES), [askedLanes]);
+  const { scene } = job.world;
+  const lanes = useMemo(() => lanesFor(scene.kind, askedLanes ?? usualLanes(scene)), [scene, askedLanes]);
   const ownStates = useStable(rawStates);
   const ownColours = useStable(rawColours);
   const states = useMemo<StateLook | undefined>(() => (ownStates || ownColours ? { states: ownStates ?? [], colours: ownColours } : undefined), [ownStates, ownColours]);
@@ -156,7 +156,7 @@ function Clip({ id, job, lanes: asked, states: rawStates, colours: rawColours, s
       <RecorderDeck
         frame={frame}
         player={player}
-        scene={job.world.scene}
+        scene={scene}
         mode="full"
         lanes={lanes}
         states={states}

@@ -221,7 +221,8 @@ export const API_DOCS: ApiDoc[] = [
     signature: "arm.joints()",
     snippet: "joints()",
     returns: "list of radians",
-    summary: "The joint angles right now, from the base outward.",
+    summary: "The joint angles right now: the shoulder's from level, then the elbow's from the line of the upper arm.",
+    example: "shoulder, elbow = arm.joints()",
   },
   {
     owner: "arm",
@@ -229,7 +230,7 @@ export const API_DOCS: ApiDoc[] = [
     kind: "method",
     signature: "arm.set_joints([q1, q2])",
     snippet: "set_joints([${q1}, ${q2}])",
-    summary: "Ask the joints to go to these angles. They turn at a limited speed, so sleep() to let them get there.",
+    summary: "Start turning the joints to these angles and go straight on to the next line. They arrive together. Time only passes in sleep(), so follow it with one.",
     example: "arm.set_joints([1.2, -0.8])",
   },
   {
@@ -238,7 +239,7 @@ export const API_DOCS: ApiDoc[] = [
     kind: "method",
     signature: "arm.move_joints([q1, q2])",
     snippet: "move_joints([${q1}, ${q2}])",
-    summary: "Go to these joint angles and wait until the arm arrives.",
+    summary: "Turn the joints to these angles and wait until the arm arrives, or until something stops it.",
     example: "arm.move_joints([1.2, -0.8])",
   },
   {
@@ -248,7 +249,7 @@ export const API_DOCS: ApiDoc[] = [
     signature: "arm.tip()",
     snippet: "tip()",
     returns: "(x, y) in metres",
-    summary: "Where the tool tip is.",
+    summary: "Where the hand is, measured from the shoulder. The hand is the wrist: the fingertips meet 5 cm below it.",
     example: "x, y = arm.tip()",
   },
   {
@@ -257,7 +258,7 @@ export const API_DOCS: ApiDoc[] = [
     kind: "method",
     signature: "arm.grip(closed)",
     snippet: "grip(${True})",
-    summary: "Close the gripper with True, open it with False. Closing over an object picks it up.",
+    summary: "Close the fingers with True, open them with False. They take 0.2 s and the program goes straight on, so sleep(0.2) before you lift.",
     example: "arm.grip(True)",
   },
   {
@@ -267,10 +268,21 @@ export const API_DOCS: ApiDoc[] = [
     signature: "arm.holding()",
     snippet: "holding()",
     returns: "name or None",
-    summary: "The name of the object in the gripper, or None when it is empty.",
+    summary: "What the fingers hold, as \"red box\", or None when they hold nothing.",
+    example: 'if arm.holding() == "red box":',
   },
-  { owner: "arm", name: "LINKS", kind: "constant", signature: "arm.LINKS", returns: "list of metres", summary: "The length of each link, from the base outward." },
-  { owner: "arm", name: "LIMITS", kind: "constant", signature: "arm.LIMITS", returns: "list of (min, max)", summary: "How far each joint can turn, in radians." },
+  {
+    owner: "arm",
+    name: "look",
+    kind: "method",
+    signature: "arm.look()",
+    snippet: "look()",
+    returns: "(colour, kind, x) or None",
+    summary: "What the camera over the pad sees: the item's colour, its kind, and how far out its middle is in metres. None while the pad is empty. Only on a bench with a camera.",
+    example: "colour, kind, x = arm.look()",
+  },
+  { owner: "arm", name: "LINKS", kind: "constant", signature: "arm.LINKS", returns: "list of metres", summary: "The length of the upper arm, then of the forearm." },
+  { owner: "arm", name: "LIMITS", kind: "constant", signature: "arm.LIMITS", returns: "list of (min, max)", summary: "How far the shoulder and then the elbow can turn, in radians." },
 
   // --- motor ----------------------------------------------------------------
   {
@@ -287,6 +299,15 @@ export const API_DOCS: ApiDoc[] = [
   { owner: "motor", name: "MAX_INPUT", kind: "constant", signature: "motor.MAX_INPUT", returns: "volts", summary: "The largest input the motor accepts." },
 
   // --- what the lesson tells the robot --------------------------------------
+  {
+    owner: "task",
+    name: "bins",
+    kind: "constant",
+    signature: "task.bins",
+    returns: "{colour: (x, y)}",
+    summary: "Each bin by its colour: how far across its middle is, and how high the tops of its sides are, both from the shoulder. Only on the sorting bench.",
+    example: 'x, y = task.bins["red"]',
+  },
   {
     owner: "task",
     name: "start",

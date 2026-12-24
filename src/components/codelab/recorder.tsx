@@ -5,15 +5,18 @@ import { type StateTone, stateTones } from "@/components/robot/state-machine/mod
 import { type Tokens, useRedraw, useTokens } from "@/components/stage";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/math/vec";
-import { type EstimateGap, type ProgramKind, type Recording, type RoverScene, SIM_DT, type Scene, type TextRun, beliefOf, countUntil, roverParams } from "@/lib/python";
+import { type EstimateGap, type ProgramKind, type Recording, type RoverScene, SIM_DT, type Scene, type TextRun, beliefOf, countUntil, isBench, roverParams } from "@/lib/python";
+import { BENCH_COLUMN, itemName } from "@/lib/python/arm-bench";
 import { DEFAULT_MOTOR } from "@/lib/sim";
+import { BENCH_ARM, fingerOffset } from "@/lib/sim/bench-arm";
 import { useLabFrame } from "./controller";
 import type { Playback } from "./playback";
 
 /**
  * What a lane of the recorder strip shows.
  * - wheels: what the program told each wheel, as orange steps. Left on top, right below.
- * - speed: how fast each wheel really turned.
+ * - speed: how fast each wheel really turned. For the arm on its bench, each joint: shoulder on top, elbow below, a
+ *   full row being the joints' 2 rad/s.
  * - range: the distance sensor's readings.
  * - line: one row per line sensor, dark while it sees tape.
  * - encoders: wheel ticks counted so far.
@@ -23,20 +26,31 @@ import type { Playback } from "./playback";
  *   `estimate` check allows.
  * - command: a motor lab's own lane. The voltage the motor was given, as orange steps about a zero line, between two
  *   dashed lines at the driver's limit; a stretch spent on the limit has a dark cap along that line.
+ * - joints: the bench arm's own lane. Its two joint angles, shoulder on top and elbow below, each row as tall as that
+ *   joint's range, with a line at 0°.
+ * - effort: the bench arm's. What the load asks of each joint, from nothing at the foot of its row, with a dashed line
+ *   at the most the joint can give; red past it.
+ * - grip: the bench arm's. A band while the fingers are shut, in the colour of what they hold and with its name on it.
  * - plot:<name>: a series the program sent to plot(): a line for numbers, bands of colour for text.
  * - state: the series the program sends with plot("state", text), as bands of colour, one colour a state, with
  *   the states named under it. Any kind of lab can have it.
  */
-export type Lane = "wheels" | "speed" | "range" | "line" | "encoders" | "heading" | "bumper" | "est" | "command" | "state" | `plot:${string}`;
+export type Lane = "wheels" | "speed" | "range" | "line" | "encoders" | "heading" | "bumper" | "est" | "command" | "joints" | "effort" | "grip" | "state" | `plot:${string}`;
 
 const ROVER_LANES = new Set<string>(["wheels", "speed", "range", "line", "encoders", "heading", "bumper", "est"]);
+const ARM_LANES = new Set<string>(["joints", "speed", "effort", "grip"]);
 
 /** The lanes a lab of this kind can draw, out of the ones it was asked for. Rover labs show the wheel commands unless told otherwise. */
 export function lanesFor(kind: ProgramKind, asked: readonly Lane[] | undefined): Lane[] {
   // A program with no robot takes no simulated time, so there is no strip to draw along.
   if (kind === "python") return [];
   const lanes = asked ?? (kind === "rover" ? (["wheels"] as Lane[]) : []);
-  return [...new Set(lanes)].filter((lane) => lane === "state" || lane.startsWith("plot:") || (kind === "rover" && ROVER_LANES.has(lane)) || (kind === "motor" && lane === "command"));
+  return [...new Set(lanes)].filter((lane) => lane === "state" || lane.startsWith("plot:") || (kind === "rover" && ROVER_LANES.has(lane)) || (kind === "arm" && ARM_LANES.has(lane)) || (kind === "motor" && lane === "command"));
+}
+
+/** The lanes of a widget that shows a finished run (a clip, a flight recorder) when the lesson names none: what a run of this scene is best read from. */
+export function usualLanes(scene: Scene): Lane[] {
+  return isBench(scene) ? ["joints", "grip"] : ["wheels", "range"];
 }
 
 /**
@@ -48,11 +62,14 @@ export type StateLook = { states: readonly string[]; colours?: Readonly<Record<s
 /** The series a lane draws from when it is one the program plots: "state" for the state lane. */
 const seriesOf = (lane: Lane): string | null => (lane === "state" ? "state" : lane.startsWith("plot:") ? lane.slice(5) : null);
 
+/** The order states take their colours in on the bench, where red, yellow and blue are the items' own. */
+const BENCH_TONES: readonly StateTone[] = ["green", "violet", "orange", "cyan", "accent", "red", "yellow"];
+
 /**
  * A colour for every value a text series has taken: the machine's states first, in its order and colours, then
  * every other value in the order it first appeared. The same value keeps its colour as a run grows.
  */
-export function textTones(runs: readonly TextRun[] | undefined, look?: StateLook): { names: string[]; tones: Record<string, StateTone> } {
+export function textTones(runs: readonly TextRun[] | undefined, look?: StateLook, onBench = false): { names: string[]; tones: Record<string, StateTone> } {
   const names = [...(look?.states ?? [])];
   const seen = new Set(names);
   for (const run of runs ?? []) {
@@ -60,7 +77,12 @@ export function textTones(runs: readonly TextRun[] | undefined, look?: StateLook
     seen.add(run.value);
     names.push(run.value);
   }
-  return { names, tones: stateTones(names, look?.colours) };
+  const own: Record<string, StateTone> = { ...look?.colours };
+  if (onBench) {
+    const spare = BENCH_TONES.filter((tone) => !Object.values(own).includes(tone));
+    names.filter((name) => !own[name]).forEach((name, i) => (own[name] = spare[i % Math.max(1, spare.length)] ?? "green"));
+  }
+  return { names, tones: stateTones(names, own) };
 }
 
 /** Under the bands of a state lane: the name of every state beside its colour, px. */
@@ -76,7 +98,9 @@ type Look = {
   legend?: number;
 };
 
-function lookOf(lane: Lane): Look {
+function lookOf(lane: Lane, kind?: ProgramKind): Look {
+  // The bars beside an arm's picture are orange, and the same speed is one colour everywhere.
+  if (lane === "speed" && kind === "arm") return { name: "Speed", dot: "bg-orange", height: 34 };
   if (lane === "state") return { name: "State", dot: "bg-violet", height: 22, legend: LEGEND_HEIGHT };
   if (lane.startsWith("plot:")) return { name: lane.slice(5), dot: "bg-violet", height: 22 };
   const looks: Record<string, Look> = {
@@ -89,6 +113,9 @@ function lookOf(lane: Lane): Look {
     bumper: { name: "Bumper", dot: "bg-red", height: 14 },
     est: { name: "Off by", dot: "bg-violet", height: 34 },
     command: { name: "Command", dot: "bg-orange", height: 42 },
+    joints: { name: "Joints", dot: "bg-accent", height: 40 },
+    effort: { name: "Effort", dot: "bg-orange", height: 44 },
+    grip: { name: "Grip", dot: "bg-ink", height: 18 },
   };
   return looks[lane] ?? { name: lane, dot: "bg-ink-4", height: 22 };
 }
@@ -114,6 +141,19 @@ function ticks(recording: Recording, scene: RoverScene): { left: Float64Array; r
 /** The frame that holds the command in force at time t: a frame records the command that led to it. */
 const commandFrame = (recording: Recording, t: number): number => Math.max(0, Math.min(recording.count - 1, Math.floor(t / SIM_DT + 1e-6) + 1));
 
+const degrees = (radians: number): string => `${fmt((radians * 180) / Math.PI, 0)}°`;
+
+/** The arm bench's numbers: the shoulder's above the elbow's, and one word for the fingers. */
+function benchReadout(lane: Lane, recording: Recording | null, t: number): string[] {
+  const now = recording?.bench(t);
+  if (!recording || !now) return lane === "grip" ? [""] : ["", ""];
+  if (lane === "joints") return now.q.map(degrees);
+  if (lane === "speed") return recording.jointSpeeds(Math.min(recording.count - 1, Math.round(t / SIM_DT))).map((speed) => fmt(speed, 2));
+  if (lane === "effort") return now.efforts.map((effort) => fmt(effort, 2));
+  if (lane === "grip") return [now.holding ? "held" : now.fingers < OPEN_FINGERS ? "shut" : "open"];
+  return [];
+}
+
 /** The numbers shown at the right of a lane: what it reads at the playback time. */
 function readout(lane: Lane, recording: Recording | null, t: number, scene: Scene): string[] {
   const series = seriesOf(lane);
@@ -125,6 +165,7 @@ function readout(lane: Lane, recording: Recording | null, t: number, scene: Scen
     return [points && n > 0 ? fmt(points[n - 1].y, 2) : ""];
   }
   if (scene.kind === "motor") return lane === "command" ? [`${fmt(recording?.layout?.kind === "motor" ? recording.at(commandFrame(recording, t), 2) : 0, 1)} V`] : [];
+  if (isBench(scene)) return benchReadout(lane, recording, t);
   const sample = scene.kind === "rover" ? recording?.rover(t) : null;
   if (scene.kind !== "rover") return [];
   switch (lane) {
@@ -157,10 +198,10 @@ function readout(lane: Lane, recording: Recording | null, t: number, scene: Scen
 }
 
 /** How tall the strip is with these lanes, px: the lab makes room for it so the picture keeps its size. */
-export function recorderHeight(lanes: readonly Lane[]): number {
+export function recorderHeight(lanes: readonly Lane[], kind?: ProgramKind): number {
   if (lanes.length === 0) return 0;
   // The lanes, 6 px between them, 6 px above and below, and the line on top.
-  return lanes.reduce((sum, lane) => sum + lookOf(lane).height + (lookOf(lane).legend ?? 0), 0) + 6 * (lanes.length - 1) + 13;
+  return lanes.reduce((sum, lane) => sum + lookOf(lane, kind).height + (lookOf(lane, kind).legend ?? 0), 0) + 6 * (lanes.length - 1) + 13;
 }
 
 type Drawing = {
@@ -366,6 +407,106 @@ function drawGap(d: Drawing, gaps: readonly EstimateGap[]): void {
   ctx.textAlign = "left";
 }
 
+/** Half the gap between the fingers when they are open, less a hair: anything narrower is a grip that is closing or shut. */
+const OPEN_FINGERS = fingerOffset("open") - 1e-4;
+
+/** The two joints of the arm on its bench, each a line in a row as tall as the joint's own range, with 0° marked. */
+function drawJoints(d: Drawing): void {
+  const { ctx, W, H, tokens, recording } = d;
+  const gap = 4;
+  const rowH = (H - gap) / 2;
+  for (const row of [0, 1] as const) {
+    const [low, high] = BENCH_ARM.limits[row];
+    const foot = row * (rowH + gap) + rowH - 1;
+    const yOf = (angle: number): number => foot - ((angle - low) / (high - low)) * (rowH - 2);
+    ctx.fillStyle = tokens["line-strong"];
+    ctx.fillRect(0, Math.round(yOf(0)) - 0.5, W, 1);
+    pastAndFuture(d, (from, to) => {
+      ctx.strokeStyle = tokens.accent;
+      ctx.lineWidth = 1.75;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      for (let x = from; x <= to; x++) {
+        const y = yOf(recording.at(frameAt(d, x), row === 0 ? BENCH_COLUMN.shoulder : BENCH_COLUMN.elbow));
+        if (x === from) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    });
+  }
+}
+
+/** What the load asks of the two joints, each a solid shape standing on the foot of its row, with a dashed line at the most the joint can give. */
+function drawEfforts(d: Drawing): void {
+  const { ctx, W, H, tokens, recording } = d;
+  const gap = 4;
+  const rowH = (H - gap) / 2;
+  for (const row of [0, 1] as const) {
+    const limit = BENCH_ARM.effort[row];
+    const foot = Math.round(row * (rowH + gap) + rowH);
+    // The limit sits a little under the top of the row, so there is room to go past it.
+    const tall = (effort: number): number => Math.min(rowH, (effort / limit) * rowH * 0.78);
+    ctx.fillStyle = tokens["line-strong"];
+    ctx.fillRect(0, foot - 1, W, 1);
+    pastAndFuture(d, (from, to) => {
+      for (let x = from; x <= to; x++) {
+        const effort = recording.at(frameAt(d, x), row === 0 ? BENCH_COLUMN.shoulderEffort : BENCH_COLUMN.elbowEffort);
+        if (effort <= 0.002) continue;
+        ctx.fillStyle = effort > limit + 1e-6 ? tokens.red : tokens.orange;
+        const h = Math.max(2, tall(effort));
+        ctx.fillRect(x, foot - h, 1, h);
+      }
+    });
+    ctx.save();
+    ctx.strokeStyle = tokens["ink-3"];
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    const y = Math.round(foot - tall(limit)) + 0.5;
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+const ITEM_TONE = { red: "red", blue: "blue", yellow: "yellow" } as const;
+
+/** The fingers: nothing while they are open, a grey band while they are shut on nothing, and one in the item's colour, with its name, while they hold it. */
+function drawGrip(d: Drawing): void {
+  const { ctx, W, H, tokens, recording } = d;
+  const { layout } = recording;
+  if (layout?.kind !== "bench") return;
+  // Stretches of the run in which the fingers did one thing: -2 open, -1 shut on nothing, else the item they hold.
+  const what = (frame: number): number => {
+    const held = Math.round(recording.at(frame, BENCH_COLUMN.held));
+    return held >= 0 ? held : recording.at(frame, BENCH_COLUMN.fingers) < OPEN_FINGERS ? -1 : -2;
+  };
+  const px = (frame: number): number => ((frame * SIM_DT) / d.span) * W;
+  pastAndFuture(d, () => {
+    ctx.font = `700 10.5px ${d.font}`;
+    ctx.textBaseline = "middle";
+    for (let from = 0; from < recording.count; ) {
+      const now = what(from);
+      let to = from + 1;
+      while (to < recording.count && what(to) === now) to++;
+      if (now >= -1) {
+        const x0 = px(from);
+        const x1 = Math.min(W, px(to));
+        const item = now >= 0 ? layout.items[now] : null;
+        ctx.fillStyle = item ? (item.kind === "package" ? tokens["ink-3"] : tokens[ITEM_TONE[item.colour]]) : tokens["ink-4"];
+        ctx.fillRect(x0, item ? 0 : H * 0.3, Math.max(1, x1 - x0), item ? H : H * 0.4);
+        const name = item ? itemName(item) : "";
+        if (name && ctx.measureText(name).width <= x1 - x0 - 10) {
+          ctx.fillStyle = tokens.bg;
+          ctx.fillText(name, x0 + 5, H / 2 + 0.5);
+        }
+      }
+      from = to;
+    }
+  });
+}
+
 function drawLane(lane: Lane, d: Drawing, scene: Scene): void {
   const { ctx, W, H, tokens, recording } = d;
   const series = seriesOf(lane);
@@ -402,6 +543,13 @@ function drawLane(lane: Lane, d: Drawing, scene: Scene): void {
   }
   if (scene.kind === "motor" && recording.layout?.kind === "motor") {
     if (lane === "command") drawCommand(d, scene.params?.maxInput ?? DEFAULT_MOTOR.maxInput);
+    return;
+  }
+  if (recording.layout?.kind === "bench") {
+    if (lane === "joints") drawJoints(d);
+    else if (lane === "speed") twoRows(d, tokens.orange, (frame, row) => recording.jointSpeeds(frame)[row] / BENCH_ARM.jointSpeed, frameAt, false);
+    else if (lane === "effort") drawEfforts(d);
+    else if (lane === "grip") drawGrip(d);
     return;
   }
   if (scene.kind !== "rover" || recording.layout?.kind !== "rover") return;
@@ -511,10 +659,10 @@ function drawFlags(d: Drawing, flags: readonly TimeFlag[]): void {
   }
 }
 
-/** Where the world changed under the program, by a hand that lifted the rover or a box that landed: a dashed line through every lane, named in the top one. */
+/** Where something happened to the robot that its program did not do: a hand lifted the rover, a box landed, a joint of the arm gave way. A dashed line through every lane, named in the top one. */
 function drawEvents(d: Drawing, named: boolean): void {
   const { ctx, W, H, tokens } = d;
-  const events = [...d.recording.pickups.map(({ t }) => ({ t, name: "Picked up" })), ...d.recording.appeared.map(({ t }) => ({ t, name: "Box lands" }))];
+  const events = [...d.recording.pickups.map(({ t }) => ({ t, name: "Picked up" })), ...d.recording.appeared.map(({ t }) => ({ t, name: "Box lands" })), ...d.recording.gaveWay.map(({ t, joint }) => ({ t, name: joint === 0 ? "Shoulder gives way" : "Elbow gives way" }))];
   for (const { t, name } of events) {
     const x = Math.max(0.75, Math.min(W - 0.75, (t / d.span) * W));
     if (!d.future && x > d.now) continue;
@@ -547,14 +695,14 @@ function LaneRow({ lab, lane, scene, flags, states, within, top = false }: { lab
   const tokens = useTokens();
   const redraw = useRedraw();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const look = lookOf(lane);
+  const look = lookOf(lane, scene.kind);
   // A run on a real robot has no frames, so there is nothing here to draw from.
   const recording = lab.recording?.layout ? lab.recording : null;
   const values = readout(lane, recording, lab.t, scene);
   // A series of text: its values and their colours. Only the state lane takes the machine's.
   const series = seriesOf(lane);
   const runs = series !== null ? recording?.texts.get(series) : undefined;
-  const { names, tones } = textTones(runs, lane === "state" ? states : undefined);
+  const { names, tones } = textTones(runs, lane === "state" ? states : undefined, scene.kind === "arm");
   const value = series !== null && runs ? (recording?.textAt(series, lab.t) ?? null) : null;
 
   // The picture is redrawn on every playback frame, and when the lane changes size.
@@ -587,7 +735,7 @@ function LaneRow({ lab, lane, scene, flags, states, within, top = false }: { lab
     const drawing: Drawing = { ctx, W, H, tokens, recording, span, now, future: lab.complete, font: getComputedStyle(el).fontFamily || "sans-serif", tones, within };
     drawLane(lane, drawing, scene);
     if (flags && flags.length > 0) drawFlags(drawing, flags);
-    if (recording.pickups.length + recording.appeared.length > 0) drawEvents(drawing, top);
+    if (recording.pickups.length + recording.appeared.length + recording.gaveWay.length > 0) drawEvents(drawing, top);
     // Where playback is.
     ctx.fillStyle = tokens.ink;
     ctx.fillRect(Math.max(0, Math.min(W - 1.5, now - 0.75)), 0, 1.5, H);
@@ -627,8 +775,8 @@ function LaneRow({ lab, lane, scene, flags, states, within, top = false }: { lab
             </span>
           ) : (
             <span key={i} className="flex justify-between gap-1">
-              {/* Two rows are the two wheels: left above right, as in the lane. */}
-              <span className="font-semibold text-ink-4">{values.length === 2 ? (i === 0 ? "L" : "R") : ""}</span>
+              {/* Two rows are the two wheels, left above right, or the arm's two joints, shoulder above elbow, as in the lane. */}
+              <span className="font-semibold text-ink-4">{values.length === 2 ? (scene.kind === "arm" ? "SE" : "LR")[i] : ""}</span>
               {shown}
             </span>
           ),

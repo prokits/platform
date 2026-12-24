@@ -91,6 +91,7 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 | `consoleLines` | `number` | `5` | How many lines of console show without scrolling, from 3 to 30. The Plot tab is the same height. |
 | `hints` | `string[]` | none | Up to three hints, from a nudge to nearly the answer. See [Hints](#hints). |
 | `blankChoices` | `string[][]` | none | On a phone, a list to pick from for each `___` in the starter, in order. See [Blanks](#blanks). |
+| `beside` | `"joint-space" \| "speed" \| "effort"` | none | Arm labs on the bench: the square of all poses, or a bar for each joint, in step with the picture. See [Beside the picture](#beside-the-picture-beside). |
 | `recorder` | `Lane[]` | `["wheels"]` for a rover lab | The lanes of the strip under the picture. `[]` hides it. See [Recorder strip](#recorder-strip). |
 | `machine` | `{ states, arrows, colours? }` | none | Rover labs: the program's state diagram, drawn beside the picture and lit from `plot("state", state)` as the run plays. See [States](#states-text-in-plot-the-state-lane-and-the-diagram). |
 | `measure` | `string` | none | Inside a `<PredictPanel>` whose answer is `"measured"`: the number of the run to hand back. See [Inside a PredictPanel](#inside-a-predictpanel). |
@@ -200,7 +201,14 @@ To settle it yourself, give the lab `show`. `show={{ range: true }}` draws the s
 
 ### Arm
 
-A two-link arm (30 cm and 25 cm) on a table top, seen from above, with its base at the origin.
+Chapter 9's arm, seen from the side: two joints beside a table, with a gripper that hangs straight down. Its items, feeds and starts, its checks and its lanes are under [The arm on its bench](#the-arm-on-its-bench-what-chapter-9-adds).
+
+| Scene | What is in it | Ids |
+| --- | --- | --- |
+| `arm-bench` | The arm beside a bare table. The plainest arm scene. | `pad`, when the scene has one |
+| `sorting-bench` | A feeder that brings boxes and cans to a pad on the right, and a red, a blue and a yellow bin on the left. | `pad`, when the scene has one |
+
+An older arm (30 cm and 25 cm), lying on a table top and seen from above. [No lesson uses it.](#the-arm-seen-from-above)
 
 | Scene | What is in it | Ids |
 | --- | --- | --- |
@@ -249,7 +257,8 @@ Pass an object instead of a name. It starts from `base` (a scene name; the plain
 ```
 
 - **Rover:** `title`, `bounds`, `walled` (default `true`), `obstacles` (`{ kind: "rect", x, y, w, h, angle?, label? }`, `{ kind: "circle", x, y, r }`, `{ kind: "wall", a: {x, y}, b: {x, y} }`), `tapes` (`{ points: [{x, y}, ...], width, closed? }`), `goals` (`{ id, x, y, r, label? }`), `drops` (`{ x, y, w, h, label? }`: floor that ends, with `x` and `y` the centre; see [Floor that ends](#floor-that-ends-drops)), `start` (`{ x, y, theta }`, or `"random"`), `pickup` (`{ at, to? }`: see [Random starts and pickups](#random-starts-and-pickups-start-random-pickup)), `appear` (`{ at, x, y, w, h }`, or a list: see [A box that turns up](#a-box-that-turns-up-appear)), `map` (`true`, or `{ cell }`: see [The map a lesson gives](#the-map-a-lesson-gives-taskmap)), `shelf` (`plan-flat` only), `view` (`{ x: [min, max], y: [min, max] }`), `grid`, `rover` (changes to the reference rover), `scanner` (number of rays; 0 means none), `noise`.
-- **Arm:** `title`, `links`, `limits` (one `[min, max]` per link), `start` (one angle per link), `jointSpeed` (default 2 rad/s), `gripRange`, `objects` (`{ id, x, y, r, label?, tone? }`), `zones` and `targets` (`{ id, x, y, r, label? }`), `view`.
+- **Arm on its bench:** `title`, `start`, `pad`, `items`, `holding`, `feed`, `view`: see [the two benches](#the-two-benches-and-what-a-lesson-can-put-on-them).
+- **Arm seen from above** (`base: "reach-targets"` or `"pick-and-place"`): `title`, `links`, `limits` (one `[min, max]` per link), `start` (one angle per link), `jointSpeed` (default 2 rad/s), `gripRange`, `objects` (`{ id, x, y, r, label?, tone? }`), `zones` and `targets` (`{ id, x, y, r, label? }`), `view`.
 - **Motor:** `title`, `mode` (`"position"` or `"speed"`), `params` (`{ gain, tau, maxInput, deadband, load }`), `target`, `targetLabel` (what the dashed line is called, "Target" by default; `false` leaves the line out when the lab asks the learner to read the value off the plot), `tolerance`, `duration` (seconds of plot shown before a run), `visual` (`"dial"`, `"weight"` or `"spool"`, the lift's picture), `shown` (`{ name, unit, scale }`: say the angle another way, as the lift says a height in cm; see [A height, not an angle](#a-height-not-an-angle-shown)), `shade` (`true` fills the gap between the curve and the target line). `params` is taken whole: give all five or none, because a field left out goes back to the plain motor's, not the base scene's.
 
 To change one thing about a preset, name it as the base: `scene={{ base: "wall-stop", noise: { range: 0.02 } }}`.
@@ -258,7 +267,7 @@ A goal is `{ id, x, y, r, label?, noun? }`. `label` is the word drawn on it. `no
 
 A goal can also have `faint: true` (a checkpoint: a thin ring and no pad) and `after: 300` (it counts only from that time on). Both are shown under [Chapter 6's rooms](#chapter-6s-rooms-and-what-its-programs-do-in-them).
 
-A scene that cannot work (an unknown name, a scene of another kind, or a rover scene written as an object whose rover starts over a drop, outside the room or inside something solid) shows a panel headed "This code lab is set up wrong" with the reason, in place of the lab.
+A scene that cannot work (an unknown name, a scene of another kind, a rover scene written as an object whose rover starts over a drop, outside the room or inside something solid, or a bench whose arm or items cannot be where the scene puts them) shows a panel headed "This code lab is set up wrong" with the reason, in place of the lab.
 
 ## Checks
 
@@ -268,9 +277,9 @@ A `fail` text can quote what the check measured. On the built-in checks, `{value
 
 | Type | Lab | Fields | Passes when |
 | --- | --- | --- | --- |
-| `reach` | rover, arm | `goal` or `goals`, `inOrder?`, `by?` | The rover drives into each goal (the arm's tip touches each target), in order if asked, by time `by` if given. |
+| `reach` | rover, arm | `goal` or `goals`, `inOrder?`, `by?` | The rover drives into each goal (the arm's hand reaches the `pad`, or the tip of the arm seen from above each target), in order if asked, by time `by` if given. |
 | `stopped-in` | rover | `goal` | The program ends with the wheels commanded to zero and the rover's centre on the goal's pad. The label reads "Stop on pad A" (a goal with a word on it: "Stop on the “Dock” pad"). A miss is measured centre to centre, the number a learner can check against the picture: "The rover ended 25 cm from the centre of pad A. It has to end within 5 cm." |
-| `no-collisions` | rover | none | The rover never presses against a wall or an obstacle. |
+| `no-collisions` | rover, arm on its bench | none | The rover never presses against a wall or an obstacle. The arm, its fingers and what it holds never touch the table, a bin or an item it is not gripping. |
 | `finish-within` | any | `seconds` | The program reaches its last line within this many simulated seconds. |
 | `distance` | rover | `min?`, `max?` | The distance driven along the path, in metres, is in range. |
 | `final-heading` | rover | `angle`, `tolerance?` (0.15) | The rover ends facing `angle` radians, counter-clockwise from +x. |
@@ -280,8 +289,8 @@ A `fail` text can quote what the check measured. On the built-in checks, `{value
 | `trace` | any | `signal`, `stat`, then `min?` / `max?` or `near` + `tolerance`, `after?`, `before?` | A statistic of the signal (`"final"`, `"max"`, `"min"`, `"mean"`, `"abs-max"`, `"std"`), optionally over a time window, is in range. `"std"` is the spread: the standard deviation of the samples in the window. A distance held to under 10 cm is said in centimetres: "Largest y position is 3.5 cm. It should be at most 3 cm." |
 | `laps` | rover, on a track | `count`, `maxLapTime?` (seconds, or `"par"`) | The rover drives `count` laps, each within the limit. The run ends at the finish line. See [Tracks, laps and par](#tracks-laps-and-par). |
 | `stays-on-line` | rover, on tape | `maxOff?` (0.5 s) | The sensor bar is never off the tape for longer than `maxOff` seconds at a stretch. |
-| `tip-at` | arm | `target`, or `x` and `y`; `tolerance?` (0.02 m) | The tip ends on the target or the point. |
-| `placed` | arm | `object`, `zone` | The object ends inside the zone and the gripper has let go of it. |
+| `tip-at` | arm | `target`, or `x` and `y`; `tolerance?` (0.02 m; 0.002 m for the bench's `pad`) | The hand (the tip, for the arm seen from above) ends on the target or the point. |
+| `placed` | arm seen from above | `object`, `zone` | The object ends inside the zone and the gripper has let go of it. |
 | `expr` | any | `python`, `label` (required) | The Python expression is true after the run. See below. |
 | `trail-near` | rover | `shape`, `tolerance`, `closed?`, `frame?`, `messages?` | The line the rover draws follows an outline. See [Drawing a shape](#drawing-a-shape-the-pen-and-trail-near). |
 | `visited` | any | `states` | Every state listed was in charge at least once, by `plot("state", state)`. See [State checks](#state-checks). |
@@ -312,7 +321,7 @@ One example of each:
 { type: "laps", count: 2, maxLapTime: 11.9 }
 { type: "laps", count: 3, maxLapTime: "par" }
 { type: "stays-on-line", maxOff: 0.5 }
-{ type: "tip-at", target: "t3" }
+{ type: "tip-at", target: "pad" }
 { type: "tip-at", x: 0.2, y: 0.4, tolerance: 0.01 }
 { type: "placed", object: "block", zone: "tray" }
 { type: "expr", python: "arm.holding() is None", label: "The gripper ends up empty" }
@@ -335,7 +344,7 @@ One example of each:
 | Lab | Signals |
 | --- | --- |
 | rover | `x`, `y`, `heading`, `left`, `right` (wheel speeds, m/s), `left-command`, `right-command` (what the program asked for, -1 to 1), `speed`, `turn-rate`, `range` (what the sensor said, noise and all), `range-true` (the real distance straight ahead of the rover's front, which no noise touches: the one to judge parking by) |
-| arm | `q1`, `q2`, ... (joint angles), `tip-x`, `tip-y` |
+| arm | `q1`, `q2`, ... (joint angles), `tip-x`, `tip-y`; on the bench also `speed-1`, `speed-2` (the shoulder's and the elbow's, rad/s) and `effort-1`, `effort-2` (what each gives to hold the load, N·m) |
 | motor | `angle`, `speed`, `input`; in a scene with [`shown`](#a-height-not-an-angle-shown), also the scene's own name for the angle, in its unit (`height`, in cm, on the lift) |
 | any | `plot:<name>` for whatever the program sent to `plot("<name>", value)` |
 
@@ -352,7 +361,8 @@ The escape hatch. `python` is one expression, evaluated after the run in the lea
 | `fell` | rover | the time the rover went over a drop, or `None` |
 | `states`, `state_changes`, `state_times` | any | only when the program plotted text as `"state"`: the name of each stretch it spent in a state, in order; how many times the state changed; when each stretch began, s |
 | `source` | any | the text of the program that ran, for a note about how it is written |
-| `joints`, `tip`, `holding`, `objects`, `reached` | arm | final joint angles, tip `(x, y)`, held object id or `None`, `{id: [x, y]}`, target ids touched |
+| `joints`, `tip`, `holding`, `objects`, `reached` | arm | final joint angles, tip `(x, y)`, what is held (`"red box"`) or `None`, `{id: [x, y]}` (the arm seen from above only), target ids touched |
+| `collisions`, `sorted`, `wrong`, `dropped` | arm on its bench | how many times something was touched; how many fed items ended in the bin of their colour, in another bin, and anywhere else |
 | `angle`, `speed`, `input` | motor | final values |
 | `height` (the name the scene gives) | motor, in a scene with [`shown`](#a-height-not-an-angle-shown) | the final angle in the scene's unit: `sim.height` is centimetres on the lift. `values("height")` and `trace("height")` are the run in that unit |
 | `checks` | any, in a note only | whether each of the lab's checks passed, `True` or `False`, in the order of `checks` |
@@ -1241,7 +1251,7 @@ The starter goes round the room in 22.1 s and fails the last check: "80 changes 
 
 - The lane is drawn from the series called `"state"`. It is in the strip from the start, empty until the program plots a state, so the lab does not change height when it does.
 - Any other text series can have a lane too: `"plot:mood"` draws `plot("mood", ...)` as bands, with the value at the playback time in the lane's value column (cut short when long, whole in its tooltip). Only the `"state"` lane has a legend.
-- Colours are given in the order the states first appear: green, red, orange, violet, cyan, blue, yellow, then round again. With a `machine`, they follow the order of its `states` instead, and `colours` overrides any of them. These are the lane's colours and the diagram's. They are not read from `robot.led()`: if the lesson wants the band to match the status light, order the states or set `colours` to match.
+- Colours are given in the order the states first appear: green, red, orange, violet, cyan, blue, yellow, then round again. On the arm's bench, where red, yellow and blue are items, the order is green, violet, orange, cyan, blue, red, yellow. With a `machine`, they follow the order of its `states` instead, and `colours` overrides any of them. These are the lane's colours and the diagram's. They are not read from `robot.led()`: if the lesson wants the band to match the status light, order the states or set `colours` to match.
 - A very long run with many changes (the vacuum's 600 s) is a lane of thin stripes. It is still exact when scrubbed; the name inside a band is left out when the band is narrower than the name.
 - `<FlightRecorder>` and `<ClipQuiz>` draw the same lane when their `lanes` include `"state"`. A `<FlightRecorder>` given no `lanes` shows `["state", "wheels"]` when the run plotted its state, and so does `/replay`. In a lesson, say the `lanes`: a recorder of a lab on the page is one lane taller after the first run with states than before it.
 - One state should be one colour everywhere in a lesson. `<FlightRecorder source={{ lab: "that-id" }}>` takes the order and colours from that lab's `machine`. A replay link carries its lab's `states` and `colours` too, so `/replay` and a `<FlightRecorder>` of a link draw the lane as the lab did (a link made before links carried them goes by first appearance). A `<ClipQuiz>` does not know the lab: give it `states`, the same list as the lab's `machine.states`, and `colours` where the lab has them, or its colours go by order of first appearance and "turn" can be red in the clip and orange in the lab above it. A `<FlightRecorder>` takes both as well, and they win over the lab's or the link's.
@@ -1327,6 +1337,8 @@ Under a run that failed at least one check, the lab adds up to two notes from th
 | The run ended in a state it changed into at least 20 s before | Your rover spent the last 31 s in 'turn around' and never left it. Every state needs a way out. |
 | The program was in one state from start to end, for at least 20 s | Your rover never left 'explore': it was in that state from start to end. |
 | Ten changes or more, at more than 2 a second counted from the first change | Your rover changed state 3 times a second. |
+
+In an arm lab the notes say "Your arm".
 
 The rate is counted from the first change, not from the start of the run: a rover that follows a line for 9 s and then rattles against a box for 31 s is told about the rattle (94 changes in 31 s is "3 times a second"), while the `state-changes` check, which counts over the whole run, says "about 2 a second" of the same run.
 
@@ -2005,6 +2017,217 @@ A whole lab of 8.1 to 8.4, all its cases and checks, takes 25 to 150 ms in Chrom
 - **A start in a grown cell is no trouble, a goal in one is.** The searches never look at the start's own cell, so a rover beside a wall gets out (3 of 60 random starts in `lost-flat` are such places, and each has a route). A goal whose cell was grown over is never found, and `astar` gives `None`: keep a goal two cells from anything.
 - **Times differ a little from the plan's**, up to a second, and by a hundredth or so from one browser to another. Quote one decimal.
 
+## The arm on its bench: what chapter 9 adds
+
+Chapter 9's arm in Python: two joints in an upright plane beside a table, seen from the side, with a gripper that hangs straight down. It is the machine `<ArmExplorer>` and `<GripLab>` show, with its limits, contacts, efforts and grasps. `/dev/arm-lab` has each of the chapter's labs on one page, [arm-labs.md](./arm-labs.md) has them written out as MDX with their numbers, and every `arm` call is in [robot-api.md](./robot-api.md#arm-the-bench-arm-of-chapter-9-simulator-only-in-v1).
+
+```mdx
+<CodeLab
+  id="lift-the-can"
+  kind="arm"
+  scene={{ base: "arm-bench", items: [{ kind: "can", colour: "blue", x: 0.24 }] }}
+  lesson="9.5"
+  maxTime={5}
+  beside="joint-space"
+  recorder={["joints", "grip"]}
+  toolbox={["ik"]}
+  checks={[
+    { type: "expr", python: "arm.holding() == 'blue can'", label: "The fingers hold the can" },
+    { type: "tip-at", x: 0.24, y: 0.05, tolerance: 0.005 },
+    { type: "no-collisions" },
+  ]}
+  starter={`
+    from toolbox import ik
+
+    over = ik(0.24, 0.05, -1)
+    down = ik(0.24, -0.04, -1)
+    arm.move_joints(over)
+    arm.move_joints(down)
+    arm.grip(True)
+    # the fingers take 0.2 s to close
+    sleep(___)
+    arm.move_joints(over)
+    print(arm.holding())
+  `}
+  solution={`
+    from toolbox import ik
+
+    over = ik(0.24, 0.05, -1)
+    down = ik(0.24, -0.04, -1)
+    arm.move_joints(over)
+    arm.move_joints(down)
+    arm.grip(True)
+    # the fingers take 0.2 s to close
+    sleep(0.2)
+    arm.move_joints(over)
+    print(arm.holding())
+  `}
+>
+  Pick the can up. How long do the fingers need?
+</CodeLab>
+```
+
+Places are in metres from the shoulder, x to the right and y up. The table top is at y = −0.10. "The hand" is the wrist, which is what `arm.tip()` gives; the fingertips meet 5 cm below it. The arm starts straight up unless the scene says otherwise.
+
+### The two benches, and what a lesson can put on them
+
+| Scene | Lessons | What is in it |
+| --- | --- | --- |
+| `arm-bench` | 9.1 to 9.5 | The arm beside a bare table. What `kind="arm"` runs on when it names no scene. |
+| `sorting-bench` | 9.6 | The same, with a pad on the table from 0.18 to 0.28 m where a feeder puts one item at a time, a camera over it, and a red, a blue and a yellow bin on the left at −0.12, −0.21 and −0.30 m. |
+
+`scene={{ base: "arm-bench", … }}` changes a bench, and a variant's `scene` changes the lab's:
+
+| Field | What it does | Example |
+| --- | --- | --- |
+| `start` | The two joint angles the arm starts at, in radians: the shoulder's from level, the elbow's from the line of the upper arm. | `start: [1.571, -1.571]` |
+| `pad` | A yellow mark in the air for the hand. Checks call it `"pad"`. It may be out of reach. | `pad: [0.2, 0.15]` |
+| `items` | What stands on the table: a `kind`, where its middle is, and a `colour` (`"red"` unless you say `"blue"` or `"yellow"`). | `items: [{ kind: "box", colour: "red", x: 0.23 }]` |
+| `holding` | A kind of item in the fingers from the start, gripped 1 cm above its bottom. | `holding: "package"` |
+| `feed` | `sorting-bench` only. `count` items (10 unless you say) drawn from `seed`; `bottle: 4` makes the fourth a bottle lying on its side. | `feed: { seed: 1, bottle: 4 }` |
+| `view` | The part of the bench in the picture, m. | `view: { x: [-0.1, 0.45], y: [-0.17, 0.37] }` |
+| `title` | The scene's name above the picture. | `title: "The tall box"` |
+
+| Kind | Size | Weight | Friction | |
+| --- | --- | --- | --- | --- |
+| `box` | 3 × 3 cm | 0.5 N | 0.5 | |
+| `can` | 3 cm wide, 4 cm tall | 1 N | 0.4 | |
+| `bottle` | 4 cm across, on its side | 2 N | 0.3 | Squirts out unless it is gripped 1.4 to 2.6 cm above the table |
+| `package` | 4 × 4 cm | 2 N | 0.5 | Cardboard: named "package", with no colour |
+| `tall box` | 4 cm wide, 12 cm tall | | | Fixed to the table: something to keep clear of |
+
+The first three feeds, in the order the items come:
+
+| Feed | Items |
+| --- | --- |
+| 1 | red can, yellow can, yellow can, blue can, blue box, blue box, yellow box, red box, yellow can, blue box |
+| 2 | red can, yellow can, blue box, yellow box, yellow box, yellow box, red can, red box, yellow box, yellow can |
+| 3 | red can, yellow box, red box, red can, blue can, red can, yellow box, blue can, red can, blue can |
+
+The feeder puts an item's middle from 0.20 to 0.26 m out, and brings the next one 1 s after the last has landed somewhere.
+
+A bench that cannot be set up is said in place of the lab: an item off the table's end, a start past a joint's limit or with the arm in something ("The arm starts with its fingers touching the box. Move its start, or what is in its way."), a feed on `arm-bench`, a field the bench does not have.
+
+### What the picture and the console say
+
+The picture draws the bench as `<ArmExplorer>` does, with a thin blue line behind the hand for the last few seconds. Above it stands "Hand 0.20, 0.15 m"; on the sorting bench "Sorted 4 of 10", and "Wrong bin" and "Dropped" once there is one. When something is touched the part turns red and a badge names it ("Touched the tall box"); when a joint gives way the badge says which. The timeline has a red mark for a touch, a joint that gives way and an item that lands anywhere but in its bin, and a green one for an item in the right bin.
+
+| What happened | The line in the console |
+| --- | --- |
+| A move past a joint's limit | The shoulder can turn from −20° to 200°; it stopped at −20°. (or "The elbow can turn from −149° to 149°; it stopped at 149°.") Once a run for each joint. |
+| A touch | The arm touched the tall box. / The red can touched the red bin. |
+| More than a joint can hold | The shoulder gave way: holding 2 N 0.30 m out needs more than its 0.6 N·m. |
+| `arm.set_joints()` and no time after it | No time passed after `arm.set_joints()`, so the arm never moved. Time only passes inside `sleep()`. |
+
+A touch does not end the program. The arm stops where it is, a `move_joints` that is going on returns, and the next move starts from there. A held item that comes to rest on the table is not a touch.
+
+### Beside the picture: `beside`
+
+| `beside` | What stands there | Lesson |
+| --- | --- | --- |
+| `"joint-space"` | The square of all poses: the shoulder's angle across, the elbow's up, a dot for the pose. Poses in which the arm would touch something are grey. The run is drawn in it as it plays, and once it is over a dashed line shows the joint move between the run's two ends. | 9.3 |
+| `"speed"` | A bar for each joint: how fast it turns, with a mark at the 2 rad/s it cannot pass. | 9.4 |
+| `"effort"` | A bar for each joint: how hard it works to hold what the fingers hold, with a mark at the most it can give (0.6 N·m for the shoulder, 0.5 for the elbow). Red past it, when the joint gives way. | 9.4 |
+
+- The square stands at the side of the picture where the lab is wide, and under it where it is not. The bars are a row under the picture. The lab grows to make room.
+- One of the three at a time. On a scene that is not the bench the lab says so in its place.
+- `<FlightRecorder>` takes `beside` as well: `<FlightRecorder source={{ lab: "two-views" }} beside="joint-space" lanes={["joints"]} />`.
+- The grey is worked out from the bench as it stands before the run, with what the arm starts out holding. It takes about 60 ms for each case.
+- A joint's speed is its average over the last 0.04 s, in the bars and in the lane, because a program that asks for a new pose every 0.02 s turns the joint in steps.
+
+### The arm's lanes
+
+An arm lab has no [recorder strip](#recorder-strip) unless it asks for one.
+
+| Lane | Shows |
+| --- | --- |
+| `joints` | The two angles over time, shoulder above and elbow below, each row as tall as that joint's range, with a line at 0°. |
+| `speed` | How fast each joint turns, in orange, a full row being 2 rad/s. |
+| `effort` | What each joint gives to hold the load, with a dashed line at its limit. |
+| `grip` | A band while the fingers are shut: grey on nothing, in the item's colour with its name while they hold one. |
+| `state`, `plot:<name>` | As in any lab. On the bench states are coloured green, violet, orange, cyan, blue, red, yellow, so that the first ones are not mistaken for the items. |
+
+### Checks on the bench
+
+| Check | On the bench |
+| --- | --- |
+| `tip-at` | `{ type: "tip-at", target: "pad" }` (within 2 mm unless you say) or `{ type: "tip-at", x: 0.2, y: -0.04, tolerance: 0.003 }` (2 cm unless you say). It is judged when the program ends. "The hand is on the pad." / "The hand ended at (0.221, 0.075), 12 cm from (0.20, −0.04). It has to be within 3 mm." |
+| `reach` | `{ type: "reach", goal: "pad" }`, "Reach the pad": the hand was on it at any time. "The hand never reached the pad. It came within 8.5 cm of it." |
+| `no-collisions` | Reads "Touch nothing on the way". "The arm touched the red bin at 3.82 s, and there were 9 more touches after that." The item being gripped does not count. |
+| `console`, `finish-within`, `expr`, `visited`, `state-changes`, `state-count` | As in any lab. |
+| `trace`, `settles`, `overshoot` | The signals are `q1`, `q2` (the shoulder's and the elbow's angle, rad), `tip-x`, `tip-y` (m), `speed-1`, `speed-2` (rad/s) and `effort-1`, `effort-2` (N·m). `{ type: "trace", signal: "effort-1", stat: "max", max: 0.6 }` reads "Max shoulder effort at most 0.6": give it a `label`. |
+
+In an `expr` check or a note, `sim` has `joints`, `tip`, `holding`, `collisions` (how many touches), `reached`, and for a feed `sorted`, `wrong` and `dropped`: how many items ended in the bin of their colour, in another bin, and anywhere else. Items are counted, not falls: a can that drops back onto the pad ten times is one.
+
+`measure` hands `"tip-x"`, `"tip-y"`, `"q1"`, `"q2"`, `"sorted"`, `"contact"` (when something was first touched, s) or `"gave-way"` (when a joint first gave way, s) to a `<PredictPanel>` with `answer: "measured"`. The two moments have no number when it never happened, so ask for them only where it does.
+
+### Sorting, and its project
+
+9.6's lab is an ordinary [project](#projects-one-press-many-worlds): `variants` for practice, and `project` with the three feeds. "Run all three" runs them one after another and needs each to pass the lab's checks. `sorting-bench` plays Feed 1 when a lab names no feed.
+
+```tsx
+variants={[{ label: "Feed 1", scene: { feed: { seed: 1 } } }]}
+project={{ label: "Run all three", noun: "Feed", variants: [
+  { label: "Feed 1", scene: { feed: { seed: 1 } } },
+  { label: "Feed 2", scene: { feed: { seed: 2 } } },
+  { label: "Feed 3", scene: { feed: { seed: 3 } } },
+] }}
+```
+
+A feed takes about a minute of simulated time and a tenth of a second to work out. It plays at 1× until the learner asks for more. What an arm lets go of with its last line is given time to land before the checks are made. A replay link carries the feed on screen.
+
+### The arm in other widgets
+
+| Widget | On the bench |
+| --- | --- |
+| `<OrderAndRun kind="arm">` | Works: scene, checks, `recorder` and the badge on the picture. It has no `beside`. 9.5's is in [arm-labs.md](./arm-labs.md#lesson-95s-labs). |
+| A `readOnly` lab in a `<PredictPanel>` | Works, with `gate="ran"`. Give the lab an `id` of its own. |
+| `<ClipQuiz replay={{ scene: "sorting-bench", … }}>` | Works. The scene's name says that it is the arm's. Lanes are `["joints", "grip"]` unless you name others, and the ring of `cause` goes round the hand. `rover`, `payload`, `noise` and `autopilot` mean nothing there. |
+| `<FlightRecorder>` | Works for `source={{ lab }}` and a replay link, with `beside`. Lanes are `["joints", "grip"]`, with the states above them when the program plotted any. |
+| `<ExplainMoment lab>` | Works. |
+| Replay links and `/replay` | Work. The page shows the scene's name, "Sorting bench", not the feed's, and plays at 1×. |
+| `ghosts` | Work: the hand's path in earlier runs, in grey. |
+| `machine`, `noise`, `rover`, `realism`, `autopilot`, `pen`, `show`, `hardware` | Rover labs only. |
+| `<BatchRunner>` | Rover only. To run one program on many benches, give the lab `variants` or a `project`. |
+| `<ArmExplorer replay={{ lab }}>` | Not built. Use `<FlightRecorder source={{ lab }} beside="joint-space">`. |
+
+### The toolbox in chapter 9
+
+| Function | Saved in | What it does | Stands on |
+| --- | --- | --- | --- |
+| `hand_at(q1, q2)` | 9.1 | Where the hand is, `(x, y)` | `arm.LINKS` |
+| `ik(x, y, elbow)` | 9.2 | `(q1, q2)`, or `None` out of reach. `elbow` is −1 or 1, the sign of the elbow's angle: on the right −1 is elbow up, on the left 1 is. | `arm.LINKS` |
+| `move_straight(x, y, elbow, speed)` | 9.3 | Moves the hand along a line, a step every 0.02 s | `ik` |
+| `pick(x, y)` | 9.5 | Picks up what stands at x on a surface at height y, and returns `arm.holding()` | `ik`, `move_straight` |
+| `place(x, y)` | 9.6 | Swings the hand over (x, y) and lets go, the item's bottom 3 cm above y | `ik` |
+
+`ik` does not know the joints' limits: a point 5 to 10.5 cm from the shoulder gets an answer the elbow cannot reach, and the arm stops at its limit and says so.
+
+### Chapter 9's labs
+
+| Lesson | Labs, by `id` | Others |
+| --- | --- | --- |
+| [9.1](./arm-labs.md#lesson-91s-labs) | `two-joints`, `two-joints-other-arm` (opens with `two-joints`' program) | |
+| [9.2](./arm-labs.md#lesson-92s-lab) | `working-backwards` | |
+| [9.3](./arm-labs.md#lesson-93s-labs) | `two-views-joint-move`, `two-views` | a `<FlightRecorder>` of `two-views` |
+| [9.4](./arm-labs.md#lesson-94s-labs) | `awkward-poses-stretch`, `awkward-poses-carry`, `awkward-poses` | |
+| [9.5](./arm-labs.md#lesson-95s-labs) | `holding-on` | the puzzle `pick-order` |
+| [9.6](./arm-labs.md#lesson-96s-labs) | `sorting-arm` (the project), `sorting-arm-elbow`, `sorting-arm-bottle` (opens with `sorting-arm`'s program) | the clip `sorting-arm-drop`, an `<ExplainMoment>` |
+
+### The arm seen from above
+
+`reach-targets` and `pick-and-place` are an older arm: 30 and 25 cm long, lying flat on a table top and seen from above. No lesson uses them. They still work, with their own checks (`placed`, `reach` and `tip-at` with their targets) and scene fields ([Your own scene](#your-own-scene)), and have none of what this section describes: no table to touch, no efforts, no lanes, no `beside`, no camera and no bins. Use the bench for anything new.
+
+### Chapter 9: things to know
+
+- **`arm.move_joints` waits and `arm.set_joints` does not.** After `set_joints` the program goes straight on, and time only passes in `sleep()`. Both joints arrive together, the one with further to go at 2 rad/s.
+- **`arm.grip()` does not wait either.** The fingers take 0.2 s. `arm.holding()` says `None` until they have closed.
+- **A lifted item needs the wait before the lift**, or the fingers close higher up: a 3 cm box is missed, a 4 cm can is still caught.
+- **Angles are radians in programs**, degrees in the console's lines, the square and the lane.
+- **Quote the numbers of [arm-labs.md](./arm-labs.md)**, not the plan's. Moves agree to a hundredth of a second. The sorts differ by up to 4 s.
+- **In code, the lab's `arm` is an interface.** `ArmDriver` in `src/lib/python/arm-driver.ts` is what the `arm` calls go to, and the bench (`BenchModel` in `arm-bench.ts`) is one that implements it. Chapter 11's arm on a rover can be another, without a change to the calls: a program may use `robot` and `arm` together as soon as a run has both.
+- **`node --import ./scripts/ts-hooks.mjs scripts/test-arm-lab.mjs`** (`pnpm test:armlab`) holds what this section says.
+
 ## Hints
 
 ```mdx
@@ -2077,18 +2300,19 @@ Under the picture, a strip of thin lanes shows what happened over the time of th
 | Lane | Shows |
 | --- | --- |
 | `wheels` | What the program told each wheel, as solid orange steps about a zero line. Left wheel above, right below. |
-| `speed` | How fast each wheel really turned. |
+| `speed` | How fast each wheel really turned. In an arm lab, each joint. |
 | `range` | The distance sensor's readings, as dots. Faint where nothing is in range. |
 | `line` | One row per line sensor, dark while it sees tape. |
 | `encoders` | Wheel ticks counted so far. |
 | `heading` | The way the rover truly faces. A gyro that drifts reads something else. |
 | `bumper` | Red while the rover is pressed against something. |
 | `est` | Rover labs only. How far the program's estimate (`est_x`, `est_y`) was from the truth, cm, with a dashed line at what the lab's `estimate` check allows. See [The `est` lane](#the-est-lane). |
+| `joints`, `effort`, `grip` | The arm on its bench: its two angles, how hard each joint works, and what the fingers hold. See [The arm's lanes](#the-arms-lanes). |
 | `plot:<name>` | A series the program sent to `plot("<name>", value)`. Any kind of lab. A series of text is drawn as bands of colour, with its value at the playback time beside the lane. |
 | `state` | The series `plot("state", state)`: a band of colour for each stretch in a state, named, with a legend under the lane. Any kind of lab. See [The state lane](#the-state-lane). |
 | `command` | Motor labs only. The input the motor was given, as orange steps about a zero line, with the scene's limit as two dashed lines and a dark cap where the input is at the limit. See [What the motor was given](#what-the-motor-was-given-the-command-lane). |
 
-A rover lab shows `["wheels"]` unless you say otherwise. `recorder={["wheels", "range"]}` asks for more, top to bottom; `recorder={[]}` hides the strip. Arm and motor labs have no strip unless they ask for `plot:` lanes or `state`, or a motor lab for `command`. A name that is no lane is left out.
+A rover lab shows `["wheels"]` unless you say otherwise. `recorder={["wheels", "range"]}` asks for more, top to bottom; `recorder={[]}` hides the strip. Arm and motor labs have no strip unless they ask for one: `plot:` lanes and `state` in either, `joints`, `speed`, `effort` and `grip` for the arm on its bench, `command` for a motor. A name that is no lane is left out.
 
 The same lanes, with a replay of the world above them, are a widget of their own: `<FlightRecorder source={{ lab: "that-id" }}>` shows the lab's last run further down the page, with your notes on it or a moment for the learner to find. `<ExplainMoment lab="that-id">` asks the learner to pick a moment on the lab's recorder and write about it. Both are in lesson-authoring.md.
 
@@ -2301,7 +2525,7 @@ Wrap a lab in `<PredictPanel>` and the lab's Run button reads "Make your predict
 ```
 
 - The panel shows its feedback when a run has shown its outcome: it finished, or hit the time limit. A run stopped by hand does not count. Nor does a run of the learner's own edits that ends in an error (a typo should not give the answer away); they fix it and run again. When the program that ran is the one the lesson gave (a `readOnly` lab, or an untouched starter), an error is an outcome like any other and does count.
-- For a slider guess with `answer: "measured"`, give the lab `measure` and it hands that number to the panel when the run ends: `"time"` (the program's seconds), `"plot:<name>"` (the last value sent to that plot), and for a rover `"distance"` (metres driven), `"x"`, `"y"`, `"heading"` or `"range"`; for a motor `"angle"` or `"speed"`. In a motor scene with a unit of its own (the lift), `"angle"` and the scene's name (`"height"`) both hand over that unit: centimetres. With variants it is measured in the case on screen.
+- For a slider guess with `answer: "measured"`, give the lab `measure` and it hands that number to the panel when the run ends: `"time"` (the program's seconds), `"plot:<name>"` (the last value sent to that plot), and for a rover `"distance"` (metres driven), `"x"`, `"y"`, `"heading"` or `"range"`; for a motor `"angle"` or `"speed"`; for the arm on its bench `"tip-x"`, `"tip-y"`, `"q1"`, `"q2"`, `"sorted"`, `"contact"` or `"gave-way"` ([Checks on the bench](#checks-on-the-bench)). In a motor scene with a unit of its own (the lift), `"angle"` and the scene's name (`"height"`) both hand over that unit: centimetres. With variants it is measured in the case on screen.
 - A lab with checks inside a panel holds the step twice: the panel's gate is met by the first run, and the lab's own by a run that passes. That is how lesson 5.6 shows task 1's run again and then asks for task 2, in one lab: see [Lesson 5.6's labs](#lesson-56s-labs). Give the lab `gate={false}` when only the prediction should hold the step, as lesson 5.3's second lab does.
 - On a narrow lab the button reads "Predict first"; the status line gives the sentence in full.
 
@@ -2344,7 +2568,7 @@ The step between reading code and writing it. The learner drags the lines of a s
 
 **The gate.** Inside a `<Step>` the puzzle holds Continue until one of two things happens: a run passes every check, or the lines are in exactly the order you wrote them and that program has run. So with `checks`, two lines that may swap can swap ("That order works too"), and with no `checks` only your order counts. Give checks whenever the program does something you can measure. A run that fails or ends in an error counts as a miss; after three, a "Show the order" button appears, and the learner still has to run the program it gives.
 
-**What the learner sees.** A line too long for its tile wraps inside it, with the later rows set in, so nothing is cut off; a tile on a phone holds about 24 characters in a row, so short lines read best. When some line is eight or more spaces deep, a phone shows every level two spaces deep instead of four, in slightly smaller type (the program that runs keeps its own). Put a loop at the top level rather than in a function where you can. A Python error marks the tile it happened on in red and says what is wrong in the same plain words as a code lab. The console only appears when the lines contain `print(` or `plot(`. On a phone each tile has a handle to drag and Move up and Move down buttons, as `<Order>` has.
+**What the learner sees.** A line too long for its tile wraps inside it, so nothing is cut off, and its later rows start two characters in from where the line itself starts, however deep that is; a tile on a phone holds about 24 characters in a row, so short lines read best. When some line is eight or more spaces deep, a phone shows every level two spaces deep instead of four, in slightly smaller type (the program that runs keeps its own). Put a loop at the top level rather than in a function where you can. A Python error marks the tile it happened on in red and says what is wrong in the same plain words as a code lab. The console only appears when the lines contain `print(` or `plot(`. On a phone each tile has a handle to drag and Move up and Move down buttons, as `<Order>` has.
 
 ## One program, used by other widgets
 
@@ -2457,7 +2681,9 @@ Each of these passes with its `solution`. The test script reads the examples out
 </CodeLab>
 ```
 
-### Arm: pick and place
+### Arm seen from above: pick and place
+
+The older arm. An example on chapter 9's bench is under [The arm on its bench](#the-arm-on-its-bench-what-chapter-9-adds).
 
 ```mdx
 <CodeLab
@@ -2609,7 +2835,12 @@ Every error has a title, a plain explanation, and (when it adds something) Pytho
 | `robot.scan()` in a scene without a scanner | RobotError on line 1 | This robot has no 360° scanner. |
 | `input("?")` | RobotError on line 1 | input() does not work here. A robot program runs by itself and cannot wait for typing. |
 | `arm.move_joints(0.5)` | TypeError on line 1 | arm.move_joints(q) needs a list of joint angles, such as [0.5, -1.0], not a value of type float. |
-| `arm.move_joints([0.5])` | ValueError on line 1 | arm.move_joints(q) needs 2 joint angles, one per joint, but got 1. |
+| `arm.move_joints([0.5])` | ValueError on line 1 | This arm has 2 joints: give 2 angles, in radians. arm.move_joints(q) got 1. |
+| `arm.move_joints(ik(0.4, 0, -1))` with `ik` answering None | TypeError on line 3 | arm.move_joints(q) needs a list of joint angles, such as [0.5, -1.0], and got None. None is what a function gives back when it found nothing, or when it ends without a `return`. |
+| `arm.look()` on a bench with no pad for items | RobotError on line 1 | There is no camera over a pad in this scene. |
+| `task.bins` on a bench with no bins | RobotError on line 1 | There are no bins in this scene. |
+| `task.bins["red can"]` | KeyError on line 2 | There is no bin called 'red can'. `task.bins` is looked up by colour: 'red', 'blue' or 'yellow'. |
+| `colour, kind, x = arm.look()` with the pad empty | TypeError on line 2 | Line 2 uses None as if it held something. None is what a function gives back when it found nothing, or when it ends without a `return`. |
 | `robot.pose()` on a real robot | RobotError on line 1 | A real robot does not know where it is. robot.pose() only works in the simulator. |
 
 Programs that do not let time pass:
@@ -2626,7 +2857,7 @@ Not errors, but lines the lab writes into the console itself:
 
 - `The run reached its 60 s time limit and was stopped.`
 - `Stopped at 1.24 s.`
-- `Joint 1 cannot reach 5.00 rad. Its limits are -0.35 to 3.49, so it stops at 3.49.`
+- `The shoulder can turn from −20° to 200°; it stopped at 200°.` and the bench's other lines, under [What the picture and the console say](#what-the-picture-and-the-console-say). The arm seen from above says `Joint 1 cannot reach 5.00 rad. Its limits are -0.35 to 3.49, so it stops at 3.49.`
 
 ### Beginner slips
 
@@ -2675,8 +2906,9 @@ On a robot the same program runs in real time: `sleep(1)` waits one second, sens
 - `/dev/deciding` shows chapter 6's labs: the state lane and the diagram, the rooms with stools and stairs, coverage, and a project of ten generated rooms. Its programs are in `src/app/dev/deciding/programs.ts`.
 - `node --import ./scripts/ts-hooks.mjs scripts/test-deciding.mjs` (`pnpm test:deciding`) runs those programs with no browser, in the lab's real worker, and holds every number this file quotes for chapter 6. It takes about 20 s. `--pool` adds the reference vacuum in every room of the pool, with five seeds each (about a minute more).
 - `/dev/where-am-i` shows chapter 7's labs: the ghost, dots and clouds, a lab with no robot, tiles, and a project of twenty lost rovers.
-- `node --import ./scripts/ts-hooks.mjs scripts/test-lessons.mjs` (`pnpm test:lessons`) reads every `<CodeLab>`, `<OrderAndRun>` and `<ClipQuiz>` out of the lesson files and runs it with no browser: each solution has to pass all its cases and its project. Give it part of a route, such as `feedback/tuning`, for one lesson. All of them take about half a minute. Run it after any change to the lab or the simulator.
+- `node --import ./scripts/ts-hooks.mjs scripts/test-lessons.mjs` (`pnpm test:lessons`) reads every `<CodeLab>`, `<OrderAndRun>` and `<ClipQuiz>` out of the lesson files and runs it with no browser: each solution has to pass all its cases and its project. It runs the labs that [arm-labs.md](./arm-labs.md) writes out as well. Give it part of a route, such as `feedback/tuning`, for one lesson. All of them take about half a minute. Run it after any change to the lab or the simulator.
 - `/dev/finding-a-way` shows chapter 8's labs: the printed map, routes and grids over the room, a box that drops onto the route, the shelf, and the checkpoint's eight clips. `node --import ./scripts/ts-hooks.mjs scripts/test-finding-a-way.mjs` (`pnpm test:finding`) runs its programs with no browser and holds every number quoted for chapter 8. It takes about half a minute, most of it waiting for loops that never end.
+- `/dev/arm-lab` shows chapter 9's labs: the arm on its bench, the square of its poses, the bars, a pick to put in order and the sorting project (`/dev/arm-lab?preview=all` shows every step at once). Its labs are in `src/app/dev/arm-lab/labs.ts`. `node --import ./scripts/ts-hooks.mjs scripts/test-arm-lab.mjs` (`pnpm test:armlab`) runs them with no browser, each mistake the plan names included, compares Python with the chapter's TypeScript step for step, and holds every number quoted for chapter 9. It takes about ten seconds.
 - `/dev/tuning` shows chapter 5's labs. Its last five steps are the lift's labs for lessons 5.5 and 5.6 (`/dev/tuning?preview=all` shows every step at once); their programs, checks and notes are in `src/app/dev/tuning/lift.ts`.
 - `node --import ./scripts/ts-hooks.mjs scripts/test-lift.mjs` (`pnpm test:lift`) runs those programs with no browser, in the lab's real worker, and holds every number this file quotes for the lift, and what two labs under one `storageKey` keep. It takes a few seconds.
 - After installing dependencies, `node scripts/copy-pyodide.mjs` copies the Python runtime into `public/pyodide/`.
