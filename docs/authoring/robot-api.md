@@ -43,6 +43,8 @@ sleep(seconds)                # let time pass. In the simulator this advances si
 clock()                       # seconds since the program started
 plot(name, value)             # add a point (clock(), value) to the series called `name`. A number is charted; text ("follow") is drawn
                               # as bands of colour in the lab's recorder strip. One kind per series: mixing them is an error
+plot(name, (x, y))            # a cyan dot at that place in the room. Dots of one name build up (nothing is drawn on hardware)
+plot(name, [(x, y, theta)])   # a cloud: a small violet arrow for each pose in the list. It replaces the last one of that name
 print(...)                    # goes to the console panel
 ```
 
@@ -52,6 +54,7 @@ Semantics that both backends must honour:
 - When the program ends (normally, by error, or because the learner pressed Stop) the robot is stopped. On hardware this is also enforced by a firmware watchdog: no command for 500 ms means stop.
 - Sensor calls return the latest reading and take no (simulated) time.
 - `robot.wheels` clamps to ±1. `robot.drive` scales both wheels down together when a wheel would exceed full speed, so the commanded curvature is preserved.
+- `plot("est_x", x)`, `plot("est_y", y)` and `plot("est_theta", theta)` are the pose the program believes in, in the room's frame: ordinary series that the lab also draws as a violet ghost rover beside the true one. See [codelab.md](codelab.md#the-ghost-est_x-est_y-est_theta).
 - `robot.drive(v, w)` always takes both numbers. Called with one, the error names the call and what is missing: "robot.drive(v, w): missing 1 required positional argument: 'w'."
 
 From lesson 5.4 on, the steering signal of every line follower is a toolbox function the learner writes there, and the course keeps a copy of (`src/lib/python/course-toolbox.ts`):
@@ -71,6 +74,25 @@ What the code lab adds around a program, without changing what any call means (t
 - A function named on a line by itself but not called (`robot.stop` without brackets) does nothing, as in any Python; the console points at the line and shows the call.
 - `robot.heading()` is the turn since the program started, not a direction in the room: a rover that starts facing up the screen reads 0, as a real gyro does when it is switched on. The simulator's ground truth (`robot.pose()`, the Heading readout, the `heading` signal that checks and the recorder read, the `final-heading` check) stays in room coordinates.
 - In the simulator Python's `random` module starts from the same seed on every run (1, or the `seed` of the variant being run), so a program that uses it behaves the same each time it is checked. A run on a real robot starts from seed 1 too.
+
+## Task (what the lesson tells the robot; simulator only in v1)
+
+```python
+from setpoint import task     # also available as a global without importing
+
+task.start                    # (x, y, theta): where the rover starts, in the room's frame
+task.scan_at(pose)            # the readings a perfect scanner would give from pose = (x, y, theta), on the lesson's map
+task.random_pose()            # a random (x, y, theta) on open floor, at least 0.15 m from anything
+```
+
+These are the facts a lesson gives the robot, not things it senses: that is why they are not on `robot`. Chapter 8 adds the map as a grid and the goal here.
+
+- **Read-only.** `task.start = ...` raises "task values are given by the lesson and cannot be changed."
+- **`task.start`** is a tuple in the room's frame: origin at the room's centre, x to the right, y up the screen, theta anticlockwise from +x in radians. In a run with `start: "random"` the lesson does not know it either, and reading it raises "This rover is set down at random, so the lesson cannot say where it starts. Working that out is the program's job."
+- **`task.scan_at(pose)`** gives the same beams as `robot.scan()`: as many as the rover's scanner has (36 on a rover without one), straight ahead first, then counter-clockwise, from the middle of the rover, `robot.RANGE_MAX` where nothing is in range, and no noise. On a rover whose scanner has no noise, `task.scan_at(robot.pose())` is `robot.scan()`. It knows the walls and the things that stand still; glass and moving objects are not on the map. From inside something, or outside the walls, every reading is 0, so such a guess scores badly by itself. Anything but three numbers raises "scan_at needs a pose: (x, y, theta)."
+- **`task.random_pose()`** is drawn evenly over the open floor, facing anywhere from -π to π, from a stream of its own: a run draws the same poses every time, another `seed` draws others, and asking for poses changes nothing else about the run (neither the sensors' noise nor Python's `random`).
+- **None of them takes time**, and `scan_at` is made to be called a great deal: see "How fast a filter runs" in [codelab.md](codelab.md#how-fast-a-filter-runs).
+- **On a real robot** every one of them raises "This lesson's task data is only available in the simulator." In an arm, motor or no-robot lab, the error says that there is no rover.
 
 ## The toolbox (functions the learner wrote in earlier labs)
 

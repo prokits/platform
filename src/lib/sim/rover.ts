@@ -126,6 +126,11 @@ export class Rover {
   readonly noise: RoverNoise;
   private cw: CompiledWorld;
   private rng: Rng;
+  /**
+   * Where the noise on a sensor reading comes from when it is not the rover's own stream. A rover somebody else
+   * drives has one: how often a program looks must not change the slip of the wheels, or the drive would depend on it.
+   */
+  senses: Rng | null = null;
   private moving: boolean;
   /** The scene without its glass, for the scanner, and its soft things alone, for the sonar. Rebuilt when the scene moves. */
   private seen: { of: CompiledWorld; light: CompiledWorld; soft: CompiledWorld | null } | null = null;
@@ -340,7 +345,7 @@ export class Rover {
   private measureRange(): number {
     const { rangeMax, bodyRadius } = this.params;
     const origin = robotToWorld(this.pose, { x: bodyRadius, y: 0 });
-    const noise = this.noise.range ? this.rng.gauss(this.noise.range) : 0;
+    const noise = this.noise.range ? (this.senses ?? this.rng).gauss(this.noise.range) : 0;
     if (this.params.rangeModel === "sonar") {
       const heard = this.soundCone();
       // Nothing came back: the sensor reports its maximum, and there is nothing for noise to act on.
@@ -405,6 +410,20 @@ export class Rover {
     this.gyroHeading += angle;
   }
 
+  /**
+   * Lifted and set down somewhere else. Its wheels hang still while it is in the air, so the encoders do not count
+   * the move, and its gyro feels the turn: `heading()` jumps by the change of heading, the shorter way round. The
+   * time and everything else carry on.
+   */
+  carry(to: Pose): void {
+    const turn = Math.atan2(Math.sin(to.theta - this.pose.theta), Math.cos(to.theta - this.pose.theta));
+    this.pose = { x: to.x, y: to.y, theta: this.pose.theta + turn };
+    this.gyroHeading += turn;
+    this.left = 0;
+    this.right = 0;
+    this.bumper = false;
+  }
+
   /** A ring of `count` distance readings from the centre of the body, starting straight ahead and going counter-clockwise. Glass is invisible to it. */
   scan(count = 36, maxRange = this.params.rangeMax): number[] {
     const { light } = this.views();
@@ -412,7 +431,7 @@ export class Rover {
     for (let i = 0; i < count; i++) {
       const a = this.pose.theta + (i / count) * Math.PI * 2;
       const d = raycast(light, this.pose, a, maxRange);
-      out.push(clamp(d + (this.noise.range ? this.rng.gauss(this.noise.range) : 0), 0, maxRange));
+      out.push(clamp(d + (this.noise.range ? (this.senses ?? this.rng).gauss(this.noise.range) : 0), 0, maxRange));
     }
     return out;
   }
@@ -421,7 +440,7 @@ export class Rover {
   line(): number[] {
     return this.params.lineSensors.map((s) => {
       const value = reflectanceAt(this.world, robotToWorld(this.pose, s));
-      return clamp(value + (this.noise.line ? this.rng.gauss(this.noise.line) : 0), 0, 1);
+      return clamp(value + (this.noise.line ? (this.senses ?? this.rng).gauss(this.noise.line) : 0), 0, 1);
     });
   }
 

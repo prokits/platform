@@ -108,4 +108,74 @@ def stop_distance(speed):
     return s[-1] - s[0]
 `,
   },
+  // 7.1: one step of dead reckoning. The counts are the change since the last call.
+  {
+    name: "update_pose",
+    lesson: "7.1",
+    source: `import math
+
+# metres per count: 0.000576
+TICK = (2 * math.pi * robot.WHEEL_RADIUS
+        / robot.TICKS_PER_REV)
+
+def update_pose(pose, left_ticks, right_ticks):
+    x, y, theta = pose
+    # how far each wheel rolled, m
+    left = left_ticks * TICK
+    right = right_ticks * TICK
+    # how far the middle of the rover moved
+    d = (left + right) / 2
+    # how far it turned, in radians (3.1)
+    turn = (right - left) / robot.WHEEL_BASE
+    # across, then up (3.3)
+    x = x + d * math.cos(theta)
+    y = y + d * math.sin(theta)
+    return (x, y, theta + turn)
+`,
+  },
+  // 7.3: a reading as a point in the room, and the turn that faces a point.
+  {
+    name: "to_world",
+    lesson: "7.3",
+    source: `import math
+
+def to_world(pose, distance, angle):
+    # A reading distance m away, angle
+    # radians to the left of the nose,
+    # as a point in the room
+    x, y, theta = pose
+    return (x + distance * math.cos(theta + angle),
+            y + distance * math.sin(theta + angle))
+`,
+  },
+  {
+    name: "turn_to_face",
+    lesson: "7.3",
+    source: `import math
+
+def turn_to_face(pose, x, y):
+    # How far to turn, in radians, to face
+    # the point (x, y); left is positive
+    px, py, theta = pose
+    # which way the point lies from the
+    # rover, in the room
+    direction = math.atan2(y - py, x - px)
+    turn = direction - theta
+    # the same turn, between -180° and 180°
+    return math.atan2(math.sin(turn),
+                      math.cos(turn))
+`,
+  },
+  // 7.5: how well a reading fits what a guess expects.
+  {
+    name: "score",
+    lesson: "7.5",
+    source: `import math
+
+def score(expected, measured, spread):
+    # 1 when the reading is what this guess
+    # expects, falling toward 0 as they differ
+    return math.exp(-((measured - expected) / spread) ** 2 / 2)
+`,
+  },
 ];

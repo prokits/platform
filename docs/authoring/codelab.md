@@ -70,16 +70,17 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 | Prop | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `id` | `string` | required | A unique name for this lab. It comes back in results and names the learner's saved code. |
-| `kind` | `"rover" \| "arm" \| "motor"` | required | What the program controls: `robot`, `arm` or `motor`. |
+| `kind` | `"rover" \| "arm" \| "motor" \| "python"` | required | What the program controls: `robot`, `arm` or `motor`. `"python"` is a program about numbers, with no robot. See [Labs with no robot](#labs-with-no-robot-kindpython). |
 | `scene` | scene name or object | plainest scene of that kind | Where it runs. See [Scenes](#scenes). |
 | `starter` | `string` | required | The code the learner starts from. A leading blank line and shared indentation are removed, so it can be indented to match your MDX. |
 | `solution` | `string` | none | A working answer. "Show solution" unlocks after three runs that do not pass, or once the lab has been passed. It opens as a read-only `solution.py` tab that can be run. |
 | `checks` | `CheckSpec[]` | `[]` | What a passing run looks like. See [Checks](#checks). With no checks, every run that finishes without an error passes. |
-| `maxTime` | `number` | `60` | Cap on simulated seconds. |
-| `noise` | `RoverNoise` | none | Rover only. `{ range, wheelSlip, wheelBias, gyro, gyroDrift, line }`, all optional. Seeded, so every run is the same. |
+| `maxTime` | `number` | `60` | Cap on simulated seconds. With `kind="python"`: real seconds, `5`. |
+| `noise` | `RoverNoise` | none | Rover only. `{ range, wheelSlip, wheelBias, gyro, gyroDrift, line }`, all optional, or one of the course's realistic rovers by name: `"realistic-1"`, `"realistic-2"`, `"realistic-3"` (see [Realistic rovers](#realistic-rovers-a-gyro-that-drifts)). Seeded, so every run is the same. |
 | `variants` | `LabVariant[]` | none | Run the program once in each of these cases instead of once in `scene`. See [Variants](#variants-one-program-several-worlds). |
 | `require` | `number` | all of them | How many of the `variants` must pass. A case with `checks: []` is not counted. |
 | `rover` | `Partial<RoverParams> \| "cargo"` | the scene's | Rover labs: this lab's rover, in every case that names none of its own. `"cargo"` is the rover with the crate on: slower to answer, as lessons 5.7 and 5.8 need. |
+| `autopilot` | a built-in behaviour | none | Rover labs: the lesson drives, and the program senses and plots. See [A rover the lesson drives](#a-rover-the-lesson-drives-autopilot). |
 | `log` | `string[]` | none | Keep a run log under the code: one row per run with these variables' values and how the run did. See [The run log](#the-run-log). |
 | `notes` | `LabNote[]` | none | Things to say about a run beyond its checks. See [Notes](#notes-something-to-say-beyond-the-checks). |
 | `project` | `LabProject` | none | A second button that runs the program in many worlds at once, and is what passes the lab. See [Projects](#projects-one-press-many-worlds). |
@@ -243,7 +244,7 @@ Pass an object instead of a name. It starts from `base` (a scene name; the plain
 />
 ```
 
-- **Rover:** `title`, `bounds`, `walled` (default `true`), `obstacles` (`{ kind: "rect", x, y, w, h, angle?, label? }`, `{ kind: "circle", x, y, r }`, `{ kind: "wall", a: {x, y}, b: {x, y} }`), `tapes` (`{ points: [{x, y}, ...], width, closed? }`), `goals` (`{ id, x, y, r, label? }`), `drops` (`{ x, y, w, h, label? }`: floor that ends, with `x` and `y` the centre; see [Floor that ends](#floor-that-ends-drops)), `start` (`{ x, y, theta }`), `view` (`{ x: [min, max], y: [min, max] }`), `grid`, `rover` (changes to the reference rover), `scanner` (number of rays; 0 means none), `noise`.
+- **Rover:** `title`, `bounds`, `walled` (default `true`), `obstacles` (`{ kind: "rect", x, y, w, h, angle?, label? }`, `{ kind: "circle", x, y, r }`, `{ kind: "wall", a: {x, y}, b: {x, y} }`), `tapes` (`{ points: [{x, y}, ...], width, closed? }`), `goals` (`{ id, x, y, r, label? }`), `drops` (`{ x, y, w, h, label? }`: floor that ends, with `x` and `y` the centre; see [Floor that ends](#floor-that-ends-drops)), `start` (`{ x, y, theta }`, or `"random"`), `pickup` (`{ at, to? }`: see [Random starts and pickups](#random-starts-and-pickups-start-random-pickup)), `view` (`{ x: [min, max], y: [min, max] }`), `grid`, `rover` (changes to the reference rover), `scanner` (number of rays; 0 means none), `noise`.
 - **Arm:** `title`, `links`, `limits` (one `[min, max]` per link), `start` (one angle per link), `jointSpeed` (default 2 rad/s), `gripRange`, `objects` (`{ id, x, y, r, label?, tone? }`), `zones` and `targets` (`{ id, x, y, r, label? }`), `view`.
 - **Motor:** `title`, `mode` (`"position"` or `"speed"`), `params` (`{ gain, tau, maxInput, deadband, load }`), `target`, `targetLabel` (what the dashed line is called, "Target" by default; `false` leaves the line out when the lab asks the learner to read the value off the plot), `tolerance`, `duration` (seconds of plot shown before a run), `visual` (`"dial"`, `"weight"` or `"spool"`, the lift's picture), `shown` (`{ name, unit, scale }`: say the angle another way, as the lift says a height in cm; see [A height, not an angle](#a-height-not-an-angle-shown)), `shade` (`true` fills the gap between the curve and the target line). `params` is taken whole: give all five or none, because a field left out goes back to the plain motor's, not the base scene's.
 
@@ -285,6 +286,7 @@ A `fail` text can quote what the check measured. On the built-in checks, `{value
 | `coverage` | rover | `min` (0 to 1), `by?` | The rover's body has been over that share of the floor it can reach. See [The three checks](#the-three-checks). |
 | `never-stuck` | rover | `window`, `minMove` | The rover's centre never stays within `minMove` metres of one spot for `window` seconds. |
 | `no-falls` | rover, with `drops` | none | The rover's centre never crosses onto a drop. |
+| `estimate` | rover | `within`, `heading?`, `at?` | The pose the program plots as `est_x`, `est_y` and `est_theta` stays within `within` metres (and `heading` radians) of the true one; with `at`, only the last estimate by that second is judged. See [The estimate check](#the-estimate-check). |
 
 One example of each:
 
@@ -318,6 +320,8 @@ One example of each:
 { type: "coverage", min: 0.8, by: 600 }
 { type: "never-stuck", window: 20, minMove: 0.05 }
 { type: "no-falls", always: true }
+{ type: "estimate", within: 0.02 }
+{ type: "estimate", at: 60, within: 0.15, heading: 0.26 }
 ```
 
 ### Signals
@@ -404,8 +408,8 @@ What a variant can set, all optional except that each needs a name:
 | `scene` | A scene name, or an object. An object without `base` changes the lab's own `scene` (not the plainest preset), so `{ start: { x: -1, y: 0, theta: 0 } }` is the lab's room with another start. |
 | `rover` | Rover only. Changes to the rover itself, on top of the scene's: `{ motorTau: 0.1 }`. |
 | `payload` | Rover only. `true` puts the package on the rover (heavier, slower to start and stop). |
-| `noise` | Rover only. Imperfections, on top of the scene's and the lab's. |
-| `seed` | Seeds the simulator's noise and Python's `random` for this case. Without it every case uses the same seeds as a lab without variants. |
+| `noise` | Rover only. Imperfections, on top of the scene's and the lab's: `{ wheelBias: 0.006 }`, or `"realistic-1"`. |
+| `seed` | Seeds the simulator's noise and Python's `random` for this case, and where the rover is put when the scene leaves that to chance (`start: "random"`, `pickup`). Without it every case uses the same seeds as a lab without variants. |
 | `call` | One line of Python the case ends the program with. See below. |
 | `rover: "cargo"` | Rover only. The rover with the crate on, in this case alone. |
 | `knock` | Rover only. Something bumps the rover: at `t` seconds its heading jumps by `angle` radians, and the gyro feels it. `{ t: 4, angle: 0.35 }`. |
@@ -1564,6 +1568,212 @@ The pocket room's start is 4 cm right of and 5 cm below the plan's (−0.62, 0.6
 - **`storageKey` across tasks.** 6.2's two tasks and 6.3's two tasks continue one program: give both labs the same `storageKey` and the second opens with what the learner wrote in the first. Give each lab its own `id`, checks, hints and solution, and write the second lab's `starter` as the first task solved, for a learner who arrives with nothing stored. Passing the first task does not pass the second or open its solution. The rules are under [Two labs, one program](#two-labs-one-program-storagekey).
 - **The six rooms are in `src/lib/python/course-scenes.ts`**, the generator in `src/lib/sim/rooms.ts`, and coverage in `src/lib/sim/coverage.ts` (see `sim-reference.md`).
 
+## Where the robot thinks it is: what chapter 7 adds
+
+Chapter 7's programs work out where the rover is. The lab shows what they believe beside what is true, and judges the difference. Everything here works in any rover lab. `/dev/where-am-i` has each of the chapter's labs on one page, [where-am-i-labs.md](./where-am-i-labs.md) has them written out as MDX with their numbers, and [`task`](robot-api.md#task-what-the-lesson-tells-the-robot-simulator-only-in-v1), what the lesson tells the robot, is in robot-api.md.
+
+### The ghost: `est_x`, `est_y`, `est_theta`
+
+A program that plots where it believes it is gets a violet ghost rover on the stage, beside the blue one:
+
+```python
+plot("est_x", x)
+plot("est_y", y)
+plot("est_theta", theta)
+```
+
+- The three are ordinary series: they are on the Plot tab like any other, a lane `plot:est_x` draws one, and the ghost needs no prop. Metres and radians, in the room's frame. A heading that has gone past a full turn is fine.
+- Without `est_theta` the ghost is a violet dot. Without both `est_x` and `est_y` there is none.
+- It is the ghost of `<OdometryView>`, drawn over the blue rover, and it is there during the run, in the replay and while the learner scrubs, wherever a run of the lab is shown (a `<FlightRecorder>`, a replay link).
+- A program says where it is a few times a second, and the rover moves in between. The ghost is exactly on each estimate at the moment it was plotted and glides from one to the next. When the next one is somewhere a rover could not have driven to in the time (a particle filter that changes its mind), it jumps.
+
+### Dots and clouds on the stage: `plot(name, places)`
+
+```python
+plot("seen", (0.50, 1.00))      # a cyan dot at (0.50, 1.00) in the room
+plot("particles", guesses)      # guesses: a list of (x, y, theta), drawn as small violet arrows
+```
+
+- **Dots** of one name build up; the picture shows the last 2,000 up to the moment on screen. A pair is a tuple or a list of two numbers.
+- **A cloud** replaces the last one of its name. An empty list clears it. Up to 1,000 arrows are drawn; a bigger cloud is thinned evenly, in the picture only.
+- The replay shows both as they were at each moment. Neither has a lane or a line on the Plot tab, which says where to look when a program plots nothing else. A program can use up to 12 names on the stage.
+- A name keeps the kind of thing it was first given: "`plot("seen", ...)` was given a dot earlier and a cloud now. Use one kind per series."
+- Routes (`[(x, y), ...]`) and grids (a list of strings) come with chapter 8. Until then `plot` recognises them and says "plot cannot draw a line from a list of (x, y) in this lab. It draws a dot from (x, y) and a cloud from a list of (x, y, theta)." Any other list, tuple, dict, set or generator gets "plot draws a dot from (x, y), a cloud from a list of (x, y, theta), a line from a list of (x, y) and a grid from a list of strings."
+- They are for rover labs: in an arm or motor lab the error says there is no room to draw on.
+
+### The estimate check
+
+```tsx
+checks={[{ type: "estimate", within: 0.02 }]}                              // every moment (7.1, 7.3)
+checks={[{ type: "estimate", at: 60, within: 0.15, heading: 0.26 }]}       // found by then (7.5, 7.6)
+```
+
+| Field | What it does |
+| --- | --- |
+| `within` | How far the estimate may be from the rover's true place, m. Required. |
+| `heading` | How far it may face from the way the rover faces, rad, the shorter way round. Left out, the heading is not judged. |
+| `at` | Judge once: the last estimate plotted at or before this second. Left out, every estimate the program plotted is judged at the moment it was plotted. |
+
+What it says:
+
+| Run | Message |
+| --- | --- |
+| Always close enough | "Your estimate stayed within 0.3 cm of the truth." |
+| Outside at some moment | "Your estimate was more than 2 cm from the truth at 4.2 s. At worst, at 30.0 s, it was 37 cm out." The first moment outside is where to look for the mistake, and the result appears then. |
+| Heading outside | "Your estimate faced 21° away from the truth at 3.1 s. The limit is 15°." |
+| `at`, close enough | "Found at 60 s: 3 cm and 1° from the truth." |
+| `at`, too far | "At 60 s your estimate was 1.2 m from the rover." |
+| `at`, right place, wrong way | "At 60 s your estimate was in the right place, 3 cm from the rover, but facing 170° the wrong way." |
+| Nothing plotted | "No estimate was plotted. Plot est_x and est_y in the loop." |
+| `heading` asked, none plotted | "Your estimate has no heading. Plot est_theta in the loop too." |
+
+- **On the chips.** In a lab with cases, the gap is on each case's chip once it is judged: "Realistic 1 37 cm". It is the largest gap of the run, or with `at` the gap at that moment. Under 1 cm it has one decimal, from 1 m up it is in metres.
+- **In a `fail` text**, `{cm:0}` is that gap in centimetres and `{time}` the moment it was decided.
+- **With `at`**, a run that ended earlier is judged at its end. A program that stopped plotting more than a second before is judged against where the rover is by then, so an old good guess does not pass.
+- Only a rover lab can have it, and it needs the simulator: a real robot does not know the truth either.
+
+### The `est` lane
+
+`recorder={["est", "wheels"]}` adds a lane named "Off by": the gap between the ghost and the rover over the run, in cm, with a dashed line at what the lab's `estimate` check allows. The number at the right is the gap at the playback time. The scale fits the worst gap and the line, so a good estimate runs along the foot of the lane and a lost one climbs past the line. It is empty for a program that plots no estimate.
+
+### Labs with no robot: `kind="python"`
+
+A program about numbers: an editor, Run, the console and the checks. There is no picture, no playback and no recorder; the console stands where the picture would be, with the chips under it when the lab has variants.
+
+```mdx
+<CodeLab
+  id="double-it"
+  kind="python"
+  starter={`
+    def double(n):
+        return ___
+  `}
+  solution={`
+    def double(n):
+        return 2 * n
+  `}
+  checks={[{ type: "expr", python: "double(5) == 10", label: "`double(5)` gives 10", fail: "`double(5)` gave {double(5)}." }]}
+  variants={[{ call: "print(double(3))" }, { call: "print(double(20))" }]}
+>
+  Write `double(n)`.
+</CodeLab>
+```
+
+- **Checks** are `console` and `expr`. Any other kind is a mistake in the lab, and the lab says so in its place: "This lab has a check of type "reach", and a lab with kind="python" has no robot to judge." `sim` has `output` (the printed lines) and `time` (how long Python took, s: do not judge it, it is a fact about the learner's machine).
+- **`maxTime`** is real seconds, 5 unless you say otherwise. A program still going then is stopped: "Your program ran for 5 s without finishing. Is a loop missing its way out?" What it had printed stays on the console. A loop with no `sleep()` is ordinary here, and nothing asks for one.
+- **No robot.** `robot`, `arm`, `motor` and `task` say "This lab has no robot: it is about the numbers." `plot()` says to use `print()`. `sleep()` does nothing and the console says so once. The editor completes Python's own names and the program's.
+- **What works as in any lab:** blanks, hints, `solution`, `variants` (with `call`, `seed`, `checks` and `maxTime`; not `scene` or anything about a rover), `require`, `project` with `variants`, `notes`, `log`, `saves`, `toolbox`, `consoleLines`, `readOnly`, `autoRun`, `storageKey`.
+- **What has no meaning and is left out:** `scene` (an error), `recorder`, `machine`, `ghosts`, `show`, `pen`, `measure`.
+- **Size.** Side by side, the lab is as tall as its starter, from 320 to 500 px; `height` sets it. On a phone the code comes first and the console under it, both on screen: `consoleLines` (8 here) is its height there.
+- Results come at once, so the status line gives no time: "Passed", "Finished. 1 of 3 checks passed.", "Stopped".
+
+### A rover the lesson drives: `autopilot`
+
+```tsx
+autopilot={{ type: "wander", speed: 0.3, near: 0.3, clear: 0.45, turn: "random", backOff: 0.3 }}
+```
+
+A built-in behaviour has the wheels in every case of the lab, and the program runs beside it: it senses, sleeps and plots. For a lab about what the robot believes rather than how it drives (7.3, 7.5).
+
+- **Which.** The ready-made behaviours of `<DriveRoom>` and `<BatchRunner>`: `wander`, `follow-line`, `timed`, `stop-at`, `hold-distance`. Not `python`. It looks at the sensors 20 times a second.
+- **The one above is lesson 6.3's wander.** `turn: "random"` turns left or right at random at 2 rad/s, for a random 0.8 to 2.4 s and then on until the way ahead is clear past `clear`. `backOff` is how long it reverses at 0.2 m/s after a bump, before it turns. Its luck comes from the case's `seed`, so another seed is another drive. Both work wherever a `wander` does.
+- **The program's own `robot.drive`, `robot.wheels` and `robot.stop` do nothing**, and the console says once: "The lesson is driving in this lab. Your drive commands are ignored."
+- **The drive does not depend on the program.** How often a program reads the scanner changes neither the path nor the wheels' slip, so a step can compare two programs on one drive, and the numbers you quote hold for the learner's program too. (In a lab without `autopilot` the readings and the slip share one stream of random numbers, and a program that looks more often drives a slightly different path.)
+- The run ends at `maxTime`, or when the program ends. A program with no loop ends at once: the starter needs its `while True:`.
+- The Simulator / Robot switch is not offered: a real rover has only the program to drive it.
+- `<BatchRunner program={{ lab }}>`, a `<FlightRecorder>` and a replay link of such a lab have the same driver.
+
+### Random starts and pickups: `start: "random"`, `pickup`
+
+```tsx
+scene={{ base: "particle-room", start: "random" }}                         // another place for each seed
+scene={{ base: "particle-room", start: "random", pickup: { at: 30 } }}     // lifted at 30 s, set down somewhere else
+```
+
+- **`start: "random"`** sets the rover down on open floor, its centre at least 0.15 m from walls, objects and drops, facing anywhere. The place comes from the run's `seed` (7 when the lab names none), so a case with `seed: 3` starts in the same place every time, on the page before the run, in the run, in a `<BatchRunner>` and in a replay link. It does not change what the sensors read or what Python's `random` draws.
+- The lesson does not know the place either: `task.start` raises "This rover is set down at random, so the lesson cannot say where it starts. Working that out is the program's job." A scene that names a pose again (`{ base: "lost-flat", start: { x: -0.95, y: 0.2, theta: 0 } }`) is an ordinary lab.
+- **`pickup: { at }`** lifts the rover at that second and sets it down at another such place, also from the seed. `pickup: { at: 30, to: { x: 0, y: 0, theta: 1 } }` says where. It needs no random start: a lab can pick up a rover that began on its dock.
+- The wheels hang still in the air: the encoders do not count the move. The gyro feels the turn: `robot.heading()` jumps by the change of heading, the shorter way round. The trail stops and begins again, and the move is not distance driven.
+- **What the learner sees.** The rover fades out and in over 0.3 s, a badge on the picture reads "Picked up and set down" for 2.5 s, the recorder strip has a dashed line through every lane at that moment, named "Picked up" at the top, and the timeline has a dark mark. Until the pickup the run is the run it would have been without it.
+- **One per run.** A `variants` entry can have a scene of its own with `pickup` in it, on top of the lab's: `{ label: "Picked up 1", seed: 11, scene: { pickup: { at: 30 } } }`.
+- **Mistakes in a scene** are said in place of the lab: a room with no floor 0.15 m clear ("start: "random" sets the rover down on open floor, 0.15 m from anything, and this room has none."), a pickup with no time, one that sets the rover down in a wall, either in an arm or motor lab.
+
+### Realistic rovers: a gyro that drifts
+
+The course's three realistic rovers have names, and `noise` takes them wherever it takes numbers: on the lab, on a variant, in a scene, in a `<BatchRunner>` variant, in `realism`. A name is the rover's build alone. Its slip also comes from the run's `seed`, so give each of the three its own:
+
+```tsx
+variants={[
+  { label: "Realistic 1", noise: "realistic-1", seed: 1 },
+  { label: "Realistic 2", noise: "realistic-2", seed: 2 },
+  { label: "Realistic 3", noise: "realistic-3", seed: 3 },
+]}
+```
+
+| Name | Right tyre | Slip | Gyro |
+| --- | --- | --- | --- |
+| `realistic-1` | 0.6% larger than the left | 2% | drifts +0.0003 rad/s (1.03° a minute), with a little wobble |
+| `realistic-2` | 0.3% smaller | 2% | the same |
+| `realistic-3` | 0.9% larger | 2% | the same |
+
+- They are lesson 3.5's rovers, and 3.5's and 3.6's lessons spell the same numbers out. Labs of 7.5 and 7.6 put `noise="realistic-1"` on the lab and give each case a seed: one rover, many starts.
+- **The three drift by the same amount and the same way.** Only their tyres and their slip differ. Twenty rovers that each drift their own way are a `<BatchRunner>` with `vary={{ wheelBias: 0.005, wheelSlip: 0.02, gyroDrift: 0.0003 }}`: each copy's drift is drawn either way and never past 0.0006 rad/s. Adding `gyroDrift` to a batch changes nothing else about its copies.
+- The drift is in `robot.heading()` alone. A program that takes its heading from the wheels does not feel it, and the recorder's `heading` lane shows the true heading.
+
+### Chapter 7's rooms
+
+| Scene | Lesson | What is in it | Goal ids |
+| --- | --- | --- | --- |
+| `dock-room` | 7.1, 7.2 | 2.4 × 2.0 m, empty. A pad of radius 6 cm under the start, (−0.85, −0.65), facing 0.5 rad. | `dock` |
+| `station-loop` | 7.2 | Chapter 5's 4.69 m test loop with four stripes across the tape, 2 cm wide, 1.17 m apart, the first at the start. `<OdometryView mode="track">` uses it; no code lab of the chapter does. | none |
+| `particle-room` | 7.3, 7.5 | 2.4 × 2.0 m. A sofa 0.80 × 0.30 m centred at (0.50, 0.70), a cabinet 0.30 × 0.50 m at (−0.95, −0.30), a post of radius 6 cm at (0.45, −0.45). Start (−0.60, −0.60) facing 0.524 rad (30°); 7.5 sets it down at random. | none |
+| `lost-flat` | 7.6 | 2.6 × 2.2 m. A bookshelf 0.25 × 1.60 m centred at (0.55, −0.30), from the bottom wall up to y = 0.50; a cabinet 0.30 × 0.50 m at (−1.10, −0.65); a table, four legs of radius 2.5 cm at x −0.65 and −0.25, y 0.45 and 0.80; a pillar of radius 7 cm at (−0.20, −0.55). The rover is set down at random: another place for each seed. | `dock`: radius 8 cm at (1.00, −0.75), in the bay right of the bookshelf |
+
+All four are the plan's rooms to the centimetre (`scripts/test-where-am-i.mjs` and `scripts/test-odometry.mjs` hold them), and none had to move. The rover is chapter 6's: the range sensor's 12° cone, 20 readings a second, a scanner of 36 readings, about 1 cm of noise on both. In `lost-flat` the headers of the labs read "The flat", in `particle-room` "Living room".
+
+### How fast a filter runs
+
+`task.scan_at(pose)` is worked out in JavaScript: 120,000 calls of 36 readings take about 0.2 s. What is left is the learner's Python. Times for one 60 s run, four updates a second:
+
+| Program | Guesses × readings | In Node | In Chromium |
+| --- | --- | --- | --- |
+| 7.5's reference | 300 × 9 | 0.42 s | 0.45 s |
+| 7.6's reference | 500 × 12 | 0.80 s | 0.82 s; the project's twenty in 16.5 s |
+| 7.5's, all the readings | 300 × 36 | 0.75 s | |
+| 7.5's, more guesses | 1000 × 9 | 1.35 s | |
+| 7.5's, both | 1000 × 36 | 2.5 s | |
+| 7.5's, ten updates a second | 300 × 9 | 1.0 s | |
+| A ray cast of the learner's own in place of `task.scan_at`, against the four walls only | 300 × 9 | 1.2 s | |
+
+- **What a lesson has to do about it: use `task.scan_at`, and stay under about 1000 guesses.** Plain Python loops over a few hundred guesses are fine; nothing in 7.5 or 7.6 needs numpy, a smaller room or a shorter run.
+- **The limit is 4 s without a `sleep()`.** The lab ends a run that says nothing for 4 s ("Stopped: the program stopped calling sleep()"). One update of 300 guesses takes about 2 ms, so a learner meets this only with a loop that never ends. A run as a whole has no limit: 1000 guesses with every reading just takes 2.5 s to start playing.
+- **Thirty tiles** of 7.5's program take about 12 s, twenty about 8 s, and the squares fill in as they are ready. The times are from a laptop; a phone is slower, by how much has not been measured.
+
+### Chapter 7's labs
+
+Each lab as MDX, its measured numbers and what each likely mistake looks like: [Chapter 7's labs, written out](./where-am-i-labs.md).
+
+| Lesson | Labs, by `id` | Batches and clips |
+| --- | --- | --- |
+| [7.1](./where-am-i-labs.md#lesson-71s-labs) | `dead-reckoning`, `dead-reckoning-home`, `dead-reckoning-real` | |
+| [7.2](./where-am-i-labs.md#lesson-72s-labs) | `drift-and-landmarks` (continues `dead-reckoning-home`), `drift-ten-minutes` | two overlays of twenty rovers |
+| [7.3](./where-am-i-labs.md#lesson-73s-labs) | `frames-to-world`, `frames-from-the-estimate`, `frames-turn-to-face` | |
+| [7.4](./where-am-i-labs.md#lesson-74s-lab) | `belief` | |
+| [7.5](./where-am-i-labs.md#lesson-75s-labs) | `particles`, `particles-fresh` (one program) | thirty tiles, twenty tiles |
+| [7.6](./where-am-i-labs.md#lesson-76s-labs) | `lost-robot` (the project), `lost-robot-middle` (one program), `lost-robot-dock` | a clip |
+
+### Chapter 7: things to know
+
+- **The labs and the three widgets tell one story.** Driven 2 m with the right tyre 0.6% larger, a lab's estimate is 8.6 cm out, and `<OdometryView mode="straight">` says 8.6 cm; 34.3 and 34.4 cm after 4 m. A lab program that follows `station-loop` for twenty laps counts 25.8, 64.1, 10.3 and 78.5 cm short (clean, Realistic 1, 2, 3), the widget 25.6, 63.7, 10.5 and 78.2. `<BeliefBars>` and 7.4's program agree to the last printed digit. Of 100 starts, 7.5's lab with a spread of 0.10 m has found the rover after 5 updates in 29, after 10 in 43 and after 60 in 64, and `<ParticleView spread={0.1}>` in 21%, 48% and 65%; with 15 fresh guesses, 91 after 60 updates and 95%. One difference to mind: `<ParticleView>`'s own default is a spread of 0.2 m and a picked scatter that gathers in five rounds. Set `spread={0.1}` when a step compares it with the lab.
+- **The three realistic rovers drift by the same amount the same way**, 1° a minute anticlockwise. In the twenty of a `<BatchRunner>` each has its own.
+- **`est_theta` runs past a full turn.** 7.1's and 7.2's headings add up and never wrap, and this wander always turns left, so on the Plot tab `est_theta` climbs to 25 rad in 30 s and 136 rad in three minutes, and flattens `est_x` and `est_y`. The ghost and the checks do not mind. Do not send learners to the Plot tab to read x and y; the "Off by" lane is the picture to look at.
+- **`WANDER = 180` stays.** 7.1's Task 2, its step 8 and 7.2's lab share one program. A learner who goes back to 7.1 after 7.2 finds their 7.2 program there, and three minutes of wandering do not fit 7.1's 60 s: the run is stopped at 60 s, still wandering. "Restore starter code" brings 7.1's back. The step they passed stays passed.
+- **A program's saved functions bring only what they read.** Saving `update_pose` takes `import math` and `TICK` with it and leaves the program's own `pose = task.start` behind, although the function has a parameter of the same name.
+- **A lab for watching needs a check.** A lab with cases and no checks says "Passed in all 3 cases" after any run. 7.1's step 8, 7.2's step 6 and 7.6's step 9 have checks that say what happened, and `gate="ran"`.
+- **Notes need checks too.** A lab with no `checks` shows no notes.
+- **Counts can differ by one between browsers.** Whether a filter finds the rover is a close thing in some runs, and JavaScript engines round `Math.cos` in their own ways. Node and Chromium gave the same counts here. Write "about", and leave room in `require`.
+- **Try it** on `/dev/where-am-i` (add `?preview=all` to see every step at once). Its labs have "dev-" in front of their names and leave a learner's programs alone, but they do save functions to the toolbox.
+
 ## Hints
 
 ```mdx
@@ -1640,8 +1850,9 @@ Under the picture, a strip of thin lanes shows what happened over the time of th
 | `range` | The distance sensor's readings, as dots. Faint where nothing is in range. |
 | `line` | One row per line sensor, dark while it sees tape. |
 | `encoders` | Wheel ticks counted so far. |
-| `heading` | The gyro heading. |
+| `heading` | The way the rover truly faces. A gyro that drifts reads something else. |
 | `bumper` | Red while the rover is pressed against something. |
+| `est` | Rover labs only. How far the program's estimate (`est_x`, `est_y`) was from the truth, cm, with a dashed line at what the lab's `estimate` check allows. See [The `est` lane](#the-est-lane). |
 | `plot:<name>` | A series the program sent to `plot("<name>", value)`. Any kind of lab. A series of text is drawn as bands of colour, with its value at the playback time beside the lane. |
 | `state` | The series `plot("state", state)`: a band of colour for each stretch in a state, named, with a legend under the lane. Any kind of lab. See [The state lane](#the-state-lane). |
 | `command` | Motor labs only. The input the motor was given, as orange steps about a zero line, with the scene's limit as two dashed lines and a dark cap where the input is at the limit. See [What the motor was given](#what-the-motor-was-given-the-command-lane). |
@@ -1791,7 +2002,7 @@ From chapter 3 on, a learner writes a function in one lab and uses it in the nex
 </CodeLab>
 ```
 
-**Saving.** When a run of the learner's own code passes, each function named in `saves` is stored in the browser, and the status line says "Passed. `forward()` is in your toolbox now." What is stored is the function's text with everything it needs to stand alone, in the order the program has it: the top-level functions it calls, the module-level values it reads (`TICK = ...`), the imports it uses, and the comment lines directly above any of those. The test call at the bottom of the program is left behind. Running the `solution` saves nothing, and neither does a `readOnly` lab. Only a run of the `solution.py` tab counts as running the solution: a learner who types the same program into their own file has written it, and it is saved. If the program passes without a function of that name, the lab says "Passed, but your program has no function called `forward` to save to your toolbox.", so give the lab a check that fails unless the function exists (a variant with a `call` does it). The text comes back in `result.saved`.
+**Saving.** When a run of the learner's own code passes, each function named in `saves` is stored in the browser, and the status line says "Passed. `forward()` is in your toolbox now." What is stored is the function's text with everything it needs to stand alone, in the order the program has it: the top-level functions it calls, the module-level values it reads (`TICK = ...`; not one that only shares its name with a parameter or a variable of the function's own), the imports it uses, and the comment lines directly above any of those. The test call at the bottom of the program is left behind. Running the `solution` saves nothing, and neither does a `readOnly` lab. Only a run of the `solution.py` tab counts as running the solution: a learner who types the same program into their own file has written it, and it is saved. If the program passes without a function of that name, the lab says "Passed, but your program has no function called `forward` to save to your toolbox.", so give the lab a check that fails unless the function exists (a variant with a `call` does it). The text comes back in `result.saved`.
 
 Saved functions are filed by name and by the lesson they were written in, under `setpoint:toolbox` in `localStorage`.
 
@@ -1908,7 +2119,7 @@ The step between reading code and writing it. The learner drags the lines of a s
 
 A code lab or an `<OrderAndRun>` with an `id` can lend its program to other widgets on the same page. They read the code as it stands at that moment, edits included:
 
-- `<BatchRunner program={{ lab: "that-id" }}>` runs it once in each of its lanes, or twenty times with small differences. See lesson-authoring.md.
+- `<BatchRunner program={{ lab: "that-id" }}>` runs it once in each of its lanes, or twenty times with small differences, or as a grid of [tiles](./lesson-authoring.md#a-square-for-every-run-layouttiles) that each say whether the lab's checks passed. Without a `scene` the runs are in the lab's own room, with its rover, its `noise`, its `autopilot` and its random start. See lesson-authoring.md.
 - `<DrawPrediction program={{ lab: "that-id" }}>` asks the learner to draw the path first, then shows the path the program really takes.
 
 Two code labs that carry one program on from task to task are another thing: they share a `storageKey`. See [Two labs, one program](#two-labs-one-program-storagekey).
@@ -2100,6 +2311,7 @@ These are the exact strings, so that lesson text can refer to them.
 | Opened from a "Send me a link" link | This is the code from your link. |
 | Inside a PredictPanel, before the prediction | The code runs once you have made your prediction. (The Run button reads "Make your prediction first".) |
 | Finished, some checks failed | Finished in 3.00 s. 1 of 2 checks passed. |
+| A lab with `kind="python"` | Passed / Finished. 1 of 3 checks passed. / Stopped |
 | Finished, a lab with no checks | Finished in 3.00 s |
 | Cut off at the cap | Stopped at the 60 s time limit |
 | Stop pressed | Stopped at 1.24 s |
@@ -2218,6 +2430,7 @@ On a robot the same program runs in real time: `sleep(1)` waits one second, sens
 - `node --import ./scripts/ts-hooks.mjs scripts/test-codelab.mjs` drives the labs in a real browser against the running dev server. `--only=text` runs the tests whose name contains the text, and `--shots` saves a screenshot of each into `.shots/codelab-test/`. Every `<CodeLab>` example in this file is run by it.
 - `/dev/deciding` shows chapter 6's labs: the state lane and the diagram, the rooms with stools and stairs, coverage, and a project of ten generated rooms. Its programs are in `src/app/dev/deciding/programs.ts`.
 - `node --import ./scripts/ts-hooks.mjs scripts/test-deciding.mjs` (`pnpm test:deciding`) runs those programs with no browser, in the lab's real worker, and holds every number this file quotes for chapter 6. It takes about 20 s. `--pool` adds the reference vacuum in every room of the pool, with five seeds each (about a minute more).
+- `/dev/where-am-i` shows chapter 7's labs: the ghost, dots and clouds, a lab with no robot, tiles, and a project of twenty lost rovers.
 - `/dev/tuning` shows chapter 5's labs. Its last five steps are the lift's labs for lessons 5.5 and 5.6 (`/dev/tuning?preview=all` shows every step at once); their programs, checks and notes are in `src/app/dev/tuning/lift.ts`.
 - `node --import ./scripts/ts-hooks.mjs scripts/test-lift.mjs` (`pnpm test:lift`) runs those programs with no browser, in the lab's real worker, and holds every number this file quotes for the lift, and what two labs under one `storageKey` keep. It takes a few seconds.
 - After installing dependencies, `node scripts/copy-pyodide.mjs` copies the Python runtime into `public/pyodide/`.

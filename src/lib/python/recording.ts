@@ -10,6 +10,10 @@ export type PlotSample = { t: number; y: number };
 /** One stretch a text series spent on one value: the value, and when the stretch began. It lasts until the next one begins. */
 export type TextRun = { t: number; value: string };
 type Timed<T> = T & { t: number };
+/** A dot the program put on the stage, m. */
+export type PlacedDot = { t: number; x: number; y: number };
+/** A cloud of poses the program drew on the stage: x, y and theta of each, back to back. */
+export type DrawnCloud = { t: number; poses: Float32Array };
 
 /** Number of items with time <= t in a list sorted by time. */
 export function countUntil<T extends { t: number }>(items: T[], t: number): number {
@@ -24,6 +28,21 @@ export function countUntil<T extends { t: number }>(items: T[], t: number): numb
 }
 
 const TRAIL_SPACING = 0.012;
+/** Two points of a trail further apart than this, m, are not joined by driving: the rover was carried from one to the other. */
+const CARRIED = 0.05;
+
+/** A trail in the pieces the rover drove. One, unless somebody picked it up. */
+export function trailPieces(points: Vec2[]): Vec2[][] {
+  const pieces: Vec2[][] = [];
+  let from = 0;
+  for (let i = 1; i < points.length; i++) {
+    if (Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y) < CARRIED) continue;
+    pieces.push(points.slice(from, i));
+    from = i;
+  }
+  pieces.push(from === 0 ? points : points.slice(from));
+  return pieces;
+}
 
 export class Recording {
   layout: FrameLayout | null = null;
@@ -56,6 +75,14 @@ export class Recording {
   readonly knocks: Timed<{ angle: number }>[] = [];
   /** The rover went over an edge: when and where. At most one, and the run ends with it. */
   readonly falls: Timed<{ x: number; y: number }>[] = [];
+
+  /** Times somebody lifted the rover (`pickup`), and where it was set down. */
+  readonly pickups: Timed<{ x: number; y: number }>[] = [];
+
+  /** Places the program put a dot at (`plot(name, (x, y))`), by name, in time order. */
+  readonly dots = new Map<string, PlacedDot[]>();
+  /** Clouds of poses it drew (`plot(name, [(x, y, theta), ...])`), by name: each stands from its moment until the next. */
+  readonly clouds = new Map<string, DrawnCloud[]>();
 
   /** The rover's path, thinned to one point every centimetre or so, with the frame each point came from. */
   readonly trail: Vec2[] = [];
@@ -121,6 +148,16 @@ export class Recording {
       }
       this.lastText.set(name, last);
     }
+    for (const [name, flat] of batch.dots ?? []) {
+      let placed = this.dots.get(name);
+      if (!placed) this.dots.set(name, (placed = []));
+      for (let i = 0; i < flat.length; i += 3) placed.push({ t: flat[i], x: flat[i + 1], y: flat[i + 2] });
+    }
+    for (const { name, t, poses } of batch.clouds ?? []) {
+      let drawn = this.clouds.get(name);
+      if (!drawn) this.clouds.set(name, (drawn = []));
+      drawn.push({ t, poses });
+    }
     this.version += 1;
   }
 
@@ -153,6 +190,9 @@ export class Recording {
       case "fall":
         this.falls.push({ t: event.t, x: event.x, y: event.y });
         break;
+      case "pickup":
+        this.pickups.push({ t: event.t, x: event.x, y: event.y });
+        break;
     }
   }
 
@@ -182,7 +222,10 @@ export class Recording {
       hold(this.laps);
       hold(this.knocks);
       hold(this.falls);
+      hold(this.pickups);
       for (const points of this.plots.values()) hold(points);
+      for (const placed of this.dots.values()) hold(placed);
+      for (const drawn of this.clouds.values()) hold(drawn);
       for (const runs of this.texts.values()) hold(runs);
     }
     this.version += 1;
@@ -213,7 +256,10 @@ export class Recording {
     cut(this.laps);
     cut(this.knocks);
     cut(this.falls);
+    cut(this.pickups);
     for (const points of this.plots.values()) cut(points);
+    for (const placed of this.dots.values()) cut(placed);
+    for (const drawn of this.clouds.values()) cut(drawn);
     for (const [name, runs] of this.texts) {
       cut(runs);
       // What comes next is compared with the last stretch kept.
@@ -316,7 +362,9 @@ export class Recording {
     if (layout.kind === "rover") {
       if (what === "distance") {
         let total = 0;
-        for (let i = 1; i <= last; i++) total += Math.hypot(this.at(i, 0) - this.at(i - 1, 0), this.at(i, 1) - this.at(i - 1, 1));
+        // Being carried is not driving.
+        const carried = new Set(this.pickups.map((one) => Math.round(one.t / SIM_DT)));
+        for (let i = 1; i <= last; i++) if (!carried.has(i)) total += Math.hypot(this.at(i, 0) - this.at(i - 1, 0), this.at(i, 1) - this.at(i - 1, 1));
         return total;
       }
       const column = { x: 0, y: 1, heading: 2, range: 5 }[what];

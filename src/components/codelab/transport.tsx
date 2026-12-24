@@ -17,7 +17,7 @@ const FLAG_TONES: Record<TimeFlag["tone"], { fill: string; ring: string }> = {
   accent: { fill: "bg-accent", ring: "ring-accent" },
 };
 
-/** Marks on the timeline where something happened: a goal reached, a collision, and whatever the widget points at. */
+/** Marks on the timeline where something happened: a goal reached, a collision, a pickup, and whatever the widget points at. */
 function Marks({ lab, flags }: { lab: Playback; flags?: readonly TimeFlag[] }) {
   const recording = lab.recording;
   const duration = lab.duration;
@@ -25,6 +25,7 @@ function Marks({ lab, flags }: { lab: Playback; flags?: readonly TimeFlag[] }) {
   const marks = [
     ...recording.goals.map((event) => ({ t: event.t, tone: "bg-green" })),
     ...recording.hits.slice(0, 40).map((event) => ({ t: event.t, tone: "bg-red" })),
+    ...recording.pickups.map((event) => ({ t: event.t, tone: "bg-ink" })),
   ];
   const at = (t: number) => `${Math.max(0, Math.min(1, t / duration)) * 100}%`;
   return (

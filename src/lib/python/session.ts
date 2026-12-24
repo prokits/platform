@@ -8,7 +8,7 @@
  * Python reaches a session through the host object built by `createHost`.
  */
 import { type Vec2, clamp } from "@/lib/math/vec";
-import { Coverage, DEFAULT_MOTOR, LapTimer, Motor, OFF_TAPE, PAYLOAD, Rover, type RoverNoise, type RoverParams, type Track, barOffset, clampJoints, coverGrid, dropAt, firstStuck, insideGoal, tipOf, trackPoint, trackProgress } from "@/lib/sim";
+import { type BehaviourController, Coverage, DEFAULT_MOTOR, LapTimer, MapScanner, Motor, OFF_TAPE, OpenFloor, PAYLOAD, type Pose, type Rng, Rover, type RoverNoise, type RoverParams, type Track, barOffset, clampJoints, coverGrid, createBehaviour, dropAt, firstStuck, insideGoal, streamFor, tipOf, trackPoint, trackProgress } from "@/lib/sim";
 import type { Facts, Trace } from "./checks";
 import {
   type ArmScene,
@@ -24,6 +24,7 @@ import {
   type RoverScene,
   type RunEvent,
   type Scene,
+  DEFAULT_SEED,
   SIM_DT,
   motorShown,
 } from "./types";
@@ -35,6 +36,8 @@ const FLUSH_MS = 16;
 const MAX_CONSOLE_LINES = 2000;
 const MAX_LINE_LENGTH = 1000;
 const MAX_SERIES = 12;
+/** A cloud on the stage is drawn with at most this many arrows. */
+const MAX_CLOUD = 1000;
 /** The most different text values one series can take: a lane of bands, not a place for print(). */
 export const MAX_TEXT_VALUES = 24;
 const MAX_TEXT_LENGTH = 40;
@@ -61,8 +64,6 @@ const now = (): number => performance.now();
 /*  Shared: clock, console, plots, events, batching                           */
 /* -------------------------------------------------------------------------- */
 
-/** The noise seed of a lab that does not name one. Lessons quote numbers measured with it, so it stays. */
-const DEFAULT_SEED = 7;
 
 export abstract class Session {
   readonly runId: number;
@@ -80,6 +81,10 @@ export abstract class Session {
   /** A series of text: its different values, in the order they first came. Its points hold an index into this list. */
   private labels = new Map<string, string[]>();
   private labelsSent = new Map<string, number>();
+  /** What the program draws on the stage, by name: dots that build up, or a cloud that each new one replaces. */
+  private stage = new Map<string, "dot" | "cloud">();
+  private dots = new Map<string, number[]>();
+  private clouds: { name: string; t: number; poses: Float32Array }[] = [];
   protected lastFlush = now();
 
   constructor(runId: number, maxTime: number, post: Post) {
@@ -121,6 +126,7 @@ export abstract class Session {
     this.touch();
     const text = typeof value === "string";
     let points = this.series.get(name);
+    if (!points && this.stage.has(name)) throw this.mixed(name, text ? "text" : "a number");
     if (!points) {
       if (this.series.size >= MAX_SERIES) {
         throw new HostError("TooManyPlots", `plot() can draw at most ${MAX_SERIES} different series. "${name}" would be one more.`);
@@ -131,9 +137,7 @@ export abstract class Session {
       if (text) this.labels.set(name, []);
     }
     const labels = this.labels.get(name);
-    if (text !== (labels !== undefined)) {
-      throw new HostError("PlotKinds", `plot("${name}", ...) was given ${text ? "a number earlier and text now" : "text earlier and a number now"}. Use one kind per series.`);
-    }
+    if (text !== (labels !== undefined)) throw this.mixed(name, text ? "text" : "a number");
     if (!labels || !text) {
       points.push(this.clock(), value as number);
       return;
@@ -147,6 +151,50 @@ export abstract class Session {
       index = labels.push(word) - 1;
     }
     points.push(this.clock(), index);
+  }
+
+  /** A name keeps the kind of thing it was first given. */
+  private mixed(name: string, given: string): HostError {
+    const before = this.stage.has(name) ? `a ${this.stage.get(name)}` : this.labels.has(name) ? "text" : "a number";
+    return new HostError("PlotKinds", `plot("${name}", ...) was given ${before} earlier and ${given} now. Use one kind per series.`);
+  }
+
+  /** The name is for something on the stage: claim it, or say why it cannot be. */
+  private onStage(name: string, kind: "dot" | "cloud"): void {
+    if (this.stage.get(name) === kind) return;
+    if (this.stage.has(name) || this.series.has(name)) throw this.mixed(name, `a ${kind}`);
+    if (this.layout && this.layout.kind !== "rover") throw new HostError("RobotError", `plot draws a ${kind} on the floor of a rover's room, and this lab has no room.`);
+    if (this.stage.size >= MAX_SERIES) throw new HostError("TooManyPlots", `plot() can draw at most ${MAX_SERIES} different things on the stage. "${name}" would be one more.`);
+    this.stage.set(name, kind);
+  }
+
+  /** A dot at a place in the room. Dots of one name build up. */
+  plotDot(name: string, x: number, y: number): void {
+    this.touch();
+    this.onStage(name, "dot");
+    let points = this.dots.get(name);
+    if (!points) this.dots.set(name, (points = []));
+    points.push(this.clock(), x, y);
+  }
+
+  /** A cloud of poses, x, y and theta back to back. It replaces the last one of its name. A big one is thinned evenly. */
+  plotCloud(name: string, poses: Float32Array): void {
+    this.touch();
+    this.onStage(name, "cloud");
+    const n = poses.length / 3;
+    let kept = poses;
+    if (n > MAX_CLOUD) {
+      kept = new Float32Array(MAX_CLOUD * 3);
+      for (let i = 0; i < MAX_CLOUD; i++) {
+        const from = Math.floor((i * n) / MAX_CLOUD) * 3;
+        kept.set(poses.subarray(from, from + 3), i * 3);
+      }
+    }
+    const t = this.clock();
+    // Two clouds at one moment: only the second would ever be seen.
+    const last = this.clouds.findIndex((cloud) => cloud.name === name && cloud.t === t);
+    if (last >= 0) this.clouds.splice(last, 1);
+    this.clouds.push({ name, t, poses: kept });
   }
 
   /** The different values of a text series, in the order they first came. Null for a series of numbers, or one that does not exist. */
@@ -208,6 +256,16 @@ export abstract class Session {
     if (labels.length > 0) batch.labels = labels;
     this.events = [];
     const transfer: Transferable[] = plots.map(([, data]) => data.buffer as ArrayBuffer);
+    if (this.dots.size > 0) {
+      batch.dots = [...this.dots].map(([name, flat]) => [name, Float32Array.from(flat)]);
+      for (const [, data] of batch.dots) transfer.push(data.buffer as ArrayBuffer);
+      this.dots.clear();
+    }
+    if (this.clouds.length > 0) {
+      batch.clouds = this.clouds;
+      for (const { poses } of this.clouds) transfer.push(poses.buffer as ArrayBuffer);
+      this.clouds = [];
+    }
     if (frames) transfer.push(frames.buffer as ArrayBuffer);
     this.post(batch, transfer);
     this.lastFlush = now();
@@ -242,6 +300,10 @@ class RoverModel {
   private offSince: number | null = null;
   private readonly knock: { t: number; angle: number } | null;
   private knocked = false;
+  /** Somebody lifts the rover, once: when, and where it is set down. */
+  private pickup: { at: number; to: Pose } | null = null;
+  /** The lesson drives this rover: what has the wheels, until the program ends. */
+  private pilot: BehaviourController | null = null;
   /** A goal the rover starts inside only counts once it has left and come back. */
   private armed = new Map<string, boolean>();
   private pressed = false;
@@ -261,6 +323,21 @@ class RoverModel {
     this.lapTimer = this.track ? new LapTimer(this.track) : null;
     this.taped = (scene.world.tapes ?? []).length > 0;
     this.knock = scene.knock && Number.isFinite(scene.knock.t) && Number.isFinite(scene.knock.angle) ? scene.knock : null;
+    if (scene.pickup?.to) this.pickup = { at: scene.pickup.at, to: scene.pickup.to };
+    if (scene.autopilot) {
+      const own = seed ?? DEFAULT_SEED;
+      this.pilot = createBehaviour(scene.autopilot, 20, streamFor(own, "autopilot"));
+      // What the program reads, and how often, leaves the drive as it was: two programs in one lab see the same run.
+      this.rover.senses = streamFor(own, "senses");
+    }
+  }
+
+  get piloted(): boolean {
+    return this.pilot !== null;
+  }
+  /** The program is over, and the drive with it. */
+  land(): void {
+    this.pilot = null;
   }
 
   /** Which way the tape is turning where the rover is: read off the centre line 5 cm either side of the nearest point. */
@@ -281,7 +358,20 @@ class RoverModel {
       rover.knock(this.knock.angle);
       emit({ t, k: "knock", angle: this.knock.angle });
     }
-    rover.step(dt);
+    if (this.pickup && t >= this.pickup.at - 1e-9) {
+      const { to } = this.pickup;
+      this.pickup = null;
+      rover.carry(to);
+      emit({ t, k: "pickup", x: to.x, y: to.y });
+    }
+    if (rover.senses) {
+      // The rover's own workings and the behaviour that drives it draw from the rover's stream, not the program's.
+      const program = rover.senses;
+      rover.senses = null;
+      this.pilot?.step(rover, rover.time);
+      rover.step(dt);
+      rover.senses = program;
+    } else rover.step(dt);
     if (!this.fell && dropAt(rover.world, rover.pose)) {
       this.fell = { t, x: rover.pose.x, y: rover.pose.y };
       emit({ t, k: "fall", x: rover.pose.x, y: rover.pose.y });
@@ -487,6 +577,8 @@ export class SimSession extends Session {
   private commandedAt = 0;
   private traces = new Map<string, Trace | null>();
   private readonly seed: number | undefined;
+  /** What `task` knows about the room, made when a program first asks. */
+  private known: { scanner: MapScanner; floor: OpenFloor; rng: Rng } | null = null;
 
   constructor(runId: number, scene: Scene, maxTime: number, noise: RoverNoise | undefined, post: Post, seed?: number, world = 0) {
     super(runId, maxTime, post);
@@ -499,10 +591,10 @@ export class SimSession extends Session {
     } else if (scene.kind === "arm") {
       this.arm = new ArmModel(scene);
       this.layout = { kind: "arm", stride: scene.links.length + 2 + 2 * scene.objects.length, joints: scene.links.length, objects: scene.objects.length };
-    } else {
+    } else if (scene.kind === "motor") {
       this.motor = new MotorModel(scene);
       this.layout = { kind: "motor", stride: 3 };
-    }
+    } else throw new Error("A lab with no robot runs in a NumbersSession.");
     this.frames = new Float32Array(this.layout.stride * 1024);
     this.record();
   }
@@ -515,6 +607,8 @@ export class SimSession extends Session {
       const p = this.rover.params;
       config.constants = { WHEEL_BASE: p.wheelBase, WHEEL_RADIUS: p.wheelRadius, TICKS_PER_REV: p.ticksPerRev, MAX_SPEED: p.maxWheelSpeed, RANGE_MAX: p.rangeMax };
       config.caps = { encoders: true, line: this.rover.lineCount, bumper: true, heading: true, led: true, beep: true, scan: this.rover.scanner };
+      config.beams = this.beams;
+      if (this.rover.piloted) config.piloted = true;
     }
     if (this.arm) config.arm = { links: this.arm.scene.links, limits: this.arm.scene.limits };
     if (this.motor) config.motor = { maxInput: this.motor.motor.params.maxInput };
@@ -609,6 +703,7 @@ export class SimSession extends Session {
     this.programFrames = this.count;
     if (this.rover) {
       const rover = this.rover.rover;
+      this.rover.land();
       this.commandedStop = rover.cmdLeft === 0 && rover.cmdRight === 0;
       rover.stop();
       // A rover that has fallen is not coasting anywhere: the recording ends where the floor did.
@@ -640,6 +735,7 @@ export class SimSession extends Session {
 
   wheels(left: number, right: number): void {
     this.touch();
+    if (this.rover?.piloted) return;
     this.needRover().rover.setWheels(left, right);
     this.commandedAt = this.clock();
   }
@@ -690,6 +786,45 @@ export class SimSession extends Session {
     this.touch();
     const p = this.needRover().rover.pose;
     return [p.x, p.y, p.theta];
+  }
+
+  /* ------------------------ what the lesson tells it ----------------------- */
+
+  /** How many readings `task.scan_at` gives: as many as the rover's own scanner, or 36 on a rover without one. */
+  private get beams(): number {
+    return this.rover?.scanner || 36;
+  }
+
+  private map(): { scanner: MapScanner; floor: OpenFloor; rng: Rng } {
+    if (this.known) return this.known;
+    const model = this.needRover();
+    const world = model.rover.world;
+    return (this.known = { scanner: new MapScanner(world, this.beams, model.params.rangeMax), floor: new OpenFloor(world), rng: streamFor(this.seed ?? DEFAULT_SEED, "task") });
+  }
+
+  /** Where the rover starts. Null when it was set down at random: that is for the program to find out. */
+  taskStart(): number[] | null {
+    this.touch();
+    if (this.scene.kind === "rover" && this.scene.randomStart) return null;
+    const start = this.needRover().rover.world.start;
+    return [start.x, start.y, start.theta];
+  }
+  /** The scan from any pose, into `out`. False when the pose is not one. */
+  taskScan(x: number, y: number, theta: number, out: Float64Array): boolean {
+    this.touch();
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(theta)) return false;
+    this.map().scanner.scanAt(x, y, theta, out);
+    return true;
+  }
+  /** A pose on open floor, drawn from this run's own stream, into `out`. */
+  taskRandom(out: Float64Array): void {
+    this.touch();
+    const { floor, rng } = this.map();
+    const pose = floor.pose(rng);
+    if (!pose) throw new HostError("RobotError", "This room has no open floor to put a pose on.");
+    out[0] = pose.x;
+    out[1] = pose.y;
+    out[2] = pose.theta;
   }
 
   /* -------------------------------- arm API ------------------------------- */
@@ -949,6 +1084,65 @@ export class SimSession extends Session {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  No robot: a program about numbers (widgets.md C20)                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * A program with nothing to drive. Nothing here takes simulated time, so everything it prints is stamped 0 and shows
+ * at once. What ends a program that never finishes is the page, which counts real seconds (see `startRun`).
+ */
+export class NumbersSession extends Session {
+  readonly layout = null;
+  /** Seconds the program has asked to sleep, which is all its clock() can count. */
+  slept = 0;
+  private readonly seed: number | undefined;
+  private readonly began = now();
+  private took: number | null = null;
+
+  constructor(runId: number, maxTime: number, post: Post, seed?: number, world = 0) {
+    super(runId, maxTime, post);
+    this.seed = seed;
+    this.world = world;
+  }
+
+  config(): Record<string, unknown> {
+    return { backend: "sim", kind: "python", ...(this.seed === undefined ? {} : { seed: this.seed }) };
+  }
+  clock(): number {
+    return 0;
+  }
+  protected takeFrames(): { frames: null; count: number } {
+    return { frames: null, count: 0 };
+  }
+  /** A loop with no sleep() in it is what these programs are made of. */
+  protected override touch(): void {}
+
+  override out(stream: "stdout" | "stderr" | "system", text: string): void {
+    super.out(stream, text);
+    // A program caught in a loop is ended from outside: what it had printed by then should be on the page. The first
+    // lines go at once, because a program that is stuck has often printed only a few.
+    if (this.console.length <= 20 || now() - this.lastFlush >= FLUSH_MS) this.flush();
+  }
+
+  sleep(seconds: number): number {
+    this.slept += seconds;
+    return 0;
+  }
+
+  finish(): void {
+    this.took ??= (now() - this.began) / 1000;
+    this.flush();
+  }
+
+  facts(status: "ok" | "time-limit"): Facts {
+    return { kind: "python", programTime: this.took ?? 0, status, maxTime: this.maxTime, console: this.console, trace: () => null };
+  }
+  simObject(facts: Facts): Record<string, unknown> {
+    return { time: facts.programTime, output: facts.console };
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /*  A real robot, reached through the page                                    */
 /* -------------------------------------------------------------------------- */
 
@@ -1074,6 +1268,34 @@ export class HardwareSession extends Session {
 /*  The object Python imports as _setpoint_host                               */
 /* -------------------------------------------------------------------------- */
 
+/** A Python array this side can write numbers into. */
+type NumberBuffer = { copy(): NumberBuffer; destroy(): void; getBuffer(type: "f64"): { data: Float64Array; release(): void } };
+
+/**
+ * A Python array, seen from here. Python's memory moves when it grows, and a view of it is then empty: this looks
+ * again when that happens.
+ */
+class SharedNumbers {
+  private proxy: NumberBuffer | null = null;
+  private held: { data: Float64Array; release(): void } | null = null;
+
+  use(proxy: NumberBuffer): void {
+    this.held?.release();
+    this.proxy?.destroy();
+    this.held = null;
+    // The proxy Python passes is gone when the call returns. A copy stays.
+    this.proxy = proxy.copy();
+  }
+
+  get data(): Float64Array {
+    if (this.held && this.held.data.length > 0) return this.held.data;
+    if (!this.proxy) throw new HostError("NoRun", "No program is running.");
+    this.held?.release();
+    this.held = this.proxy.getBuffer("f64");
+    return this.held.data;
+  }
+}
+
 /**
  * Plain functions only, with stable identities: Python looks each one up once and keeps it.
  * Arrays go back as JavaScript arrays (Python calls .to_py() on them); "nothing" is an empty string, never null.
@@ -1086,10 +1308,12 @@ export function createHost(current: () => Session | null) {
   };
   const sim = (): SimSession => {
     const session = any();
+    if (session instanceof NumbersSession) throw new HostError("RobotError", "This lab has no robot: it is about the numbers.");
     if (!(session instanceof SimSession)) throw new HostError("RobotError", "That only works in the simulator.");
     return session;
   };
   const rover = (): SimSession | HardwareSession => any() as SimSession | HardwareSession;
+  const numbers = new SharedNumbers();
 
   return {
     wheels: (left: number, right: number) => rover().wheels(left, right),
@@ -1102,6 +1326,10 @@ export function createHost(current: () => Session | null) {
     heading: () => rover().heading(),
     scan: () => rover().scan(),
     pose: () => sim().pose(),
+    task_buffer: (buffer: NumberBuffer) => numbers.use(buffer),
+    task_start: () => sim().taskStart() ?? undefined,
+    task_scan: (x: number, y: number, theta: number) => sim().taskScan(x, y, theta, numbers.data),
+    task_random: () => sim().taskRandom(numbers.data),
     arm_joints: () => sim().armJoints(),
     arm_set: (q: number[]) => sim().armSet(q),
     arm_arrived: () => sim().armArrived(),
@@ -1111,14 +1339,27 @@ export function createHost(current: () => Session | null) {
     motor_set: (u: number) => sim().motorSet(u),
     motor_angle: () => sim().motorAngle(),
     motor_speed: () => sim().motorSpeed(),
-    sleep: (seconds: number) => sim().sleep(seconds),
+    sleep: (seconds: number) => {
+      const session = any();
+      return session instanceof NumbersSession ? session.sleep(seconds) : sim().sleep(seconds);
+    },
     sleep_async: (seconds: number) => {
       const session = any();
       if (!(session instanceof HardwareSession)) throw new HostError("RobotError", "sleep_async is for hardware runs.");
       return session.sleepAsync(seconds);
     },
-    clock: () => any().clock(),
+    clock: () => {
+      const session = any();
+      return session instanceof NumbersSession ? session.slept : session.clock();
+    },
     plot: (name: string, value: number | string) => any().plot(name, value),
+    plot_dot: (name: string, x: number, y: number) => any().plotDot(name, x, y),
+    plot_cloud: (name: string, poses: { getBuffer(type: "f32"): { data: Float32Array; release(): void } }) => {
+      const buffer = poses.getBuffer("f32");
+      const copy = buffer.data.slice();
+      buffer.release();
+      any().plotCloud(name, copy);
+    },
     labels: (signal: string) => any().plotLabels(signal.replace(/^plot:/, "")) ?? [],
     out: (stream: "stdout" | "stderr" | "system", text: string) => any().out(stream, text),
     trace: (signal: string) => {

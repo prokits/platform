@@ -13,11 +13,13 @@ import { cn } from "@/lib/cn";
 import {
   type CheckSpec,
   DEFAULT_MAX_TIME,
-  type LabKind,
   type LabNote,
   type LabResult,
   type LabVariant,
   type LabWorld,
+  type NoiseInput,
+  NUMBERS_MAX_TIME,
+  type ProgramKind,
   RACE_SEEDS,
   REPLAY_LIMIT,
   ROOM_SEEDS,
@@ -29,7 +31,9 @@ import {
   SceneError,
   type SceneInput,
   type SharedLab,
+  checkNumbers,
   findBlanks,
+  mixNoise,
   motorShown,
   readShareLink,
   replayLink,
@@ -39,9 +43,10 @@ import {
   shareLink,
   toolboxImports,
   toolboxStore,
+  withAutopilot,
   withRover,
 } from "@/lib/python";
-import type { RoverNoise, RoverParams } from "@/lib/sim";
+import type { Behaviour, RoverParams } from "@/lib/sim";
 import { ChecksPanel } from "./checks-panel";
 import { Cell, LabController, type ProjectRun, TextStore, useLab } from "./controller";
 import { CodeEditor, type EditorError, type EditorHandle } from "./editor";
@@ -52,10 +57,10 @@ import { type Progress, STORAGE_PREFIX, progressIn, readSaved, saveLab, watchSav
 import { type LabMachine, MachinePanel, machineHeight } from "./machine";
 import { LOG_HEIGHT, RunLog } from "./run-log";
 import { useDelayed, useLessonLabel, useRuntimeStatus, useStable } from "./hooks";
-import { OutputPanel } from "./output";
+import { ConsolePanel, OutputPanel } from "./output";
 import { LaptopStrip, PhoneCode, type PhoneCodeHandle, useNarrowScreen } from "./phone";
 import { type Lane, RecorderStrip, lanesFor, recorderHeight } from "./recorder";
-import { type SharedRun, registerLab } from "./registry";
+import { type LabSetup, type SharedRun, registerLab } from "./registry";
 import { ToolboxPane, useToolbox } from "./toolbox-pane";
 import { Transport } from "./transport";
 import { VariantChips } from "./variants";
@@ -108,8 +113,11 @@ export type LabProject = {
 export type CodeLabProps = {
   /** A unique name for this lab. It comes back in results and names the learner's saved code. */
   id: string;
-  /** What the program controls: the rover, the planar arm or the single motor. */
-  kind: LabKind;
+  /**
+   * What the program controls: the rover, the planar arm or the single motor. "python" is a lab with no robot: a
+   * program about numbers, with its console where the picture would be, judged by `console` and `expr` checks.
+   */
+  kind: ProgramKind;
   /** The name of a scene, or an object describing one. Defaults to the plainest scene of this kind. */
   scene?: SceneInput;
   /** The code the learner starts from. A leading blank line and shared indentation are removed. */
@@ -118,10 +126,10 @@ export type CodeLabProps = {
   solution?: string;
   /** What a passing run looks like. Without any, every run that finishes counts as a pass. */
   checks?: CheckSpec[];
-  /** Cap on simulated seconds. Defaults to 60. */
+  /** Cap on simulated seconds. Defaults to 60. With `kind="python"`, real seconds the program may take to finish: 5. */
   maxTime?: number;
-  /** Rover only: sensor and wheel imperfections. */
-  noise?: RoverNoise;
+  /** Rover only: sensor and wheel imperfections, by number (`{ range: 0.02 }`) or by the name of one of the course's three realistic rovers ("realistic-1"). */
+  noise?: NoiseInput;
   /**
    * Run the program once in each of these cases instead of once in `scene`: the same room with the wall somewhere
    * else, a heavier rover, another seed. Each gets a chip under the picture; choosing one shows that run.
@@ -135,6 +143,12 @@ export type CodeLabProps = {
    */
   rover?: Partial<RoverParams> | "cargo";
   /**
+   * Rover labs: the lesson drives. A built-in behaviour has the wheels in every case while the program runs beside
+   * it, reading sensors and plotting: `{ type: "wander", speed: 0.3, near: 0.3, clear: 0.45, turn: "random", backOff: 0.3 }`.
+   * The program's own drive commands are ignored, and the console says so once.
+   */
+  autopilot?: Behaviour;
+  /**
    * Top-level variables of the learner's program to log: `log={["KP", "KD"]}`. After each run a row is added under
    * the code with their values and how each check went. Rows are kept with the code; tapping one puts its values back.
    */
@@ -147,7 +161,7 @@ export type CodeLabProps = {
   /** A second button that runs the program in the project's own worlds. Only that run passes the lab. */
   project?: LabProject;
   /** Rover labs: a switch that adds these imperfections to every world while it is on, named by `label` ("Realistic sensors"). */
-  realism?: { label: string; noise: RoverNoise };
+  realism?: { label: string; noise: NoiseInput };
   /** Lines of text the console shows before it scrolls. Defaults to 5. The lab grows by the difference. */
   consoleLines?: number;
   /** Up to three hints, from a nudge to nearly the answer. The learner opens them one at a time; they cost nothing. Write code between backticks. */
@@ -216,6 +230,8 @@ export type CodeLabProps = {
 
 const UNLOCK_AFTER = 3;
 const DEFAULT_HEIGHT = 500;
+/** A lab with no picture is as tall as its program, between these, px. */
+const NUMBERS_HEIGHT = [320, 500] as const;
 
 /**
  * How tall the code pane has to be to show this program whole, as a CSS length: the pane's 40 px bar, the editor's
@@ -269,8 +285,9 @@ function claimShared(id: string): string | null {
 
 type Notice = { kind: "blank" | "link" | "toolbox" | "problem"; text: string };
 
-/** The lab's own pen and sensor settings go for every world it runs in. */
-function dressed(worlds: LabWorld[], pen: boolean | undefined, show: CodeLabProps["show"]): LabWorld[] {
+/** The lab's own pen, sensor settings and driver go for every world it runs in. */
+function dressed(plain: LabWorld[], pen: boolean | undefined, show: CodeLabProps["show"], autopilot: Behaviour | undefined): LabWorld[] {
+  const worlds = autopilot === undefined ? plain : plain.map((world) => ({ ...world, scene: withAutopilot(world.scene, autopilot) }));
   if (pen === undefined && show === undefined) return worlds;
   return worlds.map((world) => (world.scene.kind === "rover" ? { ...world, scene: { ...world.scene, ...(pen === undefined ? {} : { pen }), ...(show === undefined ? {} : { show: { ...world.scene.show, ...show } }) } } : world));
 }
@@ -301,15 +318,21 @@ function callList(names: readonly string[]): string {
  *   </CodeLab>
  */
 export function CodeLab(props: CodeLabProps) {
-  const { kind, scene, variants, noise: plainNoise, require, pen, show, rover, realism } = props;
+  const { kind, scene, variants, noise: plainNoise, require, pen, show, rover, realism, autopilot, checks, project } = props;
   // "Realistic sensors": while the switch is on, its imperfections are added to every world, the project's too.
   const [real, setReal] = useState(false);
-  const noise = useStable(real && realism ? { ...(plainNoise ?? {}), ...realism.noise } : plainNoise);
-  const worldsKey = JSON.stringify([scene ?? null, variants ?? null, noise ?? null, require ?? null, pen ?? null, show ?? null, rover ?? null]);
+  const noise = useStable(real && realism ? mixNoise(plainNoise, realism.noise) : plainNoise);
+  const worldsKey = JSON.stringify([scene ?? null, variants ?? null, noise ?? null, require ?? null, pen ?? null, show ?? null, rover ?? null, autopilot ?? null]);
+  // Which checks a lab with no robot can have is a question for it alone.
+  const checksKey = kind === "python" ? JSON.stringify([checks ?? null, project?.checks ?? null, project?.variants ?? null]) : "";
   const resolved = useMemo<{ worlds: LabWorld[]; base: Scene } | { problem: string }>(() => {
     try {
       const base = withRover(resolveScene(kind, scene), rover);
-      const worlds = dressed(resolveWorlds(kind, base, variants, noise), pen, show);
+      if (kind === "python") {
+        checkNumbers(checks);
+        checkNumbers(project?.checks, "This lab's project");
+      }
+      const worlds = dressed(resolveWorlds(kind, base, variants, noise), pen, show, autopilot);
       // A case with an empty list of checks is played, not judged: it is no part of what `require` counts.
       const judged = worlds.filter((world) => world.checks?.length !== 0).length;
       if (require !== undefined && (!variants?.length || !Number.isInteger(require) || require < 1 || require > judged)) {
@@ -322,10 +345,10 @@ export function CodeLab(props: CodeLabProps) {
     }
     // Inline scene and variant objects are new on every render; their JSON says whether they really changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, worldsKey]);
+  }, [kind, worldsKey, checksKey]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const origin = useMemo<LabOrigin>(() => ({ scene, variants, noise, pen, show, rover }), [worldsKey]);
+  const origin = useMemo<LabOrigin>(() => ({ scene, variants, noise, pen, show, rover, autopilot }), [worldsKey]);
   const realLabel = realism?.label;
   const switchOf = useMemo(() => (realLabel ? { label: realLabel, on: real, set: setReal } : undefined), [realLabel, real]);
 
@@ -342,7 +365,7 @@ export function CodeLab(props: CodeLabProps) {
 }
 
 /** What the lesson wrote to say where a lab runs: the stuff a replay link carries, since the worlds made from it are far too big to. */
-type LabOrigin = Pick<CodeLabProps, "scene" | "variants" | "noise" | "pen" | "show" | "rover">;
+type LabOrigin = Pick<CodeLabProps, "scene" | "variants" | "noise" | "pen" | "show" | "rover" | "autopilot">;
 
 /** The "Realistic sensors" switch as the lab's frame sees it. */
 type RealismSwitch = { label: string; on: boolean; set: (on: boolean) => void };
@@ -361,7 +384,7 @@ function Lab({
   starter: rawStarter,
   solution: rawSolution,
   checks: rawChecks,
-  maxTime = DEFAULT_MAX_TIME,
+  maxTime: givenTime,
   require,
   hints: rawHints,
   blankChoices,
@@ -381,11 +404,14 @@ function Lab({
   hardware,
   children,
   className,
-}: Omit<CodeLabProps, "scene" | "variants" | "noise" | "pen" | "show" | "rover" | "realism"> & { worlds: LabWorld[]; base: Scene; origin: LabOrigin; realism?: RealismSwitch }) {
+}: Omit<CodeLabProps, "scene" | "variants" | "noise" | "pen" | "show" | "rover" | "autopilot" | "realism"> & { worlds: LabWorld[]; base: Scene; origin: LabOrigin; realism?: RealismSwitch }) {
+  /** A program with no robot: no picture, no playback, no recorder. The console takes their place. */
+  const numbers = kind === "python";
+  const maxTime = givenTime ?? (numbers ? NUMBERS_MAX_TIME : DEFAULT_MAX_TIME);
   const starter = useMemo(() => tidyCode(rawStarter), [rawStarter]);
   const solution = useMemo(() => (rawSolution === undefined ? undefined : tidyCode(rawSolution)), [rawSolution]);
   // More than a handful of grey lines cannot be told apart.
-  const ghosts = Math.max(0, Math.min(8, Math.floor(rawGhosts)));
+  const ghosts = numbers ? 0 : Math.max(0, Math.min(8, Math.floor(rawGhosts)));
   const checksKey = JSON.stringify(rawChecks ?? []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const checks = useMemo<CheckSpec[]>(() => rawChecks ?? [], [checksKey]);
@@ -396,7 +422,8 @@ function Lab({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const lanes = useMemo<Lane[]>(() => lanesFor(kind, recorder), [kind, lanesKey]);
   const key = STORAGE_PREFIX + (storageKey ?? id);
-  const robot = kind === "rover" ? (hardware ?? null) : null;
+  // A real rover has nobody but the program to drive it.
+  const robot = kind === "rover" && !origin.autopilot ? (hardware ?? null) : null;
   const saves = useStable(rawSaves);
   const toolboxNames = useStable(rawToolbox);
   const logKey = JSON.stringify(rawLog ?? []);
@@ -405,7 +432,7 @@ function Lab({
   const logged = log.length > 0 && !readOnly;
   const notes = useStable(rawNotes);
   const project = useStable(rawProject);
-  const machine = useStable(rawMachine);
+  const machine = useStable(numbers ? undefined : rawMachine);
   /** The rows of the run log, outside React so the effect that reads them back from storage can set them. */
   const rows = useConst(() => new Cell<LogRow[]>([]));
   /** The variants of the project run on screen and, for generated tracks or rooms, their seeds: what its replay links carry. */
@@ -495,6 +522,8 @@ function Lab({
   const shownChecks = world.checks ?? (onSim && projectRun ? projectRun.checks : undefined) ?? checks;
   // A lab that judges how much floor is covered shows it: the tint on the floor and the number above the picture.
   const cover = shownChecks.some((check) => check.type === "coverage") || Boolean(project?.checks?.some((check) => check.type === "coverage"));
+  // How far an estimate may be from the truth: the line across the recorder's `est` lane.
+  const allowed = shownChecks.find((check) => check.type === "estimate")?.within;
   const open = Math.min(hintsOpen, hints.length);
 
   useFrame((dt) => lab.advance(dt), animating);
@@ -551,6 +580,7 @@ function Lab({
         ...(variant ? { variant } : {}),
         ...(origin.noise === undefined ? {} : { noise: origin.noise }),
         ...(origin.rover === undefined ? {} : { rover: origin.rover }),
+        ...(origin.autopilot === undefined ? {} : { autopilot: origin.autopilot }),
         ...(inProject?.seeds ? { tracks: inProject.seeds } : {}),
         ...(inProject?.rooms ? { rooms: inProject.rooms } : {}),
         ...(lab.worlds[index]?.seed === undefined ? {} : { seed: lab.worlds[index].seed }),
@@ -721,9 +751,16 @@ function Lab({
 
   useEffect(() => () => lab.dispose(), [lab]);
 
+  // Where the lab runs its program, for a batch that runs it in the same room with other seeds.
+  const setup = useMemo<LabSetup | undefined>(() => {
+    const [plain] = dressed([{ label: "", scene: base }], origin.pen, origin.show, origin.autopilot);
+    if (plain.scene.kind !== "rover") return undefined;
+    return { scene: plain.scene, noise: origin.noise, autopilot: origin.autopilot, checks, maxTime };
+  }, [base, origin, checks, maxTime]);
+
   // Other widgets on the page can ask for this lab by its id: the program as it stands, and the last run.
   useEffect(() => {
-    const entry = registerLab({ id, kind, code: () => doc.value, worlds: () => lab.config.worlds, lastRun: () => lastRun.current, player: lab, states: machine });
+    const entry = registerLab({ id, kind, code: () => doc.value, worlds: () => lab.config.worlds, lastRun: () => lastRun.current, player: lab, states: machine, setup });
     shared.current = entry;
     const off = doc.subscribe(entry.changed);
     return () => {
@@ -731,7 +768,7 @@ function Lab({
       shared.current = null;
       entry.remove();
     };
-  }, [id, kind, doc, lab, machine]);
+  }, [id, kind, doc, lab, machine, setup]);
 
   // New worlds make the recording on screen a picture of somewhere else.
   const shownWorlds = useRef(worlds);
@@ -778,7 +815,7 @@ function Lab({
     }
     if (variants.length === 0) return "This lab's project names no worlds: give it `variants`, `tracks` or `rooms`.";
     try {
-      const made = dressed(resolveWorlds(kind, base, variants, origin.noise), origin.pen, origin.show);
+      const made = dressed(resolveWorlds(kind, base, variants, origin.noise), origin.pen, origin.show, origin.autopilot);
       projectOrigin.current = { variants, seeds, rooms };
       return { worlds: made, checks: project.checks, maxTime: project.maxTime, require: project.require, noun };
     } catch (error) {
@@ -907,7 +944,7 @@ function Lab({
   // A lab with a project keeps room for the chips of its tracks from the start, so the first race moves nothing.
   const chipRow = worlds.length > 1 || worlds[0].label !== "" || Boolean(project);
   // The console: five lines unless the lesson asks for more, and the lab grows by the difference.
-  const outHeight = Math.round(CONSOLE_FRAME + CONSOLE_LINE * Math.max(3, Math.min(30, consoleLines ?? 5)));
+  const outHeight = Math.round(CONSOLE_FRAME + CONSOLE_LINE * Math.max(3, Math.min(30, consoleLines ?? (numbers ? 8 : 5))));
   const strips = (chipRow ? CHIPS_HEIGHT : 0) + (ghosts > 0 ? CHIPS_HEIGHT : 0) + recorderHeight(lanes);
   // A state diagram sits beside the picture where the lab is wide, and under it where it is not. Under it, the lab
   // grows by the diagram's height; beside it, only by what the diagram is taller than the picture's own room.
@@ -920,7 +957,8 @@ function Lab({
   // The run log sits under the code and brings its own height with it.
   const codeHeight = readOnly && file === "main" ? `min(${paneHeight}px, ${heightToRead(starter)})` : `${paneHeight + (logged ? LOG_HEIGHT : 0)}px`;
   const vars = {
-    "--lab-height": `${height ?? DEFAULT_HEIGHT + extras + beside}px`,
+    // With no picture beside it, the code decides: short programs do not sit in a tall empty box.
+    "--lab-height": numbers && height === undefined ? `clamp(${Math.max(NUMBERS_HEIGHT[0], outHeight + strips)}px, ${heightToRead(starter)}, ${Math.max(NUMBERS_HEIGHT[1], outHeight + strips)}px)` : `${height ?? DEFAULT_HEIGHT + extras + beside}px`,
     "--lab-tall": `${(height ?? DEFAULT_HEIGHT + extras) + diagram}px`,
     "--pane-height": `${paneHeight}px`,
     "--code-height": codeHeight,
@@ -932,7 +970,8 @@ function Lab({
   return (
     <section
       ref={root}
-      aria-label="Code lab"
+      // A page has several labs, and a list of landmarks that all say the same is no use: the lab's own id says which.
+      aria-label={`Code lab: ${id.replace(/[-_]+/g, " ")}`}
       className={cn("@container/lab not-prose w-full min-w-0 text-base text-ink", className)}
       style={vars}
       data-codelab={id}
@@ -962,7 +1001,7 @@ function Lab({
         <div className="flex flex-wrap items-center gap-2 border-b-2 border-line px-3 pb-3 pt-2.5">
           {lock.locked ? (
             // The whole sentence where there is room for it; the lab's status line says it in full either way.
-            <Button variant="primary" size="sm" disabled aria-label={lock.reason} data-lab-run data-locked>
+            <Button variant="primary" size="sm" disabled data-lab-run data-locked>
               <Lock className="size-3.5" strokeWidth={2.5} />
               <span className="@max-3xl/lab:hidden">{lock.reason}</span>
               <span className="@3xl/lab:hidden">Predict first</span>
@@ -986,6 +1025,7 @@ function Lab({
           </Button>
           <Status
             lab={lab}
+            timed={!numbers}
             maxTime={world.maxTime ?? (onSim && projectRun ? projectRun.maxTime : undefined) ?? maxTime}
             checks={shownChecks.length}
             project={project?.label}
@@ -1014,17 +1054,19 @@ function Lab({
                 ]}
               />
             )}
-            <Segmented
-              size="sm"
-              aria-label="Show the code or the simulation"
-              className="@3xl/lab:hidden"
-              value={pane}
-              onChange={setPane}
-              options={[
-                { value: "code", label: "Code" },
-                { value: "sim", label: target === "hardware" ? "Robot" : "Simulation" },
-              ]}
-            />
+            {!numbers && (
+              <Segmented
+                size="sm"
+                aria-label="Show the code or the simulation"
+                className="@3xl/lab:hidden"
+                value={pane}
+                onChange={setPane}
+                options={[
+                  { value: "code", label: "Code" },
+                  { value: "sim", label: target === "hardware" ? "Robot" : "Simulation" },
+                ]}
+              />
+            )}
           </div>
         </div>
 
@@ -1036,7 +1078,7 @@ function Lab({
             machine ? "@3xl/lab:h-(--lab-tall) @5xl/lab:h-(--lab-height) @5xl/lab:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "@3xl/lab:h-(--lab-height) @5xl/lab:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]",
           )}
         >
-          <div ref={codePane} className={cn("flex h-(--code-height) min-w-0 scroll-mt-24 flex-col @3xl/lab:h-auto @3xl/lab:min-h-0 @3xl/lab:border-r-2 @3xl/lab:border-line", pane !== "code" && "@max-3xl/lab:hidden")} data-lab-code-pane>
+          <div ref={codePane} className={cn("flex h-(--code-height) min-w-0 scroll-mt-24 flex-col @3xl/lab:h-auto @3xl/lab:min-h-0 @3xl/lab:border-r-2 @3xl/lab:border-line", pane !== "code" && !numbers && "@max-3xl/lab:hidden")} data-lab-code-pane>
             <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line pl-3 pr-1.5">
               {(solutionOpen && solution !== undefined) || toolbox ? (
                 <div role="tablist" aria-label="Files" className="-ml-1.5 flex items-center gap-0.5">
@@ -1050,7 +1092,7 @@ function Lab({
                   )}
                   {toolbox && (
                     <FileTab active={file === "toolbox"} onSelect={() => setFile("toolbox")} name="toolbox">
-                      <Wrench className="mr-1 inline size-3.5 align-[-0.15em]" strokeWidth={2.25} />
+                      <Wrench className="mr-1 inline size-3.5 align-[-0.15em] @max-md/lab:hidden" strokeWidth={2.25} />
                       Toolbox
                     </FileTab>
                   )}
@@ -1059,7 +1101,8 @@ function Lab({
                 <span className="font-mono text-xs font-medium text-ink-2">main.py</span>
               )}
               {file !== "toolbox" && (readOnly || file === "solution" || phone) && (
-                <span className="whitespace-nowrap rounded-xs bg-sunken px-1.5 py-0.5 text-2xs font-bold text-ink-3">{phone && file === "main" && hasBlanks ? "Fill in the blanks" : "Read only"}</span>
+                // A phone has no room for this beside two tabs and the solution's button. The blanks are plain to see.
+                <span className={cn("whitespace-nowrap rounded-xs bg-sunken px-1.5 py-0.5 text-2xs font-bold text-ink-3", toolbox && solution !== undefined && "@max-md/lab:hidden")}>{phone && file === "main" && hasBlanks ? "Fill in the blanks" : "Read only"}</span>
               )}
               <div className="ml-auto flex items-center gap-0.5">
                 {solution !== undefined && (
@@ -1109,36 +1152,44 @@ function Lab({
             {logged && <RunLog rows={logRows} names={log} onRestore={restoreRow} current={valuesNow} className="h-(--log-height) shrink-0" />}
           </div>
 
-          <div className="flex min-w-0 flex-col @3xl/lab:min-h-0">
-            <div className={cn("flex h-(--pane-height) min-h-0 flex-col @3xl/lab:h-auto @3xl/lab:flex-1", pane !== "sim" && "@max-3xl/lab:hidden")}>
-              <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line px-3">
-                <span className="truncate text-[0.8125rem] font-bold text-ink">{target === "hardware" ? "Robot" : scene.title}</span>
-                <div className="ml-auto flex items-center gap-4" data-lab-values>
-                  <ViewportValues lab={lab} scene={scene} reads={reads} cover={cover} />
-                </div>
-              </div>
-              <div className="flex min-h-0 flex-1 flex-col @5xl/lab:flex-row">
-                <div className={cn("relative min-h-0 min-w-0 flex-1", scene.kind === "motor" || target === "hardware" ? "bg-sunken" : "bg-stage")} data-lab-viewport>
-                  <LabViewport lab={lab} scene={scene} reads={reads} cover={cover} />
-                  {starting && (
-                    <div className="fade-enter pointer-events-none absolute inset-x-0 top-3 flex justify-center">
-                      <span className="inline-flex items-center gap-2 rounded-full bg-surface px-3.5 py-1.5 text-[0.8125rem] font-bold text-ink ring-[1.5px] ring-line">
-                        <LoaderCircle className="size-4 animate-spin text-accent motion-reduce:animate-none" strokeWidth={2.5} />
-                        Starting Python
-                      </span>
-                    </div>
-                  )}
-                  <Badges lab={lab} checks={shownChecks} />
-                </div>
-                {machine && onSim && <MachinePanel lab={lab} machine={machine} className="shrink-0 overflow-auto border-t border-line @5xl/lab:justify-center @5xl/lab:border-l @5xl/lab:border-t-0" />}
-              </div>
-              {onSim && cases && <VariantChips lab={lab} worlds={inView} />}
-              {onSim && ghosts > 0 && <GhostChips lab={lab} kind={kind} />}
-              {onSim && <RecorderStrip lab={lab} lanes={lanes} scene={scene} states={machine} />}
-              <Transport lab={lab} onCopyLink={onSim ? copyReplayLink : undefined} />
+          {numbers ? (
+            // No robot, so no picture: the console has this side to itself, and on a phone the place under the code.
+            <div className="flex min-w-0 flex-col @max-3xl/lab:border-t-2 @max-3xl/lab:border-line @3xl/lab:min-h-0">
+              <ConsolePanel lab={lab} onGoToLine={goToLine} className="h-(--out-height) shrink-0 @3xl/lab:h-auto @3xl/lab:min-h-0 @3xl/lab:flex-1" />
+              {cases && <VariantChips lab={lab} worlds={inView} />}
             </div>
-            <OutputPanel lab={lab} onGoToLine={goToLine} className="h-(--out-height) shrink-0" />
-          </div>
+          ) : (
+            <div className="flex min-w-0 flex-col @3xl/lab:min-h-0">
+              <div className={cn("flex h-(--pane-height) min-h-0 flex-col @3xl/lab:h-auto @3xl/lab:flex-1", pane !== "sim" && "@max-3xl/lab:hidden")}>
+                <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line px-3">
+                  <span className="truncate text-[0.8125rem] font-bold text-ink">{target === "hardware" ? "Robot" : scene.title}</span>
+                  <div className="ml-auto flex items-center gap-4" data-lab-values>
+                    <ViewportValues lab={lab} scene={scene} reads={reads} cover={cover} />
+                  </div>
+                </div>
+                <div className="flex min-h-0 flex-1 flex-col @5xl/lab:flex-row">
+                  <div className={cn("relative min-h-0 min-w-0 flex-1", scene.kind === "motor" || target === "hardware" ? "bg-sunken" : "bg-stage")} data-lab-viewport>
+                    <LabViewport lab={lab} scene={scene} reads={reads} cover={cover} />
+                    {starting && (
+                      <div className="fade-enter pointer-events-none absolute inset-x-0 top-3 flex justify-center">
+                        <span className="inline-flex items-center gap-2 rounded-full bg-surface px-3.5 py-1.5 text-[0.8125rem] font-bold text-ink ring-[1.5px] ring-line">
+                          <LoaderCircle className="size-4 animate-spin text-accent motion-reduce:animate-none" strokeWidth={2.5} />
+                          Starting Python
+                        </span>
+                      </div>
+                    )}
+                    <Badges lab={lab} checks={shownChecks} />
+                  </div>
+                  {machine && onSim && <MachinePanel lab={lab} machine={machine} className="shrink-0 overflow-auto border-t border-line @5xl/lab:justify-center @5xl/lab:border-l @5xl/lab:border-t-0" />}
+                </div>
+                {onSim && cases && <VariantChips lab={lab} worlds={inView} />}
+                {onSim && ghosts > 0 && <GhostChips lab={lab} kind={kind} />}
+                {onSim && <RecorderStrip lab={lab} lanes={lanes} scene={scene} states={machine} within={allowed} />}
+                <Transport lab={lab} onCopyLink={onSim ? copyReplayLink : undefined} />
+              </div>
+              <OutputPanel lab={lab} onGoToLine={goToLine} className="h-(--out-height) shrink-0" />
+            </div>
+          )}
         </div>
 
         {(checks.length > 0 || shownChecks.length > 0 || Boolean(project?.checks?.length) || worlds.some((one) => one.checks?.length)) && (
@@ -1151,7 +1202,7 @@ function Lab({
             practiceFor={practice ? project?.label : undefined}
             readOnly={readOnly}
             // One column wide and showing the picture: after a miss, the checks are where the learner is reading, so the way back to the code goes there.
-            toCode={pane === "sim" && !readOnly ? { label: phone && !hasBlanks ? "See the code" : "Edit the code", go: backToCode } : undefined}
+            toCode={pane === "sim" && !numbers && !readOnly ? { label: phone && !hasBlanks ? "See the code" : "Edit the code", go: backToCode } : undefined}
           />
         )}
         {/* In the page from the start and hidden by the screen's width, not the lab's, so nothing moves when the page wakes up. */}
@@ -1174,7 +1225,7 @@ function FileTab({ active, onSelect, name, children }: { active: boolean; onSele
       onClick={onSelect}
       data-lab-file={name}
       className={cn(
-        "rounded-sm px-2 py-1 font-mono text-xs font-medium transition-colors duration-150",
+        "whitespace-nowrap rounded-sm px-2 py-1 font-mono text-xs font-medium transition-colors duration-150",
         active ? "bg-sunken text-ink" : "text-ink-3 hover:text-ink",
       )}
     >
@@ -1228,9 +1279,16 @@ function RestoreButton({ disabled, onRestore }: { disabled: boolean; onRestore: 
 function SolutionButton({ unlocked, open, failedRuns, onToggle }: { unlocked: boolean; open: boolean; failedRuns: number; onToggle: () => void }) {
   if (unlocked) {
     return (
-      <button type="button" className={quietButton} onClick={onToggle} data-lab-solution="unlocked">
+      <button type="button" className={quietButton} onClick={onToggle} aria-label={open ? "Hide solution" : undefined} data-lab-solution="unlocked">
         {open ? <EyeOff strokeWidth={2.25} /> : <Eye strokeWidth={2.25} />}
-        {open ? "Hide solution" : "Show solution"}
+        {open ? (
+          // With its tab open there is one more name in this row: on a phone the button gives way.
+          <span>
+            Hide<span className="@max-md/lab:hidden"> solution</span>
+          </span>
+        ) : (
+          "Show solution"
+        )}
       </button>
     );
   }
@@ -1258,6 +1316,7 @@ function SolutionButton({ unlocked, open, failedRuns, onToggle }: { unlocked: bo
 /** One line that says what the lab is doing right now. */
 function Status({
   lab,
+  timed,
   maxTime,
   checks,
   project,
@@ -1269,6 +1328,8 @@ function Status({
   className,
 }: {
   lab: LabController;
+  /** The run has a clock worth quoting. A program with no robot does not. */
+  timed: boolean;
   maxTime: number;
   checks: number;
   /** A lab with a project: what its button says, for the line after practice goes well. */
@@ -1335,7 +1396,7 @@ function Status({
       text = outcome.error.title;
       tone = "text-red";
     } else if (outcome.status === "stopped") {
-      text = `Stopped at ${lab.duration.toFixed(2)} s`;
+      text = timed ? `Stopped at ${lab.duration.toFixed(2)} s` : "Stopped";
       tone = "text-ink-2";
     } else if (result?.variants && result.variants.some((one) => !one.unjudged)) {
       // Several cases: the line counts them. What happened in each is on its chip and in the checks below.
@@ -1364,10 +1425,10 @@ function Status({
       const held = outcome.checks.filter((check) => check.pass).length;
       // A run that ended at the bottom of the stairs did not finish: say what ended it.
       const fall = lab.recording?.falls[0];
-      const time = fall ? `Fell down the stairs at ${fall.t.toFixed(1)} s` : limit ? `Stopped at the ${maxTime} s time limit` : `Finished in ${outcome.programTime.toFixed(2)} s`;
+      const time = fall ? `Fell down the stairs at ${fall.t.toFixed(1)} s` : limit ? `Stopped at the ${maxTime} s time limit` : timed ? `Finished in ${outcome.programTime.toFixed(2)} s` : "Finished";
       if (passed && checks > 0) {
         icon = <Check className="size-4" strokeWidth={3} />;
-        text = limit ? `Passed. ${time}.` : `Passed in ${outcome.programTime.toFixed(2)} s`;
+        text = limit ? `Passed. ${time}.` : timed ? `Passed in ${outcome.programTime.toFixed(2)} s` : "Passed";
         tone = "text-green";
       } else if (practice && result?.passed && checks > 0) {
         icon = <Check className="size-4 text-green" strokeWidth={3} />;
@@ -1426,6 +1487,9 @@ export function casesMissed(good: number, total: number, noun?: string): string 
   return `${good} of ${total} ${total === 1 ? one : `${one}s`} passed.`;
 }
 
+/** How long the picture says that the rover was picked up, s of the run. */
+const PICKED_UP_SECONDS = 2.5;
+
 /**
  * The verdicts that belong on the picture itself, at the moment they become true: the rover has gone over the edge
  * of the floor, it has been stuck for as long as a `never-stuck` check allows, or it is pressed against something
@@ -1444,8 +1508,11 @@ function Badges({ lab, checks }: { lab: LabController; checks: readonly CheckSpe
     return failed !== undefined && l.t >= failed.at - 1e-6;
   });
   const bumper = useLab(lab, (l) => (l.target === "sim" && l.recording?.layout?.kind === "rover" ? (l.recording.rover(l.t)?.bumper ?? false) : false));
+  // Set down somewhere else: said for a moment, since the picture has just jumped.
+  const carried = useLab(lab, (l) => l.target === "sim" && (l.recording?.pickups.some((one) => l.t >= one.t - 1e-6 && l.t < one.t + PICKED_UP_SECONDS) ?? false));
   if (!rover) return null;
   if (fell >= 0) return <StageBadge tone="red">Fell down the stairs at {fell.toFixed(1)} s</StageBadge>;
   if (stuck) return <StageBadge tone="red">Stuck</StageBadge>;
+  if (carried) return <StageBadge>Picked up and set down</StageBadge>;
   return bumper ? <StageBadge tone="red">Collision</StageBadge> : null;
 }

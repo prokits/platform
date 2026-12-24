@@ -9,10 +9,10 @@
 import { useSyncExternalStore } from "react";
 import {
   type CheckSpec,
-  type LabKind,
   type LabNote,
   type LabResult,
   type LabWorld,
+  type ProgramKind,
   type RobotAdapter,
   type RunHandle,
   type RunOutcome,
@@ -37,7 +37,7 @@ export type Phase = "idle" | "starting" | "live" | "ended";
 
 export type LabConfig = {
   id: string;
-  kind: LabKind;
+  kind: ProgramKind;
   /**
    * The worlds the program runs in: one for an ordinary lab, one per variant otherwise.
    * A lab without variants has a single world with an empty label.
@@ -440,7 +440,8 @@ export class LabController implements Playback {
     }
     recording.truncate(this.t);
     this.t = recording.duration;
-    recording.note(`Stopped at ${this.t.toFixed(2)} s.`);
+    // A program with no robot has no clock to have stopped it at.
+    recording.note(this.config.kind === "python" ? "Stopped." : `Stopped at ${this.t.toFixed(2)} s.`);
     // Stopping ends the whole run: no world is judged, though what was recorded in each can still be watched.
     for (const take of this.takes) take.finish({ status: "stopped", checks: [], programTime: take === recording ? this.t : take.duration });
     this.end();

@@ -82,6 +82,12 @@ export class Player implements Playback {
     this.emit();
   }
 
+  setSpeed(speed: number): void {
+    if (!(speed > 0) || speed === this.speed) return;
+    this.speed = speed;
+    this.emit();
+  }
+
   /** Called once per animation frame while `playing`. */
   advance(dt: number): void {
     if (!this.playing) return;

@@ -3,10 +3,19 @@
  * Everything here is plain data, so it can cross postMessage and be written by hand in MDX.
  */
 import type { Vec2 } from "@/lib/math/vec";
-import type { MotorParams, Pose, RoverNoise, RoverParams, World } from "@/lib/sim";
+import type { Behaviour, MotorParams, Pose, RoverNoise, RoverParams, World } from "@/lib/sim";
 import type { ToolboxEntry } from "./toolbox";
 
+/** The robots a lab can be about. */
 export type LabKind = "rover" | "arm" | "motor";
+/** What a code lab's program is about: one of the robots, or numbers alone (`kind="python"`: no robot, no stage). */
+export type ProgramKind = LabKind | "python";
+
+/**
+ * A rover's imperfections: each by its number, or one of the course's three realistic rovers by name (`REALISTIC` in
+ * the simulator), which is its tyres, its slip and its drifting gyro. Its slip on a run also comes from the seed.
+ */
+export type NoiseInput = RoverNoise | "realistic-1" | "realistic-2" | "realistic-3";
 
 /** The region a viewport shows, in metres. */
 export type SceneView = { x: [number, number]; y: [number, number] };
@@ -43,6 +52,18 @@ export type RoverScene = {
   track?: SceneTrack;
   /** A shove: at time `t` (s) the rover's heading jumps by `angle` (rad, positive to the left) without its centre moving. The gyro reads the change. */
   knock?: { t: number; angle: number };
+  /**
+   * The rover is set down at random (`start: "random"` in a lab's scene): `world.start` is where, drawn from the
+   * run's seed on open floor. The program is not told, so `task.start` is an error.
+   */
+  randomStart?: true;
+  /**
+   * Somebody lifts the rover at `at` s and sets it down at `to`, or, left out, on open floor somewhere at random from
+   * the run's seed (`random` marks one that was drawn). The encoders do not count the move and the gyro feels the turn.
+   */
+  pickup?: { at: number; to?: Pose; random?: true };
+  /** The lesson drives: this built-in behaviour has the wheels, and the program's own drive commands are ignored. Set by the lab's `autopilot`. */
+  autopilot?: Behaviour;
 };
 
 /** What a scene with a closed loop of tape knows about it. Plain data, made from a `Track` in `src/lib/sim/tracks.ts`. */
@@ -125,7 +146,10 @@ export function motorShown(scene: Scene | undefined): MotorShown | undefined {
   return scene?.kind === "motor" && scene.mode === "position" ? scene.shown : undefined;
 }
 
-export type Scene = RoverScene | ArmScene | MotorScene;
+/** Where a program with no robot runs: nowhere. It has a title so that whatever names a scene still can. */
+export type PythonScene = { kind: "python"; title: string };
+
+export type Scene = RoverScene | ArmScene | MotorScene | PythonScene;
 
 /**
  * What a lesson author may pass as `scene`: the name of a preset, or an object.
@@ -134,7 +158,7 @@ export type Scene = RoverScene | ArmScene | MotorScene;
  */
 export type SceneInput =
   | string
-  | (Partial<Omit<RoverScene, "kind" | "world" | "rover">> & Partial<World> & { base?: string; world?: Partial<World>; rover?: Partial<RoverParams> | "cargo" })
+  | (Partial<Omit<RoverScene, "kind" | "world" | "rover" | "randomStart" | "noise">> & Partial<Omit<World, "start">> & { start?: Pose | "random"; noise?: NoiseInput; base?: string; world?: Partial<World>; rover?: Partial<RoverParams> | "cargo" })
   | (Partial<Omit<ArmScene, "kind">> & { base?: string })
   | (Partial<Omit<MotorScene, "kind">> & { base?: string });
 
@@ -149,8 +173,8 @@ export type LabVariant = {
   scene?: SceneInput;
   /** Rover only: changes to the rover itself, on top of the scene's. "cargo" is the rover carrying a full crate (`CARGO`). */
   rover?: Partial<RoverParams> | "cargo";
-  /** Rover only: imperfections, on top of the scene's and the lab's. */
-  noise?: RoverNoise;
+  /** Rover only: imperfections, on top of the scene's and the lab's: `{ wheelBias: 0.006 }`, or "realistic-1". */
+  noise?: NoiseInput;
   /** Rover only: put the package on the rover (true) or take it off (false). */
   payload?: boolean;
   /** Seeds the simulator's noise and Python's `random` module for this case. */
@@ -311,7 +335,13 @@ export type CheckSpec =
   /** Rover: in every span of `window` seconds its centre gets at least `minMove` metres from where the span began. */
   | (CheckBase & { type: "never-stuck"; window: number; minMove: number })
   /** Rover, in a scene with `drops`: its centre never crosses onto floor that ends. */
-  | (CheckBase & { type: "no-falls" });
+  | (CheckBase & { type: "no-falls" })
+  /**
+   * Rover: the pose the program believes in (what it plots as `est_x`, `est_y` and `est_theta`) against the true one.
+   * Every estimate it plotted has to be within `within` metres of the rover and, with `heading`, face within that
+   * many radians of the way the rover faces. With `at`, only the last estimate plotted by that second is judged.
+   */
+  | (CheckBase & { type: "estimate"; within: number; heading?: number; at?: number });
 
 export type CheckResult = {
   /** Index into the lab's `checks`. */
@@ -325,6 +355,8 @@ export type CheckResult = {
   outline?: { points: [number, number][]; closed: boolean };
   /** The check's result in a few words, for the run log: "settled by 2.0 s", "laps 11.7 s and 11.4 s". */
   short?: string;
+  /** A number worth showing on a case's chip, pass or fail: an `estimate` check's gap, "3 cm". */
+  gauge?: string;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -448,6 +480,8 @@ export type RunTarget = "sim" | "hardware";
 
 /** Fixed simulation step: 100 Hz. */
 export const SIM_DT = 0.01;
+/** The seed of a run that names none. */
+export const DEFAULT_SEED = 7;
 
 /**
  * Frame layouts (Float32, one frame per simulation step, frame i is at t = i * SIM_DT).
@@ -472,7 +506,9 @@ export type RunEvent =
   /** Something shoved the rover round by `angle` rad. */
   | { t: number; k: "knock"; angle: number }
   /** The rover's centre crossed onto floor that ends, here. The run stops. */
-  | { t: number; k: "fall"; x: number; y: number };
+  | { t: number; k: "fall"; x: number; y: number }
+  /** Somebody lifted the rover and set it down here. */
+  | { t: number; k: "pickup"; x: number; y: number };
 
 export type RoverSample = {
   t: number;
@@ -586,6 +622,10 @@ export type Batch = {
   plots: [string, Float32Array][];
   /** Series of text: every different value each has had so far, in the order they first came. Sent whenever one gains a value. */
   labels?: [string, string[]][];
+  /** Dots the program put on the stage with plot(name, (x, y)): [t, x, y, t, x, y, ...] per name. */
+  dots?: [string, Float32Array][];
+  /** Clouds of poses it drew with plot(name, [(x, y, theta), ...]): each replaces the last of its name from `t` on. */
+  clouds?: { name: string; t: number; /** x, y, theta of each, back to back. */ poses: Float32Array }[];
   /** Latest clock() value. On hardware this is what drives the display. */
   time: number;
 };

@@ -41,7 +41,7 @@ export function ErrorCard({ error, onGoToLine }: { error: LabError; onGoToLine?:
   );
 }
 
-function Console({ lab, onGoToLine, shown }: { lab: LabController; onGoToLine?: (line: number) => void; shown: boolean }) {
+function Console({ lab, onGoToLine, shown, timed = true }: { lab: LabController; onGoToLine?: (line: number) => void; shown: boolean; /** Each line has the moment it was printed beside it. */ timed?: boolean }) {
   // Re-render when the number of visible lines changes, not on every frame.
   const count = useLab(lab, (l) => (l.recording ? countUntil(l.recording.console, l.t) : 0));
   // A new run, or another world of the same run: either way a different console.
@@ -84,16 +84,18 @@ function Console({ lab, onGoToLine, shown }: { lab: LabController; onGoToLine?: 
       {hidden > 0 && <div className="px-3 pb-1 font-sans text-xs text-ink-3">{hidden} earlier lines are not shown.</div>}
       {lines.map((line, i) => (
         <div key={hidden + i} className="flex gap-3 px-3">
-          <button
-            type="button"
-            onClick={() => lab.seek(line.t)}
-            title={`Jump to ${line.t.toFixed(2)} s`}
-            aria-label={`Jump to ${line.t.toFixed(2)} seconds`}
-            tabIndex={-1}
-            className="tabular w-10 shrink-0 select-none self-start text-right text-ink-4 hover:text-ink-2"
-          >
-            {line.t.toFixed(2)}
-          </button>
+          {timed && (
+            <button
+              type="button"
+              onClick={() => lab.seek(line.t)}
+              title={`Jump to ${line.t.toFixed(2)} s`}
+              aria-label={`Jump to ${line.t.toFixed(2)} seconds`}
+              tabIndex={-1}
+              className="tabular w-10 shrink-0 select-none self-start text-right text-ink-3 hover:text-ink"
+            >
+              {line.t.toFixed(2)}
+            </button>
+          )}
           <span className={cn("min-w-0 whitespace-pre-wrap break-words", line.stream === "stdout" && "text-ink", line.stream === "stderr" && "text-red", line.stream === "system" && "font-sans text-ink-3")}>
             {line.text === "" ? " " : line.stream === "system" ? <CodeText text={line.text} /> : line.text}
           </span>
@@ -128,11 +130,16 @@ function Plots({ lab }: { lab: LabController }) {
   const names = recording ? [...recording.plots.keys()].filter((name) => !recording.texts.has(name)) : [];
   if (!recording || names.length === 0) {
     const text = recording ? [...recording.texts.keys()] : [];
+    const drawn = recording ? [...recording.dots.keys(), ...recording.clouds.keys()] : [];
     return (
       <div className="absolute inset-0 px-3 py-2 text-[0.8125rem] leading-snug text-ink-3" data-lab-plots-empty>
         {text.length > 0 ? (
           <>
             <span className="font-mono text-ink-2">plot(&quot;{text[0]}&quot;, ...)</span> was given text, which is drawn as bands of colour under the picture. A number you plot is charted here.
+          </>
+        ) : drawn.length > 0 ? (
+          <>
+            <span className="font-mono text-ink-2">plot(&quot;{drawn[0]}&quot;, ...)</span> was given places in the room, which are drawn in the picture. A number you plot is charted here.
           </>
         ) : (
           <>
@@ -186,6 +193,18 @@ function Plots({ lab }: { lab: LabController }) {
 const tabClass =
   "relative inline-flex h-9 items-center gap-1.5 px-1 text-[0.8125rem] font-bold text-ink-3 transition-colors duration-150 hover:text-ink " +
   "data-[state=active]:text-ink after:absolute after:inset-x-0 after:bottom-[-1px] after:h-0.5 after:rounded-full data-[state=active]:after:bg-accent";
+
+/** The console of a lab with no robot: it has no chart to share its place with and no moments to jump to, so it is all there is. */
+export function ConsolePanel({ lab, onGoToLine, className }: { lab: LabController; onGoToLine?: (line: number) => void; className?: string }) {
+  return (
+    <div className={cn("flex min-h-0 flex-col bg-surface", className)} data-lab-output="console">
+      <div className="flex h-10 shrink-0 items-center border-b border-line px-3 text-[0.8125rem] font-bold text-ink">Console</div>
+      <div className="relative min-h-0 flex-1">
+        <Console lab={lab} onGoToLine={onGoToLine} shown timed={false} />
+      </div>
+    </div>
+  );
+}
 
 /** What the program printed, and what it plotted, in step with playback. A fixed height, so nothing below it moves. */
 export function OutputPanel({ lab, onGoToLine, className }: { lab: LabController; onGoToLine?: (line: number) => void; className?: string }) {

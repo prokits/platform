@@ -746,7 +746,8 @@ Try both at `/dev/widgets-b`.
 ### One program, many runs: `<BatchRunner>`
 
 The course's answer to "it worked once". One program runs on several rovers or in several rooms at the same time:
-side by side to compare a few (`lanes`), or laid over each other to see how far they spread (`overlay`). A global.
+side by side to compare a few (`lanes`), laid over each other to see how far they spread (`overlay`), or as a grid
+of small squares that say which of them passed (`tiles`). A global.
 
 ```mdx
 <BatchRunner
@@ -780,17 +781,18 @@ Twenty rovers from the same box, each a little different, drawn in one picture:
 
 | Prop | What it does |
 | --- | --- |
-| `scene` | The room, as a code lab takes it: a name or an override object. Rover scenes only. |
-| `program` | What every rover runs. A behaviour (`timed`, `wander`, `stop-at`, `follow-line`; a `timed` behaviour is a list of `[left, right, seconds]`), or `{ lab: "id" }` for the program of a code lab or an `<OrderAndRun>` on the same page, as it stands when Run is pressed. Add `fallback: "…"` (Python, lines joined with `\n`) when the learner may have skipped that lab: while the lab holds only comments, the rovers run the fallback and the line under the button says so. |
-| `layout` | `"lanes"` (default): up to four small stages, side by side where there is room and stacked on a phone. `"overlay"`: one stage with a thin trail and an end point for every run. |
+| `scene` | The room, as a code lab takes it: a name or an override object. Rover scenes only. With `program={{ lab }}` it can be left out: the runs are then in that lab's own room, with its rover, its `noise`, its `autopilot` and its random start. |
+| `program` | What every rover runs. A behaviour (`timed`, `wander`, `stop-at`, `follow-line`; a `timed` behaviour is a list of `[left, right, seconds]`), Python the lesson wrote (`{ type: "python", code: "…" }`), or `{ lab: "id" }` for the program of a code lab or an `<OrderAndRun>` on the same page, as it stands when Run is pressed. Add `fallback: "…"` (Python, lines joined with `\n`) when the learner may have skipped that lab: while the lab holds only comments, the rovers run the fallback and the line under the button says so. |
+| `layout` | `"lanes"` (default): up to four small stages, side by side where there is room and stacked on a phone. `"overlay"`: one stage with a thin trail and an end point for every run. `"tiles"`: a small square for every run, and one stage for the run that is pressed ([below](#a-square-for-every-run-layouttiles)). Python programs only. |
+| `checks` | Tiles only. What each run has to do, written as a code lab's [checks](./codelab.md#checks). The checks of the lab in `program` unless given. |
 | `variants` | The runs, when they differ by more than chance. Each has a `label` and any of: `scene` (a name, or an override object on top of the batch's scene), `payload: true` (the package on board), `rover`, `noise`, `seed`, `call`. |
-| `count`, `vary` | Instead of `variants`: this many copies (20 in an overlay; 100 at most), each built a little differently. `vary` takes standard deviations: `wheelBias` (a constant mismatch between the wheels; 0.005 is half a percent), `wheelSlip`, `maxWheelSpeed`, and `start: [metres, radians]`. No copy is ever more than two of them from the middle, and the same `seed` always gives the same copies. |
+| `count`, `vary` | Instead of `variants`: this many copies (20 in an overlay; 100 at most), each built a little differently. `vary` takes standard deviations: `wheelBias` (a constant mismatch between the wheels; 0.005 is half a percent), `wheelSlip`, `maxWheelSpeed`, `gyroDrift` (each copy's gyro drifts steadily one way or the other; 0.0003 rad/s is about 1° a minute), and `start: [metres, radians]`. No copy is ever more than two of them from the middle, and the same `seed` always gives the same copies. |
 | `show` | `ruler`: a tape printed on the floor along the rover's heading, a tick every 10 cm. `distances`: under each lane, how far its rover has driven. `endpoints` (overlay, on by default): a dot where each run ended, red if it touched something. `spread` (overlay): the smallest circle round every end point, with "End points up to … apart". |
 | `miss` | What a miss is measured from: `"goal"`, the pad nearest the end points (the default when the room has a pad), or `"start"`, where the rover began. Use `"start"` for a lap that should come home. |
 | `unit` | `"m"` (default) or `"cm"` for the lengths in badges and readouts. |
 | `gate` | `"ran"`: hold Continue until the runs have been watched to the end. Without it the widget does not hold the step. |
 | `measure` | Inside a `<PredictPanel>` whose guess is `answer: "measured"`: the number handed back to it, in `unit`. `"worst-miss"`, `"average-miss"` or `"spread"`. |
-| `maxTime`, `seed` | The cap on each run in simulated seconds (a timed behaviour runs to its end; other behaviours 10 s; Python 30 s). Copy i runs with `seed + i`; the default is 1. |
+| `maxTime`, `seed` | The cap on each run in simulated seconds (a timed behaviour runs to its end; other behaviours 10 s; Python 30 s; tiles take the lab's own). Runs longer than 30 s are played 2, 4, 8 or more times faster than they were driven, so that nobody watches for much over 25 s; the rate stands beside the clock (`8×`). Copy i runs with `seed + i`; the default is 1. |
 | `seeds` | The seeds by name, one per run, in place of `seed + i`: `seeds={[4, 9, 15]}`. Without `variants` or `count` there is one run per seed. A variant's own `seed` still wins. |
 | `notes` | Python programs only. A line under each lane about that run, with a value from it, written as a code lab's [notes](./codelab.md#notes-something-to-say-beyond-the-checks): `notes={[{ when: "reading < 0.25", text: "Stopped on a reading of {reading:.2f} m." }]}`. Each lane shows the first note that holds for its run, once the run has played out. |
 | `title`, `caption` | The name in the strip above an overlay (the scene's own by default), and one line under the widget. |
@@ -809,6 +811,79 @@ Three things to know when you write a step with it:
   appears when the run in its lane ends. With reduced motion the runs are shown finished.
 
 Try it at `/dev/batch`.
+
+#### A square for every run: `layout="tiles"`
+
+For a program that works some of the time: how often, and with which settings. Each run is one small square with a
+tick or a cross, and under it the number its check measured. This is lesson 7.5's step 7, the filter of the lab
+above it from ten starts with each of three spreads:
+
+```mdx
+<BatchRunner
+  layout="tiles"
+  program={{ lab: "particles" }}
+  variants={["localise(0.01, 0)", "localise(0.10, 0)", "localise(4.0, 0)"].flatMap((call) =>
+    Array.from({ length: 10 }, (_, k) => ({ call, seed: k + 1 })),
+  )}
+  gate="ran"
+/>
+```
+
+There is no `scene`, so the runs are in the lab's room, on its rover, with its driver and its random start, and they
+have to pass its checks. What each variant adds goes on top, and `seed`, `call` and `scene` work together. Step 10
+picks the rover up half way:
+
+```mdx
+<BatchRunner
+  layout="tiles"
+  program={{ lab: "particles-fresh" }}
+  variants={["localise(0.10, 0)", "localise(0.10, 15)"].flatMap((call) =>
+    Array.from({ length: 10 }, (_, k) => ({ call, seed: k + 1, scene: { pickup: { at: 30 } } })),
+  )}
+  gate="ran"
+/>
+```
+
+What the learner sees and does:
+
+- **Run all 30** (the button counts them). The squares fill in one by one, in order, under a line that says "Run 12 of
+  30" and a bar; the button is Stop meanwhile, and what has finished stays. At the end the line says "14 of 30 passed."
+- **A row for each `call`**, named by it, with its own count at the end of the row: "8 of 10". Runs with no `call` go
+  ten to a row, "Runs 1 to 10".
+- **Pressing a square** plays that run in the picture above the grid, from its start, at four times life (1× and 16×
+  are beside it), and the line under the picture says what its check found, in the check's own words. The picture is
+  the code lab's: the violet ghost, the cloud, the pickup, the trail.
+
+| Lesson 7.5's tiles, on this simulator | Found at 60 s |
+| --- | --- |
+| Step 7, `localise(0.01, 0)`, seeds 1 to 10 | 4 of 10 |
+| Step 7, `localise(0.10, 0)` | 8 of 10 |
+| Step 7, `localise(4.0, 0)` | 2 of 10 |
+| Step 10, picked up at 30 s, `localise(0.10, 0)` | 2 of 10 |
+| Step 10, picked up at 30 s, `localise(0.10, 15)` | 10 of 10 |
+
+A count can come out one different in a browser: some of these runs are close, and browsers round in their own ways.
+Say "about eight in ten" in the prose, or let the tiles say it.
+
+- **A square has a number only from an `estimate` check**: its gap, "3 cm" or "1.2 m". Other checks give a tick or a
+  cross. A run whose program stopped with an error says "Error", and the error is under the button.
+- **Its name is its `label`, else its seed**: "Seed 3", with the call in front in a grid that has calls. A screen
+  reader says the name, then "passed, 3 cm".
+- **Thirty runs at most where phones matter**, a hundred at most anywhere. Five squares fit across a phone and ten
+  across a laptop, so ten seeds to a call makes the neatest rows.
+- **It takes as long as it takes.** Each run is worked out in full before its square fills in: a filter of 300 guesses
+  needs a little under half a second a run, so thirty need about twelve seconds ([How fast a filter runs](./codelab.md#how-fast-a-filter-runs)).
+- **`program={{ lab }}` runs the code as it stands when Run is pressed**, and the lab has to be on the same page. The
+  lab's own `call` lines are not used: each variant brings its own `call`, as a lab's variants do. While the lab still
+  has a blank in it, Run says so: "The program still has a blank in it. Fill it in, then run again." A `fallback` steps
+  in only for a lab that holds nothing but comments.
+- `show`, `miss`, `measure`, `unit`, `notes`, `title` and `narrow` do nothing in tiles.
+
+A `wander` behaviour in lanes or an overlay can drive as lesson 6.3's program does: `{ type: "wander", speed: 0.3, near: 0.3,
+clear: 0.45, turn: "random", backOff: 0.3 }` turns a random way for a random time and backs up for 0.3 s after a bump. The rover of a lab the
+lesson drives (`autopilot`) is the same driver: [codelab.md](./codelab.md#a-rover-the-lesson-drives-autopilot).
+
+Try both sets of tiles at `/dev/where-am-i`.
 
 ### A run to look back over: `<FlightRecorder>`
 

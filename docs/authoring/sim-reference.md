@@ -1,7 +1,7 @@
 # Simulation reference: the larger pieces of `@/lib/sim`
 
 `docs/authoring/lesson-authoring.md` section 6 covers the rover, the world, the arm and the controllers. This page
-covers the rest of the simulation core: nine files of plain TypeScript in `src/lib/sim/`. Check it before you write
+covers the rest of the simulation core: ten files of plain TypeScript in `src/lib/sim/`. Check it before you write
 a filter, a planner or a particle filter yourself.
 
 | File | What is in it |
@@ -15,6 +15,7 @@ a filter, a planner or a particle filter yourself.
 | `runner.ts` | Runs without a screen: one rover, a fleet of them, random rooms. |
 | `coverage.ts` | How much of a room's floor a rover has been over, where it could go at all, and when it counts as stuck. |
 | `rooms.ts` | Rooms for a robot vacuum, made from a seed: boxes, stools and the top of a staircase. |
+| `known-map.ts` | What a robot can be told about a room: a pose on open floor drawn at random, and the scan from any pose. |
 
 Import everything from `@/lib/sim`. Every export has a one-line comment in the source with its units.
 
@@ -575,6 +576,44 @@ const stuck = firstStuck(path.x, path.y, 1 / 60, 20, 0.05); // { from, at } or n
   reference vacuum passes five times out of five.
 
 `scripts/test-deciding.mjs` holds these numbers, with the chapter's programs run on top of them.
+
+## 9. `known-map.ts`: a pose drawn at random, and the scan from any pose
+
+What `task.random_pose()` and `task.scan_at(pose)` in the code lab are made of. Use them in a demo that needs many
+scans of a room nobody is standing in: scoring a cloud of guesses, a heat map of how well each place explains a scan.
+
+| Export | What it does |
+| --- | --- |
+| `OPEN_CLEARANCE` | 0.15: how far a drawn pose keeps its centre from walls, objects and drops, m. |
+| `OpenFloor` | `new OpenFloor(world, clearance?)`, then `pose(rng)` draws a pose evenly over the open floor, heading -π to π, or `null` in a room with none; `isOpen(x, y)` tests a place. |
+| `MapScanner` | `new MapScanner(world, beams, maxRange)`, then `scanAt(x, y, theta, out)` fills `out` with the distances `Rover.scan` would give there without noise. 0 everywhere from inside something or outside the walls. Leaves out glass and moving obstacles. |
+| `streamFor(seed, purpose)` | An `Rng` for one use in a run, apart from the simulator's own noise: `streamFor(7, "start")`. Drawing from it moves nothing else. |
+
+```ts
+import { MapScanner, OpenFloor, streamFor } from "@/lib/sim";
+
+const floor = new OpenFloor(world);
+const map = new MapScanner(world, 36, 2);
+const guess = floor.pose(streamFor(3, "guesses"));
+const readings = new Float64Array(36);
+if (guess) map.scanAt(guess.x, guess.y, guess.theta, readings);
+```
+
+- **Exact, not a table.** It agrees with `Rover.scan` to 1e-9 m, and in a room of a dozen objects 120,000 scans of 36
+  beams take about 0.2 s in Node. Pack a room once and keep the `MapScanner`; making one compiles the world.
+
+Three smaller things chapter 7's labs brought to the rover and its drivers:
+
+- **`rover.carry(to)`** lifts the rover and sets it down at a pose. The encoders do not count the move, the gyro's
+  heading jumps by the change of heading (the shorter way round), the wheels are at rest, and time goes on.
+- **`rover.senses`** is `null`, and the noise on a sensor reading comes from the rover's one random stream, in the order
+  things happen. Give it an `Rng` of its own (`rover.senses = streamFor(seed, "senses")`) when a program that reads more
+  often must not change how the wheels slip.
+- **`createBehaviour({ type: "wander", ..., turn: "random", backOff: 0.3 }, loopRate, rng)`** is lesson 6.3's wander: it turns
+  left or right at random at 2 rad/s for 0.8 to 2.4 s and until the way is clear, and backs up at 0.2 m/s for `backOff` s
+  after a bump. The turns come from the `rng` you pass, so give each run its own.
+
+`scripts/test-where-am-i.mjs` holds these.
 
 ## Which call for which demo
 

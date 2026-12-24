@@ -5,9 +5,10 @@ import { type ReactNode, useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { ArmGlyph, Box, Disc, Dot, Label, Path, Plot, type PlotSeries, RoverGlyph, Trail, World, WorldScene, useFrame, useRedraw, useWorld } from "@/components/stage";
 import { type Vec2, fmt } from "@/lib/math/vec";
-import { type ArmScene, type MotorScene, type PlotSample, type RoverSample, type RoverScene, type Scene, countUntil, motorShown, roverParams, roverView } from "@/lib/python";
+import { type ArmScene, type MotorScene, type PlotSample, type Recording, type RoverSample, type RoverScene, type Scene, countUntil, motorShown, roverParams, roverView, trailPieces } from "@/lib/python";
 import { DEFAULT_MOTOR, Rover, compileWorld, forwardKinematics, robotToWorld, softWorld, ultrasonic, worldAt } from "@/lib/sim";
 import { RangeBeam, SoundCone } from "./beams";
+import { BeliefGhost, DrawnClouds, PlacedDots } from "./belief";
 import { type Ghost, type LabController, useLab, useLabFrame } from "./controller";
 import { floorCover, shareBy } from "./cover";
 import { BeepMark, Checkpoints, CoverTint, Drops, StoolSeats } from "./floor";
@@ -110,6 +111,16 @@ const HIT_MARKS = 12;
 /** A beep is drawn for at least this long, s, so a short one is still seen at 1× speed. */
 const BEEP_SHOWN = 0.35;
 
+/** A rover being carried fades out where it was and in where it is set down, over this long each, s. */
+const CARRY_FADE = 0.3;
+
+/** How solidly the rover is drawn: all of it, but for the moment somebody picks it up. */
+function carriedAway(recording: Recording | null, t: number): number {
+  let shown = 1;
+  for (const one of recording?.pickups ?? []) shown = Math.min(shown, Math.abs(t - one.t) / CARRY_FADE);
+  return shown;
+}
+
 /** Whether the picture tints the floor the rover has covered: what the scene says, or else what the lab's checks ask for. */
 const coverShown = (scene: RoverScene, cover: boolean | undefined): boolean => scene.show?.coverage ?? cover ?? false;
 
@@ -142,7 +153,10 @@ function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; 
   const allTrail = recording ? recording.trailUntil(t) : [];
   const most = tinted ? TRAIL_POINTS_TINTED : TRAIL_POINTS;
   const trail = !scene.pen && allTrail.length > most ? allTrail.slice(allTrail.length - most) : allTrail;
-  const beam = sensorsShown(scene, lab, reads).range;
+  // A rover that was carried did not drive the way between: its trail stops there and starts again.
+  const trails = recording && recording.pickups.length > 0 ? trailPieces(trail) : [trail];
+  const solid = carriedAway(recording, t);
+  const beam = sensorsShown(scene, lab, reads).range && solid === 1;
   // A sonar's sound is worked out again from where the rover is now. Only a room with moving things changes between frames.
   const sonar = beam && params.rangeModel === "sonar";
   const heard = useMemo(() => (sonar ? { solid: compileWorld(world), soft: softWorld(world) } : null), [sonar, world]);
@@ -180,10 +194,12 @@ function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; 
         (scene.pen ? (
           // Pen down: the whole path stays, as a line of ink.
           <g data-lab-pen>
-            <Path points={trail} tone="ink" width={3} />
+            {trails.map((piece, i) => (
+              <Path key={i} points={piece} tone="ink" width={3} />
+            ))}
           </g>
         ) : (
-          <Trail points={trail} tone="accent" width={2.5} />
+          trails.map((piece, i) => <Trail key={i} points={piece} tone="accent" width={2.5} />)
         ))}
       {scan && <ScanPoints scan={scan} rangeMax={params.rangeMax} />}
       {heard && <SoundCone from={sensor} cone={ultrasonic(heard.solid, { ...sensor, theta: sample.pose.theta }, { maxRange: params.rangeMax }, undefined, heard.soft)} />}
@@ -191,8 +207,15 @@ function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; 
       {hits.map((hit, i) => (
         <HitMark key={i} at={hit} />
       ))}
-      <RoverGlyph pose={sample.pose} params={params} wheelSpeeds={{ left: sample.left, right: sample.right }} lineSensors={(scene.world.tapes?.length ?? 0) > 0} bumper={sample.bumper} />
-      {led && led.r + led.g + led.b > 0 && <Led at={robotToWorld(sample.pose, { x: -params.bodyRadius * 0.42, y: 0 })} color={[led.r, led.g, led.b]} />}
+      {recording && <PlacedDots recording={recording} t={t} />}
+      {recording && <DrawnClouds recording={recording} t={t} />}
+      <g opacity={solid < 1 ? solid : undefined} data-lab-carried={solid < 1 ? "" : undefined}>
+        <RoverGlyph pose={sample.pose} params={params} wheelSpeeds={{ left: sample.left, right: sample.right }} lineSensors={(scene.world.tapes?.length ?? 0) > 0} bumper={sample.bumper} />
+        {led && led.r + led.g + led.b > 0 && <Led at={robotToWorld(sample.pose, { x: -params.bodyRadius * 0.42, y: 0 })} color={[led.r, led.g, led.b]} />}
+      </g>
+      {/* Again over the rover, faintly: a cloud that has gathered on it tints it and does not hide it. */}
+      {recording && <DrawnClouds recording={recording} t={t} faint />}
+      {recording && <BeliefGhost recording={recording} t={t} params={params} />}
       {beeping && <BeepMark at={sample.pose} radius={params.bodyRadius} />}
       {/* Over the edge: a red ring round the rover where it went down. */}
       {fall && (
@@ -501,6 +524,8 @@ export function LabViewport({ lab, scene, reads, cover }: { lab: LabController; 
 export function ReplayViewport({ play, scene, reads, behind, over, cover }: { play: Playback; scene: Scene; reads?: string; behind?: GhostSource; over?: ReactNode; cover?: boolean }) {
   if (scene.kind === "rover") return <RoverView lab={play} scene={scene} reads={reads} behind={behind} over={over} cover={cover} />;
   if (scene.kind === "arm") return <ArmView lab={play} scene={scene} over={over} />;
+  // A program about numbers has nothing to look at.
+  if (scene.kind === "python") return null;
   return <MotorView lab={play} scene={scene} behind={behind} />;
 }
 
@@ -586,6 +611,7 @@ export function ViewportValues({ lab, scene, reads, cover }: { lab: LabControlle
     const tip = points[points.length - 1];
     return <Value label="Tip" value={`${fmt(tip.x, 2)}, ${fmt(tip.y, 2)}`} unit="m" width={12} />;
   }
+  if (scene.kind === "python") return null;
   const sample = recording?.motor(t) ?? { angle: 0, speed: 0, input: 0 };
   const max = scene.params?.maxInput ?? DEFAULT_MOTOR.maxInput;
   // The lift's angle is read as a height in centimetres, here as everywhere else in its lab.

@@ -26,13 +26,17 @@ export function VariantChips({ lab, worlds }: { lab: LabController; worlds: LabW
         const verdict = verdicts[i] === "p" ? "pass" : verdicts[i] === "f" ? "fail" : "pending";
         const selected = i === shown;
         const why = verdict === "fail" ? reason(lab.takes[i]?.outcome) : "";
+        // What the run came to, where a check has a number for it: how far the estimate was from the truth.
+        const gauge = verdict === "pending" ? undefined : lab.takes[i]?.outcome?.checks.find((check) => check.gauge)?.gauge;
+        const call = world.call && world.call !== world.label ? world.call : "";
         const said = verdict === "pass" ? "passed" : verdict === "fail" ? `did not pass${why ? `. ${why}` : ""}` : "not judged yet";
         return (
           <button
             key={world.label}
             type="button"
             aria-pressed={selected}
-            aria-label={`${world.label}${world.call && world.call !== world.label ? `, ${world.call}` : ""}: ${said}`}
+            // The name starts with the words on the chip, as they read there.
+            aria-label={`${[world.label, call, gauge].filter(Boolean).join(" ")}: ${said}`}
             title={why || undefined}
             onClick={() => lab.select(i)}
             data-variant={verdict}
@@ -52,9 +56,15 @@ export function VariantChips({ lab, worlds }: { lab: LabController; worlds: LabW
                 <Circle className="size-3.5 text-ink-4" strokeWidth={2.5} />
               )}
             </span>
-            {world.label}
+            {/* A flex row does not draw the spaces. They keep the words apart for a program that compares them with the name. */}
+            {world.label}{" "}
             {/* A case that tries the learner's function shows the call it makes. */}
-            {world.call && world.call !== world.label && <span className="font-mono text-xs font-medium text-ink-3">{world.call}</span>}
+            {call && <span className="font-mono text-xs font-medium text-ink-3">{call}</span>}{" "}
+            {gauge && (
+              <span className="tabular text-xs font-bold text-ink-3" data-variant-gauge>
+                {gauge}
+              </span>
+            )}
           </button>
         );
       })}

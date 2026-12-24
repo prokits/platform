@@ -20,10 +20,10 @@ import {
   SceneError,
   type SceneInput,
   type Track,
+  type CheckSpec,
   batchCopies,
   computeRuns,
   drivenAt,
-  findBlanks,
   lengthText,
   padWord,
   poseAt,
@@ -33,29 +33,41 @@ import {
   roverView,
   runBehaviour,
   summarize,
+  tileVariants,
   touchingAt,
+  trailPieces,
   trailUntil,
   verdictOf,
+  withAutopilot,
 } from "@/lib/python";
-import { type Behaviour, type Pose, worldAt } from "@/lib/sim";
-import { tidyCode } from "./code-lab";
+import { type Pose, worldAt } from "@/lib/sim";
+import { type BatchProgram, useBatchProgram } from "./batch-program";
+import { TileBatch } from "./batch-tiles";
 import { useDelayed, useLessonLabel, useStable, useWarmPython } from "./hooks";
 import { CodeText } from "./inline";
 import { ErrorCard } from "./output";
-import { findLab, useLabCode, useSharedLab } from "./registry";
+import { useSharedLab } from "./registry";
 
 export type BatchRunnerProps = {
-  /** The room, exactly as a code lab takes it: a scene name or an override object. */
-  scene: SceneInput;
+  /**
+   * The room, exactly as a code lab takes it: a scene name or an override object. Left out with `program={{ lab }}`, the
+   * runs are in that lab's own room, with its rover, its noise, its driver (`autopilot`) and its time limit.
+   */
+  scene?: SceneInput;
   /**
    * What every rover runs: a ready-made behaviour, or `{ lab: "id" }` for the program of a code lab on the page, as it
    * stands when Run is pressed. `fallback` is the program to run while that lab holds no code of its own (a learner who
    * skipped it); the line under the button says when it was used.
    */
-  program: Behaviour | { lab: string; fallback?: string };
-  /** "lanes" (default): up to four small pictures, one per run. "overlay": one picture with every run's trail in it. */
-  layout?: "lanes" | "overlay";
-  /** The runs, when they differ by more than chance: another room, the package on board, another seed. Each needs a `label`. */
+  program: BatchProgram;
+  /**
+   * "lanes" (default): up to four small pictures, one per run. "overlay": one picture with every run's trail in it.
+   * "tiles": a small square per run that says whether it passed, a row for each `call`, and one picture for the run chosen.
+   */
+  layout?: "lanes" | "overlay" | "tiles";
+  /** Tiles only. What each run has to do. The checks of the lab in `program` unless given. */
+  checks?: CheckSpec[];
+  /** The runs, when they differ by more than chance: another room, the package on board, another seed. Each needs a `label`; a tile can go by its `seed`. */
   variants?: BatchVariant[];
   /** How many copies to run, when `variants` are not listed. Defaults to 20 in an overlay. */
   count?: number;
@@ -98,16 +110,11 @@ export type BatchRunnerProps = {
 const PYTHON_SECONDS = 30;
 const LANE_LIMIT = 4;
 const OVERLAY_COUNT = 20;
-/** True for a program with nothing to run in it: only blank lines and comments. */
-function isBlank(code: string): boolean {
-  return code.split("\n").every((line) => line.trim() === "" || line.trim().startsWith("#"));
-}
+/** Runs longer than this are played faster than they were driven, s. */
+const REAL_TIME_SECONDS = 30;
 
 const SPARE_READY = "The code lab above is still empty, so Run uses a program of ours that parks there.";
 const SPARE_RAN = "The code lab was empty, so these ran a program of ours.";
-
-/** How long to wait for a code lab to turn up on the page before saying it is missing, ms. */
-const LAB_WAIT_MS = 1500;
 
 /* -------------------------------------------------------------------------- */
 /*  State                                                                     */
@@ -215,10 +222,17 @@ class BatchController {
     this.onDone?.(this.tracks);
   }
 
+  /** How many times faster than real time it plays: 1 for a short batch, more for one nobody would sit through. */
+  get rate(): number {
+    let rate = 1;
+    while (this.duration / rate > REAL_TIME_SECONDS && rate < 32) rate *= 2;
+    return rate;
+  }
+
   /** Called once per animation frame while `playing`. */
   advance(dt: number): void {
     if (!this.playing || !this.tracks) return;
-    this.t = Math.min(this.duration, this.t + dt);
+    this.t = Math.min(this.duration, this.t + dt * this.rate);
     if (this.t >= this.duration - 1e-9) this.end();
     this.emit();
   }
@@ -292,13 +306,25 @@ export function BatchRunner(props: BatchRunnerProps) {
   const { scene: input, layout = "lanes", count, seed, seeds, narrow = false } = props;
   const variants = useStable(props.variants);
   const vary = useStable(props.vary);
+  const labId = "lab" in props.program ? props.program.lab : undefined;
+  const lab = useSharedLab(labId);
+  const setup = lab?.setup;
   const sceneKey = typeof input === "string" ? input : JSON.stringify(input ?? null);
-  const resolved = useMemo<{ scene: RoverScene; copies: LabWorld[] } | { problem: string }>(() => {
+  const resolved = useMemo<{ scene: RoverScene; copies: LabWorld[] } | { problem: string } | "waiting">(() => {
     try {
-      const scene = resolveScene("rover", input) as RoverScene;
-      const copies = batchCopies(scene, { variants, count: count ?? (seeds ? undefined : layout === "overlay" ? OVERLAY_COUNT : 1), vary, seed, seeds });
+      if (input === undefined && labId === undefined) return { problem: "A batch needs a scene to run in. It can only be left out when the program is a code lab's: the runs are then in that lab's room." };
+      // The lab is not on the page yet, or is not about a rover: the widget says which once it is sure.
+      if (input === undefined && !setup) return "waiting";
+      // A lab the lesson drives has the same driver wherever its program runs.
+      const scene = input === undefined && setup ? setup.scene : (withAutopilot(resolveScene("rover", input), setup?.autopilot) as RoverScene);
+      const noise = input === undefined ? setup?.noise : undefined;
+      const listed = layout === "tiles" && variants ? tileVariants(variants) : variants;
+      const copies = batchCopies(scene, { variants: listed, count: count ?? (seeds ? undefined : layout === "lanes" ? 1 : OVERLAY_COUNT), vary, seed, seeds, noise });
       if (layout === "lanes" && copies.length > LANE_LIMIT) {
         return { problem: `Lanes show up to ${LANE_LIMIT} runs side by side, and this asks for ${copies.length}. Use layout="overlay" to see more of them in one picture.` };
+      }
+      if (layout === "tiles" && labId === undefined && (props.program as { type?: string }).type !== "python") {
+        return { problem: 'Tiles run a Python program and show how its checks came out: program={{ lab: "that-id" }}, or { type: "python", code } with `checks`. A ready-made behaviour goes in lanes or an overlay.' };
       }
       return { scene, copies };
     } catch (error) {
@@ -307,8 +333,9 @@ export function BatchRunner(props: BatchRunnerProps) {
     }
     // An inline scene object is new on every render; its JSON says whether it really changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sceneKey, variants, vary, count, seed, seeds, layout]);
+  }, [sceneKey, variants, vary, count, seed, seeds, layout, labId, setup]);
 
+  if (resolved === "waiting") return <Waiting program={props.program} />;
   if ("problem" in resolved) {
     return (
       <div className="not-prose rounded-xl border-2 border-line bg-surface px-5 py-4" data-batch-problem>
@@ -317,9 +344,29 @@ export function BatchRunner(props: BatchRunnerProps) {
       </div>
     );
   }
-  const body = <Batch {...props} layout={layout} base={resolved.scene} copies={resolved.copies} />;
+  const maxTime = props.maxTime ?? (input === undefined || layout === "tiles" ? setup?.maxTime : undefined);
+  if (layout === "tiles") {
+    const { program, checks, gate, caption } = props;
+    return <TileBatch program={program} checks={checks} gate={gate} caption={caption} maxTime={maxTime ?? PYTHON_SECONDS} base={resolved.scene} copies={resolved.copies} />;
+  }
+  const body = <Batch {...props} maxTime={maxTime} layout={layout} base={resolved.scene} copies={resolved.copies} />;
   // Three or four pictures side by side need more room than the text column has.
   return layout === "lanes" && resolved.copies.length >= 3 && !narrow ? <Wide>{body}</Wide> : body;
+}
+
+/** In place of a batch whose room is a code lab's, until that lab is on the page. Says so when it never comes. */
+function Waiting({ program }: { program: BatchProgram }) {
+  const { problem } = useBatchProgram(program);
+  return (
+    <div className="not-prose min-h-24 rounded-xl border-2 border-line bg-surface px-5 py-4" data-batch-waiting>
+      {problem && (
+        <>
+          <div className="text-sm font-bold text-red">This batch of runs is set up wrong</div>
+          <div className="mt-1 text-sm leading-snug text-ink-2">{problem}</div>
+        </>
+      )}
+    </div>
+  );
 }
 
 /** The point a miss is measured from: the pad nearest where the runs ended, or where they began. */
@@ -350,25 +397,15 @@ function Batch({
   title,
   caption,
   notes,
-}: Omit<BatchRunnerProps, "scene" | "variants" | "count" | "vary" | "seed" | "seeds" | "narrow" | "layout"> & { base: RoverScene; copies: LabWorld[]; layout: "lanes" | "overlay" }) {
+}: Omit<BatchRunnerProps, "scene" | "variants" | "count" | "vary" | "seed" | "seeds" | "narrow" | "layout" | "checks"> & { base: RoverScene; copies: LabWorld[]; layout: "lanes" | "overlay" }) {
   const batch = useConst(() => new BatchController());
   const root = useRef<HTMLElement>(null);
   const lock = usePredictionLock();
   const instant = useReducedMotion();
   // A program that imports from the toolbox gets the versions this lesson should have.
   const lesson = useLessonLabel();
-  const programKey = JSON.stringify(program);
-  const plan = useMemo(() => JSON.parse(programKey) as Behaviour | { lab: string; fallback?: string }, [programKey]);
-  const labId = "lab" in plan ? plan.lab : undefined;
-  const spare = "lab" in plan ? plan.fallback : undefined;
-  const written = useLabCode(labId);
-  /** The lab holds nothing to run, and the lesson gave a program to use instead. */
-  const useSpare = spare !== undefined && written !== null && isBlank(written);
+  const { plan, labId, python, useSpare, problem: noProgram, read } = useBatchProgram(program);
   const [ranSpare, setRanSpare] = useState(false);
-  const python = "lab" in plan || plan.type === "python";
-  const lab = useSharedLab(labId);
-  const missing = useDelayed(labId !== undefined && lab === null, LAB_WAIT_MS);
-  const wrongKind = lab !== null && lab.kind !== "rover";
   const shown: Shown = { ruler: show?.ruler ?? false, endpoints: show?.endpoints ?? true, spread: show?.spread ?? false, distances: show?.distances ?? false };
 
   const phase = useBatch(batch, (b) => b.phase);
@@ -404,17 +441,14 @@ function Batch({
   const run = () => {
     if (lock.locked) return;
     if ("lab" in plan || plan.type === "python") {
-      const typed = "lab" in plan ? findLab(plan.lab)?.code() : tidyCode(plan.code);
-      if (typed === undefined) return batch.fail(`There is no code lab called "${labId}" on this page.`);
-      const stand = spare !== undefined && isBlank(typed);
-      const source = stand ? tidyCode(spare) : typed;
-      setRanSpare(stand);
-      if (findBlanks(source).length > 0) return batch.fail("The program still has a blank in it. Fill it in, then run again.");
+      const source = read();
+      if ("problem" in source) return batch.fail(source.problem);
+      setRanSpare(source.spare);
       lock.begin();
       batch.compute(
         (done, loading) =>
           computeRuns(
-            { code: source, worlds: copies, maxTime: maxTime ?? PYTHON_SECONDS, lesson, notes },
+            { code: source.code, worlds: copies, maxTime: maxTime ?? PYTHON_SECONDS, lesson, notes },
             ({ takes }) => {
               const failed = takes.find((take) => take.outcome?.status === "unavailable");
               done(failed ? (failed.outcome?.error?.message ?? "Python could not load. Check your connection and reload the page.") : takes.map((take, i) => recordingTrack(copies[i], take)));
@@ -439,11 +473,8 @@ function Batch({
   if (problem) {
     message = problem;
     tone = "text-red";
-  } else if (wrongKind) {
-    message = `The code lab "${labId}" does not drive a rover, so its program cannot run here.`;
-    tone = "text-red";
-  } else if (missing) {
-    message = `There is no code lab called "${labId}" on this page.`;
+  } else if (noProgram) {
+    message = noProgram;
     tone = "text-red";
   } else if (phase === "computing") {
     message = starting ? "Starting Python. The first run takes a few seconds." : slow ? "Working out the runs." : "";
@@ -462,7 +493,7 @@ function Batch({
   const controls = (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button variant="primary" onClick={run} disabled={lock.locked || phase === "computing" || wrongKind || missing} data-batch-run>
+        <Button variant="primary" onClick={run} disabled={lock.locked || phase === "computing" || noProgram !== null} data-batch-run>
           {lock.locked ? (
             <>
               <Lock className="size-4" strokeWidth={2.5} /> {lock.reason}
@@ -570,6 +601,12 @@ function PlayBar({ batch }: { batch: BatchController }) {
         <span className="mx-1 font-semibold text-ink-4">/</span>
         <span className="font-semibold text-ink-3">{batch.duration.toFixed(2)}</span>
         <span className="ml-1 font-semibold text-ink-3">s</span>
+        {usable && batch.rate > 1 && (
+          <span className="ml-2 font-semibold text-ink-3" data-batch-rate>
+            <span aria-hidden>{batch.rate}×</span>
+            <span className="sr-only">Played {batch.rate} times faster</span>
+          </span>
+        )}
       </span>
     </div>
   );
@@ -583,6 +620,9 @@ const viewAspect = (scene: RoverScene, low: number, high: number): number => {
   const view = roverView(scene);
   return Math.min(high, Math.max(low, (view.x[1] - view.x[0]) / (view.y[1] - view.y[0])));
 };
+
+/** The trail so far: in one piece, unless somebody picked the rover up on the way. */
+const piecesOf = (track: Track, t: number): Vec2[][] => (track.scene.pickup ? trailPieces(trailUntil(track, t)) : [trailUntil(track, t)]);
 
 /** Labels drawn over the floor are cut out of it in the floor's own colour. */
 const onMat = { "--sunken": "var(--mat)" } as CSSProperties;
@@ -692,7 +732,7 @@ function Lane({ batch, index, copy, shown, unit, title, hasNotes }: { batch: Bat
           <g style={onMat}>
             <WorldScene world={worldAt(scene.world, track ? t : 0)} reached={reached} grid={scene.grid ?? 0.1} />
             {shown.ruler && <Ruler start={scene.world.start} offset={params.bodyRadius + 0.07} scene={scene} />}
-            {track && <Trail points={trailUntil(track, t)} tone="accent" width={2.5} />}
+            {track && piecesOf(track, t).map((piece, i) => <Trail key={i} points={piece} tone="accent" width={2.5} />)}
             <RoverGlyph pose={pose} params={params} bumper={track ? touchingAt(track, t) : false} />
           </g>
         </World>
@@ -736,7 +776,8 @@ function Overlay({
   const result = over ? summary : null;
 
   let status: StageStatus | null = null;
-  if (result && result.contact > 0) status = { tone: "red", text: `${result.contact} of ${n} touched something` };
+  // Short, so that a phone's strip has room for all of it beside the title.
+  if (result && result.contact > 0) status = { tone: "red", text: `${result.contact} of ${n} hit something` };
   else if (result && (scene.world.goals ?? []).length > 0) status = { tone: result.onPad === n ? "green" : "ink", text: `${result.onPad} of ${n} on the ${padWord(scene)}` };
 
   const length = (metres: number | undefined): string => (metres === undefined || !Number.isFinite(metres) ? "–" : unit === "cm" ? String(Math.round(metres * 100)) : metres.toFixed(2));
@@ -770,7 +811,9 @@ function Overlay({
                 <RoverGlyph pose={scene.world.start} params={params} ghost />
                 {tracks.map((track, i) => (
                   <g key={i} data-batch-trail>
-                    <Path points={trailUntil(track, t)} tone="accent" width={1.25} opacity={n > 8 ? 0.4 : 0.6} />
+                    {piecesOf(track, t).map((piece, k) => (
+                      <Path key={k} points={piece} tone="accent" width={1.25} opacity={n > 8 ? 0.4 : 0.6} />
+                    ))}
                   </g>
                 ))}
                 {result && shown.spread && result.circle && n > 1 && (

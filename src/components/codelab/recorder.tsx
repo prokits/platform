@@ -5,7 +5,7 @@ import { type StateTone, stateTones } from "@/components/robot/state-machine/mod
 import { type Tokens, useRedraw, useTokens } from "@/components/stage";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/math/vec";
-import { type LabKind, type Recording, type RoverScene, SIM_DT, type Scene, type TextRun, countUntil, roverParams } from "@/lib/python";
+import { type EstimateGap, type ProgramKind, type Recording, type RoverScene, SIM_DT, type Scene, type TextRun, beliefOf, countUntil, roverParams } from "@/lib/python";
 import { DEFAULT_MOTOR } from "@/lib/sim";
 import { useLabFrame } from "./controller";
 import type { Playback } from "./playback";
@@ -19,18 +19,22 @@ import type { Playback } from "./playback";
  * - encoders: wheel ticks counted so far.
  * - heading: the gyro.
  * - bumper: red while the rover is pressed against something.
+ * - est: how far the program's estimate (`est_x`, `est_y`) was from the truth, with a dashed line at what the lab's
+ *   `estimate` check allows.
  * - command: a motor lab's own lane. The voltage the motor was given, as orange steps about a zero line, between two
  *   dashed lines at the driver's limit; a stretch spent on the limit has a dark cap along that line.
  * - plot:<name>: a series the program sent to plot(): a line for numbers, bands of colour for text.
  * - state: the series the program sends with plot("state", text), as bands of colour, one colour a state, with
  *   the states named under it. Any kind of lab can have it.
  */
-export type Lane = "wheels" | "speed" | "range" | "line" | "encoders" | "heading" | "bumper" | "command" | "state" | `plot:${string}`;
+export type Lane = "wheels" | "speed" | "range" | "line" | "encoders" | "heading" | "bumper" | "est" | "command" | "state" | `plot:${string}`;
 
-const ROVER_LANES = new Set<string>(["wheels", "speed", "range", "line", "encoders", "heading", "bumper"]);
+const ROVER_LANES = new Set<string>(["wheels", "speed", "range", "line", "encoders", "heading", "bumper", "est"]);
 
 /** The lanes a lab of this kind can draw, out of the ones it was asked for. Rover labs show the wheel commands unless told otherwise. */
-export function lanesFor(kind: LabKind, asked: readonly Lane[] | undefined): Lane[] {
+export function lanesFor(kind: ProgramKind, asked: readonly Lane[] | undefined): Lane[] {
+  // A program with no robot takes no simulated time, so there is no strip to draw along.
+  if (kind === "python") return [];
   const lanes = asked ?? (kind === "rover" ? (["wheels"] as Lane[]) : []);
   return [...new Set(lanes)].filter((lane) => lane === "state" || lane.startsWith("plot:") || (kind === "rover" && ROVER_LANES.has(lane)) || (kind === "motor" && lane === "command"));
 }
@@ -83,6 +87,7 @@ function lookOf(lane: Lane): Look {
     encoders: { name: "Ticks", dot: "bg-blue", height: 30 },
     heading: { name: "Heading", dot: "bg-blue", height: 22 },
     bumper: { name: "Bumper", dot: "bg-red", height: 14 },
+    est: { name: "Off by", dot: "bg-violet", height: 34 },
     command: { name: "Command", dot: "bg-orange", height: 42 },
   };
   return looks[lane] ?? { name: lane, dot: "bg-ink-4", height: 22 };
@@ -139,6 +144,11 @@ function readout(lane: Lane, recording: Recording | null, t: number, scene: Scen
     }
     case "heading":
       return [fmt(sample?.pose.theta ?? scene.world.start.theta, 2)];
+    case "est": {
+      const gaps = recording ? beliefOf(recording).gaps : [];
+      const n = countUntil(gaps, t);
+      return [n > 0 ? `${fmt(gaps[n - 1].gap * 100, gaps[n - 1].gap < 0.00995 ? 1 : 0)} cm` : ""];
+    }
     case "bumper":
       return [sample?.bumper ? "on" : ""];
     default:
@@ -169,6 +179,8 @@ type Drawing = {
   font: string;
   /** The colours of a text series' values. */
   tones: Record<string, StateTone>;
+  /** The `est` lane: how far from the truth the lab lets an estimate be, m. */
+  within?: number;
 };
 
 const FAINT = 0.28;
@@ -308,6 +320,52 @@ function drawCommand(d: Drawing, limit: number): void {
   ctx.textAlign = "left";
 }
 
+/**
+ * How far the estimate was from the truth, from nothing at the foot of the lane up, and a dashed line at what the lab
+ * allows. The scale fits both, so a good estimate hugs the foot with the line far above it, and a lost one climbs past it.
+ */
+function drawGap(d: Drawing, gaps: readonly EstimateGap[]): void {
+  const { ctx, W, H, tokens, within } = d;
+  if (gaps.length === 0) return;
+  let most = 0;
+  for (const one of gaps) if (one.gap > most) most = one.gap;
+  // Never so close that a millimetre looks like a mistake.
+  const top = Math.max(most * 1.06, (within ?? 0) * 1.4, 0.02);
+  const yOf = (metres: number): number => H - 2 - (metres / top) * (H - 4);
+  const stride = Math.max(1, Math.floor(gaps.length / (W * 2)));
+  pastAndFuture(d, () => {
+    ctx.strokeStyle = tokens.violet;
+    ctx.lineWidth = 1.75;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    for (let i = 0; i < gaps.length; i += stride) {
+      const x = (gaps[i].t / d.span) * W;
+      if (i === 0) ctx.moveTo(x, yOf(gaps[i].gap));
+      else ctx.lineTo(x, yOf(gaps[i].gap));
+    }
+    ctx.stroke();
+  });
+  if (within === undefined) return;
+  const y = Math.round(yOf(within)) + 0.5;
+  ctx.save();
+  ctx.strokeStyle = tokens["ink-3"];
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(0, y);
+  ctx.lineTo(W, y);
+  ctx.stroke();
+  ctx.restore();
+  ctx.font = `700 9.5px ${d.font}`;
+  ctx.textAlign = "right";
+  ctx.fillStyle = tokens["ink-3"];
+  // Above the line where there is room for it, and under it where there is not.
+  const above = y > 12;
+  ctx.textBaseline = above ? "bottom" : "top";
+  ctx.fillText(`${Number((within * 100).toFixed(1))} cm`, W - 4, above ? y - 1 : y + 2);
+  ctx.textAlign = "left";
+}
+
 function drawLane(lane: Lane, d: Drawing, scene: Scene): void {
   const { ctx, W, H, tokens, recording } = d;
   const series = seriesOf(lane);
@@ -418,6 +476,9 @@ function drawLane(lane: Lane, d: Drawing, scene: Scene): void {
       });
       break;
     }
+    case "est":
+      drawGap(d, beliefOf(recording).gaps);
+      break;
     case "bumper":
       pastAndFuture(d, (from, to) => {
         ctx.fillStyle = tokens.red;
@@ -450,7 +511,38 @@ function drawFlags(d: Drawing, flags: readonly TimeFlag[]): void {
   }
 }
 
-function LaneRow({ lab, lane, scene, flags, states }: { lab: Playback; lane: Lane; scene: Scene; flags?: readonly TimeFlag[]; states?: StateLook }) {
+/** Where somebody lifted the rover: a dashed line through every lane, named in the top one. */
+function drawPickups(d: Drawing, named: boolean): void {
+  const { ctx, W, H, tokens } = d;
+  for (const { t } of d.recording.pickups) {
+    const x = Math.max(0.75, Math.min(W - 0.75, (t / d.span) * W));
+    if (!d.future && x > d.now) continue;
+    ctx.save();
+    ctx.strokeStyle = tokens.ink;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+    if (named) {
+      ctx.setLineDash([]);
+      ctx.font = `700 10px ${d.font}`;
+      ctx.textBaseline = "top";
+      const width = ctx.measureText(PICKED_UP).width;
+      const left = x + 5 + width > W ? x - 5 - width : x + 5;
+      // On its own patch of the lane's colour, so the line it lies on does not run through the words.
+      ctx.fillStyle = tokens.sunken;
+      ctx.fillRect(left - 2, 1, width + 4, 12);
+      ctx.fillStyle = tokens.ink;
+      ctx.fillText(PICKED_UP, left, 2);
+    }
+    ctx.restore();
+  }
+}
+const PICKED_UP = "Picked up";
+
+function LaneRow({ lab, lane, scene, flags, states, within, top = false }: { lab: Playback; lane: Lane; scene: Scene; flags?: readonly TimeFlag[]; states?: StateLook; within?: number; /** The strip's first lane, where a mark that runs through them all is named. */ top?: boolean }) {
   useLabFrame(lab);
   const tokens = useTokens();
   const redraw = useRedraw();
@@ -492,9 +584,10 @@ function LaneRow({ lab, lane, scene, flags, states }: { lab: Playback; lane: Lan
     if (!recording || recording.count < 2) return;
     const span = Math.max(recording.duration, SIM_DT);
     const now = (lab.t / span) * W;
-    const drawing: Drawing = { ctx, W, H, tokens, recording, span, now, future: lab.complete, font: getComputedStyle(el).fontFamily || "sans-serif", tones };
+    const drawing: Drawing = { ctx, W, H, tokens, recording, span, now, future: lab.complete, font: getComputedStyle(el).fontFamily || "sans-serif", tones, within };
     drawLane(lane, drawing, scene);
     if (flags && flags.length > 0) drawFlags(drawing, flags);
+    if (recording.pickups.length > 0) drawPickups(drawing, top);
     // Where playback is.
     ctx.fillStyle = tokens.ink;
     ctx.fillRect(Math.max(0, Math.min(W - 1.5, now - 0.75)), 0, 1.5, H);
@@ -570,6 +663,7 @@ export function RecorderStrip({
   scene,
   flags,
   states,
+  within,
   first = false,
 }: {
   lab: Playback;
@@ -578,6 +672,8 @@ export function RecorderStrip({
   flags?: readonly TimeFlag[];
   /** The lab's machine: the state lane takes its states and their colours from it. */
   states?: StateLook;
+  /** What the lab's `estimate` check allows, m: the dashed line across the `est` lane. */
+  within?: number;
   /** Nothing of the same block sits above it, so it draws no line on top. */
   first?: boolean;
 }) {
@@ -585,8 +681,8 @@ export function RecorderStrip({
   const names = lanes.map((lane) => lookOf(lane).name.toLowerCase()).join(", ");
   return (
     <div className={cn("@container/strip flex shrink-0 flex-col gap-1.5 bg-surface px-3 py-1.5", !first && "border-t border-line")} role="group" aria-label={`Recorder: ${names}, over the time of the run`} data-lab-recorder>
-      {lanes.map((lane) => (
-        <LaneRow key={lane} lab={lab} lane={lane} scene={scene} flags={flags} states={states} />
+      {lanes.map((lane, i) => (
+        <LaneRow key={lane} top={i === 0} lab={lab} lane={lane} scene={scene} flags={flags} states={states} within={within} />
       ))}
     </div>
   );

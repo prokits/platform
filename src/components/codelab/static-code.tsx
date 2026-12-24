@@ -121,20 +121,20 @@ export function StaticCode({ code, fills, choices, onFill, errorLine, label, ref
         autoComplete="off"
         spellCheck={false}
         enterKeyHint="done"
-        className={cn(fieldClass, "text-center placeholder:text-ink-4")}
+        className={cn(fieldClass, "text-center placeholder:text-ink-3")}
       />
     );
   };
 
   return (
     <div ref={root} className={cn("relative min-h-0 min-w-0", className)}>
-      <div className="scroll-quiet absolute inset-0 overflow-auto py-3 font-mono text-[0.84375rem] leading-[1.7] text-ink" role="group" aria-label={label} data-lab-static-code>
+      <div className="scroll-quiet absolute inset-0 overflow-auto py-3 font-mono text-[0.84375rem] leading-[1.7] text-ink" role="group" aria-label={label} tabIndex={0} data-lab-static-code>
         <div className="min-w-max">
           {lines.map((pieces, i) => {
             const hasField = pieces.some((piece) => "blank" in piece);
             return (
               <div key={i} className={cn("flex items-center", i + 1 === errorLine && "bg-red-soft", hasField && "py-1")}>
-                <span className={cn("tabular w-[3.1em] shrink-0 select-none pr-2.5 text-right", i + 1 === errorLine ? "font-semibold text-red" : "text-ink-4")} aria-hidden>
+                <span className={cn("tabular w-[3.1em] shrink-0 select-none pr-2.5 text-right", i + 1 === errorLine ? "font-semibold text-red" : "text-ink-3")} aria-hidden>
                   {i + 1}
                 </span>
                 <span className="whitespace-pre pl-1.5 pr-4">
@@ -163,11 +163,11 @@ export function StaticCode({ code, fills, choices, onFill, errorLine, label, ref
 export function CodeLines({ code, label, errorLine, className }: { code: string; label: string; errorLine?: number; className?: string }) {
   const lines = useMemo(() => layOut(code), [code]);
   return (
-    <div className={cn("scroll-quiet overflow-x-auto py-2 font-mono text-[0.84375rem] leading-[1.7] text-ink", className)} role="group" aria-label={label} data-code-lines>
+    <div className={cn("scroll-quiet overflow-x-auto py-2 font-mono text-[0.84375rem] leading-[1.7] text-ink", className)} role="group" aria-label={label} tabIndex={0} data-code-lines>
       <div className="min-w-max">
         {lines.map((pieces, i) => (
           <div key={i} className={cn("flex", i + 1 === errorLine && "bg-red-soft")}>
-            <span className={cn("tabular w-[3.1em] shrink-0 select-none pr-2.5 text-right", i + 1 === errorLine ? "font-semibold text-red" : "text-ink-4")} aria-hidden>
+            <span className={cn("tabular w-[3.1em] shrink-0 select-none pr-2.5 text-right", i + 1 === errorLine ? "font-semibold text-red" : "text-ink-3")} aria-hidden>
               {i + 1}
             </span>
             <span className="whitespace-pre pl-1.5 pr-4">

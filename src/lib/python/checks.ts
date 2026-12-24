@@ -7,13 +7,14 @@
  */
 import { type Pose } from "@/lib/sim";
 import { angleDiff, deg, dist, fmt } from "@/lib/math/vec";
-import { type ArmObject, type ArmTarget, type ArmZone, type CheckResult, type CheckSpec, type LabKind, type MotorShown, type Scene, motorShown } from "./types";
+import { type Estimate, type EstimateGap, estimatesOf, gapsOf } from "./belief";
+import { type ArmObject, type ArmTarget, type ArmZone, type CheckResult, type CheckSpec, type MotorShown, type ProgramKind, type Scene, motorShown } from "./types";
 
 export type Trace = { t: ArrayLike<number>; v: ArrayLike<number> };
 
 /** Everything known about a finished run. Built by the simulation host. */
 export type Facts = {
-  kind: LabKind;
+  kind: ProgramKind;
   /** Simulated seconds at which the program ended. */
   programTime: number;
   status: "ok" | "time-limit";
@@ -32,7 +33,7 @@ export type Facts = {
     distance: number;
     hits: { t: number; x: number; y: number }[];
     reached: { id: string; t: number }[];
-    goals: { id: string; x: number; y: number; r: number; label?: string; noun?: string }[];
+    goals: { id: string; x: number; y: number; r: number; label?: string; noun?: string; after?: number }[];
     /** A scene with a track: the laps driven during the program. */
     track?: {
       /** When each finished lap ended, s, and how long it took. */
@@ -98,6 +99,12 @@ function cm(metres: number, beside?: number): string {
   return beside !== undefined && whole === fmt(beside * 100, 0) ? fmt(metres * 100, 1) : whole;
 }
 
+/** How far an estimate is from the truth, as a learner would say it: "0.3 cm", "37 cm", "1.2 m". Never "0.0 cm": nothing is that sure. */
+function offBy(metres: number): string {
+  if (metres < 0.0095) return `${Math.max(0.1, metres * 100).toFixed(1)} cm`;
+  return metres < 0.995 ? `${(metres * 100).toFixed(0)} cm` : `${metres.toFixed(1)} m`;
+}
+
 const the = (thing: { id: string; label?: string } | undefined, id: string): string => `the ${(thing?.label ?? id).toLowerCase()}`;
 
 function list(items: string[], last = "and"): string {
@@ -141,16 +148,16 @@ const SIGNAL_UNITS: Record<string, string> = {
   "turn-rate": "rad/s",
 };
 
-const unitOf = (signal: string, kind?: LabKind): string => (kind === "motor" ? "" : (SIGNAL_UNITS[signal] ?? ""));
+const unitOf = (signal: string, kind?: ProgramKind): string => (kind === "motor" ? "" : (SIGNAL_UNITS[signal] ?? ""));
 
 /** A value of a signal with its unit: "0.30 m", or the bare number for a signal without one. */
-function amount(value: number, signal: string, kind?: LabKind, decimals = 2): string {
+function amount(value: number, signal: string, kind?: ProgramKind, decimals = 2): string {
   const unit = unitOf(signal, kind);
   return unit ? `${value.toFixed(decimals)} ${unit}` : fmt(value, decimals);
 }
 
 /** A small distance as a learner would say it: "2 cm" for a signal in metres, "0.02" otherwise. */
-function margin(value: number, signal: string, kind?: LabKind): string {
+function margin(value: number, signal: string, kind?: ProgramKind): string {
   const unit = unitOf(signal, kind);
   if (unit === "m" && value < 0.1) return `${num(value * 100, 1)} cm`;
   return unit ? `${num(value, 3)} ${unit}` : num(value, 3);
@@ -324,6 +331,12 @@ export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; 
       label = `Never stuck for ${num(spec.window)} s`;
       hint = `Stuck means the rover's centre stays within ${num(spec.minMove * 100, 1)} cm of one spot for ${num(spec.window)} s, whether or not its wheels are turning.`;
       break;
+    case "estimate": {
+      const near = `${num(spec.within * 100, 1)} cm${spec.heading === undefined ? "" : ` and ${num(deg(spec.heading), 0)}°`}`;
+      label = spec.at === undefined ? `Your estimate stays within ${near} of the truth` : `Know where it is at ${num(spec.at)} s, within ${near}`;
+      hint = `The lab reads your estimate from \`plot("est_x", x)\`${spec.heading === undefined ? ' and `plot("est_y", y)`' : ', `plot("est_y", y)` and `plot("est_theta", theta)`'}.`;
+      break;
+    }
     case "no-falls":
       label = "Do not fall down the stairs";
       hint = "The run ends when the rover's centre crosses the edge. Over the edge, a line sensor reads 0.";
@@ -349,6 +362,7 @@ type Verdict = {
   when?: number;
   /** The result in a few words, for the run log. */
   short?: string;
+  gauge?: string;
   /** The check itself is set up wrong, or the message is already the lesson's own: `fail` does not replace it. */
   final?: boolean;
   outline?: CheckResult["outline"];
@@ -502,7 +516,7 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       const ids = goalIds(spec);
       const arm = facts.kind === "arm";
       const noun = arm ? "target" : "goal";
-      const places: { id: string; x: number; y: number; r: number; label?: string }[] = arm ? (facts.arm?.targets ?? []) : (facts.rover?.goals ?? []);
+      const places: { id: string; x: number; y: number; r: number; label?: string; after?: number }[] = arm ? (facts.arm?.targets ?? []) : (facts.rover?.goals ?? []);
       const reached = (arm ? facts.arm?.reached : facts.rover?.reached) ?? [];
       if (ids.length === 0) return wrong(`This check names no ${noun}.`);
       const times: number[] = [];
@@ -513,7 +527,9 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
         if (!hit) {
           const gap = closestApproach(facts, place.x, place.y);
           const who = arm ? "The tip" : "The rover";
-          const near = gap === null ? "" : ` It came within ${fmt(Math.max(0, gap - place.r) * 100, 0)} cm of it.`;
+          // The nearest it came, in whole centimetres. A miss by millimetres is "1 cm", never 0: it did not get there.
+          // Inside the ring and still not counted: the scene only counts it later (`after`).
+          const near = gap === null ? "" : gap <= place.r && place.after !== undefined ? ` It was there before ${num(place.after)} s, which does not count.` : ` It came within ${Math.max(1, Math.round((gap - place.r) * 100))} cm of it.`;
           return no(`${who} never reached ${nameOf(place, noun, id)}.${near}`, undefined, { short: "not reached" });
         }
         times.push(hit.t);
@@ -549,7 +565,7 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
         );
       }
       if (!rover.commandedStop) return no(`The rover was on ${pad} but still driving when the program ended. Finish with robot.stop().`);
-      return ok(`Stopped ${cm(d)} cm from the centre of ${pad}.`);
+      return ok(`Stopped ${d < 0.005 ? "less than 1" : cm(d)} cm from the centre of ${pad}.`);
     }
     case "no-collisions": {
       const hits = facts.rover?.hits ?? [];
@@ -852,6 +868,8 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
         { value: stuck.at, short: `stuck at ${fmt(stuck.at, 1)} s` },
       );
     }
+    case "estimate":
+      return estimate(spec, facts);
     case "no-falls": {
       const rover = facts.rover;
       if (!rover) return wrong("This check only works in a rover lab.");
@@ -863,6 +881,58 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       return no(`Fell down the stairs at ${fmt(rover.fell.t, 1)} s${state ? `, in ${quoted(state)}` : ""}.`, rover.fell.t, { value: rover.fell.t, short: `fell at ${fmt(rover.fell.t, 1)} s` });
     }
   }
+}
+
+/** An estimate older than this, s, when an `estimate` check looks is held against where the rover is by then, not where it was. */
+const STALE = 1;
+
+/** The pose the program believed in against the true one: at every moment it said, or by `at` (widgets.md C19). */
+function estimate(spec: Extract<CheckSpec, { type: "estimate" }>, facts: Facts): Verdict {
+  if (!facts.rover) return wrong("This check only works in a rover lab.");
+  if (!(spec.within > 0)) return wrong("This check needs `within`: how far the estimate may be from the truth, in metres, such as 0.05.");
+  const tx = facts.trace("x");
+  const ty = facts.trace("y");
+  const th = facts.trace("heading");
+  const all = estimatesOf(facts.trace("plot:est_x"), facts.trace("plot:est_y"), facts.trace("plot:est_theta"));
+  if (!tx || !ty || !th || all.length === 0) return no("No estimate was plotted. Plot est_x and est_y in the loop.", undefined, { short: "no estimate" });
+  if (spec.heading !== undefined && all.every((one) => one.theta === null)) return no("Your estimate has no heading. Plot est_theta in the loop too.", undefined, { short: "no heading" });
+  const step = tx.t.length > 1 ? tx.t[1] - tx.t[0] : 1;
+  const truth = (t: number): Pose => {
+    const i = Math.min(tx.t.length - 1, Math.max(0, t / step));
+    const a = Math.floor(i);
+    const b = Math.min(a + 1, tx.t.length - 1);
+    const mix = (v: ArrayLike<number>): number => v[a] + (v[b] - v[a]) * (i - a);
+    return { x: mix(tx.v), y: mix(ty.v), theta: mix(th.v) };
+  };
+  const turned = (one: EstimateGap): boolean => spec.heading !== undefined && (one.heading === null || one.heading > spec.heading + 1e-9);
+  const degrees = (radians: number | null): string => `${fmt(deg(radians ?? 0), 0)}°`;
+
+  if (spec.at !== undefined) {
+    const by = Math.min(spec.at, facts.programTime);
+    const when = `At ${num(by, 1)} s`;
+    let last: Estimate | null = null;
+    for (const one of all) if (one.t <= spec.at + 1e-6) last = one;
+    if (!last) return no(`${when} your program had not plotted an estimate yet.`, by, { short: "no estimate" });
+    // Judged against where the rover was when the program said so. A program that has gone quiet is judged by now.
+    const [found] = gapsOf([by - last.t > STALE ? { ...last, t: by } : last], truth);
+    const more = { value: found.gap, gauge: offBy(found.gap), short: `${offBy(found.gap)} out at ${num(by, 1)} s` };
+    if (found.gap > spec.within + 1e-9) return no(`${when} your estimate was ${offBy(found.gap)} from the rover.`, by, more);
+    if (turned(found)) return no(`${when} your estimate was in the right place, ${offBy(found.gap)} from the rover, but facing ${degrees(found.heading)} the wrong way.`, by, more);
+    return ok(`Found at ${num(by, 1)} s: ${offBy(found.gap)}${found.heading === null ? "" : ` and ${degrees(found.heading)}`} from the truth.`, by, more);
+  }
+
+  const gaps = gapsOf(all, truth);
+  let worst = gaps[0];
+  for (const one of gaps) if (one.gap > worst.gap) worst = one;
+  const more = { value: worst.gap, gauge: offBy(worst.gap), short: `estimate ${offBy(worst.gap)} out at most` };
+  const outside = gaps.find((one) => one.gap > spec.within + 1e-9 || turned(one));
+  if (!outside) return ok(`Your estimate stayed within ${offBy(worst.gap)} of the truth.`, undefined, more);
+  const at = `at ${fmt(outside.t, 1)} s`;
+  if (outside.gap <= spec.within + 1e-9) return no(`Your estimate faced ${degrees(outside.heading)} away from the truth ${at}. The limit is ${num(deg(spec.heading ?? 0), 0)}°.`, outside.t, more);
+  // The first moment it was outside is where to look for the mistake; the worst says how bad it got.
+  const first = offBy(outside.gap) === offBy(spec.within) ? `more than ${offBy(spec.within)}` : offBy(outside.gap);
+  const grew = worst.gap > outside.gap * 1.5 && worst.t > outside.t ? ` At worst, at ${fmt(worst.t, 1)} s, it was ${offBy(worst.gap)} out.` : "";
+  return no(`Your estimate was ${first} from the truth ${at}.${grew}`, outside.t, more);
 }
 
 /** The state the program said was in charge at time `t`, if it plots its state. */
@@ -936,5 +1006,6 @@ export function evaluateCheck(spec: CheckSpec, index: number, facts: Facts, scen
     at: Math.min(verdict.at ?? facts.programTime, facts.programTime),
     ...(verdict.outline ? { outline: verdict.outline } : {}),
     ...(verdict.short ? { short: verdict.short } : {}),
+    ...(verdict.gauge ? { gauge: verdict.gauge } : {}),
   };
 }

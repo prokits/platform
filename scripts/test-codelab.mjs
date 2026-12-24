@@ -37,6 +37,8 @@ import { SHARE_LIMIT, readShareLink, shareLink } from "../src/lib/python/share.t
 import { readReplayLink, unpackReplay } from "../src/lib/python/replay.ts";
 // Chapter 6's programs, as the development page /dev/deciding shows them.
 import * as CH6 from "../src/app/dev/deciding/programs.ts";
+// Lesson 7.5's two labs, whose programs the tiles in the authoring doc run.
+import * as CH7 from "../src/app/dev/where-am-i/labs.ts";
 // The lift of lessons 5.5 and 5.6, as the development page /dev/tuning shows it.
 import * as LIFT from "../src/app/dev/tuning/lift.ts";
 
@@ -1084,7 +1086,7 @@ const tests = {
     const run = t.lab.locator("[data-lab-run]");
     await t.lab.locator(".cm-content").first().waitFor({ timeout: 30_000 });
     check(await run.isDisabled(), "Run should be disabled until the prediction is made");
-    same(await run.getAttribute("aria-label"), "Make your prediction first", "the locked button's name");
+    same(await t.lab.getByRole("button", { name: "Make your prediction first" }).count(), 1, "buttons with the locked button's name");
     check((await run.innerText()).includes("Make your prediction first"), `the locked button reads: ${await run.innerText()}`);
     check((await t.statusText()).includes("The code runs once you have made your prediction."), `status: ${await t.statusText()}`);
     // The keyboard shortcut is locked too.
@@ -2597,6 +2599,7 @@ const tests = {
     let t;
     for (const [index, mdx] of blocks.entries()) {
       const { props } = tagProps(mdx, "BatchRunner");
+      if (props.layout === "tiles") continue; // the test after this one
       // An example that borrows a lab's program gets a lab with that id: a square, driven with functions.
       const lab = props.program.lab ? { id: props.program.lab, kind: "rover", scene: props.scene, readOnly: true, starter: SQUARE_PROGRAM } : undefined;
       t = await batch(props, { spec: lab ? { lab } : {} });
@@ -2606,6 +2609,42 @@ const tests = {
       if (props.layout === "overlay") check(Number(await t.attr("spread")) > 0, `example ${index + 1}: no spread was measured`);
       else same((await t.lanes()).map((lane) => lane.verdict), ["On the pad", "0.10 m short"], `example ${index + 1}, which the text beside it describes`);
       if (index < blocks.length - 1) await t.close();
+    }
+    return t;
+  },
+
+  "batch runner: the tiles in the authoring doc run the lab they name, and a square plays its run": async () => {
+    const blocks = docBlocks("lesson-authoring.md", "BatchRunner").map((mdx) => tagProps(mdx, "BatchRunner").props).filter((props) => props.layout === "tiles");
+    same(blocks.length, 2, "examples of tiles in the doc");
+    let t;
+    for (const props of blocks) {
+      // The lab as the lesson has it, already solved. Its room, driver, random start and check are the tiles' too.
+      const { id, kind, scene, noise, lesson, autopilot, maxTime, toolbox, checks, solution } = [CH7.particles, CH7.particlesFresh].find((one) => one.id === props.program.lab);
+      t = await batch(props, { spec: { lab: { id, kind, scene, noise, lesson, autopilot, maxTime, toolbox, checks, starter: solution, readOnly: true } } });
+      const total = props.variants.length;
+      check((await t.button().innerText()).includes(`Run all ${total}`), `the button: ${await t.button().innerText()}`);
+      await t.button().click();
+      await t.until(() => document.querySelector("[data-batch]")?.dataset.phase === "done", null, 90_000, "every square to fill in");
+      const rows = await t.root.locator("[data-tile-row]").evaluateAll((all) =>
+        all.map((row) => ({ name: row.dataset.tileRow, count: row.querySelector("[data-tile-count]").textContent, passed: row.querySelectorAll("[data-tile=pass]").length, tiles: row.querySelectorAll("[data-tile]").length })),
+      );
+      // One run in ten is close enough to the line for a browser to round it the other way.
+      const wanted = total === 30 ? { "localise(0.01, 0)": 4, "localise(0.10, 0)": 8, "localise(4.0, 0)": 2 } : { "localise(0.10, 0)": 2, "localise(0.10, 15)": 10 };
+      same(rows.map((row) => row.name), Object.keys(wanted), "a row for each call");
+      for (const row of rows) {
+        check(row.tiles === 10 && row.count === `${row.passed} of 10`, `the row ${row.name}: ${JSON.stringify(row)}`);
+        check(Math.abs(row.passed - wanted[row.name]) <= 1, `${row.name}: ${row.count} passed, the doc says ${wanted[row.name]}`);
+      }
+      const passed = rows.reduce((sum, row) => sum + row.passed, 0);
+      check((await t.message()).includes(`${passed} of ${total} passed.`), `the message: ${await t.message()}`);
+      measured[`tiles, ${props.program.lab}`] = rows.map((row) => `${row.name} ${row.count}`).join(", ");
+      // A square shows the number its check measured, and pressing it plays that run and says what the check found.
+      const tile = t.root.locator("[data-tile=pass]").last();
+      check(/^[\d.]+ c?m$/.test((await tile.innerText()).replace(/\s+/g, " ").trim()), `the square reads: ${await tile.innerText()}`);
+      await tile.click();
+      same(await tile.getAttribute("aria-pressed"), "true", "the pressed square");
+      check((await t.root.locator("[data-tile-said]").innerText()).replace(/\s+/g, " ").includes("Found at 60 s:"), `under the picture: ${await t.root.locator("[data-tile-said]").innerText()}`);
+      if (props !== blocks.at(-1)) await t.close();
     }
     return t;
   },

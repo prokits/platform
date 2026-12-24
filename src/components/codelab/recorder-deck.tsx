@@ -9,6 +9,7 @@ import { Pause, Play, RotateCcw, StepBack, StepForward, TriangleAlert } from "lu
 import { type ReactNode, type RefObject, useEffect, useRef, useSyncExternalStore } from "react";
 import { Stage, type StageStatus, useConst, useFrame, useReducedMotion, useWorld } from "@/components/stage";
 import { IconButton } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
 import { type Recording, type Scene, roverView } from "@/lib/python";
 import { useLabFrame } from "./controller";
@@ -57,13 +58,13 @@ function Ticker({ player }: { player: Player }) {
 
 /** Width over height of the picture: the scene's own shape, kept within what fits a column of text. */
 function aspectOf(scene: Scene): number {
-  if (scene.kind === "motor") return 2.4;
+  if (scene.kind === "motor" || scene.kind === "python") return 2.4;
   const view = scene.kind === "rover" ? roverView(scene) : scene.view;
   return Math.min(2.6, Math.max(1.25, (view.x[1] - view.x[0]) / (view.y[1] - view.y[0])));
 }
 
 /** Play, step and scrub. `full` has the step buttons; `replay` is play and a timeline. */
-function ReplayBar({ player, mode, flags, first }: { player: Player; mode: "full" | "replay"; flags?: readonly TimeFlag[]; first: boolean }) {
+function ReplayBar({ player, mode, flags, first, speeds }: { player: Player; mode: "full" | "replay"; flags?: readonly TimeFlag[]; first: boolean; speeds?: readonly number[] }) {
   useLabFrame(player);
   const usable = player.usable;
   const stepLabel = `${STEP.toFixed(2)} s`;
@@ -91,6 +92,9 @@ function ReplayBar({ player, mode, flags, first }: { player: Player; mode: "full
       <span className="ml-auto sm:ml-0">
         <Clock lab={player} />
       </span>
+      {speeds && speeds.length > 1 && (
+        <Segmented size="sm" aria-label="Playback speed" className="ml-2" value={String(player.speed)} onChange={(value) => player.setSpeed(Number(value))} options={speeds.map((speed) => ({ value: String(speed), label: `${speed}×` }))} />
+      )}
     </div>
   );
 }
@@ -149,6 +153,8 @@ export type RecorderDeckProps = {
   status?: StageStatus | null;
   /** Moments and stretches to point at on the lanes and the timeline. */
   flags?: readonly TimeFlag[];
+  /** Speeds to choose from, for runs too long to watch as they happened. */
+  speeds?: readonly number[];
   /** Drawn inside the world, over everything: see `WorldNotes`. */
   over?: ReactNode;
   /** Rows under the timeline, inside the same frame: an author's notes, a question about a moment. */
@@ -156,7 +162,7 @@ export type RecorderDeckProps = {
   caption?: ReactNode;
 };
 
-export function RecorderDeck({ frame, player, scene, mode, lanes, states, title, status, flags, over, children, caption }: RecorderDeckProps) {
+export function RecorderDeck({ frame, player, scene, mode, lanes, states, title, status, flags, speeds, over, children, caption }: RecorderDeckProps) {
   const aspect = aspectOf(scene);
   const strip = mode === "full" && lanes.length > 0;
   return (
@@ -171,7 +177,7 @@ export function RecorderDeck({ frame, player, scene, mode, lanes, states, title,
         readouts={
           <>
             {strip && <RecorderStrip lab={player} lanes={lanes} scene={scene} flags={flags} states={states} first />}
-            <ReplayBar player={player} mode={mode} flags={flags} first={!strip} />
+            <ReplayBar player={player} mode={mode} flags={flags} first={!strip} speeds={speeds} />
             {children}
           </>
         }

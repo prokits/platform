@@ -15,3 +15,4 @@ export * from "./behaviours";
 export * from "./tracks";
 export * from "./coverage";
 export * from "./rooms";
+export * from "./known-map";

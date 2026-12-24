@@ -19,7 +19,7 @@
 import type { PyodideInterface } from "pyodide";
 import { withCall } from "./call";
 import { evaluateCheck, stateNotes } from "./checks";
-import { HardwareSession, type Session, SimSession, createHost } from "./session";
+import { HardwareSession, NumbersSession, type Session, SimSession, createHost } from "./session";
 import { SETPOINT_PY } from "./setpoint-py";
 import type { CheckResult, CheckSpec, FromWorker, LabError, LabNote, LabWorld, LoggedValue, RunRequest, ToWorker } from "./types";
 
@@ -101,7 +101,7 @@ function filled(text: string, simJson: string): string {
   }
 }
 
-function runChecks(specs: CheckSpec[], notes: LabNote[], scene: RunRequest["scene"], sim: SimSession, status: "ok" | "time-limit"): Judged {
+function runChecks(specs: CheckSpec[], notes: LabNote[], scene: RunRequest["scene"], sim: SimSession | NumbersSession, status: "ok" | "time-limit"): Judged {
   const facts = sim.facts(status);
   // A check that compares the run with a list in the learner's program asks Python for the list.
   facts.shape = (variable) => {
@@ -194,6 +194,40 @@ async function run(request: RunRequest): Promise<void> {
   for (let index = 0; index < worlds.length && !broken; index++) {
     const world = worlds[index];
     const maxTime = world.maxTime ?? request.maxTime;
+    if (world.scene.kind === "python") {
+      // No robot: nothing is simulated and there is nothing to play back, only what the program printed and left in its variables.
+      const numbers = new NumbersSession(runId, maxTime, post, world.seed, index);
+      session = numbers;
+      post({ type: "started", runId, world: index, layout: null });
+      try {
+        result = JSON.parse(String(runProgram(withCall(request.code, world.call), JSON.stringify({ ...numbers.config(), ...extra })))) as ProgramResult;
+      } catch (error) {
+        result = crashed(error);
+        broken = true;
+      }
+      numbers.finish();
+      const judged: Judged = result.status === "error" ? { checks: [], notes: [] } : runChecks(world.checks ?? request.checks, request.notes ?? [], world.scene, numbers, "ok");
+      const logged = loggedValues(request.log);
+      session = null;
+      post({
+        type: "finished",
+        runId,
+        world: index,
+        duration: 0,
+        outcome: {
+          status: result.status,
+          error: result.error,
+          // A run that takes no simulated time shows its results at once.
+          checks: judged.checks.map((check) => ({ ...check, at: 0 })),
+          programTime: numbers.facts("ok").programTime,
+          saved: result.saved,
+          ...(judged.notes.length > 0 ? { notes: judged.notes } : {}),
+          ...(logged ? { logged } : {}),
+          ...(world.checks !== undefined && world.checks.length === 0 ? { unjudged: true } : {}),
+        },
+      });
+      continue;
+    }
     const sim = new SimSession(runId, world.scene, maxTime, world.noise, post, world.seed, index);
     // A world with checks of its own is judged by those; one with an empty list is played and not judged.
     const specs = world.checks ?? request.checks;

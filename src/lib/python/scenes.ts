@@ -6,9 +6,9 @@
  * Everything is in metres, +x right, +y up.
  */
 import type { Vec2 } from "@/lib/math/vec";
-import { CARGO, DEFAULT_ROVER, type Obstacle, PAYLOAD, type RoverNoise, type RoverParams, TRACK_SEEDS, type World, compileWorld, discCollides, dropAt, room, trackWorld, vacuumRoom } from "@/lib/sim";
+import { type Behaviour, CARGO, DEFAULT_ROVER, OPEN_CLEARANCE, type Obstacle, OpenFloor, PAYLOAD, type Pose, REALISTIC, type RoverNoise, type RoverParams, TRACK_SEEDS, type World, compileWorld, discCollides, dropAt, insideSolid, packWorld, room, streamFor, trackWorld, vacuumRoom, worldAt } from "@/lib/sim";
 import { COURSE_SCENES, COURSE_SCENE_SUMMARIES, trackScene, vacuumScene } from "./course-scenes";
-import type { ArmScene, LabKind, LabVariant, LabWorld, MotorScene, RoverScene, Scene, SceneInput } from "./types";
+import { type ArmScene, type CheckSpec, DEFAULT_SEED, type LabKind, type LabVariant, type LabWorld, type MotorScene, type NoiseInput, type ProgramKind, type PythonScene, type RoverScene, type Scene, type SceneInput } from "./types";
 
 const PI = Math.PI;
 
@@ -438,7 +438,14 @@ export function generatedRoom(name: string): RoverScene | null {
   return rooms.get(seed) ?? null;
 }
 
-export function resolveScene(kind: LabKind, input: SceneInput | undefined, from?: Scene): Scene {
+/** A lab with no robot has nowhere to be: this stands where other labs have a scene. */
+const NUMBERS: PythonScene = { kind: "python", title: "Console" };
+
+export function resolveScene(kind: ProgramKind, input: SceneInput | undefined, from?: Scene): Scene {
+  if (kind === "python") {
+    if (input !== undefined) throw new SceneError('A lab with kind="python" has no robot, so it has no `scene`. Leave it out.');
+    return NUMBERS;
+  }
   if (input === undefined) return from ?? SCENES[DEFAULT_SCENE[kind]];
   if (typeof input === "string") {
     const preset = (SCENES as Record<string, Scene>)[input] ?? generatedTrack(input) ?? generatedRoom(input);
@@ -446,6 +453,7 @@ export function resolveScene(kind: LabKind, input: SceneInput | undefined, from?
     if (preset.kind !== kind) throw new SceneError(`The scene "${input}" is a ${preset.kind} scene, but this lab's kind is "${kind}".`);
     return preset;
   }
+  if (kind !== "rover" && ((input as { start?: unknown }).start === "random" || (input as { pickup?: unknown }).pickup !== undefined)) throw new SceneError('start: "random" and pickup are about a rover. This lab has none.');
   const { base, ...rest } = input as { base?: string } & Record<string, unknown>;
   const start = base === undefined && from ? from : resolveScene(kind, base ?? DEFAULT_SCENE[kind]);
   // A scene built from nothing but a few goals should not inherit a preset's name. One built on a named scene keeps it.
@@ -456,13 +464,22 @@ export function resolveScene(kind: LabKind, input: SceneInput | undefined, from?
     const scene: Record<string, unknown> = { ...start };
     for (const [key, value] of Object.entries(overrides)) {
       if (value === undefined || key === "world") continue;
-      if ((WORLD_KEYS as readonly string[]).includes(key)) (world as Record<string, unknown>)[key] = value;
+      if (key === "start") {
+        if (typeof value === "string" && value !== "random") throw new SceneError(`start is a pose, { x, y, theta }, or "random". It is "${value}".`);
+        if (value === "random") scene.randomStart = true;
+        else {
+          delete scene.randomStart;
+          world.start = value as World["start"];
+        }
+      } else if ((WORLD_KEYS as readonly string[]).includes(key)) (world as Record<string, unknown>)[key] = value;
       // "cargo" is the rover with a full crate on, by name.
       else if (key === "rover") scene.rover = roverChanges(start.rover, value as Partial<RoverParams> | "cargo");
+      else if (key === "noise") scene.noise = noiseOf(value as NoiseInput);
       else scene[key] = value;
     }
     if (untitled) scene.title = "Custom scene";
-    const made: RoverScene = { ...(scene as RoverScene), kind: "rover", world };
+    // A start and a pickup drawn at random stand somewhere from the first: the run's own seed moves them (`placed`).
+    const made = drawn({ ...(scene as RoverScene), kind: "rover", world }, DEFAULT_SEED);
     checkStart(made);
     return made;
   }
@@ -484,6 +501,37 @@ export function resolveScene(kind: LabKind, input: SceneInput | undefined, from?
   return merged;
 }
 
+/** The scene with what it leaves to chance drawn from a seed: where the rover starts, and where it is set down after a pickup. */
+function drawn(scene: RoverScene, seed: number): RoverScene {
+  let made = scene;
+  const place = (world: World, purpose: string, what: string): Pose => {
+    const pose = new OpenFloor(world).pose(streamFor(seed, purpose));
+    if (!pose) throw new SceneError(`${what} on open floor, ${OPEN_CLEARANCE} m from anything, and this room has none.`);
+    return pose;
+  };
+  if (made.randomStart) made = { ...made, world: { ...made.world, start: place(made.world, "start", 'start: "random" sets the rover down') } };
+  const pickup = made.pickup;
+  if (pickup) {
+    if (!(typeof pickup.at === "number" && pickup.at >= 0)) throw new SceneError("A pickup needs a time in seconds, 0 or more: { at: 30 }.");
+    const then = worldAt(made.world, pickup.at);
+    if (!pickup.to || pickup.random) made = { ...made, pickup: { at: pickup.at, to: place(then, "pickup", "A pickup sets the rover down"), random: true } };
+    else if (!new OpenFloor(then, roverParams(made).bodyRadius).isOpen(pickup.to.x, pickup.to.y)) {
+      throw new SceneError(`The pickup sets the rover down at (${pickup.to.x}, ${pickup.to.y}), where its body overlaps a wall, an obstacle or a drop.`);
+    }
+  }
+  return made;
+}
+
+/**
+ * A world with its random start and pickup drawn from its own seed. Everything that makes worlds comes through here,
+ * so the page and the worker agree on where the rover is before a run, and the same seed is the same place everywhere.
+ */
+export function placed(world: LabWorld): LabWorld {
+  const { scene } = world;
+  if (scene.kind !== "rover" || (!scene.randomStart && !scene.pickup)) return world;
+  return { ...world, scene: drawn(scene, world.seed ?? DEFAULT_SEED) };
+}
+
 /**
  * A scene an author has put together has to be one the rover can stand in: over floor, clear of everything solid
  * and inside the room. Anything else is a mistake in the lesson, said in plain words where the lab would be.
@@ -501,7 +549,8 @@ function checkStart(scene: RoverScene): void {
   if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) throw new SceneError(`The rover starts at ${at}, which is outside the room (x from ${b.minX} to ${b.maxX}, y from ${b.minY} to ${b.maxY}).`);
   // Half a centimetre of overlap is a rover parked against something, which a lesson may want. More is a rover inside it.
   const radius = roverParams(scene).bodyRadius;
-  if (discCollides(compileWorld(world), world.start, radius - 0.005)) {
+  const solid = compileWorld(world);
+  if (discCollides(solid, world.start, radius - 0.005) || insideSolid(packWorld(solid), x, y)) {
     throw new SceneError(`The rover starts at ${at}, where its body (radius ${radius} m) overlaps a wall or an obstacle. Move the start, or what is in its way.`);
   }
 }
@@ -521,6 +570,38 @@ export function withRover(scene: Scene, rover: Partial<RoverParams> | "cargo" | 
   return { ...scene, rover: { ...(scene.rover ?? {}), ...(rover === "cargo" ? CARGO : rover) } };
 }
 
+const NOISES = new Map(REALISTIC.map((one, i) => [`realistic-${i + 1}`, one.noise]));
+
+/** Imperfections with a name looked up. Throws a SceneError for a name there is none of. */
+export function noiseOf(noise: NoiseInput | undefined): RoverNoise | undefined {
+  if (typeof noise !== "string") return noise;
+  const found = NOISES.get(noise);
+  if (!found) throw new SceneError(`There is no rover called "${noise}". noise is a set of numbers, { wheelBias: 0.006 }, or one of ${[...NOISES.keys()].map((name) => `"${name}"`).join(", ")}.`);
+  return found;
+}
+
+/** Two sets of imperfections as one, the second on top. A name that does not exist is handed back, for whoever resolves it to say so. */
+export function mixNoise(under: NoiseInput | undefined, over: NoiseInput): NoiseInput {
+  for (const one of [under, over]) if (typeof one === "string" && !NOISES.has(one)) return one;
+  return { ...noiseOf(under), ...noiseOf(over) };
+}
+
+const PILOTS: readonly Behaviour["type"][] = ["wander", "follow-line", "timed", "stop-at", "hold-distance"];
+
+/** A scene with the lesson driving: a built-in behaviour has the wheels while the program senses and plots. */
+export function withAutopilot(scene: Scene, autopilot: Behaviour | undefined): Scene {
+  if (autopilot === undefined) return scene;
+  if (scene.kind !== "rover") throw new SceneError("autopilot drives a rover, so it only means something in a rover lab.");
+  if (!PILOTS.includes(autopilot.type)) throw new SceneError(`autopilot is one of the built-in behaviours (${PILOTS.join(", ")}), not "${String(autopilot.type)}".`);
+  if (autopilot.type === "wander") {
+    const { speed, near, clear, turn, backOff } = autopilot;
+    if (!(speed > 0 && near > 0 && clear >= near)) throw new SceneError('A wandering autopilot needs a speed (m/s) and two distances (m), with clear no smaller than near: { type: "wander", speed: 0.3, near: 0.3, clear: 0.45 }.');
+    if (turn !== undefined && !["left", "right", "random"].includes(turn)) throw new SceneError(`A wander turns "left", "right" or "random", not "${String(turn)}".`);
+    if (backOff !== undefined && !(backOff >= 0)) throw new SceneError("backOff is how long the rover backs away after a bump, in seconds, 0 or more.");
+  }
+  return { ...scene, autopilot };
+}
+
 /** The region a rover scene shows when it does not say. */
 export function roverView(scene: RoverScene): { x: [number, number]; y: [number, number] } {
   if (scene.view) return scene.view;
@@ -533,12 +614,19 @@ export function roverParams(scene: RoverScene): RoverParams {
   return { ...DEFAULT_ROVER, ...(scene.payload ? PAYLOAD : {}), ...(scene.rover ?? {}) };
 }
 
+/** A lab with no robot can only be judged on what its program printed and what it left in its variables. */
+export function checkNumbers(checks: readonly CheckSpec[] | undefined, who = "This lab"): void {
+  const odd = (checks ?? []).find((check) => check.type !== "console" && check.type !== "expr");
+  if (odd) throw new SceneError(`${who} has a check of type "${odd.type}", and a lab with kind="python" has no robot to judge. It can have \`console\` and \`expr\` checks.`);
+}
+
 /**
  * The worlds a lab runs its program in: its own scene, or one for each variant.
  * A variant starts from the lab's scene and noise and changes what it names.
  */
-export function resolveWorlds(kind: LabKind, scene: Scene, variants: LabVariant[] | undefined, noise?: RoverNoise): LabWorld[] {
-  if (!variants || variants.length === 0) return [{ label: "", scene, noise }];
+export function resolveWorlds(kind: ProgramKind, scene: Scene, variants: LabVariant[] | undefined, noiseInput?: NoiseInput): LabWorld[] {
+  const noise = noiseOf(noiseInput);
+  if (!variants || variants.length === 0) return [placed({ label: "", scene, noise })];
   const seen = new Set<string>();
   return variants.map((variant, i) => {
     const call = typeof variant.call === "string" && variant.call.trim() ? variant.call.trim() : undefined;
@@ -562,10 +650,11 @@ export function resolveWorlds(kind: LabKind, scene: Scene, variants: LabVariant[
     } else if (roverOnly) {
       throw new SceneError(`The variant "${label}" sets rover, payload, noise or knock. Only rover labs have those.`);
     }
+    if (kind === "python") checkNumbers(variant.checks, `The variant "${label}"`);
     if (variant.checks !== undefined && !Array.isArray(variant.checks)) throw new SceneError(`The checks of variant "${label}" must be a list. An empty list plays the case without judging it.`);
     if (variant.maxTime !== undefined && !(variant.maxTime > 0)) throw new SceneError(`The maxTime of variant "${label}" must be a number of seconds, more than 0.`);
-    const mixed = noise || variant.noise ? { ...(noise ?? {}), ...(variant.noise ?? {}) } : undefined;
-    return {
+    const mixed = noise || variant.noise ? { ...noise, ...noiseOf(variant.noise) } : undefined;
+    return placed({
       label,
       scene: world,
       noise: mixed,
@@ -573,6 +662,6 @@ export function resolveWorlds(kind: LabKind, scene: Scene, variants: LabVariant[
       call,
       ...(variant.checks !== undefined ? { checks: variant.checks } : {}),
       ...(variant.maxTime !== undefined ? { maxTime: variant.maxTime } : {}),
-    };
+    });
   });
 }

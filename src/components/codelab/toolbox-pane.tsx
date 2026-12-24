@@ -4,7 +4,7 @@ import { Pencil } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { COURSE_TOOLBOX, type LabKind, type ToolboxEntry, resolveToolbox, toolboxStore } from "@/lib/python";
+import { COURSE_TOOLBOX, type ProgramKind, type ToolboxEntry, resolveToolbox, toolboxStore } from "@/lib/python";
 import { CodeEditor } from "./editor";
 import { CodeText } from "./inline";
 import { CodeLines } from "./static-code";
@@ -39,7 +39,7 @@ export function ToolboxPane({
   className,
 }: {
   toolbox: { entries: ToolboxEntry[]; missing: string[] };
-  kind: LabKind;
+  kind: ProgramKind;
   /** False on a phone and in a read-only lab: the functions can be read, not changed. */
   canEdit: boolean;
   /** The toolbox function the last run stopped in, and the line of its text. */
@@ -84,7 +84,7 @@ function ToolboxFunction({
   onEdit,
 }: {
   entry: ToolboxEntry;
-  kind: LabKind;
+  kind: ProgramKind;
   canEdit: boolean;
   editing: boolean;
   errorLine?: number;

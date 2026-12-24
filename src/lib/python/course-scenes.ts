@@ -232,6 +232,16 @@ const planFlat: RoverScene = {
   noise: { range: 0.01 },
 };
 
+/**
+ * Lesson 7.6. The same flat, with the rover set down at random. `world.start` only holds the place of the start drawn
+ * from each run's seed.
+ */
+const lostFlat: RoverScene = {
+  ...planFlat,
+  world: { ...planFlat.world, start: { x: -0.95, y: 0.2, theta: 0 } },
+  randomStart: true,
+};
+
 /** Lesson 4.4. One box 0.6 m from the rover at this bearing (degrees), one face square to it, and a safe spot 0.5 m away on the far side. */
 function oneBox(bearing: number): RoverScene {
   const a = (bearing * Math.PI) / 180;
@@ -478,6 +488,7 @@ export const COURSE_SCENES = {
   "station-loop": trackScene("Station loop", stationLoop()),
   "particle-room": particleRoom,
   "plan-flat": planFlat,
+  "lost-flat": lostFlat,
   "race-a": trackScene("Race A", raceA(), true),
   "race-b": trackScene("Race B", raceB(), true),
   "box-on-line": trackScene("Box on the line", boxOnLine(), true),
@@ -531,5 +542,6 @@ export const COURSE_SCENE_SUMMARIES: Record<CourseSceneName, string> = {
   "pocket-room": "A 2.0 by 1.6 m room with a box near the left wall. The rover starts in the 0.33 m gap above the box, facing up and to the left.",
   "open-room": "An empty 2.4 by 2.0 m room. The rover starts near the bottom-left corner, facing up and to the right.",
   "vacuum-practice": "A 2.6 by 2.0 m room with a box near the right wall, two stools, and the top of a staircase (a drop) along the left wall. The rover starts on its dock, bottom left.",
+  "lost-flat": "The flat of `plan-flat`, with the rover set down at random on open floor, facing anywhere: another place for each seed. The dock `dock` is in the bay behind the bookshelf.",
   "dock-room": "The open room with a 6 cm dock `dock` under the rover's start.",
 };

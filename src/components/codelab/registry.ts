@@ -8,7 +8,8 @@
  * asks for the program when it needs it, so it always gets the text as it stands.
  */
 import { useSyncExternalStore } from "react";
-import type { LabKind, LabResult, LabWorld, Recording, ReplaySpec } from "@/lib/python";
+import type { CheckSpec, LabResult, LabWorld, NoiseInput, ProgramKind, Recording, ReplaySpec, RoverScene } from "@/lib/python";
+import type { Behaviour } from "@/lib/sim";
 import type { Playback } from "./playback";
 import type { StateLook } from "./recorder";
 
@@ -26,9 +27,20 @@ export type SharedRun = {
   replays?: ReplaySpec[];
 };
 
+/** Where and how a rover lab runs its program, for a widget that runs the same program elsewhere: a batch of tiles. */
+export type LabSetup = {
+  /** The lab's own room, with its rover, its pen and its driver in it. Its variants are not. */
+  scene: RoverScene;
+  noise?: NoiseInput;
+  autopilot?: Behaviour;
+  checks: CheckSpec[];
+  /** Simulated seconds. */
+  maxTime: number;
+};
+
 export type SharedLab = {
   id: string;
-  kind: LabKind;
+  kind: ProgramKind;
   /** The program as it stands right now: what the lab's own Run would run. */
   code: () => string;
   /** The worlds the lab runs its program in: one, or one per variant. */
@@ -42,6 +54,8 @@ export type SharedLab = {
   player?: Playback;
   /** The lab's `machine`: its states in order, and their colours. A recorder of this lab's run colours its state lane the same way. */
   states?: StateLook;
+  /** Only a code lab about a rover has one. The same object until the lesson changes the lab. */
+  setup?: LabSetup;
 };
 
 const labs = new Map<string, SharedLab>();

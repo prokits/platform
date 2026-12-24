@@ -3,10 +3,10 @@
  * to say about how each ended. No React in here. The batch runner widget draws what this works out.
  */
 import type { Vec2 } from "@/lib/math/vec";
-import { type Behaviour, type Pose, type RoverParams, type RunResult, behaviourDuration, createBehaviour, createRng, fleet } from "@/lib/sim";
+import { type Behaviour, type Pose, type RoverParams, type RunResult, behaviourDuration, createBehaviour, createRng, fleet, streamFor } from "@/lib/sim";
 import type { Recording } from "./recording";
-import { SceneError, resolveWorlds, roverParams } from "./scenes";
-import { type LabError, type LabVariant, type LabWorld, type RoverScene, SIM_DT } from "./types";
+import { SceneError, noiseOf, placed, resolveWorlds, roverParams } from "./scenes";
+import { type LabError, type LabVariant, type LabWorld, type NoiseInput, type RoverScene, SIM_DT } from "./types";
 
 /** One of the rovers or worlds a batch runs in. Everything but the label is optional: what is left out is the batch's own. */
 export type BatchVariant = Pick<LabVariant, "label" | "scene" | "rover" | "noise" | "payload" | "seed" | "call">;
@@ -22,6 +22,8 @@ export type BatchVary = {
   wheelSlip?: number;
   /** Each copy gets its own top speed. 0.05 is about 5% either way. */
   maxWheelSpeed?: number;
+  /** Each copy gets its own steady drift of the gyro, rad/s, either way. 0.0003 is about 1° a minute. */
+  gyroDrift?: number;
   /** Each copy starts a little off its mark: metres of position, radians of heading. */
   start?: [metres: number, radians: number];
 };
@@ -35,6 +37,8 @@ export type BatchOptions = {
   seed?: number;
   /** The seeds by name, one per copy, in place of seed + i. Without `variants` or `count`, there is one copy per seed. */
   seeds?: number[];
+  /** Imperfections every copy has, under what its variant says: the noise of the code lab whose program this is. */
+  noise?: NoiseInput;
 };
 
 /** The most copies a batch draws. */
@@ -51,22 +55,23 @@ export function batchCopies(scene: RoverScene, options: BatchOptions = {}): LabW
   if (seeds && seeds.some((one) => !Number.isInteger(one))) throw new SceneError(`seeds is [${seeds.join(", ")}]. Each seed is a whole number.`);
   let copies: LabWorld[];
   if (variants && variants.length > 0) {
-    copies = resolveWorlds("rover", scene, variants);
+    copies = resolveWorlds("rover", scene, variants, options.noise);
   } else {
+    const noise = noiseOf(options.noise);
     const count = options.count ?? seeds?.length ?? 1;
     if (!Number.isInteger(count) || count < 1 || count > BATCH_LIMIT) throw new SceneError(`count is ${count}. Give a whole number from 1 to ${BATCH_LIMIT}.`);
-    copies = Array.from({ length: count }, (_, i) => ({ label: count === 1 ? "" : `Rover ${i + 1}`, scene }));
+    copies = Array.from({ length: count }, (_, i) => ({ label: count === 1 ? "" : `Rover ${i + 1}`, scene, ...(noise ? { noise } : {}) }));
   }
   if (copies.length > BATCH_LIMIT) throw new SceneError(`A batch draws at most ${BATCH_LIMIT} runs. This one has ${copies.length}.`);
   if (seeds && seeds.length !== copies.length) throw new SceneError(`seeds names ${seeds.length} ${seeds.length === 1 ? "seed" : "seeds"} and there are ${copies.length} ${copies.length === 1 ? "run" : "runs"}. Give one seed for each run.`);
 
   return copies.map((copy, i) => {
     const own = copy.seed ?? seeds?.[i] ?? seed + i;
-    if (!vary) return { ...copy, seed: own };
+    if (!vary) return placed({ ...copy, seed: own });
     // A separate random stream for the copy's build differences, so it does not echo the rover's own noise.
     const rng = createRng(Math.imul(own, 0x9e3779b1) ^ 0x5bd1e995);
     const draw = (sigma: number): number => Math.max(-2 * sigma, Math.min(2 * sigma, rng.gauss(sigma)));
-    let made = sceneOf(copy);
+    let made = sceneOf(placed({ ...copy, seed: own }));
     const noise = { ...made.noise, ...copy.noise };
     if (vary.wheelBias) noise.wheelBias = (noise.wheelBias ?? 0) + draw(vary.wheelBias);
     if (vary.wheelSlip) noise.wheelSlip = Math.hypot(noise.wheelSlip ?? 0, vary.wheelSlip);
@@ -76,8 +81,81 @@ export function batchCopies(scene: RoverScene, options: BatchOptions = {}): LabW
       const start = made.world.start;
       made = { ...made, world: { ...made.world, start: { x: start.x + draw(metres), y: start.y + draw(metres), theta: start.theta + draw(radians) } } };
     }
+    // Drawn last: a batch that does not ask for it has the copies it always had.
+    if (vary.gyroDrift) noise.gyroDrift = (noise.gyroDrift ?? 0) + draw(vary.gyroDrift);
     return { ...copy, scene: made, noise, seed: own };
   });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Tiles: a row for each call                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The variants of a grid of tiles, each with a name of its own. In a grid the same seeds come back in every row, so
+ * a run is named by its label or its seed, with its call in front when it has one: "localise(0.10, 0), Seed 3".
+ */
+export function tileVariants(variants: readonly BatchVariant[]): BatchVariant[] {
+  return variants.map((variant, i) => {
+    const own = variant.label?.trim() || (variant.seed !== undefined ? `Seed ${variant.seed}` : `Run ${i + 1}`);
+    const call = variant.call?.trim();
+    return { ...variant, label: call ? `${call}, ${own}` : own };
+  });
+}
+
+/** Tiles in a row that has no call to share. */
+const TILE_ROW = 10;
+
+export type TileRow = {
+  /** The call its runs share, or which runs they are: "Runs 1 to 10". */
+  name: string;
+  call: boolean;
+  /** The runs in it, by their place in the batch. */
+  runs: number[];
+};
+
+/** Runs that share a call share a row, in the order the calls first appear. Runs with no call go ten to a row. */
+export function tileRows(copies: readonly LabWorld[]): TileRow[] {
+  const rows: TileRow[] = [];
+  const calls = new Map<string, TileRow>();
+  let open: TileRow | null = null;
+  copies.forEach((copy, i) => {
+    if (copy.call) {
+      let row = calls.get(copy.call);
+      if (!row) {
+        row = { name: copy.call, call: true, runs: [] };
+        calls.set(copy.call, row);
+        rows.push(row);
+      }
+      row.runs.push(i);
+      return;
+    }
+    if (!open || open.runs.length >= TILE_ROW) {
+      open = { name: "", call: false, runs: [] };
+      rows.push(open);
+    }
+    open.runs.push(i);
+  });
+  for (const row of rows) if (!row.call) row.name = row.runs.length === 1 ? `Run ${row.runs[0] + 1}` : `Runs ${row.runs[0] + 1} to ${row.runs[row.runs.length - 1] + 1}`;
+  return rows;
+}
+
+export type TileResult = {
+  passed: boolean;
+  /** What a check measured, where one has a number for it: "3 cm". */
+  value: string;
+  /** What the run's checks say, in one line: the first that failed, or the first of all. */
+  said: string;
+};
+
+/** How a finished run did, judged as a code lab judges a case: it ran, and every check passed. */
+export function tileResult(take: Recording): TileResult | null {
+  const outcome = take.outcome;
+  if (!outcome || outcome.status === "stopped" || outcome.status === "unavailable") return null;
+  const ran = outcome.status === "ok" || outcome.status === "time-limit";
+  if (!ran) return { passed: false, value: "Error", said: outcome.error ? `${outcome.error.title}. ${outcome.error.message}` : "The program stopped with an error." };
+  const failed = outcome.checks.find((check) => !check.pass);
+  return { passed: !failed, value: outcome.checks.find((check) => check.gauge)?.gauge ?? "", said: (failed ?? outcome.checks[0])?.message ?? "The program ran to its end." };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -116,7 +194,7 @@ export type Track = {
 
 const TRAIL_SPACING = 0.012;
 
-function makeTrack(copy: LabWorld, count: number, sample: (i: number) => { x: number; y: number; theta: number; bumper: boolean }, goals: { id: string; t: number }[], error?: LabError): Track {
+function makeTrack(copy: LabWorld, count: number, sample: (i: number) => { x: number; y: number; theta: number; bumper: boolean }, goals: { id: string; t: number }[], error?: LabError, /** Steps in which somebody carried the rover: not distance driven. */ carried?: ReadonlySet<number>): Track {
   const scene = sceneOf(copy);
   const n = Math.max(1, count);
   const track: Track = {
@@ -147,7 +225,7 @@ function makeTrack(copy: LabWorld, count: number, sample: (i: number) => { x: nu
       track.bumper[i] = 1;
       track.contactAt ??= i * SIM_DT;
     }
-    if (i > 0) track.distance += Math.hypot(track.x[i] - track.x[i - 1], track.y[i] - track.y[i - 1]);
+    if (i > 0 && !carried?.has(i)) track.distance += Math.hypot(track.x[i] - track.x[i - 1], track.y[i] - track.y[i - 1]);
     track.odometer[i] = track.distance;
     const last = track.trail[track.trail.length - 1];
     if (!last || i === n - 1 || Math.hypot(last.x - track.x[i], last.y - track.y[i]) >= TRAIL_SPACING) {
@@ -169,6 +247,7 @@ export function recordingTrack(copy: LabWorld, recording: Recording): Track {
     (i) => ({ x: recording.at(i, 0), y: recording.at(i, 1), theta: recording.at(i, 2), bumper: recording.at(i, 6) > 0.5 }),
     recording.goals.map((goal) => ({ id: goal.id, t: goal.t })),
     error,
+    recording.pickups.length > 0 ? new Set(recording.pickups.map((one) => Math.round(one.t / SIM_DT))) : undefined,
   );
   if (outcome?.notes && outcome.notes.length > 0) track.notes = outcome.notes;
   return track;
@@ -213,7 +292,7 @@ export function runBehaviour(copies: LabWorld[], behaviour: Exclude<Behaviour, {
       vary: (i) => {
         const copy = copies[from + i];
         const scene = sceneOf(copy);
-        const mine = createBehaviour(behaviour);
+        const mine = createBehaviour(behaviour, undefined, streamFor(copy.seed ?? 1, "autopilot"));
         brain = mine;
         return { world: scene.world, controller: (rover, t) => mine.step(rover, t), params: roverParams(scene), noise: { ...scene.noise, ...copy.noise } };
       },

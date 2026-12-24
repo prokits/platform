@@ -24,6 +24,8 @@ export type HeadlessOptions = {
   toolbox?: ToolboxEntry[];
   /** Things to say about each run, as a code lab's `notes`: they come back in each recording's outcome. */
   notes?: LabNote[];
+  /** Told as each world's run ends, in order, before `done`: for a widget that shows them one by one. */
+  each?: (world: number, take: Recording) => void;
 };
 
 export type HeadlessResult = {
@@ -55,7 +57,12 @@ export function computeRuns(options: HeadlessOptions, done: (result: HeadlessRes
       onPhase: (now) => phase?.(now),
       onStarted: (world, layout) => takes[world]?.start(layout),
       onBatch: (batch) => takes[batch.world]?.append(batch),
-      onFinished: (world, outcome, duration) => takes[world]?.finish(outcome, duration),
+      onFinished: (world, outcome, duration) => {
+        const take = takes[world];
+        if (!take) return;
+        take.finish(outcome, duration);
+        options.each?.(world, take);
+      },
       onDone: (computeMs) => done({ takes, computeMs }),
     },
   );

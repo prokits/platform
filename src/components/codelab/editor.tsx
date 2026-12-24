@@ -33,7 +33,7 @@ import {
 import { tags as t } from "@lezer/highlight";
 import { type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
-import { type LabKind, findBlanks } from "@/lib/python";
+import { type ProgramKind, findBlanks } from "@/lib/python";
 import { type ApiDoc, type ApiOwner, BARE_NAMES, OWNER_OF, findApiDoc, membersOf } from "./api-docs";
 
 /* -------------------------------------------------------------------------- */
@@ -52,7 +52,7 @@ const theme = EditorView.theme({
   },
   ".cm-content": { padding: "12px 0", caretColor: "var(--ink)", outline: "none" },
   ".cm-line": { padding: "0 16px 0 6px" },
-  ".cm-gutters": { backgroundColor: "var(--surface)", color: "var(--ink-4)", border: "none" },
+  ".cm-gutters": { backgroundColor: "var(--surface)", color: "var(--ink-3)", border: "none" },
   ".cm-lineNumbers .cm-gutterElement": { padding: "0 10px 0 14px", minWidth: "3.1em", fontVariantNumeric: "tabular-nums" },
   // CodeMirror only measures line heights once an editor is on screen, and until then lays the line numbers out
   // on a guess. One line of code is exactly one line-height tall here (nothing wraps), so say so up front.
@@ -199,22 +199,23 @@ function toCompletion(doc: ApiDoc, boost: number): Completion {
 
 const QUIET_NODES = new Set(["String", "FormatString", "Comment", "ContinuedString"]);
 
-function completionSource(kind: LabKind) {
+function completionSource(kind: ProgramKind) {
   const members: Record<ApiOwner, Completion[]> = {
     robot: membersOf("robot").map((doc) => toCompletion(doc, doc.kind === "constant" ? 0 : 1)),
     arm: membersOf("arm").map((doc) => toCompletion(doc, doc.kind === "constant" ? 0 : 1)),
     motor: membersOf("motor").map((doc) => toCompletion(doc, doc.kind === "constant" ? 0 : 1)),
+    task: membersOf("task").map((doc) => toCompletion(doc, 1)),
   };
-  // The object this lab is about comes first, the other two last.
-  const bare = BARE_NAMES.map((doc) => toCompletion(doc, doc.kind === "object" ? (doc.name === OWNER_OF[kind] ? 3 : -2) : 2));
+  // The object this lab is about comes first, the other two last. A lab with no robot has none of these names to offer.
+  const bare = kind === "python" ? [] : BARE_NAMES.map((doc) => toCompletion(doc, doc.kind === "object" ? (doc.name === OWNER_OF[kind] ? 3 : -2) : 2));
   const bareNames = new Set(BARE_NAMES.map((doc) => doc.name));
 
   return (context: CompletionContext): CompletionResult | null => {
     const node = syntaxTree(context.state).resolveInner(context.pos, -1);
     if (QUIET_NODES.has(node.name)) return null;
 
-    const member = context.matchBefore(/\b(?:robot|arm|motor)\.\w*$/);
-    if (member) {
+    const member = context.matchBefore(/\b(?:robot|arm|motor|task)\.\w*$/);
+    if (member && kind !== "python") {
       const dot = member.text.indexOf(".");
       const owner = member.text.slice(0, dot) as ApiOwner;
       return { from: member.from + dot + 1, options: members[owner], validFor: /^\w*$/ };
@@ -337,7 +338,7 @@ export type EditorHandle = {
 export type CodeEditorProps = {
   /** The text the editor starts with. Later changes go through the handle. */
   initialDoc: string;
-  kind: LabKind;
+  kind: ProgramKind;
   onChange?: (doc: string) => void;
   /** Cmd/Ctrl+Enter. */
   onRun?: () => void;
@@ -437,7 +438,9 @@ export function CodeEditor({ initialDoc, kind, onChange, onRun, readOnly = false
           tooltips({ parent: document.body }),
           theme,
           writable.current.of([]),
-          EditorView.contentAttributes.of({ "aria-label": label, "aria-describedby": hintId, spellcheck: "false", autocapitalize: "off", autocorrect: "off" }),
+          // The text takes the keyboard, and with it the arrow keys that scroll a long program. A browser focuses editable
+          // text without being told; the attribute says so to whatever reads the page, and makes a read-only program focusable too.
+          EditorView.contentAttributes.of({ tabindex: "0", "aria-label": label, "aria-describedby": hintId, spellcheck: "false", autocapitalize: "off", autocorrect: "off" }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) callbacks.current.onChange?.(update.state.doc.toString());
           }),
@@ -460,7 +463,7 @@ export function CodeEditor({ initialDoc, kind, onChange, onRun, readOnly = false
 
   useEffect(() => {
     viewRef.current?.dispatch({
-      effects: writable.current.reconfigure(readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.contentAttributes.of({ tabindex: "0" })] : []),
+      effects: writable.current.reconfigure(readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []),
     });
   }, [readOnly, mounted]);
 

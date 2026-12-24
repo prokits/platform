@@ -8,9 +8,9 @@
  *
  *   https://.../replay#run=zH4sIAAAAA...
  */
-import type { RoverNoise, RoverParams } from "@/lib/sim";
-import { resolveScene, resolveWorlds, withRover } from "./scenes";
-import type { LabKind, LabVariant, LabWorld, SceneInput } from "./types";
+import type { Behaviour, RoverParams } from "@/lib/sim";
+import { placed, resolveScene, resolveWorlds, withAutopilot, withRover } from "./scenes";
+import type { LabVariant, LabWorld, NoiseInput, ProgramKind, SceneInput } from "./types";
 
 /**
  * Goes up whenever a change to the simulator can alter how an old program plays back (the rover's physics, the
@@ -21,13 +21,13 @@ export const SIM_VERSION = 1;
 export type ReplaySpec = {
   /** The simulator version the run was made with. */
   sim: number;
-  kind: LabKind;
+  kind: ProgramKind;
   code: string;
   /** The lab's scene as the lesson wrote it: a name, or a name with overrides. */
   scene?: SceneInput;
   /** The case the run was in, when the lab has several. */
   variant?: LabVariant;
-  noise?: RoverNoise;
+  noise?: NoiseInput;
   /** The lab's own rover, in every case: changes to the reference rover, or "cargo". */
   rover?: Partial<RoverParams> | "cargo";
   /** A race on generated tracks: the seeds of all its tracks, in order. The run in the link is on the one its `variant` names. */
@@ -40,6 +40,8 @@ export type ReplaySpec = {
   maxTime?: number;
   pen?: boolean;
   show?: { range?: boolean; heading?: boolean; coverage?: boolean };
+  /** The lab's `autopilot`: the lesson drove. */
+  autopilot?: Behaviour;
   /** The toolbox functions the program imports, as they were when it ran. */
   toolbox?: { name: string; source: string; lesson: string }[];
   /** The lab the run was made in. */
@@ -57,7 +59,7 @@ export type ClipSpec = {
   duration: number;
   payload?: boolean;
   rover?: LabVariant["rover"];
-  noise?: RoverNoise;
+  noise?: NoiseInput;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -168,8 +170,9 @@ export function readReplayLink(text: string): string | null {
 export function replayWorld(spec: ReplaySpec): LabWorld {
   const scene = withRover(resolveScene(spec.kind, spec.scene), spec.rover);
   const variant = spec.variant ? [{ ...spec.variant, label: spec.variant.label ?? spec.variant.call ?? "Replay" }] : undefined;
-  const world = resolveWorlds(spec.kind, scene, variant, spec.noise)[0];
-  const seed = spec.seed ?? world.seed;
+  const found = resolveWorlds(spec.kind, scene, variant, spec.noise)[0];
+  const seed = spec.seed ?? found.seed;
+  const world = placed({ ...found, seed, scene: withAutopilot(found.scene, spec.autopilot) });
   if (world.scene.kind !== "rover" || (spec.pen === undefined && spec.show === undefined)) return { ...world, seed };
   return { ...world, seed, scene: { ...world.scene, ...(spec.pen === undefined ? {} : { pen: spec.pen }), ...(spec.show === undefined ? {} : { show: { ...world.scene.show, ...spec.show } }) } };
 }

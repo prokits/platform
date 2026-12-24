@@ -9,8 +9,7 @@ import { Explanation } from "@/components/lesson/quiz";
 import { useConst, useFrame } from "@/components/stage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { type CheckSpec, type LabKind, type LabResult, type LabWorld, type Scene, SceneError, type SceneInput, resolveScene, resolveWorlds, roverView } from "@/lib/python";
-import type { RoverNoise } from "@/lib/sim";
+import { type CheckSpec, type LabKind, type LabResult, type LabWorld, type NoiseInput, type Scene, SceneError, type SceneInput, resolveScene, resolveWorlds, roverView } from "@/lib/python";
 import { ChecksPanel } from "./checks-panel";
 import { tidyCode } from "./code-lab";
 import { LabController, useLab } from "./controller";
@@ -44,7 +43,7 @@ export type OrderAndRunProps = {
   /** Cap on simulated seconds. Defaults to 20. */
   maxTime?: number;
   /** Rover only: sensor and wheel imperfections. */
-  noise?: RoverNoise;
+  noise?: NoiseInput;
   /** The lanes of the recorder strip under the picture. Rover puzzles show `["wheels"]` unless told otherwise; `[]` hides the strip. */
   recorder?: Lane[];
   /** A name for the puzzle. Give one when another widget on the page uses its program, as in `program={{ lab: "this id" }}`. */
@@ -81,7 +80,7 @@ function startOrder(lines: string[], distractors: string[]): number[] {
 }
 
 function viewAspect(scene: Scene): number {
-  if (scene.kind === "motor") return 2.3;
+  if (scene.kind === "motor" || scene.kind === "python") return 2.3;
   const view = scene.kind === "rover" ? roverView(scene) : scene.view;
   return Math.min(2.6, Math.max(1.3, (view.x[1] - view.x[0]) / (view.y[1] - view.y[0])));
 }

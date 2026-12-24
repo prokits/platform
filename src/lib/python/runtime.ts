@@ -18,6 +18,8 @@ export const WATCHDOG_MS = 4000;
 export const HARDWARE_WATCHDOG_MS = 2000;
 /** Simulated seconds a run may last unless the lab says otherwise. */
 export const DEFAULT_MAX_TIME = 60;
+/** The same for a program with no robot. Nothing is simulated there, so these are real seconds on the learner's own machine. */
+export const NUMBERS_MAX_TIME = 5;
 
 export const MESSAGES = {
   watchdog: (seconds: number): LabError => ({
@@ -26,6 +28,11 @@ export const MESSAGES = {
     message:
       `Python was busy for ${seconds} seconds without calling sleep(), so the run was stopped. ` +
       "Time only moves forward inside sleep(). If your program has a loop, put sleep(0.02) inside it.",
+  }),
+  numbers: (seconds: number): LabError => ({
+    type: "Watchdog",
+    title: "Stopped: the program did not finish",
+    message: `Your program ran for ${seconds} s without finishing. Is a loop missing its way out?`,
   }),
   pythonUnavailable: (detail?: string): LabError => ({
     type: "PythonUnavailable",
@@ -381,7 +388,9 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
     }
 
     // The watchdog: a worker that says nothing for too long is stuck in Python without sleeping.
-    const limit = options.target === "hardware" ? HARDWARE_WATCHDOG_MS : WATCHDOG_MS;
+    // A program with no robot never sleeps, and may print while it is stuck: it gets its seconds in each world, whatever it says.
+    const numbers = (worlds?.[0]?.scene ?? options.scene).kind === "python";
+    let limit = options.target === "hardware" ? HARDWARE_WATCHDOG_MS : WATCHDOG_MS;
     let lastBeat = performance.now();
     let suspect = false;
     const watchdog = setInterval(() => {
@@ -395,7 +404,7 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
         return;
       }
       runtime.kill(mine);
-      finish({ status: "killed", error: MESSAGES.watchdog(Math.round(limit / 1000)), checks: [], programTime: 0 });
+      finish({ status: "killed", error: numbers ? MESSAGES.numbers(limit / 1000) : MESSAGES.watchdog(Math.round(limit / 1000)), checks: [], programTime: 0 });
     }, 250);
     cleanups.push(() => clearInterval(watchdog));
 
@@ -406,8 +415,11 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
 
     function handle(message: FromWorker): void {
       if (over || !("runId" in message) || message.runId !== runId) return;
-      lastBeat = performance.now();
-      suspect = false;
+      if (!numbers || message.type !== "batch") {
+        lastBeat = performance.now();
+        suspect = false;
+      }
+      if (numbers && message.type === "started") limit = 1000 * (worlds?.[message.world]?.maxTime ?? options.maxTime);
       if (message.type === "started") callbacks.onStarted(message.world, message.layout, robotName);
       else if (message.type === "batch") callbacks.onBatch(message);
       else if (message.type === "finished") {

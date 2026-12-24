@@ -19,7 +19,8 @@ export function Hints({ hints, open, onOpen }: { hints: string[]; open: number; 
             <div key={i} className="fade-enter flex gap-3 rounded-lg bg-sunken px-3.5 py-2.5 text-[0.9375rem] leading-normal text-ink" data-lab-hint>
               <span className="tabular shrink-0 whitespace-nowrap font-bold text-ink-2">Hint {i + 1}</span>
               <span className="min-w-0">
-                <CodeText text={hint} boxed />
+                {/* The hint's own grey is the grey code gets elsewhere: a box here would only show as a gap before a full stop. */}
+                <CodeText text={hint} inherit />
               </span>
             </div>
           ))}

@@ -4,10 +4,10 @@
  */
 import type { LabKind } from "@/lib/python";
 
-export type ApiOwner = "robot" | "arm" | "motor";
+export type ApiOwner = "robot" | "arm" | "motor" | "task";
 
 export type ApiDoc = {
-  /** `null` for the names you use bare: sleep, clock, plot, robot, arm, motor. */
+  /** `null` for the names you use bare: sleep, clock, plot, robot, arm, motor, task. */
   owner: ApiOwner | null;
   name: string;
   kind: "method" | "constant" | "function" | "object";
@@ -45,6 +45,13 @@ export const API_DOCS: ApiDoc[] = [
     kind: "object",
     signature: "motor",
     summary: "A single DC motor with an encoder on its shaft. Type a dot to see what it can do.",
+  },
+  {
+    owner: null,
+    name: "task",
+    kind: "object",
+    signature: "task",
+    summary: "What this lesson tells the robot before it starts: where it is, and what is on the map. You can read it, not change it.",
   },
   {
     owner: null,
@@ -278,6 +285,37 @@ export const API_DOCS: ApiDoc[] = [
   { owner: "motor", name: "angle", kind: "method", signature: "motor.angle()", snippet: "angle()", returns: "radians", summary: "The shaft angle." },
   { owner: "motor", name: "speed", kind: "method", signature: "motor.speed()", snippet: "speed()", returns: "rad/s", summary: "How fast the shaft is turning." },
   { owner: "motor", name: "MAX_INPUT", kind: "constant", signature: "motor.MAX_INPUT", returns: "volts", summary: "The largest input the motor accepts." },
+
+  // --- what the lesson tells the robot --------------------------------------
+  {
+    owner: "task",
+    name: "start",
+    kind: "constant",
+    signature: "task.start",
+    returns: "(x, y, theta)",
+    summary: "Where the rover starts, in the room: metres from the middle of the room, and the way it faces in radians.",
+    example: "x, y, theta = task.start",
+  },
+  {
+    owner: "task",
+    name: "scan_at",
+    kind: "method",
+    signature: "task.scan_at(pose)",
+    snippet: "scan_at(${pose})",
+    returns: "list of metres",
+    summary: "What a perfect scanner would read from pose = (x, y, theta) on the lesson's map, in the order robot.scan() uses. Every reading is 0 from inside something or outside the walls.",
+    example: "expected = task.scan_at((x, y, theta))",
+  },
+  {
+    owner: "task",
+    name: "random_pose",
+    kind: "method",
+    signature: "task.random_pose()",
+    snippet: "random_pose()",
+    returns: "(x, y, theta)",
+    summary: "A random place on open floor, facing a random way. The same run draws the same ones every time.",
+    example: "guesses = [task.random_pose() for _ in range(300)]",
+  },
 ];
 
 /** The object a lab of each kind is about. The others still complete, but lower down. */

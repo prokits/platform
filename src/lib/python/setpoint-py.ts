@@ -10,6 +10,7 @@
 export const SETPOINT_PY = String.raw`
 """setpoint: the robot API used throughout the course. See docs/authoring/robot-api.md."""
 
+import array as _array
 import ast as _ast
 import builtins as _builtins
 import difflib as _difflib
@@ -29,7 +30,7 @@ from pyodide.ffi import JsException as _JsException
 from pyodide.ffi import run_sync as _run_sync
 from pyodide.ffi import to_js as _to_js
 
-__all__ = ["robot", "arm", "motor", "sleep", "clock", "plot", "RobotError"]
+__all__ = ["robot", "arm", "motor", "task", "sleep", "clock", "plot", "RobotError"]
 
 _FILE = "main.py"
 # Code from the toolbox is compiled under this name followed by the function's own: "toolbox:forward".
@@ -44,7 +45,7 @@ class _RunEnded(BaseException):
     """Raised inside sleep() when the run is over. It is not an error."""
 
 
-_state = {"backend": "sim", "kind": "rover", "caps": {}, "max_time": None, "drove": False, "loops": [], "notes": set(), "tools": {}, "tool_problems": {}, "tool_names": None}
+_state = {"backend": "sim", "kind": "rover", "caps": {}, "max_time": None, "drove": False, "loops": [], "notes": set(), "tools": {}, "tool_problems": {}, "tool_names": None, "no_task": None, "piloted": False}
 _last_namespace = None
 _last_source = ""
 
@@ -72,9 +73,14 @@ _sleep = _h.sleep
 _sleep_async = _h.sleep_async
 _clock = _h.clock
 _plot = _h.plot
+_plot_dot = _h.plot_dot
+_plot_cloud = _h.plot_cloud
 _out = _h.out
 _trace = _h.trace
 _labels = _h.labels
+_task_start = _h.task_start
+_task_scan = _h.task_scan
+_task_random = _h.task_random
 
 _THING = {"rover": "rover", "arm": "arm", "motor": "motor"}
 _OBJECT = {"rover": "robot", "arm": "arm", "motor": "motor"}
@@ -100,8 +106,13 @@ def _num(value, call, name):
     return value
 
 
+_NO_ROBOT = "This lab has no robot: it is about the numbers."
+
+
 def _need(kind):
     have = _state["kind"]
+    if have == "python":
+        raise RobotError(_NO_ROBOT)
     if have != kind:
         raise RobotError(
             "This lab has no " + _THING[kind] + ". It has a " + _THING[have] + ": use " + _OBJECT[have] + " here."
@@ -114,6 +125,8 @@ def _part(cap, missing):
 
 
 def _unknown(owner, obj, name):
+    if _state["kind"] == "python":
+        return RobotError(_NO_ROBOT)
     public = [n for n in dir(type(obj)) if not n.startswith("_")]
     close = _difflib.get_close_matches(name, public, n=1, cutoff=0.6)
     hint = " Did you mean " + owner + "." + close[0] + "?" if close else ""
@@ -212,7 +225,9 @@ class _Rover:
                 + ("1 (full speed)." if over > 0 else "-1 (full speed backwards)."),
                 _user_line(),
             )
-        if left != 0 or right != 0:
+        if _state["piloted"]:
+            _note("piloted", "The lesson is driving in this lab. Your drive commands are ignored.")
+        elif left != 0 or right != 0:
             _state["drove"] = True
         _wheels(left, right)
 
@@ -381,9 +396,72 @@ class _Motor:
         return _motor_speed()
 
 
+# The simulator writes a scan for task.scan_at() straight into this, one number a beam. A list of 36 readings made
+# from it costs a quarter of what turning a JavaScript array into one does, and a particle filter asks for 120,000.
+_task_out = _array.array("d", bytes(8 * 36))
+_h.task_buffer(_task_out)
+
+
+def _task_beams(count):
+    """Make room for a scan of this many readings."""
+    global _task_out
+    if count != len(_task_out):
+        _task_out = _array.array("d", bytes(8 * count))
+        _h.task_buffer(_task_out)
+
+
+class _Task:
+    """What the lesson tells the robot: where it starts, and what is on the map. Read-only."""
+
+    def __repr__(self):
+        return "<what this lesson tells the robot>"
+
+    def __getattr__(self, name):
+        raise _unknown("task", self, name)
+
+    def __setattr__(self, name, value):
+        raise RobotError("task values are given by the lesson and cannot be changed.")
+
+    def __delattr__(self, name):
+        raise RobotError("task values are given by the lesson and cannot be changed.")
+
+    @property
+    def start(self):
+        """(x, y, theta) where the rover starts, in the room's frame."""
+        if _state["no_task"]:
+            raise RobotError(_state["no_task"])
+        pose = _task_start()
+        if pose is None:
+            raise RobotError("This rover is set down at random, so the lesson cannot say where it starts. Working that out is the program's job.")
+        x, y, theta = pose.to_py()
+        return (float(x), float(y), float(theta))
+
+    def scan_at(self, pose):
+        """The readings a perfect scanner would give from pose = (x, y, theta), on the lesson's map."""
+        if _state["no_task"]:
+            raise RobotError(_state["no_task"])
+        try:
+            x, y, theta = pose
+            # Adding 0.0 turns away text, which JavaScript would take for a number.
+            seen = _task_scan(x + 0.0, y + 0.0, theta + 0.0)
+        except (TypeError, ValueError):
+            seen = False
+        if not seen:
+            raise RobotError("scan_at needs a pose: (x, y, theta).")
+        return _task_out.tolist()
+
+    def random_pose(self):
+        """A random (x, y, theta) on open floor, at least 0.15 m from anything."""
+        if _state["no_task"]:
+            raise RobotError(_state["no_task"])
+        _task_random()
+        return (_task_out[0], _task_out[1], _task_out[2])
+
+
 robot = _Rover()
 arm = _Arm()
 motor = _Motor()
+task = _Task()
 
 
 def sleep(seconds):
@@ -391,6 +469,8 @@ def sleep(seconds):
     seconds = _num(seconds, "sleep(seconds)", "seconds")
     if seconds < 0:
         raise ValueError("sleep(seconds): seconds cannot be negative.")
+    if _state["kind"] == "python":
+        _note("no-sleep", "There is no robot here to wait for, so " + _code("sleep()") + " does nothing in this lab.", _user_line())
     limit = _state["max_time"]
     if limit and seconds > limit:
         _note("long-sleep", _long_sleep(seconds, limit), _user_line())
@@ -408,15 +488,54 @@ def clock():
 
 
 def plot(name, value):
-    """Add the point (clock(), value) to the plot series called name. A number draws a line; text, such as the name of a state, draws a band."""
+    """Show value under the name given: a number as a line over time, text as a band, (x, y) as a dot on the stage, a list of (x, y, theta) as a cloud there."""
+    if _state["kind"] == "python":
+        raise RobotError("This lab has no robot and no chart: it is about the numbers. Show one with " + _code("print()") + ".")
     if not isinstance(name, str):
         raise TypeError('plot(name, value): name must be text, such as "speed", not ' + _show(name) + ".")
     if isinstance(value, str):
         _plot(name, value)
         return
+    if isinstance(value, (tuple, list, set, dict, range)) or hasattr(value, "__next__"):
+        _draw(name, value)
+        return
     if not isinstance(value, _numbers.Real):
         raise TypeError('plot(name, value): value must be a number or text, such as 0.25 or "follow", not ' + _show(value) + ".")
     _plot(name, _num(value, "plot(name, value)", "value"))
+
+
+_DRAWS = "plot draws a dot from (x, y), a cloud from a list of (x, y, theta), a line from a list of (x, y) and a grid from a list of strings."
+
+
+def _are_numbers(values):
+    for value in values:
+        if isinstance(value, str) or not isinstance(value, _numbers.Real):
+            return False
+    return True
+
+
+def _draw(name, value):
+    """Something for the stage. Each kind is told by its shape."""
+    if not isinstance(value, (tuple, list)):
+        raise TypeError(_DRAWS)
+    if len(value) == 2 and _are_numbers(value):
+        _plot_dot(name, _num(value[0], "plot(name, (x, y))", "x"), _num(value[1], "plot(name, (x, y))", "y"))
+        return
+    if isinstance(value, tuple) and _are_numbers(value):
+        raise TypeError(_DRAWS)
+    try:
+        sizes = set(map(len, value))
+        # An empty list is a cloud with nothing in it: the last one goes.
+        if sizes <= {3} and not any(isinstance(one, str) for one in value):
+            _plot_cloud(name, _array.array("f", [number for one in value for number in one]))
+            return
+    except (TypeError, OverflowError):
+        raise TypeError(_DRAWS) from None
+    # A line through points and a grid of cells come with the lessons that draw them.
+    if all(isinstance(one, str) for one in value) or (sizes == {2} and all(_are_numbers(one) for one in value)):
+        what = "a grid from a list of strings" if isinstance(value[0], str) else "a line from a list of (x, y)"
+        raise TypeError("plot cannot draw " + what + " in this lab. It draws a dot from (x, y) and a cloud from a list of (x, y, theta).")
+    raise TypeError(_DRAWS)
 
 
 def _no_input(prompt=""):
@@ -472,6 +591,7 @@ def _configure(config):
     _state["caps"] = config.get("caps") or {}
     _state["max_time"] = config.get("maxTime")
     _state["drove"] = False
+    _state["piloted"] = bool(config.get("piloted"))
     _state["loops"] = []
     _state["notes"] = set()
     # Forget anything a previous program stored on the objects.
@@ -485,6 +605,16 @@ def _configure(config):
         _Arm.LIMITS = [tuple(pair) for pair in config["arm"]["limits"]]
     if config.get("motor"):
         _Motor.MAX_INPUT = float(config["motor"]["maxInput"])
+    # Why there is nothing in the task object in this run, if there is nothing.
+    if config["backend"] != "sim":
+        _state["no_task"] = "This lesson's task data is only available in the simulator."
+    elif config["kind"] == "python":
+        _state["no_task"] = _NO_ROBOT
+    elif config["kind"] != "rover":
+        _state["no_task"] = "This lab has no rover, so there is nothing for " + _code("task") + " to say. It has a " + _THING[config["kind"]] + ": use " + _OBJECT[config["kind"]] + " here."
+    else:
+        _state["no_task"] = None
+        _task_beams(int(config.get("beams") or 36))
 
 
 # --------------------------------------------------------------------------
@@ -503,7 +633,7 @@ _INDENT_WHY = {
 }
 
 
-_CODE_WORDS = {"robot", "arm", "motor", "sleep", "clock", "plot", "print", "input"}
+_CODE_WORDS = {"robot", "arm", "motor", "task", "sleep", "clock", "plot", "print", "input"}
 
 
 # How an arithmetic sign reads in a sentence: (verb, joining word).
@@ -627,17 +757,17 @@ def _explain(exc, line, raw, full):
             return start + " Did you mean " + repr(suggestion.group(1)) + "?"
         return start + " Check the spelling, or give it a value before " + at + "."
     if isinstance(exc, TypeError):
-        counted = _re.search(r"^(robot|arm|motor)\.(\w+)\(\) takes (?:from \d+ to )?(\d+) positional arguments? but (\d+) (?:was|were) given", raw)
+        counted = _re.search(r"^(robot|arm|motor|task)\.(\w+)\(\) takes (?:from \d+ to )?(\d+) positional arguments? but (\d+) (?:was|were) given", raw)
         if counted:
             # Python counts the object itself as an argument. A learner does not.
             takes = int(counted.group(3)) - 1
             given = int(counted.group(4)) - 1
             want = "no arguments" if takes == 0 else "1 argument" if takes == 1 else str(takes) + " arguments"
             return counted.group(1) + "." + counted.group(2) + "() takes " + want + ", but " + str(given) + (" was" if given == 1 else " were") + " given."
-        missing = _re.search(r"^(robot|arm|motor)\.(\w+)\(\) (missing \d+ required positional arguments?: .+)$", raw)
+        missing = _re.search(r"^(robot|arm|motor|task)\.(\w+)\(\) (missing \d+ required positional arguments?: .+)$", raw)
         if missing:
             # Say the call as it is written, with its arguments named: robot.drive(v, w).
-            owner = {"robot": robot, "arm": arm, "motor": motor}[missing.group(1)]
+            owner = {"robot": robot, "arm": arm, "motor": motor, "task": task}[missing.group(1)]
             try:
                 names = ", ".join(_inspect.signature(getattr(owner, missing.group(2))).parameters)
             except Exception:
@@ -738,7 +868,7 @@ def _describe(exc, source):
         full = kind + ": " + raw
 
     # A learner calls robot.wheels(), not _Rover.wheels(): say it their way.
-    for hidden, shown in (("_Rover.", "robot."), ("_Arm.", "arm."), ("_Motor.", "motor.")):
+    for hidden, shown in (("_Rover.", "robot."), ("_Arm.", "arm."), ("_Motor.", "motor."), ("_Task.", "task.")):
         raw = raw.replace(hidden, shown)
         full = full.replace(hidden, shown)
 
@@ -898,6 +1028,7 @@ def _install_toolbox(entries, source):
                 "robot": robot,
                 "arm": arm,
                 "motor": motor,
+                "task": task,
                 "sleep": sleep,
                 "clock": clock,
                 "plot": plot,
@@ -953,13 +1084,37 @@ def _defines(stmt):
     return names
 
 
+def _needs(stmt, tables):
+    """
+    The names of the program a top-level statement reads. In a function its own parameters and variables are not
+    among them, even where the program uses the same word: update_pose(pose, ...) does not need the program's pose.
+    """
+    if not isinstance(stmt, (_ast.FunctionDef, _ast.AsyncFunctionDef)):
+        return [node.id for node in _ast.walk(stmt) if isinstance(node, _ast.Name)]
+    # Decorators, defaults and annotations are worked out where the function is written, not inside it.
+    args = stmt.args
+    every = args.posonlyargs + args.args + args.kwonlyargs + [arg for arg in (args.vararg, args.kwarg) if arg]
+    outside = stmt.decorator_list + args.defaults + [d for d in args.kw_defaults if d] + [arg.annotation for arg in every if arg.annotation] + ([stmt.returns] if stmt.returns else [])
+    names = [node.id for part in outside for node in _ast.walk(part) if isinstance(node, _ast.Name)]
+    first = min([stmt.lineno] + [d.lineno for d in stmt.decorator_list])
+    inside = [table for table in tables if table.get_name() == stmt.name and table.get_lineno() in (first, stmt.lineno)]
+    while inside:
+        table = inside.pop()
+        names.extend(symbol.get_name() for symbol in table.get_symbols() if symbol.is_global())
+        inside.extend(table.get_children())
+    return names
+
+
 def _extract(source, names):
     """
     The text of each named top-level function with what it needs to stand alone: the functions it calls, the
     module-level values it reads and the imports it uses, in the order the program has them, with the comment
     lines directly above each. Returns {name: text}; a name the program does not define as a function is left out.
     """
+    import symtable
+
     tree = _ast.parse(source)
+    tables = symtable.symtable(source, "main.py", "exec").get_children()
     lines = source.split("\n")
     defined = {}
     for stmt in tree.body:
@@ -986,11 +1141,7 @@ def _extract(source, names):
                 while first > 1 and lines[first - 2].startswith("#"):
                     first -= 1
                 keep.update(range(first, (stmt.end_lineno or stmt.lineno) + 1))
-                for node in _ast.walk(stmt):
-                    if isinstance(node, _ast.Name):
-                        queue.append(node.id)
-                    elif isinstance(node, _ast.Global):
-                        queue.extend(node.names)
+                queue.extend(_needs(stmt, tables))
         text = []
         before = None
         for number in sorted(keep):
@@ -1172,6 +1323,7 @@ def _run(source, config_json):
         "robot": robot,
         "arm": arm,
         "motor": motor,
+        "task": task,
         "sleep": sleep,
         "clock": clock,
         "plot": plot,
