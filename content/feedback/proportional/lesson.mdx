@@ -1,0 +1,351 @@
+<Lesson>
+
+<Step>
+
+## The rule that never rests
+
+Lesson 5.1 ended with a rule holding a gap: full forward when the distance is over 0.30 m, full reverse when it is under. Here is that rule in Python, parking at a wall. The rover starts 1.31 m from the wall and should end with its front 0.30 m from it.
+
+<Try>Watch the run, then look at the Wheels lane under the picture.</Try>
+
+<CodeLab
+  id="proportional-on-off"
+  kind="rover"
+  scene="dock-wall"
+  show={{ range: true }}
+  recorder={["wheels", "range"]}
+  readOnly
+  autoRun
+  gate="ran"
+  checks={[
+    { type: "trace", signal: "range-true", stat: "final", near: 0.3, tolerance: 0.05, label: "End within 5 cm of 0.30 m" },
+    { type: "trace", signal: "speed", stat: "std", after: 3, max: 0.05, label: "Wheels calm once parked", fail: "The wheel speed wobbled by {value} m/s once parked. The limit is 0.05 m/s." },
+  ]}
+  maxTime={6}
+  starter={`
+    while True:
+        if robot.range() > 0.30:
+            # too far: full forward
+            robot.drive(0.5, 0)
+        else:
+            # too close: full reverse
+            robot.drive(-0.5, 0)
+        sleep(0.05)
+  `}
+/>
+
+It reaches 0.30 m after 2 s and holds the place. But it never rests. In the 4 s that follow, the wheels flip between full forward and full reverse 34 times, and the gap swings between 0.27 and 0.33 m.
+
+You did not drive like that in lesson 5.1. You eased off as the gap closed.
+
+</Step>
+
+<Step>
+
+## A push that fades
+
+Here is a rule that eases off. It makes the speed depend on how far the rover still has to go:
+
+speed = 2 × (gap − 0.30)
+
+The gap is in metres and the speed in metres per second.
+
+<NumericAnswer answer={0.4} unit="m/s" tolerance={0.005} hint="Work out the bracket first: how much bigger than 0.30 m is the gap?" explain="The gap is 0.20 m too big, and 2 × 0.20 = 0.4 m/s. At a gap of 0.35 m the rule gives 0.1 m/s. At 0.30 m it gives zero. The push shrinks as the gap closes.">
+
+The gap is 0.50 m. What speed does the rule give?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Try the multiplier
+
+The 2 in that rule could be any number. Below, the same rover parks at the same wall, and the slider marked P gain sets the multiplier. The plot draws the gap. The green band is the target: within 2 cm of 0.30 m by 3 s.
+
+Each finished run stays on the plot in grey, and gets a row in the table.
+
+<Try>Run it with the slider at 0.5, then 4, then 20, then one setting of your own. Compare the rows.</Try>
+
+<GainSweep
+  plant="park"
+  gains={{ kp: [0.5, 30] }}
+  log
+  initial={{ kp: 1 }}
+  spec={{ settle: 3, band: 0.02 }}
+  ghosts={5}
+  gate={{ type: "tried", count: 4 }}
+/>
+
+At 0.5 the Settled column says never: the rover creeps in and is still 5 cm out when the 6 s are up. From 2 to 8 it parks in 2.0 to 2.8 s. At 20 the Closest column reads 0.29 m, so the rover went past 0.30 m and had to come back. Its wheels shake at 0.15 m/s, where 4 gave 0.03 m/s.
+
+Too small is slow. Too big shakes. Somewhere between is quick and calm.
+
+</Step>
+
+<Step>
+
+## Names for the rule
+
+A command that grows in proportion to the error is <Term def="Control whose command is the error times a fixed number, so the push grows with the error and fades as the error shrinks.">proportional control</Term>, or P control for short.
+
+The number that multiplies the error is the <Term def="The number a controller multiplies the error by to get its command.">gain</Term>. Here it turns metres of error into metres per second of speed, so its unit is m/s for each metre, written /s. The slider you moved went from 0.5 /s to 30 /s.
+
+Going past the setpoint before settling is <Term def="Going past the setpoint before settling on it.">overshoot</Term>. The run at 20 /s did that.
+
+<Callout tone="math" title="The P rule">
+
+command = $k_p \times e$, where $e$ is the error and $k_p$ is the gain.
+
+With $k_p$ = 4 /s and $e$ = 0.25 m, the command is 1.0 m/s. The rover's top speed is 0.5 m/s, so it drives flat out until the error is under 0.125 m. Only then does it start to ease off.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Why a big gain shakes
+
+Every reading is off by about 1 cm, as lesson 4.2 measured. A P controller multiplies each reading's error by the gain, so it multiplies that wobble too.
+
+This rover is parked 0.30 m from the wall. The cyan dots are its readings. The orange trace under them is the speed a P controller would ask for from each one. The shaded band is what the rover can do: 0.5 m/s either way.
+
+<Try>Move the Gain slider from 4 up to 30 and watch the Speed wobble readout.</Try>
+
+<FilterScope signal="still" distance={0.3} gain={[1, 30]} sliders={["noise"]} gate={{ type: "moved", slider: "gain" }} />
+
+At a gain of 4 /s, 1 cm of wobble in the reading is about 0.04 m/s of wobble in the speed. At 30 /s it is about 0.3 m/s, and single readings ask for more than the rover's top speed. The wheels chase the noise. That is the shaking you saw at 20 /s.
+
+</Step>
+
+<Step>
+
+## Which way is positive?
+
+In lesson 2.4 the error was the setpoint minus the measurement, and a positive error needed a positive voltage.
+
+Here the measurement is the gap, and the command is a speed. A positive speed drives forward, which makes the gap smaller.
+
+<Quiz>
+
+The gap is 0.50 m, so the rover should drive forward. Which line makes `speed = KP * error` positive now, and zero at 0.30 m?
+
+<Option feedback="That gives 0.30 − 0.50 = −0.20 m. The speed is negative, so the rover backs away from the wall.">`error = 0.30 - robot.range()`</Option>
+<Option correct>`error = robot.range() - 0.30`</Option>
+<Option feedback="That gives 0.50 m, which is positive. But it is still 0.30 m when the rover gets to its place, so the rover keeps driving at the wall.">`error = robot.range()`</Option>
+
+<Explain>
+
+Pick the sign so that a positive error needs a positive command. Here that is the gap minus the setpoint: how much further away the rover is than it should be. It is lesson 2.4's subtraction the other way round, because here a bigger command makes the measurement smaller.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Code it: one gain, three jobs
+
+The loop below reads the gap, works out the error and drives at `KP * error`, 20 times a second. The gain is missing.
+
+Three rovers run your program: one empty, one with the package on, and one behind the box that ran into the rover in lesson 4.5. One gain has to work for all three.
+
+Each run adds a row to the log under the code. The loop never ends, so a run is cut off at its time limit. That is not an error.
+
+<CodeLab
+  id="proportional-park"
+  kind="rover"
+  scene="dock-wall"
+  show={{ range: true }}
+  recorder={["wheels", "range"]}
+  log={["KP"]}
+  maxTime={6}
+  variants={[
+    { label: "Empty" },
+    { label: "Package on", payload: true },
+    {
+      label: "Moving box",
+      scene: "moving-box",
+      maxTime: 12,
+      checks: [
+        { type: "no-collisions", label: "Touch nothing" },
+        { type: "trace", signal: "range-true", stat: "final", near: 0.3, tolerance: 0.06, label: "Within 6 cm of 0.30 m when the box gets back", fail: "The gap was {cm} cm when the box got back. It has to be 24 to 36 cm." },
+      ],
+    },
+  ]}
+  checks={[
+    { type: "settles", signal: "range-true", target: 0.3, tolerance: 0.02, by: 3, label: "Within 2 cm of 0.30 m from 3 s on" },
+    { type: "trace", signal: "speed", stat: "std", after: 3, max: 0.05, label: "Wheels calm once parked", fail: "The wheel speed wobbled by {value:3} m/s once parked. The limit is 0.05 m/s." },
+    { type: "no-collisions", label: "Touch nothing" },
+  ]}
+  notes={[
+    { when: "sim.x < -0.9", on: "fail", text: "The rover backed away until it met the wall behind it. A controller that drives away from its target has a sign the wrong way round. Check `error` and `KP`." },
+    { when: "KP >= 9", on: "fail", text: "At `KP = {KP}`, a reading that is 1 cm out moves the speed command by {KP * 0.01:.2f} m/s. Your gain multiplies the sensor's noise." },
+    { when: "KP > 0 and sim.x >= -0.9 and abs(sim.values('range-true')[0] - 1.0) < 0.01", text: "The box moves away at 0.15 m/s. A P controller only drives that fast when `KP` × error is 0.15 m/s. At `KP = {KP}` that takes an error of {15 / KP:.1f} cm, so the rover trails by about that much." },
+  ]}
+  hint="Find a gain that passes in all three cases to continue."
+  blankChoices={[["0.5", "1", "2", "4", "8", "20", "50"]]}
+  hints={[
+    "Try a small gain, a large gain and one in between. For each, read its row in the log and look at the Wheels lane.",
+    "Too small: with the package on the rover crawls in late, and it trails the box by too much. Too large: the wheels shake once parked. The gains that pass are a few units wide, somewhere between 1 and 10.",
+    "Try `KP = 4`.",
+  ]}
+  starter={`
+    # gain: m/s of speed for each
+    # metre of error
+    KP = ___
+
+    while True:
+        # how far the gap is over 0.30 m
+        error = robot.range() - 0.30
+        robot.drive(KP * error, 0)
+        plot("error", error)
+        sleep(0.05)
+  `}
+  solution={`
+    # gain: m/s of speed for each
+    # metre of error
+    KP = 4
+
+    while True:
+        # how far the gap is over 0.30 m
+        error = robot.range() - 0.30
+        robot.drive(KP * error, 0)
+        plot("error", error)
+        sleep(0.05)
+  `}
+>
+  Fill in the gain and run it. Try a small gain, a large one and one in between. Press a chip to see that rover's run.
+</CodeLab>
+
+Whole gains from 3 to 8 /s pass. At 1 /s the loaded rover gets no closer than 0.35 m in its 6 s. Its command is under 0.05 m/s by then, and the package takes 0.04 m/s off every command (lesson 2.1). At 50 /s the wheels wobble by 0.2 m/s.
+
+</Step>
+
+<Step>
+
+## Break it: the sign
+
+Someone writes the subtraction the other way round: 0.30 minus the reading, as on line 5 below. The gain is 4 /s and nothing else is changed. The rover starts 1.31 m from the wall, as before.
+
+<Try>Lock in your prediction, then press Run code.</Try>
+
+<PredictPanel
+  question="With the subtraction the other way round, what does the rover do?"
+  options={[
+    { label: "It parks 0.30 m from the wall, as before", feedback: "For that, the order of a subtraction would have to make no difference. It flips the sign of the error, and with it the sign of the speed." },
+    { label: "It drives backwards into the wall behind it", correct: true },
+    { label: "It does not move", feedback: "For that, the command would have to be zero. The error is 0.30 minus 1.31, which is −1.01 m. Four times that is far past full reverse." },
+  ]}
+  explain="It reverses at full speed and meets the wall behind it after 0.7 s. Then it stays pressed against that wall, wheels at full reverse, until the run is cut off. Backing away made the gap bigger, so the error grew and the push never let up. A controller with the wrong sign pushes the error bigger, not smaller. If your robot runs away from where it should go, flip the sign."
+>
+  <CodeLab
+    id="proportional-sign"
+    kind="rover"
+    scene="dock-wall"
+    show={{ range: true }}
+    recorder={["wheels", "range", "bumper"]}
+    readOnly
+    gate={false}
+    checks={[
+      { type: "settles", signal: "range-true", target: 0.3, tolerance: 0.02, by: 3, label: "Within 2 cm of 0.30 m from 3 s on" },
+      { type: "no-collisions", label: "Touch nothing" },
+    ]}
+    maxTime={6}
+    starter={`
+      KP = 4
+
+      while True:
+          # the other way round
+          error = 0.30 - robot.range()
+          robot.drive(KP * error, 0)
+          sleep(0.05)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: work out a command
+
+<NumericAnswer answer={0.36} unit="m/s" tolerance={0.005} hint="The error is the gap minus the setpoint. Then multiply by the gain." explain="The error is 0.42 − 0.30 = 0.12 m, and 3 × 0.12 = 0.36 m/s. That is under the rover's 0.5 m/s, so it is the speed the rover drives at.">
+
+A P controller has a gain of 3 /s. The gap is 0.42 m and the setpoint is 0.30 m. What speed does it command?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: why P does not shake
+
+<Quiz>
+
+On-off control flipped the wheels 34 times in 4 s. P control with a gain of 4 /s parks and rests. Why?
+
+<Option correct>Near the setpoint its command is small, so crossing the setpoint only swaps one small push for another</Option>
+<Option feedback="Both loops sleep 0.05 s, so both check 20 times a second. The on-off rule shook at that rate, and P is calm at the same rate.">It checks the sensor more often</Option>
+<Option feedback="It uses every reading, all the way in. Near the setpoint a reading gives a small error, and a small error gives a small command.">It ignores the sensor near the setpoint</Option>
+
+<Explain>
+
+On-off control has two commands, and both are full speed. P control has every speed in between, and the one it picks is zero at the setpoint. The same rule, command = gain × error, holds a heading in the next lesson.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: filter the shake away?
+
+<Quiz>
+
+At a gain of 20 /s the wheels shake. Someone keeps the gain and feeds the controller the median of the last 15 readings instead of each raw one. What happens?
+
+<Option correct>The median runs 0.35 s behind, so the controller acts on old gaps and swings back and forth, worse than before</Option>
+<Option feedback="A smoother signal costs time, as lesson 4.3 found. A median of 15 is 0.35 s late, and a controller steering by old news goes past its target.">It parks calmly: smoother readings are always better</Option>
+<Option feedback="The median makes the wobble smaller. What it makes bigger is the delay, and the delay is the trouble here.">The noise gets worse</Option>
+
+<Explain>
+
+In this room, that controller swings the gap between 0.12 and 0.49 m and never settles. Turning the gain down to 4 /s calms the wheels with no added delay. A filter is a trade, as in lesson 4.3: less noise for more lag.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- P control: command = gain × error. The push fades as the error shrinks.
+- Pick the error's sign so that a positive error needs a positive command. The wrong sign drives away.
+- Too small a gain is slow and falls short under load. Too big a gain shakes with the sensor's noise. Between them is quick and calm.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: be the P controller">
+
+This works with any rover that has a distance sensor. The code labs on this page run in the simulator only, so on a real rover you are the controller again.
+
+Put the rover on a hard floor facing a wall 1 m away, and connect it below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Drive at the wall and ease the pad back as the distance falls: full forward beyond 0.80 m, half at 0.55 m, nothing at 0.30 m. That is P control by hand. Then leave the rover parked and watch its distance.
+
+Expect to go a few centimetres past 0.30 m: you react in 0.3 to 0.5 s, and the loop took 0.05 s. Expect the parked reading to wobble by 2 to 10 mm. Multiply your wobble by 4 and by 20 to get the speed wobble those gains would give. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
