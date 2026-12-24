@@ -189,15 +189,21 @@ export function ReadingList({ beams, picked, found, onPick, disabled }: { beams:
             disabled={disabled}
             tabIndex={b.index === (picked ?? 0) ? 0 : -1}
             aria-pressed={chosen}
-            aria-label={`scan[${b.index}]: ${shown(b.distance)} metres${b.hit ? "" : ", nothing in reach"}, ${Math.round(b.angle)} degrees, ${direction(b.angle)}`}
             onClick={() => onPick(b.index)}
             className={cn(
               "flex min-h-11 flex-col items-center justify-center rounded-md border-2 px-0.5 py-1 leading-tight transition-[background-color,border-color,transform] duration-150 ease-out active:scale-[0.97] disabled:pointer-events-none",
               chosen ? (found ? "border-green bg-green-soft" : "border-cyan bg-cyan-soft") : "border-transparent bg-sunken hover:border-line-strong",
             )}
           >
+            {/* The name is read from the content, so the two numbers on the key are part of it and
+                "click 0.60" works by voice. The words between them are for a screen reader only. */}
+            <span className="sr-only">scan[</span>
             <span className="text-2xs font-semibold text-ink-3">{b.index}</span>
+            <span className="sr-only">]: </span>
             <span className={cn("tabular font-mono text-[0.8125rem] font-semibold", b.hit ? "text-ink" : "text-ink-3")}>{shown(b.distance)}</span>
+            <span className="sr-only">
+              {` metres${b.hit ? "" : ", nothing in reach"}, ${Math.round(b.angle)} degrees, ${direction(b.angle)}`}
+            </span>
           </button>
         );
       })}

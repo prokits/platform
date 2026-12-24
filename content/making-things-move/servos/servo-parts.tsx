@@ -68,7 +68,7 @@ export function ServoParts() {
             <button
               key={p.id}
               type="button"
-              aria-label={p.name}
+              aria-label={`${i + 1}, ${p.name}`}
               aria-pressed={on}
               onClick={() => setPicked(p.id)}
               style={{ left: `${p.x}%`, top: `${p.y}%` }}
