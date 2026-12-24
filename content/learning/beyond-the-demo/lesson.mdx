@@ -1,0 +1,232 @@
+import { KnobCarpet } from "./knob-carpet";
+import { CleanCorridor, VariedCorridor } from "./two-corridors";
+import { VariedLaps } from "./varied-laps";
+import { WordsToMotion } from "./words-to-motion";
+
+<Lesson>
+
+<Step>
+
+## The same idea, far bigger
+
+Many research robots that clear tables or fold clothes learn as your rover did in lesson 10.2: by copying. They have far more to copy from.
+
+A <Term def="A network that takes camera images and an instruction in words, and gives a robot's motions.">vision-language-action model</Term> takes camera images and an instruction in words, and gives the robot's motions.
+
+<WordsToMotion />
+
+One open example is OpenVLA (2024). It learned from 970,000 demonstrations on many kinds of robot arm. It was built from networks already trained on pictures and text, so it knew something about cups and sinks before its first demonstration.
+
+<PredictPanel
+  question="Draw each knob as a square 1 mm wide. The 113 knobs of lesson 10.2's network fit on a fingertip. How much ground do OpenVLA's 7 billion cover?"
+  options={[
+    { label: "A door, 2 m²", feedback: "A square metre holds a million of these squares, so a door holds 2 million. There are 3,500 times as many." },
+    { label: "A classroom floor, 60 m²", feedback: "That holds 60 million of these squares. There are more than 100 times as many." },
+    { label: "A football pitch, 7,000 m²", correct: true },
+  ]}
+  explain="A square metre holds a million of these squares, so 7 billion cover 7,000 m². A pitch of 105 m by 68 m is 7,140 m². For every knob of the small network, this one has about 62 million."
+>
+  <KnobCarpet />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Bigger isn't enough
+
+A big model that copies still makes small mistakes. They still take it to places its demonstrations didn't cover, and there its mistakes grow. Lesson 10.3 called that compounding error, and it doesn't depend on the number of knobs.
+
+<Quiz>
+
+A big model puts cups in a sink. When a cup slips in its fingers, it carries on as if nothing had happened and drops it. Its 200 demonstrations of this task all went perfectly. What should the team record next?
+
+<Option correct>Demonstrations that begin with a slipping cup and put it right</Option>
+<Option feedback="Those come from the places it already copes with. In lesson 10.3, three more careful laps left the sample driver's network at 24 of 30 starts, against 25 before.">200 more perfect demonstrations</Option>
+<Option feedback="More knobs can copy the demonstrations more closely. None of them shows a cup slipping, so there is nothing to copy.">Nothing: give the model more knobs instead</Option>
+
+<Explain>
+
+It is the takeover from lesson 10.3 again: show it what to do where it goes wrong. Variety helps in the same way, with other people, other rooms and other cups.
+
+Recording them is a large part of the work. When its makers taught OpenVLA new tasks, each took between 10 and 150 demonstrations.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A floor that is a little different
+
+So far every corridor in this chapter was the same corridor. A real one never quite is. The walls aren't quite where the plan says, readings are noisier and some go missing, wheels slip and sometimes skid, motors lag.
+
+A varied world has all of that, a little of each. Here is the same moment of the same drive, twice.
+
+<Columns>
+
+<CleanCorridor />
+
+<VariedCorridor />
+
+</Columns>
+
+The dashed orange lines are where the walls used to be: none has moved more than 2 cm. The dashed beam is a lost reading. It says there is nothing within 1 m, but the wall is 30 cm away.
+
+<Try>First test the network from three laps in the corridor it was taught in, from 20 starts. Remember its count.</Try>
+
+<TeachRecorder id="beyond-the-demo" from="teach-by-driving" modes={["test"]} tests={[{ label: "20 starts", starts: 20 }]} gate="tested" />
+
+</Step>
+
+<Step>
+
+## Twenty varied worlds
+
+The first test uses the network from three laps. The second uses the one that also learned from takeovers and a clockwise lap. If you haven't recorded those, the sample driver's stand in.
+
+<PredictPanel
+  question="The same 20 starts, each in a varied world of its own. From how many does the network from three laps get round?"
+  options={[
+    { label: "About the same", feedback: "For that, the differences would have to be too small to matter. Each of them changes what the network sees or what its turns do." },
+    { label: "Fewer", correct: true },
+    { label: "More", feedback: "For that, noise and lag would have to make driving easier." },
+  ]}
+  explain="The sample driver's network from three laps got round from 16 of the 20 in the clean corridor. In the varied worlds it gets round from 8. With takeovers and the clockwise lap, its network gets round from all 20 in both. It had seen how to get back from more situations, so a push or a wrong reading mattered less."
+>
+  <TeachRecorder id="beyond-the-demo" from="teach-by-driving" modes={["test"]} networks={["laps", "everything"]} tests={[{ label: "20 varied worlds", starts: 20, varied: 5000 }]} gate="tested" />
+</PredictPanel>
+
+<Reveal label="If your own result was different">
+
+The two networks here may have learned from your driving, and then the counts are yours. Laps that weave are full of small recoveries, so a network taught from them may lose little. Laps or takeovers that ran close to the walls teach that too, and then even the second network can lose a good many.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Closing the gap
+
+The differences between a simulator and the real world that make working code fail are called the <Term def="The differences between a simulator and the real world that make something that worked in the one fail in the other.">sim-to-real gap</Term>.
+
+One way to narrow it is <Term def="Training in many simulated worlds that each differ a little, so that the real world is one more variation.">domain randomisation</Term>: train in many slightly different worlds, so that the real one is just one more. OpenAI's robot hand (2019) learned to turn a Rubik's cube in simulation alone, while things like the cube's size and the fingers' friction kept changing. It then worked on a real hand, though not every time. The best network finished a full scramble in 2 of 10 tries.
+
+Does it help in the corridor? We had the sample driver drive its three laps in three varied worlds instead, 25 times over, each time with another wobble.
+
+<VariedLaps />
+
+With skids, it usually helped a lot. Without them, it didn't help. A skid throws the rover off its line, so the driver has to bring it back, and that becomes an example of recovering.
+
+</Step>
+
+<Step>
+
+## Watching a robot video
+
+A video shows a run that worked. Four questions to ask of it:
+
+1. How many tries is this one of?
+2. Were the starts like the ones it was trained on?
+3. What else was different from training?
+4. What happens when it fails?
+
+<Quiz>
+
+A video shows a robot folding a towel perfectly. Which fact would tell you most about how well it folds towels?
+
+<Option feedback="Then nothing was hidden inside this try. It is still one try, and you don't know how many came before it.">The video is one take, with no cuts</Option>
+<Option feedback="Size says how much it could copy. The network that dropped to 8 of 20 and the one that kept all 20 had the same 113 knobs.">Its model has billions of knobs</Option>
+<Option correct>It folded 41 of 50 towels it had never seen, in a room it wasn't trained in</Option>
+
+<Explain>
+
+A count over many tries, on new towels in a new room, answers the first three questions at once. For the fourth, ask to see the other nine.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: 16 and 8
+
+<Quiz>
+
+The sample driver's network from three laps got round from 16 of 20 starts in the clean corridor, and from 8 in varied worlds. What does the drop measure?
+
+<Option correct>How much the network relies on the world being just as it was taught in</Option>
+<Option feedback="The same driving, and the same network, gave both numbers. Only the worlds changed.">How badly the laps were driven</Option>
+<Option feedback="We tried 25 versions of the sample driver. Every one's network got round from fewer in the varied worlds.">Bad luck with the varied worlds</Option>
+
+<Explain>
+
+A good count in one world says how it does in that world. To learn how it copes with others, test it in others.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: a gentle reward
+
+<Quiz>
+
+In lesson 10.4 a reward paid for being on the tape and for steering gently. What did the search find?
+
+<Option feedback="Nothing in that reward paid for getting anywhere, so a lap earned no more than staying put.">A rover that laps smoothly</Option>
+<Option feedback="For that, the reward would have to pay for distance along the tape.">A rover that laps as fast as it can</Option>
+<Option correct>A rover that stands still on the tape</Option>
+
+<Explain>
+
+Standing still, it is always on the tape and never has to steer. The search found what the reward paid for, and nothing in it paid for moving.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the same command
+
+<Quiz>
+
+In lesson 2.1, two seconds at half speed took the empty rover 0.50 m, onto the pad. How far did the same command take the rover with the package?
+
+<Option feedback="That was the empty rover. The package slowed the wheels.">0.50 m, onto the pad again</Option>
+<Option correct>0.40 m, 10 cm short</Option>
+<Option feedback="The wheels turned more slowly under the weight, so it went less far.">0.60 m, 10 cm too far</Option>
+
+<Explain>
+
+Same command, different world, different result. A learned policy turns readings into commands, and it meets the same trouble when the world changes.
+
+You now have every tool this needs: teach, test from many starts, find where it fails, teach it there. The next lesson is a project, Teach, test, fix. The corridor has another shape, the test is 50 starts in 50 varied worlds, and you hand in a report of what your network could do before and after.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A vision-language-action model takes camera images and words, and gives a robot's motions. OpenVLA has about 7 billion knobs and learned from 970,000 demonstrations.
+- Big models that copy still meet compounding error. Demonstrations of getting back from mistakes help them too.
+- What works in a simulator can fail in a world a little different. The sample driver's three-lap network went from 16 of 20 to 8, and the one that had seen recoveries kept all 20.
+- Of any robot video, ask how many tries, which starts, what else was different, and what happens when it fails.
+
+</Recap>
+
+</Step>
+
+</Lesson>
