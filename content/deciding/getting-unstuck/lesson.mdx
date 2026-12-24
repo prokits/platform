@@ -1,0 +1,615 @@
+<Lesson>
+
+<Step>
+
+## A stool in the room
+
+The walls are clean. The middle of the room is next, and a robot vacuum covers it with a wander. In 'explore' the rover drives forward. When something is under 0.30 m ahead it changes to 'turn': it turns on the spot for a random time, then goes on turning until the way ahead is clear past 0.45 m. Those are lesson 6.2's two thresholds.
+
+A stool stands in the middle of this room.
+
+<Try>Watch the run to its end. Compare the Range lane with the Bumper lane.</Try>
+
+<CodeLab
+  id="getting-unstuck-stool"
+  kind="rover"
+  scene="stool-room"
+  recorder={["state", "range", "bumper", "wheels"]}
+  machine={{
+    states: ["explore", "turn"],
+    arrows: [
+      { from: "explore", to: "turn", label: "range < 0.30 m" },
+      { from: "turn", to: "explore", label: "turned, and clear" },
+    ],
+    colours: { turn: "orange" },
+  }}
+  readOnly
+  autoRun
+  gate="ran"
+  hint="Watch the run to its end to continue."
+  maxTime={30}
+  checks={[{ type: "never-stuck", window: 20, minMove: 0.05, label: "Never stuck for 20 s" }]}
+  starter={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+
+    while True:
+        distance = robot.range()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            if distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+        plot("state", state)
+        sleep(0.05)
+  `}
+/>
+
+The rover drives at the stool and wedges between two of its legs at 1.65 s. From then on the range sensor reads between 0.72 and 0.79 m: a clear path. The wheels are still told to drive forward, and the Bumper lane is red. At 21.5 s the lab marks the rover as stuck: its centre has not moved 5 cm in 20 s.
+
+</Step>
+
+<Step>
+
+## Why did it not stop?
+
+The stool's legs are 15 cm apart. The rover is 18 cm wide. Its range sensor hears a cone that reaches 12° either side of straight ahead.
+
+<Quiz>
+
+Why did the range reading never fall below 0.30 m?
+
+<Option correct>From close up the cone fits between the legs, so it reads the far wall</Option>
+<Option feedback="They do reflect. On the way in the edge of the cone caught them, and the reading dipped to about 0.37 m. From 1.2 s on the whole cone passes between them.">Thin legs do not reflect its pulse</Option>
+<Option feedback="It never tried to stop. A turn needs a reading under 0.30 m, and the lowest reading on the way in was 0.37 m.">It was going too fast to stop in time</Option>
+
+<Explain>
+
+A sensor reports what its beam hits (lesson 4.1). A gap too narrow for the robot can still be wide enough for the beam. The bumper does not judge from a distance: it reports contact.
+
+</Explain>
+
+</Quiz>
+
+One thing in that program is new. Its first line brings in two functions from Python's `random` module. `uniform(0.8, 2.4)` picks a number between 0.8 and 2.4, a different one each time. At 2 rad/s that is a quarter to three quarters of a full turn. A vacuum that always turned by the same amount would retrace the same lines. `choice` waits for the second lab.
+
+The lab starts the random numbers the same way on every run, so a run replays exactly.
+
+</Step>
+
+<Step>
+
+## A way out of trouble
+
+What a robot does when it finds that it is stuck is its <Term def="What a robot does to get itself out once it finds that it is stuck, such as backing off and turning away.">recovery behaviour</Term>. A simple one: back off a little, then turn away.
+
+A recovery needs something to set it off. The range sensor cannot do that here: it read a clear path all the time the rover was wedged. The bumper can. `robot.bumper()` is `True` while the rover is pressed against something, as it was at the box in lesson 6.1.
+
+Touching something matters more than what may be 0.30 m ahead. So the bumper is tested first: that is lesson 6.2's priority.
+
+</Step>
+
+<Step>
+
+## Code it: back off when pressed
+
+This is the program from the first step. Run it as it is, then give it a third state, 'back up'.
+
+In 'explore', put a bumper test above the range test on line 14: when the bumper is pressed, change to 'back up'. The range test becomes its `elif`.
+
+'Back up' is a new branch: a red light, `robot.drive(-0.2, 0)`, and after 0.3 s a change to 'turn' with a new `spin`, as on lines 15 to 17.
+
+<CodeLab
+  id="getting-unstuck-bumper"
+  storageKey="vacuum"
+  kind="rover"
+  scene="stool-room"
+  recorder={["state", "range", "bumper", "wheels"]}
+  machine={{
+    states: ["explore", "back up", "turn"],
+    arrows: [
+      { from: "explore", to: "back up", label: "bumper pressed" },
+      { from: "explore", to: "turn", label: "range < 0.30 m" },
+      { from: "back up", to: "turn", label: "0.3 s passed" },
+      { from: "turn", to: "explore", label: "turned, and clear" },
+    ],
+  }}
+  show={{ coverage: true }}
+  maxTime={90}
+  checks={[
+    { type: "never-stuck", window: 20, minMove: 0.05, label: "Never stuck for 20 s" },
+    { type: "visited", states: ["explore", "back up", "turn"] },
+  ]}
+  notes={[
+    { when: "'bumper()' in sim.source and 0 <= sim.source.find('distance <') < sim.source.find('bumper()')", on: "pass", text: "Your bumper test comes second. It still works here: wedged between the legs the range reads 0.76 m, so the first test is false. Put the bumper first all the same. When the rover is touching something, that matters more than what is 0.30 m away." },
+    { when: "'back up' in sim.states and 'turn' not in sim.states and sim.state_changes > 20", on: "fail", text: "'Back up' hands straight back to 'explore', which drives into the legs again. After backing off, change to 'turn'." },
+  ]}
+  hints={[
+    "Which sensor knows that the rover is touching something? Test it in 'explore', before the range.",
+    "Backing off is a state of its own with a stopwatch, like 'back up' in lesson 6.1. It ends when `clock() - started > 0.3`.",
+    "In 'explore': `if robot.bumper():` with `state = \"back up\"` and `started = clock()` under it, then `elif distance < 0.30:`. The new branch starts `elif state == \"back up\":`. Under it go `robot.led(1, 0, 0)`, `robot.drive(-0.2, 0)` and `if clock() - started > 0.3:`, which changes to 'turn' the way 'explore' does.",
+  ]}
+  starter={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+
+    while True:
+        distance = robot.range()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            if distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+        plot("state", state)
+        sleep(0.05)
+  `}
+  solution={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+
+    while True:
+        distance = robot.range()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            if robot.bumper():
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+        plot("state", state)
+        sleep(0.05)
+  `}
+>
+  Add 'back up', so the rover gets free of the stool. A run lasts 90 s: press 16× under the picture to play it in 6 s.
+</CodeLab>
+
+As given, the rover wedges at 1.65 s again. With the bumper tested first it backs off at 1.65 s, turns from 2.0 s and explores again at 3.05 s. In its 90 s it gets over 61% of the floor.
+
+</Step>
+
+<Step>
+
+## A pocket beside a box
+
+Your rover is free of the stool. Here is the same program, bumper rule and all, in another room. It starts in a gap 33 cm wide between a box and the wall.
+
+It runs three times. Nothing differs between the three runs but the random numbers, so each turns by different amounts.
+
+<Try>Lock in your prediction, then press Run code and watch the State lane. When the run ends, press the other two chips.</Try>
+
+<PredictPanel
+  question="The first run starts in the gap, facing the wall. What does the rover do?"
+  options={[
+    { label: "It wanders out into the room", feedback: "For that, one of its turns would have to end facing a way out. In Pocket 1 nearly every turn ends facing past the box's corner, and the rover clips that corner each time." },
+    { label: "It wedges and stays pressed, as at the stool", feedback: "For that, nothing would have to answer the bumper. The bumper rule backs the rover off every time: in 90 s the Bumper lane is red for 2.1 s in all." },
+    { label: "It keeps moving and gets nowhere", correct: true },
+  ]}
+  explain="About every 3.6 s the same thing happens. The rover explores for a quarter of a second and its side clips the box's corner. It backs off and turns. The turn lasts its random time, then goes on until the way ahead is clear, and from this spot the first clear view is always the same one: past the box's corner, where the range reads 1.3 to 1.6 m. The cone slips past the corner. The rover's body does not. In Pocket 1 it backs off 23 times and is still in the gap at 90 s. In Pocket 2 a turn happens to end the other way at 22.6 s, and by 29 s the rover is out: luck. In 20 runs like these, the rover is stuck in 17."
+>
+  <CodeLab
+    id="getting-unstuck-pocket"
+    kind="rover"
+    scene="pocket-room"
+    recorder={["state", "range", "bumper", "wheels"]}
+    machine={{
+      states: ["explore", "back up", "turn"],
+      arrows: [
+        { from: "explore", to: "back up", label: "bumper pressed" },
+        { from: "explore", to: "turn", label: "range < 0.30 m" },
+        { from: "back up", to: "turn", label: "0.3 s passed" },
+        { from: "turn", to: "explore", label: "turned, and clear" },
+      ],
+    }}
+    show={{ coverage: true }}
+    readOnly
+    gate={false}
+    maxTime={90}
+    variants={[
+      { label: "Pocket 1", seed: 8 },
+      { label: "Pocket 2", seed: 1 },
+      { label: "Pocket 3", seed: 15 },
+    ]}
+    checks={[{ type: "never-stuck", window: 20, minMove: 0.05, label: "Never stuck for 20 s" }]}
+    starter={`
+      from random import uniform, choice
+
+      state = "explore"
+      started = clock()
+      # seconds the next turn lasts
+      spin = 0
+
+      while True:
+          distance = robot.range()
+          if state == "explore":
+              # green
+              robot.led(0, 1, 0)
+              robot.drive(0.4, 0)
+              if robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  spin = uniform(0.8, 2.4)
+          elif state == "back up":
+              # red
+              robot.led(1, 0, 0)
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.3:
+                  state = "turn"
+                  started = clock()
+                  spin = uniform(0.8, 2.4)
+          elif state == "turn":
+              # orange
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2)
+              age = clock() - started
+              clear = distance > 0.45
+              if age > spin and clear:
+                  state = "explore"
+                  started = clock()
+          plot("state", state)
+          sleep(0.05)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## A limit on getting nowhere
+
+In the pocket every state did its job, and every transition fired as it should. Together they made a loop: the same place, the same answer, the same result. The bumper rule cannot catch that, because the rover is never pressed for long.
+
+A <Term def="A limit on how long something may take before the robot gives up on it and does something else.">timeout</Term> is a limit on how long something may take before the robot gives up and does something else.
+
+Here the limit is on progress. Progress means 'explore' lasting a full second: a second of driving with nothing on the bumper and nothing within 0.30 m ahead. In Pocket 1 'explore' never lasted more than half a second. If 10 s pass with no progress, the rover is stuck, whatever its states say.
+
+</Step>
+
+<Step>
+
+## Code it: a timeout and an escape
+
+This lab opens with your program from the first lab. Run it, then add four parts.
+
+1. At the top: `way = 1` and `last_good = clock()`.
+2. In 'explore': when `clock() - started > 1`, set `last_good = clock()`.
+3. Before the chain: if `clock() - last_good > 10`, call `robot.beep(440, 0.2)`, change to 'escape', and set `started` and `last_good`.
+4. An 'escape' branch: `robot.led(0.6, 0, 1)` for violet, and 0.6 s of `robot.drive(-0.2, 0)`. It ends as 'back up' does, and also picks a new `way`.
+
+`way = choice([-1, 1])` picks 1 or -1: left or right. 'Turn' drives with `robot.drive(0, 2 * way)` and sets `way = 1` as it ends.
+
+<CodeLab
+  id="getting-unstuck-timeout"
+  storageKey="vacuum"
+  kind="rover"
+  scene="stool-room"
+  recorder={["state", "range", "bumper", "wheels"]}
+  machine={{
+    states: ["explore", "back up", "turn", "escape"],
+    arrows: [
+      { from: "explore", to: "back up", label: "bumper pressed" },
+      { from: "explore", to: "turn", label: "range < 0.30 m" },
+      { from: "back up", to: "turn", label: "0.3 s passed" },
+      { from: "turn", to: "explore", label: "turned, and clear" },
+      { from: "turn", to: "escape", label: "10 s, no progress" },
+      { from: "escape", to: "turn", label: "0.6 s passed" },
+    ],
+    colours: { escape: "violet" },
+  }}
+  show={{ coverage: true }}
+  maxTime={90}
+  hint="Pass in all four cases to continue."
+  variants={[
+    { label: "Stool" },
+    { label: "Pocket 1", scene: "pocket-room", seed: 8 },
+    { label: "Pocket 2", scene: "pocket-room", seed: 1 },
+    { label: "Pocket 3", scene: "pocket-room", seed: 15 },
+  ]}
+  checks={[{ type: "never-stuck", window: 20, minMove: 0.05, label: "Never stuck for 20 s" }]}
+  notes={[
+    { when: "'last_good' not in sim.source and 'escape' not in sim.states and sim.states.count('back up') >= 5", on: "fail", text: "Your rover backed off {sim.states.count('back up')} times in this run. Each time it worked, and nothing noticed that together they got nowhere. That is the timeout's job." },
+    { when: "'last_good' in sim.source and 'escape' not in sim.states and sim.states.count('back up') >= 5", on: "fail", text: "Your rover backed off {sim.states.count('back up')} times in this run and never changed into 'escape'. Check that the limit is 10 s. Then check what sets `last_good`: only a full second of 'explore' should, and in the pocket 'explore' lasts about a quarter of a second." },
+    { when: "sim.states[-1] == 'escape' and sim.time - sim.state_times[-1] > 20 and sim.source.replace(' ', '').count('last_good=clock()') < 3", on: "fail", text: "The timeout is still true on the next pass, so 'escape' begins again on every pass and its 0.6 s never runs out. Set `last_good = clock()` where the timeout fires, so that the next one is 10 s away." },
+    { when: "'escape' in sim.states and sim.state_times[sim.states.index('escape')] > 20", on: "fail", text: "Your first escape came at {sim.state_times[sim.states.index('escape')]:.1f} s. The lab calls the rover stuck after 20 s in one place, so the limit has to be shorter than that. Try 10 s." },
+    { when: "'escape' in sim.states and sim.states[-1] != 'escape' and 'choice(' not in sim.source.replace(' ', '')", on: "fail", text: "Your rover escaped {sim.states.count('escape')} times in this run and was caught again. Each escape turned the same way as every other turn. Let it go either way: `way = choice([-1, 1])` as 'escape' ends, and `robot.drive(0, 2 * way)` in 'turn'." },
+  ]}
+  hints={[
+    "Progress means a full second of exploring. In 'explore', when `clock() - started > 1`, set `last_good = clock()`.",
+    "At the top of the loop, before the chain: `if clock() - last_good > 10:`. Under it, change to 'escape', set `started = clock()`, and set `last_good = clock()` too, so that the next timeout is 10 s away.",
+    "'Escape' is 'back up' with a longer time and one more line. It starts `elif state == \"escape\":`, drives with `robot.drive(-0.2, 0)`, and after 0.6 s changes to 'turn' with a new `spin` and `way = choice([-1, 1])`. In 'turn', write `robot.drive(0, 2 * way)`, and set `way = 1` where the turn ends.",
+  ]}
+  starter={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+
+    while True:
+        distance = robot.range()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            if robot.bumper():
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+        plot("state", state)
+        sleep(0.05)
+  `}
+  solution={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+    # 1 turns left, -1 turns right
+    way = 1
+    # when it last drove freely
+    last_good = clock()
+
+    while True:
+        distance = robot.range()
+        # timeout: 10 s with no progress
+        if clock() - last_good > 10:
+            robot.beep(440, 0.2)
+            state = "escape"
+            started = clock()
+            last_good = clock()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            # a full second of driving
+            # freely counts as progress
+            if clock() - started > 1:
+                last_good = clock()
+            if robot.bumper():
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "escape":
+            # violet
+            robot.led(0.6, 0, 1)
+            # back off further than usual
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.6:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+                # either way
+                way = choice([-1, 1])
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2 * way)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+                way = 1
+        plot("state", state)
+        sleep(0.05)
+  `}
+>
+  Add the timeout and the escape, so the rover is never stuck in any of the four cases.
+</CodeLab>
+
+With the timeout the buzzer goes at 10.1 s in each pocket, drawn as arcs beside the rover. In Pocket 1 that escape turns right and the rover drives out. Pocket 2 and Pocket 3 need a second escape, at 20.1 s.
+
+The diagram draws the timeout's arrow from 'turn' only. The test runs in every state.
+
+</Step>
+
+<Step>
+
+## Why a random way?
+
+The escape picks its direction with `choice([-1, 1])`. Would always turning left do?
+
+<Quiz>
+
+In 20 runs in the pocket, each with its own random numbers, an escape that always turns left leaves the rover stuck in 2. An escape that turns a random way leaves it stuck in none. What does that say?
+
+<Option correct>The timeout does most of the work, and the random way makes the next try differ from the last</Option>
+<Option feedback="Not always. Random turns make a run harder to predict and to test. They help here because this trap depends on the rover doing the same thing again.">Random turns are always better</Option>
+<Option feedback="Nothing is wrong with left as a direction. Every ordinary turn in this program is to the left, so an escape to the left repeats what the rover was already doing.">Left turns are unlucky</Option>
+
+<Explain>
+
+A trap like the pocket works because the robot answers the same situation in the same way every time. Noticing that there is no progress tells it to try something. Making that something differ from last time gets it out.
+
+With no timeout the rover was stuck in 17 runs of the 20. Pocket 3 is one of the 2 that an always-left escape loses: there it escapes 8 times and is caught again each time.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: what the timeout catches
+
+<Quiz>
+
+The timeout counts 10 s without a full second of 'explore'. Which of these does it catch?
+
+<Option correct>Clipping the same box corner every 3.6 s</Option>
+<Option feedback="There 'explore' goes on for the whole run, so every second of it counts as progress and the timeout never fires. With the bumper rule taken out of your second program, the rover wedges at the stool exactly as in the first step. The bumper catches this one.">Pushing between two stool legs in 'explore', in a program with no bumper rule</Option>
+<Option feedback="That is not stuck. Long stretches of free driving keep setting `last_good`, as they should.">Cleaning an open floor</Option>
+
+<Explain>
+
+Each detector catches one kind of stuck. The bumper catches being pressed. The timeout catches loops. A robot vacuum needs both.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: which sensor to believe
+
+<Quiz>
+
+The bumper is pressed and the range reads 0.76 m. Which should the program believe?
+
+<Option correct>The bumper: it reports contact itself, and the range sensor can look between two thin legs</Option>
+<Option feedback="It is precise about what its cone hits, to about 1 cm. Here its cone passed between the legs and hit the far wall.">The range sensor: it is more precise</Option>
+<Option feedback="They never will. The wedged rover read about 0.76 m for as long as it was pressed, so a program that waits here waits for good.">Neither: wait until they agree</Option>
+
+<Explain>
+
+That is why the bumper comes first in the chain. When two tests disagree, the order decides, and the test that knows most goes on top: lesson 6.2's priority.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: 12 m of going nowhere
+
+<Quiz>
+
+In the first step's run of 30 s the rover moved 65 cm, then stood wedged. Its encoders, turned into distance as in lesson 3.4, say each wheel rolled 11.9 m. Why?
+
+<Option correct>Encoders count turns of the wheels, and the wheels went on turning at 0.4 m/s while the rover stood still</Option>
+<Option feedback="They counted correctly. 0.4 m/s for 30 s is 12 m of wheel turning, less a little while the wheels got up to speed.">The encoders are broken</Option>
+<Option feedback="It moved 65 cm in all, and the legs held it from 1.65 s on. Encoders measure the wheels, not the rover.">The rover slid 12 m along the legs</Option>
+
+<Explain>
+
+An encoder cannot tell a turning wheel from a moving robot. That is why the timeout does not judge progress by the counts: pressed against a leg, they keep rising. It goes by the clock and the state.
+
+In lesson 6.4, Reading the flight record, a vacuum turns round in the middle of an open floor, over and over, and the record of its run shows why.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A clear reading is not a clear path: a beam can pass through a gap the robot cannot.
+- A recovery behaviour gets a robot out of trouble: back off, then turn. Set it off from the sensor that knows, the bumper.
+- A robot can move all the time and get nowhere. A timeout on progress notices, and an escape that differs from last time gets it out.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: build a trap">
+
+This works with any rover that has a distance sensor. The code labs on this page run in the simulator only, so on a real rover you are the program again.
+
+Stand two books on end 15 cm apart, in a space about 2 m across. Connect the rover below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Start 0.5 m from the gap, facing it. Drive in slowly, looking only at the distance reading, and stop at the touch. Then be the timeout: count 10 s, back off a hand's width, turn either way and drive on.
+
+Expect the reading to jump to whatever is behind the gap as you close in. Most kits have no bumper switch, so nothing reports the touch. A program for one needs a second timeout in its place: 'explore' may last 8 s at most, because 2 m at 0.4 m/s takes 5 s. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
