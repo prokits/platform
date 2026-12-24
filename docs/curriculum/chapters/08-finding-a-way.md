@@ -572,9 +572,9 @@ Reference solution: the blank is `math.hypot(cx - x, cy - y)`.
   - The gyro line deleted (heading from the wheels): Realistic 1 stops 23 cm from the dock's middle, Realistic 3 30 cm, and Realistic 2 touches the bookshelf at 14.8 s. The lab's note: "Your heading comes from the wheels. Over 17 s their small difference adds up; take the heading from the gyro (7.2)."
   - `astar(task.map, ...)`, planning on the plain map: 8.4's run, the leg clipped at 1.9 s. The lab's note: "Plan on the grown map: `inflate(task.map, 1)`."
 
-**Task 2 (step 5): plan again.** Lab id `replan`. Variants "Box 1" ("Realistic 1", `scene: { appear: { at: 3, x: -0.25, y: 0.25, w: 0.20, h: 0.20 } }`), "Box 2" ("Realistic 1", the same box at (0.00, 0.25)) and "No box" ("Realistic 2"). `toolbox: ["update_pose", "turn_to_face", "to_cell", "to_xy", "to_world", "is_free", "astar", "inflate", "draw"]`. `saves: ["follow"]`.
+**Task 2 (step 5): plan again.** Lab id `replan`. Variants "Box 1" ("Realistic 1", `scene: { appear: { at: 3, x: -0.25, y: 0.25, w: 0.20, h: 0.20 } }`), "Box 2" ("Realistic 1", the same box at (0.00, 0.25)) and "No box" ("Realistic 2"). `toolbox: ["update_pose", "turn_to_face", "to_cell", "to_xy", "to_world", "is_free", "astar", "inflate", "draw"]`. `saves: ["go_to"]`, which brings `follow`, `mark`, `LOOKAHEAD`, `SPEED` and the imports with it (codelab.md, toolbox). The goal is a parameter of `follow` and `go_to`, not the global `GOAL`, because 11.2 imports `go_to` and calls it twice, once for each station.
 
-Starter: task 1's reference, with `mark`, the range check, `follow`'s new returns and the replanning loop:
+Starter: task 1's reference, with `mark`, the range check, `follow`'s new returns and goal, and the replanning loop wrapped as `go_to`:
 
 ```python
 import math
@@ -591,8 +591,8 @@ def mark(grid, point):
     new[row] = grid[row][:col] + "#" + grid[row][col + 1:]
     return new
 
-def follow(path, pose, grid):
-    # Drive along the route; return (pose, arrived, seen), where seen is a point the map did not have
+def follow(path, pose, grid, goal):
+    # Drive along the route to goal; return (pose, arrived, seen), where seen is a point the map did not have
     last_left, last_right = robot.encoders()
     i = 0
     while True:
@@ -612,7 +612,7 @@ def follow(path, pose, grid):
         aim_x, aim_y = to_xy(path[i])
         speed = SPEED
         if i == len(path) - 1:
-            aim_x, aim_y = GOAL
+            aim_x, aim_y = goal
             to_go = math.hypot(aim_x - x, aim_y - y)
             if to_go < 0.03:
                 robot.stop()
@@ -627,21 +627,25 @@ def follow(path, pose, grid):
         robot.drive(speed, 3 * turn_to_face(pose, aim_x, aim_y))
         sleep(0.05)
 
-known = list(task.map)                               # the map, plus anything the rover finds
-grid = inflate(known, 1)
-pose = task.start
-arrived = False
-while not arrived:
-    path, checked = astar(grid, to_cell(pose[0], pose[1]), to_cell(GOAL[0], GOAL[1]))
-    if path is None:
-        print("No route")
-        break
-    draw(path)
-    pose, arrived, seen = follow(path, pose, grid)
-    if not arrived:
-        print("Something new at", round(seen[0], 2), round(seen[1], 2))
-        known = ___                                  # mark it on the map
-        grid = ___                                   # and grow the map again
+def go_to(goal, pose):
+    # Plan from pose to goal, drive, plan again when something new is in the way; return the pose on arrival
+    known = list(task.map)                           # the map, plus anything the rover finds
+    grid = inflate(known, 1)
+    arrived = False
+    while not arrived:
+        path, checked = astar(grid, to_cell(pose[0], pose[1]), to_cell(goal[0], goal[1]))
+        if path is None:
+            print("No route")
+            return pose
+        draw(path)
+        pose, arrived, seen = follow(path, pose, grid, goal)
+        if not arrived:
+            print("Something new at", round(seen[0], 2), round(seen[1], 2))
+            known = ___                              # mark it on the map
+            grid = ___                               # and grow the map again
+    return pose
+
+go_to(GOAL, task.start)
 ```
 
 Reference solution: `is_free(grid, to_cell(seen[0], seen[1]))`, `mark(known, seen)` and `inflate(known, 1)`.
@@ -654,7 +658,7 @@ Reference solution: `is_free(grid, to_cell(seen[0], seen[1]))`, `mark(known, see
   - `grid = inflate(task.map, 1)` in place of `inflate(known, 1)`: the mark is thrown away, the same route comes back, and `follow` sees the box again at once; the program goes round and round without time moving until the lab stops it ("time stood still", codelab.md's messages). The lab's note: "Grow the map you marked: `known`."
   - `known = mark(task.map, seen)`: each new mark replaces the last. With one box this passes; the lab's note suggests `known` so that marks add up.
 
-**Task 3 (step 7): to the shelf.** Lab id `to-the-shelf`. Starter: the learner's task 2 program (`program={{ lab: "replan" }}`; the reference if there is none), with the instruction "Change `GOAL` to (0.85, −0.30)." Variant "Realistic 1", `scene: { shelf: true }` (the package and the goal "shelf", section 6).
+**Task 3 (step 7): to the shelf.** Lab id `to-the-shelf`. Starter: the learner's task 2 program (`program={{ lab: "replan" }}`; the reference if there is none), with the instruction "Change `GOAL` to (0.85, −0.30)." (`go_to(GOAL, task.start)` then plans to the shelf.) Variant "Realistic 1", `scene: { shelf: true }` (the package and the goal "shelf", section 6).
 
 - **Pass criteria.** `stopped-in` goal "shelf" (label "Park beside the shelf"); `no-collisions`. In our runs: a 38-step route (A* checks 181 cells), parked at 14.9 s, 1.7 to 2.7 cm from the spot on Realistic 1 to 3, facing down the page. The package's middle is 12 cm from the rover's side.
 

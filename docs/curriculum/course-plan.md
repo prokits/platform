@@ -39,8 +39,8 @@ Each chapter's first lesson opens with the previous chapter's finished solution,
 | 7 | Where am I? | The vacuum from 6.5, told to go back to its dock, wanders until it happens to cross it: anywhere from no time to almost 5 minutes. | Odometry, drift and landmark correction, frames, belief as bars, a particle filter. | A position estimate from counted wheel turns and the gyro, then from scans on a known map. | It knows where it is but not how to get there: driving straight at the dock, it pins itself against a bookshelf. |
 | 8 | Finding a way | The localised rover from 7.6 is sent to its dock, faces it, drives, and ends pinned against the bookshelf, 0.7 m short. | Grid maps, breadth-first search, A*, obstacle inflation, path following, replanning. | A map and a planner. | It reaches the shelf and stops: it has no way to pick anything up. |
 | 9 | Arms and hands | The route from 8.5 ends at the shelf. The package is 12 cm away and the rover has no hand. | Forward and inverse kinematics, joint space against workspace, awkward poses, grasping; a sorting arm. | A two-joint arm with a self-levelling gripper. | The sorting program, written for boxes and cans, meets a bottle lying on its side. Gripped 1 cm above the table like the rest, it squirts out of the fingers and rolls off the table. A rule for bottles fixes it, until the next new object: writing a rule for every object does not scale. |
-| 10 | Robots that learn | The sorting arm from 9.6 drops the rolling cylinder. Can the robot learn from being shown instead of from rules? | A fitted policy, a network trained from the learner's driving, recovery data, a reward function, a sim-to-real test. | A driving skill it learned rather than was told. | One run working is not a robot working: the learned policy and the hand-written delivery both pass once and fail often. |
-| 11 | Fetch and deliver | The learner's best delivery program from parts of chapters 5 to 9 passes once, then succeeds in 61 of 100 random rooms. | Success-rate measurement, whole-robot debugging, the capstone, safety. | Everything, packaged as one tested program and a shareable replay. | (End of course.) |
+| 10 | Robots that learn | The sorting arm from 9.6 drops the bottle lying on its side: it squirts out of the fingers and rolls off the table. A rule for bottles would fix it, until the next new object. Can a robot learn from being shown, or from trying? | A gain fitted to the learner's steering, a network trained from their driving round a corridor, recovery data, a reward for a search, a test in varied worlds. | A driving skill it learned rather than was told. | The learned policy is judged over 50 starts, and that is a measurement. The hand-written programs of chapters 6 to 9 were each judged on a handful of rooms, flats or feeds: how often do they work? |
+| 11 | Fetch and deliver | A delivery program put together from the toolbox (8.5's route, 9.5's pick, 9.6's place) delivers in the practice flat, then in about 12 of 20 buildings it has never seen (target). | Success-rate measurement, whole-robot debugging, the capstone, safety. | Everything, packaged as one tested program and a shareable replay. | (End of course.) |
 
 The rover's growing parts are shown on the course map as the learner's progress: distance sensor (ch 1), package lift (2), encoders (3), scanner (4), gyro and line sensors (5), bumper and status light (6), position estimate (7), map and planner (8), arm (9), learned skill (10). Progress means new abilities, not points.
 
@@ -148,8 +148,8 @@ The research proposed 11 chapters of about 50 lessons plus 7 projects (about 57 
 8. **Two checkpoints (4.6 and 8.6).** Each shows short failing runs and asks for the cause, mixing chapters. This is the interleaved practice the evidence supports (61% against 38% a month later) and practises course outcome 1, "say which part failed".
 9. **Chapter 7 merges "two overlapping guesses" (row 31) into the drift lesson (7.2)** as the way a landmark correction is weighted, and orders frames before belief. Chapter 7 stays at 5 lessons and a project, because it is where the course is most likely to lose people.
 10. **Chapter 9 has 5 lessons, not 6.** Reach-costs-torque (row 41) joins awkward poses (row 39) in 9.4: both answer "why do arms avoid full stretch?".
-11. **Chapter 10 has 5 lessons and starts with fitting a line (10.1).** Fitting one gain to the learner's own steering shows that a learned policy can rediscover a P controller. It introduces "a curve fitter with knobs" with one knob before a network with hundreds. Compounding error and data variety share 10.3, because both are fixed the same way: better demonstrations.
-12. **Chapter 11 has two lessons around the capstone**: reliability and whole-robot debugging first (11.1), safety, society and next steps last (11.3).
+11. **Chapter 10 has 5 lessons and starts with fitting a line (10.1).** Fitting one gain to the learner's own steering shows that a learned policy can rediscover a P controller. It introduces "a curve fitter with knobs" with one knob before a network with 113. Compounding error and data variety share 10.3, because both are fixed the same way: examples from the places the policy goes wrong. (Changed when chapter 10 was written: from 10.2 on, the network steers round a walled corridor from five scanner readings instead of along the tape. Steering along a tape by hand gives examples that barely say where the rover is, since the bar reads nothing near the middle and ±1 away from it, and a copied tape follower recovered too well to show its errors growing; in the corridor the readings say where the rover is all the way across.)
+12. **Chapter 11 has two lessons around the capstone**: reliability and whole-robot debugging first (11.1), safety, society and next steps last (11.3). (Changed when chapter 11 was written: 11.1 measures over 20 buildings, the capstone's own test, instead of 100 rooms; the buildings are sized to the table-top arenas, 2.6 to 3.4 m by 2.0 to 2.6 m; and the arm reaches a station only when the rover is docked at it, api-requests.md A10.)
 13. **The arm is a two-joint arm seen from the side** (links 0.15 m and 0.20 m, reaching 0.35 m) with a self-levelling gripper, so two joints fully describe the hand's position and the triangle rules solve it. The links make a 3-4-5 triangle with a point 0.25 m from the shoulder, where the elbow is exactly 90°. Seen from the side, the table, gravity, grasp heights and bin lips are all visible, which 9.4 to 9.6 need; the built top-down arm scenes stay for other uses. Chapter 9 puts the arm on a bench; chapter 11 mounts the same arm on the rover, where its reach is about twice the rover's width. A 0.76 m arm (the reference demo's size) on an 18 cm rover would be physically silly. (Changed when chapter 9 was written: the first sketch had links of 0.12 m and 0.09 m, too short to reach over a bin's lip with a gripper hanging below the wrist.)
 
 ---
@@ -249,8 +249,8 @@ The rungs: **move a slider → change a number → fill a gap → order lines �
 | 7 | `import math` (`cos`, `sin`, `hypot`, `pi`), a pose as a tuple of three (7.1); `math.atan2`, `range` with a step, `%`, plotting a point (7.3); building a list with `append`, `[0] * n`, `+=`, a lab with no robot (7.4); `math.exp`, `random.gauss`, `random.choices`, `random.randrange`, unpacking in a `for` loop, plotting a cloud (7.5) | fill a gap, write a function, assemble a program from parts (7.6) | Odometry update, sense and move updates, the score of a guess, a filter and a wander in one loop |
 | 8 | strings as the rows of a grid (`grid[row][col]`), `int()` to drop a fraction (8.1); `collections.deque`, dictionaries (`came_from`), tuples as keys, `None`, returning two values (8.2); `heapq`, tuples compared item by item, `abs` (8.3); a loop in a loop in a loop, building a new grid line by line (8.4); `while not arrived:`, unpacking three returned values (8.5) | write a function (8.1), order lines that run (8.2), fill a gap in a given search (8.2 to 8.4) and in a given follower (8.5) | `to_cell()`, `bfs()`, `astar()`, `inflate()`, a follower that replans |
 | 9 | `arm.move_joints`, `arm.tip()`, `math.radians` (9.1); `math.acos`, returning `None` and testing `is None` (9.2); stepping evenly with `t = i / steps`, `arm.set_joints` with `sleep` (9.3); a speed as a difference over a short time, `abs` (9.4); `arm.grip`, `arm.holding()`, a function that reports what happened (9.5); `arm.look()`, waiting in a `while` loop, unpacking three values (9.6) | fill a gap in a given function (9.1 to 9.5), order lines that run (the pick, 9.5), assemble a program from parts (9.6) | `hand_at()`, `ik()`, `move_straight()`, `pick()`, a sorting program that recovers from a miss |
-| 10 | `zip`, a function that another program calls (`reward`) | write a function | `fit_gain()`, `reward(s)` |
-| 11 | composing toolbox functions into one program | fix and extend | The delivery program |
+| 10 | a list of pairs taken apart in the `for` line, two running totals in one loop (10.1); a function the program never calls itself, the named parts of a value (`s.speed`, 10.4) | fill a gap (10.1), write a function (10.4) | `fit_gain()`, `reward(s)` |
+| 11 | `task.stations[name]`, a tuple taken apart into three names, a program built mostly of calls to functions written earlier (11.2) | read a program and its record (11.1), fill a gap, then fix from the failures (11.2) | The delivery program |
 
 **The toolbox.** Functions the learner writes in a lab are saved by the code lab and can be imported in later labs with `from toolbox import ...`. If a learner skipped a lab, the toolbox holds the reference version and says so in the console. This is how earlier code is reused, not rewritten:
 
@@ -260,22 +260,24 @@ The rungs: **move a slider → change a number → fill a gap → order lines �
 | `forward(metres)`, `turn(degrees)` (encoders) | 3.4 | 3.5, 3.6 |
 | `median_of(values)` | 4.3 | 4.5, 5.2 |
 | `stop_distance(speed)` | 4.5 | 5.1 |
-| `line_error()` | 5.4 | 5.7, 5.8, 6.1 |
-| `update_pose(pose, left_ticks, right_ticks)` | 7.1 | 7.2, 7.3, 7.5, 7.6, 8.5, 11.2 |
+| `line_error()` | 5.4 | 5.7, 5.8, 6.1, 10.1 |
+| `update_pose(pose, left_ticks, right_ticks)` | 7.1 | 7.2, 7.3, 7.5, 7.6, 8.5, 11.1, 11.2 |
 | `to_world(pose, distance, angle)` | 7.3 | 8.5 |
 | `turn_to_face(pose, x, y)` | 7.3 (given in 7.1) | 7.6, 8.5 |
 | `score(expected, measured, spread)` | 7.5 | 7.6 |
-| `to_cell(x, y)`, `to_xy(cell)` | 8.1 | 8.2 to 8.5, 11.2 |
+| `to_cell(x, y)`, `to_xy(cell)` | 8.1 | 8.2 to 8.5, 11.1, 11.2 |
 | `bfs(grid, start, goal)` | 8.2 | 8.3 |
 | `neighbours(grid, cell)`, `is_free(grid, cell)`, `draw(path)` | 8.2 | 8.3 to 8.5 |
-| `astar(grid, start, goal)` | 8.3 | 8.4, 8.5, 11.2 |
-| `inflate(grid, cells)` | 8.4 | 8.5, 11.2 |
-| `follow(path, pose, grid)` | 8.5 | 11.2 |
+| `astar(grid, start, goal)` | 8.3 | 8.4, 8.5, 11.1, 11.2 |
+| `inflate(grid, cells)` | 8.4 | 8.5, 11.1, 11.2 |
+| `go_to(goal, pose)`, with `follow(path, pose, grid, goal)` | 8.5 | 11.1, 11.2 |
 | `hand_at(q1, q2)` | 9.1 | 9.2 |
-| `ik(x, y, elbow)` | 9.2 | 9.3 to 9.6, 11.2 |
-| `move_straight(x, y, elbow, speed)` | 9.3 | 9.4, 9.5, 9.6, 11.2 |
-| `pick(x, y)` | 9.5 | 9.6, 11.2 |
-| `place(x, y)` | 9.6 | 11.2 |
+| `ik(x, y, elbow)` | 9.2 | 9.3 to 9.6, 11.1, 11.2 |
+| `move_straight(x, y, elbow, speed)` | 9.3 | 9.4, 9.5, 9.6, 11.1, 11.2 |
+| `pick(x, y)` | 9.5 | 9.6, 11.1, 11.2 |
+| `place(x, y)` | 9.6 | 11.1, 11.2 |
+
+In chapter 11 the learner imports three names, `go_to`, `pick` and `place`; each brings the functions it calls with it (codelab.md, toolbox), which is how the chapter 7 to 9 rows reach 11.1 and 11.2.
 
 ### 6.3 Robot API ladder
 
@@ -287,35 +289,36 @@ The calls the learner meets, where. All exist in [robot-api.md](../authoring/rob
 | `sleep(seconds)` | 1.4 | everywhere |
 | `robot.stop()` | 1.4 | everywhere |
 | `print(...)` | 1.5 | everywhere |
-| `robot.range()` | 1.5 (named in 1.2) | 4.1 to 4.5, 5.1, 5.2, 6.2 to 6.5, 7.1, 7.6, 8.5 |
+| `robot.range()` | 1.5 (named in 1.2) | 4.1 to 4.5, 5.1, 5.2, 6.2 to 6.5, 7.1, 7.6, 8.5, 11.1, 11.2 (inside `go_to`) |
 | `clock()` | 2.1 | 4.5, 5.3, 5.5, 5.6, 6.1 to 6.5, 7.1, 7.6 |
 | `plot(name, value)` | 2.1 | everywhere |
 | `motor.set(volts)`, `motor.speed()`, `motor.MAX_INPUT` | 2.1 | 2.2, 5.5, 5.6 |
 | `motor.angle()` | 2.4 | 5.5, 5.6 |
 | `robot.drive(v, w)` | 3.1 | 3.2 onward |
 | `robot.WHEEL_BASE`, `robot.MAX_SPEED` | 3.2 | 3.4, 7.1 |
-| `robot.encoders()`, `robot.TICKS_PER_REV`, `robot.WHEEL_RADIUS` | 3.4 | 3.5, 3.6, 7.1, 7.2, 7.3, 7.5, 7.6, 8.5 |
+| `robot.encoders()`, `robot.TICKS_PER_REV`, `robot.WHEEL_RADIUS` | 3.4 | 3.5, 3.6, 7.1, 7.2, 7.3, 7.5, 7.6, 8.5, 11.1, 11.2 (inside `go_to`) |
 | `robot.pose()` (simulator only) | 3.5 | 7.3 (draws the first map, then is replaced by the estimate), never to steer |
 | `robot.RANGE_MAX` | 4.1 | 4.4 |
-| `robot.scan()` | 4.4 | 6.2, 7.3, 7.5, 7.6, 11.2 |
-| `robot.heading()` | 5.3 | 7.2, 7.3, 8.5 |
+| `robot.scan()` | 4.4 | 6.2, 7.3, 7.5, 7.6 (10.2 to 10.6's network reads five of its beams, inside `TeachRecorder`) |
+| `robot.heading()` | 5.3 | 7.2, 7.3, 8.5, 11.1, 11.2 |
 | `robot.line()` | 5.4 | 5.7, 5.8, 6.1, 6.5 (over the top of the stairs the sensors read 0), 7.2 |
 | `robot.bumper()` | 6.1 | 6.3 to 6.5, 7.6 |
 | `robot.led(r, g, b)` | 6.1 | 6.2 to 6.5, 7.6 |
 | `robot.beep(hz, seconds)` | 6.3 | 6.5 |
-| `plot("state", name)` (string values; requested) | 6.1 | 6.2 to 6.5, 9.6, 11.2 |
-| `task.start` (requested) | 7.1 | 7.2, 7.3, 8.1 to 8.5, 11.2 |
-| `plot("est_x", ...)`, `est_y`, `est_theta`: the violet ghost (requested) | 7.1 | 7.2, 7.3, 7.5, 7.6, 8.5, 11.2 |
+| `plot("state", name)` (string values; requested) | 6.1 | 6.2 to 6.5, 9.6, 11.1, 11.2 |
+| `task.start` (requested) | 7.1 | 7.2, 7.3, 8.1 to 8.5, 11.1, 11.2 |
+| `plot("est_x", ...)`, `est_y`, `est_theta`: the violet ghost (requested) | 7.1 | 7.2, 7.3, 7.5, 7.6, 8.5, 11.1, 11.2 |
 | `plot(name, (x, y))` dots and `plot(name, [poses])` clouds (requested) | 7.3 | 7.5, 7.6 |
-| `plot(name, [(x, y), ...])` routes and `plot(name, grid)` grids (requested) | 8.2, 8.4 | 8.3, 8.5, 11.2 |
+| `plot(name, [(x, y), ...])` routes and `plot(name, grid)` grids (requested) | 8.2, 8.4 | 8.3, 8.5, 11.1, 11.2 |
 | `task.scan_at(pose)`, `task.random_pose()` (requested) | 7.5 | 7.6 |
-| `task.map`, `task.cell`, `task.top_left` (requested) | 8.1 | 8.2 to 8.5, 11.2 |
-| `task.goal` (requested) | 8.1 | 8.2 to 8.5, 11.2 |
-| `arm.LINKS`, `arm.joints()`, `arm.move_joints(q)`, `arm.tip()` | 9.1 | 9.2 to 9.6, 11.2 |
-| `arm.set_joints(q)` | 9.3 | 9.4 to 9.6, 11.2 |
-| `arm.grip(closed)`, `arm.holding()` | 9.5 | 9.6, 11.2 |
-| `arm.look()`, `task.bins` (requested) | 9.6 | (none yet) |
-| `task.stations` (requested) | 11.2 | (none) |
+| `task.map`, `task.cell`, `task.top_left` (requested) | 8.1 | 8.2 to 8.5, 11.1, 11.2 |
+| `task.goal` (requested) | 8.1 | 8.2 to 8.5 (11.2 goes to `task.stations` instead) |
+| `arm.LINKS`, `arm.joints()`, `arm.move_joints(q)`, `arm.tip()` | 9.1 | 9.2 to 9.6, 11.1, 11.2 |
+| `arm.set_joints(q)` | 9.3 | 9.4 to 9.6, 11.1, 11.2 |
+| `arm.grip(closed)`, `arm.holding()` | 9.5 | 9.6, 11.1, 11.2 |
+| `arm.look()` (requested) | 9.6 | 11.1, 11.2 (at a docked station) |
+| `task.bins` (requested) | 9.6 | (none) |
+| `task.stations` (requested) | 11.1 | 11.2 |
 | `from toolbox import ...` (code-lab feature) | 3.4 | everywhere after |
 
 ### 6.4 Vocabulary (becomes the glossary)
@@ -547,8 +550,8 @@ Projects are scored by behaviour over several random seeds, never by matching co
 | 7.6 | **The lost robot.** Known map: `lost-flat`, a 2.6 × 2.2 m flat with a bookshelf, a cabinet, a table and a pillar. The rover is set down at a random free pose and not told where; in 10 of the 20 runs it is picked up at 30 s and set down somewhere else. | At 60 simulated seconds, the learner's estimate (`plot` series `est_x`, `est_y`, `est_theta`) is within 0.20 m and 20° of the truth in at least 16 of 20 runs (widgets.md C19, `require: 16`). The reference passes 20 of 20, every estimate within 2 cm. | `update_pose()` (7.1), `score()` and the particle filter with fresh guesses (7.5), wandering with recovery (6.3), the median (4.3) |
 | 8.6 | **Checkpoint: what went wrong?** Eight replays from chapters 5 to 8. | No pass mark, as 4.6. | Chapters 5 to 8 |
 | 9.6 | **Sorting arm.** A feeder brings ten items (3 cm boxes and 4 cm cans, red, blue or yellow) to a pad one at a time; three bins on the other side of the arm. | All 10 items in the right bins, nothing dropped, no contact with anything, within 180 simulated seconds, in 3 of 3 feeds. In our model the reference takes 61 to 62 s per feed. | `ik()` (9.2), `move_straight()` (9.3), `pick()` (9.5), waiting and recovery after a miss (6.1, 6.3) |
-| 10.6 | **Teach, test, fix.** Corridor-loop track; the policy is trained in the page from the learner's driving. | The platform measures success over the same 50 random starts before and after. Pass: a written report (where it failed with a replay link, what data was added, the new success rate) and a new success rate of at least the old rate + 15 points, or at least 90%. | The teaching tool (10.2), recovery data (10.3) |
-| 11.2 | **Fetch and deliver.** 20 unseen buildings of 2 to 4 rooms (up to 8 × 6 m, doors 0.6 to 0.9 m wide), a pickup shelf and a drop table. | Delivered (package on the drop table) within 300 simulated seconds in at least 14 of 20 buildings, with no contact faster than 0.1 m/s, plus the written explanation of one failed run at a stated time. | Most of the toolbox: `update_pose()`, `to_cell()`, `astar()`, `inflate()`, `follow()`, `ik()`, `pick()`, `place()`, the state machine pattern |
+| 10.6 | **Teach, test, fix.** `corridor-l`, a walled corridor 0.4 m wide round an L-shaped block, six corners (one of them turning right), 6.29 m round; the policy is trained in the page from the learner's driving. | The platform tests each version from the same 50 starts (up to 45° off the corridor's direction, either way round) in the same varied worlds (S32). Pass: a written report (one failed run of the first version, at least 15 words on what went wrong, what was added) and a version that gets round from at least 45 of 50 starts, or from at least 8 more than the first version (15 points). In our model: 39 to 45 from three laps one way, 47 to 49 with one lap the other way added. | The teaching tool (10.2), recovery data (10.3), varied worlds (10.5) |
+| 11.2 | **Fetch and deliver.** 20 unseen buildings of 2 to 4 rooms (2.6 to 3.4 m by 2.0 to 2.6 m, doorways 0.40 to 0.50 m wide), a pickup shelf and a drop table, each with a dock pose (S33). | Delivered (package on the drop table, fingers open) within 300 simulated seconds without touching anything (`no-collisions`) in at least 14 of 20 buildings, plus the written explanation of one failed run at a stated time. | `go_to()` (8.5, bringing `update_pose()`, `to_cell()`, `astar()`, `inflate()` and `follow()`), `pick()` (9.5), `place()` (9.6), `arm.look()` (9.6), the state pattern (6.1), the five steps (6.4) |
 
 Labs check behaviour too. A lab's check runs 3 to 5 seeds and must finish within about 10 seconds on a mid-range laptop; projects run 10 to 20 seeds in the background with a progress bar.
 
@@ -626,7 +629,7 @@ Build order:
 | 7.4 Where might I be? | Probability | Bars only, no formula; two buttons, move and sense; multiply then rescale shown as two separate animations; code works on a list of 10 numbers |
 | 7.5 A cloud of guesses | Builds on 7.4 at speed | `ParticleView` steps through one round at a time before any code; the learner writes only the score, then adds fresh guesses; the rest is given and readable |
 | 9.2 Working backwards | Law of cosines | A 3-4-5 triangle first (links 0.15 m and 0.20 m, the pad 0.25 m away, the elbow exactly 90°); `atan2` was met in 7.3; code fills gaps before writing |
-| 10.2 Teach by driving | Driving well on a phone; waiting for training | Steering only, speed fixed; training takes under 3 seconds; the failure is the lesson, not the learner's fault |
+| 10.2 Teach by driving | Driving well on a phone; waiting for training | Steering only, speed fixed, round a corridor 0.4 m wide rather than along a tape; "Use the sample driving" for anyone who can't or would rather not drive; training takes under 3 seconds; the failure is the lesson, not the learner's fault |
 | 6.5 and 11.2 | Long open projects | A skeleton, a single test room before the batch, staged hints, and partial credit shown room by room |
 
 ---

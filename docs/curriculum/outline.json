@@ -146,9 +146,9 @@
       "summary": "Put every part together. Measure success over many unseen buildings instead of one good run, deliver the package, explain a failure from its record, and see where robotics goes next.",
       "outcome": "After this chapter you can build a robot program from tested parts, measure how often it succeeds, explain a failure from its record, and say what to learn next.",
       "lessons": [
-        { "slug": "many-rooms", "title": "One run proves nothing", "summary": "Run your code in a hundred rooms at once and read what the success rate tells you.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "many-rooms", "title": "One run proves nothing", "summary": "Run one program in many buildings at once and read what the success rate tells you.", "minutes": 14, "kind": "lesson", "hardware": false },
         { "slug": "deliver", "title": "Project: fetch and deliver", "summary": "Find the package, pick it up and deliver it in buildings the rover has never seen.", "minutes": 60, "kind": "project", "hardware": false },
-        { "slug": "what-next", "title": "Safety, people, and what comes next", "summary": "Make a robot safe around people, ask the right questions about a robot video, and choose your next step.", "minutes": 14, "kind": "lesson", "hardware": false }
+        { "slug": "what-next", "title": "Safety, people, and what comes next", "summary": "Make a robot safe around people, think about who robots affect, and choose your next step.", "minutes": 14, "kind": "lesson", "hardware": false }
       ]
     }
   ]
