@@ -69,6 +69,21 @@ export type BenchEvent =
   | { t: number; type: "landed"; item: number; where: "bin" | "table" | "off"; bin: ItemColour | null }
   | { t: number; type: "fed"; item: number };
 
+/** One moment of the bench, as a picture needs it: nothing in it changes after it is taken. */
+export type BenchFrame = {
+  t: number;
+  q: Joints;
+  /** How far each finger's middle is from the gripper's, m. */
+  fingers: number;
+  /** The id of the held item, or -1. */
+  held: number;
+  items: Pick<LiveItem, "id" | "kind" | "colour" | "x" | "bottom" | "spin" | "state" | "bin">[];
+  sorted: number;
+  wrong: number;
+  dropped: number;
+  collisions: number;
+};
+
 export const BENCH_SIM = {
   /** How long the fingers take to close or to open, s. */
   fingers: 0.2,
@@ -84,7 +99,7 @@ export const BENCH_SIM = {
   roll: 0.25,
   gravity: 9.81,
   /** How far under the table top a binned item comes to rest, and how far a fallen one drops before it is gone, m. */
-  binDepth: 0.07,
+  binDepth: 0.05,
   fallOut: 0.3,
 };
 
@@ -100,6 +115,8 @@ const degrees = (radians: number) => {
   return whole < 0 ? `−${-whole}` : String(whole);
 };
 const plain = (value: number, digits = 2) => String(Number(value.toFixed(digits)));
+/** An item as the console and `arm.holding()` name it: colour then kind. A package is cardboard, with no colour to name. */
+const nameOf = (item: { kind: ItemKind; colour: ItemColour }) => (item.kind === "package" ? "package" : `${item.colour} ${item.kind}`);
 
 /** The items a feed brings, in order. The same seed always gives the same items. */
 export function feedItems(feed: Feed): { kind: ItemKind; colour: ItemColour; x: number }[] {
@@ -229,9 +246,9 @@ export class BenchSim {
     }
   }
 
-  /** The held item, colour then kind ("red box"), or null. */
+  /** The held item, colour then kind ("red box"; a package is just "package"), or null. */
   holding(): string | null {
-    return this.held ? `${this.held.colour} ${this.held.kind}` : null;
+    return this.held ? nameOf(this.held) : null;
   }
 
   /** What is on the pad: colour, kind and the x of its middle, or null while the pad is empty. Only the sorting bench has the camera. */
@@ -274,6 +291,21 @@ export class BenchSim {
   /** How far each finger's middle is from the gripper's, for drawing and for contact tests. */
   get fingerOffset(): number {
     return this.half + BENCH_ARM.gripper.finger / 2;
+  }
+
+  /** The bench as it is now, copied, for a recording or a picture. */
+  frame(): BenchFrame {
+    return {
+      t: this.t,
+      q: [this.q[0], this.q[1]],
+      fingers: this.fingerOffset,
+      held: this.held ? this.held.id : -1,
+      items: this.items.map(({ id, kind, colour, x, bottom, spin, state, bin }) => ({ id, kind, colour, x, bottom, spin, state, bin })),
+      sorted: this.sorted,
+      wrong: this.wrong,
+      dropped: this.dropped,
+      collisions: this.collisions,
+    };
   }
 
   // Time.
@@ -553,7 +585,7 @@ export class BenchSim {
     if (pair.part === "held item" && pair.with === "the table") return;
     this.collisions += 1;
     this.events.push({ t, type: "contact", part: pair.part, with: pair.with });
-    const what = pair.part === "held item" && this.held ? `The ${this.held.colour} ${this.held.kind}` : "The arm";
+    const what = pair.part === "held item" && this.held ? `The ${nameOf(this.held)}` : "The arm";
     this.events.push({ t, type: "note", text: `${what} touched ${pair.with}.` });
   }
 

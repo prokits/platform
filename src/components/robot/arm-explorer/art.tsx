@@ -22,8 +22,8 @@ const deg = (radians: number) => (radians * 180) / Math.PI;
 /** An angle as the page writes it: whole degrees, with a real minus sign. */
 export const degrees = (radians: number) => `${Math.round(deg(radians)) === 0 ? 0 : Math.round(deg(radians))}°`.replace("-", "−");
 
-/** One item, with its bottom on `bottom` (the table top unless it is held). */
-export function Item({ kind, colour, x, bottom = BENCH_ARM.table.y }: { kind: ItemKind; colour: ItemColour; x: number; bottom?: number }) {
+/** One item, with its bottom on `bottom` (the table top unless it is held). With `spin`, a round item carries a mark that turns with it. */
+export function Item({ kind, colour, x, bottom = BENCH_ARM.table.y, spin }: { kind: ItemKind; colour: ItemColour; x: number; bottom?: number; spin?: number }) {
   const w = useWorld();
   const item = ITEMS[kind];
   const width = w.s(item.width);
@@ -40,6 +40,16 @@ export function Item({ kind, colour, x, bottom = BENCH_ARM.table.y }: { kind: It
         <circle cx={w.x(x)} cy={top + r} r={r} fill={paint.edge} />
         <circle cx={w.x(x)} cy={top + r - lip * 0.5} r={r - lip * 0.5} fill={paint.face} />
         <circle cx={w.x(x)} cy={top + r - lip * 0.5} r={r * 0.42} fill="none" stroke={paint.edge} strokeWidth={1.5} opacity={0.7} />
+        {spin !== undefined && (
+          <path
+            d={`M${w.x(x)} ${top + r - r * 0.52}V${top + r - r * 0.86}`}
+            transform={`rotate(${((spin * 180) / Math.PI).toFixed(1)} ${w.x(x).toFixed(1)} ${(top + r).toFixed(1)})`}
+            stroke="var(--mat)"
+            strokeWidth={Math.max(2, r * 0.14)}
+            strokeLinecap="round"
+            opacity={0.85}
+          />
+        )}
       </g>
     );
   }
@@ -146,6 +156,10 @@ export type BenchArmProps = {
   grip?: Grip;
   /** The colour a held item is drawn in. */
   heldColour?: ItemColour;
+  /** The fingers anywhere between open and shut: how far each one's middle is from the gripper's, m. Overrides `grip`. */
+  fingers?: number;
+  /** A held item at any height, for a live bench. Overrides the item `grip` names. */
+  holding?: { kind: ItemKind; colour: ItemColour; bottom: number };
   /** Draw as a pale shape with no detail: the other answer, or an answer the arm cannot use. */
   ghost?: "other" | "bad";
   /** Parts that are touching something, drawn red. */
@@ -153,7 +167,7 @@ export type BenchArmProps = {
 };
 
 /** The arm: upper arm and forearm from the shoulder, and the gripper hanging straight down from the wrist. */
-export function BenchArm({ q, grip = "open", heldColour = "red", ghost, touching = [] }: BenchArmProps) {
+export function BenchArm({ q, grip = "open", heldColour = "red", fingers, holding, ghost, touching = [] }: BenchArmProps) {
   const w = useWorld();
   const { thickness, gripper } = BENCH_ARM;
   const shoulder = w.p({ x: 0, y: 0 });
@@ -163,7 +177,7 @@ export function BenchArm({ q, grip = "open", heldColour = "red", ghost, touching
   const t0 = w.s(thickness[0]);
   const t1 = w.s(thickness[1]);
   const finger = Math.max(2.5, w.s(gripper.finger));
-  const off = w.s(fingerOffset(grip));
+  const off = w.s(fingers ?? fingerOffset(grip));
   const palmY = hand.y + w.s(gripper.palm);
   const tipY = hand.y + w.s(gripper.reach) - finger / 2;
   const jaws = `M${hand.x - off} ${tipY}V${palmY}H${hand.x + off}V${tipY}`;
@@ -197,7 +211,7 @@ export function BenchArm({ q, grip = "open", heldColour = "red", ghost, touching
   );
   return (
     <g data-arm strokeLinecap="round" strokeLinejoin="round">
-      {held && <Item kind={held} colour={heldColour} x={handAt.x} bottom={heldBottom(handAt)} />}
+      {holding ? <Item kind={holding.kind} colour={holding.colour} x={handAt.x} bottom={holding.bottom} /> : held && <Item kind={held} colour={heldColour} x={handAt.x} bottom={heldBottom(handAt)} />}
       {/* The gripper: a short stem, the palm across, a finger down each side. */}
       <path d={`M${hand.x} ${hand.y}V${palmY}`} stroke={claw} strokeWidth={Math.max(3, finger * 0.9)} fill="none" />
       <path d={jaws} stroke={claw} strokeWidth={finger} fill="none" />

@@ -10,59 +10,16 @@ import assert from "node:assert/strict";
 const { BenchSim, BENCH_SIM, feedItems } = await import("@/lib/sim/bench-sim");
 const { BENCH_ARM } = await import("@/lib/sim/bench-arm");
 
+const { armIk: ik, armRun, sortItems } = await import("@/lib/sim/bench-programs");
+
 const DT = 0.01;
-const [L1, L2] = BENCH_ARM.links;
 const rad = (degrees) => (degrees * Math.PI) / 180;
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${Number(a).toFixed(4)} is not within ${tol} of ${b}`);
 
-/** Lesson 9.2's `ik`. */
-const ik = (x, y, elbow) => {
-  const d2 = x * x + y * y;
-  const c = (d2 - L1 * L1 - L2 * L2) / (2 * L1 * L2);
-  if (c < -1 || c > 1) return null;
-  const q2 = elbow * Math.acos(c);
-  return [Math.atan2(y, x) - Math.atan2(L2 * Math.sin(q2), L1 + L2 * Math.cos(q2)), q2];
-};
-
-/** What a program has: `sleep`, the arm's calls, and the chapter's `move_straight`, `pick` and `place`. */
+/** What a program has, under the names the chapter's Python uses. */
 const program = (sim) => {
-  const sleep = (seconds) => {
-    for (let i = 0, n = Math.round(seconds / DT); i < n; i++) sim.step(DT);
-  };
-  const move_joints = (q) => {
-    sim.setJoints(q);
-    let steps = 0;
-    do {
-      sim.step(DT);
-      steps += 1;
-    } while (!sim.arrived() && steps < 100000);
-  };
-  const move_straight = (x, y, elbow, speed) => {
-    const from = sim.tip();
-    const steps = Math.max(1, Math.round(Math.hypot(x - from.x, y - from.y) / (speed * 0.02)));
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps;
-      sim.setJoints(ik(from.x + (x - from.x) * t, from.y + (y - from.y) * t, elbow));
-      sleep(0.02);
-    }
-  };
-  const pick = (x, y, { down = 0.06, wait = true, speed = 0.1, descend = "straight" } = {}) => {
-    const elbow = x > 0 ? -1 : 1;
-    sim.grip(false);
-    move_joints(ik(x, y + 0.14, elbow));
-    if (descend === "joint") move_joints(ik(x, y + down, elbow));
-    else move_straight(x, y + down, elbow, speed);
-    sim.grip(true);
-    if (wait) sleep(0.2);
-    move_straight(x, y + 0.15, elbow, speed);
-    return sim.holding();
-  };
-  const place = (x, y, go = move_joints) => {
-    go(ik(x, y + 0.09, x > 0 ? -1 : 1));
-    sim.grip(false);
-    sleep(0.2);
-  };
-  return { sleep, move_joints, move_straight, pick, place };
+  const run = armRun(sim, { dt: DT });
+  return { ...run, move_joints: run.moveJoints, move_straight: run.moveStraight };
 };
 
 const notes = (sim) => sim.events.filter((event) => event.type === "note").map((event) => event.text);
@@ -158,7 +115,7 @@ test("9.3: the joint move touches the tall box and stops there; the straight lin
 test("9.4: 2 N carried out past 0.30 m is more than the shoulder holds, and it gives way", () => {
   const sim = new BenchSim({ start: ik(0.2, 0.05, -1), holding: "package" });
   const { move_straight, sleep } = program(sim);
-  assert.equal(sim.holding(), "red package");
+  assert.equal(sim.holding(), "package");
   near(sim.held.bottom, 0.05 - 0.05 - 0.01, 1e-9, "gripped 1 cm above its bottom");
   move_straight(0.34, 0.05, -1, 0.1);
   const gave = first(sim, "gave-way");
@@ -171,7 +128,7 @@ test("9.4: 2 N carried out past 0.30 m is more than the shoulder holds, and it g
   sleep(1.5);
   near(sim.held.bottom, TABLE, 0.001, "the package is on the table");
   near(sim.tip().x, 0.34, 0.003, "0.34 m out");
-  assert.equal(sim.holding(), "red package", "still in the fingers");
+  assert.equal(sim.holding(), "package", "still in the fingers");
   assert.equal(sim.collisions, 0, "an item coming to rest on the table is not a collision");
   assert.equal(sim.arrived(), true);
   // When it came to rest.
@@ -387,26 +344,10 @@ test("the feeder draws its items from the seed", () => {
   assert.equal(short(feedItems({ seed: 3 })), "rc227 yb229 rb216 rc205 bc248 rc241 yb232 bc201 rc256 bc243");
 });
 
-/** Lesson 9.6's sorter. */
-const sort = (feed, { options = {}, go } = {}) => {
+/** Lesson 9.6's sorter, with what a wrong program changes. */
+const sort = (feed, { options = {}, go = "move" } = {}) => {
   const sim = new BenchSim("sorting-bench", { feed });
-  const run = program(sim);
-  const bins = sim.bins();
-  let missed = 0;
-  for (let k = 0; k < 10; k++) {
-    let seen = sim.look();
-    for (let waits = 0; seen === null && waits < 400; waits++) {
-      run.sleep(0.05);
-      seen = sim.look();
-    }
-    if (seen === null) break;
-    const [colour, , x] = seen;
-    if (run.pick(x, TABLE, options) === null) {
-      missed += 1;
-      continue;
-    }
-    run.place(...bins[colour], go === "set" ? (q) => sim.setJoints(q) : run.move_joints);
-  }
+  const missed = sortItems(sim, armRun(sim, { dt: DT }), { pick: options, place: go });
   return { sim, missed, seconds: Number(sim.t.toFixed(1)) };
 };
 
