@@ -1,0 +1,407 @@
+import { PushInside, PushOutside } from "./slant-figures";
+
+<Lesson>
+
+<Step>
+
+## Pinch
+
+Pick up a pen between finger and thumb. Nothing hooks under it. Your fingers press on its sides, and friction carries its weight.
+
+A robot's two-fingered <Term def="The hand of a robot arm: the part that takes hold of things. The one in this course has two fingers that close toward each other.">gripper</Term> holds in the same way. Where its fingers touch an item, and how hard they press, is the <Term def="Where a gripper's fingers touch an item and how they press on it.">grasp</Term>.
+
+<Try>Press Lift. Then lower the squeeze or the friction until the box slides out.</Try>
+
+<GripLab item="box" squeeze={{ min: 0, max: 8 }} mu={{ min: 0.1, max: 1 }} gate={{ type: "lifted", outcomes: ["held", "slid"] }} />
+
+How well two surfaces grip each other is their <Term def="How well two surfaces grip each other. Friction can resist a slide with a force of up to this number times the push that presses the surfaces together.">friction coefficient</Term>, written $\mu$ and said "mew". Friction at one contact can resist a slide with up to $\mu$ times the push. There are two contacts, so together they can carry
+
+$$
+2 \times \mu \times \text{squeeze}
+$$
+
+</Step>
+
+<Step>
+
+## How hard?
+
+<NumericAnswer answer={3.33} unit="N" tolerance={0.05} hint="Friction can carry 2 × 0.3 × squeeze. That has to be at least 2 N." explain="2 × 0.3 × squeeze has to be at least 2, so the squeeze is at least 2 ÷ 0.6 = 3.33 N. This arm's gripper squeezes with 5 N, which is enough.">
+
+A bottle weighs 2 N, and its smooth plastic gives μ = 0.3. How hard must each finger squeeze for friction to carry it?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Push at a slant
+
+Press a fingertip straight down on the table and it stays put. Lean it over, still pushing, and at some slant it slides.
+
+<Columns>
+
+<PushInside />
+
+<PushOutside />
+
+</Columns>
+
+At a slant, part of the push runs along the surface: tan(slant) times the part that goes in. Friction can resist up to $\mu$ times the part that goes in. So the contact holds as long as tan(slant) is no more than $\mu$.
+
+The pushes that hold make a wedge round the line square to the surface, the <Term def="All the directions in which a finger can push on a surface without sliding: a wedge round the line square to the surface.">friction cone</Term>. It reaches tan⁻¹ $\mu$ to each side. In the pictures $\mu$ is 0.5, so that is 26.6°.
+
+<NumericAnswer answer={16.7} unit="°" tolerance={0.3} hint="You want the angle whose tangent is 0.3. On a calculator that is the tan⁻¹ button, set to degrees." explain="tan⁻¹ 0.3 = 16.7°. The less friction there is, the narrower the cone.">
+
+The bottle's plastic gives μ = 0.3. How far does its friction cone reach to each side?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## A round item
+
+Here is the bottle, lying on its side and seen end on. It is 4 cm across. Only the small pads at the fingertips touch it, at the white dots. They push straight across, as they did on the box.
+
+A box's sides are upright, so a push straight across is square to them at any height. A round side is different. The further a fingertip is from the middle height, the more the surface under it is tilted. The dotted lines are square to the surface.
+
+<Try>Compare each push with its cone. Then lock in your prediction and press Lift.</Try>
+
+<PredictPanel
+  question="The fingers grip 1 cm above the table, 1 cm below the bottle's middle. Will it hold?"
+  options={[
+    { label: "Yes: 5 N is more than the 3.33 N it needs", feedback: "3.33 N is enough to carry the weight, but only if the contacts hold. Here the push is 30° off square and the cone reaches 16.7°, so they slide." },
+    { label: "Only if the fingers squeeze harder", feedback: "For that, a harder push would have to be a straighter one. The angle stays at 30° whatever the squeeze, so squeezing harder only pushes the bottle out harder." },
+    { label: "No: the fingers squeeze it out", correct: true },
+  ]}
+  explain="The surface under each fingertip is tilted by the angle whose sine is 1 cm ÷ 2 cm: 30°. The cone reaches only 16.7°, so both contacts slide. The squeeze itself then pushes the bottle up and out, like a wet bar of soap."
+>
+  <GripLab item="bottle" height={0.01} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Where does it hold?
+
+Now you choose the height.
+
+<Try>Find the lowest and the highest grasp that hold the bottle. Lift at three heights or more.</Try>
+
+<GripLab item="bottle" height={{ min: 0, max: 0.04 }} gate={{ type: "lifted", outcomes: ["held", "squirted"], heights: 3 }} />
+
+On this slider the bottle holds from 1.5 cm to 2.5 cm. Worked out exactly it is 1.43 cm to 2.57 cm, so the fingertips have to be within 5.7 mm of the middle height. Below that the bottle squirts up. Above it, the bottle is pushed down and the fingers ride up over it.
+
+At the middle height the surface is upright, and the push is square to it. So grip a round item through its middle.
+
+</Step>
+
+<Step>
+
+## Change the friction
+
+Many robot fingers have rubber tips. On many surfaces rubber gives a $\mu$ of about 1.0. Everything else is as it was when the bottle squirted out: 1 cm above the table, 5 N from each finger.
+
+<PredictPanel
+  question="With rubber on the fingertips, what happens to the bottle?"
+  options={[
+    { label: "It holds", correct: true },
+    { label: "It still squirts out", feedback: "For that, the 30° tilt would still have to be outside the cone. The tilt has not changed, but the cone now reaches tan⁻¹ 1.0 = 45°." },
+    { label: "You can't tell without its weight", feedback: "Whether the squeeze pushes it out depends only on the tilt and the cone. The weight comes second, and you know it: 2 N. Friction can now carry 10 N." },
+  ]}
+  explain="The cone now reaches tan⁻¹ 1.0 = 45° to each side, and the 30° tilt is well inside it. Then comes the weight: 2 × 1.0 × 5 = 10 N is plenty for 2 N. Grippy fingertips forgive a poor grasp. At the middle height the push is inside the cone whatever μ is, and only the weight is left to check."
+>
+  <GripLab item="bottle" height={0.01} mu={1} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## The pick, in order
+
+Back to the whole arm. A red box stands on the table at x = 0.23 m. A pick is seven steps and a check, and their order matters.
+
+- `arm.grip(True)` closes the fingers and `arm.grip(False)` opens them. The program goes straight on, but closing takes the fingers 0.2 s.
+- `arm.holding()` gives the name of what the fingers hold, such as "red box", or `None`.
+- `ik` and `move_straight` place the wrist, and the fingertips meet 5 cm below it. The table top is at y = −0.10, so with the wrist at y = −0.04 they meet 1 cm above the table.
+
+<OrderAndRun
+  id="pick-order"
+  kind="arm"
+  scene={{ base: "arm-bench", items: [{ kind: "box", colour: "red", x: 0.23 }] }}
+  maxTime={10}
+  explain="Open before you go down. Close only when the fingertips are 1 cm above the table. Then give the fingers their 0.2 s before you lift. Lift at once, and they finish closing 2 cm higher, at the box's top edge, with nothing between them."
+  recorder={["grip"]}
+  before={`
+    from toolbox import ik, move_straight
+  `}
+  lines={[
+    "arm.grip(False)",
+    "q = ik(0.23, 0.04, -1)",
+    "arm.move_joints([q[0], q[1]])",
+    "move_straight(0.23, -0.04, -1, 0.10)",
+    "arm.grip(True)",
+    "sleep(0.2)",
+    "move_straight(0.23, 0.05, -1, 0.10)",
+    "print(arm.holding())",
+  ]}
+  checks={[
+    { type: "console", contains: "red box", label: "The fingers hold the red box at the end" },
+    { type: "no-collisions" },
+  ]}
+>
+  Put the lines in order so that the arm picks up the red box and prints what it holds.
+</OrderAndRun>
+
+</Step>
+
+<Step>
+
+## Code it: a pick for any place
+
+Now turn that sequence into `pick(x, y)`, for an item at any x on a surface at any height y. It ends with `return`, so the program that called it learns what the fingers hold, and can check.
+
+`test` picks the item up, waits a second and looks again.
+
+<CodeLab
+  id="holding-on"
+  kind="arm"
+  scene="arm-bench"
+  maxTime={10}
+  recorder={["grip"]}
+  toolbox={["ik", "move_straight"]}
+  saves={["pick"]}
+  variants={[
+    {
+      label: "Box",
+      scene: { items: [{ kind: "box", colour: "red", x: 0.23 }] },
+      call: "test(0.23)",
+      checks: [{ type: "console", contains: "Holding: red box" }, { type: "console", contains: "Still holding: red box" }, { type: "no-collisions" }],
+    },
+    {
+      label: "Can",
+      scene: { items: [{ kind: "can", colour: "blue", x: 0.21 }] },
+      call: "test(0.21)",
+      checks: [{ type: "console", contains: "Holding: blue can" }, { type: "console", contains: "Still holding: blue can" }, { type: "no-collisions" }],
+    },
+    {
+      label: "Box further out",
+      scene: { items: [{ kind: "box", colour: "yellow", x: 0.26 }] },
+      call: "test(0.26)",
+      checks: [{ type: "console", contains: "Holding: yellow box" }, { type: "console", contains: "Still holding: yellow box" }, { type: "no-collisions" }],
+    },
+  ]}
+  notes={[
+    { when: "sim.collisions > 0", on: "fail", text: "The fingertips touched the table. They meet 5 cm below the wrist, so for a grip 1 cm up the wrist goes to `y + 0.06`." },
+    { when: "'return arm.holding' in sim.source and 'return arm.holding(' not in sim.source", on: "fail", text: "`arm.holding` without brackets is the function itself. Call it: `arm.holding()`." },
+    { when: "arm.holding() is None and 'sleep(0.2)' not in sim.source", on: "fail", text: "The fingers take 0.2 s to close. Wait for them before you lift." },
+    { when: "arm.holding() is None and 'sleep(0.2)' in sim.source and sim.collisions == 0", on: "fail", text: "The fingers closed above the item. A box is 3 cm tall and a can 4 cm: grip 1 cm above the table." },
+  ]}
+  hints={[
+    "The fingertips meet 5 cm below the wrist. For them to be 1 cm above the surface at height `y`, where must the wrist be?",
+    "`pick` should hand back what the fingers hold: `arm.holding()`.",
+    "`move_straight(x, y + 0.06, elbow, 0.10)` and `return arm.holding()`",
+  ]}
+  blankChoices={[
+    ["y + 0.05", "y + 0.06", "y + 0.10"],
+    ["arm.holding", "True", "arm.holding()"],
+  ]}
+  starter={`
+    from toolbox import ik, move_straight
+
+    # the table top, m
+    TABLE = -0.10
+
+    def pick(x, y):
+        # Pick up the item standing at x
+        # on a surface at height y.
+        # Returns the name of what the
+        # fingers hold, or None
+        if x > 0:
+            # elbow up, on the right
+            elbow = -1
+        else:
+            elbow = 1
+        arm.grip(False)
+        # 8 cm above the grip
+        q = ik(x, y + 0.14, elbow)
+        arm.move_joints([q[0], q[1]])
+        # down: the fingertips meet 1 cm
+        # above the surface
+        move_straight(x, ___,
+                      elbow, 0.10)
+        arm.grip(True)
+        # the fingers take 0.2 s to close
+        sleep(0.2)
+        # up: the item's bottom 3 cm
+        # above the tops of the bins
+        move_straight(x, y + 0.15,
+                      elbow, 0.10)
+        return ___
+
+    def test(x):
+        name = pick(x, TABLE)
+        print("Holding:", name)
+        sleep(1)
+        print("Still holding:",
+              arm.holding())
+
+    # Try it
+    test(0.23)
+  `}
+  solution={`
+    from toolbox import ik, move_straight
+
+    # the table top, m
+    TABLE = -0.10
+
+    def pick(x, y):
+        # Pick up the item standing at x
+        # on a surface at height y.
+        # Returns the name of what the
+        # fingers hold, or None
+        if x > 0:
+            # elbow up, on the right
+            elbow = -1
+        else:
+            elbow = 1
+        arm.grip(False)
+        # 8 cm above the grip
+        q = ik(x, y + 0.14, elbow)
+        arm.move_joints([q[0], q[1]])
+        # down: the fingertips meet 1 cm
+        # above the surface
+        move_straight(x, y + 0.06,
+                      elbow, 0.10)
+        arm.grip(True)
+        # the fingers take 0.2 s to close
+        sleep(0.2)
+        # up: the item's bottom 3 cm
+        # above the tops of the bins
+        move_straight(x, y + 0.15,
+                      elbow, 0.10)
+        return arm.holding()
+
+    def test(x):
+        name = pick(x, TABLE)
+        print("Holding:", name)
+        sleep(1)
+        print("Still holding:",
+              arm.holding())
+
+    # Try it
+    test(0.23)
+  `}
+>
+  Fill in how far down the wrist goes, and what `pick` hands back.
+</CodeLab>
+
+The arm has each item up in under 3 s. The last second of each run is the wait in `test`.
+
+</Step>
+
+<Step>
+
+## When it misses
+
+<Quiz>
+
+One day your `pick` returns `None`. What should the program do next?
+
+<Option feedback="The fingers are empty, so nothing would land in the bin. The item is still out there, or on the floor.">Carry on to the bin</Option>
+<Option correct>Say so, and look again before it tries anything else</Option>
+<Option feedback="The same grasp in the same place can fail in the same way, over and over. The escape in lesson 6.3 worked because it did something different from last time.">Try the same grasp again at once</Option>
+
+<Explain>
+
+The item may have moved, or be gone. So check, then decide. That is why `pick` returns what it holds and does not take success for granted. The sorting program in lesson 9.6 looks again after every miss.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: a standing can
+
+<Quiz>
+
+A can stands on the table. It weighs 1 N, its μ is 0.4, and each finger squeezes with 5 N. Can friction carry it?
+
+<Option feedback="Friction depends on the push that presses the surfaces together. Here that is the squeeze, 5 N, not the weight.">No: friction carries only 0.4 × 1 = 0.4 N</Option>
+<Option feedback="That goes for the bottle on its side. A standing can's sides are upright from bottom to top, so the pushes are square to them at any height.">Only if it is gripped at its middle height</Option>
+<Option correct>Yes: friction can carry up to 4 N</Option>
+
+<Explain>
+
+2 × 0.4 × 5 = 4 N, four times the can's weight.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: how far out?
+
+<Quiz>
+
+The fingers hold the 1 N can. The shoulder gives at most 0.6 N·m, as in lesson 9.4. How far out can the arm hold it?
+
+<Option correct>Anywhere it can reach</Option>
+<Option feedback="That was the 2 N package. The can weighs half as much, so the shoulder could hold it twice as far out.">Out to 0.30 m</Option>
+<Option feedback="Check the division: 0.6 ÷ 1 = 0.6 m, not 0.06 m.">Out to 0.06 m</Option>
+
+<Explain>
+
+0.6 N·m ÷ 1 N = 0.60 m, and the arm is only 0.35 m long. At full stretch the can takes 1 × 0.35 = 0.35 N·m.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: true from the start
+
+<Quiz>
+
+In lesson 6.1 someone took the wait out of 'turn around'. The tape that ends that state was already under the sensors when it began. What happened?
+
+<Option feedback="Nothing makes a state wait. The test runs on its very first pass, and it was true.">The state waited until the tape had gone and come back</Option>
+<Option correct>The state ended on its first pass, before the rover had turned</Option>
+<Option feedback="Python saw nothing wrong. The program ran on, and the rover rattled against the box.">The program stopped with an error</Option>
+
+<Explain>
+
+The turn needed time to carry the sensors off the tape, so the program had to wait 1 s. The fingers need time as well: without `sleep(0.2)` the arm lifts before they have closed.
+
+You can now pick an item up and know whether you have it. In lesson 9.6, Project: sorting arm, ten items arrive one after another, and each has to go into the bin of its colour.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Two fingers hold by friction. Together they can carry up to 2 × μ × squeeze.
+- A contact holds only if the finger's push lies inside its friction cone, which reaches tan⁻¹ μ to each side.
+- Upright sides take a straight push at any height. Round sides take it only near their middle height.
+- A pick, in order: open, go above, straight down, close, wait 0.2 s, straight up. Then check `arm.holding()`.
+
+</Recap>
+
+</Step>
+
+</Lesson>
