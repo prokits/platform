@@ -250,11 +250,19 @@ export function fingerOffset(grip: Grip): number {
 
 /** The arm's own shapes for a pose: two links, the gripper, and whatever it holds. */
 export function armShapes(q: Joints, grip: Grip = "open"): { part: ArmPart; shape: Shape }[] {
+  const held = grip !== "open" && grip !== "closed" ? { kind: grip, bottom: heldBottom(handOf(q)) } : undefined;
+  return armShapesAt(q, fingerOffset(grip), held);
+}
+
+/**
+ * The same with the fingers anywhere between open and shut: `off` is how far each finger's middle is from the
+ * gripper's. A held item hangs under the wrist with its bottom at `bottom`.
+ */
+export function armShapesAt(q: Joints, off: number, held?: { kind: ItemKind; bottom: number }): { part: ArmPart; shape: Shape }[] {
   const { thickness, gripper } = BENCH_ARM;
   const elbow = elbowOf(q);
   const hand = handOf(q);
   const r = gripper.finger / 2;
-  const off = fingerOffset(grip);
   const palmY = hand.y - gripper.palm;
   const tipY = hand.y - gripper.reach + r;
   const out: { part: ArmPart; shape: Shape }[] = [
@@ -264,7 +272,7 @@ export function armShapes(q: Joints, grip: Grip = "open"): { part: ArmPart; shap
     { part: "fingers", shape: capsule({ x: hand.x - off, y: palmY }, { x: hand.x - off, y: tipY }, r) },
     { part: "fingers", shape: capsule({ x: hand.x + off, y: palmY }, { x: hand.x + off, y: tipY }, r) },
   ];
-  if (grip !== "open" && grip !== "closed") out.push({ part: "held item", shape: itemShape(grip, hand.x, heldBottom(hand)) });
+  if (held) out.push({ part: "held item", shape: itemShape(held.kind, hand.x, held.bottom) });
   return out;
 }
 
