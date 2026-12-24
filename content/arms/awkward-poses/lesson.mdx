@@ -1,0 +1,404 @@
+import { BentArm, StraightArm, WeightAcross } from "./stretch-figures";
+
+<Lesson>
+
+<Step>
+
+## Reach out steadily
+
+The hand moves straight out at shoulder height, from 0.20 m to 0.349 m. That is 1 mm short of the arm's full length. Its speed is 0.10 m/s all the way.
+
+The orange bars show how fast each joint has to turn for that. The mark on each bar is the joint's limit, 2 rad/s.
+
+<Try>Press Play and watch the elbow's bar. Then drag the slider back and find where the elbow needs more than 2 rad/s.</Try>
+
+<ArmExplorer mode="stretch" gate={{ type: "ran" }} />
+
+The hand's speed never changes. The elbow's does: 0.72 rad/s with the hand 0.20 m out, 1.13 at 0.30 m, 2 at 0.335 m, and 7.6 at 0.349 m.
+
+This picture shows what the motion asks of the joints. The hand keeps up even when a bar turns red. An arm with a limit can't do that. Soon you will see what it does instead.
+
+</Step>
+
+<Step>
+
+## Faster and faster
+
+<Quiz>
+
+Why does the elbow have to turn faster and faster?
+
+<Option feedback="These speeds are worked out from the pose alone. A fresh motor would need the same.">The motor is getting tired</Option>
+<Option feedback="This arm carries nothing, and no weight comes into these speeds. Weight matters later in this lesson, for something else.">The arm is heavier when it is stretched</Option>
+<Option correct>Near full stretch, turning the elbow moves the hand mostly up or down, hardly outward</Option>
+
+<Explain>
+
+The hand is level with the shoulder, so turning the shoulder only moves it up or down. Going outward is all up to the elbow.
+
+At 0.20 m the forearm slopes down at 44°, and about two thirds of the speed the elbow gives the hand is outward. Near full stretch the forearm is almost level, and hardly any of it is. So the elbow has to turn faster to keep the hand going.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Full stretch
+
+Each arrow shows where the hand goes when only that joint turns.
+
+<Columns>
+
+<BentArm />
+
+<StraightArm />
+
+</Columns>
+
+With the arm straight, either joint moves the hand round a circle, and both circles start at right angles to the arm. Neither joint moves the hand outward, however fast it turns.
+
+A pose where the hand can't move in some direction is a <Term def="A pose in which an arm's hand can't move in some direction, however fast the joints turn. Near one, small hand motions need large joint speeds.">singularity</Term>. Near one, a small motion of the hand can need a large joint speed.
+
+In lesson 9.3 a joint move swung through full stretch without trouble. A joint move sets how the joints turn, and the hand goes where they take it. A straight line sets how the hand moves, and the joints have to keep up.
+
+<Reveal label="Arms with more joints">
+
+Arms with six joints have singularities inside their reach as well as at its edge. Robot programmers find them with a table of how much each joint's speed moves the hand, called the Jacobian. This course stops at the picture.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What the arm does
+
+Now the arm itself, whose joints can't pass 2 rad/s. Your `move_straight` takes the hand along the same line, from 0.20 m to 0.348 m, at 0.10 m/s.
+
+<Try>Lock in your prediction and press Run code. Watch the elbow's bar near the end, then read the two lines in the console.</Try>
+
+<PredictPanel
+  question="The elbow can't turn faster than 2 rad/s. What happens near the end?"
+  options={[
+    { label: "Both joints slow down together; the hand stays on the line and falls a little behind", correct: true },
+    { label: "The hand leaves the line", feedback: "For that, the elbow would have to fall behind while the shoulder kept going. The arm slows both joints by the same factor, so the hand keeps to the line." },
+    { label: "Nothing: the hand keeps its speed to the end", feedback: "For that, the elbow would have to turn at more than 2 rad/s, as in the first picture. Here its bar stops at the mark with the hand near 0.34 m." },
+  ]}
+  explain="With the hand near 0.34 m the elbow is at its limit. The arm slows both joints together, so the hand stays within 0.1 mm of the line but falls up to 2.8 mm behind. When the program's last step is over, at 1.48 s, the hand is at 0.345 m. It arrives at 1.54 s. That is only a small delay, because the line ends 2 mm short of full stretch."
+>
+  <CodeLab
+    id="awkward-poses-stretch"
+    kind="arm"
+    scene={{ base: "arm-bench", start: [1.186, -1.955], view: { x: [-0.12, 0.42], y: [-0.14, 0.2] } }}
+    maxTime={5}
+    beside="speed"
+    recorder={["speed"]}
+    toolbox={["move_straight"]}
+    readOnly
+    gate="ran"
+    starter={`
+      from toolbox import move_straight
+
+      # Straight out at shoulder height,
+      # from 0.20 m to 0.348 m, at 10 cm/s
+      move_straight(0.348, 0, -1, 0.10)
+      x, y = arm.tip()
+      print(round(clock(), 2), "s, hand at",
+            round(x, 3), "m")
+      # the arm catches up
+      sleep(0.1)
+      x, y = arm.tip()
+      print(round(clock(), 2), "s, hand at",
+            round(x, 3), "m")
+    `}
+  />
+</PredictPanel>
+
+Programs keep the hand's work away from the edge of the workspace. There, a small error in the target can ask for impossible speeds. In lesson 9.6 the arm picks things up 0.20 m to 0.26 m out.
+
+</Step>
+
+<Step>
+
+## Weight times distance
+
+Hold a full bottle close to your chest, then at arm's length. It weighs the same, but your shoulder notices.
+
+In lesson 2.3 torque was force × distance from the shaft. Here the shaft is the shoulder joint. To hold a weight $W$ with the hand a distance $x$ out, the shoulder must give
+
+$$
+\text{torque} = W \times x
+$$
+
+The distance is measured across, not along the arm. Whether the hand is high or low doesn't matter.
+
+<WeightAcross />
+
+<NumericAnswer answer={0.5} unit="N·m" tolerance={0.01} hint="The weight is 2 N. The distance across is 0.25 m. Multiply them." explain="2 × 0.25 = 0.5 N·m.">
+
+The arm holds a 2 N package with the hand 0.25 m out. What torque must the shoulder give?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## How far out?
+
+<NumericAnswer answer={0.3} unit="m" tolerance={0.005} hint="Weight × distance may be at most 0.6. So the distance is 0.6 divided by the weight." explain="0.6 ÷ 2 = 0.30 m. The arm itself reaches 0.35 m. With a heavier load it can use less of that.">
+
+This shoulder can give at most 0.6 N·m. How far out can it hold the 2 N package?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Past the limit
+
+The fingers hold the 2 N package, with the hand 0.20 m out. Your `move_straight` takes it to 0.34 m. The bars now show each joint's torque, with a mark at the most it can give: 0.6 N·m for the shoulder and 0.5 N·m for the elbow.
+
+<Try>Lock in your prediction and press Run code. Watch the shoulder's bar.</Try>
+
+<PredictPanel
+  question="The arm holds a 2 N package and moves it out to 0.34 m. What happens?"
+  options={[
+    { label: "It holds the package out at 0.34 m", feedback: "For that, the shoulder would have to give 2 × 0.34 = 0.68 N·m. It has 0.6." },
+    { label: "The arm sinks until the package rests on the table", correct: true },
+    { label: "The elbow gives way", feedback: "The package is never more than 0.20 m across from the elbow, the length of the forearm. That is 0.40 N·m at most, inside the elbow's 0.5." },
+  ]}
+  explain="At 1.02 s the hand is 0.30 m out and the shoulder is at its 0.6 N·m. It gives way, and the arm sinks as it goes on outward. At 1.67 s the package comes to rest on the table, 0.34 m out, and the bars fall to nothing, because the table carries it now. Near full stretch an arm is at its weakest for holding as well as its slowest for moving outward."
+>
+  <CodeLab
+    id="awkward-poses-carry"
+    kind="arm"
+    scene={{ base: "arm-bench", start: [1.4, -1.911], holding: "package", view: { x: [-0.12, 0.42], y: [-0.14, 0.2] } }}
+    maxTime={5}
+    beside="effort"
+    recorder={["effort"]}
+    toolbox={["move_straight"]}
+    readOnly
+    gate="ran"
+    starter={`
+      from toolbox import move_straight
+
+      # The fingers hold a 2 N package
+      move_straight(0.34, 0.05, -1, 0.10)
+      sleep(1)
+      print("holding", arm.holding())
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Keep it close
+
+<Quiz>
+
+In chapter 11 this arm rides on the rover. A 2 N package sits 0.33 m from the arm's shoulder. What should the program do?
+
+<Option feedback="The shoulder's torque depends only on the distance across, whichever way the elbow bends. It is 0.66 N·m either way.">Lift it with the elbow down</Option>
+<Option feedback="Holding takes the torque, however fast the lift. 2 × 0.33 = 0.66 N·m is too much for this shoulder at any speed.">Lift it quickly, before the arm sinks</Option>
+<Option correct>Drive closer first, so that the hand works 0.20 to 0.25 m out</Option>
+
+<Explain>
+
+At 0.25 m the package takes 0.5 N·m, and the elbow is well bent, so its speeds are low too. People carry heavy things close to their bodies for the same reason.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Code it: joint speeds
+
+Where do the numbers in the first step come from? A speed is how far something turned divided by how long it took. So ask `ik` twice: for where the hand is now, and for where it will be 0.001 s later. You write how far the elbow turned, and then both speeds.
+
+- `before` and `after` each hold two angles. `[0]` is the shoulder's and `[1]` is the elbow's.
+- `abs(…)` drops a minus sign. A joint that turns clockwise has a negative change, and here we want only how fast.
+
+<CodeLab
+  id="awkward-poses"
+  kind="arm"
+  scene="arm-bench"
+  maxTime={5}
+  consoleLines={8}
+  toolbox={["ik"]}
+  checks={[
+    { type: "console", contains: "x 0.2 shoulder 0.52 elbow 0.72 rad/s", label: "At 0.20 m: shoulder 0.52, elbow 0.72 rad/s" },
+    { type: "console", contains: "x 0.3 shoulder 0.67 elbow 1.13 rad/s", label: "At 0.30 m: shoulder 0.67, elbow 1.13 rad/s" },
+    { type: "console", contains: "x 0.34 shoulder 1.4 elbow 2.44 rad/s", label: "At 0.34 m: shoulder 1.4, elbow 2.44 rad/s" },
+  ]}
+  notes={[
+    { when: "abs(elbow) < 0.01 or abs(shoulder) < 0.01", on: "fail", text: "Those are the turns in 0.001 s. Divide by `DT` for radians per second." },
+    { when: "elbow > 100", on: "fail", text: "That is the elbow's angle minus the shoulder's. Take the elbow's angle both times: `[1]`." },
+    { when: "shoulder == elbow", on: "fail", text: "Both columns are the same. The elbow is `[1]`." },
+    { when: "shoulder < 0 and abs(elbow) > 0.01", on: "fail", text: "The shoulder turns clockwise as the hand goes out, so its change is negative. A speed is its size: `abs()`." },
+  ]}
+  hints={[
+    "`before[1]` is the elbow's angle now and `after[1]` is its angle 0.001 s later.",
+    "A speed is how far something turned divided by how long it took: turn ÷ DT. `abs` keeps it positive.",
+    "`turn2 = (after[1] - before[1])`, then `shoulder = abs(turn1) / DT` and `elbow = abs(turn2) / DT`",
+  ]}
+  blankChoices={[
+    ["after[0] - before[0]", "after[1] - before[1]", "after[1] - before[0]"],
+    ["abs(turn1)", "turn1 / DT", "abs(turn1) / DT"],
+    ["abs(turn2) / DT", "abs(turn1) / DT", "abs(turn2)"],
+  ]}
+  starter={`
+    from toolbox import ik
+
+    # m/s: the hand moving straight out
+    # at shoulder height
+    SPEED = 0.10
+    # s: a very short time
+    DT = 0.001
+
+    x = 0.20
+    while x < 0.349:
+        before = ik(x, 0, -1)
+        # where the joints must be, DT
+        # later
+        after = ik(x + SPEED * DT, 0, -1)
+        # how far each joint turned
+        turn1 = after[0] - before[0]
+        turn2 = (
+            ___)
+        # how fast, in rad/s
+        shoulder = ___
+        elbow = ___
+        print("x", round(x, 3),
+              "shoulder",
+              round(shoulder, 2),
+              "elbow", round(elbow, 2),
+              "rad/s")
+        x = x + 0.01
+  `}
+  solution={`
+    from toolbox import ik
+
+    # m/s: the hand moving straight out
+    # at shoulder height
+    SPEED = 0.10
+    # s: a very short time
+    DT = 0.001
+
+    x = 0.20
+    while x < 0.349:
+        before = ik(x, 0, -1)
+        # where the joints must be, DT
+        # later
+        after = ik(x + SPEED * DT, 0, -1)
+        # how far each joint turned
+        turn1 = after[0] - before[0]
+        turn2 = (
+            after[1] - before[1])
+        # how fast, in rad/s
+        shoulder = abs(turn1) / DT
+        elbow = abs(turn2) / DT
+        print("x", round(x, 3),
+              "shoulder",
+              round(shoulder, 2),
+              "elbow", round(elbow, 2),
+              "rad/s")
+        x = x + 0.01
+  `}
+>
+  Work out the joint speeds yourself. The arm stands still while the program works.
+</CodeLab>
+
+Read down the elbow's column. It rises slowly at first, and only the last line is over 2 rad/s.
+
+For 0.34 m the picture in the first step says 2.43, and yours says 2.44. Your program measures over the next 0.1 mm, and there the speed is still climbing.
+
+</Step>
+
+<Step>
+
+## Check: half the distance
+
+<Quiz>
+
+The arm holds a 1 N can with the hand 0.30 m out, then 0.15 m out. How do the shoulder torques compare?
+
+<Option feedback="The can does weigh the same. But torque is weight × distance across, and the distance is halved.">The same both times</Option>
+<Option correct>0.30 N·m, then 0.15 N·m</Option>
+<Option feedback="Nearer the shoulder takes less, not more: 1 × 0.15 = 0.15 N·m.">0.30 N·m, then 0.60 N·m</Option>
+
+<Explain>
+
+1 × 0.30 = 0.30 N·m and 1 × 0.15 = 0.15 N·m. Half the distance takes half the torque.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: over to the bins
+
+<Quiz>
+
+In lesson 9.6 the hand swings from the right of the table to a bin on the left, and it does so with a joint move. Why not a straight line?
+
+<Option correct>A straight line passes close over the shoulder, where the hand can't go</Option>
+<Option feedback="The first joint move of lesson 9.3 hit the tall box. A joint move is safe where nothing is near the hand's curve.">Joint moves are always safer</Option>
+<Option feedback="It would be slower, but that is not what rules it out. Halfway along, the hand would be 5 cm from the shoulder, and it can't get nearer than 10.5 cm.">A straight line would take too long</Option>
+
+<Explain>
+
+The hole in the arm's ring is the other edge of its workspace. A joint move never asks for a place the hand can't reach, because every pose on its way is one the joints can take.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: a motor under load
+
+<Quiz>
+
+The motor of lesson 2.3 turned at 15 rad/s with no load and stalled at 0.10 N·m. Now a string pulls with 5 N on a spool of radius 0.01 m. How fast does the motor turn?
+
+<Option feedback="For that, the pull would have to take the whole 0.10 N·m. It takes 5 × 0.01 = 0.05 N·m, half of it.">It stalls</Option>
+<Option feedback="That is its speed with nothing on the string. Any load costs speed, and half the stall torque costs half of it.">15 rad/s</Option>
+<Option correct>7.5 rad/s</Option>
+
+<Explain>
+
+5 N × 0.01 m = 0.05 N·m, half the stall torque, so half the top speed is left. Near its limit a motor has little speed to give. For an arm, that is one more reason to stay away from full stretch with a load.
+
+Your arm can now reach a place, choose its way there and stay out of awkward poses. The package was in its fingers from the start, though. How do two fingers hold something at all? That is lesson 9.5, Holding on.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Moving the hand steadily toward full stretch needs faster and faster joints. For the elbow here: 0.72 rad/s at 0.20 m, 2 at 0.335 m, 7.6 at 0.349 m.
+- At full stretch the hand can't move outward at all. That is a singularity.
+- Holding a weight $W$ with the hand $x$ out takes a shoulder torque of $W \times x$. This shoulder's 0.6 N·m holds 2 N out to 0.30 m.
+- Work away from the edge of the workspace, and keep heavy things close.
+
+</Recap>
+
+</Step>
+
+</Lesson>
