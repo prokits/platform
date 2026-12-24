@@ -1,0 +1,389 @@
+import { LinkPieces, PoseOnGrid } from "./arm-figures";
+import { ShelfMoment } from "./shelf-moment";
+
+<Lesson>
+
+<Step>
+
+## Twelve centimetres
+
+This is how lesson 8.5 ended. The rover crossed the flat and parked beside the bookshelf. The package is 12 cm from its side.
+
+<ShelfMoment />
+
+<Quiz>
+
+What does the rover need now?
+
+<Option correct>Something that reaches out and holds</Option>
+<Option feedback="It can go about 9 cm nearer before its side touches the shelf. The package would still be on the shelf, and the rover would still have nothing to take it with.">To drive nearer the shelf</Option>
+<Option feedback="The map brought the rover here, and it stopped where it was sent. A map can't lift a package.">A finer map</Option>
+
+<Explain>
+
+The rover needs an arm. This chapter puts one on a bench first, where it is easier to watch. In chapter 11 it goes on the rover.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Joints and links
+
+This is the bench arm, seen from the side.
+
+<Try>Move both sliders. Then find a pose with the elbow high and the hand down near the table.</Try>
+
+<ArmExplorer mode="sliders" readouts={["angles", "hand"]} gate={{ type: "moved" }} />
+
+A <Term def="A place where an arm bends.">joint</Term> is where an arm bends. A <Term def="The rigid piece of an arm between one joint and the next.">link</Term> is the rigid piece between two joints. This arm has two of each: the upper arm, 0.15 m from shoulder to elbow, and the forearm, 0.20 m from elbow to wrist.
+
+The gripper hangs from the wrist and keeps itself level, like the head of a desk lamp. So two angles say where the hand is:
+
+- The shoulder angle is measured from straight out to the right.
+- The elbow angle is measured from straight on along the upper arm.
+
+Both are counter-clockwise. The hand's place is measured to the wrist, across and up from the shoulder.
+
+</Step>
+
+<Step>
+
+## One pose by eye
+
+Here the shoulder is at 90° and the elbow at −90°. The squares are 5 cm wide and start at the shoulder.
+
+<PoseOnGrid />
+
+<NumericAnswer answer={0.2} unit="m" tolerance={0.005} hint="Count the squares from the shoulder's upright line to the hand. Each is 0.05 m." explain="The upper arm points straight up, so the elbow is at (0, 0.15). The elbow turns 90° clockwise from straight on, so the forearm points straight out to the right, 0.20 m further across. The hand is at (0.20, 0.15).">
+
+How far to the right of the shoulder is the hand?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Across and up
+
+Most poses don't fall on the squares. But each link is like a drive in lesson 3.3:
+
+- across = length × cos(direction)
+- up = length × sin(direction)
+
+<LinkPieces />
+
+The upper arm points at the shoulder angle. The forearm points at the shoulder angle plus the elbow angle, because the elbow angle is measured from the upper arm. Along the chain, angles add.
+
+Working out where the hand is from the joint angles is <Term def="Working out where an arm's hand is from its joint angles, by adding up its links.">forward kinematics</Term>.
+
+<NumericAnswer answer={0.275} unit="m" tolerance={0.003} hint="Add two pieces. The upper arm is 0.15 m long and points at 60°. The forearm is 0.20 m long and points at 60° − 60°." explain="Upper arm: 0.15 × cos 60° = 0.075 across and 0.15 × sin 60° = 0.130 up. The forearm points at 60° − 60° = 0°, so it adds 0.20 across and nothing up. The hand is at (0.075 + 0.20, 0.130) = (0.275, 0.130).">
+
+Shoulder 60°, elbow −60°. How far across is the hand?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: where is the hand?
+
+`hand_at(q1, q2)` works out the hand's place from the two angles. `check` then moves the arm there and asks it where its hand is.
+
+New here:
+
+- `arm.LINKS` holds the two lengths, 0.15 and 0.20.
+- `math.cos` and `math.sin` take radians. `math.radians` turns degrees into radians, and `math.degrees` turns them back.
+- `arm.move_joints([q1, q2])` turns both joints and waits until the arm is there.
+- `arm.tip()` gives the hand's place, x and y. `arm.joints()` gives the two angles.
+
+<CodeLab
+  id="two-joints"
+  kind="arm"
+  scene="arm-bench"
+  maxTime={5}
+  saves={["hand_at"]}
+  variants={[
+    { label: "60°, −60°", call: "check(60, -60)" },
+    { label: "90°, −90°", call: "check(90, -90)" },
+  ]}
+  checks={[
+    { type: "expr", python: "math.dist(hand_at(*arm.joints()), arm.tip()) < 0.001", label: "hand_at agrees with where the arm's hand is", fail: "The hand is at ({arm.tip()[0]:.3f}, {arm.tip()[1]:.3f}). `hand_at` says ({hand_at(*arm.joints())[0]:.3f}, {hand_at(*arm.joints())[1]:.3f})." },
+    { type: "expr", python: "math.dist(hand_at(math.radians(30), math.radians(60)), (0.130, 0.275)) < 0.002", label: "hand_at(30°, 60°) is (0.130, 0.275)", fail: "Yours gives ({hand_at(math.radians(30), math.radians(60))[0]:.3f}, {hand_at(math.radians(30), math.radians(60))[1]:.3f})." },
+  ]}
+  notes={[
+    { when: "math.dist(hand_at(math.radians(90), math.radians(-90)), (0, -0.05)) < 0.001", on: "fail", text: "The elbow angle is measured from the upper arm, so in the room the forearm points at `q1 + q2`." },
+    { when: "math.dist(hand_at(0, 0), (0.15, 0.20)) < 0.001", on: "fail", text: "Across is cos, up is sin." },
+    { when: "math.dist(hand_at(0, 0), (0.30, 0)) < 0.001", on: "fail", text: "The forearm is the second link, `L2`: 0.20 m." },
+  ]}
+  hints={[
+    "The forearm points at the shoulder angle plus the elbow angle: `q1 + q2`.",
+    "Across uses cos and up uses sin, as in 3.3.",
+    "`x = elbow_x + L2 * math.cos(q1 + q2)` and `y = elbow_y + L2 * math.sin(q1 + q2)`",
+  ]}
+  blankChoices={[
+    ["L2 * math.cos(q2)", "L2 * math.cos(q1 + q2)", "L2 * math.sin(q1 + q2)"],
+    ["L2 * math.sin(q1 + q2)", "L2 * math.cos(q1 + q2)", "L2 * math.sin(q2)"],
+  ]}
+  starter={`
+    import math
+
+    def hand_at(q1, q2):
+        # Where the wrist is when the
+        # shoulder is at q1 and the elbow
+        # at q2 (radians)
+        # the links: 0.15 and 0.20 m
+        L1, L2 = arm.LINKS
+        elbow_x = L1 * math.cos(q1)
+        elbow_y = L1 * math.sin(q1)
+        x = elbow_x + (
+            ___)
+        y = elbow_y + (
+            ___)
+        return (x, y)
+
+    def check(shoulder, elbow):
+        # Angles in degrees: work out
+        # where the hand is, then move
+        # the arm there and ask it
+        q1 = math.radians(shoulder)
+        q2 = math.radians(elbow)
+        x, y = hand_at(q1, q2)
+        print("hand_at:  ",
+              round(x, 3), round(y, 3))
+        arm.move_joints([q1, q2])
+        tx, ty = arm.tip()
+        print("arm.tip():",
+              round(tx, 3), round(ty, 3))
+
+    # Try it
+    check(60, -60)
+  `}
+  solution={`
+    import math
+
+    def hand_at(q1, q2):
+        # Where the wrist is when the
+        # shoulder is at q1 and the elbow
+        # at q2 (radians)
+        # the links: 0.15 and 0.20 m
+        L1, L2 = arm.LINKS
+        elbow_x = L1 * math.cos(q1)
+        elbow_y = L1 * math.sin(q1)
+        x = elbow_x + (
+            L2 * math.cos(q1 + q2))
+        y = elbow_y + (
+            L2 * math.sin(q1 + q2))
+        return (x, y)
+
+    def check(shoulder, elbow):
+        # Angles in degrees: work out
+        # where the hand is, then move
+        # the arm there and ask it
+        q1 = math.radians(shoulder)
+        q2 = math.radians(elbow)
+        x, y = hand_at(q1, q2)
+        print("hand_at:  ",
+              round(x, 3), round(y, 3))
+        arm.move_joints([q1, q2])
+        tx, ty = arm.tip()
+        print("arm.tip():",
+              round(tx, 3), round(ty, 3))
+
+    # Try it
+    check(60, -60)
+  `}
+>
+  Write `hand_at`, then check it against the arm.
+</CodeLab>
+
+Both lines say 0.275 0.13 for the first pose. For (90°, −90°) they say 0.2 0.15, the place you counted off on the squares.
+
+</Step>
+
+<Step>
+
+## Where can it reach?
+
+Now every pose at once.
+
+<Try>Press Sweep. Then fold the elbow as far as it goes and read the distance from hand to shoulder.</Try>
+
+<ArmExplorer mode="sliders" workspace readouts={["angles", "distance"]} gate={{ type: "swept" }} />
+
+Every point the hand can reach is the arm's <Term def="Every point an arm's hand can reach.">workspace</Term>. Here it is a ring round the shoulder. Its outside is at 0.35 m, where the arm is straight. At the bottom it is cut off a little above the table, where the fingers would touch.
+
+</Step>
+
+<Step>
+
+## The hole in the ring
+
+<Quiz>
+
+The forearm is 0.05 m longer than the upper arm. Folded right back, it would put the hand 0.05 m from the shoulder. Why is the ring's inside at 0.105 m?
+
+<Option feedback="Fold the arm above the table, at (90°, −149°). The table is nowhere near, and the hand is still 0.105 m from the shoulder.">The table is in the way</Option>
+<Option correct>The elbow turns at most 149° either way, so the arm can't fold right back</Option>
+<Option feedback="Turning the shoulder swings the folded arm round in a circle. The hand's distance from the shoulder stays the same.">The shoulder can't turn far enough</Option>
+
+<Explain>
+
+At the elbow's limit of 149° the hand is 0.105 m from the shoulder. A point nearer than that needs a tighter fold than the elbow allows.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Same hand, other arm
+
+One more pose for your `hand_at`. The shoulder points a little below level, and the elbow bends the other way.
+
+<Try>Lock in your prediction and press Run code. Watch the elbow.</Try>
+
+<PredictPanel
+  question="Shoulder −16.3°, elbow 90°. Where will the hand be?"
+  options={[
+    { label: "At (0.20, 0.15), where (90°, −90°) put it", correct: true },
+    { label: "Below the table", feedback: "The upper arm does point down, by 16.3°, and that puts the elbow 4 cm below the shoulder. The table is 10 cm below it, and the forearm points up: −16.3° + 90° = 73.7°." },
+    { label: "Nowhere: the arm can't take that pose", feedback: "Both angles are inside the limits, and every pose puts the hand somewhere." },
+  ]}
+  explain="One pose gives one place for the hand. One place can come from two poses: elbow up, as in (90°, −90°), and elbow down, as here. So working backwards, from a place to the angles, you have to choose. That is the next lesson."
+>
+  <CodeLab
+    id="two-joints-other-arm"
+    kind="arm"
+    program={{ lab: "two-joints" }}
+    scene="arm-bench"
+    maxTime={5}
+    readOnly
+    gate="ran"
+    variants={[
+      { label: "−16.3°, 90°", call: "check(-16.3, 90)" },
+    ]}
+    starter={`
+      import math
+
+      def hand_at(q1, q2):
+          # Where the wrist is when the
+          # shoulder is at q1 and the elbow
+          # at q2 (radians)
+          # the links: 0.15 and 0.20 m
+          L1, L2 = arm.LINKS
+          elbow_x = L1 * math.cos(q1)
+          elbow_y = L1 * math.sin(q1)
+          x = elbow_x + (
+              L2 * math.cos(q1 + q2))
+          y = elbow_y + (
+              L2 * math.sin(q1 + q2))
+          return (x, y)
+
+      def check(shoulder, elbow):
+          # Angles in degrees: work out
+          # where the hand is, then move
+          # the arm there and ask it
+          q1 = math.radians(shoulder)
+          q2 = math.radians(elbow)
+          x, y = hand_at(q1, q2)
+          print("hand_at:  ",
+                round(x, 3), round(y, 3))
+          arm.move_joints([q1, q2])
+          tx, ty = arm.tip()
+          print("arm.tip():",
+                round(tx, 3), round(ty, 3))
+
+      # Try it
+      check(60, -60)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: a new pose
+
+<Quiz>
+
+Shoulder 0°, elbow 90°. Where is the hand?
+
+<Option feedback="That is (90°, −90°). Here the upper arm points straight out to the right, so the elbow is at (0.15, 0), and the forearm points at 0° + 90°: straight up.">(0.20, 0.15)</Option>
+<Option correct>(0.15, 0.20)</Option>
+<Option feedback="That is the arm straight out to the right, with the elbow at 0°. Here the elbow turns the forearm up by 90°.">(0.35, 0)</Option>
+
+<Explain>
+
+The upper arm adds 0.15 across and nothing up. The forearm points at 0° + 90° = 90°, so it adds nothing across and 0.20 up.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: looking far ahead
+
+<Quiz>
+
+In lesson 8.5 the rover aimed at the first point on its route at least 0.15 m ahead. What happened with a lookahead of 0.40 m?
+
+<Option feedback="Aiming far ahead cuts corners, and this route passes close to table legs. It never got to the dock.">It docked sooner</Option>
+<Option feedback="That was 0.05 m. It started each turn late, turned hard and swung past the corner, and docked at 18.2 s.">It turned sharply at every corner</Option>
+<Option correct>It cut the first corner and touched a table leg</Option>
+
+<Explain>
+
+It touched the leg at 2.2 s, 16 cm off its route. The route was safe, but the rover did not stay on it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: across or up
+
+<Quiz>
+
+A rover faces 30°, counter-clockwise from the room's x axis, and drives 0.20 m. How far up the room does it go?
+
+<Option correct>0.10 m</Option>
+<Option feedback="That is across: 0.20 × cos 30° = 0.17. Up uses sin.">0.17 m</Option>
+<Option feedback="Only if it faced straight up the room, at 90°. At 30° most of the drive goes across.">0.20 m</Option>
+
+<Explain>
+
+Up = 0.20 × sin 30° = 0.20 × 0.5 = 0.10 m. A forearm that points at 30° adds the same 0.10 m to the hand's height.
+
+You can now go from the angles to the hand. To pick something up, an arm has to go the other way: from a place to the angles. That is lesson 9.2, Working backwards.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- An arm is joints and links. This one has two joints, links of 0.15 m and 0.20 m, and a gripper that stays level.
+- Forward kinematics: add up what each link goes across and up. The forearm points at the shoulder angle plus the elbow angle.
+- One pose gives one place for the hand. One place can come from two poses.
+- The workspace is every point the hand can reach: here a ring from 0.105 m to 0.35 m round the shoulder, above the table.
+
+</Recap>
+
+</Step>
+
+</Lesson>
