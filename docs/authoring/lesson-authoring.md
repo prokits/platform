@@ -864,7 +864,7 @@ editor. A global. It never holds the step, and it counts as a question for the c
 | `question`, `options` | The question, and its answers: `{ label, correct?, feedback, lesson? }`. Exactly one is `correct`. `feedback` is shown when that option is picked, right or wrong; code between backticks is set as code. `lesson` is the slug of the lesson to go back to ("same-command"); it becomes a button, "Revisit 2.1, …", under the feedback. A slug the outline does not have is an error in the checker. |
 | `cause` | `{ t, label }`: when it went wrong, and one sentence about it. After the answer the replay starts again one second before `t` and pauses on it, with a red ring round the rover and on the timeline, and the label under the picture. Give `x`, `y` (metres) to ring somewhere other than the rover, and `r` for the ring's size. |
 | `lanes` | Recorder lanes under the clip. `["wheels", "range"]` by default. |
-| `id` | A name for the clip, unique in the lesson. With one, the answer is kept in the browser (`setpoint:clip:<id>`), so the clip is still answered on a return visit. |
+| `id` | A name for the clip, unique in the whole course (start it with the lesson's name: `checkpoint4-pad`), because the browser keeps answers by this name alone. With one, the answer is kept in the browser (`setpoint:clip:<id>`), so the clip is still answered on a return visit. |
 | `title` | The name in the strip above the picture. The scene's own by default. |
 
 Things to know:

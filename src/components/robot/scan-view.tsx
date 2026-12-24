@@ -184,6 +184,9 @@ function ScanReadings({ scene: sceneInput, beams: beamCount, draggableRover = tr
         {direction(chosen.angle)}.
       </>
     );
+  } else if (asking) {
+    // Nothing can be tapped until the prediction is in, so do not invite it.
+    sentence = "Predict first. Then tap a ray to see which reading it is.";
   } else {
     sentence = showList ? "Tap a ray, a bar or a number: the same reading lights up in all of them." : showRing ? "Tap a ray or a bar to see which reading it is." : "Tap a ray to see which reading it is.";
   }
