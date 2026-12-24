@@ -1,0 +1,459 @@
+<Lesson>
+
+<Step>
+
+## Still pushing
+
+Lesson 5.8 ended with a box left on the test loop, across the tape on the top straight. Here is that run again: the reference follower, with nothing in its program changed.
+
+<Try>Watch the run to its end. Keep an eye on the Bumper lane under the picture.</Try>
+
+<CodeLab
+  id="state-machines-racer"
+  kind="rover"
+  scene="box-on-line"
+  rover="cargo"
+  toolbox={["line_error"]}
+  recorder={["wheels", "line", "bumper"]}
+  readOnly
+  autoRun
+  gate="ran"
+  hint="Watch the run to its end to continue."
+  maxTime={15}
+  checks={[{ type: "laps", count: 1, label: "One lap of the loop" }]}
+  starter={`
+    from toolbox import line_error
+
+    KP = 3
+    KD = 0.4
+
+    prev = line_error()
+    while True:
+        error = line_error()
+        rate = (error - prev) / 0.02
+        turn = KP * error + KD * rate
+        robot.drive(0.5, turn)
+        plot("error", error)
+        prev = error
+        sleep(0.02)
+  `}
+/>
+
+The rover meets the box at about 5.6 s and pushes for the rest of the run. Both wheels are still told full speed, the Bumper lane is red, and the box does not move.
+
+The follower does one thing well, and that one thing holds it against the box.
+
+</Step>
+
+<Step>
+
+## What should it do?
+
+A person driving would not keep pushing. They would stop, turn round and follow the line back the other way.
+
+<Quiz>
+
+What does the rover need that it does not have?
+
+<Option feedback="The following is fine: it held the tape all the way to the box. The trouble is that following is all this program can do.">A better line follower</Option>
+<Option correct>A way to change to a different job when something happens</Option>
+<Option feedback="That only works on things that can be pushed. This box does not move, and a robot vacuum cannot push a sofa.">Stronger motors, to push the box out of the way</Option>
+
+<Explain>
+
+It needs more than one way of behaving, and rules for when to change from one to another.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Names for the parts
+
+Each way of behaving is a <Term def="One of a robot's ways of behaving, such as following a line. The program is in exactly one state at any moment.">state</Term>. Following the line is one. Backing up is another, and turning round is a third.
+
+A rule for changing from one state to another is a <Term def="A rule that moves a robot from one state to another when its condition comes true.">transition</Term>. "The bumper is pressed" takes the rover from following to backing up.
+
+Together they make a <Term def="A set of states, with one in charge at a time, and the transitions that switch between them.">state machine</Term>: a set of states, one in charge at a time, and rules for when to switch.
+
+</Step>
+
+<Step>
+
+## Watch one work
+
+Here is a follower with three states. The arrows are its transitions.
+
+<Try>Press Run and watch which state is lit. Keep going until the rover is following the line again.</Try>
+
+<StateMachineView source={{ behaviour: "box-on-line" }} gate={{ type: "took", from: "turn around", to: "follow" }} />
+
+The rover meets the box at 8.8 s. 'Back up' puts the wheels in reverse for half a second. With the crate on, the wheels need about that long to stop, so the rover hardly moves: it stops pushing. Then it turns on the spot until it finds the tape, and at 11.4 s it is following again, the other way round the loop. At about 29 s it meets the box from the other side.
+
+At every moment exactly one state is lit. The rover is never partly following and partly backing up.
+
+</Step>
+
+<Step>
+
+## State or transition?
+
+A state is something the robot keeps doing. A transition is something that happens.
+
+<Sort
+  buckets={["State", "Transition"]}
+  items={[
+    { text: "Follow the line", bucket: "State" },
+    { text: "The bumper is pressed", bucket: "Transition" },
+    { text: "Back up", bucket: "State" },
+    { text: "Half a second has passed", bucket: "Transition" },
+    { text: "Turn around", bucket: "State" },
+    { text: "The line sensors see tape", bucket: "Transition" },
+    { text: "Charging", bucket: "State" },
+    { text: "The battery drops below 20%", bucket: "Transition" },
+  ]}
+  explain="A state lasts, and a transition is a moment. If you can say 'while' in front of it, it is a state: while charging. If you can say 'when', it is a transition: when the battery drops below 20%."
+>
+
+Sort each of these.
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## The machine in Python
+
+Text between quotes is a string. The variable `state` holds one: the name of the state in charge. `==` compares two strings. Each pass of the loop runs one branch of the `if`/`elif` chain, and every branch ends with its own way out.
+
+```python
+from toolbox import line_error
+
+state = "follow"
+started = clock()
+
+while True:
+    if state == "follow":
+        # green
+        robot.led(0, 1, 0)
+        turn = 3 * line_error()
+        robot.drive(0.3, turn)
+        if robot.bumper():
+            state = "back up"
+            started = clock()
+    elif state == "back up":
+        # red
+        robot.led(1, 0, 0)
+        robot.drive(-0.2, 0)
+        if clock() - started > 0.5:
+            state = "turn around"
+            started = clock()
+    elif state == "turn around":
+        # orange
+        robot.led(1, 0.6, 0)
+        robot.drive(0, 2)
+        age = clock() - started
+        dark = min(robot.line())
+        if age > 1 and dark < 0.5:
+            state = "follow"
+            started = clock()
+    plot("state", state)
+    sleep(0.02)
+```
+
+`robot.bumper()` is `True` while the rover is pressed against something. `robot.led()` sets the status light: red, green and blue, each from 0 to 1. `dark` is the darkest line reading (lesson 4.4's `min`), and it is under 0.5 when a sensor is over tape. `and` is true only when both of its sides are true.
+
+<Quiz>
+
+Why does every transition also set `started = clock()`?
+
+<Option correct>So the new state can tell how long it has been in charge</Option>
+<Option feedback="`clock()` keeps counting from the start of the program, and nothing restarts it. `started` remembers when this state began, and `clock() - started` is how long ago that was.">To restart the program's clock</Option>
+<Option feedback="It is not a rule of Python. Leave it out, and 'back up' would measure from the start of the run: more than 0.5 s ago, so it would end on its first pass.">Python needs it after every `if`</Option>
+
+<Explain>
+
+`started` is the state's stopwatch. 'Back up' ends when its stopwatch passes 0.5 s. 'Turn around' has to run for more than 1 s before tape can end it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Code it: the missing arrow
+
+This version is missing one transition. Run it as it is, see which state the rover cannot leave, and add that state's way out. The gap is at line 26, near the bottom of the program.
+
+The lab's diagram lights up from `plot("state", state)`, and the State lane under the picture keeps the record. The marks East and West sit just short of each face of the box.
+
+<CodeLab
+  id="state-machines-follower"
+  kind="rover"
+  scene="box-on-line"
+  rover="cargo"
+  toolbox={["line_error"]}
+  recorder={["state", "line", "bumper"]}
+  machine={{
+    states: ["follow", "back up", "turn around"],
+    arrows: [
+      { from: "follow", to: "back up", label: "bumper pressed" },
+      { from: "back up", to: "turn around", label: "0.5 s passed" },
+      { from: "turn around", to: "follow", label: "tape again, after 1 s" },
+    ],
+  }}
+  maxTime={40}
+  checks={[
+    { type: "reach", goals: ["east", "west"], inOrder: true, label: "Meet the box from both sides" },
+    { type: "visited", states: ["follow", "back up", "turn around"] },
+  ]}
+  notes={[
+    { when: "' or ' in sim.source", on: "fail", text: "`or` is true when either side is true, and the tape is under the sensors when the turn begins. Use `and`, so that both sides have to be true." },
+    { when: "' or ' not in sim.source and 'robot.line' in sim.source and min(b - a for s, a, b in zip(sim.states, sim.state_times, sim.state_times[1:]) if s == 'turn around') < 0.7", on: "fail", text: "A turn ended almost as soon as it began. For the first 0.7 s of a turn the sensors are still over the tape the rover came in on, and that tape ended it." },
+    { when: "'line_error()==0' in sim.source.replace(' ', '')", on: "fail", text: "`line_error()` is 0 when the rover is centred on the tape, and also when no sensor sees tape at all (lesson 5.4). A second into the turn no sensor sees tape, so the turn ends there. Test the darkest reading: `min(robot.line()) < 0.5`." },
+    { when: "sim.state_changes > 10 and 'robot.line' not in sim.source and 'line_error()==0' not in sim.source.replace(' ', '')", on: "fail", text: "Nothing in your turn looks for the tape. Turn until a line sensor sees it: `min(robot.line()) < 0.5`." },
+  ]}
+  hints={[
+    "When should turning round stop? When the line sensors find the tape again.",
+    "At the start of the turn the sensors are still over the tape. So also wait until the turn has run for more than a second: `clock() - started > 1`.",
+    "Under `robot.drive(0, 2)`, set `age = clock() - started` and `dark = min(robot.line())`. Then write `if age > 1 and dark < 0.5:` and, indented under it, `state = \"follow\"` and `started = clock()`.",
+  ]}
+  starter={`
+    from toolbox import line_error
+
+    state = "follow"
+    started = clock()
+
+    while True:
+        if state == "follow":
+            # green
+            robot.led(0, 1, 0)
+            turn = 3 * line_error()
+            robot.drive(0.3, turn)
+            if robot.bumper():
+                state = "back up"
+                started = clock()
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.5:
+                state = "turn around"
+                started = clock()
+        elif state == "turn around":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+            # How does this state end?
+            # Add the transition here.
+        plot("state", state)
+        sleep(0.02)
+  `}
+  solution={`
+    from toolbox import line_error
+
+    state = "follow"
+    started = clock()
+
+    while True:
+        if state == "follow":
+            # green
+            robot.led(0, 1, 0)
+            turn = 3 * line_error()
+            robot.drive(0.3, turn)
+            if robot.bumper():
+                state = "back up"
+                started = clock()
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.5:
+                state = "turn around"
+                started = clock()
+        elif state == "turn around":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+            age = clock() - started
+            dark = min(robot.line())
+            if age > 1 and dark < 0.5:
+                state = "follow"
+                started = clock()
+        plot("state", state)
+        sleep(0.02)
+  `}
+>
+  Run it as it is and watch the diagram. Then give 'turn around' its way out, so the rover meets the box from both sides.
+</CodeLab>
+
+As given, the rover spins beside the box to the end of the run: its last 31 s are all 'turn around'. With the transition in, it passes the East mark at 8.6 s, is following again at 11.4 s and passes the West mark at 28.9 s. A trip from one face of the box to the other takes about 20 s.
+
+</Step>
+
+<Step>
+
+## Break it: no waiting
+
+Someone takes the wait out of 'turn around'. From line 26 on, the state now ends like this, as soon as a line sensor sees tape:
+
+```python
+        dark = min(robot.line())
+        if dark < 0.5:
+            state = "follow"
+            started = clock()
+```
+
+Nothing else is changed.
+
+<Try>Lock in your prediction, then press Run code. Watch the State lane under the picture.</Try>
+
+<PredictPanel
+  question="With no wait in 'turn around', what does the rover do at the box?"
+  options={[
+    { label: "It turns round as before, only a little sooner", feedback: "For that, the sensors would have to be off the tape when the turn begins. They are still over the tape the rover came in on, so the turn ends before it has moved." },
+    { label: "It rattles against the box, changing state over and over", correct: true },
+    { label: "It spins beside the box to the end of the run", feedback: "For that, nothing would have to end the turn, as in the last lab's starter. Here tape ends it, and tape is under the sensors from the first pass." },
+  ]}
+  explain="The rover reaches the box at 8.8 s and never gets round it. The sensors are still over the tape when the turn begins, so 'turn around' ends on its first pass, 0.02 s later. 'Follow' drives straight back into the box, 'back up' runs for half a second, and round it goes: 34 changes of state by 20 s, about three a second. A transition that is already true when its state begins fires at once. The wait of 1 s gives the turn time to carry the sensors off that tape, which takes 0.7 s. The next tape they find is the line leading back."
+>
+  <CodeLab
+    id="state-machines-no-guard"
+    kind="rover"
+    scene="box-on-line"
+    rover="cargo"
+    toolbox={["line_error"]}
+    recorder={["state", "line", "bumper"]}
+    machine={{
+      states: ["follow", "back up", "turn around"],
+      arrows: [
+        { from: "follow", to: "back up", label: "bumper pressed" },
+        { from: "back up", to: "turn around", label: "0.5 s passed" },
+        { from: "turn around", to: "follow", label: "tape again" },
+      ],
+    }}
+    readOnly
+    gate={false}
+    maxTime={20}
+    checks={[{ type: "reach", goals: ["east", "west"], inOrder: true, label: "Meet the box from both sides" }]}
+    starter={`
+      from toolbox import line_error
+
+      state = "follow"
+      started = clock()
+
+      while True:
+          if state == "follow":
+              # green
+              robot.led(0, 1, 0)
+              turn = 3 * line_error()
+              robot.drive(0.3, turn)
+              if robot.bumper():
+                  state = "back up"
+                  started = clock()
+          elif state == "back up":
+              # red
+              robot.led(1, 0, 0)
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.5:
+                  state = "turn around"
+                  started = clock()
+          elif state == "turn around":
+              # orange
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2)
+              dark = min(robot.line())
+              if dark < 0.5:
+                  state = "follow"
+                  started = clock()
+          plot("state", state)
+          sleep(0.02)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: a vacuum's parts
+
+<Quiz>
+
+A robot vacuum's program has these three parts. Which one is a transition?
+
+<Option correct>The battery drops below 20%</Option>
+<Option feedback="That goes on until something ends it, such as reaching the dock. Something the robot keeps doing is a state.">Driving back to the dock</Option>
+<Option feedback="The robot keeps charging until something tells it to stop. That makes it a state too.">Charging</Option>
+
+<Explain>
+
+A transition is a moment, written as a condition: when the battery drops below 20%, change from cleaning to going home.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: why it kept pushing
+
+<Quiz>
+
+Why did the race program from lesson 5.8 push against the box to the end of its run?
+
+<Option correct>It reads only the line sensors, and with the box in front the tape is still under them</Option>
+<Option feedback="The D term only shapes how the rover steers. Whatever the gains, nothing in that program reads the bumper or the distance sensor.">Its `KD` was too large</Option>
+<Option feedback="The weight is not the trouble. The program never asks whether anything is in the way, so it pushes on whatever it meets.">The box was too heavy to push</Option>
+
+<Explain>
+
+That program has one state, and no transition out of it. The bumper was pressed from 5.6 s on, and nothing was reading it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: your first state machine
+
+<Quiz>
+
+Your loop from lesson 1.5 drove forward while the range was above 0.3 m, then stopped. Seen as a state machine, what are its states and its transition?
+
+<Option correct>States 'drive' and 'stopped', and the transition is "the range drops to 0.3 m"</Option>
+<Option feedback="The rover behaved in two different ways, driving and standing still. Two ways of behaving are two states.">One state, 'loop', and no transitions</Option>
+<Option feedback="Those are the parts of every pass of a loop (lesson 1.1). Each state here senses, thinks and acts on every pass. They are not ways of behaving.">States 'sense', 'think' and 'act'</Option>
+
+<Explain>
+
+You wrote your first state machine in lesson 1.5: two states and one arrow. The arrow was the `while` condition.
+
+The crate is delivered now. In lesson 6.2, When behaviours disagree, the rover cleans along a wall with two behaviours that want different things.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A state machine has states (ways of behaving) and transitions (when to switch). One state is in charge at a time.
+- In Python: a `state` string, an `if`/`elif` chain, and `started = clock()` at every transition so a state can time itself.
+- A transition that is already true when its state begins fires at once. Make it wait.
+
+</Recap>
+
+</Step>
+
+</Lesson>
