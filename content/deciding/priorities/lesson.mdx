@@ -1,0 +1,460 @@
+<Lesson>
+
+<Step>
+
+## Along the wall
+
+The crate is delivered, so the rover is light again. Its next job is a robot vacuum's first: clean along the walls, where dust collects.
+
+Here is a wall follower. It is the P control of lesson 5.2, turned sideways. Reading 27 of the scan points to the rover's right (lesson 4.4), and the program steers to hold that reading at 0.20 m, with a gain of 3 rad/s for each metre it is off. The four rings mark one lap of the room.
+
+<Try>Watch the run to its end. Keep an eye on the Bumper lane under the picture.</Try>
+
+<CodeLab
+  id="priorities-wall"
+  kind="rover"
+  scene="edge-room"
+  recorder={["wheels", "bumper"]}
+  readOnly
+  autoRun
+  gate="ran"
+  hint="Watch the run to its end to continue."
+  maxTime={15}
+  checks={[
+    { type: "reach", goals: ["right", "top", "left", "home"], inOrder: true, label: "Once round the room" },
+    { type: "no-collisions", label: "Touch nothing" },
+  ]}
+  starter={`
+    while True:
+        # the reading pointing right
+        side = robot.scan()[27]
+        # too close: turn left
+        # too far: turn right
+        turn = 3 * (0.20 - side)
+        robot.drive(0.25, turn)
+        sleep(0.05)
+  `}
+/>
+
+The rover holds the bottom wall well. Then it meets the end wall at 5.7 s and pushes against it for the rest of the run, with the Bumper lane red.
+
+It looks only to its right. The wall in front is not its job.
+
+</Step>
+
+<Step>
+
+## A second job
+
+A small piece of control that does one job is a <Term def="A small piece of control that does one job, such as following a wall or turning away from what is ahead.">behaviour</Term>. 'Follow the wall' is one: it reads one sensor and gives one command.
+
+The rover needs a second behaviour, 'avoid'. While the range sensor reads under 0.30 m, it stops driving forward and turns left on the spot at 2 rad/s.
+
+In the program each behaviour will be a state, as in lesson 6.1. Only one of them can command the wheels at a time.
+
+</Step>
+
+<Step>
+
+## Who wins at the corner?
+
+At the first corner both behaviours have something to say. 'Follow' reads its wall 0.20 m to the right, exactly where it should be, and says drive on. 'Avoid' reads a wall under 0.30 m ahead and says stop and turn left.
+
+<Quiz>
+
+Which behaviour should win?
+
+<Option correct>'Avoid'</Option>
+<Option feedback="'Follow' never looks ahead, so it would drive on into the end wall, as in the first step. Not hitting things comes before doing the job.">'Follow'</Option>
+<Option feedback="That can work when two behaviours nearly agree. Here one says drive on and the other says stop. And when two behaviours ask for equal turns in opposite directions, the sum is no turn at all. There is more on this near the end of the lesson.">Add the two commands together</Option>
+
+<Explain>
+
+Which behaviour wins when two want different commands is its <Term def="Which behaviour wins when two want different commands. In code it is the order in which the conditions are tested.">priority</Term>.
+
+In code, priority is the order of the tests. In an `if`/`elif` chain the first true condition decides, and the ones after it are never looked at.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Code it: put the tests in order
+
+Both behaviours are in this program. Lines 10 to 13 decide which state is in charge. Lines 15 to 21 act on it: a green light and steering along the wall for 'follow', an orange light and a left turn for 'avoid'. `side < 1.0` is true whenever there is a wall within a metre on the right.
+
+The rover still drives into the corner. Run the program as it is and read what the lab says under the checks. Then fix lines 10 to 13.
+
+<CodeLab
+  id="priorities-order"
+  storageKey="edge-cleaner"
+  kind="rover"
+  scene="edge-room"
+  recorder={["state", "range", "wheels"]}
+  machine={{
+    states: ["follow", "avoid"],
+    arrows: [
+      { from: "follow", to: "avoid", label: "range < 0.30 m" },
+      { from: "avoid", to: "follow", label: "range > 0.30 m" },
+    ],
+    colours: { avoid: "orange" },
+  }}
+  maxTime={30}
+  checks={[
+    { type: "reach", goals: ["right", "top", "left", "home"], inOrder: true, label: "Once round the room" },
+    { type: "no-collisions", label: "Touch nothing" },
+  ]}
+  notes={[
+    { when: "'elif ahead' not in sim.source and 'elif side' not in sim.source and 'if ahead' in sim.source and 'if side' in sim.source", on: "pass", text: "Both of your tests set `state`, and the one that runs last wins. That is a priority too, written upside down. An `if`/`elif` chain with the most important test first is easier to read." },
+    { when: "'drive(0,-' in sim.source.replace(' ', '')", on: "fail", text: "Your 'avoid' turns right, toward the wall the rover is following. Turn left, away from it: `robot.drive(0, 2)`." },
+  ]}
+  hints={[
+    "Along every wall `side` is about 0.20 m, so `side < 1.0` is always true. What does that do to the `elif` after it?",
+    "The first true condition wins. Which behaviour must win when both want control?",
+    "Swap the two tests. First `if ahead < 0.30:` with `state = \"avoid\"` under it, then `elif side < 1.0:` with `state = \"follow\"` under it.",
+  ]}
+  starter={`
+    state = "follow"
+
+    while True:
+        # distance to the right-hand wall
+        side = robot.scan()[27]
+        # distance to anything in front
+        ahead = robot.range()
+        # Decide who is in charge:
+        # the first true test wins.
+        if side < 1.0:
+            state = "follow"
+        elif ahead < 0.30:
+            state = "avoid"
+        # Act on the decision.
+        if state == "follow":
+            robot.led(0, 1, 0)
+            turn = 3 * (0.20 - side)
+            robot.drive(0.25, turn)
+        elif state == "avoid":
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+        plot("state", state)
+        sleep(0.05)
+  `}
+  solution={`
+    state = "follow"
+
+    while True:
+        # distance to the right-hand wall
+        side = robot.scan()[27]
+        # distance to anything in front
+        ahead = robot.range()
+        # Decide who is in charge:
+        # the first true test wins.
+        if ahead < 0.30:
+            state = "avoid"
+        elif side < 1.0:
+            state = "follow"
+        # Act on the decision.
+        if state == "follow":
+            robot.led(0, 1, 0)
+            turn = 3 * (0.20 - side)
+            robot.drive(0.25, turn)
+        elif state == "avoid":
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+        plot("state", state)
+        sleep(0.05)
+  `}
+>
+  Run it as it is. Then put the tests in an order that takes the rover once round the room without a touch.
+</CodeLab>
+
+As given, 'follow' is tested first. `side < 1.0` is true along every wall, so the `elif` is never reached, and the rover meets the end wall at 5.7 s. With 'avoid' tested first it passes the Right ring at 7.1 s and is home at 22.3 s without a touch.
+
+</Step>
+
+<Step>
+
+## Look at a corner
+
+Your rover laps the room. Now look at the State lane of that run: at every corner it breaks into thin stripes. In one lap the state changes about 80 times.
+
+Here is the first corner alone: 8 s of the same program, with 'avoid' tested first. It runs twice, once with the rover's usual sensors and once with sensors that have no noise at all. A calm corner needs two changes of state, into 'avoid' and back. The check allows 6.
+
+<Try>Lock in your prediction, then press Run code. When the run ends, press the Noise off chip.</Try>
+
+<PredictPanel
+  question="In this corner the state flips between 'follow' and 'avoid' about 20 times. Why?"
+  options={[
+    { label: "The range sensor is noisy, and its readings wobble across 0.30 m", feedback: "For that, sensors with no noise would have to give a calm corner. Press the Noise off chip: 22 changes of state, against 20 with the noise on." },
+    { label: "Each behaviour undoes the other: as soon as 'avoid' has turned away, 'follow' drives back in", correct: true },
+    { label: "The loop is too slow to catch the reading in time", feedback: "For that, a faster loop would have to calm the corner. With `sleep(0.01)`, five times as many passes a second, a lap still has 74 changes of state. The range sensor makes 20 new readings a second however often the loop asks." },
+  ]}
+  explain="'Avoid' turns left on the spot and hands back the moment the reading is over 0.30 m. 'Follow' then drives forward at 0.25 m/s. The wall on its right now reads more than 0.20 m, so it steers right as well, back toward the corner. Within a few passes the reading is under 0.30 m again. The two behaviours pass the rover back and forth: 20 changes of state in this corner, and 22 with the noise off. Noise is not the cause. A real vacuum doing this jerks, wears its gearbox and looks broken."
+>
+  <CodeLab
+    id="priorities-corner"
+    kind="rover"
+    scene="edge-room"
+    recorder={["state", "range", "wheels"]}
+    machine={{
+      states: ["follow", "avoid"],
+      arrows: [
+        { from: "follow", to: "avoid", label: "range < 0.30 m" },
+        { from: "avoid", to: "follow", label: "range > 0.30 m" },
+      ],
+      colours: { avoid: "orange" },
+    }}
+    readOnly
+    gate={false}
+    maxTime={8}
+    variants={[
+      { label: "Noise on" },
+      { label: "Noise off", noise: { range: 0 } },
+    ]}
+    checks={[{ type: "state-changes", max: 6, label: "No more than 6 changes of state in the corner" }]}
+    starter={`
+      state = "follow"
+
+      while True:
+          # distance to the right-hand wall
+          side = robot.scan()[27]
+          # distance to anything in front
+          ahead = robot.range()
+          # Decide who is in charge:
+          # the first true test wins.
+          if ahead < 0.30:
+              state = "avoid"
+          elif side < 1.0:
+              state = "follow"
+          # Act on the decision.
+          if state == "follow":
+              robot.led(0, 1, 0)
+              turn = 3 * (0.20 - side)
+              robot.drive(0.25, turn)
+          elif state == "avoid":
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2)
+          plot("state", state)
+          sleep(0.05)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Play: a light at a threshold
+
+Here is the same trouble in its plainest form. A rover is parked 0.30 m from a wall, and a warning light should be on while anything is closer than that. Nothing moves, so only noise can change the light.
+
+<Try>Watch the light for 5 s. Then switch on Two thresholds, set the gap to 6 cm, and watch for 5 s more.</Try>
+
+<FilterScope
+  signal="still"
+  distance={0.3}
+  truth={false}
+  threshold={{ on: 0.3, gap: [0, 0.08] }}
+  gate={{ type: "tried-thresholds" }}
+/>
+
+With one threshold the light changes about 10 times a second: each reading has an even chance of landing either side of 0.30 m. With a 6 cm gap the light holds as it was, on or off. It comes on only below 0.27 m and goes off only above 0.33 m, and a reading gets that far about once in 37 s.
+
+The readings have a spread of 1 cm (lesson 4.2), and 997 in 1,000 land within three spreads of the true distance. Thresholds three spreads either side are almost out of the noise's reach.
+
+</Step>
+
+<Step>
+
+## A name for the gap
+
+Using two thresholds, one to switch and another to switch back, is called <Term def="Switching at one value and switching back at another, so that a signal wobbling near a threshold cannot make the output flicker.">hysteresis</Term>. A room thermostat works this way: heating on below 19 °C, off above 21 °C, so the boiler does not click on and off all day.
+
+Between the two thresholds the reading alone does not say what to do. At 0.30 m the light may be on or off: it depends which side the reading came from. So the robot has to remember, and that is exactly what a state does.
+
+Hysteresis works whatever causes the wobble. In the corner the cause was the rover's own turning, not noise. The cure is the same.
+
+</Step>
+
+<Step>
+
+## Code it: two thresholds at the corners
+
+This lab opens with your program from the first lab. Run it once as it is: it fails the new check, on changes of state.
+
+Then give 'avoid' its own way back. Switch to it below 0.30 m, as before, but hand back to 'follow' only above 0.45 m. Each test now has to know which state the rover is in, as in `state == "follow" and ahead < 0.30`. The lines to change are still 10 to 13.
+
+<CodeLab
+  id="priorities-gap"
+  storageKey="edge-cleaner"
+  kind="rover"
+  scene="edge-room"
+  recorder={["state", "range", "wheels"]}
+  machine={{
+    states: ["follow", "avoid"],
+    arrows: [
+      { from: "follow", to: "avoid", label: "range < 0.30 m" },
+      { from: "avoid", to: "follow", label: "range > 0.45 m" },
+    ],
+    colours: { avoid: "orange" },
+  }}
+  maxTime={30}
+  checks={[
+    { type: "reach", goals: ["right", "top", "left", "home"], inOrder: true, label: "Once round the room" },
+    { type: "no-collisions", label: "Touch nothing" },
+    { type: "state-changes", max: 30, until: "home", label: "No more than 30 changes of state in the lap" },
+  ]}
+  notes={[
+    { when: "sim.state_changes > 200", on: "fail", text: "That is more changes than one threshold gave. While the range is between your two numbers, both tests come true in turn, so the state flips on every pass. 'Avoid' should start at the smaller number and end at the larger one." },
+    { when: "len(set(sim.reached)) == 4 and sim.collisions == 0 and 30 < sim.state_changes <= 150 and sim.source.count('ahead <') + sim.source.count('ahead >') >= 2", on: "fail", text: "Fewer changes, but still too many. Here the wobble is the rover's own turning, and that moves the reading much further than noise does. Widen the gap: hand back only above 0.45 m." },
+    { when: "sim.state_changes <= 30 and sim.collisions == 0 and len(set(sim.reached)) < 4 and 'drive(0,-' not in sim.source.replace(' ', '')", on: "fail", text: "The flicker has gone, but the rover swung away from its wall and missed a ring. With thresholds this far apart, 'avoid' keeps turning until the rover faces out across the room. Bring the second threshold down: 0.45 m is enough." },
+    { when: "sim.source.replace(' ', '').count('state==') <= 2", on: "pass", text: "That works with no `state ==` in the tests: between your two thresholds neither test is true, so `state` keeps the value it had. The state does the remembering." },
+  ]}
+  hints={[
+    "Switch to 'avoid' below 0.30 m, as now. When should 'avoid' hand back? Not at the same number.",
+    "Each test must know which state the rover is in. Begin the first with `if state == \"follow\" and`, then the test on `ahead`.",
+    "Line 10: `if state == \"follow\" and ahead < 0.30:` with `state = \"avoid\"` under it. Line 12: `elif state == \"avoid\" and ahead > 0.45:` with `state = \"follow\"` under it.",
+  ]}
+  starter={`
+    state = "follow"
+
+    while True:
+        # distance to the right-hand wall
+        side = robot.scan()[27]
+        # distance to anything in front
+        ahead = robot.range()
+        # Decide who is in charge:
+        # the first true test wins.
+        if ahead < 0.30:
+            state = "avoid"
+        elif side < 1.0:
+            state = "follow"
+        # Act on the decision.
+        if state == "follow":
+            robot.led(0, 1, 0)
+            turn = 3 * (0.20 - side)
+            robot.drive(0.25, turn)
+        elif state == "avoid":
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+        plot("state", state)
+        sleep(0.05)
+  `}
+  solution={`
+    state = "follow"
+
+    while True:
+        # distance to the right-hand wall
+        side = robot.scan()[27]
+        # distance to anything in front
+        ahead = robot.range()
+        # Switch to avoid under 0.30 m,
+        # and back only above 0.45 m.
+        if state == "follow" and ahead < 0.30:
+            state = "avoid"
+        elif state == "avoid" and ahead > 0.45:
+            state = "follow"
+        # Act on the decision.
+        if state == "follow":
+            robot.led(0, 1, 0)
+            turn = 3 * (0.20 - side)
+            robot.drive(0.25, turn)
+        elif state == "avoid":
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+        plot("state", state)
+        sleep(0.05)
+  `}
+>
+  Switch to 'avoid' below 0.30 m, and back to 'follow' only above 0.45 m.
+</CodeLab>
+
+With one threshold the lap had 80 changes of state. With 0.30 and 0.45 m it has 22, and the rover is still home at 22.3 s. A second threshold anywhere from 0.35 to 0.8 m passes. Wider than that, 'avoid' turns the rover so far that it swings away from its wall and misses a ring.
+
+</Step>
+
+<Step>
+
+## Another way to share control
+
+Priority lets one behaviour win outright. The other common way is to add the behaviours' commands together, which is called blending.
+
+<Reveal label="Why not add the commands?">
+
+Blending is smooth when behaviours roughly agree: each adds a little steering. It fails when they pull equally hard in opposite directions. Picture a post dead ahead. One behaviour says pass it on the left, another says pass it on the right. Added together the two turns cancel, and the rover drives straight into the post.
+
+In 1986 Rodney Brooks, then at MIT, published a way of building robots from layers of simple behaviours, in which a higher layer can override, or subsume, a lower one. It is called the subsumption architecture: priority, built into the design. The first Roomba vacuum, sold in 2002 by iRobot, a company he co-founded, ran on behaviours of this kind.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Check: a light with a gap
+
+<NumericAnswer answer={0} tolerance={0} hint="Which reading would turn a green light red? Does one come?" explain="None. Turning red needs a reading below 0.25 m, and the lowest one is 0.28 m. The light stays green for the whole minute: that is what the gap is for.">
+
+A status light turns red below 0.25 m and back to green above 0.35 m. It is green, and for a minute the reading wobbles between 0.28 and 0.32 m. How many times does the light change?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: reading a chain
+
+<Quiz>
+
+In an `if`/`elif` chain, the first and the third conditions are both true. Which branch runs?
+
+<Option correct>Only the first</Option>
+<Option feedback="That is what separate `if`s would do: each is tested by itself. In a chain, once one branch has run, the rest are skipped, true or not.">The first and the third</Option>
+<Option feedback="For that, Python would have to read the chain from the bottom. It reads from the top, and stops at the first true condition.">Only the third</Option>
+
+<Explain>
+
+That is why the order of a chain is a priority. In lesson 6.1 each branch tested for one state, so only one could be true. Here two conditions can be true at once, and the order picks the winner.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: how wide a gap?
+
+<Quiz>
+
+Readings of a still wall have a spread of 1 cm. About how far apart should two thresholds be, so that noise alone almost never carries a reading across both?
+
+<Option correct>About 6 cm: 3 cm either side of the true distance</Option>
+<Option feedback="That puts each threshold half a spread from the true distance, and most readings land further out than that. In the light step, a 1 cm gap still changed 5 or 6 times a second.">About 1 cm</Option>
+<Option feedback="That stops the flicker, but the robot then waits for half a metre of change before it acts. In the last lab, with a second threshold of 1.0 m, the rover never got round the room.">About 50 cm</Option>
+
+<Explain>
+
+Almost every reading lands within three spreads of the truth. A gap of three spreads either side holds against noise and still reacts quickly. In the corner the wobble came from the rover's own turning, which no spread describes. There the gap was found by trying: 15 cm cut 80 changes of state to 22.
+
+In lesson 6.3, Getting unstuck, the rover wanders a room with a stool in it, and its range sensor says the way is clear when it is not.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A behaviour does one job. When two want different commands, priority decides, and in code priority is the order of the tests.
+- Flicker at a threshold can come from noise or from the robot's own motion. Two thresholds, one to switch and one to switch back, stop it either way.
+- Set the gap wider than the reading's wobble: for noise, about three spreads either side.
+
+</Recap>
+
+</Step>
+
+</Lesson>
