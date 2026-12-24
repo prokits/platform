@@ -1,0 +1,349 @@
+import { LastMoment } from "./last-moment";
+import { NumberedGrid } from "./numbered-grid";
+
+<Lesson>
+
+<Step>
+
+## It knows where the dock is
+
+This is where lesson 7.6 ended. The rover knew where it was to within 2 cm, and exactly where the dock was. It faced the dock and drove.
+
+It met the bookshelf, slid along it, and stayed there, pressing, 59 cm short.
+
+<LastMoment />
+
+<Quiz>
+
+What does the rover need to get to the dock?
+
+<Option feedback="It is already pushing, into the bookshelf.">A harder push toward the dock</Option>
+<Option correct>A map it can search for a way round</Option>
+<Option feedback="Its estimate is within 2 cm. It knows where it is. It does not know a way.">A better estimate of where it is</Option>
+
+<Explain>
+
+Steering at the goal works only when nothing stands in between. To find a way round, a program tries routes on a map before the rover drives one.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Squares
+
+You can see the way round in a picture of the flat. A program cannot look at a picture. It needs the floor cut into places it can count, each one free or not.
+
+<Try>Switch to each of the three cell sizes. Watch what happens to the bookshelf and to the table's four thin legs.</Try>
+
+<GridSearch mode="map" gate={{ type: "tried-sizes" }} />
+
+A map that divides the floor into cells and marks each one free or blocked is an <Term def="A map that divides the floor into cells and marks each one free or blocked.">occupancy grid</Term>.
+
+A cell is blocked if any part of anything lies in it. So a table leg 5 cm across blocks one or two whole cells of 10 cm. The map errs on the side of caution.
+
+</Step>
+
+<Step>
+
+## Which size?
+
+<Quiz>
+
+Which grid would you plan on?
+
+<Option feedback="That is 2,288 cells. The search in the next lesson would check about four times as many cells as at 10 cm, and find a route no shorter.">5 cm: the most detail</Option>
+<Option correct>10 cm</Option>
+<Option feedback="That is only 143 cells, but each is wider than the rover. Anything that touches a cell blocks all of it, so the bookshelf, 25 cm deep, takes up 40 cm of floor. Narrow gaps can close.">20 cm: the fewest cells</Option>
+
+<Explain>
+
+A cell about the size of the rover's radius, 9 cm, is a common choice. It is fine enough to keep the gaps the rover fits through, and coarse enough to search quickly. This course uses 10 cm.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## From metres to cells
+
+The rover's position is in metres, and the map is in cells. To get from one to the other, start at the map's top-left corner, (−1.30, 1.10).
+
+Columns count from the left edge, from 0. So a column is worked out from the left: (x − LEFT) ÷ CELL. LEFT is −1.30 m, and CELL is 0.10 m, the side of a cell.
+
+<NumberedGrid />
+
+<NumericAnswer answer={16} tolerance={0} hint="How far is the cup from the left edge, in metres? How many cells of 0.10 m is that? A column's number is a whole number: the cell the cup stands in, not the nearest line." explain="(0.38 − (−1.30)) ÷ 0.10 = 16.8. Column 16 runs from 16 to 17, so drop the fraction: column 16. Rounding would give 17, the next cell.">
+
+A cup is on the floor at (0.38, −0.47). Which column is it in?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Rows count down
+
+Rows count from the top edge, from 0. They go down the page, while y goes up the room. So a row is worked out from the top: (TOP − y) ÷ CELL. TOP is 1.10 m.
+
+<NumericAnswer answer={15} tolerance={0} hint="Start from the top edge: how far down from 1.10 is −0.47? Divide by 0.10, then drop the fraction." explain="(1.10 − (−0.47)) ÷ 0.10 = 15.7, so row 15. The cup is in cell (16, 15): the column comes first.">
+
+The cup is at (0.38, −0.47). Which row is it in?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: print the map
+
+Your program gets the map as text. Turn the rover and the dock into cells, then print the map with an R and a D on it.
+
+New here:
+
+- `MAP` holds 22 strings, one for each row. `MAP[row][col]` is one character: `"#"` is blocked, `"."` is free.
+- `len(MAP)` is the number of rows, and `len(MAP[0])` the number of columns.
+- `int(n)` drops the fraction: `int(16.8)` is 16.
+- A loop inside a loop: for every row, go through every column.
+- `line += "R"` adds an R to the end of the text in `line`.
+
+<CodeLab
+  id="grid-maps"
+  kind="rover"
+  scene="plan-flat"
+  maxTime={5}
+  recorder={[]}
+  consoleLines={24}
+  saves={["to_cell", "to_xy"]}
+  checks={[
+    { type: "console", contains: "Rover in (3, 2) and dock in (22, 18)", label: "The rover is in cell (3, 2) and the dock in (22, 18)" },
+    { type: "console", contains: "...R..#...#...", label: "The rover's row has an R" },
+    { type: "console", contains: "###..D...", label: "The dock's row has a D" },
+    { type: "expr", python: "to_cell(0.38, -0.47) == (16, 15)", label: "The cup is in cell (16, 15)", fail: "`to_cell(0.38, -0.47)` gave {to_cell(0.38, -0.47)}." },
+    { type: "expr", python: "abs(to_xy((3, 2))[0] + 0.95) < 1e-9 and abs(to_xy((3, 2))[1] - 0.85) < 1e-9", label: "Cell (3, 2)'s middle is (−0.95, 0.85)" },
+  ]}
+  notes={[
+    { when: "to_cell(0, 0)[1] < 0", on: "fail", text: "Your rover is in row {ROVER[1]}. Rows count down from the top: (TOP − y) ÷ CELL." },
+    { when: "to_cell(-1, 0)[0] < 0", on: "fail", text: "Your rover is in column {ROVER[0]}. Columns count from the map's left edge: x − LEFT." },
+    { when: "to_cell(0.38, -0.47)[0] == 17", on: "fail", text: "The cup at (0.38, −0.47) is in column 16: the cell holds everything from its left edge up to its right edge, so drop the fraction instead of rounding." },
+    { when: "to_cell(0.38, -0.47) == (16, 16)", on: "fail", text: "The cup at (0.38, −0.47) is in row 15: the cell holds everything from its top edge down to its bottom edge, so drop the fraction instead of rounding." },
+    { when: "to_cell(0.38, -0.47)[0] % 1 != 0 or to_cell(0.38, -0.47)[1] % 1 != 0", on: "fail", text: "A cell's column and row are whole numbers. `int()` drops the fraction." },
+    { when: "'(row, col) == DOCK' in sim.source", on: "fail", text: "No D was printed. `DOCK` is {DOCK}, with the column first. Compare it with a cell written the same way round." },
+    { when: "'MAP[row][col] == DOCK' in sim.source", on: "fail", text: "No D was printed. `MAP[row][col]` is one character, and `DOCK` is a cell. Compare `DOCK` with the cell the loops have reached." },
+  ]}
+  blankChoices={[
+    ["int(x / CELL)", "int((x - LEFT) / CELL)", "round((x - LEFT) / CELL)"],
+    ["int((TOP - y) / CELL)", "round((TOP - y) / CELL)", "int((y - TOP) / CELL)"],
+    ["(row, col) == DOCK", "MAP[row][col] == DOCK", "(col, row) == DOCK"],
+  ]}
+  hints={[
+    "How far is x from the left edge, in cells? Then drop the fraction with `int()`.",
+    "Rows count down from the top: use TOP − y, not y − TOP.",
+    "`col = int((x - LEFT) / CELL)`, `row = int((TOP - y) / CELL)`, `elif (col, row) == DOCK:`",
+  ]}
+  starter={`
+    # 22 strings of 26 characters:
+    # "#" is blocked, "." is free
+    MAP = task.map
+    # the side of a cell: 0.10 m
+    CELL = task.cell
+    # the map's top-left corner, (x, y):
+    # (-1.30, 1.10)
+    LEFT, TOP = task.top_left
+
+    def to_cell(x, y):
+        # The (col, row) of the cell that
+        # holds the point (x, y)
+        col = ___
+        row = ___
+        return (col, row)
+
+    def to_xy(cell):
+        # A cell's middle, in the room
+        col, row = cell
+        return (LEFT + (col + 0.5) * CELL,
+                TOP - (row + 0.5) * CELL)
+
+    ROVER = to_cell(task.start[0],
+                    task.start[1])
+    DOCK = to_cell(task.goal[0],
+                   task.goal[1])
+    print("Rover in", ROVER,
+          "and dock in", DOCK)
+
+    for row in range(len(MAP)):
+        line = ""
+        for col in range(len(MAP[0])):
+            if (col, row) == ROVER:
+                line += "R"
+            elif ___:
+                line += "D"
+            else:
+                line += MAP[row][col]
+        print(line)
+  `}
+  solution={`
+    # 22 strings of 26 characters:
+    # "#" is blocked, "." is free
+    MAP = task.map
+    # the side of a cell: 0.10 m
+    CELL = task.cell
+    # the map's top-left corner, (x, y):
+    # (-1.30, 1.10)
+    LEFT, TOP = task.top_left
+
+    def to_cell(x, y):
+        # The (col, row) of the cell that
+        # holds the point (x, y)
+        col = int((x - LEFT) / CELL)
+        row = int((TOP - y) / CELL)
+        return (col, row)
+
+    def to_xy(cell):
+        # A cell's middle, in the room
+        col, row = cell
+        return (LEFT + (col + 0.5) * CELL,
+                TOP - (row + 0.5) * CELL)
+
+    ROVER = to_cell(task.start[0],
+                    task.start[1])
+    DOCK = to_cell(task.goal[0],
+                   task.goal[1])
+    print("Rover in", ROVER,
+          "and dock in", DOCK)
+
+    for row in range(len(MAP)):
+        line = ""
+        for col in range(len(MAP[0])):
+            if (col, row) == ROVER:
+                line += "R"
+            elif (col, row) == DOCK:
+                line += "D"
+            else:
+                line += MAP[row][col]
+        print(line)
+  `}
+>
+  Write the two lines of `to_cell`. Then fill in the test that puts a D at the dock, and print the map.
+</CodeLab>
+
+Find the R and the D. The bookshelf stands between them, 16 rows of `###`. The only way past it is through the six rows above it.
+
+The lessons that follow use both of your functions.
+
+</Step>
+
+<Step>
+
+## A map drawn from scans
+
+Here the lesson gave your program its map. A robot can also draw one, from its scans. In this picture the rover wanders the flat by itself and marks the cell where each reading ends.
+
+<Try>Press Run, at 4× if you like. When it has finished, press Against the map.</Try>
+
+<ScanView mode="grid" scene="plan-flat" gate={{ type: "ran" }} />
+
+Nearly every reading ends at something solid. Mark where they end, and a map draws itself.
+
+It is not the whole map. A reading stops at the first face it meets, so 43 of the 80 blocked cells were never found. And 56 marked cells are free on our map. Most of those are along the walls: the walls are the map's edge, and many readings end a few millimetres inside it.
+
+</Step>
+
+<Step>
+
+## Both at once
+
+Those marks landed in the right cells because the picture knew exactly where the rover was. A robot has only its estimate, and in lesson 7.3 the dots smeared as soon as the estimate went wrong.
+
+So a good map needs a good estimate. And in lesson 7.5 a good estimate needed a map.
+
+Doing both at once is <Term def="Simultaneous localisation and mapping: drawing a map of a place while working out where you are on it.">SLAM</Term>, simultaneous localisation and mapping. Many robot vacuums do it as they clean. This course names it and leaves it there: from here on, the lesson gives your program the map.
+
+</Step>
+
+<Step>
+
+## Check: one thin leg
+
+<Quiz>
+
+On a 10 cm grid, a table leg 5 cm across stands exactly where four cells meet. How many cells does it block?
+
+<Option feedback="Any part of an obstacle in a cell blocks it, however small. The map errs on the side of caution.">0</Option>
+<Option feedback="It is smaller than one cell, but a part of it lies in each of the four, and any part blocks a cell.">1</Option>
+<Option correct>4</Option>
+
+<Explain>
+
+A quarter of the leg stands in each of the four cells. That is 20 cm by 20 cm of floor marked blocked for a leg 5 cm across. The rover may miss a gap it could have used, but it will not plan a route through the leg.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: carried away
+
+<Quiz>
+
+In lesson 7.6 the rover was picked up and set down elsewhere, and its estimate found it again within 30 s. What made that possible?
+
+<Option correct>A few fresh guesses at every update, so some landed near the new place</Option>
+<Option feedback="The median kept fresh guesses from dragging the estimate. Finding the new place needed guesses near it.">The median</Option>
+<Option feedback="The gyro measures turning, not being carried somewhere else. That filter did not even read it.">The gyro</Option>
+
+<Explain>
+
+Resampling can only copy guesses that are there. A fresh one that lands near the rover explains the scan well, and is copied.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: where the reading ends
+
+<Quiz>
+
+The rover is at (0.20, −0.30), facing 0°. A scan reading of 0.40 m comes from 90°, to its left. Where does it end, in the room?
+
+<Option feedback="That is 0.40 m straight ahead. 90° is to the rover's left, and its left faces up the room here.">(0.60, −0.30)</Option>
+<Option feedback="That is to its right. Positive angles turn left.">(0.20, −0.70)</Option>
+<Option correct>(0.20, 0.10)</Option>
+
+<Explain>
+
+0° + 90° = 90°, straight up the room: −0.30 + 0.40 = 0.10. This is the first half of marking a cell. `to_cell` is the second.
+
+Your program now has a map it can read. In lesson 8.2, Searching outward, it searches that map for a way to the dock.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- An occupancy grid marks each cell free or blocked. Any part of an obstacle blocks a cell.
+- Finer cells keep more detail and cost more to search.
+- `col = int((x - LEFT) / CELL)` and `row = int((TOP - y) / CELL)`: rows count down from the top.
+- Scans can draw a map. Doing that while also finding yourself on it is SLAM.
+
+</Recap>
+
+</Step>
+
+</Lesson>

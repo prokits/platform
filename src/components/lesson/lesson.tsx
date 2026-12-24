@@ -150,7 +150,9 @@ export function Lesson({ children, labs }: { children: ReactNode; labs?: Record<
   }, [current]);
 
   const currentUi = ui[current] ?? EMPTY_STEP_UI;
-  const action = Object.values(currentUi.actions)[0] ?? null;
+  // A step can hold two questions. The bar's button checks the one that has an answer to check.
+  const actions = Object.values(currentUi.actions);
+  const action = actions.find((one) => !one.disabled) ?? actions[0] ?? null;
   const pendingGates = Object.values(currentUi.gates).filter((g) => !g.passed);
   const blocked = pendingGates.length > 0;
   const isLast = current === count - 1;
