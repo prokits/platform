@@ -1,0 +1,383 @@
+<Lesson>
+
+<Step>
+
+## A full crate
+
+The rover now carries a full crate. In lesson 2.1 a package stretched the motor lag from 0.03 s to 0.10 s. The crate is heavier: its motors take 0.3 s to pick up speed, ten times as long as the empty rover's.
+
+Here is your follower from lesson 5.4 at full speed: 0.5 m/s, with a gain of 3 rad/s. On the empty rover it lapped the loop in 10.3 s.
+
+<Try>Watch the lap. On the straights, watch the rover's nose and the Error lane under the picture.</Try>
+
+<CodeLab
+  id="tuning-weave"
+  kind="rover"
+  scene="test-loop"
+  rover="cargo"
+  toolbox={["line_error"]}
+  recorder={["wheels", "plot:error"]}
+  readOnly
+  autoRun
+  gate="ran"
+  checks={[
+    { type: "laps", count: 1, maxLapTime: 11.9, label: "One lap, in under 11.9 s" },
+    { type: "stays-on-line", label: "Never off the tape for more than 0.5 s" },
+  ]}
+  maxTime={20}
+  starter={`
+    from toolbox import line_error
+
+    # rad/s of turn at full error
+    KP = 3
+
+    while True:
+        error = line_error()
+        robot.drive(0.5, KP * error)
+        plot("error", error)
+        sleep(0.02)
+  `}
+/>
+
+The rover stays on the tape, but it weaves. On each straight its nose swings through about 20°, side to side, and the Error lane is a zigzag. The lap takes 13.5 s.
+
+A smaller gain does not calm it. At 2 rad/s the rover leaves the tape at 8.1 s, on the third corner.
+
+</Step>
+
+<Step>
+
+## Which term calms it?
+
+<Quiz>
+
+The loaded rover weaves under P control. Which change calms the weave?
+
+<Option feedback="A bigger gain turns the rover harder, so it swings past the tape sooner. In this lab the best lap with P alone is 12.1 s, at 6 rad/s, and the rover still weaves. At 16 rad/s the lap takes 14.8 s.">A bigger P gain</Option>
+<Option correct>A D term</Option>
+<Option feedback="The I term removes an error that stays on one side (lesson 5.6). This error swings both ways, so adding it up only pushes late. Tried here, with 1 rad/s of turn for each second of error added up, it made the lap 14.6 s, not 13.5 s.">An I term</Option>
+
+<Explain>
+
+The weave is the lift's overshoot again (lesson 5.5). The loaded motors answer late, so the rover is still turning when the tape is back under its nose, and it swings out the other side. A D term watches how fast the error is changing, and eases the turn while the error is shrinking.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Search the map
+
+A follower with P and D has two gains. The P gain is in rad/s, as in lesson 5.4. The D gain multiplies how fast the error is changing. The error has no unit, so its rate of change is in /s, and the D gain's unit comes out as rad/s ÷ /s: the radian.
+
+Each cell of this map is one pair of gains. Press a cell and the loaded rover drives the loop with that pair at 0.5 m/s. The cell then shows the time of its second lap, because the first starts from rest.
+
+A test costs a lap, and you have 12 tests for 64 pairs.
+
+<Try>Find a pair that laps within 2% of the best on the map.</Try>
+
+<GainMap
+  rover="cargo"
+  axes={{ x: { gain: "kp", values: [1, 2, 3, 4, 6, 8, 12, 16] }, y: { gain: "kd", values: [0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8, 1.2] } }}
+  budget={12}
+  gate={{ type: "within", percent: 2 }}
+/>
+
+When your 12 tests are spent, the whole map is shown, with the order you went in.
+
+</Step>
+
+<Step>
+
+## A valley, not a point
+
+The best pair on that map is a P gain of 6 rad/s with a D gain of 0.8 rad. It laps in 11.26 s.
+
+But 34 of the 64 pairs lap within 2% of it, and every one of those has a D gain of 0.3 rad or more. The good gains are a broad valley, not a point. Along the bottom row, with no D, the best lap is 12.59 s. Six pairs leave the tape, all at the weak edge, where the P gain is 1 or 2 rad/s.
+
+Choosing a controller's gains by testing them is <Term def="Choosing a controller's gains by testing them and keeping the ones that work best.">tuning</Term>.
+
+On a real robot each test costs a minute and some battery, and nobody shows you the whole map. So tuning needs a method: a way to walk down into the valley in a few tests.
+
+<Reveal label="Who wrote a method down first?">
+
+In 1942 John Ziegler and Nathaniel Nichols, two engineers at the Taylor Instrument Companies, published a recipe for tuning the controllers in factories. Raise the gain until the loop swings steadily, then back off by set fractions. Versions of it are still taught.
+
+The method in the next step is gentler. It never asks the rover to swing on purpose.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A method
+
+<Order
+  lines={[
+    "Set the D gain to 0. Raise the P gain until the rover holds the tightest corner, even if it weaves.",
+    "Raise the D gain until the weave on the straights dies away.",
+    "Run a few laps. If the rover runs wide in a corner, raise the P gain a little. If it weaves again, raise the D gain.",
+    "Keep the best pair, and write down why.",
+  ]}
+  explain="Walk it on your map. Along the bottom row, with no D, P gains of 1 and 2 rad/s leave the tape. 3 rad/s holds it, weaving, in 14.28 s. Then go up that column: a D gain of 0.2 rad laps in 11.52 s, and 0.4 rad in 11.38 s, inside the valley. That is five tests."
+>
+
+Here is a method for tuning the follower, with its steps shuffled. Put them in order.
+
+</Order>
+
+<Callout tone="tip" title="One change per run">
+
+Change one number per run, and log every run. Two changes at once tell you nothing about either.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Code it: tune the loaded rover
+
+Now tune the loaded rover by the method. The program is the follower from the top of the page with a D term added: `rate` is how fast the error is changing. Both gains are missing.
+
+Two loaded rovers run it, one each way round. Each must stay on the tape and drive two laps, each in under 11.9 s. A third rover, Crate off, is only there to watch.
+
+Every run adds a row to the log under the code. Tap a row to put its gains back.
+
+<CodeLab
+  id="tuning-cargo"
+  kind="rover"
+  scene="test-loop"
+  toolbox={["line_error"]}
+  log={["KP", "KD"]}
+  recorder={["wheels", "plot:error"]}
+  storageKey="pd-line-follower"
+  maxTime={30}
+  variants={[
+    { label: "Anticlockwise", rover: "cargo" },
+    { label: "Clockwise", scene: "test-loop-clockwise", rover: "cargo" },
+    { label: "Crate off", checks: [], maxTime: 22 },
+  ]}
+  checks={[
+    { type: "laps", count: 2, maxLapTime: 11.9, label: "Two laps, each under 11.9 s" },
+    { type: "stays-on-line", maxOff: 0.5, label: "Never off the tape for more than 0.5 s" },
+  ]}
+  notes={[
+    { when: "'prev-error' in sim.source.replace(' ', '')", on: "fail", text: "Your rate is `prev - error`: the change, the wrong way round. D then pushes each swing further when it should ease it. Write `error - prev`." },
+    { when: "KD != 0 and 0 <= sim.source.find('prev = error') < sim.source.find('rate =')", on: "fail", text: "Your rate was 0 on every pass. `prev = error` runs before the rate is worked out, so the two are always equal. Move it back to the end of the loop." },
+    { when: "max((l + r) / 2 for l, r in zip(sim.values('left-command'), sim.values('right-command'))) < 0.95", on: "fail", text: "Keep 0.5 m/s and calm the weave with `KD`." },
+    { when: "KD > 1.5 and len(sim.laps) > 0 and sim.off_tape < 0.5", on: "fail", text: "At `KD = {KD:g}` the D term does too much. Look at the Wheels lane: the two commands swap over many times a second, and each swap costs speed. Try a smaller `KD`." },
+  ]}
+  hint="Tune the gains until both loaded rovers pass to continue."
+  blankChoices={[["1", "2", "3", "4", "6", "8", "12", "16"], ["0", "0.1", "0.2", "0.3", "0.4", "0.6", "0.8", "1.2"]]}
+  hints={[
+    "Start where the method starts. With `KD = 0`, is `KP` big enough to keep the rover on the tape through the corners? Then add `KD` a little at a time.",
+    "Look at the Error lane on a straight. A zigzag means the rover is weaving: raise `KD`. If the rover leaves the tape on a corner, raise `KP`.",
+    "Try `KP = 3` and `KD = 0.4`.",
+  ]}
+  starter={`
+    from toolbox import line_error
+
+    # rad/s of turn at full error
+    KP = ___
+    # rad/s of turn for each unit
+    # per second the error changes
+    KD = ___
+
+    prev = line_error()
+    while True:
+        error = line_error()
+        # how fast the error is changing
+        rate = (error - prev) / 0.02
+        turn = KP * error + KD * rate
+        robot.drive(0.5, turn)
+        plot("error", error)
+        prev = error
+        sleep(0.02)
+  `}
+  solution={`
+    from toolbox import line_error
+
+    # rad/s of turn at full error
+    KP = 3
+    # rad/s of turn for each unit
+    # per second the error changes
+    KD = 0.4
+
+    prev = line_error()
+    while True:
+        error = line_error()
+        # how fast the error is changing
+        rate = (error - prev) / 0.02
+        turn = KP * error + KD * rate
+        robot.drive(0.5, turn)
+        plot("error", error)
+        prev = error
+        sleep(0.02)
+  `}
+>
+  Fill in the two gains and run. Start with `KD = 0` and a small `KP`, then change one number per run.
+</CodeLab>
+
+This lab has the valley too. Any `KD` from 0.2 to 1.4 rad passes with any `KP` from 2 to 10 rad/s. With no D, no `KP` passes. Too much D fails as well: with 3 rad/s and 2 rad the laps take 12.3 and 12.1 s.
+
+Your program is kept. The next lesson opens with it.
+
+</Step>
+
+<Step>
+
+## Break it: take the crate off
+
+The crate is delivered, and the rover drives on empty with the same program. Here it has the map's best pair: 6 rad/s and 0.8 rad. With the crate on, that pair laps in 11.5 s in this lab.
+
+<Try>Lock in your prediction, then press Run code.</Try>
+
+<PredictPanel
+  question="The crate comes off and the gains stay. How does the empty rover's lap compare with the loaded rover's 11.5 s?"
+  options={[
+    { label: "Faster: the empty rover is lighter, and its motors answer sooner", feedback: "For that, good gains would have to be good on any rover. These were chosen for motors that take 0.3 s to answer. The empty rover's take 0.03 s." },
+    { label: "Slower: it shakes and loses speed", correct: true },
+    { label: "The same: the program has not changed", feedback: "For that, the lap would have to depend on the program alone. The same commands now go to a different robot, with motors that answer ten times sooner." },
+  ]}
+  explain="The lap takes about 16 s, where the loaded rover took 11.5 s. Look at the Wheels lane. The turn command swaps sides on most passes of the loop, more than 40 times a second. To make each sharp turn, `robot.drive` slows both wheels, so the rover averages under 0.3 m/s. The loaded motors were too slow to follow D's kicks, and that smoothed them out. The empty rover's motors answer each kick in 0.03 s, so the rover over-corrects before the next reading. More D is worse: 8 rad/s and 1.2 rad, from the same valley, takes 27.5 s. Gains belong to a robot and its load. A modest pair, 3 rad/s and 0.4 rad, works on both: 10.3 s empty and 11.7 s loaded."
+>
+  <CodeLab
+    id="tuning-crate-off"
+    kind="rover"
+    scene="test-loop"
+    toolbox={["line_error"]}
+    recorder={["wheels", "plot:error"]}
+    readOnly
+    gate={false}
+    maxTime={20}
+    variants={[
+      { label: "Crate off" },
+      { label: "Crate on", rover: "cargo" },
+    ]}
+    checks={[
+      { type: "laps", count: 1, maxLapTime: 11.9, label: "One lap, in under 11.9 s" },
+      { type: "stays-on-line", label: "Never off the tape for more than 0.5 s" },
+    ]}
+    starter={`
+      from toolbox import line_error
+
+      # the map's best pair
+      KP = 6
+      KD = 0.8
+
+      prev = line_error()
+      while True:
+          error = line_error()
+          rate = (error - prev) / 0.02
+          turn = KP * error + KD * rate
+          robot.drive(0.5, turn)
+          plot("error", error)
+          prev = error
+          sleep(0.02)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: two runs
+
+Two rows from a run log for the loaded rover:
+
+- Run 1: `KP = 4` and `KD = 0`. The rover weaves. Laps of 12.5 and 12.6 s.
+- Run 2: `KP = 6` and `KD = 0.4`. Laps of 11.7 and 11.4 s.
+
+<Quiz>
+
+What do these two runs tell you about `KD`?
+
+<Option correct>Nothing for certain: two numbers changed between the runs</Option>
+<Option feedback="It may have. But `KP` went from 4 to 6 as well, so these two runs cannot say which change did it.">`KD` cured the weave</Option>
+<Option feedback="It may have helped. But `KD` changed too, so these two runs cannot say which change did it. Change one number per run.">The bigger `KP` made the rover faster</Option>
+
+<Explain>
+
+A third run settles it. With `KP = 4` and `KD = 0.4` the laps take 11.7 and 11.4 s, so the D term did the work. With `KP = 6` and no D, the first lap takes 12.1 s and the rover still weaves. One change per run, and each run tells you something.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: a steady offset
+
+<Quiz>
+
+A rover follows the tape. On long straights it always sits a little to one side of the tape's middle, because one of its wheels is a little weaker than the other. Which term removes that offset?
+
+<Option correct>I: it adds up the leftover error until its push makes up for the weak wheel</Option>
+<Option feedback="D acts on change. An offset that stays the same is not changing, so D has nothing to push against.">D</Option>
+<Option feedback="A bigger P gain shrinks the offset and never removes it. P only pushes while there is an error left to push with.">A bigger P gain</Option>
+
+<Explain>
+
+This is the lift's sag from lesson 5.6, lying on its side. A steady load, there the package and here the weak wheel, leaves P with a steady error. Only a term that adds the error up can supply a steady push while the error is zero.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: why the crate matters
+
+<Quiz>
+
+The program is the same. Why does the rover weave with the crate on, when the empty rover did not?
+
+<Option correct>The loaded motors take longer to reach a new speed, so each correction arrives late and goes too far</Option>
+<Option feedback="The sensors are the same ones, and they read the same tape. What changed is how fast the wheels obey: a lag of 0.3 s, where the empty rover's is 0.03 s.">The crate makes the line sensors less accurate</Option>
+<Option feedback="A pull to one side would hold the rover off to that side. This rover swings both ways across the tape.">The crate pulls the rover to one side</Option>
+
+<Explain>
+
+Lesson 2.1 found that a command is a request, and that a loaded motor answers it later. A controller's gains are tuned to how fast its robot answers, so they are only right for that robot with that load.
+
+In the next lesson, a project, your tuned follower races on tracks it has never seen.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A rover that answers slowly weaves under P control: each correction arrives late. A D term calms it.
+- The good gains form a broad valley. A method walks into it in a few tests: the P gain until the corners hold, the D gain until the weave dies, one change per run, every run logged.
+- Gains belong to a robot and its load. Tune on the robot you will use, and tune again when it changes.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: tune your own steering">
+
+This needs a rover with line sensors and the tape loop from lesson 5.4. The code labs on this page run in the simulator only, so on a real rover you are the controller again.
+
+Strap a full half-litre bottle of water on top of the rover, low and over the wheels. Connect the rover below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Drive a lap with the pad and time it. Change one thing about how you steer, such as easing off sooner as the tape comes back, and time the next lap. Write every lap down: what you changed, and the time. Last, take the bottle off and steer the way that was best with it on.
+
+Expect the loaded rover to answer late and swing wide, as the simulator's did. Expect the steering that suited it to feel too sharp on the empty rover. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
