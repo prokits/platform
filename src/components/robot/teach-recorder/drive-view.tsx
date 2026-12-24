@@ -75,7 +75,8 @@ export function DriveView({ scene, wanted, take, draft, under = [], sample, onSc
   const lapsBefore = run?.before?.count ?? 0;
 
   const begin = (how: Run["how"]) => {
-    if (take && undoes && asked === null) return setAsked(how);
+    // Somebody already driving has said yes to this.
+    if (take && undoes && asked === null && !run) return setAsked(how);
     setAsked(null);
     const before = how === "hand" ? draft : null;
     const laps = wanted.laps - (before?.count ?? 0);
@@ -199,6 +200,11 @@ export function DriveView({ scene, wanted, take, draft, under = [], sample, onSc
                   {paused && (
                     <Button variant="ghost" onClick={() => begin("hand")} data-teach-restart>
                       <RotateCcw aria-hidden className="size-4" strokeWidth={2.5} /> {lapsBefore > 0 || kept > 0 ? "This lap again" : "Start again"}
+                    </Button>
+                  )}
+                  {paused && sample && (
+                    <Button variant="ghost" onClick={() => begin("sample")} data-teach-sample>
+                      <Users aria-hidden className="size-4" strokeWidth={2.5} /> Use the sample driving
                     </Button>
                   )}
                   <span onPointerDown={(event) => event.preventDefault()}>

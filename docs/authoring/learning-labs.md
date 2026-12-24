@@ -70,7 +70,7 @@ Text once the laps are done: "The sample driver's three laps give 1,157 examples
 </PredictPanel>
 ```
 
-**Step 7: where it fails.** The tiles of step 6 stay pressable, so this step needs no recorder. Text: "Press a red tile, if you have one. The sample driver's network fails from five starts, and each time it touches within a second: it was set down turned toward a wall."
+**Step 7: where it fails.** The tiles of step 6 stay pressable, so this step needs no recorder. Text: "Press a red tile, if you have one. The sample driver's network fails from five starts, and each time it touches within a second: it was set down turned toward a wall, or close to the block already." (Start 19 is turned only 5°, but begins near the block.)
 
 | Lesson 10.2 | The plan | What happens here |
 | --- | --- | --- |

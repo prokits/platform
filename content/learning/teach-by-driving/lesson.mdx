@@ -1,0 +1,219 @@
+import { FiveFailures } from "./five-failures";
+import { FiveReadings } from "./five-readings";
+import { KnobBoard } from "./knob-board";
+
+<Lesson>
+
+<Step>
+
+## Five numbers in, one out
+
+In the last lesson one reading was enough to follow tape. To steer round a corridor you need to know how near the walls are, ahead and to each side. Five beams of the scanner tell you.
+
+This is a lap by the sample driver, a modelled person. The rover keeps a steady 0.25 m/s, and only the steering is the driver's.
+
+<Try>Drag the slider through the lap. Which readings change as a corner comes up?</Try>
+
+<FiveReadings />
+
+Before each corner the reading ahead shrinks. Then the one 40° to the left jumps up, because that beam slips past the corner of the block in the middle.
+
+Twenty times a second the page writes down the five readings and the turn: one example each time.
+
+</Step>
+
+<Step>
+
+## Drive three laps
+
+Now you drive, and the page writes. Keep to the middle. If you would rather not drive, press "Use the sample driving"; once you have started, pause first.
+
+<Try>Drive three laps. Steer with the arrow keys or A and D; on a phone, use the slider under the picture.</Try>
+
+<TeachRecorder id="teach-by-driving" modes={["drive"]} gate="recorded" />
+
+The sample driver's three laps give 1,157 examples. Yours will be near that: a lap takes about 19 seconds, and there are 20 examples in each second.
+
+</Step>
+
+<Step>
+
+## Train a network
+
+<Try>Press the button and watch the miss fall. Then look at the knobs below it.</Try>
+
+<TeachRecorder id="teach-by-driving" modes={["train"]} gate="trained" />
+
+What the page fits is a <Term def="A curve fitter made of many small units, each with knobs of its own. Numbers go in, numbers come out, and the knobs decide which.">neural network</Term>. The five readings go into 16 small units. Each unit multiplies every reading by a weight, adds them up with an offset, and squashes the sum to between −1 and 1. The turn is a weighted sum of the 16.
+
+<KnobBoard />
+
+<Term def="Nudging a network's knobs, a little at a time, so that what it gives matches the examples better.">Training</Term> is the last lesson's fitting with more knobs. There is no formula this time, so the page nudges all 113 a little, again and again, so that the network's turns miss the driver's by less.
+
+<Reveal label="Counting the knobs">
+
+Each unit has 6 knobs, so 16 units have 96. The turn has 17 of its own. 96 + 17 = 113.
+
+</Reveal>
+
+<Reveal label="How it knows which way to nudge">
+
+For every knob the page works out how much the total squared miss would change if that knob grew a little. It works back from the turn through the units, which is called backpropagation. Then it moves each knob a small step the way that makes the miss smaller.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Let it drive
+
+Take your hands off the wheel. The green lines are the laps it learned from. The network's own driving is blue.
+
+<TeachRecorder id="teach-by-driving" modes={["test"]} gate="tested" />
+
+The sample driver's network laps in 19.3 s. Nobody wrote it a rule about walls. It copies the driving it was shown.
+
+Learning a policy by copying someone's driving is <Term def="Learning a policy by copying examples of someone doing the task.">imitation learning</Term>. Fitting the examples directly, as here, is its simplest form, <Term def="The simplest imitation learning: fit a policy directly to recorded examples of what someone did.">behaviour cloning</Term>.
+
+</Step>
+
+<Step>
+
+## The other way round
+
+<PredictPanel
+  question="Now start it the other way round, clockwise. What happens?"
+  options={[
+    { label: "It laps clockwise", feedback: "For that, your laps would have to show it a right-hand corner. Every corner you drove turned left, with the block on your left. Clockwise, the block is on the right." },
+    { label: "It touches a wall within a few seconds", correct: true },
+    { label: "It turns round and goes anticlockwise", feedback: "For that, it would have to know which way it is meant to go. It gets five readings and nothing else, and no lap of yours turned round in a corridor 0.4 m wide." },
+  ]}
+  explain="The sample driver's network touches a wall in the first corner, at 3.7 s. The straight looks much the same both ways, but every corner in its three laps turned left. Nothing in them showed what to do when the corridor bends right. The network has no idea of a corridor. It has examples."
+>
+  <TeachRecorder id="teach-by-driving" modes={["test"]} tests={[{ label: "Clockwise", way: "clockwise" }]} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Thirty starts
+
+<PredictPanel
+  question="Back to anticlockwise. The test starts the rover at 30 places along the corridor, each up to 6 cm off the middle and turned up to 45°. From how many does it get round?"
+  guess={{ label: "Gets round from", unit: "of 30", min: 0, max: 30, step: 1, answer: "measured", tolerance: 3 }}
+  explain="The sample driver's network laps from the one start it was taught at. From these 30 it was not taught, and it gets round from 25. One lap is one start; a test is many."
+>
+  <TeachRecorder id="teach-by-driving" modes={["test"]} tests={[{ label: "30 starts", starts: 30 }]} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Where it fails
+
+Press a red tile in the last step, if you have one, and watch its run.
+
+The sample driver's network fails from five of the 30 starts. Here they are, over the laps it learned from. Each time it touches the block within a second.
+
+<FiveFailures />
+
+<Quiz>
+
+Why does it fail from these starts?
+
+<Option feedback="It is big enough to copy the driver closely: it laps in 19.3 s. More knobs would not tell it what to do here, because no example does.">The network is too small</Option>
+<Option feedback="The five readings are there, under the picture. The network was never shown what to do with them.">The scanner can't see the block from there</Option>
+<Option correct>The laps never gave it readings like these</Option>
+
+<Explain>
+
+At each of these starts the rover points at the block or is already close to it. No example comes near what it reads there: even in the most similar one, a reading is 42 cm or more off. So the network has to guess. Two of the starts that went well were as unlike the laps, and there it guessed well enough.
+
+A good driver keeps to the middle, so all the examples come from near the middle. The next lesson takes that on.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: 113 knobs
+
+<Quiz>
+
+The network has five inputs, 16 units and one output. Where does 113 come from?
+
+<Option feedback="That is only the 16 units: five weights each, and an offset. The turn has 16 weights and an offset of its own, 17 more.">5 × 16 + 16 = 96</Option>
+<Option correct>16 × (5 + 1) + (16 + 1) = 96 + 17</Option>
+<Option feedback="That counts the inputs, the units and the output. The knobs sit on the lines between them, and there are many more lines.">5 + 16 + 1 = 22</Option>
+
+<Explain>
+
+Every line into a unit has a weight, and every unit adds an offset. The same goes for the turn, with its 16 lines.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: one knob
+
+<Quiz>
+
+In lesson 10.1 the sample answers gave k = 2.16 rad/s. What policy was that?
+
+<Option correct>turn = 2.16 × `line_error()`</Option>
+<Option feedback="That is about 0.46 × `line_error()`, as if the division had been turned upside down. It is too gentle for the corners.">turn = `line_error()` ÷ 2.16</Option>
+<Option feedback="The speed stayed at 0.25 m/s. The fit chose how hard to turn.">speed = 2.16 × `line_error()`</Option>
+
+<Explain>
+
+One reading in, one knob, one turn out. This lesson's policy has the same shape with five readings and 113 knobs, and both were fitted to examples.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: whose gains?
+
+<Quiz>
+
+In lesson 5.7 the best pair of gains, 6 rad/s and 0.8 rad, lapped in 11.5 s with the crate on. What did that lesson conclude about gains?
+
+<Option feedback="With P alone, 6 rad/s lapped in 12.1 s and 16 rad/s in 14.8 s. Past the valley, more gain is slower.">The highest gains are always the fastest</Option>
+<Option feedback="With the crate off, the same pair shook and took about 16 s.">Once tuned, they suit any rover</Option>
+<Option correct>They belong to a robot and its load: tune again when it changes</Option>
+
+<Explain>
+
+Training is tuning done by the machine, and the same holds. A network belongs to the corridor, the speed and the driving it was trained on.
+
+Your laps and your network are kept in this browser. The next lesson, Errors that grow, opens with them. It shows why one small mistake takes the network somewhere it has never been, and two ways to teach it back.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Imitation learning copies what someone did. Here an example is five readings and a turn, and three laps give about 1,160 of them.
+- A neural network is a curve fitter with many knobs, 113 here. Training nudges them until its turns match the driver's.
+- It drives where it was shown. Clockwise, the sample driver's network touches a wall at 3.7 s, and from 30 new starts it gets round from 25.
+
+</Recap>
+
+</Step>
+
+</Lesson>
