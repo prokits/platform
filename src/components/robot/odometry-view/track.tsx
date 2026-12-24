@@ -58,6 +58,8 @@ export function TrackMode({ rover, laps, resets, gate, title, caption }: TrackMo
   const [running, setRunning] = useState(false);
   const [useStripes, setUseStripes] = useState(resets);
   const [speed, setSpeed] = useState<Speed>("10");
+  /** Full laps finished before the last "Run again" or reset, without resets and with them. Starting over does not undo them. */
+  const [before, setBefore] = useState<readonly [boolean, boolean]>([false, false]);
   const { loop, samples } = live;
   const done = loop.lap >= laps;
 
@@ -66,7 +68,11 @@ export function TrackMode({ rover, laps, resets, gate, title, caption }: TrackMo
     redraw();
   }, running && onScreen && !done);
 
+  const lapLength = loop.lapLength;
+  const tried = [before[0] || loop.longest[0] >= lapLength, before[1] || loop.longest[1] >= lapLength] as const;
+
   const restart = (go: boolean) => {
+    setBefore(tried);
     setLive(playback(rover, useStripes));
     setRunning(go);
   };
@@ -75,8 +81,6 @@ export function TrackMode({ rover, laps, resets, gate, title, caption }: TrackMo
     loop.setResets(on);
   };
 
-  const lapLength = loop.lapLength;
-  const tried = [loop.longest[0] >= lapLength, loop.longest[1] >= lapLength];
   const passed = gate === "tried-both" ? tried[0] && tried[1] : gate === "ran" ? done : false;
   const status: StageStatus | null = done ? { tone: "green", text: `${laps} laps done` } : null;
   const counted = loop.countedPose();

@@ -1546,7 +1546,7 @@ distance, and a green ring marks it. Playback runs at 1×, 10× or 50×.
 | `"realistic-2"` | 10.5 cm |
 | `"realistic-3"` | 78.2 cm |
 
-Even the clean rover drifts: the line follower weaves, so the wheels roll farther than the loop is long. With
+Even the clean rover drifts: it cuts the corners, so its wheels roll less than the loop is long. With
 resets the count is never more than 1.5 cm out on any of the four. `pnpm test:odometry` holds these numbers.
 
 Track mode always uses the station loop; the plan's `scene` prop is not built. With reduced motion the step
