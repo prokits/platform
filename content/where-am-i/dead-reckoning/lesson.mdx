@@ -110,6 +110,12 @@ Four things are new:
   maxTime={60}
   recorder={["est", "wheels"]}
   saves={["update_pose"]}
+  blankChoices={[
+    ["left + right", "(left + right) / 2", "right - left"],
+    ["(left - right) / robot.WHEEL_BASE", "right - left", "(right - left) / robot.WHEEL_BASE"],
+    ["d", "d * math.cos(theta)", "d * math.sin(theta)"],
+    ["d", "d * math.cos(theta)", "d * math.sin(theta)"],
+  ]}
   checks={[
     { type: "estimate", within: 0.02 },
   ]}
@@ -285,6 +291,7 @@ The turn rate is missing. Heading hold in lesson 5.3 is the pattern: a gain time
   checks={[
     { type: "stopped-in", goal: "dock" },
   ]}
+  blankChoices={[["turn_to_face(pose, HOME_X, HOME_Y)", "3 * turn_to_face(pose, HOME_X, HOME_Y)", "-3 * turn_to_face(pose, HOME_X, HOME_Y)"]]}
   hints={[
     "Heading hold in 5.3 turned at gain × (setpoint − heading). Here, setpoint − heading is how far the rover must turn to face home.",
     "`turn_to_face(pose, HOME_X, HOME_Y)` gives that angle, in radians. Multiply it by a gain, as `KP * error` did in 5.3. A gain of 3 works here.",
