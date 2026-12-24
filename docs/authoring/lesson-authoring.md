@@ -491,20 +491,25 @@ with a wheel lane for each and a small table: seconds in the band, and reversals
 includes the drive up to the box, so it is set against the rule's first round; a later round against the rule's
 second. A learner who has not played the earlier step sees the rule alone and a line saying where theirs comes from.
 
-Measured in `pushed-box` (`pnpm test:hold` holds them):
+Measured in `pushed-box`, over the box's second round, 14 s to 28 s (`pnpm test:hold` holds the comparisons, not
+the centimetres):
 
-| Rule | Reading swings between | Reversals a second | Notes |
-| --- | --- | --- | --- |
-| On-off, 0.5 m/s, 20 checks a second | 0.25 and 0.35 m | 7.9 | Never touches the box; in the band 99% of the time |
-| 5 checks a second | 0.21 and 0.42 m | 3.5 | Much wider, fewer reversals |
-| 10 checks a second | 0.25 and 0.36 m | 5.3 | |
-| 50 checks a second | 0.25 and 0.35 m | 7.6 | The sonar gives 20 readings a second, so nothing is gained past 20 |
-| 0.2 m/s | 0.27 and 0.33 m | 7.0 | Smaller swing |
-| 0.1 m/s | 0.13 and 0.60 m | 2.9 | Slower than the box (0.15 and 0.2 m/s): it is left behind, then nearly run into |
-| Proportional, gain 6 /s | 0.26 and 0.35 m | 4.9 | For comparison; `law: "proportional"` |
+| Rule | Reading swings between | Reversals a second | In the band | Notes |
+| --- | --- | --- | --- | --- |
+| On-off, 0.5 m/s, 20 checks a second | 0.25 and 0.36 m | 8.0 | 99% | Never touches the box |
+| 5 checks a second | 0.18 and 0.42 m | 3.4 | 65% | Much wider, fewer reversals |
+| 10 checks a second | 0.23 and 0.41 m | 4.8 | 85% | |
+| 50 checks a second | 0.24 and 0.38 m | 7.6 | 95% | The sonar gives 20 readings a second, so nothing is gained past 20 |
+| 0.2 m/s | 0.26 and 0.37 m | 6.8 | 96% | About the same swing, fewer reversals |
+| 0.1 m/s | 0.10 and 0.60 m | 2.6 | 38% | Slower than the box (0.15 and 0.2 m/s): it is left behind, then nearly run into |
+| Proportional, gain 6 /s | 0.24 and 0.38 m | 4.9 | 96% | For comparison; `law: "proportional"` |
 
-The swing is not perfectly steady from one loop rate to the next (15 and 30 checks a second fall out of step with
-the sonar's 20 readings and do slightly worse than 10 and 20), so a lesson should say "about" and compare 5 with 20.
+The two ends of a swing are the single lowest and highest readings of the round, so one noisy reading moves them:
+from one round to the next they shift by a centimetre or two (the third round gives 0.24 and 0.38 m for the first
+row, 0.17 and 0.42 m at 5 checks a second, 0.21 and 0.38 m at 10). The swing is not perfectly steady from one loop
+rate to the next either (15 and 30 checks a second fall out of step with the sonar's 20 readings and do slightly
+worse than 10 and 20). So a lesson should say "about", compare 5 checks a second with 20, and lean on the time in
+the band and the reversals, which are steadier than the extremes.
 
 **`<NumbersOnlyDriver>`** is the same room with the picture taken away: the learner drives from a dark panel of
 sensor readings, and the room is revealed when the gate is met or they give up.

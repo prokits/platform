@@ -181,7 +181,9 @@ export function keepRun(lesson: string | null, name: string, run: KeptRun): void
   const key = storeKey(lesson, name);
   kept.set(key, run);
   try {
-    window.sessionStorage.setItem(STORE + key, JSON.stringify({ ...run, samples: run.samples.map((s) => [Math.round(s.t * 100) / 100, Math.round(s.value * 1000) / 1000, Math.round(s.command * 1000) / 1000]) }));
+    // The reading keeps a hundredth of a millimetre: rounded to the millimetre, a sample on the band's edge could
+    // fall the other side of it after a reload, and "In the band" would read a tenth of a second differently.
+    window.sessionStorage.setItem(STORE + key, JSON.stringify({ ...run, samples: run.samples.map((s) => [Math.round(s.t * 100) / 100, Math.round(s.value * 1e5) / 1e5, Math.round(s.command * 1000) / 1000]) }));
   } catch {
     // Private windows and full stores: the run is still kept for this page.
   }
