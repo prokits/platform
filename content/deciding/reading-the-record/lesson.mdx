@@ -1,0 +1,583 @@
+<Lesson>
+
+<Step>
+
+## Where do you start?
+
+A robot vacuum got stuck. The lab noticed at 22.2 s and marked the run as failed. Here is the record of that run: the room on top, the lanes underneath, and one timeline for both.
+
+<Try>Press Play, or drag along a lane to move through the run.</Try>
+
+<FlightRecorder
+  source={{ replay: "zxZTNbuMgFIVf5ep240jEImlaVdakzzCLLtkQuE5QMFiAM5GqvvsI2xPHmabqrIYV4ty_84H9jtE0WK0YHo3TWGHwJwrIUHlNWGEdfANBOu0bME3rQ4LOmdqHhoE6eKNIOOFikolgCwLp3FofSGB_GBJp2IKyXh2LhXAPEEl5pyOkA4Gjc4LUBQdWxhSFi61xsAWeS_46GEvwFjqqhAMA0CYm6VRuE_zOpzJIt6dcNaumhnGI2RRjbl4PsA9EbjoYqljSBWewYsAXt5oO5kQFLzdz0dSjvuualkKxuOqS10RjJ9URujbTuAm4JfNHImvqyeoP4OUjv1s-s_uH2r08IB7vsODlC4N1uRmj-u5XHC_zzzgG0p9RzAjvU1zycv0XxnFEWF7Gfs2O_5_hocHMre_f2T3D5fMXD4fB-kqSe5qGnCxPAcqSDLCdrj_D2DzNiOUir4Mp6fSQchfX1cf4DWKt9akQ2KcLZEOdUYuWqC14yZ8WwiHDqMjl30Pr1ZHSMnjfIMOTDEa6hNU7WrkjixX-7ANglXOINFYvH5cdw0ae30xDWD3yj98" }}
+  states={["explore", "back up", "turn"]}
+  lanes={["state", "range", "bumper", "wheels"]}
+/>
+
+<Quiz>
+
+You have to find out why it got stuck. What do you do first?
+
+<Option feedback="The program is the same on every pass of its loop. The record tells you which pass went wrong, and then you know which lines to read.">Read the program from the top</Option>
+<Option correct>Find the moment it went wrong in the record</Option>
+<Option feedback="That is the last step. Until you know why it got stuck, a new number is a guess.">Change a number and run it again</Option>
+
+<Explain>
+
+The record already holds the answer. The lab spoke at 22.2 s, but the trouble began 20 s earlier. From 2.3 s on the rover backs off, turns and drives at the same corner of the box, again and again. Start where the trouble starts.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The flight record
+
+Everything the robot sensed, decided and was told to do during a run, kept so that you can replay it, is its <Term def="Everything a robot sensed, decided and was told to do during a run, kept so that the run can be replayed.">flight record</Term>. Aircraft carry one for the same reason: when something goes wrong, nobody has to guess what happened.
+
+The lanes answer three questions about any moment:
+
+- **What did it sense?** The Range and Bumper lanes.
+- **What did it decide?** The State lane.
+- **What did it do about it?** The Wheels lane, which shows the command each wheel was given.
+
+You know these lanes from the code labs. What is new in this lesson is an order to read them in.
+
+</Step>
+
+<Step>
+
+## A method
+
+A record of 60 s holds more than a thousand passes of the loop. These five steps take you to the one that matters.
+
+<Order
+  lines={[
+    "Find the symptom and its time: a touch, a wedge, a fall",
+    "Step back to the last change of state before it",
+    "Read every lane at that moment: what it sensed, what it was told",
+    "Find the rule in the program that fired, or should have, and check it against those readings",
+    "Change one thing, run again and compare the two records",
+  ]}
+  explain="Symptom, state, senses, rule, test. You cannot check a rule against the readings before you have the readings, and you cannot read them before you know which moment to read. The same five steps work on every robot in this course."
+>
+
+Put the steps in the order you would do them.
+
+</Order>
+
+</Step>
+
+<Step>
+
+## Practice: find the moment
+
+This is the stool run from lesson 6.3. The lab called the rover stuck at 21.5 s, once it had not moved 5 cm in 20 s. So it became stuck well before that.
+
+<Try>Drag to where you think it became stuck. The two step buttons beside Play move the run by 0.05 s.</Try>
+
+<FlightRecorder
+  source={{ replay: "zjZLRTuMwEEV_ZTS8pJKJDJQViihfwaNfjD1trTozke1CJcS_IzdBaSp2tX709dy598ifmEOP3Z3CQ2CPHSZ5p4QKnXjCDrdJekiWvfQQ-kFSgSOHraRegdtLcGTYcC62EGzAIJ2GKIkMni9TIQ8bcFHcoVkZvoFMTthnKHsCplOBckwM0eaSDechMGxAV8uPfYgEr-lInWEAAB9ysezqmiRvUtpkeUfVtaphC1OIRYpptp4b2CUini9Gl0i-0QruFOjVteZTeKdGt-ulGLZzmGfQ7YO-WFPPjKO2qyyu1GsuC3mEMFFudPuk4L5dT68oLpuOCxY15Qzmt561ZPvnH00V3F9IdkdzSLj9CT4_cJFsgs1M4wV0u35ckKomL2Mpy34c-Suui9_zH8SGKKUxeB43qEafScuRaGh0qx9XhlFhdsT1P-ciEm-TSI8Ke3t6DT1h96C_vgE" }}
+  states={["explore"]}
+  lanes={["state", "range", "bumper", "wheels"]}
+  pickMoment={{
+    prompt: "Find the moment the rover became stuck.",
+    window: [1.5, 2.0],
+    feedback: {
+      inside: "At 1.65 s the Bumper lane turns red, and it stays red to the end of the run.",
+      outside: "Look for the place where the Bumper lane turns red and stays red.",
+    },
+  }}
+/>
+
+<Quiz>
+
+At that moment the bumper is pressed, and the range reads about 0.76 m. Which rule kept the wheels driving forward?
+
+<Option correct>'Explore' drives on while the range is over 0.30 m, and nothing in the program reads the bumper</Option>
+<Option feedback="The State lane is 'explore' from the start of the run to its end. No turn ever began.">'Turn' never ended</Option>
+<Option feedback="The Wheels lane shows the same forward command before the touch and after it. The wheels did what the program told them.">None: the wheels were jammed</Option>
+
+<Explain>
+
+That was the whole method. The symptom is at 1.65 s. There is no change of state before it: the rover was in 'explore' all along. The senses say "clear" and "pressed" at once. The only rule that could have ended 'explore' reads the range, and the beam had passed between the stool's legs.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Practice: what went wrong?
+
+Here are two short runs of other vacuums, each with one mistake in its program. You see only the record. Watch each one, then use the lanes to say which rule is wrong.
+
+You get one answer for each clip. Then it shows the moment.
+
+<ClipQuiz
+  id="reading-the-record-reverse"
+  title="Vacuum 1: stool room"
+  replay={{
+    scene: "stool-room",
+    seed: 1,
+    duration: 10,
+    code: `
+      from random import uniform
+
+      state = "explore"
+      started = clock()
+      spin = 0
+
+      while True:
+          distance = robot.range()
+          if state == "explore":
+              robot.led(0, 1, 0)
+              robot.drive(0.4, 0)
+              if robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  spin = uniform(0.8, 2.4)
+          elif state == "back up":
+              robot.led(1, 0, 0)
+              robot.drive(-0.2, 0)
+          elif state == "turn":
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2)
+              if clock() - started > spin and distance > 0.45:
+                  state = "explore"
+                  started = clock()
+          plot("state", state)
+          sleep(0.05)
+    `,
+  }}
+  lanes={["state", "range", "bumper", "wheels"]}
+  states={["explore", "back up"]}
+  question="At 7.1 s the rover meets the wall behind it, and it is still pushing when the clip ends. Why?"
+  options={[
+    { label: "The range sensor missed the wall", feedback: "The range sensor points forward, and it reads the room in front of the rover correctly all the way back. The wall is behind it. Look at which state was in charge.", lesson: "getting-unstuck" },
+    { label: "'Back up' has no rule that ends it", correct: true, feedback: "The last change of state is at 1.65 s, into 'back up'. It should have lasted 0.3 s. It lasts to the end of the clip, and the wheels are in reverse all that time.", lesson: "state-machines" },
+    { label: "The bumper rule did not fire", feedback: "It did. At 1.65 s the Bumper lane turns red between the stool's legs, and on the same pass the state changes to 'back up'. The trouble is what came after.", lesson: "getting-unstuck" },
+  ]}
+  cause={{ t: 2, label: "'Back up' should be over by now, after 0.3 s. Nothing in the program ends it." }}
+/>
+
+<ClipQuiz
+  id="reading-the-record-swapped"
+  title="Vacuum 2: open floor"
+  replay={{
+    scene: { base: "open-room", start: { x: -0.15, y: -0.27, theta: 0.5 } },
+    seed: 1,
+    duration: 6,
+    code: `
+      state = "explore"
+      started = clock()
+
+      while True:
+          distance = robot.range()
+          if state == "explore":
+              robot.led(0, 1, 0)
+              robot.drive(0.4, 0)
+              if robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif distance < 0.45:
+                  state = "turn"
+                  started = clock()
+          elif state == "back up":
+              robot.led(1, 0, 0)
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.3:
+                  state = "turn"
+                  started = clock()
+          elif state == "turn":
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2)
+              if distance > 0.30:
+                  state = "explore"
+                  started = clock()
+          plot("state", state)
+          sleep(0.05)
+    `,
+  }}
+  lanes={["state", "range", "wheels"]}
+  states={["explore", "back up", "turn"]}
+  question="From 2.45 s on the State lane breaks into thin stripes. Which rules would do that?"
+  options={[
+    { label: "'Turn' has no rule that ends it", feedback: "For that, the first orange band would run to the end of the clip. Here each 'turn' ends almost at once.", lesson: "state-machines" },
+    { label: "'Turn' begins and ends at the same number, and noise carries the readings across it", feedback: "For that, the readings would have to keep crossing one number. From 3.9 to 4.4 s the range slides from 0.43 down to 0.35 m, and the state still flips on every pass of the loop.", lesson: "priorities" },
+    { label: "'Turn' begins under 0.45 m and ends over 0.30 m, so between the two numbers each rule undoes the other", correct: true, feedback: "With a reading between 0.30 and 0.45 m both rules are true, so each pass undoes the one before. Swap the two numbers and you have the gap from lesson 6.2: turn under 0.30 m, and drive on only over 0.45 m.", lesson: "priorities" },
+  ]}
+  cause={{ t: 4.3, label: "The range reads 0.37 m, between the two numbers. Both rules are true here, so the state flips on every pass." }}
+/>
+
+</Step>
+
+<Step>
+
+## Code it: find the bug
+
+Someone else wrote this program. It is lesson 6.3's vacuum with its timeout and its escape, in an empty room. Every 10 s it stops, backs off and turns away, with nothing in its way.
+
+It is 61 lines long, so do not start at the top. Run it, find an escape in the State lane, and read every lane in the second before it. Then find the rule that fired.
+
+<CodeLab
+  id="reading-the-record-bug"
+  kind="rover"
+  scene="open-room"
+  recorder={["state", "range", "bumper", "wheels"]}
+  machine={{
+    states: ["explore", "back up", "turn", "escape"],
+    arrows: [
+      { from: "explore", to: "back up", label: "bumper pressed" },
+      { from: "explore", to: "turn", label: "range < 0.30 m" },
+      { from: "back up", to: "turn", label: "0.3 s passed" },
+      { from: "turn", to: "explore", label: "turned, and clear" },
+      { from: "turn", to: "escape", label: "10 s, no progress" },
+      { from: "escape", to: "turn", label: "0.6 s passed" },
+    ],
+    colours: { escape: "violet" },
+  }}
+  maxTime={60}
+  checks={[
+    { type: "state-count", state: "escape", max: 1, label: "Escape at most once in 60 s of open floor" },
+    { type: "never-stuck", window: 20, minMove: 0.05, label: "Never stuck for 20 s" },
+  ]}
+  notes={[
+    { when: "'last_good>' not in sim.source.replace(' ', '')", on: "pass", text: "With the timeout taken out there are no false alarms, and no rescue either: in Pocket 1 of lesson 6.3 the rover would go round in its loop to the end of the run. Put the timeout back, and find out why it thinks the rover is stuck." },
+    { when: "'last_good>' in sim.source.replace(' ', '') and sim.source.replace(' ', '').count('last_good=clock()') <= 2", on: "pass", text: "The escapes have stopped, but still nothing in the program records progress. A longer limit only hides that. With a limit of 100 s, Pocket 1 of lesson 6.3 holds the rover for over a minute and a half. Find out why the timeout fired." },
+    { when: "sim.source.replace(' ', '').count('last_good=clock()') > 2 and '>1' not in sim.source.replace(' ', '').replace('last_good>1', '') and '>=1' not in sim.source.replace(' ', '')", on: "pass", text: "Your program now counts less than a full second of 'explore' as progress. In the pocket of lesson 6.3 'explore' lasts about a quarter of a second before each bump, and that gets the rover nowhere. Count only a full second: `if clock() - started > 1:`." },
+    { when: "'\\n    if clock() - started > 1:' in sim.source", on: "pass", text: "Your one-second test runs in every state, so a long turn on the spot counts as progress too. Move it inside 'explore'." },
+  ]}
+  hints={[
+    "Find the first escape in the record. What were the range and the bumper doing in the second before it? If nothing was near, which rule could have sent the rover there?",
+    "The timeout fires when `clock() - last_good > 10`. `last_good` is the last time things went well. Where in the program does it change?",
+    "Nothing records progress. In 'explore', under `robot.drive(0.4, 0)`, add `if clock() - started > 1:` and, indented under it, `last_good = clock()`.",
+  ]}
+  starter={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+    # 1 turns left, -1 turns right
+    way = 1
+    # when it last drove freely
+    last_good = clock()
+
+    while True:
+        distance = robot.range()
+        # timeout: 10 s with no progress
+        if clock() - last_good > 10:
+            robot.beep(440, 0.2)
+            state = "escape"
+            started = clock()
+            last_good = clock()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            if robot.bumper():
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "escape":
+            # violet
+            robot.led(0.6, 0, 1)
+            # back off further than usual
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.6:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+                # either way
+                way = choice([-1, 1])
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2 * way)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+                way = 1
+        plot("state", state)
+        sleep(0.05)
+  `}
+  solution={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+    # 1 turns left, -1 turns right
+    way = 1
+    # when it last drove freely
+    last_good = clock()
+
+    while True:
+        distance = robot.range()
+        # timeout: 10 s with no progress
+        if clock() - last_good > 10:
+            robot.beep(440, 0.2)
+            state = "escape"
+            started = clock()
+            last_good = clock()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            # a full second of driving
+            # freely counts as progress
+            if clock() - started > 1:
+                last_good = clock()
+            if robot.bumper():
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "escape":
+            # violet
+            robot.led(0.6, 0, 1)
+            # back off further than usual
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.6:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+                # either way
+                way = choice([-1, 1])
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2 * way)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+                way = 1
+        plot("state", state)
+        sleep(0.05)
+  `}
+>
+  Run it as it is and find out why it escapes. Then fix the cause, so that it escapes at most once in 60 s.
+</CodeLab>
+
+As given, it escapes at 10.1, 20.1, 30.2, 40.2 and 50.3 s. With the cause fixed it does not escape at all in this run, and the timeout is still there for a rover that is truly stuck.
+
+The diagram draws the timeout's arrow from 'turn' only, as in lesson 6.3. The test runs in every state.
+
+</Step>
+
+<Step>
+
+## Explain one moment
+
+Here is the program as you found it, on the first 35 s of the same run. Explaining one moment in writing shows whether you have the cause or only the cure.
+
+<Try>Press Run code, then the last button of the playback bar, which skips to the result. Drag along the lanes to a moment when the bug shows.</Try>
+
+<CodeLab
+  id="reading-the-record-first-run"
+  kind="rover"
+  scene="open-room"
+  recorder={["state", "range", "bumper", "wheels"]}
+  machine={{
+    states: ["explore", "back up", "turn", "escape"],
+    arrows: [
+      { from: "explore", to: "back up", label: "bumper pressed" },
+      { from: "explore", to: "turn", label: "range < 0.30 m" },
+      { from: "back up", to: "turn", label: "0.3 s passed" },
+      { from: "turn", to: "explore", label: "turned, and clear" },
+      { from: "turn", to: "escape", label: "10 s, no progress" },
+      { from: "escape", to: "turn", label: "0.6 s passed" },
+    ],
+    colours: { escape: "violet" },
+  }}
+  readOnly
+  gate={false}
+  maxTime={35}
+  checks={[{ type: "state-count", state: "escape", max: 1, label: "Escape at most once" }]}
+  starter={`
+    from random import uniform, choice
+
+    state = "explore"
+    started = clock()
+    # seconds the next turn lasts
+    spin = 0
+    # 1 turns left, -1 turns right
+    way = 1
+    # when it last drove freely
+    last_good = clock()
+
+    while True:
+        distance = robot.range()
+        # timeout: 10 s with no progress
+        if clock() - last_good > 10:
+            robot.beep(440, 0.2)
+            state = "escape"
+            started = clock()
+            last_good = clock()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.4, 0)
+            if robot.bumper():
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+        elif state == "escape":
+            # violet
+            robot.led(0.6, 0, 1)
+            # back off further than usual
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.6:
+                state = "turn"
+                started = clock()
+                spin = uniform(0.8, 2.4)
+                # either way
+                way = choice([-1, 1])
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2 * way)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > spin and clear:
+                state = "explore"
+                started = clock()
+                way = 1
+        plot("state", state)
+        sleep(0.05)
+  `}
+/>
+
+<ExplainMoment
+  lab="reading-the-record-first-run"
+  prompt="Pick one moment when the bug shows. In two or three sentences, say what the rover sensed, which rule fired, and why."
+  gate="written"
+  example="At 30.15 s the rover is in the middle of the floor. The range reads 1.1 m and the bumper is not pressed, yet the state changes from 'explore' to 'escape'. The timeout fired because `last_good` was last set 10 s before, by the escape at 20.1 s. 'Explore' had been running for 2.3 s, but nothing in the program records that as progress."
+/>
+
+</Step>
+
+<Step>
+
+## Check: the next step
+
+<Quiz>
+
+You have found the symptom: at 31.2 s the rover touched a wall. What is the next step of the method?
+
+<Option correct>Step back to the last change of state before 31.2 s</Option>
+<Option feedback="Later, and only the part that matters. First find which state was in charge and what the rover sensed. Then you know which rule to look for.">Read the whole program again</Option>
+<Option feedback="Testing a change is the last step, once you know the cause. A slower rover may touch the wall later, for the same reason.">Lower the speed and run again</Option>
+
+<Explain>
+
+The state in charge at 31.2 s took over at that last change. It tells you which branch of the program was running, and so which few lines can explain the touch.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: a lane that repeats
+
+<Quiz>
+
+A record's State lane repeats 'explore', 'back up', 'turn' every 3.6 s for 40 s, and the rover hardly changes its place. What kind of stuck is this, and what catches it?
+
+<Option correct>A loop, and a timeout on progress catches it</Option>
+<Option feedback="The rover backs off once in every cycle, so the bumper rule already works. The rover is never pressed for long, and it still gets nowhere.">A wedge, and the bumper catches it</Option>
+<Option feedback="Flicker at a threshold changes the state many times a second. This lane repeats a whole sequence every few seconds.">Noise at a threshold, and two thresholds stop it</Option>
+
+<Explain>
+
+This is the pocket from lesson 6.3, and the record you opened first today. Every state did its job, and together they went round in circles. Only something that watches progress, such as 10 s without a full second of 'explore', notices that.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: wheels that buzz
+
+<Quiz>
+
+In lesson 5.2 a P controller parked the rover 0.30 m from a wall. With a gain of 20 /s, the Wheels lane goes on buzzing after the rover has parked, while the Range lane wobbles by about 1 cm. What does the record tell you?
+
+<Option correct>The controller turns the sensor's wobble into a wheel wobble, and a bigger gain makes a bigger buzz</Option>
+<Option feedback="The Wheels lane shows what the wheels were told, and that is what buzzes. The wheels are doing as they are told.">The wheels are faulty</Option>
+<Option feedback="The range stays around 0.30 m, so the rover is where it should be. Read the two lanes together: each small step in the range comes with a jump in the wheels.">The rover has not parked yet</Option>
+
+<Explain>
+
+The method again, on a robot with no states. The symptom is the buzz. The senses show a wobble of 1 cm. The rule is command = gain × error, and 20 /s times 0.01 m is 0.2 m/s. The test is a smaller gain.
+
+In lesson 6.5, Project: robot vacuum, you build a vacuum for rooms it has never seen. When it fails in one of them, start with the record.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A flight record holds what the robot sensed, decided and was told to do, so you never have to guess.
+- The method: find the symptom, step back to the last change of state, read every lane there, find the rule, then change one thing and run again.
+- Fix the cause, not the symptom. Raising a limit until a bug stops showing hides it.
+
+</Recap>
+
+</Step>
+
+</Lesson>
