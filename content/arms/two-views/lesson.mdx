@@ -1,0 +1,338 @@
+import { OverTheTop, TenSteps } from "./line-figures";
+
+<Lesson>
+
+<Step>
+
+## Straight down?
+
+The hand is above a small box, with its fingers open. A tall box stands 3 cm to the right of the small one. If the hand goes straight down, the right finger passes the tall box with 1.2 cm to spare.
+
+Your `ik` gives the angles for the place just over the small box. Then `arm.move_joints` turns both joints to them. This is a <Term def="A move in which every joint turns steadily from its first angle to its last, and all arrive together.">joint move</Term>.
+
+<Try>Lock in your prediction and press Run code. Watch the hand, not the joints.</Try>
+
+<PredictPanel
+  question="What does the hand do on the way down?"
+  options={[
+    { label: "Goes straight down", feedback: "For that, the joints would have to speed up and slow down in just the right way. Here each one turns steadily from its first angle to its last." },
+    { label: "Bows out to the right", correct: true },
+    { label: "Bows out to the left", feedback: "It does leave the line, but on the other side. The shoulder tips the upper arm over to the right, and that carries the hand along before the forearm brings it back." },
+  ]}
+  explain="At 0.11 s the right finger touched the tall box and the arm stopped. The hand was 2.1 cm right of the line and still 11.5 cm above where it was going. Both joints turned steadily, and with no box there they would have arrived together after 0.3 s. But joints that turn steadily don't move the hand along a line. Its path is a curve, here bowing up to 2.2 cm to the right."
+>
+  <CodeLab
+    id="two-views-joint-move"
+    kind="arm"
+    scene={{ base: "arm-bench", items: [{ kind: "box", x: 0.2 }, { kind: "tall box", x: 0.265 }], start: [1.571, -1.571], view: { x: [-0.12, 0.4], y: [-0.14, 0.34] } }}
+    maxTime={5}
+    toolbox={["ik"]}
+    readOnly
+    gate="ran"
+    starter={`
+      from toolbox import ik
+
+      # The angles that put the hand down
+      # over the small box
+      q = ik(0.20, -0.04, -1)
+      arm.move_joints([q[0], q[1]])
+      x, y = arm.tip()
+      print("the hand is at",
+            round(x, 3), round(y, 3))
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Every pose is a point
+
+Here is the same move in two views: the room, and a square with the shoulder angle across and the elbow angle up. The dot in the square is the arm's pose.
+
+<Try>Press Play. Then drag the dot in the square and watch the arm. Find a grey pose.</Try>
+
+<ArmExplorer
+  mode="sliders"
+  scene={{ start: [1.571, -1.571], items: [{ kind: "box", x: 0.2 }, { kind: "tall box", x: 0.265 }] }}
+  view={{ x: [-0.12, 0.4], y: [-0.14, 0.34] }}
+  jointSpace
+  obstacles
+  play={{ from: [0.2, 0.15], to: [0.2, -0.04], how: "joint" }}
+  gate={{ type: "moved" }}
+/>
+
+Every pose of this arm is one point in the square. The square is the arm's <Term def="All the poses of an arm as points, with one axis for each joint's angle.">joint space</Term>. A joint move is a straight line in it, and usually a curve in the room.
+
+In lesson 8.4 the floor with every obstacle grown was the rover's configuration space. Joint space with its grey shapes is the same idea for the arm. The grey spike just left of where the dot starts is the tall box, and the joint move's line runs into it.
+
+</Step>
+
+<Step>
+
+## Straight in the room
+
+To move the hand along a line, cut the line into small steps. Point $i$ of $n$ is
+
+$$
+\text{start} + (\text{end} - \text{start}) \times \frac{i}{n}
+$$
+
+Work out across and up separately, each with this rule. Then solve `ik` at each point and move the joints there, one small step at a time.
+
+Working out points between two others like this is <Term def="Working out points that lie between two known ones, here evenly spaced along a line.">interpolation</Term>.
+
+<TenSteps />
+
+<NumericAnswer answer={0.093} unit="m" tolerance={0.001} hint="From start to end, y changes by −0.04 − 0.15 = −0.19 m. Take 3 tenths of that and add it to 0.15." explain="0.15 + (−0.04 − 0.15) × 3 ÷ 10 = 0.15 − 0.057 = 0.093 m. x is 0.20 at both ends, so it stays 0.20 all the way.">
+
+From (0.20, 0.15) to (0.20, −0.04) in 10 equal steps. What is y at point 3?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: a straight line
+
+`move_straight` cuts the line into steps of 2 mm at this speed, and takes 0.02 s for each. You write the point it asks `ik` for.
+
+New here:
+
+- `t = i / steps` is how far along the line step `i` is: 0 at the start, 1 at the end.
+- `arm.set_joints([q1, q2])` starts a move and returns at once. `sleep(0.02)` gives the arm time to make it.
+- `round` with one number gives a whole number, and `max(1, …)` makes sure there is at least one step.
+
+<CodeLab
+  id="two-views"
+  kind="arm"
+  scene={{ base: "arm-bench", items: [{ kind: "box", x: 0.2 }, { kind: "tall box", x: 0.265 }], view: { x: [-0.12, 0.4], y: [-0.14, 0.34] } }}
+  maxTime={5}
+  beside="joint-space"
+  toolbox={["ik"]}
+  saves={["move_straight"]}
+  variants={[
+    { label: "From (0.20, 0.15)", scene: { start: [1.571, -1.571] } },
+    { label: "From (0.20, 0.20)", scene: { start: [1.529, -1.274] } },
+  ]}
+  checks={[
+    { type: "tip-at", x: 0.2, y: -0.04, tolerance: 0.003 },
+    { type: "no-collisions" },
+    { type: "finish-within", seconds: 3 },
+  ]}
+  notes={[
+    { when: "sim.time == 0", on: "fail", text: "The loop ran without `sleep()`, so no time passed and the arm didn't move. Each step needs its 0.02 s." },
+    { when: "sim.time > 0 and '(x0-x)*t' in sim.source.replace(' ', '')", on: "fail", text: "Your line runs from the end back to the start. At `t` = 0 you want (x0, y0)." },
+    { when: "'ik(x,y,elbow)' in ''.join(sim.source.split())", on: "fail", text: "Every step asked for the end, so the arm took the joint path. Step from (x0, y0) toward (x, y): `x0 + (x - x0) * t`." },
+  ]}
+  hints={[
+    "At step `i` the hand should be a fraction `t` of the way from (x0, y0) to (x, y).",
+    "`x0 + (x - x0) * t` is `x0` when `t` is 0 and `x` when `t` is 1.",
+    "`q = ik(x0 + (x - x0) * t, y0 + (y - y0) * t, elbow)`",
+  ]}
+  blankChoices={[
+    ["x", "x0 + (x - x0) * t", "x + (x0 - x) * t"],
+    ["y + (y0 - y) * t", "y", "y0 + (y - y0) * t"],
+  ]}
+  starter={`
+    import math
+    from toolbox import ik
+
+    def move_straight(x, y, elbow, speed):
+        # Move the hand along a line from
+        # where it is to (x, y), at speed
+        # m/s
+        x0, y0 = arm.tip()
+        distance = math.hypot(x - x0,
+                              y - y0)
+        # one small step every 0.02 s
+        steps = max(1, round(
+            distance / (speed * 0.02)))
+        for i in range(1, steps + 1):
+            t = i / steps
+            q = ik(___,
+                   ___,
+                   elbow)
+            arm.set_joints([q[0], q[1]])
+            sleep(0.02)
+
+    move_straight(0.20, -0.04, -1, 0.10)
+    print("down at",
+          round(clock(), 2), "s")
+  `}
+  solution={`
+    import math
+    from toolbox import ik
+
+    def move_straight(x, y, elbow, speed):
+        # Move the hand along a line from
+        # where it is to (x, y), at speed
+        # m/s
+        x0, y0 = arm.tip()
+        distance = math.hypot(x - x0,
+                              y - y0)
+        # one small step every 0.02 s
+        steps = max(1, round(
+            distance / (speed * 0.02)))
+        for i in range(1, steps + 1):
+            t = i / steps
+            q = ik(x0 + (x - x0) * t,
+                   y0 + (y - y0) * t,
+                   elbow)
+            arm.set_joints([q[0], q[1]])
+            sleep(0.02)
+
+    move_straight(0.20, -0.04, -1, 0.10)
+    print("down at",
+          round(clock(), 2), "s")
+  `}
+>
+  Write the line inside `move_straight`.
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## Two views of your line
+
+This is your last run from the lab, with both joint angles over time.
+
+<Try>Press play, or drag along the timeline. Follow the hand in the room and the dot in the square.</Try>
+
+<FlightRecorder source={{ lab: "two-views" }} beside="joint-space" lanes={["joints"]} />
+
+In the room, the hand's path is a straight line. In joint space it is a curve that goes round the tip of the tall box's grey spike. The dashed line is the joint move between the same two poses. It goes through the spike.
+
+From (0.20, 0.15) your curve bows up to 12° away from the dashed line, and from (0.20, 0.20) up to 19°.
+
+The straight line from (0.20, 0.15) took 1.9 s at 0.10 m/s. The joint move would have taken 0.3 s. A straight line is slower, but you know where the hand will be all the way.
+
+</Step>
+
+<Step>
+
+## Which move when?
+
+<Quiz>
+
+The hand has to swing from (0.23, 0.05) on the right to (−0.21, 0.05) on the left. Nothing stands near its way. Joint move or straight line?
+
+<Option feedback="Near things it often is. But this line passes 5 cm from the shoulder, and the hand can't get nearer than 10.5 cm. The arm can't follow it at all.">Straight line: it is always safer</Option>
+<Option correct>Joint move: it is quick, and nothing is near</Option>
+<Option feedback="The end is the same, but only one of the two gets there. The straight line passes 5 cm from the shoulder, inside the hole in the arm's ring.">Either: the hand ends in the same place</Option>
+
+<Explain>
+
+A joint move is quick, and it never asks a joint for more speed than it has. But the hand's path is a curve, and you have to check that it is clear.
+
+A straight line puts the hand where you can predict it, so use it near things. In lesson 9.6 the hand goes down to an item and back up on straight lines, and swings to the bins with a joint move.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Over the top
+
+This is the bench of lesson 9.6, with three bins on the left. The hand goes from (0.23, 0.05) to the yellow mark above the red bin, at (−0.12, 0.05). It is a joint move, from (69.8°, −96.8°) to (66.5°, 139.5°).
+
+<Try>Lock in your prediction and press Play.</Try>
+
+<PredictPanel
+  question="The elbow goes from −96.8° to 139.5°. What does the arm do on the way?"
+  options={[
+    { label: "Sweeps low across the table", feedback: "For that, the elbow would have to stay bent. It passes through 0° on the way, and at that moment the arm is straight. The shoulder is at about 68° then, so the arm points steeply up." },
+    { label: "Swings up and over, with the arm straight on the way", correct: true },
+    { label: "Nothing: the elbow can't change sides", feedback: "For that, something would have to stop the elbow at 0°. It turns freely from −149° to 149°." },
+  ]}
+  explain="The shoulder hardly turns, and the elbow does the work. After about 0.8 s the arm is straight and points up at 68°. Halfway, the hand is 0.34 m up, 0.29 m above where it started, and then it comes down over the bin. The move takes 2.1 s. In joint space that is a straight line, in the room a high arch. A joint move passes full stretch without trouble. Lesson 9.4 shows why a straight line near full stretch is another matter."
+>
+  <OverTheTop />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: one move, two shapes
+
+<Quiz>
+
+A joint move takes the arm from pose A to pose B. What shape is it in joint space, and in the room?
+
+<Option feedback="In the first step both joints turned steadily, and the hand bowed 2.2 cm off the line.">A straight line in both</Option>
+<Option feedback="That is `move_straight`: it keeps the hand on a line in the room, and the pose follows a curve.">A curve in joint space, a straight line in the room</Option>
+<Option correct>A straight line in joint space, usually a curve in the room</Option>
+
+<Explain>
+
+Both joints turn steadily, so the dot crosses the square in a straight line. The hand's place comes from cosines and sines of those angles, and they don't change steadily.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: elbow up
+
+<Quiz>
+
+`move_straight(0.20, -0.04, -1, 0.10)` passes −1 on to `ik`. Why −1 for places on the table to the right?
+
+<Option correct>With 1 the elbow would be under the table, and the shoulder past its limit</Option>
+<Option feedback="`elbow` is the sign of the elbow's angle, not a side of the table. On the right, a negative angle happens to be elbow up.">−1 means the right-hand side</Option>
+<Option feedback="`ik` gives angles for 1 here as well. They are angles this arm can't take.">`ik` only has an answer for −1 there</Option>
+
+<Explain>
+
+On the right, 1 is elbow down. In lesson 9.2 that needed the shoulder at −61° for a place just over the table, and it stops at −20°. On the left it is the other way round: there, 1 is elbow up.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: grown obstacles
+
+<Quiz>
+
+In lesson 8.4 the map's obstacles were grown by the rover's radius before planning. Why?
+
+<Option feedback="Growing by the radius only makes room for the body. A margin for errors comes on top of it.">To leave room for errors in the map</Option>
+<Option correct>So that the route could be planned for the rover's middle, a point</Option>
+<Option feedback="A grown map does have fewer free cells to check, but that is a side effect. On the map that was not grown, the rover hit a table leg.">To make the search faster</Option>
+
+<Explain>
+
+On the grown map the rover is a point. In joint space the whole arm is a point too, and the grey shapes are everything it must not touch.
+
+You can now choose how the hand travels, not only where it ends. But some straight lines ask more of the joints than they can give. That is lesson 9.4, Where arms struggle.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Joint space is a square, with the shoulder angle across and the elbow angle up. Every pose is a point in it.
+- A joint move is a straight line in joint space and usually a curve in the room. A straight line in the room is usually a curve in joint space.
+- To move the hand straight, interpolate: step evenly along the line and solve `ik` at every step.
+- Use joint moves for quick swings through open space, and straight lines near things.
+
+</Recap>
+
+</Step>
+
+</Lesson>
