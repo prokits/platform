@@ -1,0 +1,663 @@
+<Lesson>
+
+<Step>
+
+## Lost at home time
+
+In lesson 6.5 the battery ran low and the vacuum had to go home. All it could do was wander until it happened to cross its dock. In three runs that took 164 s, 12 s and 281 s.
+
+<Quiz>
+
+To drive home on purpose, what must the vacuum know that it does not?
+
+<Option feedback="That is the easy part. The dock is where it started, so a program can note the place down before it sets off. Knowing the destination is no use if you do not know where you are.">Where its dock is</Option>
+<Option correct>Where it is now</Option>
+<Option feedback="Its encoders can tell it that (lesson 3.4). But 10 m of driving can end anywhere: it also matters which way each metre went.">How far it has driven</Option>
+
+<Explain>
+
+It knew its place once: when it left the dock. If it keeps track of every move it makes from there, it knows its place now.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## One short move
+
+Look at the wheel counts many times a second, and between two looks each wheel has rolled only a little. That is one short move, and you already know both halves of the sum.
+
+- **From wheels to a move** (lesson 3.1). The middle of the rover moves the average of the two wheels. It turns by their difference divided by the wheel base, 0.14 m.
+- **From a move to a place** (lesson 3.3). A move of $d$ at heading $\theta$ goes $d \cos\theta$ across and $d \sin\theta$ up.
+
+This rover is at x = 1.00 m, y = 0.50 m, and faces 30°. Both its wheels are about to roll 0.10 m.
+
+<Try>Work out where the move ends. Then press Move to see it.</Try>
+
+<OdometryView mode="step" pose={[1, 0.5, 30]} wheels={[0.1, 0.1]} hide={["x", "y"]} />
+
+<NumericAnswer answer={1.087} unit="m" tolerance={0.01} hint="The rover goes 0.10 m straight ahead. The share of it that goes across is cos 30° = 0.866. Add that to the x it started from." explain="Both wheels rolled 0.10 m, so the middle moved 0.10 m and did not turn. Across: 0.10 × cos 30° = 0.087 m, so x = 1.087 m. Up: 0.10 × sin 30° = 0.05 m, so y = 0.55 m.">
+
+What is the rover's new x?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## A move that turns
+
+The same rover, from the same place. This time the left wheel rolls 0.03 m and the right wheel 0.05 m. Work out the turn before you press Move.
+
+<OdometryView mode="step" pose={[1, 0.5, 30]} wheels={[0.03, 0.05]} hide={["theta"]} gate={{ type: "moved", count: 3 }} />
+
+<NumericAnswer answer={8.2} unit="°" tolerance={0.3} hint="Right minus left, divided by 0.14, gives the turn in radians. Multiply by 180 and divide by 3.1416 for degrees." explain="It turns by the difference over the wheel base: (0.05 − 0.03) ÷ 0.14 = 0.143 rad, which is 8.2°, to the left. The middle moves the average, 0.04 m.">
+
+How many degrees does the rover turn?
+
+</NumericAnswer>
+
+<Try>Press Move to check. Then set the wheels as you like and make at least two more moves.</Try>
+
+Each move starts where the last one ended, so the list under the picture is a running total. The violet ghost shows where the next move will end.
+
+</Step>
+
+<Step>
+
+## Counting has a name
+
+Adding up wheel moves to keep track of a robot's position is <Term def="Keeping track of a robot's position and heading by adding up the short moves its wheels make.">odometry</Term>. It is one kind of <Term def="Working out where you are from a known start and every move made since, without looking at the world.">dead reckoning</Term>: working out where you are from a known start and the moves made since, without looking at the world. Ships' navigators did it with speed, heading and time long before there were satellites.
+
+What the robot believes is its <Term def="What a robot has worked out, such as where it is. It can differ from what is true.">estimate</Term>. In this chapter's pictures the estimate is violet. The truth, where the rover really is, is blue. The simulator knows the truth. The program does not.
+
+<Callout tone="math" title="One move, in four lines">
+
+With the wheels rolling $l$ and $r$, a wheel base of $b$ = 0.14 m, and the rover at $(x, y, \theta)$:
+
+- forward: $d = \frac{l + r}{2}$
+- turn: $(r - l) / b$, in radians, positive to the left
+- new x: $x + d \cos\theta$
+- new y: $y + d \sin\theta$
+
+The new heading is $\theta$ plus the turn.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Code it: one move
+
+`update_pose` takes a pose and the ticks each wheel has turned since the last pass of the loop. It returns the new pose. You write its four sums. Around it is the wander from lesson 6.3, for 30 s.
+
+Four things are new:
+
+- `import math` brings in Python's maths. `math.cos` and `math.sin` take radians, and `math.pi` is 3.14159.
+- A pose is one bundle of three numbers. `x, y, theta = pose` unpacks it, as you unpacked the two counts in lesson 3.4.
+- `task.start` is the pose the rover starts from. The program is told that, and nothing later.
+- Plotting `est_x`, `est_y` and `est_theta` draws the violet ghost.
+
+<CodeLab
+  id="dead-reckoning"
+  kind="rover"
+  scene="dock-room"
+  maxTime={60}
+  recorder={["est", "wheels"]}
+  saves={["update_pose"]}
+  checks={[
+    { type: "estimate", within: 0.02 },
+  ]}
+  notes={[
+    { when: "update_pose((0, 0, 0), 0, 100)[2] < 0", on: "fail", text: "When only the right wheel rolls, the rover turns left, and left is positive. Your `turn` comes out negative." },
+    { when: "update_pose((0, 0, 0), 100, 100)[0] > 0.08", on: "fail", text: "Both wheels rolled {100 * TICK * 100:.1f} cm, and your `update_pose` moved the rover {update_pose((0, 0, 0), 100, 100)[0] * 100:.1f} cm. The middle moves the average of the two." },
+    { when: "'update_pose(pose,left,right)' in ''.join(sim.source.split())", on: "fail", text: "`left` and `right` count from the start of the run. Pass the change since the last pass: `left - last_left`." },
+  ]}
+  hints={[
+    "The middle of the rover moves the average of the two wheels. It turns by their difference divided by the wheel base (3.1): right minus left, so a turn to the left is positive.",
+    "A move of d at heading θ goes d·cos θ across and d·sin θ up (3.3). In Python: `math.cos(theta)`, with θ in radians, which is what the pose holds.",
+    "`d = (left + right) / 2`, `turn = (right - left) / robot.WHEEL_BASE`, `x = x + d * math.cos(theta)`, `y = y + d * math.sin(theta)`",
+  ]}
+  starter={`
+    import math
+    import random
+
+    # metres per count: 0.000576
+    TICK = (2 * math.pi * robot.WHEEL_RADIUS
+            / robot.TICKS_PER_REV)
+
+    def update_pose(pose, left_ticks, right_ticks):
+        x, y, theta = pose
+        # how far each wheel rolled, m
+        left = left_ticks * TICK
+        right = right_ticks * TICK
+        # how far the middle of the rover moved
+        d = ___
+        # how far it turned, in radians (3.1)
+        turn = ___
+        # across, then up (3.3)
+        x = x + ___
+        y = y + ___
+        return (x, y, theta + turn)
+
+    # seconds of wandering
+    WANDER = 30
+
+    # where the rover starts: (x, y, theta)
+    pose = task.start
+    last_left, last_right = robot.encoders()
+    state = "explore"
+    started = clock()
+    turn_time = 0
+    while clock() < WANDER:
+        left, right = robot.encoders()
+        # the move since the last pass
+        pose = update_pose(pose, left - last_left,
+                           right - last_right)
+        last_left, last_right = left, right
+        x, y, theta = pose
+        # these three draw the ghost
+        plot("est_x", x)
+        plot("est_y", y)
+        plot("est_theta", theta)
+
+        # the wander from 6.3
+        distance = robot.range()
+        if state == "explore":
+            robot.drive(0.4, 0)
+            if distance < 0.30:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "turn":
+            robot.drive(0, 2)
+            age = clock() - started
+            if age > turn_time and distance > 0.45:
+                state = "explore"
+                started = clock()
+        sleep(0.05)
+    robot.stop()
+  `}
+  solution={`
+    import math
+    import random
+
+    # metres per count: 0.000576
+    TICK = (2 * math.pi * robot.WHEEL_RADIUS
+            / robot.TICKS_PER_REV)
+
+    def update_pose(pose, left_ticks, right_ticks):
+        x, y, theta = pose
+        # how far each wheel rolled, m
+        left = left_ticks * TICK
+        right = right_ticks * TICK
+        # how far the middle of the rover moved
+        d = (left + right) / 2
+        # how far it turned, in radians (3.1)
+        turn = (right - left) / robot.WHEEL_BASE
+        # across, then up (3.3)
+        x = x + d * math.cos(theta)
+        y = y + d * math.sin(theta)
+        return (x, y, theta + turn)
+
+    # seconds of wandering
+    WANDER = 30
+
+    # where the rover starts: (x, y, theta)
+    pose = task.start
+    last_left, last_right = robot.encoders()
+    state = "explore"
+    started = clock()
+    turn_time = 0
+    while clock() < WANDER:
+        left, right = robot.encoders()
+        # the move since the last pass
+        pose = update_pose(pose, left - last_left,
+                           right - last_right)
+        last_left, last_right = left, right
+        x, y, theta = pose
+        # these three draw the ghost
+        plot("est_x", x)
+        plot("est_y", y)
+        plot("est_theta", theta)
+
+        # the wander from 6.3
+        distance = robot.range()
+        if state == "explore":
+            robot.drive(0.4, 0)
+            if distance < 0.30:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "turn":
+            robot.drive(0, 2)
+            age = clock() - started
+            if age > turn_time and distance > 0.45:
+                state = "explore"
+                started = clock()
+        sleep(0.05)
+    robot.stop()
+  `}
+>
+  Fill in the four blanks of `update_pose`. The violet ghost is where your program thinks the rover is: keep it on the blue one.
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## Watch the ghost
+
+Here is your last run again. The Off by lane shows how far the ghost is from the rover.
+
+<FlightRecorder source={{ lab: "dead-reckoning" }} lanes={["est", "wheels"]} />
+
+<Try>Press play, or drag along the Off by lane to its highest point and read the number beside it.</Try>
+
+With the four sums right, the ghost sits on the rover the whole way. The rover drives about 7 m and turns through four full circles, and the estimate is never more than 0.3 cm out.
+
+The program did not look at the room to find its place. The range sensor only told it when to turn. On this rover counting is enough: its two tyres match, and its wheels never slip.
+
+</Step>
+
+<Step>
+
+## Code it: go home
+
+Now the reason for all this. After 30 s the state becomes 'home': the rover turns toward the dock, drives there, and stops when its estimate says it is within 2 cm. Two functions help:
+
+- `turn_to_face(pose, x, y)` is written for you. It gives the angle to turn, in radians, to face the point (x, y). Left is positive. Lesson 7.3 opens it up.
+- `math.hypot(across, up)` gives the length of a move from its two shares. Here that is the distance left to the dock.
+
+The turn rate is missing. Heading hold in lesson 5.3 is the pattern: a gain times the error.
+
+<CodeLab
+  id="dead-reckoning-home"
+  kind="rover"
+  scene="dock-room"
+  maxTime={60}
+  recorder={["est", "wheels"]}
+  checks={[
+    { type: "stopped-in", goal: "dock" },
+  ]}
+  hints={[
+    "Heading hold in 5.3 turned at gain × (setpoint − heading). Here, setpoint − heading is how far the rover must turn to face home.",
+    "`turn_to_face(pose, HOME_X, HOME_Y)` gives that angle, in radians. Multiply it by a gain, as `KP * error` did in 5.3. A gain of 3 works here.",
+    "`3 * turn_to_face(pose, HOME_X, HOME_Y)`",
+  ]}
+  starter={`
+    import math
+    import random
+
+    # metres per count: 0.000576
+    TICK = (2 * math.pi * robot.WHEEL_RADIUS
+            / robot.TICKS_PER_REV)
+
+    def update_pose(pose, left_ticks, right_ticks):
+        x, y, theta = pose
+        # how far each wheel rolled, m
+        left = left_ticks * TICK
+        right = right_ticks * TICK
+        # how far the middle of the rover moved
+        d = (left + right) / 2
+        # how far it turned, in radians (3.1)
+        turn = (right - left) / robot.WHEEL_BASE
+        # across, then up (3.3)
+        x = x + d * math.cos(theta)
+        y = y + d * math.sin(theta)
+        return (x, y, theta + turn)
+
+    def turn_to_face(pose, x, y):
+        # How far to turn, in radians, to face
+        # the point (x, y); left is positive.
+        # Lesson 7.3 opens this up.
+        px, py, theta = pose
+        a = math.atan2(y - py, x - px) - theta
+        return math.atan2(math.sin(a), math.cos(a))
+
+    # seconds of wandering
+    WANDER = 30
+    HOME_X, HOME_Y = task.start[0], task.start[1]
+
+    # where the rover starts: (x, y, theta)
+    pose = task.start
+    last_left, last_right = robot.encoders()
+    state = "explore"
+    started = clock()
+    turn_time = 0
+    while True:
+        left, right = robot.encoders()
+        # the move since the last pass
+        pose = update_pose(pose, left - last_left,
+                           right - last_right)
+        last_left, last_right = left, right
+        x, y, theta = pose
+        # these three draw the ghost
+        plot("est_x", x)
+        plot("est_y", y)
+        plot("est_theta", theta)
+
+        if state != "home" and clock() > WANDER:
+            state = "home"
+
+        # the wander from 6.3
+        distance = robot.range()
+        if state == "explore":
+            robot.drive(0.4, 0)
+            if distance < 0.30:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "turn":
+            robot.drive(0, 2)
+            age = clock() - started
+            if age > turn_time and distance > 0.45:
+                state = "explore"
+                started = clock()
+        elif state == "home":
+            distance_home = math.hypot(HOME_X - x,
+                                       HOME_Y - y)
+            if distance_home < 0.02:
+                robot.stop()
+                break
+            # turn toward home,
+            # as heading hold did in 5.3
+            robot.drive(min(0.3, 2 * distance_home),
+                        ___)
+        sleep(0.05)
+  `}
+  solution={`
+    import math
+    import random
+
+    # metres per count: 0.000576
+    TICK = (2 * math.pi * robot.WHEEL_RADIUS
+            / robot.TICKS_PER_REV)
+
+    def update_pose(pose, left_ticks, right_ticks):
+        x, y, theta = pose
+        # how far each wheel rolled, m
+        left = left_ticks * TICK
+        right = right_ticks * TICK
+        # how far the middle of the rover moved
+        d = (left + right) / 2
+        # how far it turned, in radians (3.1)
+        turn = (right - left) / robot.WHEEL_BASE
+        # across, then up (3.3)
+        x = x + d * math.cos(theta)
+        y = y + d * math.sin(theta)
+        return (x, y, theta + turn)
+
+    def turn_to_face(pose, x, y):
+        # How far to turn, in radians, to face
+        # the point (x, y); left is positive.
+        # Lesson 7.3 opens this up.
+        px, py, theta = pose
+        a = math.atan2(y - py, x - px) - theta
+        return math.atan2(math.sin(a), math.cos(a))
+
+    # seconds of wandering
+    WANDER = 30
+    HOME_X, HOME_Y = task.start[0], task.start[1]
+
+    # where the rover starts: (x, y, theta)
+    pose = task.start
+    last_left, last_right = robot.encoders()
+    state = "explore"
+    started = clock()
+    turn_time = 0
+    while True:
+        left, right = robot.encoders()
+        # the move since the last pass
+        pose = update_pose(pose, left - last_left,
+                           right - last_right)
+        last_left, last_right = left, right
+        x, y, theta = pose
+        # these three draw the ghost
+        plot("est_x", x)
+        plot("est_y", y)
+        plot("est_theta", theta)
+
+        if state != "home" and clock() > WANDER:
+            state = "home"
+
+        # the wander from 6.3
+        distance = robot.range()
+        if state == "explore":
+            robot.drive(0.4, 0)
+            if distance < 0.30:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "turn":
+            robot.drive(0, 2)
+            age = clock() - started
+            if age > turn_time and distance > 0.45:
+                state = "explore"
+                started = clock()
+        elif state == "home":
+            distance_home = math.hypot(HOME_X - x,
+                                       HOME_Y - y)
+            if distance_home < 0.02:
+                robot.stop()
+                break
+            # turn toward home,
+            # as heading hold did in 5.3
+            robot.drive(min(0.3, 2 * distance_home),
+                        3 * turn_to_face(pose, HOME_X, HOME_Y))
+        sleep(0.05)
+  `}
+>
+  After the wander, the rover drives home by its own estimate. Fill in the turn rate that points it there.
+</CodeLab>
+
+With a gain of 3 the rover is parked by 32.6 s, less than 1 cm from the dock's centre. Leave the gain out and it turns too gently: it swings round the dock and is still 18 cm away at 60 s.
+
+</Step>
+
+<Step>
+
+## Three realistic rovers
+
+That rover was perfect. Here is your program on the three realistic rovers from lesson 3.5. The program is not told that anything has changed.
+
+<Try>Lock in your prediction, then press Run code. When the run ends, press the other two chips.</Try>
+
+<PredictPanel
+  question="Each rover's two tyres differ by less than 1%, and its wheels slip a little. Where do the three stop?"
+  options={[
+    { label: "On the dock, as the clean rover did", feedback: "They would, if their counts matched the ground they covered. A tyre that is a little larger, or slips, covers other ground for the same count." },
+    { label: "A few centimetres off", feedback: "For that, the small errors would have to cancel out. Watch how far apart the ghost and the rover get by the end." },
+    { label: "Tens of centimetres off", correct: true },
+  ]}
+  explain="They stop about 50, 20 and 70 cm from the dock. Each rover went exactly where its estimate said home was: the violet ghost is on the dock every time. The estimate was wrong. Small errors had been adding up since the first seconds, and nothing in the program could notice. The checks stay red whatever gain you use: here they only measure the miss."
+>
+  <CodeLab
+    id="dead-reckoning-real"
+    storageKey="dead-reckoning-home"
+    kind="rover"
+    scene="dock-room"
+    maxTime={60}
+    recorder={["est", "wheels"]}
+    variants={[
+      { label: "Realistic 1", noise: "realistic-1", seed: 1 },
+      { label: "Realistic 2", noise: "realistic-2", seed: 2 },
+      { label: "Realistic 3", noise: "realistic-3", seed: 3 },
+    ]}
+    gate="ran"
+    checks={[
+      { type: "stopped-in", goal: "dock" },
+      { type: "estimate", within: 0.02 },
+    ]}
+    starter={`
+      import math
+      import random
+
+      # metres per count: 0.000576
+      TICK = (2 * math.pi * robot.WHEEL_RADIUS
+              / robot.TICKS_PER_REV)
+
+      def update_pose(pose, left_ticks, right_ticks):
+          x, y, theta = pose
+          # how far each wheel rolled, m
+          left = left_ticks * TICK
+          right = right_ticks * TICK
+          # how far the middle of the rover moved
+          d = (left + right) / 2
+          # how far it turned, in radians (3.1)
+          turn = (right - left) / robot.WHEEL_BASE
+          # across, then up (3.3)
+          x = x + d * math.cos(theta)
+          y = y + d * math.sin(theta)
+          return (x, y, theta + turn)
+
+      def turn_to_face(pose, x, y):
+          # How far to turn, in radians, to face
+          # the point (x, y); left is positive.
+          # Lesson 7.3 opens this up.
+          px, py, theta = pose
+          a = math.atan2(y - py, x - px) - theta
+          return math.atan2(math.sin(a), math.cos(a))
+
+      # seconds of wandering
+      WANDER = 30
+      HOME_X, HOME_Y = task.start[0], task.start[1]
+
+      # where the rover starts: (x, y, theta)
+      pose = task.start
+      last_left, last_right = robot.encoders()
+      state = "explore"
+      started = clock()
+      turn_time = 0
+      while True:
+          left, right = robot.encoders()
+          # the move since the last pass
+          pose = update_pose(pose, left - last_left,
+                             right - last_right)
+          last_left, last_right = left, right
+          x, y, theta = pose
+          # these three draw the ghost
+          plot("est_x", x)
+          plot("est_y", y)
+          plot("est_theta", theta)
+
+          if state != "home" and clock() > WANDER:
+              state = "home"
+
+          # the wander from 6.3
+          distance = robot.range()
+          if state == "explore":
+              robot.drive(0.4, 0)
+              if distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "turn":
+              robot.drive(0, 2)
+              age = clock() - started
+              if age > turn_time and distance > 0.45:
+                  state = "explore"
+                  started = clock()
+          elif state == "home":
+              distance_home = math.hypot(HOME_X - x,
+                                         HOME_Y - y)
+              if distance_home < 0.02:
+                  robot.stop()
+                  break
+              # turn toward home,
+              # as heading hold did in 5.3
+              robot.drive(min(0.3, 2 * distance_home),
+                          3 * turn_to_face(pose, HOME_X, HOME_Y))
+          sleep(0.05)
+    `}
+  >
+    Run your program on the three realistic rovers.
+  </CodeLab>
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: two passes
+
+<Quiz>
+
+A rover's estimate is (1.00, 0.50), facing 0°. On one pass both wheels roll 0.05 m. On the next, the left wheel rolls 0.07 m back and the right wheel 0.07 m forward. What is the estimate now?
+
+<Option correct>(1.05, 0.50), facing about 57°</Option>
+<Option feedback="On the second pass the wheels went opposite ways by the same amount. The middle did not move, so x and y stay put and the heading changes.">(1.05, 0.57), facing 0°</Option>
+<Option feedback="The turn is right. But the average of −0.07 and 0.07 is 0, so the second pass has no forward move to add to x.">(1.12, 0.50), facing about 57°</Option>
+
+<Explain>
+
+First pass: 0.05 m straight ahead, along x. Second pass: no forward move, and a turn of (0.07 − (−0.07)) ÷ 0.14 = 1 radian, about 57° to the left.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: what the vacuum lacked
+
+<Quiz>
+
+The vacuum of lesson 6.5 crossed its dock by luck, after 12 s in one run and 281 s in another. Your program on the clean rover turns and drives there. What does it have that the vacuum did not?
+
+<Option correct>An estimate of where it is, added up from its own moves since a known start</Option>
+<Option feedback="It has no map. It knows where it started and how its wheels have turned since. In a room with a sofa in the way, it would drive into the sofa.">A map of the room</Option>
+<Option feedback="The wander is the same one, from lesson 6.3. Only the 'home' state is new, and that state needs the estimate.">A better wander</Option>
+
+<Explain>
+
+Both robots have encoders. The vacuum never read them. Yours has added up their counts on every pass since it left the dock.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: past a quarter turn
+
+<NumericAnswer answer={-0.25} unit="m" tolerance={0.01} hint="Across = d × cos θ. The cosine of an angle past 90° is negative." explain="cos 120° = −0.5, so 0.5 × −0.5 = −0.25: a quarter of a metre to the left. Your function does this sum on every pass. In lesson 7.2, Drift, and how a landmark fixes it, you find out where the three rovers' errors came from and take most of them away.">
+
+A rover moves 0.5 m at a heading of 120°. How far across, along x, does it go?
+
+</NumericAnswer>
+
+<Recap>
+
+- Odometry adds up the wheels' moves. Forward is the average of the wheels, and the turn is their difference ÷ the wheel base. A move of $d$ goes $d \cos\theta$ across and $d \sin\theta$ up.
+- Feed it the change in the counts since the last pass, on every pass.
+- On a clean rover the estimate stays within millimetres. On a real one every small error is kept and added to, and the rover cannot tell.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: count your own robot home">
+
+This needs a rover with wheel encoders. The code labs on this page run in the simulator only, so here you do the adding.
+
+Clear a space about 2 m across. Mark the start with an L of tape: its corner midway between the wheels, one arm along the way the rover faces. That is $(0, 0)$, facing 0°. Connect the rover below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Drive five moves: 1 m ahead, a quarter turn left on the spot, 0.5 m, another quarter turn left, 1 m. After each, note how far the panel says each wheel has rolled. Work out each new pose from the change since the last note, with your own rover's wheel base.
+
+Then measure where the rover stands, along both arms of the L. Expect your sums to be a few centimetres out, and more after more turns. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
