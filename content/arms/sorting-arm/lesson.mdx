@@ -1,0 +1,609 @@
+import { SortingBench } from "./bench-figure";
+
+<Lesson>
+
+<Step>
+
+## The brief
+
+Build an arm that sorts.
+
+A feeder puts items on the yellow pad, one at a time: 3 cm boxes and 4 cm cans, in red, blue or yellow. Each has to go into the bin of its colour, on the left.
+
+<SortingBench />
+
+You pass a feed when all ten items land in the right bins within 180 s and the arm touches nothing on the way. There are three feeds, each with its own items at its own places on the pad. You need all three.
+
+You have the parts: `ik` from lesson 9.2, `move_straight` from 9.3 and `pick` from 9.5. This lesson puts them to work.
+
+</Step>
+
+<Step>
+
+## Plan one trip
+
+Ten items are the same trip ten times, so plan it once.
+
+<Order
+  lines={[
+    "Wait until the camera sees an item on the pad",
+    "Pick it up",
+    "If the fingers are empty, say so and go back to waiting",
+    "Swing over the bin of its colour",
+    "Open the fingers",
+  ]}
+  explain="Look before you reach: the feeder brings the next item 1 s after the last one has landed, so the pad is still empty when the fingers open. And check before you carry: an empty hand has nothing to take to a bin. After a miss the program looks again, because the item may have moved or be gone."
+>
+
+Put the steps of one trip in order.
+
+</Order>
+
+</Step>
+
+<Step>
+
+## Build the sort
+
+New here:
+
+- `arm.look()` asks the camera over the pad. It gives an item's colour, kind and x, such as `("red", "can", 0.232)`, or `None` while the pad is empty.
+- `colour, kind, x = seen` gives those three values their names.
+- `task.bins["red"]` is the red bin: the x of its middle and the height of its lips.
+
+`place` swings the hand over a bin and lets go. `plot("state", …)` names each part of the work on the State lane.
+
+<Try>A run lasts about a minute. Press 4× under the picture to see it in 16 s, or the last button of the playback bar to skip to the result.</Try>
+
+<CodeLab
+  id="sorting-arm"
+  kind="arm"
+  scene="sorting-bench"
+  maxTime={180}
+  recorder={["state", "grip"]}
+  toolbox={["ik", "move_straight", "pick"]}
+  saves={["place"]}
+  variants={[
+    { label: "Feed 1", scene: { feed: { seed: 1 } } },
+  ]}
+  checks={[
+    { type: "expr", python: "sim.sorted == 10", label: "All ten items in the right bins", fail: "{sim.sorted} of 10 went into the right bin." },
+    { type: "expr", python: "sim.dropped == 0", label: "Nothing dropped", fail: "{sim.dropped} landed somewhere else than in a bin." },
+    { type: "no-collisions" },
+    { type: "finish-within", seconds: 180 },
+  ]}
+  project={{
+    label: "Run all three",
+    noun: "Feed",
+    variants: [
+      { label: "Feed 1", scene: { feed: { seed: 1 } } },
+      { label: "Feed 2", scene: { feed: { seed: 2 } } },
+      { label: "Feed 3", scene: { feed: { seed: 3 } } },
+    ],
+  }}
+  notes={[
+    { when: "sim.sorted == 0 and 'arm.set_joints(' in sim.source", on: "fail", text: "Your items fell back onto the pad. `set_joints` starts a move and returns at once; `move_joints` waits until the arm arrives." },
+    { when: "sim.collisions > 0 and 'elbow = 1' not in sim.source", on: "fail", text: "On the left, elbow up is 1." },
+    { when: "sim.error == 'TypeError' and 'while seen' not in sim.source", on: "error", text: "`arm.look()` returned `None` because the pad was empty. Wait for the next item: keep looking, with `sleep(0.05)` between." },
+    { when: "'while seen' in sim.source and sim.source.count('seen = arm.look()') < 2", on: "fail", text: "The loop never gets a new answer. Look again inside it and keep what you get: `seen = arm.look()`." },
+    { when: "sim.error == 'KeyError'", on: "error", text: "`task.bins` has one bin per colour. Use `colour`, not the item's full name." },
+  ]}
+  hints={[
+    "Press Run and watch the first item: down on a line, up on a line, a swing, and the fingers open over the bin of its colour?",
+    "`arm.look()` returns `None` until an item is on the pad. Keep asking, with `sleep(0.05)` between, until it doesn't.",
+    "`task.bins[colour]` is that bin's (x, lip height): pass both to `place`.",
+    "`place` must let the swing finish before the fingers open: `arm.move_joints` waits, `arm.set_joints` doesn't.",
+  ]}
+  blankChoices={[
+    ["arm.set_joints([q[0], q[1]])", "arm.move_joints([q[0], q[1]])", "arm.move_joints([x, y])"],
+    ["seen is not None", "arm.holding() is None", "seen is None"],
+    ["arm.look()", "seen = arm.look()", "seen = None"],
+    ["task.bins[name]", "task.bins[kind]", "task.bins[colour]"],
+    ["place(x, TABLE)", "place(bin_x, lip_y)", "pick(bin_x, lip_y)"],
+  ]}
+  starter={`
+    from toolbox import (ik, pick,
+                         move_straight)
+
+    # the table top, m
+    TABLE = -0.10
+
+    def place(x, y):
+        # Swing the hand over (x, y) with
+        # a joint move and let go, with
+        # the bottom of the held item 3 cm
+        # above y
+        if x > 0:
+            elbow = -1
+        else:
+            elbow = 1
+        q = ik(x, y + 0.09, elbow)
+        # the joint move
+        ___
+        arm.grip(False)
+        sleep(0.2)
+
+    for k in range(10):
+        plot("state", "wait")
+        # arm.look() returns None while
+        # the pad is empty: keep looking
+        # until it sees an item
+        seen = arm.look()
+        while ___:
+            sleep(0.05)
+            ___
+        colour, kind, x = seen
+        plot("state", "pick")
+        name = pick(x, TABLE)
+        if name is None:
+            plot("state", "missed")
+            print("Missed the",
+                  colour, kind)
+        else:
+            plot("state", "carry")
+            # this colour's bin, then
+            # place the item over it
+            bin_x, lip_y = (
+                ___)
+            ___
+    print("Done at",
+          round(clock(), 1), "s")
+  `}
+  solution={`
+    from toolbox import (ik, pick,
+                         move_straight)
+
+    # the table top, m
+    TABLE = -0.10
+
+    def place(x, y):
+        # Swing the hand over (x, y) with
+        # a joint move and let go, with
+        # the bottom of the held item 3 cm
+        # above y
+        if x > 0:
+            elbow = -1
+        else:
+            elbow = 1
+        q = ik(x, y + 0.09, elbow)
+        # the joint move
+        arm.move_joints([q[0], q[1]])
+        arm.grip(False)
+        sleep(0.2)
+
+    for k in range(10):
+        plot("state", "wait")
+        # arm.look() returns None while
+        # the pad is empty: keep looking
+        # until it sees an item
+        seen = arm.look()
+        while seen is None:
+            sleep(0.05)
+            seen = arm.look()
+        colour, kind, x = seen
+        plot("state", "pick")
+        name = pick(x, TABLE)
+        if name is None:
+            plot("state", "missed")
+            print("Missed the",
+                  colour, kind)
+        else:
+            plot("state", "carry")
+            # this colour's bin, then
+            # place the item over it
+            bin_x, lip_y = (
+                task.bins[colour])
+            place(bin_x, lip_y)
+    print("Done at",
+          round(clock(), 1), "s")
+  `}
+>
+  Finish the sort. Press Run code to try it on Feed 1, then press Run all three.
+</CodeLab>
+
+Our version sorts ten of ten on each feed, in 62.7 s, 61.6 s and 65.5 s, and touches nothing.
+
+<Reveal label="Can it go faster?">
+
+Yes. `pick` moves down and up at 0.10 m/s. At 0.20 m/s our three feeds took about 54, 53 and 57 s, still without a touch. To try it, change both `0.10` in `pick` in the lab of lesson 9.5, pass that lab again and come back.
+
+Near things, slower is safer: 0.10 m/s is this course's choice.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The other elbow
+
+`place` uses elbow −1 on the right and elbow 1 over the bins. Here is the same sort on Feed 1 with one number changed: elbow −1 on both sides. Your own program stays as it is.
+
+<PredictPanel
+  question="The same sort, with elbow −1 over the bins too. What happens?"
+  options={[
+    { label: "The same as before", feedback: "For that, the elbow choice would have to make no difference. On the left, −1 is elbow down, and that is another pose." },
+    { label: "`ik` returns `None`", feedback: "For that, the bins would have to be out of reach. They are in reach, and `ik` answers for either elbow. It knows nothing about the shoulder's limit." },
+    { label: "The shoulder runs out of turn, and some items are let go short of their bins", correct: true },
+  ]}
+  explain="On the left, −1 is elbow down. Over the red bin that asks for the shoulder at 248°, over the blue bin 230° and over the yellow bin 205°. The shoulder stops at 200°. That is nearly enough for the yellow bin, so the four yellow items still drop in. The four blue ones fall into the red bin and the two red ones beside it, and the arm comes down on the red bin on every trip. So on each side use the elbow that is up there: −1 on the right, 1 on the left. The swing between them flips the elbow, up and over."
+>
+  <CodeLab
+    id="sorting-arm-elbow"
+    kind="arm"
+    scene="sorting-bench"
+    maxTime={180}
+    recorder={["state", "grip"]}
+    toolbox={["ik", "move_straight", "pick"]}
+    variants={[
+      { label: "Feed 1", scene: { feed: { seed: 1 } }, checks: [] },
+    ]}
+    readOnly
+    gate="ran"
+    starter={`
+      from toolbox import (ik, pick,
+                           move_straight)
+
+      # the table top, m
+      TABLE = -0.10
+
+      def place(x, y):
+          # Swing the hand over (x, y) with
+          # a joint move and let go, with
+          # the bottom of the held item 3 cm
+          # above y
+          if x > 0:
+              elbow = -1
+          else:
+              elbow = -1
+          q = ik(x, y + 0.09, elbow)
+          # the joint move
+          arm.move_joints([q[0], q[1]])
+          arm.grip(False)
+          sleep(0.2)
+
+      for k in range(10):
+          plot("state", "wait")
+          # arm.look() returns None while
+          # the pad is empty: keep looking
+          # until it sees an item
+          seen = arm.look()
+          while seen is None:
+              sleep(0.05)
+              seen = arm.look()
+          colour, kind, x = seen
+          plot("state", "pick")
+          name = pick(x, TABLE)
+          if name is None:
+              plot("state", "missed")
+              print("Missed the",
+                    colour, kind)
+          else:
+              plot("state", "carry")
+              # this colour's bin, then
+              # place the item over it
+              bin_x, lip_y = (
+                  task.bins[colour])
+              place(bin_x, lip_y)
+      print("Done at",
+            round(clock(), 1), "s")
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Find the mistake
+
+This sort has a mistake in it. The first item is a red can.
+
+<Try>Watch the arm and the Grip lane. Then answer, and see the moment again.</Try>
+
+<ClipQuiz
+  id="sorting-arm-drop"
+  replay={{
+    scene: "sorting-bench",
+    duration: 6,
+    code: `
+      from toolbox import (ik, pick,
+                           move_straight)
+
+      # the table top, m
+      TABLE = -0.10
+
+      def place(x, y):
+          # Swing the hand over (x, y) with
+          # a joint move and let go, with
+          # the bottom of the held item 3 cm
+          # above y
+          if x > 0:
+              elbow = -1
+          else:
+              elbow = 1
+          q = ik(x, y + 0.09, elbow)
+          # the joint move
+          arm.set_joints([q[0], q[1]])
+          arm.grip(False)
+          sleep(0.2)
+
+      for k in range(10):
+          plot("state", "wait")
+          # arm.look() returns None while
+          # the pad is empty: keep looking
+          # until it sees an item
+          seen = arm.look()
+          while seen is None:
+              sleep(0.05)
+              seen = arm.look()
+          colour, kind, x = seen
+          plot("state", "pick")
+          name = pick(x, TABLE)
+          if name is None:
+              plot("state", "missed")
+              print("Missed the",
+                    colour, kind)
+          else:
+              plot("state", "carry")
+              # this colour's bin, then
+              # place the item over it
+              bin_x, lip_y = (
+                  task.bins[colour])
+              place(bin_x, lip_y)
+      print("Done at",
+            round(clock(), 1), "s")
+    `,
+  }}
+  lanes={["state", "joints", "grip"]}
+  question="Why did the can land back on the pad?"
+  options={[
+    { label: "The grip was too weak", feedback: "It held the can all the way up. Look at when the fingers opened.", lesson: "holding-on" },
+    { label: "`set_joints` starts the swing and returns at once, so the fingers opened before the arm had gone anywhere", correct: true, feedback: "`arm.move_joints` waits until the arm arrives, so the fingers open over the bin. This program picks the same can up ten times, drops it ten times and ends after 23.7 s with nothing sorted.", lesson: "two-views" },
+    { label: "The bin was in the wrong place", feedback: "The arm never got there. At 2.76 s, when the fingers opened, the hand was still over the pad.", lesson: "working-backwards" },
+  ]}
+  cause={{ t: 2.76, label: "Fingers open: the swing has only begun" }}
+/>
+
+</Step>
+
+<Step>
+
+## Explain one moment
+
+Nobody marks this. Writing it is how you find out whether you can name what you saw.
+
+<Try>Go back up to your lab in 'Build the sort' and drag its recorder to one moment, such as a swing, a grip or a wait. Then come back, press Use this moment, and write two or three sentences.</Try>
+
+<ExplainMoment
+  lab="sorting-arm"
+  gate="written"
+  minWords={15}
+  prompt="Pick one moment in one run, give its time, and explain why your arm did what it did. Name the state, and what the joints or the fingers were doing."
+  example="At 10.88 s on Feed 1 the state is 'carry' and the arm stands straight, leaning to the left. It is taking a yellow can to its bin. The elbow turns from −103° over the pad to 60° over the bin in one joint move, so it has to pass 0°, straight, on the way. A straight line across would pass 5 cm above the shoulder, and the hand can't get that near."
+/>
+
+</Step>
+
+<Step>
+
+## Share a run
+
+One feed fits in a link. Whoever opens it sees your program sort those ten items again, in their own browser. Nothing is uploaded: the link itself holds the program and the feed.
+
+<Try>In the same lab, press the chip of the feed you want to show. Then press the link button in the playback bar under the picture. On a phone it is at the end of the timeline.</Try>
+
+</Step>
+
+<Step>
+
+## Something new on the pad
+
+One more feed. It is Feed 1 again, but the fourth item is a blue bottle lying on its side.
+
+This lab opens with your own program from 'Build the sort'. If you skipped that step, it is the course's.
+
+<PredictPanel
+  question="The fourth item is a bottle lying on its side. What happens to it?"
+  options={[
+    { label: "It squirts out of the fingers, and the program carries on with the next item", correct: true },
+    { label: "It is sorted like the rest", feedback: "For that, the fingertips would have to meet near the bottle's middle, 2 cm up. Your `pick` closes them 1 cm above the table, whatever stands there." },
+    { label: "The program stops", feedback: "For that, a miss would have to be an error. `pick` returns `None`, and your program checks for that and looks again." },
+  ]}
+  explain="The fingertips close 1 cm above the table, as they did for every box and can. That is 1 cm below the bottle's middle, so it squirts out and rolls off the table. In our run the console says 'Missed the blue bottle' at 21.6 s, and the other nine are sorted by 59.3 s. You know the fix from lesson 9.5: grip it through its middle. `pick` closes 1 cm above the height you give it, so a bottle needs `pick(x, TABLE + 0.01)`, after an `if kind == 'bottle':`. Add it if you like. Now picture a real sorting line: mugs on their sides, bananas, bags of rice, each needing a rule of its own. A rule for every object can't keep up."
+>
+  <CodeLab
+    id="sorting-arm-bottle"
+    kind="arm"
+    scene="sorting-bench"
+    maxTime={180}
+    recorder={["state", "grip"]}
+    toolbox={["ik", "move_straight", "pick"]}
+    program={{ lab: "sorting-arm" }}
+    variants={[
+      { label: "Bottle", scene: { feed: { seed: 1, bottle: 4 } }, checks: [] },
+    ]}
+    gate="ran"
+    starter={`
+      from toolbox import (ik, pick,
+                           move_straight)
+
+      # the table top, m
+      TABLE = -0.10
+
+      def place(x, y):
+          # Swing the hand over (x, y) with
+          # a joint move and let go, with
+          # the bottom of the held item 3 cm
+          # above y
+          if x > 0:
+              elbow = -1
+          else:
+              elbow = 1
+          q = ik(x, y + 0.09, elbow)
+          # the joint move
+          arm.move_joints([q[0], q[1]])
+          arm.grip(False)
+          sleep(0.2)
+
+      for k in range(10):
+          plot("state", "wait")
+          # arm.look() returns None while
+          # the pad is empty: keep looking
+          # until it sees an item
+          seen = arm.look()
+          while seen is None:
+              sleep(0.05)
+              seen = arm.look()
+          colour, kind, x = seen
+          plot("state", "pick")
+          name = pick(x, TABLE)
+          if name is None:
+              plot("state", "missed")
+              print("Missed the",
+                    colour, kind)
+          else:
+              plot("state", "carry")
+              # this colour's bin, then
+              # place the item over it
+              bin_x, lip_y = (
+                  task.bins[colour])
+              place(bin_x, lip_y)
+      print("Done at",
+            round(clock(), 1), "s")
+    `}
+    solution={`
+      from toolbox import (ik, pick,
+                           move_straight)
+
+      # the table top, m
+      TABLE = -0.10
+
+      def place(x, y):
+          # Swing the hand over (x, y) with
+          # a joint move and let go, with
+          # the bottom of the held item 3 cm
+          # above y
+          if x > 0:
+              elbow = -1
+          else:
+              elbow = 1
+          q = ik(x, y + 0.09, elbow)
+          # the joint move
+          arm.move_joints([q[0], q[1]])
+          arm.grip(False)
+          sleep(0.2)
+
+      for k in range(10):
+          plot("state", "wait")
+          # arm.look() returns None while
+          # the pad is empty: keep looking
+          # until it sees an item
+          seen = arm.look()
+          while seen is None:
+              sleep(0.05)
+              seen = arm.look()
+          colour, kind, x = seen
+          plot("state", "pick")
+          height = TABLE
+          if kind == "bottle":
+              # through its middle: 2 cm up
+              height = TABLE + 0.01
+          name = pick(x, height)
+          if name is None:
+              plot("state", "missed")
+              print("Missed the",
+                    colour, kind)
+          else:
+              plot("state", "carry")
+              # this colour's bin, then
+              # place the item over it
+              bin_x, lip_y = (
+                  task.bins[colour])
+              place(bin_x, lip_y)
+      print("Done at",
+            round(clock(), 1), "s")
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: two elbows
+
+<Quiz>
+
+Over the pad the program uses elbow −1, and over the bins elbow 1. Why?
+
+<Option feedback="The pad is at the table top and the bins' lips are 6 cm above it, but height is not what decides. The side of the shoulder is.">The bins are at another height than the pad</Option>
+<Option correct>Each is elbow up on its own side. Elbow down over the bins would need the shoulder past 200°</Option>
+<Option feedback="The elbow choice decides whether the arm can take the pose at all. Both joints turn at up to 2 rad/s either way.">It makes the swing faster</Option>
+
+<Explain>
+
+Left and right mirror each other, so the sign of elbow up changes as well. `ik` answers for both elbows, and the program that calls it has to choose the one the arm can take.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the cone of a box
+
+<Quiz>
+
+The boxes on the pad have μ = 0.5. How far does the friction cone at each fingertip reach to each side?
+
+<Option feedback="That is the tilt under a fingertip 1 cm below the middle of the bottle. The cone does not depend on the item's shape, only on μ.">30°</Option>
+<Option feedback="That is the cone for μ = 1.0, as with rubber fingertips: tan⁻¹ 1.0 = 45°.">45°</Option>
+<Option correct>26.6°</Option>
+
+<Explain>
+
+tan⁻¹ 0.5 = 26.6°. A box's sides are upright, so the push is square to them and well inside the cone, at any height. The bottle's side was tilted 30° and its cone reached only 16.7°.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: busy, and getting nowhere
+
+<Quiz>
+
+In lesson 6.3 the rover kept moving in a gap beside a box and got nowhere. What noticed?
+
+<Option correct>A timeout on progress</Option>
+<Option feedback="The bumper noticed each touch and started each back-off. Backing off and turning, over and over, was the loop. It took something else to see that it led nowhere.">The bumper</Option>
+<Option feedback="Its readings looked fine all along: the cone slipped past the corner and showed a clear way ahead. That was the trouble.">The range sensor</Option>
+
+<Explain>
+
+A robot has to check that its work is getting somewhere. The rover's timeout did that, and in your sort it is the check on what `pick` returns.
+
+Your arm notices a miss, but it learns nothing from it. Somebody has to write a rule for each new object. Chapter 10, Robots that learn, asks whether a robot can learn what to do from examples instead. It starts with lesson 10.1, A policy is a function.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- One trip: wait, look, pick, check, carry, let go. Down and up on straight lines, a joint move to the bin, elbow up on each side.
+- Check the fingers before you carry. A miss costs little when the program notices it.
+- Let a move finish before the next thing depends on it: `arm.move_joints` waits, `arm.set_joints` does not.
+- A rule for every object works until the next new object.
+
+</Recap>
+
+</Step>
+
+</Lesson>
