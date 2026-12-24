@@ -5,7 +5,7 @@ import { Path, RoverGlyph, Trail, WorldScene, useWorld } from "@/components/stag
 import { cn } from "@/lib/cn";
 import { clamp } from "@/lib/math/vec";
 import { DEFAULT_ROVER, PAYLOAD, type Pose, type World as SimWorld } from "@/lib/sim";
-import { type GainName, HEADING, PARK, type Plant, type Sample, slopeAt } from "./model";
+import { type GainName, HEADING, LIFT, PARK, type Plant, type Sample, slopeAt } from "./model";
 
 /**
  * GainSweep's drawings. The signal being controlled is the accent blue, the setpoint is ink, earlier runs are
@@ -70,6 +70,85 @@ function ticks([lo, hi]: [number, number], about = 5): number[] {
 
 const trim = (value: number): string => String(Math.round(value * 100) / 100);
 
+/**
+ * The package lift, drawn up the plot's left edge with the plot's own height scale, so the platform is always level
+ * with the curve. It is the lift of the code lab (`codelab/lift.tsx`) in a narrower frame: the same white board,
+ * yellow gearbox, blue spool and tray, dark shelves and package, and the same mark, which turns green when reached.
+ */
+function LiftColumn({ height, payload, extra, x, width, sy, mark, reached, bottom }: {
+  height: number;
+  payload: boolean;
+  extra: boolean;
+  x: number;
+  width: number;
+  sy: (cm: number) => number;
+  mark: number;
+  reached: boolean;
+  bottom: number;
+}) {
+  const small = width < 64;
+  const boardTop = 6;
+  const r = small ? 10.5 : 13;
+  const cx = x + width * 0.66;
+  const cy = boardTop + r + 5;
+  // The cord winds onto the drum inside the flange, 2 cm from the shaft on a flange of 2.6 cm.
+  const cord = cx + r * 0.77;
+  const face = sy(height);
+  const hook = face - (small ? 9 : 11);
+  const tray = { x: x + (small ? 11 : 13), to: cord + (small ? 6 : 8) };
+  const box = { x: tray.x + 2, width: small ? 18 : 23, height: small ? 15 : 19 };
+  const floor = sy(0) + 5;
+  const goal = reached ? "var(--green)" : "var(--yellow)";
+  const turn = `rotate(${((-(height / LIFT.cmPerRad) * 180) / Math.PI).toFixed(1)} ${cx.toFixed(1)} ${(cy - 1.5).toFixed(1)})`;
+  return (
+    <g aria-hidden data-lift-column={height.toFixed(1)}>
+      {/* the board everything is mounted on */}
+      <rect x={x} y={boardTop + 4} width={width} height={bottom - boardTop} rx={8} fill="var(--mat-edge)" />
+      <rect x={x} y={boardTop} width={width} height={bottom - boardTop} rx={8} fill="var(--mat)" />
+      {/* the height to reach: a shelf at the left, and a line across to the plot */}
+      <line x1={tray.x} x2={x + width - 2} y1={sy(mark)} y2={sy(mark)} stroke={goal} strokeWidth={2.5} strokeDasharray="5 4" strokeLinecap="round" />
+      <rect x={x + 2} y={sy(mark) + 3} width={tray.x - x - 4} height={5} rx={2} fill="var(--scene-shadow)" />
+      <rect x={x + 2} y={sy(mark)} width={tray.x - x - 4} height={5} rx={2} fill="var(--wall)" />
+      {/* the floor the platform starts on */}
+      <rect x={tray.x - 4} y={floor + 3} width={tray.to - tray.x + 8} height={5} rx={2} fill="var(--scene-shadow)" />
+      <rect x={tray.x - 4} y={floor} width={tray.to - tray.x + 8} height={5} rx={2} fill="var(--wall)" />
+      {/* the motor in its dark can, and the gearbox */}
+      <rect x={x + 5} y={cy - 2} width={width * 0.3} height={10} rx={3.5} fill="var(--scene-shadow)" />
+      <rect x={x + 5} y={cy - 5} width={width * 0.3} height={10} rx={3.5} fill="var(--wall)" />
+      <rect x={x + width * 0.24} y={cy - 3} width={cx - x - width * 0.24} height={12} rx={3} fill="var(--scene-shadow)" />
+      <rect x={x + width * 0.24} y={cy - 6} width={cx - x - width * 0.24} height={12} rx={3} fill="var(--crate-edge)" />
+      <rect x={x + width * 0.24} y={cy - 6} width={cx - x - width * 0.24} height={10} rx={3} fill="var(--crate)" />
+      {/* the cord, the hook and the tray it carries */}
+      <line x1={cord} x2={cord} y1={cy} y2={face} stroke="var(--wall)" strokeWidth={2} />
+      <circle cx={cord} cy={hook} r={2.75} fill="var(--mat)" stroke="var(--wall)" strokeWidth={2} />
+      <rect x={tray.x} y={face + 4} width={tray.to - tray.x} height={5} rx={2} fill="var(--scene-shadow)" />
+      {payload && (
+        <g>
+          <rect x={box.x} y={face - box.height} width={box.width} height={box.height} rx={2.5} fill="var(--crate-edge)" />
+          <rect x={box.x} y={face - box.height} width={box.width} height={box.height - 3} rx={2.5} fill="var(--crate)" />
+          <rect x={box.x + box.width * 0.4} y={face - box.height} width={box.width * 0.2} height={box.height - 3} fill="var(--crate-tape)" opacity={0.85} />
+        </g>
+      )}
+      {/* the weight added part way through a run: on top of the package, or on the tray */}
+      {extra && <rect x={box.x + box.width / 2 - 6} y={face - (payload ? box.height : 0) - 9} width={12} height={9} rx={2} fill="var(--ink-3)" />}
+      <rect x={tray.x} y={face} width={tray.to - tray.x} height={5} rx={2} fill="var(--accent-edge)" />
+      <rect x={tray.x} y={face} width={tray.to - tray.x} height={3} rx={1.5} fill="var(--accent)" />
+      {/* the spool, turning as it winds: one radian for each 2 cm */}
+      <circle cx={cx} cy={cy + 3} r={r} fill="var(--scene-shadow)" />
+      <circle cx={cx} cy={cy} r={r} fill="var(--accent-edge)" />
+      <circle cx={cx} cy={cy - 1.5} r={r - 1.5} fill="var(--accent)" />
+      <g transform={turn}>
+        {[0, 1, 2, 3].map((k) => {
+          const a = (k * Math.PI) / 2 + 0.5;
+          return <circle key={k} cx={cx + Math.cos(a) * r * 0.52} cy={cy - 1.5 + Math.sin(a) * r * 0.52} r={r * 0.15} fill="var(--accent-edge)" />;
+        })}
+        <circle cx={cx + r * 0.7} cy={cy - 1.5} r={1.75} fill="var(--eye)" />
+      </g>
+      <circle cx={cx} cy={cy - 1.5} r={r * 0.19} fill="var(--visor)" />
+    </g>
+  );
+}
+
 export type GhostLine = { id: number; samples: Sample[]; label: string };
 
 export type SweepPlotProps = {
@@ -119,7 +198,8 @@ export function SweepPlot({ plant, samples, ghosts, picked, y, spec, area, slope
     const column = lift ? (narrow ? 64 : 84) : 0;
     const left = (narrow ? 34 : 42) + column;
     const right = size.width - (narrow ? 10 : 16);
-    const top = 14;
+    // The lift's motor and spool stand above the highest point the plot can show, so the platform never meets them.
+    const top = lift ? 44 : 14;
     const bottom = size.height - 26;
     const [lo, hi] = y;
     const sx = (t: number) => left + (t / plant.duration) * (right - left);
@@ -153,37 +233,6 @@ export function SweepPlot({ plant, samples, ghosts, picked, y, spec, area, slope
       onScrub(clamp(next, 0, samples.length - 1));
     };
 
-    // The lift: a mast at the left of the plot, its platform at the height the curve has reached.
-    let liftArt: ReactNode = null;
-    if (lift) {
-      const x0 = narrow ? 6 : 10;
-      const x1 = x0 + column - (narrow ? 8 : 12);
-      const mid = (x0 + x1) / 2;
-      const py = sy(lift.height);
-      const crate = Math.min(26, (x1 - x0) * 0.42);
-      liftArt = (
-        <g>
-          <rect x={x0 + 3} y={top - 6} width={4} height={sy(0) - top + 6} rx={2} fill="var(--line-strong)" />
-          <rect x={x1 - 7} y={top - 6} width={4} height={sy(0) - top + 6} rx={2} fill="var(--line-strong)" />
-          <line x1={mid} y1={top + 2} x2={mid} y2={py} stroke="var(--ink-3)" strokeWidth={1.5} />
-          <rect x={mid - 17} y={top - 10} width={34} height={14} rx={4} fill="var(--tyre)" />
-          <circle cx={mid} cy={top - 3} r={5} fill="var(--surface)" stroke="var(--ink-2)" strokeWidth={1.5} />
-          {/* The mark to stop at, as a notch on the mast: the setpoint line carries on from it across the plot. */}
-          <rect x={x0} y={sy(set) - 1.5} width={x1 - x0} height={3} rx={1.5} fill="var(--ink)" opacity={0.75} />
-          <rect x={x0 + 9} y={py + 3} width={x1 - x0 - 18} height={5} rx={2.5} fill="var(--accent-edge)" />
-          <rect x={x0 + 9} y={py} width={x1 - x0 - 18} height={5} rx={2.5} fill={SIGNAL} />
-          {lift.payload && (
-            <g>
-              <rect x={mid - crate / 2 - (lift.extra ? 5 : 0)} y={py - crate * 0.8} width={crate} height={crate * 0.8} rx={3} fill="var(--crate)" stroke="var(--crate-edge)" strokeWidth={1.25} />
-              <line x1={mid - (lift.extra ? 5 : 0)} y1={py - crate * 0.8} x2={mid - (lift.extra ? 5 : 0)} y2={py} stroke="var(--crate-tape)" strokeWidth={3} />
-            </g>
-          )}
-          {lift.extra && <rect x={lift.payload ? mid + crate / 2 - 7 : mid - 7} y={py - 11} width={14} height={11} rx={2.5} fill="var(--ink-3)" />}
-          <rect x={x0 - 2} y={sy(0) + 8} width={x1 - x0 + 4} height={4} rx={2} fill="var(--ink-2)" />
-        </g>
-      );
-    }
-
     const tangent = (() => {
       if (!slope || !at || scrub === null) return null;
       const k = slopeAt(samples, scrub);
@@ -198,7 +247,8 @@ export function SweepPlot({ plant, samples, ghosts, picked, y, spec, area, slope
     content = (
       <svg width={size.width} height={size.height} className="absolute inset-0 block select-none" role="img" aria-label={label}>
         <clipPath id={clip}>
-          <rect x={left} y={top - 8} width={right - left} height={bottom - top + 8} />
+          {/* a little past the right edge, for the dot at the end of a finished run */}
+          <rect x={left} y={top - 8} width={right - left + 8} height={bottom - top + 8} />
         </clipPath>
         {ticks(y).map((v) => (
           <g key={v}>
@@ -225,7 +275,7 @@ export function SweepPlot({ plant, samples, ghosts, picked, y, spec, area, slope
               {spec.ceiling !== undefined && <line x1={left} x2={sx(spec.settle ?? plant.duration)} y1={sy(spec.ceiling)} y2={sy(spec.ceiling)} stroke={TARGET} strokeWidth={2} opacity={0.7} />}
             </g>
           )}
-          <line x1={lift ? left - (narrow ? 30 : 36) : left} x2={right} y1={sy(set)} y2={sy(set)} stroke="var(--ink)" strokeWidth={1.5} opacity={0.75} />
+          <line x1={left} x2={right} y1={sy(set)} y2={sy(set)} stroke="var(--ink)" strokeWidth={1.5} opacity={0.75} />
           {ghosts.map((g) => (
             <path key={g.id} d={line(g.samples)} fill="none" stroke={g.id === picked ? "var(--ink)" : "var(--ink-3)"} strokeWidth={g.id === picked ? 2.25 : 1.5} opacity={g.id === picked ? 0.9 : 0.4} strokeLinejoin="round" />
           ))}
@@ -277,7 +327,7 @@ export function SweepPlot({ plant, samples, ghosts, picked, y, spec, area, slope
             {tangent ? `${tangent.k >= 0 ? "+" : "−"}${Math.abs(tangent.k).toFixed(Math.abs(tangent.k) >= 10 ? 0 : 1)} ${plant.unit}/s` : `${at.t.toFixed(2)} s`}
           </text>
         )}
-        {liftArt}
+        {lift && <LiftColumn {...lift} x={narrow ? 6 : 10} width={column - (narrow ? 8 : 12)} sy={sy} mark={set} reached={Math.abs(lift.height - set) <= 0.2} bottom={size.height - 10} />}
         {onScrub && samples.length > 0 && (
           <rect
             x={left}
