@@ -1,0 +1,435 @@
+import { StopTimeline } from "./stop-timeline";
+
+<Lesson>
+
+<Step>
+
+## One loop, three speeds
+
+A rover has to dock at a wall. Its front must end up 0.25 to 0.35 m from the wall, and the yellow pad marks that place: the rover's centre is on the pad when its front is in that band.
+
+Here is your stop loop from lesson 4.3. It drives while the median of the last five readings is more than 0.30 m, then stops. This sensor has no glitches. Three rovers run the loop, each at its own speed.
+
+<Try>Press Run and watch where each rover stops.</Try>
+
+<BatchRunner
+  scene="dock-wall"
+  program={{ type: "python", code: "from toolbox import median_of\n\ndef approach(speed):\n    readings = [robot.range()]\n    robot.drive(speed, 0)\n    while median_of(readings[-5:]) > 0.3:\n        sleep(0.05)\n        readings.append(robot.range())\n    robot.stop()\n    sleep(0.2)\n" }}
+  variants={[
+    { label: "0.1 m/s", call: "approach(0.1)", seed: 1 },
+    { label: "0.25 m/s", call: "approach(0.25)", seed: 5 },
+    { label: "0.5 m/s", call: "approach(0.5)", seed: 1 },
+  ]}
+  notes={[{ when: "True", text: "Front {sim.values('range-true')[-1]:.2f} m from the wall." }]}
+  maxTime={15}
+  gate="ran"
+/>
+
+The slow rover stops 0.29 m from the wall. The middle one stops at 0.26 m. The fast one stops at 0.22 m: 8 cm closer than the loop asked for, and outside the dock. No reading was wrong.
+
+</Step>
+
+<Step>
+
+## Put a number on it
+
+One loop, one sensor, three stopping places. The only thing that changed was the speed.
+
+The middle of the pad is where the rover stands when its front is exactly 0.30 m from the wall. A fourth rover runs the loop at 0.4 m/s, a speed you have not seen yet.
+
+<Try>Set your guess, lock it in, then press Run.</Try>
+
+<PredictPanel
+  question="At 0.4 m/s, how far past the middle of the pad does the rover stop?"
+  guess={{ label: "Past the middle of the pad", unit: "cm", min: 0, max: 20, step: 1, answer: "measured", tolerance: 3 }}
+  explain="It stops 6 cm past the middle. At 0.5 m/s it was 8 cm, and at 0.1 m/s about 1 cm. The loop did what it was told. But between the wall crossing 0.30 m and the wheels standing still, time passes, and the rover drives on through all of it. The faster it drives, the further that takes it."
+>
+  <BatchRunner
+    scene="dock-wall"
+    program={{ type: "python", code: "from toolbox import median_of\n\ndef approach(speed):\n    readings = [robot.range()]\n    robot.drive(speed, 0)\n    while median_of(readings[-5:]) > 0.3:\n        sleep(0.05)\n        readings.append(robot.range())\n    robot.stop()\n    sleep(0.2)\n" }}
+    variants={[{ label: "0.4 m/s", call: "approach(0.4)", seed: 2 }]}
+    notes={[{ when: "True", text: "Front {sim.values('range-true')[-1]:.2f} m from the wall." }]}
+    measure="worst-miss"
+    unit="cm"
+    maxTime={15}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Where the time goes
+
+Four things take time between the wall crossing the line and the rover standing still.
+
+The sensor has not made its next reading yet. Then the median needs three of its last five readings under 0.30 m, so two more must come in. The loop is asleep until its next check. And once the loop says stop, the wheels take a moment to do it.
+
+The picture shows the rover where it ends up. The coloured bar is the delay, split into those four parts.
+
+<Try>Move the Speed slider, then the Median window slider. Watch which part of the bar grows.</Try>
+
+<StopTimeline />
+
+Speed changes the distance, not the time. The window changes the time. And braking, the motors' part, is the smallest of the four. Most of the delay is waiting and filtering.
+
+</Step>
+
+<Step>
+
+## Names for the delay
+
+The time from something happening in the world to the robot's command changing is its <Term def="The time from something happening in the world to the robot's command changing.">reaction time</Term>. On the bar, that is the first three parts: the two waits and the median. With a median of 5 they add up to 0.15 s.
+
+After the command changes, the wheels still have to stop. That is the <Term def="The time the wheels take to stop once they are told to.">braking time</Term>: about 0.01 s for this rover.
+
+The distance a robot covers from the moment it should stop until it stands still is its <Term def="The distance a robot covers from the moment it should stop until it stands still.">stopping distance</Term>.
+
+<Callout tone="math" title="Stopping distance">
+
+Stopping distance ≈ speed × (reaction time + braking time)
+
+For this rover with a median of 5, that is speed × (0.15 + 0.01), or speed × 0.16. At 0.5 m/s it comes to 8 cm. At 0.1 m/s it is under 2 cm.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Work out a stopping distance
+
+<NumericAnswer answer={0.048} unit="m" tolerance={0.002} hint="Add the two times first. Then distance is speed × time." explain="0.3 × (0.15 + 0.01) = 0.048 m, about 5 cm. The rover stops about 0.25 m from the wall, on the very edge of the dock.">
+
+The rover drives at 0.3 m/s. Its reaction time is 0.15 s and its braking time is 0.01 s. How far does it travel after the wall crosses 0.30 m?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: stop on the line at any speed
+
+The delay will not go away. So start stopping early, by the stopping distance. Then the rover ends up 0.30 m from the wall whatever its speed.
+
+The loop below already does its part. It stops when the median is under `gap`, and `gap` is 0.30 m plus `stop_distance(speed)`. The function adds up the delay. The last step is yours.
+
+<CodeLab
+  id="too-late-stop-distance"
+  kind="rover"
+  scene="dock-wall"
+  toolbox={["median_of"]}
+  saves={["stop_distance"]}
+  show={{ range: true }}
+  recorder={["wheels", "range"]}
+  variants={[
+    { call: "approach(0.1)", seed: 1 },
+    { call: "approach(0.25)", seed: 2 },
+    { call: "approach(0.5)", seed: 3 },
+    { label: "Loaded", call: "approach(0.5)", payload: true, seed: 4 },
+  ]}
+  checks={[
+    { type: "trace", signal: "range-true", stat: "final", min: 0.25, max: 0.35, label: "Stop in the dock: front 0.25 to 0.35 m from the wall", fail: "The front stopped {value} m from the wall. The dock is 0.25 to 0.35 m from it." },
+    { type: "no-collisions", label: "Touch nothing" },
+    { type: "expr", python: "abs(stop_distance(0.4) - 2 * stop_distance(0.2)) < 1e-9 and stop_distance(0.4) > 0", label: "`stop_distance()` doubles when the speed doubles", fail: "`stop_distance(0.2)` gave {round(stop_distance(0.2), 3)} m and `stop_distance(0.4)` gave {round(stop_distance(0.4), 3)} m. In the same time, a rover going twice as fast travels twice as far." },
+    { type: "finish-within", seconds: 15 },
+  ]}
+  notes={[
+    { when: "'0.30-stop_distance' in sim.source.replace(' ', '') or '0.3-stop_distance' in sim.source.replace(' ', '')", on: "fail", text: "Your `gap` is 0.30 minus the stopping distance. That is closer to the wall, so the rover brakes later. To brake early, the gap has to be bigger than 0.30." },
+    { when: "stop_distance(0.5) > 0.5", on: "fail", text: "Your `stop_distance(0.5)` is {stop_distance(0.5):.2f} m. That is far more than the 8 cm it really needs, so the rover stops much too early. Distance is speed times time." },
+    { when: "abs(stop_distance(0.5) - 0.5 * REACTION) < 1e-9", on: "pass", text: "This passes without `BRAKING`, because braking takes this rover only half a centimetre at full speed. Add it anyway: on a heavier robot it is not small." },
+  ]}
+  hint="Stop all four rovers in the dock to continue."
+  maxTime={20}
+  blankChoices={[["delay", "speed + delay", "speed * delay", "speed / delay"]]}
+  hints={[
+    "How far does the rover travel during the reaction time and the braking time, at this speed?",
+    "Distance is speed × time. The time is already worked out on the line above: `delay`.",
+    "A conveyor belt moves at 2 m/s. A box rides on it for 1.5 s. It travels `2 * 1.5` metres. Yours is the same sum with the rover's names.",
+  ]}
+  starter={`
+    from toolbox import median_of
+
+    # measured: seconds from the line
+    # being crossed to the stop command
+    REACTION = 0.15
+    # seconds the wheels take to stop
+    BRAKING = 0.01
+
+    def stop_distance(speed):
+        delay = REACTION + BRAKING
+        return ___
+
+    def approach(speed):
+        log = [robot.range()]
+        robot.drive(speed, 0)
+        # start stopping at this gap
+        gap = 0.30 + stop_distance(speed)
+        while median_of(log[-5:]) > gap:
+            sleep(0.05)
+            log.append(robot.range())
+        robot.stop()
+        sleep(0.2)
+
+    # Try it (checks run their own call):
+    approach(0.5)
+  `}
+  solution={`
+    from toolbox import median_of
+
+    # measured: seconds from the line
+    # being crossed to the stop command
+    REACTION = 0.15
+    # seconds the wheels take to stop
+    BRAKING = 0.01
+
+    def stop_distance(speed):
+        delay = REACTION + BRAKING
+        # distance = speed × time
+        return speed * delay
+
+    def approach(speed):
+        log = [robot.range()]
+        robot.drive(speed, 0)
+        # start stopping at this gap
+        gap = 0.30 + stop_distance(speed)
+        while median_of(log[-5:]) > gap:
+            sleep(0.05)
+            log.append(robot.range())
+        robot.stop()
+        sleep(0.2)
+
+    # Try it (checks run their own call):
+    approach(0.5)
+  `}
+>
+  Fill in the blank so `stop_distance()` returns how far the rover travels, in metres, during the delay. Four rovers try your program: three speeds, and one at 0.5 m/s with the package on.
+</CodeLab>
+
+When all four stop in the dock, `stop_distance()` goes into your toolbox.
+
+</Step>
+
+<Step>
+
+## Break it: a smoother filter
+
+Suppose the sensor starts to glitch more, so you widen the median from 5 readings to 15. Here is the program with that one change: `log[-15:]`. Nothing else is touched.
+
+<Try>Lock in your prediction, then press Run code.</Try>
+
+<PredictPanel
+  question="At 0.5 m/s, with a median of 15, where does the rover stop?"
+  options={[
+    { label: "In the dock, as before", feedback: "For that, the reaction time would have to stay 0.15 s. But the middle one of 15 readings is 7 readings old, not 2." },
+    { label: "Closer to the wall", correct: true },
+    { label: "Further from the wall", feedback: "For that, the wider median would have to notice the wall sooner. A wider window notices later." },
+  ]}
+  explain="It stops 0.19 m from the wall, 11 cm past the line. A median of 15 lags 7 readings, which is 0.35 s, so the reaction time is now about 0.40 s. The function still plans for 0.15 s. That number was measured for one filter. Change the filter and you have to measure again."
+>
+  <CodeLab
+    id="too-late-fifteen"
+    kind="rover"
+    scene="dock-wall"
+    toolbox={["median_of"]}
+    show={{ range: true }}
+    recorder={["wheels", "range"]}
+    gate={false}
+    variants={[
+      { call: "approach(0.5)", seed: 3 },
+      { call: "approach(0.25)", seed: 2 },
+      { call: "approach(0.1)", seed: 1 },
+    ]}
+    checks={[
+      { type: "trace", signal: "range-true", stat: "final", min: 0.25, max: 0.35, label: "Stop in the dock: front 0.25 to 0.35 m from the wall", fail: "The front stopped {value} m from the wall. The dock is 0.25 to 0.35 m from it." },
+      { type: "no-collisions", label: "Touch nothing" },
+    ]}
+    maxTime={20}
+    starter={`
+      from toolbox import median_of
+
+      # measured for a median of 5: seconds
+      # from the line to the stop command
+      REACTION = 0.15
+      # seconds the wheels take to stop
+      BRAKING = 0.01
+
+      def stop_distance(speed):
+          delay = REACTION + BRAKING
+          return speed * delay
+
+      def approach(speed):
+          log = [robot.range()]
+          robot.drive(speed, 0)
+          gap = 0.30 + stop_distance(speed)
+          while median_of(log[-15:]) > gap:
+              sleep(0.05)
+              log.append(robot.range())
+          robot.stop()
+          sleep(0.2)
+
+      # Try it (checks run their own call):
+      approach(0.5)
+    `}
+    solution={`
+      from toolbox import median_of
+
+      # a median of 15 lags 0.35 s
+      REACTION = 0.40
+      # seconds the wheels take to stop
+      BRAKING = 0.01
+
+      def stop_distance(speed):
+          delay = REACTION + BRAKING
+          return speed * delay
+
+      def approach(speed):
+          log = [robot.range()]
+          robot.drive(speed, 0)
+          gap = 0.30 + stop_distance(speed)
+          while median_of(log[-15:]) > gap:
+              sleep(0.05)
+              log.append(robot.range())
+          robot.stop()
+          sleep(0.2)
+
+      # Try it (checks run their own call):
+      approach(0.5)
+    `}
+  />
+</PredictPanel>
+
+Now change `REACTION` to 0.40 and run it again. All three rovers stop in the dock, 0.29 to 0.32 m from the wall.
+
+</Step>
+
+<Step>
+
+## A box that moves
+
+One last room. In place of the wall there is a box, and the rover stops 0.30 m from it with your `stop_distance()`. A second later, someone pushes the box toward the rover.
+
+Read the program before you answer. Look at what it does after `robot.stop()`.
+
+<Try>Lock in your prediction, then press Run code.</Try>
+
+<PredictPanel
+  question="The box comes toward the stopped rover. What happens?"
+  options={[
+    { label: "The rover backs away to keep 0.30 m", feedback: "For that, something would have to read the sensor after the stop. After robot.stop() this program only waits. Nothing is left running to back away." },
+    { label: "The box runs into the rover", correct: true },
+    { label: "The rover stops the box", feedback: "For that, the rover would have to push back. Its wheels are told to do nothing, and it weighs less than the box. The box shoves it along." },
+  ]}
+  explain="The rover stops 0.30 m from the box at about 3 s. The box starts to move at 4 s, touches the rover at 6 s and shoves it back 0.3 m. The readings said so all the way, and nothing was looking at them. The program stopped once and was done. Holding a distance means measuring and correcting for as long as the job lasts. That is the next chapter."
+>
+  <CodeLab
+    id="too-late-moving-box"
+    kind="rover"
+    scene="moving-box"
+    toolbox={["median_of", "stop_distance"]}
+    show={{ range: true }}
+    recorder={["wheels", "range"]}
+    readOnly
+    gate={false}
+    checks={[{ type: "no-collisions", label: "Touch nothing", fail: "The box ran into the rover." }]}
+    maxTime={12}
+    starter={`
+      from toolbox import median_of
+      from toolbox import stop_distance
+
+      log = [robot.range()]
+      robot.drive(0.25, 0)
+      gap = 0.30 + stop_distance(0.25)
+      while median_of(log[-5:]) > gap:
+          sleep(0.05)
+          log.append(robot.range())
+      robot.stop()
+      # nothing left to do but wait
+      sleep(6)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: a faster robot
+
+<NumericAnswer answer={0.48} unit="m" tolerance={0.01} hint="Add the reaction time and the braking time, then multiply by the speed." explain="1.2 × (0.25 + 0.15) = 0.48 m. A rover that has to stop 0.5 m from a person must start stopping when it is about a metre away.">
+
+A delivery rover drives at 1.2 m/s. Its reaction time is 0.25 s and its braking time is 0.15 s. What is its stopping distance?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: what to change
+
+<Quiz>
+
+Your rover drives at 0.5 m/s with a median of 5. Which change shortens its stopping distance the most?
+
+<Option correct>Taking the median of 3 readings instead of 5</Option>
+<Option feedback="That saves 0.005 s. At 0.5 m/s it is 2.5 mm. The filter is a far bigger part of the delay than the brakes.">Brakes that stop the wheels in 0.005 s instead of 0.01 s</Option>
+<Option feedback="Less noise does not shorten the delay by itself. It would let you use a shorter window, and that is what saves time.">A sensor with less noise</Option>
+
+<Explain>
+
+A median of 3 lags 1 reading instead of 2. That is 0.05 s less, which is 2.5 cm at 0.5 m/s: ten times what the better brakes save. The price is the one lesson 4.3 found: a shorter window lets more glitches through.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the package
+
+<Quiz>
+
+With the package on, braking takes 0.02 s instead of 0.01 s. The loaded rover still stopped in the dock with the same `stop_distance()`. Why?
+
+<Option correct>The extra braking time is under 5 mm of travel at 0.46 m/s, and the dock is 10 cm wide</Option>
+<Option feedback="The sensor does not know about the package. It makes 20 readings a second, loaded or not.">The package makes the sensor react faster</Option>
+<Option feedback="A loaded rover needs a little more braking time, as lesson 2.1 showed. Here the extra is too small to matter.">Loaded rovers do not need to brake</Option>
+
+<Explain>
+
+The load takes the rover's top speed down to 0.46 m/s, and 0.01 s more at that speed is 4.6 mm. Braking is the smallest part of this rover's delay, so doubling it changes little. On a heavy robot that takes a second to stop, it would be the largest part.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Reaction time is waiting for a reading, plus the filter's lag, plus waiting for the loop. Braking comes after it.
+- Stopping distance ≈ speed × (reaction time + braking time). For this rover with a median of 5, that is about speed × 0.16.
+- Start stopping earlier when you go faster. Measure again whenever the filter, the loop or the sensor changes.
+- `stop_distance()` is in your toolbox.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: be the stop loop">
+
+The code labs on this page run in the simulator only. So on a real rover you are the loop, and the reaction time is yours.
+
+Put a box 1.5 m ahead of the rover on a hard floor and connect it below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Leave the top speed at 50%. Hold the pad straight forward and press Stop when the distance reads 0.30 m. Measure the gap to the box with a tape measure. Then do it again at 25%.
+
+Expect to stop late both times, and later at the higher speed. Time the rover over a metre to find its speed: your reaction time is (0.30 − gap) ÷ speed. For a person it is often 0.3 to 0.5 s, against the simulator's 0.15 s. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>

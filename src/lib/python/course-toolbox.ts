@@ -83,6 +83,22 @@ def turn(degrees):
     return s[len(s) // 2]
 `,
   },
+  // 4.5: how far the rover travels between the wall crossing the line and the wheels standing still.
+  {
+    name: "stop_distance",
+    lesson: "4.5",
+    source: `# measured: seconds from the line
+# being crossed to the stop command
+REACTION = 0.15
+# seconds the wheels take to stop
+BRAKING = 0.01
+
+def stop_distance(speed):
+    delay = REACTION + BRAKING
+    # distance = speed × time
+    return speed * delay
+`,
+  },
   // 5.4: the steering signal for a line follower. Right minus left, so it is positive when the tape is to the left.
   {
     name: "line_error",
