@@ -4370,7 +4370,7 @@ const tests = {
     result = await t.runToEnd();
     same([result.passed, await t.chips()], [true, ["pass", "pass"]], `the line: ${brief(result)}`);
     check((await t.statusText()).includes("move_straight() is in your toolbox now"), await t.statusText());
-    same(await headerOf(t), "Hand 0.20, -0.04 m", "the header at the end of the line");
+    same(await headerOf(t), "Hand 0.20, −0.04 m", "the header at the end of the line");
     return t;
   },
 
