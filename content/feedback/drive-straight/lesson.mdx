@@ -118,7 +118,7 @@ Each finished run stays on the plot in grey and gets a row in the table.
   initial={{ kp: 0.5 }}
   disturbance="Knock it 20°"
   ghosts={5}
-  gate={{ type: "tried", count: 3 }}
+  gate={{ type: "tried", count: 3, disturbed: true }}
 />
 
 At 0.5 /s the rover goes through the doorway 8.9 cm off the line. At 2 /s it is 2.6 cm off, at 5 /s 1.1 cm and at 10 /s 0.5 cm. At 0.2 /s and below it still touches the door frame.

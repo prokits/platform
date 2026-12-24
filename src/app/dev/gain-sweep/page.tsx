@@ -13,7 +13,7 @@ export default function Page() {
         </Step>
         <Step>
           <p>5.3: hold a heading to the doorway, and knock it.</p>
-          <GainSweep plant="heading" gains={{ kp: [0.1, 50] }} log initial={{ kp: 0.2 }} disturbance="Knock it 20°" gate={{ type: "tried", count: 3 }} />
+          <GainSweep plant="heading" gains={{ kp: [0.1, 50] }} log initial={{ kp: 0.2 }} disturbance="Knock it 20°" gate={{ type: "tried", count: 3, disturbed: true }} />
         </Step>
         <Step>
           <p>5.5: would a smaller gain cure the overshoot?</p>

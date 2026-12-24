@@ -34,8 +34,8 @@ import { usePrediction, usePredictionLock } from "./prediction";
 export type GainSweepShow = "slope" | "area" | "terms";
 
 export type GainSweepGate =
-  /** This many different settings have been run to the end. */
-  | { type: "tried"; count: number }
+  /** This many different settings have been run to the end; with `disturbed`, the `disturbance` button was pressed in one of them. */
+  | { type: "tried"; count: number; disturbed?: boolean }
   /** A run has met `spec`. */
   | { type: "met-spec" }
   /** Each of these has happened in some run. */
@@ -181,7 +181,7 @@ export function GainSweep({ plant: plantName, law = "pid", gains: ranges = {}, i
 
   // Gates look at the runs the learner made, not at the one shown for them at the start.
   const mine = results.filter((r) => r.mine);
-  const [tally, setTally] = useState<{ counted: number; settings: string[]; seen: Behaviour[]; met: boolean; above: boolean }>({ counted: 0, settings: [], seen: [], met: false, above: false });
+  const [tally, setTally] = useState<{ counted: number; settings: string[]; seen: Behaviour[]; met: boolean; above: boolean; pushed: boolean }>({ counted: 0, settings: [], seen: [], met: false, above: false, pushed: false });
   const latestMine = mine[0];
   if (latestMine && latestMine.id > tally.counted) {
     // Fold the newest run into what has been seen so far. Runs drop off the list after a while; the tally does not.
@@ -191,14 +191,18 @@ export function GainSweep({ plant: plantName, law = "pid", gains: ranges = {}, i
       seen: [...new Set([...tally.seen, ...latestMine.seen])],
       met: tally.met || latestMine.ok === true,
       above: tally.above || (gate?.type === "tried-above" && latestMine.gains[gate.gain] >= gate.value - 1e-9),
+      pushed: tally.pushed || latestMine.pushedAt !== null,
     });
   }
   const triedCount = tally.settings.length;
   let done = false;
   let hint = "";
   if (gate?.type === "tried") {
-    done = triedCount >= gate.count;
-    hint = `Run ${gate.count} different settings. ${triedCount} so far.`;
+    // With reduced motion a run is not played, so there is no moment to press the button in: it is not asked for.
+    const pushNeeded = gate.disturbed === true && disturbance !== undefined && !still && !tally.pushed;
+    const enough = triedCount >= gate.count;
+    done = enough && !pushNeeded;
+    hint = enough && pushNeeded ? `Press “${disturbance}” during a run.` : `Run ${gate.count} different settings${pushNeeded ? `, and press “${disturbance}” during one` : ""}. ${triedCount} so far.`;
   } else if (gate?.type === "met-spec") {
     done = tally.met;
     hint = "Find a setting that lands in the green target.";

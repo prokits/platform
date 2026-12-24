@@ -1288,7 +1288,7 @@ under it, so one setting can be compared with the last. A global.
 | `ghosts` | How many earlier runs stay on the plot. Defaults to 5. |
 | `view` | `"plot"` leaves out the picture of the rover, `"stage"` the plot. Defaults to `"both"`. The lift's picture is part of its plot. |
 | `prerun` | `true` shows a finished run with the starting gains before the learner has pressed anything, marked "(start)" in the table. That is already what happens with no sliders and inside a `<PredictPanel>`. |
-| `gate` | `{ type: "tried", count }`: that many different settings have been run to the end. `{ type: "met-spec" }`: a run has met `spec`. `{ type: "saw", behaviours }`: each of `"overshoot"`, `"oscillation"`, `"sag"`, `"contact"` listed has happened in some run. `{ type: "tried-above", gain: "kd", value: 0.5 }`: a run has finished with that gain at or above the value. Only runs the learner started count. |
+| `gate` | `{ type: "tried", count }`: that many different settings have been run to the end; add `disturbed: true` to ask as well that the `disturbance` button was pressed during one of them (not asked for with reduced motion, where a run is not played). `{ type: "met-spec" }`: a run has met `spec`. `{ type: "saw", behaviours }`: each of `"overshoot"`, `"oscillation"`, `"sag"`, `"contact"` listed has happened in some run. `{ type: "tried-above", gain: "kd", value: 0.5 }`: a run has finished with that gain at or above the value. Only runs the learner started count. |
 
 The table under the plot has a row for each run: when it settled, and for parking the closest it came to the wall
 and the wheel shake (the spread of the wheel speed over the last two seconds); for the heading, how far off the
