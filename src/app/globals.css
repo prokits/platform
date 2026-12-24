@@ -27,7 +27,9 @@
 
   --ink: #12151f;
   --ink-2: #434a5c;
-  --ink-3: #6a7285;
+  /* ink-3 is the lightest ink that still reads as text: 4.5 to 1 or better on white, on sunken, on the stage and on
+     every soft tint. ink-4 is for marks that are not read (rules, ticks, disabled controls). */
+  --ink-3: #626a7d;
   --ink-4: #a4abba;
 
   --line: #e6e9f0;
@@ -40,26 +42,27 @@
   --on-accent: #ffffff;
   --mark: rgb(255 213 46 / 0.62);
 
-  --red: #d93a45;
-  --green: #12864a;
-  --blue: #1c7ed6;
+  /* Each of these reads as text at 4.5 to 1 or better on white, on sunken and on its own soft tint. */
+  --red: #cc2c3b;
+  --green: #007c41;
+  --blue: #006ec5;
   --violet: #7048e8;
-  --cyan: #0a8296;
-  --orange: #cf4d08;
+  --cyan: #00768a;
+  --orange: #c03f00;
   --yellow: #f2b600;
-  --pink: #d6336c;
+  --pink: #cb2663;
 
   --red-edge: #a82832;
   --green-edge: #0b6336;
 
-  --red-soft: rgb(217 58 69 / 0.1);
-  --green-soft: rgb(18 134 74 / 0.11);
-  --blue-soft: rgb(28 126 214 / 0.1);
+  --red-soft: rgb(204 44 59 / 0.1);
+  --green-soft: rgb(0 124 65 / 0.11);
+  --blue-soft: rgb(0 110 197 / 0.1);
   --violet-soft: rgb(112 72 232 / 0.1);
-  --cyan-soft: rgb(10 130 150 / 0.11);
-  --orange-soft: rgb(207 77 8 / 0.11);
+  --cyan-soft: rgb(0 118 138 / 0.11);
+  --orange-soft: rgb(192 63 0 / 0.11);
   --yellow-soft: rgb(242 182 0 / 0.18);
-  --pink-soft: rgb(214 51 108 / 0.1);
+  --pink-soft: rgb(203 38 99 / 0.1);
   --accent-soft: rgb(52 87 255 / 0.1);
 
   --grid: rgb(18 21 31 / 0.06);
