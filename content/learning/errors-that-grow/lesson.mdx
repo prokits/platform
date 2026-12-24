@@ -1,0 +1,225 @@
+import { GrowingMiss } from "./growing-miss";
+
+<Lesson>
+
+<Step>
+
+## A failure, slowed down
+
+In the last lesson the sample driver's network failed when it was set down pointing at the block, and it was over within a second. Here is one of 100 more starts, and this failure takes longer.
+
+The grey band is where the driving it learned from was, 19 times in 20.
+
+<Try>Play the run at half speed. When does the line leave the grey band?</Try>
+
+<TeachRecorder id="errors-that-grow" from="teach-by-driving" modes={["replay"]} gate="watched" />
+
+Below the band the rover is nearer a wall than the driver almost ever was. Hardly any example comes from there, so the network's turn is a guess. When the guess is wrong, it takes the rover nearer still.
+
+</Step>
+
+<Step>
+
+## Small mistakes, growing
+
+This is a run by the sample driver's network, close up. If you used the sample driving, it is the run you just watched. The rover was set down turned 36° toward the outer wall, and it has just straightened up.
+
+The sample driver is a rule, so the page can ask at every moment how hard it would turn there.
+
+<Try>Drag the slider slowly. Watch the two arrows come apart.</Try>
+
+<GrowingMiss />
+
+At first the network turns almost as the driver would. Then it turns a little too hard, and the rover points too far left. There the readings are less like any example, and the next miss is bigger. The rover left the grey band only at 1.5 s, long after the arrows came apart.
+
+A copied policy's small mistakes take it to places it never saw, and there it makes bigger ones. This is called <Term def="When a copied policy's small mistakes take it to situations its examples never showed, where it makes bigger mistakes.">compounding error</Term>.
+
+</Step>
+
+<Step>
+
+## More of the same?
+
+<PredictPanel
+  question="One fix to try: drive more. Three more laps the same way, six in all. From how many of the same 30 starts will the new network get round?"
+  options={[
+    { label: "Many more", feedback: "For that, the new laps would have to go where the old ones didn't. Six careful laps are six laps near the middle." },
+    { label: "About the same", correct: true },
+    { label: "Fewer", feedback: "For that, the new laps would have to teach it something wrong. More examples from the same places seldom hurt much, and seldom help much either." },
+  ]}
+  explain="The sample driver's network gets round from 24 with six laps, against 25 with three. It has twice the examples, and they come from the same places. The starts that fail need examples from places the driving never goes."
+>
+  <TeachRecorder id="errors-that-grow" from="teach-by-driving" network="more-laps" tests={[{ label: "30 starts", starts: 30 }]} />
+</PredictPanel>
+
+<Reveal label="If your own network gets round from nearly all 30">
+
+Look at your green trail: it probably weaves. A steering key turns the rover fully or not at all, so laps driven with keys are full of small recoveries. Your examples already show how to get back to the middle, and the next step is about giving a network just that.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Take over
+
+The examples it needs are from the places where it goes wrong. So let the network drive, and take the wheel when it gets into trouble. The page writes down only what you do.
+
+<Try>Press "Let it drive". When the rover heads for a wall, steer it back to the middle, then let go. After ten starts, train and test.</Try>
+
+<TeachRecorder
+  id="errors-that-grow"
+  from="teach-by-driving"
+  network="takeovers"
+  modes={["takeover", "train", "test"]}
+  tests={[{ label: "30 starts", starts: 30 }]}
+  gate="tested"
+/>
+
+If you would rather not steer, the sample driver can do it. It takes over when the rover is nearer a wall than 6 cm or turned more than 25° from the corridor, and lets go once the rover is back in the middle.
+
+<Reveal label="This idea has a name">
+
+Run the learned policy, let the teacher say what it should have done in the places it went, add those examples and train again. That is DAgger (Ross, Gordon and Bagnell, 2011). Letting a person decide when to take over, as you did, is a version called HG-DAgger (Kelly and others, 2019).
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The other way round
+
+The sample driver took the wheel seven times. Those 162 examples brought its network from 25 of the 30 starts to all 30.
+
+There is another way to show the network new places. Leave the takeovers out, go back to the three laps, and add one lap clockwise.
+
+<Try>Drive one lap clockwise, or use the sample driving. Then train and run both tests.</Try>
+
+<TeachRecorder
+  id="errors-that-grow"
+  from="teach-by-driving"
+  network="other-way"
+  tests={[
+    { label: "30 starts", starts: 30 },
+    { label: "Clockwise", way: "clockwise" },
+  ]}
+  gate="tested"
+/>
+
+For the sample driver, one lap the other way did as much as the takeovers: 30 of 30 again. It laps clockwise too, in 19.2 s.
+
+Both fixes give the network the same thing: examples from situations the first three laps never showed.
+
+</Step>
+
+<Step>
+
+## The same 30 starts
+
+These are the sample driver's networks, side by side.
+
+| Learned from | Examples | Got round |
+| --- | --- | --- |
+| 3 laps | 1,157 | 25 of 30 |
+| 6 laps | 2,310 | 24 of 30 |
+| 3 laps and 7 takeovers | 1,319 | 30 of 30 |
+| 3 laps and 1 lap clockwise | 1,544 | 30 of 30 |
+
+<Quiz>
+
+Every network was tested from the same 30 starts. Why?
+
+<Option feedback="Thirty new starts would take no longer to run.">To save time</Option>
+<Option feedback="It never learns from a test. It learns only from its examples, and the 30 starts are not among them.">Because the network remembers the starts</Option>
+<Option correct>So that a difference comes from the network, not from easier or harder starts</Option>
+
+<Explain>
+
+Two sets of 30 starts differ by chance, and one may be easier. On the same starts, the only thing that changed is the network.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: a small mistake
+
+<Quiz>
+
+A copied policy makes a small mistake and ends up 3 cm nearer a wall than in any of its examples. What usually happens next?
+
+<Option correct>A bigger mistake: no example shows what to do from there</Option>
+<Option feedback="It would need examples of getting back from there. It copies its examples, and none of them were this near a wall.">It corrects itself, because a network smooths out small errors</Option>
+<Option feedback="It is a small distance for a person. For the network it is a place with no examples.">Nothing much: 3 cm is small</Option>
+
+<Explain>
+
+Its turn there is a guess. A wrong guess takes it further from its examples, where the next guess is worse.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: clockwise
+
+<Quiz>
+
+In lesson 10.2 the sample driver's network had learned from three anticlockwise laps. What did it do when it was started clockwise?
+
+<Option feedback="For that it needs examples of a right-hand corner. It had none until this lesson's clockwise lap.">It lapped clockwise, only more slowly</Option>
+<Option feedback="Nothing in its examples turns round, and nothing tells it which way it is meant to go.">It turned round and went anticlockwise</Option>
+<Option correct>It touched a wall in the first corner, at 3.7 s</Option>
+
+<Explain>
+
+Every corner in its laps turned left. Clockwise, the first corner turns right, and no example showed what to do there.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: drift
+
+<Quiz>
+
+In lesson 7.2 one tyre was 0.6% larger than the other. After 2 m the estimate was 8.6 cm out to the side. How far out was it after 4 m?
+
+<Option feedback="That would be right if the heading were wrong by a fixed amount. The heading error grows on the way, so twice the distance gives four times the sideways error.">About 17 cm</Option>
+<Option correct>About 34 cm</Option>
+<Option feedback="Nothing puts the estimate right on the way, so the error keeps growing.">Still 8.6 cm</Option>
+
+<Explain>
+
+There a heading error fed the sideways error, metre after metre. A copied policy's mistakes feed themselves: each one puts it where the next is bigger.
+
+So far a network has learned from somebody's driving. In the next lesson, You get what you reward, nobody drives at all. You write down only what counts as good driving, and a search finds the policy that scores best. That is often not the driving you had in mind.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A copied policy's small mistakes take it to places no example came from, where its mistakes are bigger. That is compounding error.
+- More of the same driving hardly helps. Three more laps left the sample driver's network at 24 of 30, against 25 from three.
+- Examples from where it goes wrong do help. Taking over when it got into trouble brought it to 30, and so did one lap the other way.
+- Compare networks on the same starts, so that a difference comes from the network.
+
+</Recap>
+
+</Step>
+
+</Lesson>
