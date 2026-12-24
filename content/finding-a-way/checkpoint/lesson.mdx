@@ -1,0 +1,641 @@
+import { AnswersByPart } from "./answers-by-part";
+
+<Lesson>
+
+<Step>
+
+## Eight more runs that fail
+
+Here are eight short runs from chapters 5 to 8. Each one fails. Watch it, then say what went wrong.
+
+This time the answer is always one of four parts of the robot's program:
+
+- **Control** (chapter 5): how it turns an error into a command.
+- **Decisions** (chapter 6): how it picks what to do next.
+- **Position** (chapter 7): where it thinks it is.
+- **Planning** (chapter 8): the route it means to take.
+
+Each clip plays once by itself. After that, drag the timeline back and forth as often as you like. You get one answer for each clip, and then the clip shows the moment it went wrong.
+
+Nothing here is marked, and nothing holds you back. Continue is always open.
+
+</Step>
+
+<Step>
+
+## Clip 1: parked, but not still
+
+The program is one line in a loop, as in lesson 5.2: the speed is a gain times the error. It should bring the rover to 0.30 m from the wall and hold it there.
+
+<ClipQuiz
+  id="checkpoint8-proportional"
+  replay={{
+    scene: "dock-wall",
+    duration: 6,
+    code: `
+      KP = 20
+
+      while True:
+          error = robot.range() - 0.30
+          robot.drive(KP * error, 0)
+          sleep(0.05)
+    `,
+  }}
+  lanes={["wheels", "range"]}
+  question="This rover parks 0.30 m from the wall. Why do its wheels buzz once it is there?"
+  options={[
+    { label: "It keeps switching between two states at a threshold", feedback: "This program has no states. One line works out the command from the error, on every pass.", lesson: "priorities" },
+    { label: "The gain is so big that every flicker in the reading becomes a big wheel command", correct: true, feedback: "The gain is 20. The rover hardly moves, but its reading flickers by a centimetre, and each flicker is multiplied by 20.", lesson: "proportional" },
+    { label: "Its estimate of where it is keeps jumping", feedback: "This program keeps no estimate. It only reads the distance to the wall.", lesson: "drift-and-landmarks" },
+    { label: "It keeps planning new routes", feedback: "There is no route here, only a distance to hold.", lesson: "follow-the-plan" },
+  ]}
+  cause={{
+    t: 3,
+    label: "Gain 20 /s: a centimetre of sensor noise asks for 0.2 m/s, and the wheel speed shakes by about 0.15 m/s. At 4 /s it parks almost as soon and shakes by 0.03 m/s.",
+  }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 2: beside the dock
+
+The rover wanders for 30 s, counting its wheel turns as in lesson 7.1. Then it drives home. Blue is where the rover is, and violet is where it thinks it is.
+
+The clip plays at four times real speed. You can slow it down under the picture.
+
+<ClipQuiz
+  id="checkpoint8-dead-reckoning"
+  replay={{
+    scene: "dock-room",
+    noise: "realistic-3",
+    seed: 3,
+    duration: 37,
+    code: `
+      import math
+      import random
+
+      # metres per count: 0.000576
+      TICK = (2 * math.pi * robot.WHEEL_RADIUS
+              / robot.TICKS_PER_REV)
+
+      def update_pose(pose, left_ticks, right_ticks):
+          x, y, theta = pose
+          # how far each wheel rolled, m
+          left = left_ticks * TICK
+          right = right_ticks * TICK
+          # how far the middle of the rover moved
+          d = (left + right) / 2
+          # how far it turned, in radians (3.1)
+          turn = (right - left) / robot.WHEEL_BASE
+          # across, then up (3.3)
+          x = x + d * math.cos(theta)
+          y = y + d * math.sin(theta)
+          return (x, y, theta + turn)
+
+      def turn_to_face(pose, x, y):
+          # How far to turn, in radians, to face
+          # the point (x, y); left is positive.
+          # Lesson 7.3 opens this up.
+          px, py, theta = pose
+          a = math.atan2(y - py, x - px) - theta
+          return math.atan2(math.sin(a), math.cos(a))
+
+      # seconds of wandering
+      WANDER = 30
+      HOME_X, HOME_Y = task.start[0], task.start[1]
+
+      # where the rover starts: (x, y, theta)
+      pose = task.start
+      last_left, last_right = robot.encoders()
+      state = "explore"
+      started = clock()
+      turn_time = 0
+      while True:
+          left, right = robot.encoders()
+          # the move since the last pass
+          pose = update_pose(pose, left - last_left,
+                             right - last_right)
+          last_left, last_right = left, right
+          x, y, theta = pose
+          # these three draw the ghost
+          plot("est_x", x)
+          plot("est_y", y)
+          plot("est_theta", theta)
+
+          if state != "home" and clock() > WANDER:
+              state = "home"
+
+          # the wander from 6.3
+          distance = robot.range()
+          if state == "explore":
+              robot.drive(0.4, 0)
+              if distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "turn":
+              robot.drive(0, 2)
+              age = clock() - started
+              if age > turn_time and distance > 0.45:
+                  state = "explore"
+                  started = clock()
+          elif state == "home":
+              distance_home = math.hypot(HOME_X - x,
+                                         HOME_Y - y)
+              if distance_home < 0.02:
+                  robot.stop()
+                  break
+              # turn toward home,
+              # as heading hold did in 5.3
+              robot.drive(min(0.3, 2 * distance_home),
+                          3 * turn_to_face(pose, HOME_X, HOME_Y))
+          sleep(0.05)
+    `,
+  }}
+  lanes={["wheels", "est"]}
+  speed={4}
+  question="The program counted its way back and stopped. Why is it 69 cm from the dock?"
+  options={[
+    { label: "Its steering gain was too small to get there", feedback: "Look at the violet ghost: it steered straight to the dock. The steering did what the estimate asked.", lesson: "proportional" },
+    { label: "It switched to 'home' too early", feedback: "It turned for home at 30 s, as it was told to. Going home later would only add to the error.", lesson: "state-machines" },
+    { label: "Its tyres differ slightly, so the heading it counted drifted, and every count after went the wrong way", correct: true, feedback: "The violet ghost is on the dock: by its own count the rover is home. The count's heading is 41° out by then.", lesson: "dead-reckoning" },
+    { label: "It took the long way round", feedback: "It drove straight to where it thought the dock was. The length of the way is not the trouble.", lesson: "search" },
+  ]}
+  cause={{
+    t: 30,
+    label: "Already 57 cm out at 30 s, when it turns for home. With the heading from the gyro (7.2) the same program parks within 2 cm.",
+  }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 3: the table's leg
+
+The program planned the yellow route to the dock with A*, and drives it. The violet ghost is its estimate.
+
+<ClipQuiz
+  id="checkpoint8-robot-size"
+  replay={{
+    scene: "plan-flat",
+    noise: "realistic-1",
+    seed: 1,
+    duration: 8,
+    code: `
+      import math
+      from toolbox import (update_pose, turn_to_face,
+          to_cell, to_xy, astar, draw)
+
+      # aim at the first route cell at least
+      # this far away, m
+      LOOKAHEAD = 0.15
+      # m/s
+      SPEED = 0.25
+      # the dock's middle
+      GOAL = task.goal
+
+      def follow(path, pose):
+          # Drive along the route from pose;
+          # return the pose on arrival
+          last_left, last_right = robot.encoders()
+          # the route cell being aimed at
+          i = 0
+          while True:
+              left, right = robot.encoders()
+              x, y, theta = update_pose(pose,
+                  left - last_left, right - last_right)
+              # 7.2: heading from the gyro
+              theta = task.start[2] + robot.heading()
+              pose = (x, y, theta)
+              last_left, last_right = left, right
+              plot("est_x", x)
+              plot("est_y", y)
+              plot("est_theta", theta)
+              # move the aim along the route
+              # until it is far enough ahead
+              while i < len(path) - 1:
+                  cx, cy = to_xy(path[i])
+                  if math.hypot(cx - x, cy - y) >= LOOKAHEAD:
+                      break
+                  i = i + 1
+              aim_x, aim_y = to_xy(path[i])
+              speed = SPEED
+              if i == len(path) - 1:
+                  # the last cell: aim at the goal
+                  aim_x, aim_y = GOAL
+                  to_go = math.hypot(aim_x - x, aim_y - y)
+                  if to_go < 0.03:
+                      robot.stop()
+                      return pose
+                  # slow down over the last 12 cm
+                  speed = min(SPEED, 2 * to_go)
+              turn = 3 * turn_to_face(pose, aim_x, aim_y)
+              robot.drive(speed, turn)
+              sleep(0.05)
+
+      grid = task.map
+      path, checked = astar(grid,
+          to_cell(task.start[0], task.start[1]),
+          to_cell(GOAL[0], GOAL[1]))
+      draw(path)
+      follow(path, task.start)
+    `,
+  }}
+  lanes={["bumper", "est"]}
+  question="Every cell on the planned route is free. Why does the rover hit the table's leg?"
+  options={[
+    { label: "The route was planned for a point, and the rover's side is 9 cm from its middle", correct: true, feedback: "The route passes through the cell beside the leg. The middle of the rover fits there, and its side does not.", lesson: "robot-size" },
+    { label: "Its heading drifted into the leg", feedback: "The violet ghost sits on the rover until the touch: the estimate is right to within a centimetre.", lesson: "drift-and-landmarks" },
+    { label: "Its steering was too weak to make the turn", feedback: "The rover follows the yellow route closely. The route itself goes past the leg.", lesson: "follow-the-line" },
+    { label: "It was told to ignore its range sensor", feedback: "It never reads it, true. But the leg is on the map, so a good plan needs no sensor to miss it.", lesson: "priorities" },
+  ]}
+  cause={{
+    t: 1.9,
+    label: "Its middle is in a free cell; its side is in the leg. Grow the map by a cell and plan for the middle.",
+  }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 4: into the corner
+
+This rover has two jobs, as in lesson 6.2. 'Follow' keeps it 0.20 m from the wall on its right. 'Avoid' turns it away when something is under 0.30 m ahead.
+
+<ClipQuiz
+  id="checkpoint8-priorities"
+  replay={{
+    scene: "edge-room",
+    duration: 9,
+    code: `
+      state = "follow"
+
+      while True:
+          side = robot.scan()[27]      # distance to the wall on the right
+          ahead = robot.range()        # distance to anything in front
+          # Decide which behaviour is in charge: the first true condition wins.
+          if side < 1.0:
+              state = "follow"
+          elif ahead < 0.30:
+              state = "avoid"
+          # Act on the decision.
+          if state == "follow":
+              robot.led(0, 1, 0)
+              robot.drive(0.25, 3 * (0.20 - side))
+          elif state == "avoid":
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2)
+          plot("state", state)
+          sleep(0.05)
+    `,
+  }}
+  lanes={["state", "range", "bumper"]}
+  states={["follow", "avoid"]}
+  colours={{ avoid: "orange" }}
+  question="The rover follows the wall well. Why does it push into the corner?"
+  options={[
+    { label: "Its wall-following gain is too high", feedback: "It keeps 0.20 m from the wall without a wobble. The gain is fine.", lesson: "proportional" },
+    { label: "It doesn't know where it is", feedback: "It doesn't, and it has no need to: a reading of the wall ahead is enough to turn in time.", lesson: "dead-reckoning" },
+    { label: "It needed a route round the room", feedback: "Following the wall is the route. It only has to turn when there is a wall ahead.", lesson: "search" },
+    { label: "'Follow' is checked first, so 'avoid' never gets a turn", correct: true, feedback: "The wall on the right is always near, so the first test is always true. The state lane never changes.", lesson: "priorities" },
+  ]}
+  cause={{
+    t: 5.7,
+    label: "The range has been under 0.30 m since about 4.5 s, so 'avoid' should be in charge. But 'follow' is checked first and keeps winning.",
+  }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 5: off the tape
+
+This is the line follower from lesson 5.4. The turn rate is a gain times the steering signal, right sensor minus left. The gain is 1 rad/s, and the speed is 0.5 m/s.
+
+<ClipQuiz
+  id="checkpoint8-follow-the-line"
+  replay={{
+    scene: "test-loop",
+    duration: 4,
+    code: `
+      KP = 1
+
+      while True:
+          s = robot.line()
+          robot.drive(0.5, KP * (s[-1] - s[0]))
+          sleep(0.02)
+    `,
+  }}
+  lanes={["wheels", "line"]}
+  question="At 0.25 m/s this follower laps without trouble. Why does it leave the line at 0.5 m/s?"
+  options={[
+    { label: "It decided the line had ended", feedback: "This program has no such rule. When the sensors lose the tape it drives straight on.", lesson: "state-machines" },
+    { label: "With a gain of 1 it can turn at most 1 rad/s, and this curve needs 1.67 rad/s at this speed", correct: true, feedback: "The steering signal is never more than 1, so a gain of 1 asks for 1 rad/s at most. At 0.25 m/s the curve needs 0.83 rad/s.", lesson: "follow-the-line" },
+    { label: "Its idea of where it is drifted off the line", feedback: "It keeps no idea of where it is. It steers by the tape under it.", lesson: "drift-and-landmarks" },
+    { label: "It needed a planned route round the curve", feedback: "The tape is its route. It saw the curve and could not turn hard enough.", lesson: "follow-the-plan" },
+  ]}
+  cause={{
+    t: 1.2,
+    label: "The steering signal is at its limit of 1. Speed ÷ radius = 0.5 ÷ 0.3 = 1.67 rad/s is needed.",
+  }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 6: picked up
+
+The violet dots are the 300 guesses of a particle filter, as in lesson 7.5. They move, get weighed and get copied. The rover wanders by itself, and the filter only watches. The clip plays at four times real speed.
+
+<ClipQuiz
+  id="checkpoint8-particles"
+  replay={{
+    scene: { base: "particle-room", start: "random", pickup: { at: 30 } },
+    noise: "realistic-1",
+    seed: 10,
+    autopilot: { type: "wander", speed: 0.3, near: 0.3, clear: 0.45, turn: "random", backOff: 0.3 },
+    duration: 45,
+    code: `
+      import math
+      import random
+      from toolbox import update_pose
+
+      # how many guesses
+      N = 300
+      # score 9 of the 36 readings, 40° apart
+      BEAMS = range(0, 36, 4)
+
+      def score(expected, measured, spread):
+          # 1 when the reading is what this guess
+          # expects, falling toward 0 as they differ
+          return math.exp(-((measured - expected) / spread) ** 2 / 2)
+
+      def weight(guess, scan, spread):
+          # what a perfect scanner would read from
+          # this guess, on the known map
+          expected = task.scan_at(guess)
+          w = 1
+          for i in BEAMS:
+              w = w * score(expected[i], scan[i], spread)
+          return w
+
+      def show(guesses):
+          # Draw the cloud, and plot the estimate:
+          # the average position and heading
+          plot("particles", guesses)
+          sx = 0
+          sy = 0
+          s = 0
+          c = 0
+          for x, y, theta in guesses:
+              sx += x
+              sy += y
+              s += math.sin(theta)
+              c += math.cos(theta)
+          plot("est_x", sx / N)
+          plot("est_y", sy / N)
+          # add up every guess's arrow: the total
+          # points the average way
+          plot("est_theta", math.atan2(s, c))
+
+      def localise(spread, fresh):
+          guesses = []
+          for k in range(N):
+              # anywhere on open floor, facing anywhere
+              guesses.append(task.random_pose())
+          last_left, last_right = robot.encoders()
+          while True:
+              # 1. Move every guess as the wheels say,
+              # each with its own small wobble
+              left, right = robot.encoders()
+              moved = []
+              for g in guesses:
+                  x, y, theta = update_pose(
+                      g, left - last_left,
+                      right - last_right)
+                  moved.append((
+                      x + random.gauss(0, 0.01),
+                      y + random.gauss(0, 0.01),
+                      theta + random.gauss(0, 0.02)))
+              last_left, last_right = left, right
+              # 2. Weigh every guess by how well it
+              # explains the scan
+              scan = robot.scan()
+              weights = []
+              for g in moved:
+                  weights.append(weight(g, scan, spread))
+              if sum(weights) == 0:
+                  # no guess explains the scan at all:
+                  # keep them all
+                  weights = [1] * N
+              # 3. Resample: N picks, the heavy guesses
+              # more often
+              guesses = random.choices(moved, weights, k=N)
+              # Fresh guesses go here (Task 2)
+              show(guesses)
+              sleep(0.25)
+
+      # Try it
+      localise(0.10, 0)
+    `,
+  }}
+  lanes={["est", "wheels"]}
+  speed={4}
+  question="Until 30 s the cloud sits on the rover. Then the rover is picked up and set down elsewhere. Why does the estimate never follow?"
+  options={[
+    { label: "No guesses are near its new place, and resampling can only copy the guesses it has", correct: true, feedback: "By 30 s every guess is within a few centimetres of the old place. Copies of those are all there can be.", lesson: "particles" },
+    { label: "It drives too slowly to catch up", feedback: "The cloud moves with the rover's wheels, at the rover's own speed. It is in the wrong place, not behind.", lesson: "proportional" },
+    { label: "Its wander keeps turning it away", feedback: "The wander does not know about the cloud. Wherever the rover goes, the cloud makes the same moves from the wrong place.", lesson: "getting-unstuck" },
+    { label: "Its map is out of date", feedback: "Nothing in the room has changed. Only the rover was moved.", lesson: "follow-the-plan" },
+  ]}
+  cause={{
+    t: 30.5,
+    label: "Every guess is where the rover was. A few fresh guesses at each update would find it again.",
+  }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 7: always busy
+
+This rover wanders with three states, as in lesson 6.3: explore, back up and turn. It starts in the gap between a box and the wall. The clip plays at twice real speed.
+
+<ClipQuiz
+  id="checkpoint8-getting-unstuck"
+  replay={{
+    scene: "pocket-room",
+    seed: 7,
+    duration: 22,
+    code: `
+      import random
+
+      state = "explore"
+      started = clock()
+      turn_time = 0
+
+      while True:
+          distance = robot.range()
+          if state == "explore":
+              robot.led(0, 1, 0)
+              robot.drive(0.4, 0)
+              if robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "back up":
+              robot.led(1, 0, 0)
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.3:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "turn":
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2)
+              if clock() - started > turn_time and distance > 0.45:
+                  state = "explore"
+                  started = clock()
+          plot("state", state)
+          sleep(0.05)
+    `,
+  }}
+  lanes={["state", "range", "bumper"]}
+  states={["explore", "back up", "turn"]}
+  speed={2}
+  question="The rover never stops moving. Why is it going nowhere?"
+  options={[
+    { label: "Its turn is too weak to get it round", feedback: "It turns nearly a full circle each time. It comes out of every turn facing the same corner.", lesson: "proportional" },
+    { label: "It thinks it is somewhere else", feedback: "This program has no idea of place at all, right or wrong.", lesson: "dead-reckoning" },
+    { label: "The same situation gets the same response every time, so it repeats one loop", correct: true, feedback: "Back up, turn, drive, touch: the state lane shows the same pattern again and again.", lesson: "getting-unstuck" },
+    { label: "It has no route out", feedback: "It has no goal to plan for: it is wandering. The way out is there. Its states keep repeating, as in lesson 6.3.", lesson: "search" },
+  ]}
+  cause={{
+    t: 9.3,
+    label: "The same box corner, clipped about every 3.6 s. A timeout on progress, and an escape that turns a random way, gets it out.",
+  }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 8: a box on the floor
+
+The rover follows a planned route to the dock. The route leaves room for its body, as in lesson 8.4. At 3 s, someone puts a box down.
+
+<ClipQuiz
+  id="checkpoint8-follow-the-plan"
+  replay={{
+    scene: { base: "plan-flat", appear: { at: 3, x: -0.25, y: 0.25, w: 0.2, h: 0.2 } },
+    noise: "realistic-1",
+    seed: 1,
+    duration: 17,
+    code: `
+      import math
+      from toolbox import (update_pose, turn_to_face,
+          to_cell, to_xy, astar, inflate, draw)
+
+      # aim at the first route cell at least
+      # this far away, m
+      LOOKAHEAD = 0.15
+      # m/s
+      SPEED = 0.25
+      # the dock's middle
+      GOAL = task.goal
+
+      def follow(path, pose):
+          # Drive along the route from pose;
+          # return the pose on arrival
+          last_left, last_right = robot.encoders()
+          # the route cell being aimed at
+          i = 0
+          while True:
+              left, right = robot.encoders()
+              x, y, theta = update_pose(pose,
+                  left - last_left, right - last_right)
+              # 7.2: heading from the gyro
+              theta = task.start[2] + robot.heading()
+              pose = (x, y, theta)
+              last_left, last_right = left, right
+              plot("est_x", x)
+              plot("est_y", y)
+              plot("est_theta", theta)
+              # move the aim along the route
+              # until it is far enough ahead
+              while i < len(path) - 1:
+                  cx, cy = to_xy(path[i])
+                  if math.hypot(cx - x, cy - y) >= LOOKAHEAD:
+                      break
+                  i = i + 1
+              aim_x, aim_y = to_xy(path[i])
+              speed = SPEED
+              if i == len(path) - 1:
+                  # the last cell: aim at the goal
+                  aim_x, aim_y = GOAL
+                  to_go = math.hypot(aim_x - x, aim_y - y)
+                  if to_go < 0.03:
+                      robot.stop()
+                      return pose
+                  # slow down over the last 12 cm
+                  speed = min(SPEED, 2 * to_go)
+              turn = 3 * turn_to_face(pose, aim_x, aim_y)
+              robot.drive(speed, turn)
+              sleep(0.05)
+
+      grid = inflate(task.map, 1)
+      path, checked = astar(grid,
+          to_cell(task.start[0], task.start[1]),
+          to_cell(GOAL[0], GOAL[1]))
+      draw(path)
+      follow(path, task.start)
+    `,
+  }}
+  lanes={["range", "bumper", "est"]}
+  question="A box was put down on the route at 3 s. Why did the rover push into it?"
+  options={[
+    { label: "Its estimate put it somewhere else", feedback: "The violet ghost is on the rover until the touch. It parts from it afterwards, because the wheels slip against the box.", lesson: "dead-reckoning" },
+    { label: "It was going too fast to stop", feedback: "It never tried to stop: the wheels keep their speed right up to the box.", lesson: "proportional" },
+    { label: "It was stuck in a loop of states", feedback: "It has one job, following the route, and it kept doing it.", lesson: "getting-unstuck" },
+    { label: "It drove the old plan and never checked for anything new", correct: true, feedback: "The route was planned once, before the box was there. After that, nothing in this program looks for anything new.", lesson: "follow-the-plan" },
+  ]}
+  cause={{
+    t: 4.3,
+    label: "The range lane shows the box from 3 s on, and nothing in the program reads it. Seeing it, marking it and planning again docks at 17.8 s.",
+  }}
+/>
+
+</Step>
+
+<Step>
+
+## Your answers by part
+
+<AnswersByPart />
+
+Real failures often look like one thing and are another. A planning failure shows up as a collision, and a position failure as a missed dock. Ask which part failed first, and you know where to look.
+
+<Recap>
+
+- Control: a gain trades speed against shaking, and too little gain cannot turn as hard as the track.
+- Decisions: the order of the checks decides which job is in charge. The same response to the same situation makes a loop.
+- Position: counts drift without the gyro or a landmark, and a cloud can only copy the guesses it has.
+- Planning: plan for the body, not a point. When the world changes, plan again.
+
+</Recap>
+
+Your rover can now work out where it is, find a way and drive it. The package on the shelf still needs a hand. Chapter 9 gives the robot an arm. It starts with lesson 9.1, Two joints, one hand.
+
+</Step>
+
+</Lesson>
