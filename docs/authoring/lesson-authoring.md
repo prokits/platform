@@ -591,9 +591,18 @@ the scene a `view` that shows only the part where things happen.
 | `test-loop-cargo`, `test-loop-cargo-clockwise` | The same with the cargo rover: a full crate, 0.04 m/s lost from each wheel, motor lag 0.3 s speeding up and 0.1 s braking. |
 | `race-a`, `race-b` | The line race's practice tracks, cargo rover: 7.08 m (par 17.7 s), and 7.76 m with a bay of 25 cm curves (par 20.4 s). |
 | `box-on-line` | The test loop, cargo rover, with a box across the top straight (goals `east` and `west` on its faces). |
+| `edge-room` | Lessons 6.2 and 6.4: 2.0 by 1.4 m, empty, the rover 0.20 m from the bottom wall and facing along it. Checkpoints `right`, `top`, `left` and `home`, drawn as thin dashed rings. |
+| `stool-room` | Lessons 6.3 and 6.4: 2.0 by 1.6 m with a stool straight ahead of the rover, four thin legs 15 cm apart. The range sensor looks between the legs; the rover does not fit. |
+| `pocket-room` | Lessons 6.3 and 6.4: 2.0 by 1.6 m with a box by the left wall and the rover in the gap above it, where a rover that only backs off and turns repeats itself. |
+| `open-room` | Lesson 6.4: 2.4 by 2.0 m, empty. `dock-room` (lessons 7.1 and 7.2) is the same room with a 6 cm dock under the rover's start (goal `dock`). |
+| `vacuum-practice` | Lesson 6.5: 2.6 by 2.0 m with a box, two stools, and stairs along the left wall where the floor ends (the line sensors read 0 over them; the range sensor does not see them). Goal `dock` under the start. |
 | `station-loop` | The test loop with a 2 cm stripe across the tape at the start line and at every quarter of a lap: 0, 1.17, 2.34 and 3.51 m round. All four line sensors read dark over a stripe. Standard rover. No goals. |
 | `particle-room` | Lesson 7.5's living room, 2.4 by 2.0 m, with a sofa against the top wall, a cabinet by the left wall and a post, placed so that no two parts of the room look alike to a scanner. The rover starts at (-0.6, -0.6) facing 30° and carries a scanner of 36 readings with 1 cm of noise. No goals. |
 | `plan-flat` | Chapter 8's flat, 2.6 by 2.2 m. A bookshelf runs up from the bottom wall to y = 0.50 and walls off a bay on the right, where the dock is (a pad of radius 0.08 m at (1.00, -0.75)). A cabinet stands by the left wall, a table's four thin legs near the top, and a pillar in the middle of the floor. The rover starts in the top-left corner at (-0.95, 0.85) facing down the screen, the middle of cell (3, 2) of a 10 cm grid, with a scanner of 36 readings and 1 cm of noise. Laid at 10 cm the room is 26 × 22 cells with 80 blocked. |
+
+Chapter 6's rooms, the room generator behind lesson 6.5's project, and what each of the chapter's programs does
+in them are in `codelab.md`: "Chapter 6's rooms, and what its programs do in them" and "Coverage, getting stuck,
+and floor that ends".
 
 The code lab's scenes (`open-floor`, `corridor`, `wall-stop`, `square-course`, `slalom`, `line-loop`,
 `line-s-curve`, `maze-simple`, `parking`, `obstacle-field`) work here too, and these rooms work in a code lab.
@@ -824,7 +833,8 @@ or one you made yourself and kept as a replay link. A global.
 | --- | --- |
 | `source` | The run to show. `{ lab: "id" }`: the last run that played to its end in a code lab or an `<OrderAndRun>` on the same page; until there is one the widget says "Run the program in the code lab first. Its run shows up here." `{ replay: "…" }`: a replay link (the whole address or only what follows `#run=`; copy one with the link button in a code lab's transport, see codelab.md), which is simulated again out of sight when the widget comes near the screen. |
 | `mode` | `"full"` (default): the world, the lanes, a timeline, play, and two buttons that step 0.05 s back and forward. It waits at the start of the run for the learner. `"replay"`: the world and a timeline only, no lanes. It plays once by itself the first time it comes on screen (with reduced motion it shows the end of the run instead). |
-| `lanes` | The lanes under the picture, top to bottom, as a code lab's `recorder` takes them: `wheels`, `speed`, `range`, `line`, `encoders`, `heading`, `bumper`, `plot:<name>`. `["wheels"]` unless told otherwise. A press or a drag on a lane goes to that moment. |
+| `lanes` | The lanes under the picture, top to bottom, as a code lab's `recorder` takes them: `state`, `wheels`, `speed`, `range`, `line`, `encoders`, `heading`, `bumper`, `plot:<name>`. `["wheels"]` unless told otherwise, with the state lane above it when the program plotted its state (`plot("state", state)`). A press or a drag on a lane goes to that moment. |
+| `states` | The states in the order of the lab's `machine`, so that each has the colour it has in the lab's diagram. A recorder of a lab on the page (`source: { lab }`) takes them from that lab; say them for a replay link. Without them, states are coloured in the order they first appear. |
 | `marks` | Your notes on the run: `{ t, label }`, with `x` and `y` in metres when there is a place to point at. Each is a numbered tick on the timeline, a line in a list under the lanes that goes to its moment when pressed, and, with a place, a numbered pin in the world. They are numbered in time order. Code between backticks in a label is set as code. |
 | `pickMoment` | `{ prompt, window: [from, to], feedback: { inside, outside } }`. The learner scrubs to a moment and presses "This is the moment". Inside the window (seconds) the step opens and `inside` is shown; outside, `outside` is shown with the time they picked, and after two misses the window is marked in green on the timeline. Holds the step until found. |
 | `hint` | With `pickMoment`: the line on the lesson bar while the step is held. "Find the moment to continue." by default. |
@@ -868,7 +878,8 @@ editor. A global. It never holds the step, and it counts as a question for the c
 | `replay` | The failing run: `{ scene, code, duration, seed?, payload?, rover?, noise? }`. `scene` is a rover scene, by name or as an override object; `code` is the Python (lines joined with `\n`); `duration` is how long the clip lasts in seconds, and the program is stopped there if it has not ended. `payload: true` puts the package on board, `rover` and `noise` change the rover and its sensors as a code lab's variant does, and `seed` fixes the noise. |
 | `question`, `options` | The question, and its answers: `{ label, correct?, feedback, lesson? }`. Exactly one is `correct`. `feedback` is shown when that option is picked, right or wrong; code between backticks is set as code. `lesson` is the slug of the lesson to go back to ("same-command"); it becomes a button, "Revisit 2.1, …", under the feedback. A slug the outline does not have is an error in the checker. |
 | `cause` | `{ t, label }`: when it went wrong, and one sentence about it. After the answer the replay starts again one second before `t` and pauses on it, with a red ring round the rover and on the timeline, and the label under the picture. Give `x`, `y` (metres) to ring somewhere other than the rover, and `r` for the ring's size. |
-| `lanes` | Recorder lanes under the clip. `["wheels", "range"]` by default. |
+| `lanes` | Recorder lanes under the clip. `["wheels", "range"]` by default. Add `"state"` for a program that plots its state. |
+| `states` | With a `"state"` lane: the states in the order of the lesson's `machine`, so that each has the colour it has in the lab (`states={["explore", "back up", "turn", "escape"]}`). Without them, states are coloured in the order they first appear in the clip. |
 | `id` | A name for the clip, unique in the whole course (start it with the lesson's name: `checkpoint4-pad`), because the browser keeps answers by this name alone. With one, the answer is kept in the browser (`setpoint:clip:<id>`), so the clip is still answered on a return visit. |
 | `title` | The name in the strip above the picture. The scene's own by default. |
 
@@ -1655,7 +1666,7 @@ charge when. Without `source` it is a still picture of any machine.
 | `states` | the built-in machine's | The states, in the order the diagram stacks them, top to bottom. |
 | `arrows` | the built-in machine's | `{ from, to, label }` for each rule. Keep a label to four or five words. |
 | `colours` | | A colour for a state: `green`, `red`, `orange`, `violet`, `cyan`, `accent` or `yellow`. A state with none takes the next unused one in that order. The chapter's status-light colours are green for driving freely, orange for turning, red for backing off and violet for the escape. |
-| `source` | | `{ behaviour: "box-on-line" }` or `{ behaviour: "box-on-line-no-guard" }`. |
+| `source` | | `{ behaviour: "box-on-line" }` or `{ behaviour: "box-on-line-no-guard" }`: a built-in machine, run on its track beside the diagram. `{ lab: "id" }`: a code lab on the same page. The diagram and a full-width lane then show that lab's last run, from what its program sent to `plot("state", ...)`, at the moment the lab's own playback stands at, with readouts for the state in charge, how long it has been, the changes of state and the time. Give `states` and `arrows` as the lab's `machine` has them. Until the lab has run, the diagram is unlit. |
 | `current` | | A still picture: the state to fill. |
 | `maxTime` | `40` | Seconds a run lasts. The lane's full width is this long. |
 | `gate` | | `{ type: "took", from, to }`: that arrow has been taken. `{ type: "visited", states }`: each of those states has been in charge. |
@@ -1683,14 +1694,18 @@ against the number of changes of state.
 | `box-on-line` | Lesson 6.1's reference program on the `box-on-line` track with the cargo rover, 50 looks a second. Follow: 0.3 m/s, turning 3 rad/s per unit of difference between the outer line sensors. Back up: 0.5 s at 0.2 m/s. Turn around: 2 rad/s until a line sensor reads under 0.5, and for at least 1 s. It meets the box's east face at 8.8 s, is following again at 11.4 s, meets the west face at 29.0 s, is following again at 31.6 s, and meets the east face again at 49.3 s. |
 | `box-on-line-no-guard` | The same with no minimum on the turn: the turn ends on the tape the rover is still standing on, so it drives straight back into the box. 36 changes of state in 20 s, against 3 with the guard. |
 
-Three things differ from the plan (widgets.md W18). `source: { lab }`, which lights the diagram from a code lab's
-`plot("state", ...)`, arrives with the lab's state lane; until then `StateDiagram`, `StateLane` and `StateLog` are
-exported from `@/components/robot` for it. The `vacuum` behaviour needs the rooms with drops and stools, which
-are not built. And one measurement: with the cargo rover, "back up for 0.5 s" moves nothing. Its wheels brake
-with a time constant of 0.1 s and count as stopped below 1 mm/s, which from 0.26 m/s takes 0.56 s, so the whole
-state is spent braking. The rover stops pushing on the box and then turns on the spot against it. Lesson 6.1
-should not say the rover "backs off"; if it must be seen to, back up for 1 s (about 3 cm) or use the standard
-rover (about 9 cm in 0.5 s).
+Two things differ from the plan (widgets.md W18). There is no built-in `vacuum` behaviour: the vacuum's rooms
+exist now (`vacuum-practice` and the generated rooms; see "Chapter 6's rooms, and what its programs do in them" in
+`codelab.md`), and a lesson shows the vacuum's machine with a code lab's `machine` prop or with
+`source={{ lab }}`, where the learner's own program lights it. And one measurement: with the cargo rover, "back up
+for 0.5 s" moves nothing. Its wheels brake with a time constant of 0.1 s and count as stopped below 1 mm/s, which
+from 0.26 m/s takes 0.56 s, so the whole state is spent braking. The rover stops pushing on the box and then turns
+on the spot against it. Lesson 6.1 should not say the rover "backs off"; if it must be seen to, back up for 1 s
+(about 3 cm) or use the standard rover (about 9 cm in 0.5 s).
+
+A code lab draws the same diagram beside its own picture when it is given a `machine` (`codelab.md`, "States: text
+in `plot`, the state lane and the diagram"), which is what most of chapter 6's labs want. Use
+`<StateMachineView source={{ lab }}>` when the diagram should stand in a later step, away from the lab.
 
 The model, with no React, is `src/components/robot/state-machine/model.ts`: `StateLog` turns "the state at time t"
 into bands, changes and a count for each arrow; `boxFollower(guard)` is the program.
