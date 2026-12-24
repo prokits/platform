@@ -1,0 +1,421 @@
+<Lesson>
+
+<Step>
+
+## One centimetre short
+
+Your program from lesson 5.5 stops the empty lift at the shelf. Here it is again, with nothing changed. This time the package is on the platform.
+
+The package's weight pulls down all the time, as hard as 1.5 V of motor effort pulls up.
+
+<Try>Watch where the package comes to rest.</Try>
+
+<CodeLab
+  id="the-i-term-sag"
+  kind="motor"
+  scene={{ base: "lift-package", shade: true }}
+  readOnly
+  autoRun
+  gate="ran"
+  maxTime={4}
+  recorder={["command"]}
+  starter={`
+    # volts for each cm below the mark
+    KP = 1.5
+    # volts for each cm/s of change
+    KD = 0.25
+
+    prev = 10 - motor.angle() * 2
+    while clock() < 4:
+        error = 10 - motor.angle() * 2
+        rate = (error - prev) / 0.02
+        motor.set(KP * error + KD * rate)
+        plot("height", motor.angle() * 2)
+        prev = error
+        sleep(0.02)
+  `}
+/>
+
+It rises to 9 cm and stays there. No overshoot, no shaking, and 1 cm short for ever. The chart shades the gap that is left.
+
+</Step>
+
+<Step>
+
+## Why it stops there
+
+To hang still, the package needs 1.5 V from the motor, no more and no less. P gives 1.5 V for each centimetre of error. D gives nothing, because the error has stopped changing.
+
+<NumericAnswer answer={1} unit="cm" tolerance={0.01} hint="P gives gain × error. Which error makes 1.5 V/cm come out as 1.5 V?" explain="1.5 V ÷ 1.5 V/cm = 1 cm. Any higher, and P gives less than 1.5 V, so the package sinks. Any lower, and P gives more, so it rises. It settles where P's push equals the load.">
+
+At what error does P give exactly 1.5 V?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## A bigger gain?
+
+The package sags by the load divided by the gain. So raise the gain, from 1.5 V/cm to 5 V/cm. The D gain stays as it was.
+
+<Try>Lock in your prediction. Then set the P gain to 5 V/cm and press Run.</Try>
+
+<PredictPanel
+  question="What does a P gain of 5 V/cm do to the sag?"
+  options={[
+    { label: "The sag disappears", feedback: "For that, P would have to give 1.5 V with no error at all. It gives nothing when the error is zero. At 5 V/cm it needs 1.5 ÷ 5 = 0.3 cm of error." },
+    { label: "The sag shrinks to about 3 mm, and the overshoot comes back", correct: true },
+    { label: "Nothing changes", feedback: "For that, the sag would have to depend on the load alone. It is the load divided by the gain, so a bigger gain shrinks it." },
+  ]}
+  explain="It peaks at 10.4 cm, then rests at 9.7 cm: 1.5 V ÷ 5 V/cm = 0.3 cm short. At 10 V/cm the sag is still 0.15 cm, and the package goes past by more on the way. No gain makes the sag zero, and on a noisy sensor a big gain shakes as well. Something else has to supply the 1.5 V."
+>
+  <GainSweep plant="lift" payload gains={{ kp: [0.5, 10] }} initial={{ kp: 1.5, kd: 0.25 }} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## A name for what is left
+
+The error that is still there once everything has settled is the <Term def="The error that is still there once everything has settled.">steady-state error</Term>. The lift's sag is one.
+
+You have met another. In lesson 5.3 the rover held its heading with a gain of 2 /s and settled half a degree to the left. Its tyres turned it a little all the time, as the package pulls down all the time.
+
+Both come from the same sum: the steady push to cancel, divided by the gain.
+
+</Step>
+
+<Step>
+
+## Add the error up
+
+P pushes only while there is an error. So keep a running total as well: the error, added up over time. One second at 1 cm low adds 1 cm·s to it.
+
+While the package hangs low, the total grows. A third push grows with it, until it can hold the package by itself.
+
+The slider marked I gain sets that push, in volts for each cm·s, which the slider writes as V/cm·s. The green target: never above 10.5 cm, and within 2 mm of the mark from 2 s on.
+
+<Try>Run it at 0, at 1 and at 2 V/cm·s. After each run, read the P and I bars.</Try>
+
+<GainSweep
+  plant="lift"
+  payload
+  gains={{ ki: [0, 2] }}
+  initial={{ kp: 1.5, kd: 0.25, ki: 0 }}
+  show={["area", "terms"]}
+  spec={{ overshoot: 5, settle: 2, band: 0.2 }}
+  ghosts={5}
+  gate={{ type: "tried", count: 3 }}
+/>
+
+At 0 the P bar ends at 1.5 V, and the package sags. At 1 V/cm·s the sag is gone within about a second. Now the I bar ends at 1.5 V and the P bar at almost nothing: I holds the package up. At 2 V/cm·s it goes nearly 1 cm past first.
+
+</Step>
+
+<Step>
+
+## Names for the third push
+
+The part of the command that grows with the running total of the error is the <Term def="The part of a controller's command that is proportional to the error added up over time.">integral term</Term>, or I term.
+
+A controller that adds P, I and D is a <Term def="A controller whose command is the sum of a proportional, an integral and a derivative term.">PID controller</Term>. It is the most widely used controller there is. Ovens, drones and cruise control all use it.
+
+<Callout tone="math" title="P, I and D together">
+
+On each pass: total = total + error × time step
+
+command = $k_p \times e + k_i \times \text{total} + k_d \times \text{rate}$, where $k_i$ is the I gain.
+
+With the error in cm and time in s, the total is in cm·s, and $k_i$ is in volts for each cm·s.
+
+P acts on the error now, D on how fast it is changing, and I on how much of it there has been.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Work out the I term
+
+<NumericAnswer answer={1.5} unit="V" tolerance={0.01} hint="First the total: the error multiplied by how long it lasted. Then multiply by the I gain." explain="The total is 1 cm × 3 s = 3 cm·s, and 0.5 × 3 = 1.5 V. That is exactly what the package needs. From then on the error can be zero.">
+
+A package has hung 1 cm low for 3 s. The I gain is 0.5 V for each cm·s. What does the I term give?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: the running total
+
+Here is the lift's program with an I term. Each push now has a line of its own: `p`, `i` and `d`.
+
+You kept a running total in lesson 4.2, inside a `for` loop. This one works the same way. `total` starts at 0 above the loop, and each pass adds to it. A pass lasts 0.02 s.
+
+The line that adds to the total is missing.
+
+<CodeLab
+  id="the-i-term-total"
+  storageKey="the-i-term-lift"
+  kind="motor"
+  scene={{ base: "lift-package", duration: 5 }}
+  maxTime={5}
+  ghosts={3}
+  recorder={["command"]}
+  checks={[{ type: "trace", signal: "height", stat: "final", near: 10, tolerance: 0.2, label: "Ends within 2 mm of 10 cm" }]}
+  notes={[
+    { when: "sim.height < 9.8 and abs(total) < 0.1", on: "fail", text: "Ended at {sim.height:.1f} cm: is the total adding up? It was only {total:.2f} when the run ended." },
+    { when: "max(sim.values('height')) > 15", on: "fail", text: "Peaked at {max(sim.values('height')):.1f} cm. Each pass should add the error times the 0.02 s the pass lasts." },
+  ]}
+  hint="Fill in the running total so the package ends at 10 cm to continue."
+  blankChoices={[["error * 0.02", "total + error", "total + error * 0.02"]]}
+  hints={[
+    "Each pass, the total should grow by this pass's error times the time between passes.",
+    "The loop runs every 0.02 s. So add `error * 0.02` to what the total already was.",
+    "Try `total = total + error * 0.02`.",
+  ]}
+  starter={`
+    # volts for each cm below the mark
+    KP = 1.5
+    # volts for each cm/s of change
+    KD = 0.25
+    # volts for each cm·s added up
+    KI = 1.0
+
+    prev = 10 - motor.angle() * 2
+    # error added up over time, in cm·s
+    total = 0
+    while clock() < 5:
+        error = 10 - motor.angle() * 2
+        rate = (error - prev) / 0.02
+        # add this pass's error × time
+        total = ___
+        p = KP * error
+        i = KI * total
+        d = KD * rate
+        command = p + i + d
+        motor.set(command)
+        plot("height", motor.angle() * 2)
+        prev = error
+        sleep(0.02)
+  `}
+  solution={`
+    # volts for each cm below the mark
+    KP = 1.5
+    # volts for each cm/s of change
+    KD = 0.25
+    # volts for each cm·s added up
+    KI = 1.0
+
+    prev = 10 - motor.angle() * 2
+    # error added up over time, in cm·s
+    total = 0
+    while clock() < 5:
+        error = 10 - motor.angle() * 2
+        rate = (error - prev) / 0.02
+        # add this pass's error × time
+        total = total + error * 0.02
+        p = KP * error
+        i = KI * total
+        d = KD * rate
+        command = p + i + d
+        motor.set(command)
+        plot("height", motor.angle() * 2)
+        prev = error
+        sleep(0.02)
+  `}
+>
+  Fill in the running total, so the package ends at the mark.
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## Break it: the way up
+
+The package ends at the mark now. But look at the way up. It flew to 12 cm first, within a hair of the shelf above. The controller with the slider, at the same gains, went no higher than 10.1 cm.
+
+This lab opens with your program from the last step.
+
+<Try>Lock in your prediction. Then run your program once more as it is, and watch the Command lane.</Try>
+
+<PredictPanel
+  question="Why did the package fly to 12 cm before settling?"
+  options={[
+    { label: "The I term piled up while the motor was already at full power on the way up", correct: true },
+    { label: "The D term is too big", feedback: "For that, D would have to push up while the package rises. It pulls back, as in lesson 5.5. Something new is pushing." },
+    { label: "The package is too heavy", feedback: "For that, more weight would have to push the package up. It pulls down: under P and D it made the package stop short." },
+  ]}
+  explain={
+    <>
+      <p>
+        For the first half second the motor is at its 6 V limit. It cannot push harder, but the error is large, so the total piles up. When the package reaches the mark, the I term is worth 4.6 V, three times what the package needs. The total only shrinks while the package is above the mark, so it flies past and takes about 4 s to settle.
+      </p>
+      <p>
+        This is <Term def="When a controller's running total of the error piles up while the motor is already at its limit, so that it pushes too far afterwards.">windup</Term>. The fix is a rule the slider's controller already had: only add to the total while the motor has room to obey.
+      </p>
+      <p>
+        Now change your program. Work out the command first. Then add to the total only if the command, without its sign, is under the motor&apos;s limit. <code>abs(command)</code> drops the sign, and <code>motor.MAX_INPUT</code> is the limit, 6 V.
+      </p>
+    </>
+  }
+>
+  <CodeLab
+    id="the-i-term-windup"
+    storageKey="the-i-term-lift"
+    kind="motor"
+    scene={{ base: "lift-package", duration: 5 }}
+    maxTime={5}
+    ghosts={3}
+    recorder={["command"]}
+    checks={[
+      { type: "overshoot", signal: "height", target: 10, maxPercent: 5, label: "Never above 10.5 cm" },
+      { type: "settles", signal: "height", target: 10, tolerance: 0.2, by: 2, label: "Within 2 mm of 10 cm from 2 s on" },
+    ]}
+    notes={[
+      {
+        when: "sum(1 for line in sim.source.split('\\n') if line[:1] in (' ', '\\t') and line.replace(' ', '').startswith(('total=', 'total+='))) >= 2",
+        text: "Your total is updated on two lines. Keep only the one under the `if`.",
+      },
+      {
+        when: "any(line.strip().startswith('if') and line.count('MAX_INPUT') == 1 and 'abs' not in line for line in sim.source.split('\\n'))",
+        text: "This works here because the command is never at −6 V. Write `abs(command)`, so the total also stops adding up when the motor is flat out the other way.",
+      },
+    ]}
+    hint="Change the program until it passes both checks to continue."
+    hints={[
+      "Where does the total pile up? Look at the Command lane: it sits at 6 V for the first half second.",
+      "Work out the command first. Then add to the total only if the command is inside the motor's limit.",
+      "Move the `total` line below the `command` line, and put it under an `if`: `if abs(command) < motor.MAX_INPUT:` and, indented under it, `total = total + error * 0.02`.",
+    ]}
+    starter={`
+      # volts for each cm below the mark
+      KP = 1.5
+      # volts for each cm/s of change
+      KD = 0.25
+      # volts for each cm·s added up
+      KI = 1.0
+
+      prev = 10 - motor.angle() * 2
+      # error added up over time, in cm·s
+      total = 0
+      while clock() < 5:
+          error = 10 - motor.angle() * 2
+          rate = (error - prev) / 0.02
+          # add this pass's error × time
+          total = total + error * 0.02
+          p = KP * error
+          i = KI * total
+          d = KD * rate
+          command = p + i + d
+          motor.set(command)
+          plot("height", motor.angle() * 2)
+          prev = error
+          sleep(0.02)
+    `}
+    solution={`
+      # volts for each cm below the mark
+      KP = 1.5
+      # volts for each cm/s of change
+      KD = 0.25
+      # volts for each cm·s added up
+      KI = 1.0
+
+      prev = 10 - motor.angle() * 2
+      # error added up over time, in cm·s
+      total = 0
+      while clock() < 5:
+          error = 10 - motor.angle() * 2
+          rate = (error - prev) / 0.02
+          p = KP * error
+          i = KI * total
+          d = KD * rate
+          command = p + i + d
+          # only while the motor has room
+          if abs(command) < motor.MAX_INPUT:
+              total = total + error * 0.02
+          motor.set(command)
+          plot("height", motor.angle() * 2)
+          prev = error
+          sleep(0.02)
+    `}
+  >
+    Run your program once as it is. The panel below then says what went wrong. Change the program until both checks pass.
+  </CodeLab>
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: a drone's sag
+
+<NumericAnswer answer={0.2} unit="m" tolerance={0.005} hint="It settles where P's push equals the steady load." explain="4 N ÷ 20 N/m = 0.2 m. The drone needs the 4 N all the time, and P only gives it with an error of 0.2 m. An I term would build up the 4 N and remove the sag.">
+
+A drone's motors must push up with 4 N to hover. Its height controller is P only, with a gain of 20 N for each metre. How far below its target height does it hover?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: what D does about a sag
+
+<Quiz>
+
+Under P and D alone, the package hangs still, 1 cm below the mark. What does the D term add to the command there?
+
+<Option correct>Nothing: the error is not changing</Option>
+<Option feedback="A push that depends on how big the error is comes from P. D looks only at how fast the error changes, and here it has stopped changing.">A small push up, because there is still an error</Option>
+<Option feedback="D braked while the package was rising. Once it hangs still there is nothing to brake. The sag is the load divided by the P gain, and D is not in that sum.">A small push down: its braking is what keeps the package short</Option>
+
+<Explain>
+
+D is the D gain times the rate of change of the error (lesson 5.5), and the rate is 0. Take D away, or double it, and the package still comes to rest at 9.0 cm. D shapes the way there. Only I removes what is left at the end.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: holding still
+
+<Quiz>
+
+With the I term, the motor gets 1.5 V and holds the package at the mark, not moving. In lesson 2.3's words, what is the motor doing?
+
+<Option correct>It is stalled: at 1.5 V, the most torque it can give is just what the package's weight takes</Option>
+<Option feedback="A motor that is on and not turning can still be working. This one makes a torque all the time, and the package would drop without it.">Nothing: a motor that does not turn is not working</Option>
+<Option feedback="Holding a weight up takes torque, and a motor needs voltage to make it. Take the 1.5 V away and the package sinks.">It is resting: holding still takes no effort</Option>
+
+<Explain>
+
+The motor's line of torque and speed moves with the voltage. At 1.5 V, its stall end sits exactly at the package's weight: full torque for that voltage, and no speed.
+
+You now have three gains to choose. The next lesson finds good ones with a method, on a rover that carries a full crate.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A steady load leaves P with a sag: the load divided by the gain. A bigger gain only shrinks it.
+- The I term adds the error up over time, and grows until it carries the load. P, I and D together make a PID controller.
+- Windup: the total piles up while the motor is at its limit. Only add to it while the motor has room.
+
+</Recap>
+
+</Step>
+
+</Lesson>
