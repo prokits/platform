@@ -1,0 +1,1135 @@
+import { FlatMap } from "./flat-map";
+
+<Lesson>
+
+<Step>
+
+## The brief
+
+A rover is set down somewhere in a small flat, facing any way. Nobody tells it where. Write the program that finds out.
+
+- Your program has the map. The rover has its wheel counts and its scanner.
+- It has to look around: a run counts only if the rover drives at least 4 m.
+- After 60 s the estimate must be within 20 cm and 20° of the rover.
+
+There are twenty starts. In ten the rover is set down and left alone. In the other ten it is picked up at 30 s and set down somewhere else.
+
+You need 16 starts of 20.
+
+This is the map. The dock, in the bay behind the bookshelf, comes into it at the end.
+
+<FlatMap />
+
+</Step>
+
+<Step>
+
+## Two jobs, two rates
+
+The program has two jobs. The wander from lesson 6.3 drives the rover, and runs on every pass of the loop: 20 times a second. The particle filter from lesson 7.5 runs on every fifth pass: 4 times a second.
+
+<Order
+  lines={[
+    "Read the encoders",
+    "Move every guess by the counts since the last update",
+    "Weigh every moved guess against the scan",
+    "Resample: pick a new set by weight",
+    "Replace a few of the new set with fresh guesses",
+    "Plot the estimate from the finished cloud",
+  ]}
+  explain="The counts are the ones since the last update, five passes ago, not since the last pass. The guesses must move as far as the rover did."
+>
+
+Put one update of the filter in order.
+
+</Order>
+
+</Step>
+
+<Step>
+
+## Build it
+
+The filter from lesson 7.5 is here as one function, `update_filter`, and `estimate` gives the average of the cloud. Your part is the loop that runs the two jobs side by side.
+
+<Try>Practise on three starts with Run code. When they pass, press Run all twenty.</Try>
+
+<CodeLab
+  id="lost-robot"
+  kind="rover"
+  scene="lost-flat"
+  noise="realistic-1"
+  maxTime={60}
+  recorder={["est"]}
+  toolbox={["update_pose", "score"]}
+  variants={[
+    { label: "Lost 1", seed: 1 },
+    { label: "Lost 2", seed: 2 },
+    { label: "Picked up 1", seed: 11, scene: { pickup: { at: 30 } } },
+  ]}
+  project={{
+    label: "Run all twenty",
+    noun: "Start",
+    variants: [
+      ...Array.from({ length: 10 }, (_, k) => ({ label: `Lost ${k + 1}`, seed: k + 1 })),
+      ...Array.from({ length: 10 }, (_, k) => ({ label: `Picked up ${k + 1}`, seed: k + 11, scene: { pickup: { at: 30 } } })),
+    ],
+    require: 16,
+  }}
+  checks={[
+    { type: "estimate", at: 60, within: 0.2, heading: 0.35, label: "Found at 60 s, within 20 cm and 20°" },
+    { type: "distance", min: 4, label: "Explores: drives at least 4 m" },
+  ]}
+  notes={[
+    { when: "'passes==5' in ''.join(sim.source.split())", on: "fail", text: "`passes == 5` is true on one pass of the whole run, so the filter updated once. `passes % 5` is what is left over after dividing by 5: it is 0 on every fifth pass." },
+    { when: "'left' not in globals()", on: "fail", text: "The filter never ran: its `if` was never true. `passes % 5` is what is left over after dividing by 5. It is 0 on every fifth pass." },
+    { when: "'left' in globals() and passes > 5 and last_left == 0 and last_right == 0", on: "fail", text: "`last_left` and `last_right` never changed, so every update moved the guesses by all the counts since the start. Keep the new counts after each update." },
+    { when: "any(part in ''.join(sim.source.split()) for part in ('guesses,left,', '-last_left,right)', '-last_left,right,'))", on: "fail", text: "`left` and `right` count from the start of the run. The guesses must move by the counts since the last update: the new count minus the last one." },
+    { when: "any(part in ''.join(sim.source.split()) for part in ('last_left-left', 'last_right-right'))", on: "fail", text: "The last count minus the new one is the move backwards: the guesses went the other way. Take the new count minus the last one." },
+    { when: "'bumper()' not in sim.source", text: "Nothing in this program tests the bumper, so a rover that presses against a table leg goes on driving at it. Lesson 6.3's wander tested the bumper before anything else." },
+    { when: "not sim.checks[1]", on: "fail", text: "The rover hardly drove. Watch the picture, and find the test in the wander that keeps it on the spot." },
+    { when: "FRESH == 0", on: "fail", text: "`FRESH` is 0. Resampling can only copy guesses that are there: a rover set down somewhere else needs a few new ones." },
+  ]}
+  blankChoices={[
+    ["passes == 5", "passes / 5 == 0", "passes % 5 == 0"],
+    ["left", "left - last_left", "last_left - left"],
+    ["right", "right - last_right", "last_right - right"],
+    ["0, 0", "left, right", "last_left, last_right"],
+    ["distance < 0.30", "distance > 0.45", "robot.bumper()"],
+    ["distance < 30", "distance > 0.30", "distance < 0.30"],
+    ["distance < 0.45", "distance > 0.45", "robot.bumper()"],
+  ]}
+  hints={[
+    "Start with the filter's `if`. Lesson 7.3 used `%` to do something once a second. What is `passes % 5` on every fifth pass?",
+    "`left` and `right` count from the start of the run. Move the guesses by `left - last_left` and `right - last_right`. After the update, the new counts become the last ones.",
+    "The wander is lesson 6.3's. 'Explore' tests `robot.bumper()` first and then `distance < 0.30`. 'Turn' ends when its time is up and `distance > 0.45`.",
+  ]}
+  starter={`
+    import math
+    import random
+    from toolbox import update_pose, score
+
+    # how many guesses
+    N = 300
+    # which readings to score
+    BEAMS = range(0, 36, 4)
+    SPREAD = 0.10
+    # fresh guesses at each update
+    FRESH = 15
+
+    def weight(guess, scan):
+        expected = task.scan_at(guess)
+        w = 1
+        for i in BEAMS:
+            w = w * score(
+                expected[i], scan[i],
+                SPREAD)
+        return w
+
+    def update_filter(guesses, left_ticks,
+                      right_ticks):
+        # 7.5's round as one function:
+        # move, weigh, resample, fresh
+        # guesses. Returns the new set.
+        moved = []
+        for g in guesses:
+            x, y, theta = update_pose(
+                g, left_ticks, right_ticks)
+            moved.append((
+                x + random.gauss(0, 0.01),
+                y + random.gauss(0, 0.01),
+                theta + random.gauss(0, 0.02)))
+        scan = robot.scan()
+        weights = []
+        for g in moved:
+            weights.append(weight(g, scan))
+        if sum(weights) == 0:
+            weights = [1] * N
+        guesses = random.choices(
+            moved, weights, k=N)
+        for k in range(FRESH):
+            one = random.randrange(N)
+            guesses[one] = task.random_pose()
+        return guesses
+
+    def estimate(guesses):
+        # The average position and heading
+        sx = 0
+        sy = 0
+        s = 0
+        c = 0
+        for x, y, theta in guesses:
+            sx += x
+            sy += y
+            s += math.sin(theta)
+            c += math.cos(theta)
+        return (sx / N, sy / N,
+                math.atan2(s, c))
+
+    guesses = []
+    for k in range(N):
+        guesses.append(task.random_pose())
+    last_left, last_right = robot.encoders()
+    passes = 0
+    state = "explore"
+    started = clock()
+    turn_time = 0
+    while True:
+        passes = passes + 1
+        # Four times a second: the filter
+        if ___:
+            left, right = robot.encoders()
+            # move the guesses by the
+            # counts since the last update
+            guesses = update_filter(
+                guesses,
+                ___,
+                ___)
+            # ready for the next update
+            last_left, last_right = (
+                ___)
+            x, y, theta = estimate(guesses)
+            plot("particles", guesses)
+            plot("est_x", x)
+            plot("est_y", y)
+            plot("est_theta", theta)
+        # Twenty times a second: wander
+        distance = robot.range()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.3, 0)
+            # the most urgent test first
+            if ___:
+                state = "back up"
+                started = clock()
+            elif ___:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+            age = clock() - started
+            clear = ___
+            if age > turn_time and clear:
+                state = "explore"
+                started = clock()
+        sleep(0.05)
+  `}
+  solution={`
+    import math
+    import random
+    from toolbox import update_pose, score
+
+    # how many guesses
+    N = 300
+    # which readings to score
+    BEAMS = range(0, 36, 4)
+    SPREAD = 0.10
+    # fresh guesses at each update
+    FRESH = 15
+
+    def weight(guess, scan):
+        expected = task.scan_at(guess)
+        w = 1
+        for i in BEAMS:
+            w = w * score(
+                expected[i], scan[i],
+                SPREAD)
+        return w
+
+    def update_filter(guesses, left_ticks,
+                      right_ticks):
+        # 7.5's round as one function:
+        # move, weigh, resample, fresh
+        # guesses. Returns the new set.
+        moved = []
+        for g in guesses:
+            x, y, theta = update_pose(
+                g, left_ticks, right_ticks)
+            moved.append((
+                x + random.gauss(0, 0.01),
+                y + random.gauss(0, 0.01),
+                theta + random.gauss(0, 0.02)))
+        scan = robot.scan()
+        weights = []
+        for g in moved:
+            weights.append(weight(g, scan))
+        if sum(weights) == 0:
+            weights = [1] * N
+        guesses = random.choices(
+            moved, weights, k=N)
+        for k in range(FRESH):
+            one = random.randrange(N)
+            guesses[one] = task.random_pose()
+        return guesses
+
+    def estimate(guesses):
+        # The average position and heading
+        sx = 0
+        sy = 0
+        s = 0
+        c = 0
+        for x, y, theta in guesses:
+            sx += x
+            sy += y
+            s += math.sin(theta)
+            c += math.cos(theta)
+        return (sx / N, sy / N,
+                math.atan2(s, c))
+
+    guesses = []
+    for k in range(N):
+        guesses.append(task.random_pose())
+    last_left, last_right = robot.encoders()
+    passes = 0
+    state = "explore"
+    started = clock()
+    turn_time = 0
+    while True:
+        passes = passes + 1
+        # Four times a second: the filter
+        if passes % 5 == 0:
+            left, right = robot.encoders()
+            # move the guesses by the
+            # counts since the last update
+            guesses = update_filter(
+                guesses,
+                left - last_left,
+                right - last_right)
+            # ready for the next update
+            last_left, last_right = (
+                left, right)
+            x, y, theta = estimate(guesses)
+            plot("particles", guesses)
+            plot("est_x", x)
+            plot("est_y", y)
+            plot("est_theta", theta)
+        # Twenty times a second: wander
+        distance = robot.range()
+        if state == "explore":
+            # green
+            robot.led(0, 1, 0)
+            robot.drive(0.3, 0)
+            # the most urgent test first
+            if robot.bumper():
+                state = "back up"
+                started = clock()
+            elif distance < 0.30:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "back up":
+            # red
+            robot.led(1, 0, 0)
+            robot.drive(-0.2, 0)
+            if clock() - started > 0.3:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "turn":
+            # orange
+            robot.led(1, 0.6, 0)
+            robot.drive(0, 2)
+            age = clock() - started
+            clear = distance > 0.45
+            if age > turn_time and clear:
+                state = "explore"
+                started = clock()
+        sleep(0.05)
+  `}
+>
+  Fill in the gaps until the three practice starts pass. Then press Run all twenty.
+</CodeLab>
+
+Twenty runs take a laptop about 10 s to work out, and a phone longer. To see all the results without watching the first start to its end, press Skip to the result in the playback bar.
+
+The number on each chip is how far off the estimate was at 60 s. Our version passed 19 of 20, all within 7 cm. The one it missed was Picked up 2. With `FRESH` at 0 it passed 7.
+
+</Step>
+
+<Step>
+
+## Average or middle?
+
+Your estimate is the cloud's average, and 15 of the 300 guesses are fresh ones, scattered over the flat. Lesson 4.3 had another way to sum up many numbers: sort them and take the middle one, the median.
+
+Here is your program again, with one check more.
+
+<Try>Lock in your prediction. Then change `estimate` to return the middle x and the middle y, and run all twenty again. Compare the numbers on the chips with those of the lab above.</Try>
+
+<PredictPanel
+  question="Which comes closer to the rover: the cloud's average, or its middle x and middle y?"
+  options={[
+    { label: "The average", feedback: "For that, the fresh guesses would have to scatter evenly round the rover. They scatter over the whole flat, and pull the average toward its middle." },
+    { label: "The middle", correct: true },
+    { label: "No difference", feedback: "For that, 15 guesses in 300 would have to count for next to nothing. If those 15 stand a metre away on one side, they move the average by 5 cm." },
+  ]}
+  explain="On the ten Lost starts our average was 1.7 to 6.4 cm off, and our middle 0.2 to 1.4 cm. Fresh guesses are like lesson 4.3's wild readings: few, and far off. They drag the average. The middle does not care how far off they are."
+>
+  <CodeLab
+    id="lost-robot-middle"
+    storageKey="lost-robot"
+    kind="rover"
+    scene="lost-flat"
+    noise="realistic-1"
+    maxTime={60}
+    recorder={["est"]}
+    toolbox={["update_pose", "score"]}
+    variants={[
+      { label: "Lost 1", seed: 1 },
+      { label: "Lost 2", seed: 2 },
+      { label: "Picked up 1", seed: 11, scene: { pickup: { at: 30 } } },
+    ]}
+    project={{
+      label: "Run all twenty",
+      noun: "Start",
+      variants: [
+        ...Array.from({ length: 10 }, (_, k) => ({ label: `Lost ${k + 1}`, seed: k + 1 })),
+        ...Array.from({ length: 10 }, (_, k) => ({ label: `Picked up ${k + 1}`, seed: k + 11, scene: { pickup: { at: 30 } } })),
+      ],
+      require: 16,
+    }}
+    checks={[
+      { type: "estimate", at: 60, within: 0.2, heading: 0.35, label: "Found at 60 s, within 20 cm and 20°" },
+      { type: "distance", min: 4, label: "Explores: drives at least 4 m" },
+      { type: "expr", python: "max(abs(v) for v in estimate([(0, 0, 0)] * (N // 2 - 7) + [(1, 1, 0)] * 15 + [(0, 0, 0)] * (N - N // 2 - 8))[:2]) < 0.001", label: "`estimate` gives the middle x and the middle y", fail: "With 15 of the guesses a metre away, `estimate` moved {max(abs(v) for v in estimate([(0, 0, 0)] * (N // 2 - 7) + [(1, 1, 0)] * 15 + [(0, 0, 0)] * (N - N // 2 - 8))[:2]) * 100:.0f} cm. The middle one would not move." },
+    ]}
+    notes={[
+      { when: "'N//2' in ''.join(sim.source.split()) and 'sort' not in sim.source", on: "fail", text: "Half way along a list is the middle value only once the list is sorted: `xs = sorted(xs)`." },
+      { when: "'left' in globals() and passes > 5 and last_left == 0 and last_right == 0", on: "fail", text: "`last_left` and `last_right` never changed, so every update moved the guesses by all the counts since the start. Keep the new counts after each update." },
+      { when: "FRESH == 0", on: "fail", text: "`FRESH` is 0. Resampling can only copy guesses that are there: a rover set down somewhere else needs a few new ones." },
+    ]}
+    hints={[
+      "Lesson 4.3 took the middle of five readings: sort them, then pick the one half way along. Here, sort the x of every guess, and the y.",
+      "Two lists, `xs` and `ys`: append each guess's x and y in the loop. After the loop, `xs = sorted(xs)`, and the middle one is `xs[N // 2]`.",
+      "`return (xs[N // 2], ys[N // 2], math.atan2(s, c))`",
+    ]}
+    starter={`
+      import math
+      import random
+      from toolbox import update_pose, score
+
+      # how many guesses
+      N = 300
+      # which readings to score
+      BEAMS = range(0, 36, 4)
+      SPREAD = 0.10
+      # fresh guesses at each update
+      FRESH = 15
+
+      def weight(guess, scan):
+          expected = task.scan_at(guess)
+          w = 1
+          for i in BEAMS:
+              w = w * score(
+                  expected[i], scan[i],
+                  SPREAD)
+          return w
+
+      def update_filter(guesses, left_ticks,
+                        right_ticks):
+          # 7.5's round as one function:
+          # move, weigh, resample, fresh
+          # guesses. Returns the new set.
+          moved = []
+          for g in guesses:
+              x, y, theta = update_pose(
+                  g, left_ticks, right_ticks)
+              moved.append((
+                  x + random.gauss(0, 0.01),
+                  y + random.gauss(0, 0.01),
+                  theta + random.gauss(0, 0.02)))
+          scan = robot.scan()
+          weights = []
+          for g in moved:
+              weights.append(weight(g, scan))
+          if sum(weights) == 0:
+              weights = [1] * N
+          guesses = random.choices(
+              moved, weights, k=N)
+          for k in range(FRESH):
+              one = random.randrange(N)
+              guesses[one] = task.random_pose()
+          return guesses
+
+      def estimate(guesses):
+          # The average position and heading
+          sx = 0
+          sy = 0
+          s = 0
+          c = 0
+          for x, y, theta in guesses:
+              sx += x
+              sy += y
+              s += math.sin(theta)
+              c += math.cos(theta)
+          return (sx / N, sy / N,
+                  math.atan2(s, c))
+
+      guesses = []
+      for k in range(N):
+          guesses.append(task.random_pose())
+      last_left, last_right = robot.encoders()
+      passes = 0
+      state = "explore"
+      started = clock()
+      turn_time = 0
+      while True:
+          passes = passes + 1
+          # Four times a second: the filter
+          if passes % 5 == 0:
+              left, right = robot.encoders()
+              # move the guesses by the
+              # counts since the last update
+              guesses = update_filter(
+                  guesses,
+                  left - last_left,
+                  right - last_right)
+              # ready for the next update
+              last_left, last_right = (
+                  left, right)
+              x, y, theta = estimate(guesses)
+              plot("particles", guesses)
+              plot("est_x", x)
+              plot("est_y", y)
+              plot("est_theta", theta)
+          # Twenty times a second: wander
+          distance = robot.range()
+          if state == "explore":
+              # green
+              robot.led(0, 1, 0)
+              robot.drive(0.3, 0)
+              # the most urgent test first
+              if robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "back up":
+              # red
+              robot.led(1, 0, 0)
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.3:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "turn":
+              # orange
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2)
+              age = clock() - started
+              clear = distance > 0.45
+              if age > turn_time and clear:
+                  state = "explore"
+                  started = clock()
+          sleep(0.05)
+    `}
+    solution={`
+      import math
+      import random
+      from toolbox import update_pose, score
+
+      # how many guesses
+      N = 300
+      # which readings to score
+      BEAMS = range(0, 36, 4)
+      SPREAD = 0.10
+      # fresh guesses at each update
+      FRESH = 15
+
+      def weight(guess, scan):
+          expected = task.scan_at(guess)
+          w = 1
+          for i in BEAMS:
+              w = w * score(
+                  expected[i], scan[i],
+                  SPREAD)
+          return w
+
+      def update_filter(guesses, left_ticks,
+                        right_ticks):
+          # 7.5's round as one function:
+          # move, weigh, resample, fresh
+          # guesses. Returns the new set.
+          moved = []
+          for g in guesses:
+              x, y, theta = update_pose(
+                  g, left_ticks, right_ticks)
+              moved.append((
+                  x + random.gauss(0, 0.01),
+                  y + random.gauss(0, 0.01),
+                  theta + random.gauss(0, 0.02)))
+          scan = robot.scan()
+          weights = []
+          for g in moved:
+              weights.append(weight(g, scan))
+          if sum(weights) == 0:
+              weights = [1] * N
+          guesses = random.choices(
+              moved, weights, k=N)
+          for k in range(FRESH):
+              one = random.randrange(N)
+              guesses[one] = task.random_pose()
+          return guesses
+
+      def estimate(guesses):
+          # The middle x, the middle y (4.3)
+          # and the average heading
+          xs = []
+          ys = []
+          s = 0
+          c = 0
+          for x, y, theta in guesses:
+              xs.append(x)
+              ys.append(y)
+              s += math.sin(theta)
+              c += math.cos(theta)
+          xs = sorted(xs)
+          ys = sorted(ys)
+          return (xs[N // 2], ys[N // 2],
+                  math.atan2(s, c))
+
+      guesses = []
+      for k in range(N):
+          guesses.append(task.random_pose())
+      last_left, last_right = robot.encoders()
+      passes = 0
+      state = "explore"
+      started = clock()
+      turn_time = 0
+      while True:
+          passes = passes + 1
+          # Four times a second: the filter
+          if passes % 5 == 0:
+              left, right = robot.encoders()
+              # move the guesses by the
+              # counts since the last update
+              guesses = update_filter(
+                  guesses,
+                  left - last_left,
+                  right - last_right)
+              # ready for the next update
+              last_left, last_right = (
+                  left, right)
+              x, y, theta = estimate(guesses)
+              plot("particles", guesses)
+              plot("est_x", x)
+              plot("est_y", y)
+              plot("est_theta", theta)
+          # Twenty times a second: wander
+          distance = robot.range()
+          if state == "explore":
+              # green
+              robot.led(0, 1, 0)
+              robot.drive(0.3, 0)
+              # the most urgent test first
+              if robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "back up":
+              # red
+              robot.led(1, 0, 0)
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.3:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "turn":
+              # orange
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2)
+              age = clock() - started
+              clear = distance > 0.45
+              if age > turn_time and clear:
+                  state = "explore"
+                  started = clock()
+          sleep(0.05)
+    `}
+  >
+    Change `estimate` to return the middle x and the middle y. Leave the heading as it is. Then press Run all twenty.
+  </CodeLab>
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Never found again
+
+This is the same program with `FRESH = 0`. The cloud finds the rover within a second. At 30 s the rover is picked up.
+
+<Try>The clip plays at 4×. Watch the violet cloud after the pickup, and the Off by lane.</Try>
+
+<ClipQuiz
+  id="lost-robot-pickup"
+  speed={4}
+  replay={{
+    scene: { base: "lost-flat", pickup: { at: 30 } },
+    noise: "realistic-1",
+    seed: 25,
+    duration: 60,
+    code: `
+      import math
+      import random
+
+      TICK = (2 * math.pi * robot.WHEEL_RADIUS
+              / robot.TICKS_PER_REV)
+
+      def update_pose(pose, left_ticks, right_ticks):
+          x, y, theta = pose
+          left = left_ticks * TICK
+          right = right_ticks * TICK
+          d = (left + right) / 2
+          turn = (right - left) / robot.WHEEL_BASE
+          x = x + d * math.cos(theta)
+          y = y + d * math.sin(theta)
+          return (x, y, theta + turn)
+
+      def score(expected, measured, spread):
+          gap = measured - expected
+          off = gap / spread
+          return math.exp(-off ** 2 / 2)
+
+      # how many guesses
+      N = 300
+      # which readings to score
+      BEAMS = range(0, 36, 4)
+      SPREAD = 0.10
+      # fresh guesses at each update
+      FRESH = 0
+
+      def weight(guess, scan):
+          expected = task.scan_at(guess)
+          w = 1
+          for i in BEAMS:
+              w = w * score(
+                  expected[i], scan[i],
+                  SPREAD)
+          return w
+
+      def update_filter(guesses, left_ticks,
+                        right_ticks):
+          # 7.5's round as one function:
+          # move, weigh, resample, fresh
+          # guesses. Returns the new set.
+          moved = []
+          for g in guesses:
+              x, y, theta = update_pose(
+                  g, left_ticks, right_ticks)
+              moved.append((
+                  x + random.gauss(0, 0.01),
+                  y + random.gauss(0, 0.01),
+                  theta + random.gauss(0, 0.02)))
+          scan = robot.scan()
+          weights = []
+          for g in moved:
+              weights.append(weight(g, scan))
+          if sum(weights) == 0:
+              weights = [1] * N
+          guesses = random.choices(
+              moved, weights, k=N)
+          for k in range(FRESH):
+              one = random.randrange(N)
+              guesses[one] = task.random_pose()
+          return guesses
+
+      def estimate(guesses):
+          # The average position and heading
+          sx = 0
+          sy = 0
+          s = 0
+          c = 0
+          for x, y, theta in guesses:
+              sx += x
+              sy += y
+              s += math.sin(theta)
+              c += math.cos(theta)
+          return (sx / N, sy / N,
+                  math.atan2(s, c))
+
+      guesses = []
+      for k in range(N):
+          guesses.append(task.random_pose())
+      last_left, last_right = robot.encoders()
+      passes = 0
+      state = "explore"
+      started = clock()
+      turn_time = 0
+      while True:
+          passes = passes + 1
+          # Four times a second: the filter
+          if passes % 5 == 0:
+              left, right = robot.encoders()
+              # move the guesses by the
+              # counts since the last update
+              guesses = update_filter(
+                  guesses,
+                  left - last_left,
+                  right - last_right)
+              # ready for the next update
+              last_left, last_right = (
+                  left, right)
+              x, y, theta = estimate(guesses)
+              plot("particles", guesses)
+              plot("est_x", x)
+              plot("est_y", y)
+              plot("est_theta", theta)
+          # Twenty times a second: wander
+          distance = robot.range()
+          if state == "explore":
+              # green
+              robot.led(0, 1, 0)
+              robot.drive(0.3, 0)
+              # the most urgent test first
+              if robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "back up":
+              # red
+              robot.led(1, 0, 0)
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.3:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "turn":
+              # orange
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2)
+              age = clock() - started
+              clear = distance > 0.45
+              if age > turn_time and clear:
+                  state = "explore"
+                  started = clock()
+          sleep(0.05)
+    `,
+  }}
+  lanes={["est", "range"]}
+  question="The rover is picked up at 30 s and set down somewhere else. Why did the estimate not go with it?"
+  options={[
+    { label: "The scanner stopped working", feedback: "Its readings changed at once: they fitted the new place, and no guess was there to be scored on them.", lesson: "scans" },
+    { label: "There were no guesses near the new place, and resampling can only copy what is there", correct: true, feedback: "`FRESH` is 0 in this program. Every guess was a copy of one near the old place.", lesson: "particles" },
+    { label: "The rover was not moved far enough", feedback: "It was set down 1.6 m away, far from every guess." },
+  ]}
+  cause={{ t: 30.5, label: "Set down 1.6 m away. Every guess is still by the table, and only copies of those can come next." }}
+/>
+
+</Step>
+
+<Step>
+
+## Explain one moment
+
+Before a cloud finds the rover, it often gathers in a wrong place for a while. Something there makes the scan fit.
+
+<Try>In the lab before the clip, press the chip of a start that took long. With our settings, Lost 8 took 41 s. Drag its recorder to a moment when the cloud stood in the wrong place, and press Use this moment.</Try>
+
+<ExplainMoment
+  lab="lost-robot-middle"
+  gate="written"
+  prompt="Pick one moment when the cloud stood in the wrong place, and give its time. Why did the scan fit there? Compare what is round the rover with what is round the cloud."
+  example="At 28.0 s in Lost 8 the rover drives up the screen, with the left wall 14 cm to its left. The cloud drives down the screen, with the bookshelf 15 cm to its left. Both have a flat side close on the left and more than a metre of open floor ahead, so the scan fits both places nearly as well. No guess stands near the rover to fit better."
+/>
+
+</Step>
+
+<Step>
+
+## Share a run
+
+One start fits in a link. Whoever opens it sees your program find the rover again, in their own browser. Nothing is uploaded: the link itself holds the program and the start.
+
+<Try>In the same lab, press the chip of the start you want to show. Then press the link button in the playback bar under the picture. On a phone it is at the end of the timeline.</Try>
+
+A picked-up start is a good one to show: the ghost loses the rover at 30 s and finds it again.
+
+</Step>
+
+<Step>
+
+## Go to the dock
+
+Now the rover knows where it is, and the dock is on its map. Send it there.
+
+This is our version of the program, with 500 guesses, 12 readings and the middle. From 60 s on it has one more state, 'dock': face the dock and drive, as the rover of lesson 7.1 did to get home.
+
+At 60 s the rover is near the left wall of the flat. The run lasts 120 s, so press 16×, or drag along a lane to 60 s.
+
+<PredictPanel
+  question="From 60 s on, the rover faces the dock and drives. What happens?"
+  options={[
+    { label: "It drives to the dock", feedback: "For that, the straight line from the rover to the dock would have to be clear. The bookshelf stands across it." },
+    { label: "It meets the bookshelf and stays there", correct: true },
+    { label: "It gets lost again", feedback: "For that, the estimate would have to go wrong. It stays good: at 120 s it is 2 cm from the rover." },
+  ]}
+  explain="It meets the bookshelf at 64 s, slides along it until it is level with the dock, and stays there, pressing, 59 cm short. It knows where it is to within 2 cm, and exactly where the dock is. Facing the goal and driving is not a plan. Of 20 starts like this one, 13 ended at that same spot and six reached the dock. To get round the bookshelf the rover needs a route, worked out from the map before it moves. That is chapter 8, Finding a way."
+>
+  <CodeLab
+    id="lost-robot-dock"
+    kind="rover"
+    scene="lost-flat"
+    noise="realistic-1"
+    maxTime={120}
+    recorder={["est", "bumper"]}
+    toolbox={["update_pose", "score"]}
+    variants={[
+      { label: "Lost 3", seed: 3 },
+    ]}
+    readOnly
+    gate="ran"
+    checks={[
+      { type: "estimate", at: 120, within: 0.2, heading: 0.35, label: "Knows where it is at 120 s" },
+      { type: "reach", goal: "dock", label: "Reaches the dock" },
+    ]}
+    starter={`
+      import math
+      import random
+      from toolbox import update_pose, score
+
+      # how many guesses
+      N = 500
+      # which readings to score
+      BEAMS = range(0, 36, 3)
+      SPREAD = 0.10
+      # fresh guesses at each update
+      FRESH = 15
+
+      def weight(guess, scan):
+          expected = task.scan_at(guess)
+          w = 1
+          for i in BEAMS:
+              w = w * score(
+                  expected[i], scan[i],
+                  SPREAD)
+          return w
+
+      def update_filter(guesses, left_ticks,
+                        right_ticks):
+          # 7.5's round as one function:
+          # move, weigh, resample, fresh
+          # guesses. Returns the new set.
+          moved = []
+          for g in guesses:
+              x, y, theta = update_pose(
+                  g, left_ticks, right_ticks)
+              moved.append((
+                  x + random.gauss(0, 0.01),
+                  y + random.gauss(0, 0.01),
+                  theta + random.gauss(0, 0.02)))
+          scan = robot.scan()
+          weights = []
+          for g in moved:
+              weights.append(weight(g, scan))
+          if sum(weights) == 0:
+              weights = [1] * N
+          guesses = random.choices(
+              moved, weights, k=N)
+          for k in range(FRESH):
+              one = random.randrange(N)
+              guesses[one] = task.random_pose()
+          return guesses
+
+      def estimate(guesses):
+          # The middle x, the middle y (4.3)
+          # and the average heading
+          xs = []
+          ys = []
+          s = 0
+          c = 0
+          for x, y, theta in guesses:
+              xs.append(x)
+              ys.append(y)
+              s += math.sin(theta)
+              c += math.cos(theta)
+          xs = sorted(xs)
+          ys = sorted(ys)
+          return (xs[N // 2], ys[N // 2],
+                  math.atan2(s, c))
+
+      def turn_to_face(pose, x, y):
+          # 7.3: how far to turn, in radians
+          px, py, theta = pose
+          a = math.atan2(y - py, x - px) - theta
+          return math.atan2(
+              math.sin(a), math.cos(a))
+
+      DOCK_X, DOCK_Y = 1.00, -0.75
+
+      guesses = []
+      for k in range(N):
+          guesses.append(task.random_pose())
+      last_left, last_right = robot.encoders()
+      passes = 0
+      state = "explore"
+      started = clock()
+      turn_time = 0
+      while True:
+          passes = passes + 1
+          # Four times a second: the filter
+          if passes % 5 == 0:
+              left, right = robot.encoders()
+              pressed = robot.bumper()
+              if state == "dock" and pressed:
+                  # the wheels slip: leave
+                  # these counts out
+                  last_left, last_right = left, right
+              # move the guesses by the
+              # counts since the last update
+              guesses = update_filter(
+                  guesses,
+                  left - last_left,
+                  right - last_right)
+              # ready for the next update
+              last_left, last_right = (
+                  left, right)
+              x, y, theta = estimate(guesses)
+              plot("particles", guesses)
+              plot("est_x", x)
+              plot("est_y", y)
+              plot("est_theta", theta)
+          # after a minute: go to the dock
+          if state != "dock" and clock() > 60:
+              state = "dock"
+          # Twenty times a second: wander
+          distance = robot.range()
+          if state == "explore":
+              # green
+              robot.led(0, 1, 0)
+              robot.drive(0.3, 0)
+              # the most urgent test first
+              if robot.bumper():
+                  state = "back up"
+                  started = clock()
+              elif distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "back up":
+              # red
+              robot.led(1, 0, 0)
+              robot.drive(-0.2, 0)
+              if clock() - started > 0.3:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "turn":
+              # orange
+              robot.led(1, 0.6, 0)
+              robot.drive(0, 2)
+              age = clock() - started
+              clear = distance > 0.45
+              if age > turn_time and clear:
+                  state = "explore"
+                  started = clock()
+          elif state == "dock":
+              # face the dock and drive
+              pose = (x, y, theta)
+              robot.drive(0.3, 3 * turn_to_face(
+                  pose, DOCK_X, DOCK_Y))
+          sleep(0.05)
+    `}
+  >
+    Our program, with a 'dock' state from 60 s on. Run it and watch what happens then.
+  </CodeLab>
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: how far to move the guesses
+
+<Quiz>
+
+The filter runs on every fifth pass. Why does it move the guesses by the counts since the last update, and not by those since the last pass?
+
+<Option feedback="Speed is not the point: the sums are the same either way. One pass's counts would leave the guesses four fifths of the way behind.">It makes the filter faster</Option>
+<Option correct>The rover moved during all five passes, and the guesses must move as far as it did</Option>
+<Option feedback="They change on every pass while the wheels turn. The filter only looks at them on every fifth.">The encoders only change on every fifth pass</Option>
+
+<Explain>
+
+The wander can run as often as it likes. Whenever the filter gets its turn, `left - last_left` covers everything that happened since its last one.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: found again
+
+<Quiz>
+
+After a pickup, what lets the cloud find the rover again?
+
+<Option feedback="The wobble has a spread of 1 cm an update. It cannot carry a guess across the flat before a better one takes over.">The wobble in the move</Option>
+<Option feedback="A looser score only makes wrong guesses look better. Some guess still has to stand near the new place.">The spread of the score</Option>
+<Option correct>Fresh guesses: sooner or later one lands near the new place, explains the scan well and is copied</Option>
+
+<Explain>
+
+Most fresh guesses are wasted, and that is the price: 15 of the 300 are in useless places at any moment. The median keeps them from costing accuracy too.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: one wild value
+
+<Quiz>
+
+Five readings are 0.30, 0.31, 0.29, 0.30 and 1.90 m. What are their average and their median?
+
+<Option correct>Average 0.62 m, median 0.30 m</Option>
+<Option feedback="The other way round. The average adds 1.90 in and is dragged up by it. Sorted, the middle value is 0.30.">Average 0.30 m, median 0.62 m</Option>
+<Option feedback="The average has to count the 1.90 too: the five add up to 3.10, and a fifth of that is 0.62.">Both 0.30 m</Option>
+
+<Explain>
+
+Fresh guesses are a cloud's wild values, as a missed echo was a sensor's. The median does not care how far off they are.
+
+Your rover can now say where it is, even after someone moves it. Chapter 8, Finding a way, gives it a route round the bookshelf.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- One loop, two rates: drive on every pass, and update the filter on every fifth, with the counts since the last update.
+- Test on a few starts, then on twenty. Fresh guesses handle the pickups, and the median keeps them from dragging the estimate.
+- Knowing where you are and where the goal is does not tell you how to get there.
+
+</Recap>
+
+</Step>
+
+</Lesson>
