@@ -2,11 +2,12 @@
 
 import { Check, ChevronDown, ChevronUp, GripVertical, X } from "lucide-react";
 import { Reorder, useDragControls, useReducedMotion } from "motion/react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { useGate, useStepAction, useStepFeedback, useStepStatus } from "./context";
 import { Explanation } from "./quiz";
+import { shake } from "./shake";
 
 /** A small deterministic hash, so a shuffle is the same on the server and in the browser. */
 export function hash(text: string): number {
@@ -68,7 +69,7 @@ export function Order({ children, lines, code = false, explain, hint }: OrderPro
   const [state, setState] = useState<"answering" | "wrong" | "solved">("answering");
   const [marks, setMarks] = useState(false);
   const [misses, setMisses] = useState(0);
-  const [shake, setShake] = useState(0);
+  const shaken = useRef<HTMLDivElement>(null);
   const status = useStepStatus();
   const gate = useGate({ hint: "Put the lines in order to continue." });
   const setFeedback = useStepFeedback();
@@ -117,7 +118,7 @@ export function Order({ children, lines, code = false, explain, hint }: OrderPro
     }
     setState("wrong");
     setMarks(true);
-    setShake((k) => k + 1);
+    shake(shaken.current);
     setFeedback({ tone: "wrong", text: hint ?? `${wrong} ${wrong === 1 ? "line is" : "lines are"} in the wrong place. Try again.` });
   };
 
@@ -126,7 +127,7 @@ export function Order({ children, lines, code = false, explain, hint }: OrderPro
   return (
     <div className="flex flex-col gap-3">
       <div className={questionClass}>{children}</div>
-      <div key={shake} className={cn(shake > 0 && state === "wrong" && "animate-shake")}>
+      <div ref={shaken}>
         <Reorder.Group
           axis="y"
           values={order}
@@ -308,7 +309,7 @@ export function Sort({ children, buckets, items, explain }: SortProps) {
   const [rejected, setRejected] = useState<ReadonlySet<number>>(new Set());
   const [state, setState] = useState<"answering" | "wrong" | "solved">("answering");
   const [misses, setMisses] = useState(0);
-  const [shake, setShake] = useState(0);
+  const shaken = useRef<HTMLDivElement>(null);
   const status = useStepStatus();
   const gate = useGate({ hint: "Sort every item to continue." });
   const setFeedback = useStepFeedback();
@@ -385,7 +386,7 @@ export function Sort({ children, buckets, items, explain }: SortProps) {
     setRejected(new Set(wrong));
     setPicked(wrong[0]);
     setState("wrong");
-    setShake((k) => k + 1);
+    shake(shaken.current);
     setFeedback({ tone: "wrong", text: `${wrong.length} ${wrong.length === 1 ? "is" : "are"} in the wrong group. Try ${wrong.length === 1 ? "it" : "them"} again.` });
   };
 
@@ -396,12 +397,8 @@ export function Sort({ children, buckets, items, explain }: SortProps) {
       <div className={questionClass}>{children}</div>
 
       <div
-        key={shake}
-        className={cn(
-          "flex min-h-[4.25rem] flex-wrap items-center gap-2 rounded-lg border-2 border-dashed border-line-strong p-2.5",
-          shake > 0 && state === "wrong" && "animate-shake",
-          tray.length === 0 && "justify-center",
-        )}
+        ref={shaken}
+        className={cn("flex min-h-[4.25rem] flex-wrap items-center gap-2 rounded-lg border-2 border-dashed border-line-strong p-2.5", tray.length === 0 && "justify-center")}
         role="group"
         aria-label="Items to sort"
       >

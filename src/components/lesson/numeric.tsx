@@ -1,10 +1,11 @@
 "use client";
 
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { useGate, useStepAction, useStepFeedback, useStepStatus } from "./context";
 import { Explanation } from "./quiz";
+import { shake } from "./shake";
 
 export type NumericAnswerProps = {
   /** The question. */
@@ -40,7 +41,8 @@ export function NumericAnswer({ children, answer, tolerance, unit, explain, hint
   const [text, setText] = useState("");
   const [state, setState] = useState<"answering" | "wrong" | "solved">("answering");
   const [misses, setMisses] = useState(0);
-  const [shake, setShake] = useState(0);
+  // The row is shaken where it stands: remounting it would take the focus out of the box the learner is typing in.
+  const row = useRef<HTMLDivElement>(null);
   const id = useId();
   const status = useStepStatus();
   const gate = useGate({ hint: "Enter your answer to continue." });
@@ -68,7 +70,7 @@ export function NumericAnswer({ children, answer, tolerance, unit, explain, hint
       return;
     }
     setState("wrong");
-    setShake((k) => k + 1);
+    shake(row.current);
     setFeedback({ tone: "wrong", text: hint && n >= 1 ? hint : value > answer ? "Too high. Try again." : "Too low. Try again." });
   };
 
@@ -79,7 +81,7 @@ export function NumericAnswer({ children, answer, tolerance, unit, explain, hint
       <label htmlFor={id} className="text-[1.1875rem] font-bold leading-snug text-pretty [&>p]:inline">
         {children}
       </label>
-      <div key={shake} className={cn("flex flex-wrap items-center gap-3", shake > 0 && state === "wrong" && "animate-shake")}>
+      <div ref={row} className="flex flex-wrap items-center gap-3">
         <div
           className={cn(
             "flex h-[3.25rem] items-center rounded-lg border-2 bg-surface pr-4 transition-colors duration-150",
