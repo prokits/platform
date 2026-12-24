@@ -2,6 +2,7 @@
 
 import { Check, Play, RotateCcw, X } from "lucide-react";
 import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { CodeText } from "@/components/codelab/inline";
 import { useGate, useStepAction, useStepFeedback, useStepStatus } from "@/components/lesson";
 import { LessonInfoContext, StepApiContext } from "@/components/lesson/context";
 import { Button } from "@/components/ui/button";
@@ -244,10 +245,14 @@ export function PredictPanel({ children, scene, behaviour, payload, question, op
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                     <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-                      <span className="min-w-0">{option.label}</span>
+                      <span className="min-w-0">{typeof option.label === "string" ? <CodeText text={option.label} inherit /> : option.label}</span>
                       {picked && locked && <span className="mt-0.5 shrink-0 rounded-full bg-violet-soft px-2.5 py-0.5 text-xs font-bold text-violet">Your prediction</span>}
                     </span>
-                    {reveal && picked && option.feedback && <span className="text-[0.9375rem] font-normal leading-snug text-ink-2">{option.feedback}</span>}
+                    {reveal && picked && option.feedback && (
+                      <span className="text-[0.9375rem] font-normal leading-snug text-ink-2">
+                        <CodeText text={option.feedback} />
+                      </span>
+                    )}
                   </span>
                 </button>
               );
@@ -316,7 +321,7 @@ function Outcome({ judged, right, explain, running, onAgain }: { judged: boolean
   return (
     <div ref={ref} className={cn("rise-enter scroll-mb-32 scroll-mt-24 rounded-lg px-5 py-4 text-[1.0625rem] leading-relaxed text-ink", right ? "bg-green-soft" : "bg-violet-soft")}>
       {judged && <p className={cn("font-bold", right ? "text-green" : "text-violet")}>{right ? "You predicted it." : "Not what you predicted."}</p>}
-      {explain && <div className={cn("[&>p+p]:mt-3", judged && "mt-2")}>{explain}</div>}
+      {explain && <div className={cn("[&>p+p]:mt-3", judged && "mt-2")}>{typeof explain === "string" ? <CodeText text={explain} inherit /> : explain}</div>}
       {onAgain && (
         <div className="mt-3.5">
           <Button size="sm" disabled={running} onClick={onAgain} data-enter-passthrough>

@@ -226,6 +226,7 @@ import { CrateAutopilot } from "./crate-autopilot";
 
 - `question`, `options` (plain objects: `label`, exactly one with `correct: true`, `feedback` on tempting wrong
   ones) and `explain` are props. The one child is the stage that shows the outcome: a shared widget or your own.
+  Code between backticks in a `label`, a `feedback` or an `explain` written as a string is set in the code font.
 - For a rover in one of the course's rooms you need no child and no component file. Give the panel the room and
   what the rover does, and it runs them itself once the learner has committed:
 
