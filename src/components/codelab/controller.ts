@@ -503,7 +503,7 @@ export class LabController implements Playback {
     const needed = Math.max(1, Math.min(counted, Math.round((this.project ? this.project.require : this.config.require) ?? counted)));
     // A check marked `always` is outside the "enough of them" bargain: one case that fails it fails the run.
     const specsOf = (i: number): CheckSpec[] => worlds[i]?.checks ?? this.project?.checks ?? this.config.checks;
-    const broken = outcomes.flatMap((outcome, i) => (!sim || open[i] ? [] : outcome.checks.filter((check) => !check.pass && specsOf(i)[check.index]?.always === true).map((check) => ({ index: i, world: worlds[i]?.label ?? "", check }))));
+    const broken = outcomes.flatMap((outcome, i) => (!sim || open[i] ? [] : outcome.checks.filter((check) => !check.pass && specsOf(i)[check.index]?.always === true).map((check) => ({ index: i, world: worlds[i]?.label ?? "", type: specsOf(i)[check.index].type, check }))));
     // With nothing to judge, a run passes as a lab without checks does: by finishing.
     const passed = judged && (counted === 0 ? outcomes.every(ran) : passes.filter(Boolean).length >= needed && broken.length === 0);
     this.verdicts = passes.map((pass, i) => (!judged || open[i] ? "-" : pass ? "p" : "f")).join("");
@@ -548,8 +548,11 @@ export class LabController implements Playback {
     if (telling.notes?.length) result.notes = telling.notes;
     if (this.project) result.run = "project";
     else if (practice) result.run = "practice";
-    // Only worth saying when it is what failed the run: enough cases passed, and these checks did not hold in some.
-    if (judged && !passed && broken.length > 0 && passes.filter(Boolean).length >= needed) result.broken = broken.map(({ world, check }) => ({ world, check }));
+    // The checks no case may fail, and the cases that failed them. They may be all that stands between this run and a pass.
+    if (judged && !passed && broken.length > 0) {
+      result.broken = broken.map(({ world, type, check }) => ({ world, type, check }));
+      if (passes.filter(Boolean).length >= needed) result.enough = true;
+    }
     this.result = result;
     this.config.onResult?.(result);
     if (passed && !practice) this.config.onPass?.(result);

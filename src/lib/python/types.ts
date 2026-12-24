@@ -24,6 +24,12 @@ export type SceneView = { x: [number, number]; y: [number, number] };
 /*  Scenes                                                                    */
 /* -------------------------------------------------------------------------- */
 
+/** A box somebody puts down part-way through a run: when, s, and where its middle is and how big it is, m. */
+export type AppearingBox = { at: number; x: number; y: number; w: number; h: number };
+
+/** Something standing on a piece of furniture: drawn, and nothing the rover can run into or sense. `size` is its side, m. */
+export type SceneItem = { id: string; x: number; y: number; size: number; label?: string };
+
 export type RoverScene = {
   kind: "rover";
   title: string;
@@ -62,6 +68,10 @@ export type RoverScene = {
    * the run's seed (`random` marks one that was drawn). The encoders do not count the move and the gyro feels the turn.
    */
   pickup?: { at: number; to?: Pose; random?: true };
+  /** The lesson gives the program a map of the room, in cells this many metres across: `task.map`, `task.cell` and `task.top_left`. */
+  map?: { cell: number };
+  /** Things on the furniture, such as the package on the flat's bookshelf (`shelf: true`). */
+  items?: SceneItem[];
   /** The lesson drives: this built-in behaviour has the wheels, and the program's own drive commands are ignored. Set by the lab's `autopilot`. */
   autopilot?: Behaviour;
 };
@@ -158,7 +168,20 @@ export type Scene = RoverScene | ArmScene | MotorScene | PythonScene;
  */
 export type SceneInput =
   | string
-  | (Partial<Omit<RoverScene, "kind" | "world" | "rover" | "randomStart" | "noise">> & Partial<Omit<World, "start">> & { start?: Pose | "random"; noise?: NoiseInput; base?: string; world?: Partial<World>; rover?: Partial<RoverParams> | "cargo" })
+  | (Partial<Omit<RoverScene, "kind" | "world" | "rover" | "randomStart" | "noise" | "map">> &
+      Partial<Omit<World, "start">> & {
+        start?: Pose | "random";
+        noise?: NoiseInput;
+        base?: string;
+        world?: Partial<World>;
+        rover?: Partial<RoverParams> | "cargo";
+        /** Boxes put down while the program runs. They replace any the scene already had; `[]` takes those away. */
+        appear?: AppearingBox | AppearingBox[];
+        /** The flat only (`plan-flat`): the package on the bookshelf's bottom shelf, and the goal "shelf" beside it. */
+        shelf?: boolean;
+        /** Give the program a map of this room: `true` for cells of 0.10 m. */
+        map?: boolean | { cell: number };
+      })
   | (Partial<Omit<ArmScene, "kind">> & { base?: string })
   | (Partial<Omit<MotorScene, "kind">> & { base?: string });
 
@@ -219,8 +242,12 @@ export type LabWorld = {
 export type LabNote = {
   when: string;
   text: string;
-  /** Show it only on a run that did not pass ("fail"), only on one that did ("pass"), or on either (the default). */
-  on?: "fail" | "pass";
+  /**
+   * Show it only on a run that did not pass ("fail"), only on one that did ("pass"), or on either (the default). A
+   * program that stopped with an error is none of these, because its checks are not run: "error" is for that, and
+   * there `when` and `text` can read `sim.error`, the kind of error ("IndexError", "Stuck").
+   */
+  on?: "fail" | "pass" | "error";
 };
 
 /* -------------------------------------------------------------------------- */
@@ -454,10 +481,12 @@ export type LabResult = {
   /** "project": a run of the lab's project (a race, ten rooms). "practice": an ordinary run of a lab that is passed by its project, which never passes the lab. */
   run?: "project" | "practice";
   /**
-   * Set when enough cases passed and the run failed all the same: the checks marked `always` that did not hold,
-   * each with the case it failed in.
+   * The checks marked `always` that did not hold, each with the case it failed in and the kind of check it is.
+   * Set for a run that did not pass and had any.
    */
-  broken?: { world: string; check: CheckResult }[];
+  broken?: { world: string; type: CheckSpec["type"]; check: CheckResult }[];
+  /** With `broken`: as many cases passed as the lab asks for, so the broken checks are all that failed the run. */
+  enough?: boolean;
 };
 
 export type VariantResult = {
@@ -508,7 +537,9 @@ export type RunEvent =
   /** The rover's centre crossed onto floor that ends, here. The run stops. */
   | { t: number; k: "fall"; x: number; y: number }
   /** Somebody lifted the rover and set it down here. */
-  | { t: number; k: "pickup"; x: number; y: number };
+  | { t: number; k: "pickup"; x: number; y: number }
+  /** Somebody put a box down here. */
+  | { t: number; k: "appear"; x: number; y: number; w: number; h: number };
 
 export type RoverSample = {
   t: number;
@@ -626,6 +657,10 @@ export type Batch = {
   dots?: [string, Float32Array][];
   /** Clouds of poses it drew with plot(name, [(x, y, theta), ...]): each replaces the last of its name from `t` on. */
   clouds?: { name: string; t: number; /** x, y, theta of each, back to back. */ poses: Float32Array }[];
+  /** Lines it drew with plot(name, [(x, y), ...]): each replaces the last of its name from `t` on. */
+  routes?: { name: string; t: number; /** x, y of each point, back to back. */ points: Float32Array }[];
+  /** Grids it laid over the room with plot(name, ["..#", ...]): the rows, the top one first, with a line break between. */
+  grids?: { name: string; t: number; rows: string }[];
   /** Latest clock() value. On hardware this is what drives the display. */
   time: number;
 };

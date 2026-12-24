@@ -11,6 +11,9 @@ export const EST_X = "est_x";
 export const EST_Y = "est_y";
 export const EST_THETA = "est_theta";
 
+/** One of the three series that say where a program believes its rover is. */
+export const isEstimate = (name: string): boolean => name === EST_X || name === EST_Y || name === EST_THETA;
+
 type Samples = { t: ArrayLike<number>; v: ArrayLike<number> };
 
 /** One estimate: where the program believed it was, and when it said so. `theta` is null if it gave no heading. */

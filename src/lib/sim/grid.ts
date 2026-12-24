@@ -39,6 +39,21 @@ export function cellOf(grid: Grid, point: Vec2): Cell {
   return { col: Math.floor((point.x - grid.origin.x) / grid.cell), row: Math.floor((point.y - grid.origin.y) / grid.cell) };
 }
 
+/**
+ * A room as a printed map: one string a row, "#" blocked and "." free, the top row first, so it reads the way the room
+ * is drawn (the grid itself counts rows from the bottom). This is the learner's `task.map` (widgets.md S25).
+ */
+export function mapRows(world: World, cell: number): string[] {
+  const grid = gridFromWorld(world, cell);
+  const rows: string[] = [];
+  for (let r = grid.rows - 1; r >= 0; r--) {
+    let line = "";
+    for (let c = 0; c < grid.cols; c++) line += grid.blocked[r * grid.cols + c] ? "#" : ".";
+    rows.push(line);
+  }
+  return rows;
+}
+
 /** World position of the middle of a cell, m. */
 export function centreOf(grid: Grid, col: number, row: number): Vec2 {
   return { x: grid.origin.x + (col + 0.5) * grid.cell, y: grid.origin.y + (row + 0.5) * grid.cell };
@@ -90,7 +105,8 @@ function segmentTouchesBox(a: Vec2, b: Vec2, x0: number, x1: number, y0: number,
 
 /**
  * Lay a grid of `cell`-metre squares over a simulation world. A cell is blocked if any part of an obstacle lies in it, so
- * the grid errs on the side of caution. The room's walls are the edge of the grid.
+ * the grid errs on the side of caution. The room's walls are the edge of the grid. Something that only turns up later
+ * (`appears`) is not on it: a map shows the room as it was drawn up.
  */
 export function gridFromWorld(world: World, cell: number): Grid {
   if (!(cell > 0)) throw new Error(`gridFromWorld: the cell size must be a positive number of metres, got ${cell}.`);
@@ -105,6 +121,7 @@ export function gridFromWorld(world: World, cell: number): Grid {
   if (b.minY + rows * cell > b.maxY + eps) for (let c = 0; c < cols; c++) grid.blocked[(rows - 1) * cols + c] = 1;
 
   for (const o of world.obstacles) {
+    if (o.appears !== undefined) continue;
     let minX: number;
     let maxX: number;
     let minY: number;

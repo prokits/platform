@@ -511,10 +511,11 @@ function drawFlags(d: Drawing, flags: readonly TimeFlag[]): void {
   }
 }
 
-/** Where somebody lifted the rover: a dashed line through every lane, named in the top one. */
-function drawPickups(d: Drawing, named: boolean): void {
+/** Where the world changed under the program, by a hand that lifted the rover or a box that landed: a dashed line through every lane, named in the top one. */
+function drawEvents(d: Drawing, named: boolean): void {
   const { ctx, W, H, tokens } = d;
-  for (const { t } of d.recording.pickups) {
+  const events = [...d.recording.pickups.map(({ t }) => ({ t, name: "Picked up" })), ...d.recording.appeared.map(({ t }) => ({ t, name: "Box lands" }))];
+  for (const { t, name } of events) {
     const x = Math.max(0.75, Math.min(W - 0.75, (t / d.span) * W));
     if (!d.future && x > d.now) continue;
     ctx.save();
@@ -529,18 +530,17 @@ function drawPickups(d: Drawing, named: boolean): void {
       ctx.setLineDash([]);
       ctx.font = `700 10px ${d.font}`;
       ctx.textBaseline = "top";
-      const width = ctx.measureText(PICKED_UP).width;
+      const width = ctx.measureText(name).width;
       const left = x + 5 + width > W ? x - 5 - width : x + 5;
       // On its own patch of the lane's colour, so the line it lies on does not run through the words.
       ctx.fillStyle = tokens.sunken;
       ctx.fillRect(left - 2, 1, width + 4, 12);
       ctx.fillStyle = tokens.ink;
-      ctx.fillText(PICKED_UP, left, 2);
+      ctx.fillText(name, left, 2);
     }
     ctx.restore();
   }
 }
-const PICKED_UP = "Picked up";
 
 function LaneRow({ lab, lane, scene, flags, states, within, top = false }: { lab: Playback; lane: Lane; scene: Scene; flags?: readonly TimeFlag[]; states?: StateLook; within?: number; /** The strip's first lane, where a mark that runs through them all is named. */ top?: boolean }) {
   useLabFrame(lab);
@@ -587,7 +587,7 @@ function LaneRow({ lab, lane, scene, flags, states, within, top = false }: { lab
     const drawing: Drawing = { ctx, W, H, tokens, recording, span, now, future: lab.complete, font: getComputedStyle(el).fontFamily || "sans-serif", tones, within };
     drawLane(lane, drawing, scene);
     if (flags && flags.length > 0) drawFlags(drawing, flags);
-    if (recording.pickups.length > 0) drawPickups(drawing, top);
+    if (recording.pickups.length + recording.appeared.length > 0) drawEvents(drawing, top);
     // Where playback is.
     ctx.fillStyle = tokens.ink;
     ctx.fillRect(Math.max(0, Math.min(W - 1.5, now - 0.75)), 0, 1.5, H);

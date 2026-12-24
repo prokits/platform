@@ -13,10 +13,11 @@ export type Motion = { keys: [t: number, dx: number, dy: number][]; loop?: boole
  * `glass: true` marks an obstacle that is solid but that light passes through, so a lidar does not see it (see `lidarWorld`).
  * `soft: true` marks one that is solid but swallows sound, so a sonar hears nothing from it (see `softWorld`): a cushion, a curtain.
  * `motion` makes it move on a script (see `worldAt`).
+ * `appears` is a time in seconds: it is not in the room before then (see `worldAt`), and no map shows it (see `standing`).
  */
-export type RectObstacle = { kind: "rect"; x: number; y: number; w: number; h: number; angle?: number; label?: string; glass?: boolean; soft?: boolean; motion?: Motion };
-export type CircleObstacle = { kind: "circle"; x: number; y: number; r: number; label?: string; glass?: boolean; soft?: boolean; motion?: Motion };
-export type WallObstacle = { kind: "wall"; a: Vec2; b: Vec2; label?: string; glass?: boolean; soft?: boolean; motion?: Motion };
+export type RectObstacle = { kind: "rect"; x: number; y: number; w: number; h: number; angle?: number; label?: string; glass?: boolean; soft?: boolean; motion?: Motion; appears?: number };
+export type CircleObstacle = { kind: "circle"; x: number; y: number; r: number; label?: string; glass?: boolean; soft?: boolean; motion?: Motion; appears?: number };
+export type WallObstacle = { kind: "wall"; a: Vec2; b: Vec2; label?: string; glass?: boolean; soft?: boolean; motion?: Motion; appears?: number };
 export type Obstacle = RectObstacle | CircleObstacle | WallObstacle;
 
 /** A strip of dark tape on the floor, for line-following. `width` in metres. */
@@ -273,9 +274,14 @@ export function motionOffset(motion: Motion, t: number): Vec2 {
   return { x: last[1], y: last[2] };
 }
 
-/** True if anything in the world moves on a script. */
+/** True if anything in the world moves on a script, or is not there from the start. */
 export function hasMotion(world: World): boolean {
-  return world.obstacles.some((o) => o.motion !== undefined && o.motion.keys.length > 0);
+  return world.obstacles.some((o) => o.appears !== undefined || (o.motion !== undefined && o.motion.keys.length > 0));
+}
+
+/** True once an obstacle is in the room. The hair's breadth is for a clock that adds up hundredths and lands just short. */
+export function isThere(o: Obstacle, t: number): boolean {
+  return o.appears === undefined || t >= o.appears - 1e-6;
 }
 
 /** An obstacle shifted by (dx, dy), with its script removed. */
@@ -284,8 +290,16 @@ export function shiftObstacle(o: Obstacle, d: Vec2): Obstacle {
   return { ...o, x: o.x + d.x, y: o.y + d.y, motion: undefined };
 }
 
-/** The world as it stands at time t: every scripted obstacle moved to where it is then. A world with nothing moving is returned as it is. */
+/**
+ * The world as it stands at time t: every scripted obstacle moved to where it is then, and those that have not
+ * appeared yet left out. A world in which nothing changes is returned as it is.
+ */
 export function worldAt(world: World, t: number): World {
   if (!hasMotion(world)) return world;
-  return { ...world, obstacles: world.obstacles.map((o) => (o.motion ? shiftObstacle(o, motionOffset(o.motion, t)) : o)) };
+  return { ...world, obstacles: world.obstacles.filter((o) => isThere(o, t)).map((o) => (o.motion ? shiftObstacle(o, motionOffset(o.motion, t)) : o)) };
+}
+
+/** The room as it was drawn up, without what turns up later (`appears`): what a map of it shows. */
+export function standing(world: World): World {
+  return world.obstacles.some((o) => o.appears !== undefined) ? { ...world, obstacles: world.obstacles.filter((o) => o.appears === undefined) } : world;
 }

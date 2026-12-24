@@ -56,7 +56,8 @@ export class OpenFloor {
 /**
  * The scan a perfect scanner would give from any pose in a room: the beams of `Rover.scan` (evenly spaced,
  * counter-clockwise from straight ahead, from the centre of the body), with no noise. It knows the walls and the
- * things that stand still. Glass is not there for it, as it is not for the scanner, and neither is anything that moves.
+ * things that stand still. Glass is not there for it, as it is not for the scanner, and neither is anything that moves
+ * or that only turns up later.
  *
  * Exact, and quick enough to be called half a million times a run: everything that is the same for every beam from
  * one pose is worked out once.
@@ -76,7 +77,7 @@ export class MapScanner {
   constructor(world: World, beams: number, maxRange: number) {
     this.beams = beams;
     this.maxRange = maxRange;
-    this.rays = packWorld(compileWorld({ ...world, obstacles: world.obstacles.filter((o) => o.glass !== true && o.motion === undefined) }));
+    this.rays = packWorld(compileWorld({ ...world, obstacles: world.obstacles.filter((o) => o.glass !== true && o.motion === undefined && o.appears === undefined) }));
     this.cos = Float64Array.from({ length: beams }, (_, i) => Math.cos((i / beams) * Math.PI * 2));
     this.sin = Float64Array.from({ length: beams }, (_, i) => Math.sin((i / beams) * Math.PI * 2));
     this.edges = new Float64Array((this.rays.segments.length / 4) * 5);

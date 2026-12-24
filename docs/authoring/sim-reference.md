@@ -31,6 +31,9 @@ Import everything from `@/lib/sim`. Every export has a one-line comment in the s
 - **Moving obstacles.** The functions here read a world as it is written. If an obstacle has a `motion` script, pass
   `worldAt(world, t)` to `compileWorld`, `lidarWorld`, `gridFromWorld` or `planPath` to work on the room as it stands at
   time `t`. `simulate` and `fleet` need nothing extra: the rover moves the obstacles itself.
+- **Obstacles that turn up later.** `appears: 3` on an obstacle puts it in the room at 3 s. A `Rover` meets it from then
+  on: its sensors, its bumper and its body. `isThere(obstacle, t)` says whether it is there yet, `worldAt(world, t)`
+  leaves out what is not, and `standing(world)` is the room as it was drawn up, without any of them.
 - **No React, no DOM.** These files also run on the server and in a web worker.
 - **Speed.** The hot loops (particle filter, grid search, `rayRange`) allocate nothing per step. On a laptop a full
   particle-filter cycle with 2,000 particles and 16 beams takes about 2 ms, and Dijkstra over a 200 × 200 grid about 6 ms.
@@ -233,7 +236,8 @@ Notes:
 | `createGrid(cols, rows, cell?, origin?)` | An empty grid. |
 | `cellIndex`, `cellOf(grid, point)`, `centreOf(grid, col, row)`, `inBounds` | Convert between cells, array positions and world points. |
 | `isBlocked`, `setBlocked(grid, col, row, blocked?)`, `setCost(grid, col, row, cost)` | Read and paint cells. Off the grid counts as blocked. Cost 1 is plain floor; mud might be 5. |
-| `gridFromWorld(world, cell)` | Rasterise a world: a cell is blocked if any obstacle touches it. |
+| `gridFromWorld(world, cell)` | Rasterise a world: a cell is blocked if any obstacle touches it. Leaves out obstacles that turn up later (`appears`): a map shows the room as it was drawn up. |
+| `mapRows(world, cell)` | The same grid as text, the top row first: `"#"` blocked, `"."` free. It is `task.map` in the code lab and the map `<GridSearch>` searches. |
 | `inflate(grid, radius, walls?)` | A new grid with obstacles grown by the robot's radius, so the robot can be planned as a point. |
 | `nearestFree(grid, from)` | The free cell nearest to a cell that may be blocked. |
 | `createSearch(grid, start, goal, options)` | A search you advance yourself. Options: `algorithm` (`"bfs"`, `"dijkstra"`, `"greedy"`, `"astar"`), `diagonal`, `heuristic`. |
@@ -586,7 +590,7 @@ scans of a room nobody is standing in: scoring a cloud of guesses, a heat map of
 | --- | --- |
 | `OPEN_CLEARANCE` | 0.15: how far a drawn pose keeps its centre from walls, objects and drops, m. |
 | `OpenFloor` | `new OpenFloor(world, clearance?)`, then `pose(rng)` draws a pose evenly over the open floor, heading -π to π, or `null` in a room with none; `isOpen(x, y)` tests a place. |
-| `MapScanner` | `new MapScanner(world, beams, maxRange)`, then `scanAt(x, y, theta, out)` fills `out` with the distances `Rover.scan` would give there without noise. 0 everywhere from inside something or outside the walls. Leaves out glass and moving obstacles. |
+| `MapScanner` | `new MapScanner(world, beams, maxRange)`, then `scanAt(x, y, theta, out)` fills `out` with the distances `Rover.scan` would give there without noise. 0 everywhere from inside something or outside the walls. Leaves out glass, moving obstacles and those that turn up later. |
 | `streamFor(seed, purpose)` | An `Rng` for one use in a run, apart from the simulator's own noise: `streamFor(7, "start")`. Drawing from it moves nothing else. |
 
 ```ts
@@ -601,6 +605,21 @@ if (guess) map.scanAt(guess.x, guess.y, guess.theta, readings);
 
 - **Exact, not a table.** It agrees with `Rover.scan` to 1e-9 m, and in a room of a dozen objects 120,000 scans of 36
   beams take about 0.2 s in Node. Pack a room once and keep the `MapScanner`; making one compiles the world.
+
+A box that lands in front of the rover at 3 s, met by its range sensor and not on its map:
+
+```ts
+import { Rover, mapRows } from "@/lib/sim";
+
+const box = { kind: "rect", x: 0.4, y: 0, w: 0.2, h: 0.2, label: "Box", appears: 3 } as const;
+const rover = new Rover({ ...world, obstacles: [...world.obstacles, box] });
+while (rover.time < 3.1) rover.step(0.01);
+rover.range(); // the box
+mapRows(rover.world, 0.1); // the room without it
+```
+
+- **On the rover.** A box that comes down where the rover stands pushes it out to the nearest free place in the same
+  step, and counts as a touch.
 
 Three smaller things chapter 7's labs brought to the rover and its drivers:
 

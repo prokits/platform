@@ -8,8 +8,9 @@
  * Python reaches a session through the host object built by `createHost`.
  */
 import { type Vec2, clamp } from "@/lib/math/vec";
-import { type BehaviourController, Coverage, DEFAULT_MOTOR, LapTimer, MapScanner, Motor, OFF_TAPE, OpenFloor, PAYLOAD, type Pose, type Rng, Rover, type RoverNoise, type RoverParams, type Track, barOffset, clampJoints, coverGrid, createBehaviour, dropAt, firstStuck, insideGoal, streamFor, tipOf, trackPoint, trackProgress } from "@/lib/sim";
+import { type BehaviourController, Coverage, DEFAULT_MOTOR, LapTimer, MapScanner, Motor, OFF_TAPE, OpenFloor, PAYLOAD, type Pose, type Rng, Rover, type RoverNoise, type RoverParams, type Track, barOffset, clampJoints, coverGrid, createBehaviour, dropAt, firstStuck, insideGoal, streamFor, standing, tipOf, trackPoint, trackProgress } from "@/lib/sim";
 import type { Facts, Trace } from "./checks";
+import { lessonMap } from "./lesson-map";
 import {
   type ArmScene,
   type Batch,
@@ -56,6 +57,9 @@ export class HostError extends Error {
   }
 }
 
+/** The kinds of thing `plot` draws in the room, as its messages name them. */
+type Drawn = "dot" | "cloud" | "line" | "grid";
+
 export type Post = (message: FromWorker, transfer?: Transferable[]) => void;
 
 const now = (): number => performance.now();
@@ -81,10 +85,15 @@ export abstract class Session {
   /** A series of text: its different values, in the order they first came. Its points hold an index into this list. */
   private labels = new Map<string, string[]>();
   private labelsSent = new Map<string, number>();
-  /** What the program draws on the stage, by name: dots that build up, or a cloud that each new one replaces. */
-  private stage = new Map<string, "dot" | "cloud">();
+  /** What the program draws on the stage, by name: dots that build up, or a cloud, a line or a grid that each new one replaces. */
+  private stage = new Map<string, Drawn>();
   private dots = new Map<string, number[]>();
   private clouds: { name: string; t: number; poses: Float32Array }[] = [];
+  private routes: { name: string; t: number; points: Float32Array }[] = [];
+  private grids: { name: string; t: number; rows: string }[] = [];
+  /** The line or the grid standing under each name: drawing the same one again, as a loop may, is not worth sending. */
+  private drawnLines = new Map<string, Float32Array>();
+  private laid = new Map<string, string>();
   protected lastFlush = now();
 
   constructor(runId: number, maxTime: number, post: Post) {
@@ -160,7 +169,7 @@ export abstract class Session {
   }
 
   /** The name is for something on the stage: claim it, or say why it cannot be. */
-  private onStage(name: string, kind: "dot" | "cloud"): void {
+  private onStage(name: string, kind: Drawn): void {
     if (this.stage.get(name) === kind) return;
     if (this.stage.has(name) || this.series.has(name)) throw this.mixed(name, `a ${kind}`);
     if (this.layout && this.layout.kind !== "rover") throw new HostError("RobotError", `plot draws a ${kind} on the floor of a rover's room, and this lab has no room.`);
@@ -195,6 +204,58 @@ export abstract class Session {
     const last = this.clouds.findIndex((cloud) => cloud.name === name && cloud.t === t);
     if (last >= 0) this.clouds.splice(last, 1);
     this.clouds.push({ name, t, poses: kept });
+  }
+
+  /** A line through points, x and y back to back. It replaces the last one of its name. */
+  plotRoute(name: string, points: Float32Array): void {
+    this.touch();
+    this.onStage(name, "line");
+    const last = this.drawnLines.get(name);
+    if (last && last.length === points.length && last.every((value, i) => value === points[i])) return;
+    this.drawnLines.set(name, points.slice());
+    const t = this.clock();
+    this.routes = this.routes.filter((one) => one.name !== name || one.t !== t);
+    this.routes.push({ name, t, points });
+  }
+
+  /** The size of the map a grid has to match, or null where the lesson gives no map. */
+  protected mapSize(): { rows: number; cols: number } | null {
+    return null;
+  }
+
+  /** A grid over the room, its rows from the top with a line break between them. It replaces the last one of its name. */
+  plotGrid(name: string, rows: string): void {
+    this.touch();
+    this.onStage(name, "grid");
+    const size = this.mapSize();
+    if (!size) throw new HostError("RobotError", "plot lays a grid over the lesson's map, and this lesson gives no map.");
+    const lines = rows.split("\n");
+    const odd = lines.findIndex((line) => line.length !== size.cols);
+    if (lines.length !== size.rows || odd >= 0) {
+      const yours = lines.length !== size.rows ? `Yours has ${lines.length} ${lines.length === 1 ? "row" : "rows"}.` : `Row ${odd} of yours has ${lines[odd].length}.`;
+      throw new HostError("RobotError", `This grid is not the size of the map: ${size.rows} rows of ${size.cols}. ${yours}`);
+    }
+    this.lay(name, rows);
+  }
+
+  private lay(name: string, rows: string): void {
+    if (this.laid.get(name) === rows) return;
+    this.laid.set(name, rows);
+    const t = this.clock();
+    this.grids = this.grids.filter((one) => one.name !== name || one.t !== t);
+    this.grids.push({ name, t, rows });
+  }
+
+  /** An empty list: whatever stood under this name goes. Dots stay, because they build up. */
+  plotNothing(name: string): void {
+    const kind = this.stage.get(name);
+    if (kind === "cloud") this.plotCloud(name, new Float32Array(0));
+    else if (kind === "line") this.plotRoute(name, new Float32Array(0));
+    else {
+      this.touch();
+      if (kind === "grid") this.lay(name, "");
+      else if (this.series.has(name)) throw this.mixed(name, "an empty list");
+    }
   }
 
   /** The different values of a text series, in the order they first came. Null for a series of numbers, or one that does not exist. */
@@ -266,6 +327,15 @@ export abstract class Session {
       for (const { poses } of this.clouds) transfer.push(poses.buffer as ArrayBuffer);
       this.clouds = [];
     }
+    if (this.routes.length > 0) {
+      batch.routes = this.routes;
+      for (const { points } of this.routes) transfer.push(points.buffer as ArrayBuffer);
+      this.routes = [];
+    }
+    if (this.grids.length > 0) {
+      batch.grids = this.grids;
+      this.grids = [];
+    }
     if (frames) transfer.push(frames.buffer as ArrayBuffer);
     this.post(batch, transfer);
     this.lastFlush = now();
@@ -302,6 +372,8 @@ class RoverModel {
   private knocked = false;
   /** Somebody lifts the rover, once: when, and where it is set down. */
   private pickup: { at: number; to: Pose } | null = null;
+  /** Boxes somebody will put down, the first one first. The simulator puts them there: this is for saying so. */
+  private readonly landings: { at: number; x: number; y: number; w: number; h: number }[];
   /** The lesson drives this rover: what has the wheels, until the program ends. */
   private pilot: BehaviourController | null = null;
   /** A goal the rover starts inside only counts once it has left and come back. */
@@ -323,6 +395,7 @@ class RoverModel {
     this.lapTimer = this.track ? new LapTimer(this.track) : null;
     this.taped = (scene.world.tapes ?? []).length > 0;
     this.knock = scene.knock && Number.isFinite(scene.knock.t) && Number.isFinite(scene.knock.angle) ? scene.knock : null;
+    this.landings = scene.world.obstacles.flatMap((o) => (o.kind === "rect" && o.appears !== undefined ? [{ at: o.appears, x: o.x, y: o.y, w: o.w, h: o.h }] : [])).sort((a, b) => a.at - b.at);
     if (scene.pickup?.to) this.pickup = { at: scene.pickup.at, to: scene.pickup.to };
     if (scene.autopilot) {
       const own = seed ?? DEFAULT_SEED;
@@ -363,6 +436,10 @@ class RoverModel {
       this.pickup = null;
       rover.carry(to);
       emit({ t, k: "pickup", x: to.x, y: to.y });
+    }
+    while (this.landings.length > 0 && t >= this.landings[0].at - 1e-6) {
+      const { at, ...box } = this.landings.shift()!;
+      emit({ t: Math.max(at, 0), k: "appear", ...box });
     }
     if (rover.senses) {
       // The rover's own workings and the behaviour that drives it draw from the rover's stream, not the program's.
@@ -609,6 +686,7 @@ export class SimSession extends Session {
       config.caps = { encoders: true, line: this.rover.lineCount, bumper: true, heading: true, led: true, beep: true, scan: this.rover.scanner };
       config.beams = this.beams;
       if (this.rover.piloted) config.piloted = true;
+      config.task = this.lesson();
     }
     if (this.arm) config.arm = { links: this.arm.scene.links, limits: this.arm.scene.limits };
     if (this.motor) config.motor = { maxInput: this.motor.motor.params.maxInput };
@@ -795,10 +873,24 @@ export class SimSession extends Session {
     return this.rover?.scanner || 36;
   }
 
+  /** What `task` says that never changes during a run: the map, if the lesson gives one, and the middle of the first goal. */
+  private lesson(): { map: string[] | null; cell: number; topLeft: [number, number]; goal: [number, number] | null } {
+    if (this.scene.kind !== "rover") throw new Error("Only a rover's room has a map.");
+    const map = lessonMap(this.scene);
+    const goal = this.scene.world.goals?.[0];
+    return { map: map?.rows ?? null, cell: map?.cell ?? 0, topLeft: [map?.left ?? 0, map?.top ?? 0], goal: goal ? [goal.x, goal.y] : null };
+  }
+
+  protected override mapSize(): { rows: number; cols: number } | null {
+    const map = this.scene.kind === "rover" ? lessonMap(this.scene) : null;
+    return map && { rows: map.rows.length, cols: map.rows[0].length };
+  }
+
   private map(): { scanner: MapScanner; floor: OpenFloor; rng: Rng } {
     if (this.known) return this.known;
     const model = this.needRover();
-    const world = model.rover.world;
+    // What turns up later is not on any map, and a pose on open floor may be where it will stand.
+    const world = standing(model.rover.world);
     return (this.known = { scanner: new MapScanner(world, this.beams, model.params.rangeMax), floor: new OpenFloor(world), rng: streamFor(this.seed ?? DEFAULT_SEED, "task") });
   }
 
@@ -1089,7 +1181,8 @@ export class SimSession extends Session {
 
 /**
  * A program with nothing to drive. Nothing here takes simulated time, so everything it prints is stamped 0 and shows
- * at once. What ends a program that never finishes is the page, which counts real seconds (see `startRun`).
+ * at once. `maxTime` is real seconds here: Python itself stops a `while` loop that is still going by then, and the page
+ * ends anything else a second later (see `startRun`).
  */
 export class NumbersSession extends Session {
   readonly layout = null;
@@ -1106,7 +1199,7 @@ export class NumbersSession extends Session {
   }
 
   config(): Record<string, unknown> {
-    return { backend: "sim", kind: "python", ...(this.seed === undefined ? {} : { seed: this.seed }) };
+    return { backend: "sim", kind: "python", patience: this.maxTime, ...(this.seed === undefined ? {} : { seed: this.seed }) };
   }
   clock(): number {
     return 0;
@@ -1360,6 +1453,14 @@ export function createHost(current: () => Session | null) {
       buffer.release();
       any().plotCloud(name, copy);
     },
+    plot_line: (name: string, points: { getBuffer(type: "f32"): { data: Float32Array; release(): void } }) => {
+      const buffer = points.getBuffer("f32");
+      const copy = buffer.data.slice();
+      buffer.release();
+      any().plotRoute(name, copy);
+    },
+    plot_grid: (name: string, rows: string) => any().plotGrid(name, rows),
+    plot_nothing: (name: string) => any().plotNothing(name),
     labels: (signal: string) => any().plotLabels(signal.replace(/^plot:/, "")) ?? [],
     out: (stream: "stdout" | "stderr" | "system", text: string) => any().out(stream, text),
     trace: (signal: string) => {

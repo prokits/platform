@@ -1,8 +1,9 @@
 "use client";
 
-import { type RefObject, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type RefObject, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { LessonInfoContext } from "@/components/lesson/context";
 import { type RuntimeStatus, runtime } from "@/lib/python";
+import { PASSED_PREFIX, readPassing, watchSaved } from "./saved";
 
 /**
  * The lesson this widget sits in, as the course numbers it: "3.4". Null outside a lesson (the playground, a dev page).
@@ -11,6 +12,27 @@ import { type RuntimeStatus, runtime } from "@/lib/python";
 export function useLessonLabel(): string | null {
   const info = useContext(LessonInfoContext);
   return info ? `${info.chapterNumber}.${info.lessonNumber}` : null;
+}
+
+const never = () => () => {};
+
+/** False on the server and on the first paint, true from then on: for what only the browser can know. */
+export function useAwake(): boolean {
+  return useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
+}
+
+/** The learner's own program that last passed the lab called `id`, kept current while both are on the page. Null when there is none. */
+export function usePassing(id: string | undefined): string | null {
+  const subscribe = useCallback((changed: () => void) => (id === undefined ? () => {} : watchSaved(PASSED_PREFIX + id, changed)), [id]);
+  return useSyncExternalStore(
+    subscribe,
+    () => (id === undefined ? null : readPassing(id)),
+    () => null,
+  );
 }
 
 /** True once `value` has been true for `ms`. Keeps a spinner from flashing up for an instant. */

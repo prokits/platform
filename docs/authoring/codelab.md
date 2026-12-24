@@ -21,7 +21,9 @@ In `lesson.mdx`, `<CodeLab>` is a global: no import. It is the same lab wrapped 
 - `gate="ran"` holds the step until the program has run once: played to its end, with no error and not stopped
   half way. The checks, if there are any, do not have to pass. Use it for a read-only program the learner is
   meant to watch, and for a first try where a miss is the point. The bar says "Run the program to continue."
-  unless you give a `hint`. Do not write a gate of your own on `useLabRun` for this.
+  unless you give a `hint`. Do not write a gate of your own on `useLabRun` for this. Checks that do not hold are
+  listed as they are, with no advice to change the code. In a lab with a [project](#projects-one-press-many-worlds) it
+  is the project's button that counts, and the bar says so ("Press Run all to continue."): practice does not.
 - It takes every prop in the table below except `onPass`, `onResult` and `hardware` (a lesson file cannot pass
   functions). Everything else is plain data. Mind the two names: `hint` (one string) is the line on the lesson bar;
   `hints` (a list) are the lab's own [hints](#hints).
@@ -74,6 +76,7 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 | `scene` | scene name or object | plainest scene of that kind | Where it runs. See [Scenes](#scenes). |
 | `starter` | `string` | required | The code the learner starts from. A leading blank line and shared indentation are removed, so it can be indented to match your MDX. |
 | `solution` | `string` | none | A working answer. "Show solution" unlocks after three runs that do not pass, or once the lab has been passed. It opens as a read-only `solution.py` tab that can be run. |
+| `program` | `{ lab: string }` | none | Open with the learner's own program from another lab, the last that passed it, in place of `starter`. See [A lab that opens with an earlier lab's program](#a-lab-that-opens-with-an-earlier-labs-program-program). |
 | `checks` | `CheckSpec[]` | `[]` | What a passing run looks like. See [Checks](#checks). With no checks, every run that finishes without an error passes. |
 | `maxTime` | `number` | `60` | Cap on simulated seconds. With `kind="python"`: real seconds, `5`. |
 | `noise` | `RoverNoise` | none | Rover only. `{ range, wheelSlip, wheelBias, gyro, gyroDrift, line }`, all optional, or one of the course's realistic rovers by name: `"realistic-1"`, `"realistic-2"`, `"realistic-3"` (see [Realistic rovers](#realistic-rovers-a-gyro-that-drifts)). Seeded, so every run is the same. |
@@ -109,7 +112,7 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 
 The lab fills the width of its container and lays itself out from that width, not from the window: side by side from 768 px, stacked with a Code / Simulation switch below that. It works from 340 px to 1200 px. Its parent must give it a width (any normal block does; inside a flex row give it `w-full` or `flex-1`). One thing does go by the screen: below 640 px the lab is the [phone view](#on-a-phone).
 
-The learner's code is saved in `localStorage` under `setpoint:codelab:<storageKey or id>`, along with how many runs have failed, how many hints are open and whether the lab has been passed. Labs that share a `storageKey` share the code and the run log, and each keeps its own failed runs, hints and pass. The page first renders the starter and swaps the saved code in after it loads, so there is no hydration mismatch.
+The learner's code is saved in `localStorage` under `setpoint:codelab:<storageKey or id>`, along with how many runs have failed, how many hints are open and whether the lab has been passed. The last program of the learner's own that passed is kept beside it, under `setpoint:passed:<id>`, for a lab that [opens with it](#a-lab-that-opens-with-an-earlier-labs-program-program). Labs that share a `storageKey` share the code and the run log, and each keeps its own failed runs, hints and pass. The page first renders the starter and swaps the saved code in after it loads, so there is no hydration mismatch.
 
 ### The result
 
@@ -134,7 +137,8 @@ type LabResult = {
   notes?: string[];      // what the lab's `notes` said about the case `checks` describes
   world?: string;        // with variants: the label of the case `checks` describes
   run?: "project" | "practice"; // a lab with a `project`: which button this run came from
-  broken?: { world: string; check: ... }[]; // enough cases passed, and the run failed because these broke a check marked `always`
+  broken?: { world: string; type: string; check: ... }[]; // the run did not pass, and these are the checks marked `always` that did not hold
+  enough?: boolean;      // with `broken`: as many cases passed as the lab asks for, so those checks are all that failed it
 };
 ```
 
@@ -244,7 +248,7 @@ Pass an object instead of a name. It starts from `base` (a scene name; the plain
 />
 ```
 
-- **Rover:** `title`, `bounds`, `walled` (default `true`), `obstacles` (`{ kind: "rect", x, y, w, h, angle?, label? }`, `{ kind: "circle", x, y, r }`, `{ kind: "wall", a: {x, y}, b: {x, y} }`), `tapes` (`{ points: [{x, y}, ...], width, closed? }`), `goals` (`{ id, x, y, r, label? }`), `drops` (`{ x, y, w, h, label? }`: floor that ends, with `x` and `y` the centre; see [Floor that ends](#floor-that-ends-drops)), `start` (`{ x, y, theta }`, or `"random"`), `pickup` (`{ at, to? }`: see [Random starts and pickups](#random-starts-and-pickups-start-random-pickup)), `view` (`{ x: [min, max], y: [min, max] }`), `grid`, `rover` (changes to the reference rover), `scanner` (number of rays; 0 means none), `noise`.
+- **Rover:** `title`, `bounds`, `walled` (default `true`), `obstacles` (`{ kind: "rect", x, y, w, h, angle?, label? }`, `{ kind: "circle", x, y, r }`, `{ kind: "wall", a: {x, y}, b: {x, y} }`), `tapes` (`{ points: [{x, y}, ...], width, closed? }`), `goals` (`{ id, x, y, r, label? }`), `drops` (`{ x, y, w, h, label? }`: floor that ends, with `x` and `y` the centre; see [Floor that ends](#floor-that-ends-drops)), `start` (`{ x, y, theta }`, or `"random"`), `pickup` (`{ at, to? }`: see [Random starts and pickups](#random-starts-and-pickups-start-random-pickup)), `appear` (`{ at, x, y, w, h }`, or a list: see [A box that turns up](#a-box-that-turns-up-appear)), `map` (`true`, or `{ cell }`: see [The map a lesson gives](#the-map-a-lesson-gives-taskmap)), `shelf` (`plan-flat` only), `view` (`{ x: [min, max], y: [min, max] }`), `grid`, `rover` (changes to the reference rover), `scanner` (number of rays; 0 means none), `noise`.
 - **Arm:** `title`, `links`, `limits` (one `[min, max]` per link), `start` (one angle per link), `jointSpeed` (default 2 rad/s), `gripRange`, `objects` (`{ id, x, y, r, label?, tone? }`), `zones` and `targets` (`{ id, x, y, r, label? }`), `view`.
 - **Motor:** `title`, `mode` (`"position"` or `"speed"`), `params` (`{ gain, tau, maxInput, deadband, load }`), `target`, `targetLabel` (what the dashed line is called, "Target" by default; `false` leaves the line out when the lab asks the learner to read the value off the plot), `tolerance`, `duration` (seconds of plot shown before a run), `visual` (`"dial"`, `"weight"` or `"spool"`, the lift's picture), `shown` (`{ name, unit, scale }`: say the angle another way, as the lift says a height in cm; see [A height, not an angle](#a-height-not-an-angle-shown)), `shade` (`true` fills the gap between the curve and the target line). `params` is taken whole: give all five or none, because a field left out goes back to the plain motor's, not the base scene's.
 
@@ -428,6 +432,8 @@ How it behaves:
 
 ### The same function, different arguments
 
+A chip shows its `call` beside the label when it is 22 characters or shorter. A longer one, such as `report(SMALL, (0, 5), (4, 3))`, is left off so that the chips stay in one row: give those variants a `label`, and the call is in the chip's tooltip.
+
 A lab where the learner writes a function ends its starter with a marked block, and each variant's `call` takes that block's place:
 
 ```mdx
@@ -470,7 +476,8 @@ notes={[
 - A note is worked out after the checks, so it can ask how they went: `sim.checks` is a list with `True` or `False` for each of the lab's checks, in order. `when: "sim.checks[0] and not sim.checks[1] and abs(sim.height - 10) <= 0.2"` is a lift that never went over and settled, but late; with `> 0.2` it never settled. An `expr` check has no `sim.checks`.
 - Three ways a note can know something, each used in [lesson 5.5's and 5.6's labs](#lesson-55s-lab): a variable as the program left it (`rate == 0`, `abs(total) < 0.1`), the program's text (`sim.source`), and a recorded series (`max(sim.values('height'))`).
 - `text` is filled in by Python as an f-string, so it can quote values. Code between backticks is set in the code font.
-- `on: "fail"` says it only when the case did not pass, `on: "pass"` only when it did. Without `on`, whenever `when` is true.
+- `on: "fail"` says it only when the case did not pass, `on: "pass"` only when it did. Without `on`, whenever `when` is true and the program ended without an error.
+- `on: "error"` is for a program that stopped with an error, where no check is judged: the note stands under the error. `sim.error` is the kind of error, as text: `"IndexError"`, `"NameError"`, `"TypeError"`, or `"Stuck"` for a loop that never ended. `when: "sim.error == 'IndexError' and '>= len(grid' not in sim.source"` is a learner who deleted the test for the map's edge. The names the program made before it stopped can be read as ever.
 - Every note whose `when` holds is listed under the checks, in the order written, once the run has played to its end. With variants each case has its own. They come back in `result.notes`.
 - A `when` that raises says nothing. A note never changes whether the run passed.
 - A program that plots its state gets up to two notes from the lab itself under a failed run, ahead of yours: a state it never left, and states that change many times a second. See [What the lab says about the states by itself](#what-the-lab-says-about-the-states-by-itself).
@@ -649,7 +656,7 @@ How it behaves:
 
 - The worlds are worked out one after another in the background while the first plays. The status line counts them: "Running. Track 2 of 3". Stop cancels the whole run and nothing is judged.
 - The learner always sees a run played before a verdict: the chips and the checks are decided when playback of the world on screen reaches its end, at whatever speed, or at once with "Skip to the result".
-- The verdict is in the project's words: "Passed on all 3 tracks", "2 of 3 tracks passed." When enough worlds passed and one broke a check marked `always`: "8 of 10 rooms passed. Room 4: fell at 47.0 s."
+- The verdict is in the project's words: "Passed on all 3 tracks", "2 of 3 tracks passed." When enough worlds passed and one broke a check marked `always`: "8 of 10 rooms passed. Room 4: fell at 47.0 s." When fewer passed than it takes, or several broke one: "5 of 10 rooms passed. 1 room ended in a fall. 2 rooms got stuck."
 - An ordinary Run in a lab with a project is practice. It is checked and logged as usual, its result has `run: "practice"`, and it does not call `onPass`: the status line says "Passed in both cases. Now press Race." In a lesson, the Continue button asks for the project: "Press Race and pass all 3 tracks to continue."
 - A replay link made after a race carries the seeds of all its tracks and the one that was showing. No checks travel in a link, so the replay runs for the lab's `maxTime` where the race stopped at the finish line.
 
@@ -1123,6 +1130,22 @@ Give two labs the same `storageKey` and they are two views of one program: lesso
 
 What is stored, under `setpoint:codelab:<storageKey>`: `code` and `log` for the key, and each lab's `failed`, `hints` and `passed`. The lab whose `id` is the key (5.3's first lab has no `storageKey`, and the second names the first's `id`) keeps its three at the top of the record, where a lab alone keeps them; any other lab keeps its own under `others[<id>]`.
 
+### A lab that opens with an earlier lab's program: `program`
+
+`program={{ lab: "follow-the-plan" }}` opens the lab with the last program of the learner's own that passed the lab called `follow-the-plan`, on this page or an earlier one. It is for a step that takes a finished program somewhere new: 8.5 puts a box on the route of the program the learner has just got to dock, and sends the program that goes round boxes to another place.
+
+```tsx
+<CodeLab id="follow-the-plan-box" program={{ lab: "follow-the-plan" }} readOnly gate="ran" starter={`...the reference...`} ... />
+<CodeLab id="to-the-shelf" program={{ lab: "replan" }} starter={`...the reference...`} solution={`...`} ... />
+```
+
+- **`starter` is the course's version**: what the lab opens with for a learner who has not passed the other lab, or opens the lesson in another browser. Write it as that lab solved.
+- **A `readOnly` lab follows.** Pass the other lab again with a changed program and this one has the new one, with no reload.
+- **A lab that can be edited starts from a copy.** What the learner writes here is kept under this lab's own `id` and never touches the other lab's program. "Restore starter code" goes back to the program the lab opened with.
+- **A tag beside `main.py`** says whose program it is: "Your program" or "The course's program", with ", read only" where it cannot be changed. It goes once the learner has edited the copy.
+- Only a pass counts: a run of the learner's own file, not of `solution.py`, not practice in a lab with a project, and not in a `readOnly` lab. What they try after it passed does not change what is carried.
+- **Or `storageKey`?** With `storageKey` two labs are one program, and a change in either is a change in both. Use it for tasks that grow one program. Use `program` when the first lab's program should stay as it was.
+
 ## States: text in `plot`, the state lane and the diagram
 
 Chapter 6's programs keep the behaviour in charge in a variable and say so on every pass: `plot("state", state)`. The lab reads that one series for three things: a lane of coloured bands in the recorder strip, a diagram that lights up beside the picture, and the state checks.
@@ -1221,7 +1244,7 @@ The starter goes round the room in 22.1 s and fails the last check: "80 changes 
 - Colours are given in the order the states first appear: green, red, orange, violet, cyan, blue, yellow, then round again. With a `machine`, they follow the order of its `states` instead, and `colours` overrides any of them. These are the lane's colours and the diagram's. They are not read from `robot.led()`: if the lesson wants the band to match the status light, order the states or set `colours` to match.
 - A very long run with many changes (the vacuum's 600 s) is a lane of thin stripes. It is still exact when scrubbed; the name inside a band is left out when the band is narrower than the name.
 - `<FlightRecorder>` and `<ClipQuiz>` draw the same lane when their `lanes` include `"state"`. A `<FlightRecorder>` given no `lanes` shows `["state", "wheels"]` when the run plotted its state, and so does `/replay`. In a lesson, say the `lanes`: a recorder of a lab on the page is one lane taller after the first run with states than before it.
-- One state should be one colour everywhere in a lesson. `<FlightRecorder source={{ lab: "that-id" }}>` takes the order and colours from that lab's `machine`. A `<ClipQuiz>`, and a `<FlightRecorder>` of a replay link, do not know the lab: give them `states`, the same list as the lab's `machine.states`, or their colours go by order of first appearance and "turn" can be red in the clip and orange in the lab above it. `/replay` always goes by first appearance.
+- One state should be one colour everywhere in a lesson. `<FlightRecorder source={{ lab: "that-id" }}>` takes the order and colours from that lab's `machine`. A replay link carries its lab's `states` and `colours` too, so `/replay` and a `<FlightRecorder>` of a link draw the lane as the lab did (a link made before links carried them goes by first appearance). A `<ClipQuiz>` does not know the lab: give it `states`, the same list as the lab's `machine.states`, and `colours` where the lab has them, or its colours go by order of first appearance and "turn" can be red in the clip and orange in the lab above it. A `<FlightRecorder>` takes both as well, and they win over the lab's or the link's.
 
 ```mdx
 <ClipQuiz
@@ -1440,7 +1463,8 @@ scene={{ base: "open-room", drops: [{ x: 0.9, y: 0.6, w: 0.6, h: 0.6, label: "St
 `require` lets a lab or a project pass with some of its cases failed. A check with `always: true` is outside that bargain: it has to hold in every case that is judged. The vacuum may miss 80% in two rooms of ten, and may not fall down the stairs in any.
 
 - In the checks list such a check carries a small "in every room" (or "in every case") mark once there are cases.
-- When enough cases passed and one broke an `always` check, the verdict says so: "8 of 10 rooms passed, which would be enough, but Room 4 failed a check that no room may fail." and the status line names it: "8 of 10 rooms passed. Room 4: fell at 47.0 s." The result has `passed: false` and `broken: [{ world: "Room 4", check }]`.
+- When too few cases passed, or several broke such a check, the line counts them by what happened: "5 of 10 rooms passed. 1 room ended in a fall. 2 rooms got stuck." The checks it has words for are `no-falls`, `never-stuck`, `no-collisions` ("hit something") and `stays-on-line` ("left the tape"); any other is named by its label ("1 room did not pass “…”").
+- When enough cases passed and one broke an `always` check, the verdict says so: "8 of 10 rooms passed, which would be enough, but Room 4 failed a check that no room may fail." and the status line names it: "8 of 10 rooms passed. Room 4: fell at 47.0 s." The result has `passed: false`, `enough: true` and `broken: [{ world: "Room 4", type: "no-falls", check }]`.
 - Without `require` (every case has to pass anyway) and in a lab with no cases, `always` changes nothing.
 
 ### Rooms for a project: `rooms`
@@ -1582,7 +1606,8 @@ plot("est_y", y)
 plot("est_theta", theta)
 ```
 
-- The three are ordinary series: they are on the Plot tab like any other, a lane `plot:est_x` draws one, and the ghost needs no prop. Metres and radians, in the room's frame. A heading that has gone past a full turn is fine.
+- The ghost needs no prop. Metres and radians, in the room's frame. A heading that has gone past a full turn is fine.
+- The three are not drawn on the Plot tab, where a heading that never wraps would flatten everything beside it. A program that plots only them is told so there: "`est_x`, `est_y` and `est_theta` say where your program believes the rover is. That is the violet ghost in the picture. …" A lane `plot:est_x` still draws one, and `sim.values("est_x")` still reads it.
 - Without `est_theta` the ghost is a violet dot. Without both `est_x` and `est_y` there is none.
 - It is the ghost of `<OdometryView>`, drawn over the blue rover, and it is there during the run, in the replay and while the learner scrubs, wherever a run of the lab is shown (a `<FlightRecorder>`, a replay link).
 - A program says where it is a few times a second, and the rover moves in between. The ghost is exactly on each estimate at the moment it was plotted and glides from one to the next. When the next one is somewhere a rover could not have driven to in the time (a particle filter that changes its mind), it jumps.
@@ -1594,11 +1619,13 @@ plot("seen", (0.50, 1.00))      # a cyan dot at (0.50, 1.00) in the room
 plot("particles", guesses)      # guesses: a list of (x, y, theta), drawn as small violet arrows
 ```
 
+[Lines and grids](#lines-and-grids-on-the-stage-plotname-path) are drawn the same way.
+
 - **Dots** of one name build up; the picture shows the last 2,000 up to the moment on screen. A pair is a tuple or a list of two numbers.
 - **A cloud** replaces the last one of its name. An empty list clears it. Up to 1,000 arrows are drawn; a bigger cloud is thinned evenly, in the picture only.
 - The replay shows both as they were at each moment. Neither has a lane or a line on the Plot tab, which says where to look when a program plots nothing else. A program can use up to 12 names on the stage.
 - A name keeps the kind of thing it was first given: "`plot("seen", ...)` was given a dot earlier and a cloud now. Use one kind per series."
-- Routes (`[(x, y), ...]`) and grids (a list of strings) come with chapter 8. Until then `plot` recognises them and says "plot cannot draw a line from a list of (x, y) in this lab. It draws a dot from (x, y) and a cloud from a list of (x, y, theta)." Any other list, tuple, dict, set or generator gets "plot draws a dot from (x, y), a cloud from a list of (x, y, theta), a line from a list of (x, y) and a grid from a list of strings."
+- Any list, tuple, dict, set or generator that is none of the four kinds gets "plot draws a dot from (x, y), a cloud from a list of (x, y, theta), a line from a list of (x, y) and a grid from a list of strings."
 - They are for rover labs: in an arm or motor lab the error says there is no room to draw on.
 
 ### The estimate check
@@ -1634,7 +1661,7 @@ What it says:
 
 ### The `est` lane
 
-`recorder={["est", "wheels"]}` adds a lane named "Off by": the gap between the ghost and the rover over the run, in cm, with a dashed line at what the lab's `estimate` check allows. The number at the right is the gap at the playback time. The scale fits the worst gap and the line, so a good estimate runs along the foot of the lane and a lost one climbs past the line. It is empty for a program that plots no estimate.
+`recorder={["est", "wheels"]}` adds a lane named "Off by": the gap between the ghost and the rover over the run, in cm, with a dashed line at what the lab's `estimate` check allows. The number at the right is the gap at the playback time. The scale fits the worst gap and the line, so a good estimate runs along the foot of the lane and a lost one climbs past the line. It is empty for a program that plots no estimate. A `<FlightRecorder>` of the lab and a replay link of its run have the same dashed line.
 
 ### Labs with no robot: `kind="python"`
 
@@ -1746,7 +1773,7 @@ All four are the plan's rooms to the centimetre (`scripts/test-where-am-i.mjs` a
 | A ray cast of the learner's own in place of `task.scan_at`, against the four walls only | 300 × 9 | 1.2 s | |
 
 - **What a lesson has to do about it: use `task.scan_at`, and stay under about 1000 guesses.** Plain Python loops over a few hundred guesses are fine; nothing in 7.5 or 7.6 needs numpy, a smaller room or a shorter run.
-- **The limit is 4 s without a `sleep()`.** The lab ends a run that says nothing for 4 s ("Stopped: the program stopped calling sleep()"). One update of 300 guesses takes about 2 ms, so a learner meets this only with a loop that never ends. A run as a whole has no limit: 1000 guesses with every reading just takes 2.5 s to start playing.
+- **The limit is 4 s without a `sleep()`.** A `while` loop that has gone round for 4 s of real time with no time passing in the room is stopped, and the lab names the loop: see [Loops that never end](#loops-that-never-end). (Anything else that keeps Python busy, such as a `for` loop over a huge range, is ended after 6 s: "Stopped: the program stopped calling sleep()".) One update of 300 guesses takes about 2 ms, so a learner meets this only with a loop that never ends. A run as a whole has no limit: 1000 guesses with every reading just takes 2.5 s to start playing.
 - **Thirty tiles** of 7.5's program take about 12 s, twenty about 8 s, and the squares fill in as they are ready. The times are from a laptop; a phone is slower, by how much has not been measured.
 
 ### Chapter 7's labs
@@ -1766,13 +1793,217 @@ Each lab as MDX, its measured numbers and what each likely mistake looks like: [
 
 - **The labs and the three widgets tell one story.** Driven 2 m with the right tyre 0.6% larger, a lab's estimate is 8.6 cm out, and `<OdometryView mode="straight">` says 8.6 cm; 34.3 and 34.4 cm after 4 m. A lab program that follows `station-loop` for twenty laps counts 25.8, 64.1, 10.3 and 78.5 cm short (clean, Realistic 1, 2, 3), the widget 25.6, 63.7, 10.5 and 78.2. `<BeliefBars>` and 7.4's program agree to the last printed digit. Of 100 starts, 7.5's lab with a spread of 0.10 m has found the rover after 5 updates in 29, after 10 in 43 and after 60 in 64, and `<ParticleView spread={0.1}>` in 21%, 48% and 65%; with 15 fresh guesses, 91 after 60 updates and 95%. One difference to mind: `<ParticleView>`'s own default is a spread of 0.2 m and a picked scatter that gathers in five rounds. Set `spread={0.1}` when a step compares it with the lab.
 - **The three realistic rovers drift by the same amount the same way**, 1° a minute anticlockwise. In the twenty of a `<BatchRunner>` each has its own.
-- **`est_theta` runs past a full turn.** 7.1's and 7.2's headings add up and never wrap, and this wander always turns left, so on the Plot tab `est_theta` climbs to 25 rad in 30 s and 136 rad in three minutes, and flattens `est_x` and `est_y`. The ghost and the checks do not mind. Do not send learners to the Plot tab to read x and y; the "Off by" lane is the picture to look at.
+- **`est_theta` runs past a full turn.** 7.1's and 7.2's headings add up and never wrap, and this wander always turns left, so `est_theta` climbs to 25 rad in 30 s and 136 rad in three minutes. The ghost and the checks do not mind. That is why the three are left off the Plot tab: the "Off by" lane is the picture to look at.
 - **`WANDER = 180` stays.** 7.1's Task 2, its step 8 and 7.2's lab share one program. A learner who goes back to 7.1 after 7.2 finds their 7.2 program there, and three minutes of wandering do not fit 7.1's 60 s: the run is stopped at 60 s, still wandering. "Restore starter code" brings 7.1's back. The step they passed stays passed.
 - **A program's saved functions bring only what they read.** Saving `update_pose` takes `import math` and `TICK` with it and leaves the program's own `pose = task.start` behind, although the function has a parameter of the same name.
 - **A lab for watching needs a check.** A lab with cases and no checks says "Passed in all 3 cases" after any run. 7.1's step 8, 7.2's step 6 and 7.6's step 9 have checks that say what happened, and `gate="ran"`.
 - **Notes need checks too.** A lab with no `checks` shows no notes.
 - **Counts can differ by one between browsers.** Whether a filter finds the rover is a close thing in some runs, and JavaScript engines round `Math.cos` in their own ways. Node and Chromium gave the same counts here. Write "about", and leave room in `require`.
 - **Try it** on `/dev/where-am-i` (add `?preview=all` to see every step at once). Its labs have "dev-" in front of their names and leave a learner's programs alone, but they do save functions to the toolbox.
+
+## Finding a route: what chapter 8 adds
+
+Chapter 8's programs plan on a map of the room and drive what they planned. The lab gives them the map, draws their routes and their grids over the room, and can put a box in the way half-way through. Everything here works in any rover lab. `/dev/finding-a-way` has each of the chapter's labs on one page, [finding-a-way-labs.md](./finding-a-way-labs.md) has them written out as MDX with their numbers, and [`task`](robot-api.md#task-what-the-lesson-tells-the-robot-simulator-only-in-v1) is in robot-api.md.
+
+```mdx
+<CodeLab
+  id="down-the-column"
+  kind="rover"
+  scene={{ base: "plan-flat", appear: { at: 2, x: -0.95, y: 0.1, w: 0.2, h: 0.2 } }}
+  maxTime={10}
+  recorder={["range", "bumper"]}
+  checks={[{ type: "no-collisions" }, { type: "finish-within", seconds: 6 }]}
+  starter={`
+    left, top = task.top_left
+    route = []
+    for row in range(2, 15):
+        x = left + 3.5 * task.cell
+        y = top - (row + 0.5) * task.cell
+        route.append((x, y))
+
+    # the map, shaded over the room
+    plot("map", task.map)
+    # a yellow line through the cells
+    plot("route", route)
+
+    while robot.range() > ___:
+        robot.drive(0.2, 0)
+        sleep(0.02)
+    robot.stop()
+  `}
+  solution={`
+    left, top = task.top_left
+    route = []
+    for row in range(2, 15):
+        x = left + 3.5 * task.cell
+        y = top - (row + 0.5) * task.cell
+        route.append((x, y))
+
+    # the map, shaded over the room
+    plot("map", task.map)
+    # a yellow line through the cells
+    plot("route", route)
+
+    while robot.range() > 0.15:
+        robot.drive(0.2, 0)
+        sleep(0.02)
+    robot.stop()
+  `}
+>
+  The way down is free on the map. At 2 s it is not free in the room. Stop in time.
+</CodeLab>
+```
+
+### The map a lesson gives: `task.map`
+
+`plan-flat` and `lost-flat` give their program a map. Any other rover scene does when the scene says so:
+
+```tsx
+scene={{ base: "dock-room", map: true }}               // cells of 0.10 m
+scene={{ base: "plan-flat", map: { cell: 0.05 } }}     // cells of another size, 0.02 to 1 m
+scene={{ base: "plan-flat", map: false }}              // none
+```
+
+- `task.map` is a tuple of strings, one for each row, the top row first: `"#"` is a cell with some part of an obstacle in it, `"."` a free one. `task.cell` is the side of a cell and `task.top_left` the map's top-left corner in the room.
+- **The cells are `<GridSearch>`'s**, from the same code: the flat is 26 × 22 with 80 blocked. `scripts/test-finding-a-way.mjs` compares the two row by row.
+- The map is the room as the lesson drew it up. The walls are its edge. It shows furniture, glass and things that move (where they start), and not a box that [turns up later](#a-box-that-turns-up-appear).
+- `task.goal` is the middle of the scene's first goal, map or no map.
+- Reading what a scene does not have says so: "This lesson gives no map of its room, so there is no task.map." and "There is no goal in this lesson's room, so there is no task.goal."
+
+### Lines and grids on the stage: `plot(name, path)`
+
+```python
+plot("route", [(-0.95, 0.85), (-0.95, 0.75), (-0.85, 0.75)])   # a yellow line through these places
+plot("grown", inflate(task.map, 1))                             # a grid over the room: a list of strings, as task.map is
+plot("route", [])                                               # takes the line away
+```
+
+`plot` tells its four drawings apart by their shape: a pair of numbers is a dot, a list of triples a cloud, a list of pairs a line, and a list of strings a grid.
+
+- **A line** goes through its points in order and is yellow, the colour of goals and plans. It has a thin dark edge, so it reads over furniture and over a grid. The names of the room's goals are written over it. One point alone is a yellow dot.
+- **A grid** is shaded over the floor, under the rover and the route, a square for each blocked cell. Dark grey is blocked on the lesson's map too. **Light grey is blocked on the program's grid alone**: what growing the walls added, or a box the rover marked. It has to be the size of the map: "This grid is not the size of the map: 22 rows of 26. Yours has 21 rows." Only a scene with a map can show one: "plot lays a grid over the lesson's map, and this lesson gives no map."
+- **Each replaces the last one of its name**, so a second plan takes the first one's place. The replay, the clips and a replay link show each as it stood at the moment on screen. Drawing the same one again, as a loop may on every pass, costs nothing.
+- **A program that takes no time** still draws. It is over at 0.00 s and its picture stays. On a phone the lab turns to the picture for it.
+- Every other shape gets the sentence with all four: "plot draws a dot from (x, y), a cloud from a list of (x, y, theta), a line from a list of (x, y) and a grid from a list of strings." That is what a list with a cell of the wrong length in it, a set or a generator says. An empty tuple does too; an empty list clears.
+- **Drawing cells as places.** A route is a list of cells `(col, row)`, and to `plot` that is a line through (3, 2), 3 m to the right of the room: nothing shows. Turn cells into places first, as the chapter's `draw(path)` does with `to_xy`.
+- A name keeps its kind, twelve names go on the stage at most, and nothing is drawn on a real robot, as for dots and clouds.
+
+### A box that turns up: `appear`
+
+```tsx
+scene={{ base: "plan-flat", appear: { at: 3, x: -0.25, y: 0.25, w: 0.2, h: 0.2 } }}       // put down at 3 s, its middle here
+variants={[
+  { label: "Box 1", scene: { appear: { at: 3, x: -0.25, y: 0.25, w: 0.2, h: 0.2 } } },
+  { label: "Two boxes", scene: { appear: [{ at: 3, ... }, { at: 6, ... }] } },
+  { label: "No box", scene: { appear: [] } },
+]}
+```
+
+- It drops in over the last 0.3 s before `at`, seen from above with its shadow closing in, and is solid from `at` on: the range sensor, the scanner and the bumper meet it like any other box. Before `at` nothing senses it.
+- `task.map` and `task.scan_at` do not have it, whatever its time: it is what the map does not know.
+- The recorder strip has a dashed line through every lane at that moment, named "Box lands" at the top, and the timeline has a mark.
+- A variant's `appear` replaces the scene's boxes; `[]` takes them away.
+- A box that comes down on the rover pushes it out sideways and does not trap it. Keep it off the rover's place all the same: it looks like a mistake.
+- A box with no time, or one that does not fit in the room, is said in place of the lab.
+
+### Chapter 8's rooms
+
+| Scene | Lesson | What is in it | Goal ids |
+| --- | --- | --- | --- |
+| `plan-flat` | 8.1 to 8.6 | `lost-flat`'s room (above), with its map. The rover starts at (−0.95, 0.85) facing down the screen, in the middle of cell (3, 2). | `dock`, in cell (22, 18) |
+| `plan-flat` with `shelf: true` | 8.5's last task, chapter 11 | The same, with a package 4 cm across on the bookshelf's bottom shelf, at (0.64, −0.30), and a second goal beside it. The package is drawn; the rover can neither touch nor sense it. | `dock`, and `shelf`: radius 8 cm at (0.85, −0.30) |
+| `lost-flat` | 7.6 | Has the map as well since chapter 8. The start is still random, so `task.start` still says that the lesson does not know it. | `dock` |
+
+`shelf` is a switch: `scene={{ base: "plan-flat", shelf: true }}`, and a variant can turn it on or off. `task.goal` stays the dock. A rover parked on `shelf` facing down the screen has the package's middle 12 cm from its side. `scripts/test-finding-a-way.mjs` holds the numbers.
+
+### Labs whose program does not drive
+
+8.1 to 8.4 are about maps and searches. Their program prints, draws and ends without a `sleep()`. That needs no prop, and three of these help:
+
+- `recorder={[]}` hides a strip with nothing on it. The picture takes the room.
+- `maxTime={5}` is comfortable and never reached: no simulated time passes. A loop that never ends is stopped by the clock on the wall instead ([below](#loops-that-never-end)).
+- `consoleLines={24}` shows a printed map whole.
+- `height={640}` gives a long program more lines and the picture its full size.
+
+The status line says "Passed" or "Finished. 1 of 2 checks passed.", with no "in 0.00 s". A tap on Run gives the answer within a tenth of a second or so.
+
+### Loops that never end
+
+A `while` loop that has gone round for 4 s of real time without time passing in the room is stopped from inside, and the lab says which loop, what it waits for and how that stands. The title is "Stopped on line 45" and the line is marked. Every message begins "Your program was still running after 4 s, going round the loop on line 45." What follows depends on the loop:
+
+| The loop | What the message goes on to say |
+| --- | --- |
+| `while cell is not None:` | It repeats while `cell is not None`. Does `cell` change each time round the loop? |
+| `while frontier:`, nothing taken out | It repeats while there is something in `frontier`, which holds 3 things by now. Does the loop take something out of it each time round? |
+| `while frontier:`, more and more put in | It repeats while there is something in `frontier`, which holds 1,414,978 things by now. Does the loop put the same things in again and again? |
+| `while True:` with no `sleep()` | `while True` never ends by itself. Put `sleep(0.02)` inside it if the robot should go on, because time only moves there, or a `break` to leave it. |
+| `while True:` with a `sleep()` it never gets to | The `sleep()` inside it was never reached, and time only moves inside `sleep()`. |
+| `while clock() < 2:` | It repeats while `clock() < 2`, and the clock only moves inside `sleep()`. Put `sleep(0.02)` inside the loop. |
+| Any other, in a program that drives | It repeats while `not arrived`. Does `arrived` change each time round the loop? Time only moves inside `sleep()`. |
+
+- The loop named is the outermost one that keeps going round. A loop inside it that ends each time is not blamed.
+- In a function from the toolbox the title is "Stopped in bfs()" and the message begins with where the function came from.
+- **With several cases, the first one stuck gets 4 s and the ones after it 1 s**: they are the same program, and nobody should wait it out three times. So their message says "after 1 s".
+- A loop that reads sensors or drives gets the older message much sooner, after 300,000 calls: "… so time stood still."
+- A lab's [notes](#notes-something-to-say-beyond-the-checks) can add a sentence: `on: "error"`, `when: "sim.error == 'Stuck'"`.
+- A search that takes long and does end is left alone up to 4 s between two sleeps. The chapter's take a thousandth of that.
+
+### The toolbox, when functions stand on functions
+
+By 8.5 a learner's `go_to` imports nine of their functions, some of which import others. The rules, all of which hold for any chapter:
+
+1. **What is saved with a function**: the functions of the same program it calls, the values it reads (`CELL = task.cell`, `LOOKAHEAD = 0.15`), and its imports, those from the toolbox included. So `bfs` is saved with `neighbours`, `is_free` and `STEPS` inside it, and `go_to` with `follow` and `mark`.
+2. **What an import inside a saved function means**: `from toolbox import to_xy` inside `draw` is looked up when `draw` is loaded, in the lab that uses it, by the same rule as the lab's own imports: the newest version from a lesson before the lab's.
+3. **Which version**, again: learner's own before the course's, for the lesson chosen. A learner's own `astar` can stand on the course's `neighbours`, and the other way round.
+4. **What a program has to list**: only the names it writes. `toolbox={["go_to"]}` is enough for a program that calls `go_to`. The Toolbox tab lists what the lab names.
+5. **What the console says**: one line for the course's versions the program itself imports, and none for those underneath.
+6. **A function that reads the map** (`to_cell`, `to_xy` and all that stand on them) reads `task` when it is loaded. In a lab whose room has no map, importing it stops the program and says why.
+7. **An error in a function** is explained with where it is: "In `bfs()` from your toolbox (written in 8.2), line 12: …".
+8. **A clip** always gets the course's versions, so that everyone sees the run its question is about.
+
+What chapter 8 saves, and what the course has a version of:
+
+| Function | Saved in | What it does | Stands on |
+| --- | --- | --- | --- |
+| `to_cell(x, y)`, `to_xy(cell)` | 8.1 | The cell that holds a place; the middle of a cell | `task.cell`, `task.top_left` |
+| `is_free(grid, cell)`, `neighbours(grid, cell)` | 8.2 | On the grid and not blocked; the free cells right, up, left and down, in that order | |
+| `bfs(grid, start, goal)` | 8.2 | `(path, checked)`, or `(None, checked)` | |
+| `draw(path)` | 8.2 | Plots the route | `to_xy` |
+| `astar(grid, start, goal)` | 8.3 | As `bfs` | `neighbours` |
+| `inflate(grid, cells)` | 8.4 | A new grid, a list of strings | |
+| `go_to(goal, pose)` | 8.5 | Plans, drives, plans again; returns the pose on arrival | all of the above but `bfs`, and `update_pose` (7.1), `turn_to_face`, `to_world` (7.3) |
+
+`go_to(goal, pose)` takes the pose the rover believes in and gives back the one it ends with, so a program can call it again from there: `pose = go_to(SHELF, task.start)`, then `pose = go_to(task.goal, pose)`. Shelf, dock and back to the start in one program: 14.3, 16.9 and 33.5 s, no touch, and the rover ends within 3 cm of where it began, on all three realistic rovers. It is not chapter 3's `go_to`, if a learner wrote one of that name: versions are kept by lesson, and chapter 11 gets 8.5's.
+
+### How long a search takes
+
+| In the learner's Python | In Node, one search of the flat |
+| --- | --- |
+| `bfs`, start to dock, 469 cells | 0.8 ms |
+| `astar`, start to dock, 206 cells | 0.7 ms |
+| `inflate(task.map, 1)` | 0.6 ms |
+| `bfs` on cells of 5 cm, 1,925 cells | 3.4 ms |
+
+A whole lab of 8.1 to 8.4, all its cases and checks, takes 25 to 150 ms in Chrome on a laptop, and the driving labs of 8.5 up to 100 ms. Nothing in the chapter needs a smaller room or a spinner. A phone has not been measured.
+
+### Chapter 8's labs
+
+| Lesson | Labs, by `id` | Others |
+| --- | --- | --- |
+| [8.1](./finding-a-way-labs.md#lesson-81s-lab) | `grid-maps` | |
+| [8.2](./finding-a-way-labs.md#lesson-82s-labs) | `search` | the puzzle `search-order` |
+| [8.3](./finding-a-way-labs.md#lesson-83s-lab) | `a-star` | |
+| [8.4](./finding-a-way-labs.md#lesson-84s-labs) | `robot-size-point`, `robot-size`, `robot-size-body` | |
+| [8.5](./finding-a-way-labs.md#lesson-85s-labs) | `follow-lookahead`, `follow-the-plan`, `follow-the-plan-box` (opens with `follow-the-plan`'s program), `replan`, `to-the-shelf` (opens with `replan`'s) | |
+| [8.6](./finding-a-way-labs.md#lesson-86s-clips) | | eight clips |
+
+### Chapter 8: things to know
+
+- **Cells are tuples and grids are strings.** `came_from[cell]` needs `cell` to be `(col, row)` and not `[col, row]`, and `grid[row][col]` has the row first. The two mix-ups are the chapter's commonest, and each has a message of its own: see [Errors](#errors).
+- **Pin a map's numbers in a check with `expr`**, on the learner's own functions: `sum(line.count('.') for line in inflate(task.map, 1)) == 310`. Checks and notes can read `task` and call functions that take a millisecond, but not ones that sleep.
+- **`plot("route", …)` with the learner's cells** shows nothing and is no error (above). A check on what the console says will still pass.
+- **A start in a grown cell is no trouble, a goal in one is.** The searches never look at the start's own cell, so a rover beside a wall gets out (3 of 60 random starts in `lost-flat` are such places, and each has a route). A goal whose cell was grown over is never found, and `astar` gives `None`: keep a goal two cells from anything.
+- **Times differ a little from the plan's**, up to a second, and by a hundredth or so from one browser to another. Quote one decimal.
 
 ## Hints
 
@@ -1863,14 +2094,14 @@ The same lanes, with a replay of the world above them, are a widget of their own
 
 ## Replay links
 
-Once a run in the simulator has played, the transport has a link button, "Copy a link to this run". The link is an address on this site, `/replay#run=…`, and everything after `#run=` is the run itself, packed: the program, the scene as the lab was given it, the case that was showing, its noise and seed, the pen, the time limit, and the text of any toolbox functions the program imported. Nothing is stored on a server and no recording travels with the link: whoever opens it gets the program run again in their own browser, which gives the same run because the simulator is deterministic for a seed.
+Once a run in the simulator has played, the transport has a link button, "Copy a link to this run". The link is an address on this site, `/replay#run=…`, and everything after `#run=` is the run itself, packed: the program, the scene as the lab was given it, the case that was showing, its noise and seed, the pen, the time limit, the text of any toolbox functions the program imported, and how the lab's recorder looked: the states and colours of its `machine` and the limit of its `estimate` check. Nothing is stored on a server and no recording travels with the link: whoever opens it gets the program run again in their own browser, which gives the same run because the simulator is deterministic for a seed.
 
 - `/replay` shows the program, read-only, over a `<FlightRecorder>` of the run: the wheels lane, with the state lane above it when the program plotted its state. A link made by `<ExplainMoment>` also carries a time, and the page opens on that moment.
-- A link from a project's Run all is to the room in the picture and carries the seeds of all its rooms, so `/replay` makes that room again, with its tint when the lab showed coverage. Each press of Run all draws its rooms afresh, so the third room of one press is not the third room of the next.
+- A link from a project's Run all is to the room in the picture and carries the seeds of all its rooms, so `/replay` makes that room again, with its tint when the lab showed coverage and under the name the lab gave it ("Room 3"). Each press of Run all draws its rooms afresh, so the third room of one press is not the third room of the next.
 - `<FlightRecorder source={{ replay: "…" }}>` and `<ClipQuiz>` use the same thing inside a lesson. Paste the whole address or only what follows `#run=`.
 - A link holds the simulator's version (`SIM_VERSION` in `src/lib/python/replay.ts`, now 1). Raise it whenever a change to the simulation would make an old program drive differently. `/replay` then says the link was made with an older version, shows the program, and runs it only when asked ("Run it on this version"). A link that cannot be read gets a plain message in place of the run.
 - A program too long to fit (about 8,000 characters of link) gets no link, and the status line says so: "This program is too long for a link (a link holds about 8,000 characters once packed). Shorten it, or share the code itself."
-- The button is left out on a lab narrower than 448 px, and for a run on a real robot.
+- On a lab narrower than 448 px the button is at the end of the timeline. It is left out for a run on a real robot.
 
 ## Ghosts of earlier runs
 
@@ -2002,7 +2233,7 @@ From chapter 3 on, a learner writes a function in one lab and uses it in the nex
 </CodeLab>
 ```
 
-**Saving.** When a run of the learner's own code passes, each function named in `saves` is stored in the browser, and the status line says "Passed. `forward()` is in your toolbox now." What is stored is the function's text with everything it needs to stand alone, in the order the program has it: the top-level functions it calls, the module-level values it reads (`TICK = ...`; not one that only shares its name with a parameter or a variable of the function's own), the imports it uses, and the comment lines directly above any of those. The test call at the bottom of the program is left behind. Running the `solution` saves nothing, and neither does a `readOnly` lab. Only a run of the `solution.py` tab counts as running the solution: a learner who types the same program into their own file has written it, and it is saved. If the program passes without a function of that name, the lab says "Passed, but your program has no function called `forward` to save to your toolbox.", so give the lab a check that fails unless the function exists (a variant with a `call` does it). The text comes back in `result.saved`.
+**Saving.** When a run of the learner's own code passes, each function named in `saves` is stored in the browser, and the status line says "Passed. `forward()` is in your toolbox now." What is stored is the function's text with everything it needs to stand alone, in the order the program has it: the top-level functions it calls, the module-level values it reads (`TICK = ...`; not one that only shares its name with a parameter or a variable of the function's own), the imports it uses (of a `from toolbox import a, b, c`, only the names this function uses), and the comment lines directly above any of those. The test call at the bottom of the program is left behind. Running the `solution` saves nothing, and neither does a `readOnly` lab. Only a run of the `solution.py` tab counts as running the solution: a learner who types the same program into their own file has written it, and it is saved. If the program passes without a function of that name, the lab says "Passed, but your program has no function called `forward` to save to your toolbox.", so give the lab a check that fails unless the function exists (a variant with a `call` does it). The text comes back in `result.saved`.
 
 Saved functions are filed by name and by the lesson they were written in, under `setpoint:toolbox` in `localStorage`.
 
@@ -2024,11 +2255,11 @@ Saved functions are filed by name and by the lesson they were written in, under 
 </CodeLab>
 ```
 
-**Importing.** With `toolbox`, each run starts by building a Python module called `toolbox` from those functions, so `from toolbox import forward` and `import toolbox` both work, in the simulator and on a robot alike. Each function runs in a namespace of its own, with `robot`, `arm`, `motor`, `sleep`, `clock` and `plot` in it, so two functions that each bring a `TICK` do not collide. A function that itself imports from the toolbox brings those along; the lab does not have to list them.
+**Importing.** With `toolbox`, each run starts by building a Python module called `toolbox` from those functions, so `from toolbox import forward` and `import toolbox` both work, in the simulator and on a robot alike. Each function runs in a namespace of its own, with `robot`, `arm`, `motor`, `sleep`, `clock` and `plot` in it, so two functions that each bring a `TICK` do not collide. A function that itself imports from the toolbox brings those along; the lab does not have to list them. [The rules for a long chain of functions](#the-toolbox-when-functions-stand-on-functions) are with chapter 8, which has the longest.
 
 **Which version.** The same name is written more than once: `forward()` goes by the clock in 3.2 and counts encoder ticks in 3.4. Versions are kept per lesson, and a lab gets the newest one written in a lesson *before* its own. So every lab in 3.3 and 3.4 gets 3.2's `forward()`, which is what lets 3.4 open by watching it fail, and 3.5 gets 3.4's. If no version is that old, the lab gets the one from its own lesson, then the oldest later one. To ask for one lesson's version, write `toolbox={["forward@3.2"]}`. The lab's lesson is read from the page. Outside a lesson (the playground, a dev page) a lab gets the learner's newest version, or the course's newest; give `lesson="3.4"` to choose.
 
-**The course's version.** For the lesson chosen, the learner's own function is used if they have saved one. If they never passed that lab, the course's version stands in, the console says so once per run ("Using the course's `forward()`. Yours from 3.4 isn't finished yet."), and so does the drawer. The course's versions live in `src/lib/python/course-toolbox.ts`, one entry per name and lesson. **When you give a lab `saves`, add its reference solution there**, or later labs have nothing to fall back on.
+**The course's version.** For the lesson chosen, the learner's own function is used if they have saved one. If they never passed that lab, the course's version stands in, the console says so once per run ("Using the course's `forward()`. Yours from 3.4 isn't finished yet.", or one line for all of them: "Using the course's `update_pose()` and `turn_to_face()`. Yours from 7.1 and 7.3 aren't finished yet."), and so does the drawer. Only the functions the program itself imports are named, not the ones those stand on. The course's versions live in `src/lib/python/course-toolbox.ts`, one entry per name and lesson. **When you give a lab `saves`, add its reference solution there**, or later labs have nothing to fall back on.
 
 **The drawer.** A lab with `toolbox` has a Toolbox tab next to `main.py`. It lists each function with its text, line numbers and one sentence on where it came from: "Written in 3.4.", "Written in 3.4, changed here since.", the course's line above, or "The course's version from 3.2, with your changes." Edit opens the function in an editor of its own. Save changes the toolbox for every lab that uses that version, and is refused unless the text still has a `def` with the function's name ("Keep a function called `forward` in here. Labs import it by that name."). "Undo my changes" puts back what the lab saved, or the course's version if the learner started from that. On a phone and in a `readOnly` lab the functions can be read but not changed. A name in `toolbox` that nobody has written is listed as "`bfs()` has not been written yet, so this lab cannot import it."
 
@@ -2102,10 +2333,10 @@ The step between reading code and writing it. The learner drags the lines of a s
 | children | The question, above the lines. |
 | `lines` | The program, in the right order, one string per line. Keep each line's own indentation: `"    sleep(0.05)"`. The learner sees them shuffled, the same way every visit, and never already in order. |
 | `distractors` | Lines that do not belong. With any, a row "Lines below here are left out" joins the list and every tile starts above it: the learner drags the extras under the row. |
-| `before`, `after` | Code that always runs first or last. Shown above and below the tiles, numbered with them, but not movable. Use them for a function call that tries the lines out: `after="turn(90)"`. |
+| `before`, `after` | Code that always runs first or last. Shown above and below the tiles, numbered with them, but not movable. Use them for a function call that tries the lines out: `after="turn(90)"`. `before` may import from the toolbox (`from toolbox import neighbours`): no prop is needed, and the course's version stands in as in a code lab. |
 | `kind`, `scene`, `noise`, `maxTime` | As a code lab takes them. `maxTime` defaults to 20 s. |
 | `checks` | What a working program does, in the code lab's own [checks](#checks). |
-| `recorder` | The lanes of the [recorder strip](#recorder-strip) under the picture. A rover puzzle shows `["wheels"]`. |
+| `recorder` | The lanes of the [recorder strip](#recorder-strip) under the picture. A rover puzzle shows `["wheels"]`; `[]` hides the strip, for a program that does not drive. |
 | `explain` | Shown once the puzzle is solved. |
 | `hint` | The sentence on the lesson bar while the step is held. |
 | `id` | A name for the puzzle. Needed only when another widget uses its program (see below). |
@@ -2113,7 +2344,7 @@ The step between reading code and writing it. The learner drags the lines of a s
 
 **The gate.** Inside a `<Step>` the puzzle holds Continue until one of two things happens: a run passes every check, or the lines are in exactly the order you wrote them and that program has run. So with `checks`, two lines that may swap can swap ("That order works too"), and with no `checks` only your order counts. Give checks whenever the program does something you can measure. A run that fails or ends in an error counts as a miss; after three, a "Show the order" button appears, and the learner still has to run the program it gives.
 
-**What the learner sees.** A line too long for its tile wraps inside it, with the later rows set in, so nothing is cut off; a tile on a phone holds about 24 characters in a row, so short lines read best. A Python error marks the tile it happened on in red and says what is wrong in the same plain words as a code lab. The console only appears when the lines contain `print(` or `plot(`. On a phone each tile has a handle to drag and Move up and Move down buttons, as `<Order>` has.
+**What the learner sees.** A line too long for its tile wraps inside it, with the later rows set in, so nothing is cut off; a tile on a phone holds about 24 characters in a row, so short lines read best. When some line is eight or more spaces deep, a phone shows every level two spaces deep instead of four, in slightly smaller type (the program that runs keeps its own). Put a loop at the top level rather than in a function where you can. A Python error marks the tile it happened on in red and says what is wrong in the same plain words as a code lab. The console only appears when the lines contain `print(` or `plot(`. On a phone each tile has a handle to drag and Move up and Move down buttons, as `<Order>` has.
 
 ## One program, used by other widgets
 
@@ -2122,7 +2353,7 @@ A code lab or an `<OrderAndRun>` with an `id` can lend its program to other widg
 - `<BatchRunner program={{ lab: "that-id" }}>` runs it once in each of its lanes, or twenty times with small differences, or as a grid of [tiles](./lesson-authoring.md#a-square-for-every-run-layouttiles) that each say whether the lab's checks passed. Without a `scene` the runs are in the lab's own room, with its rover, its `noise`, its `autopilot` and its random start. See lesson-authoring.md.
 - `<DrawPrediction program={{ lab: "that-id" }}>` asks the learner to draw the path first, then shows the path the program really takes.
 
-Two code labs that carry one program on from task to task are another thing: they share a `storageKey`. See [Two labs, one program](#two-labs-one-program-storagekey).
+Two code labs that carry one program on from task to task are another thing: they share a `storageKey`, or the second [opens with the first one's program](#a-lab-that-opens-with-an-earlier-labs-program-program). See [Two labs, one program](#two-labs-one-program-storagekey).
 
 The two must be on the same page and the lab must be a rover lab. If the id is wrong the widget says "There is no code lab called …" in place of a picture, so a typo cannot go unnoticed. Runs made this way happen out of sight in the same Python, with the same 100 Hz clock, and never change what the lab itself shows.
 
@@ -2136,6 +2367,8 @@ On a screen narrower than 640 px a lab is something to read and run, not to writ
 - Each blank is a field (or a list, with `blankChoices`). What the learner fills in becomes part of their saved code.
 - A strip at the bottom says "Continue this lab on a laptop". "Send me a link" opens the phone's share sheet (or copies the link where there is none). The link is the lesson's address with `#lab=<id>&code=<the code>` after it. Nothing is uploaded and there is no account: the code travels in the link. Opened on a laptop, the lab puts the code in its editor, says "This is the code from your link." and takes the code out of the address bar. Code that arrives this way is never run by itself, even with `autoRun`.
 - "Edit here" swaps the editor in, for a learner who wants to type on the phone.
+- A run that takes no simulated time stays on the code, unless the program has drawn something in the room (a route, a grid, dots): then the lab switches to the picture, as it does for a run that plays.
+- With more than one function saved, the status line is one line: "Passed. 4 functions are in your toolbox now."
 - A `readOnly` lab has nothing to carry over, so it keeps its ordinary look and has no strip. Its code pane is as tall as its program (never less than three lines, never more than the usual pane, where a long program scrolls), so a three-line program to watch does not sit in a tall empty box. The picture keeps its full height, so the lab grows when Run swaps it in.
 - After a run that does not pass, the lab stays on the picture so the miss can be seen and the check's message read. The Checks panel then has a button in place of the words "Change the code and run it again.": "Edit the code" where there is an editor (a narrow lab on a wide screen, or after "Edit here"), "See the code" on a phone, where the code is to read. It shows the code and scrolls it into sight. This is true of any lab too narrow to put its code beside the picture, not only on a phone. The panel's top row is as tall as the button from the start, so nothing moves when it comes.
 - Programs longer than 6,000 characters do not fit in a link; the strip says so.
@@ -2295,8 +2528,8 @@ These are the exact strings, so that lesson text can refer to them.
 | Python loading in the background | Getting Python ready |
 | Run pressed before Python has loaded | Starting Python. The first run takes a few seconds. |
 | Running | Running / Running solution.py / Running on the robot |
-| Passed | Passed in 5.62 s |
-| Passed, a lab with `saves` | Passed. `forward()` and `turn()` are in your toolbox now. |
+| Passed | Passed in 5.62 s ("Passed", when the program never slept and took no time) |
+| Passed, a lab with `saves` | Passed. `forward()` and `turn()` are in your toolbox now. (narrow: "Passed. 2 functions are in your toolbox now.") |
 | Passed, but a function in `saves` is not in the program | Passed, but your program has no function called `spin` to save to your toolbox. |
 | Passed, with variants | Passed in all 3 cases (two cases: "Passed in both cases"; with `require`: "Passed in 2 of 3 cases") |
 | Not passed, with variants | 1 of 3 cases passed. |
@@ -2304,6 +2537,7 @@ These are the exact strings, so that lesson text can refer to them.
 | A project passed | Passed on all 3 tracks (with `require`: "Passed on 10 of 12 rovers") |
 | A project not passed | 2 of 3 tracks passed. |
 | Enough cases passed, and one broke a check marked `always` | 8 of 10 rooms passed. Room 4: fell at 47.0 s. (in a lab's own cases: "2 of 3 cases passed. Top: fell at 4.0 s.") |
+| Too few passed, or several broke such a check | 5 of 10 rooms passed. 1 room ended in a fall. 2 rooms got stuck. |
 | The rover went over a drop | Fell down the stairs at 78.5 s. 1 of 3 checks passed. |
 | Practice that went well, in a lab with a project | Passed in both cases. Now press Race. |
 | A link that could not be made | This program is too long for a link (a link holds about 8,000 characters once packed). Shorten it, or share the code itself. |
@@ -2312,7 +2546,7 @@ These are the exact strings, so that lesson text can refer to them.
 | Inside a PredictPanel, before the prediction | The code runs once you have made your prediction. (The Run button reads "Make your prediction first".) |
 | Finished, some checks failed | Finished in 3.00 s. 1 of 2 checks passed. |
 | A lab with `kind="python"` | Passed / Finished. 1 of 3 checks passed. / Stopped |
-| Finished, a lab with no checks | Finished in 3.00 s |
+| Finished, a lab with no checks | Finished in 3.00 s ("Finished", when the program took no time) |
 | Cut off at the cap | Stopped at the 60 s time limit |
 | Stop pressed | Stopped at 1.24 s |
 | An error | the error's title, in red |
@@ -2324,10 +2558,11 @@ The checks list is headed "Checks". Next to the heading it says:
 | Before a run | Run your code to see how it does. |
 | During a run | Checking as it runs. |
 | Every check passed | All checks passed (or "Passed" when there is only one) |
-| Some did not | 1 of 2 passed. Change the code and run it again. (A `readOnly` lab says only "1 of 2 passed.": there is no code to change.) |
+| Some did not | 1 of 2 passed. Change the code and run it again. (A `readOnly` lab, and one with `gate="ran"`, says only "1 of 2 passed.") |
 | With variants, enough cases passed | Passed in all 3 cases |
 | With variants, not enough | 1 of 3 cases passed. Change the code and run it again. |
 | Enough cases passed, and one broke a check marked `always` | 8 of 10 rooms passed, which would be enough, but Room 4 failed a check that no room may fail. |
+| Too few passed, and some broke such a check | 5 of 10 rooms passed. 1 room ended in a fall. 2 rooms got stuck. Change the code and run it again. |
 | Practice that went well, in a lab with a project | Both cases passed. This was practice: press Race to pass the lab. |
 | A case with `checks: []` | This case is here to watch. It is not checked, and it is no part of passing the lab. |
 | The run ended in an error | Not checked, because the program did not finish. |
@@ -2357,6 +2592,14 @@ Every error has a title, a plain explanation, and (when it adds something) Pytho
 | `round(total ** 0.5, 2)` with `total` negative | TypeError on line 2 | Line 2 has a complex number where an ordinary number is needed. Python makes one when it takes the square root of a negative number with `** 0.5`. Print the number under the root: it should not be negative. |
 | `1 / x` with `x = 0` | ZeroDivisionError on line 2 | Line 2 divides by zero. Check the value you divide by before dividing. |
 | `robot.line()[4]` | IndexError on line 2 | List index out of range. The position you asked for is past the end. A list of 4 items has positions 0 to 3. |
+| `grid[col][row]` | IndexError on line 5 | `grid[row][col]`: the row comes first, because `grid` is a list of rows. There is no row 25 in `grid`: its rows run from 0 to 21. |
+| `grid[row][col]` past the edge | IndexError on line 5 | There is no column 26 in `grid`: its columns run from 0 to 25. Check that a cell is on the grid before you look it up. |
+| `grid[cell]` with `cell` a tuple | TypeError on line 5 | A list is looked up with one number at a time. For a cell `(col, row)` of a grid that is `grid[row][col]`: the row first. |
+| `came_from[path]`, or `path in came_from`, with `path` a list | TypeError on line 5 | `path` is a list, and a dictionary cannot be asked for a list. Look up one thing from it, such as a cell `(col, row)`. |
+| `row[3] = "#"` with `row` a string | TypeError on line 5 | Line 5 changes one letter of a piece of text, and Python does not allow that. Build a new one: `line[:col] + "#" + line[col + 1:]`. |
+| `task.map[3] = ...` | TypeError on line 5 | Line 5 changes something that cannot be changed. If it is `task.map`, make a copy first with `list(task.map)`. |
+| `len(path)` or `for cell in path` with `path` None | TypeError on line 5 | Line 5 uses None as if it held something. None is what a function gives back when it found nothing, or when it ends without a `return`. |
+| `random.choices(guesses, weights=scores)` with every score 0 | ValueError on line 5 | Every weight is 0, so there is nothing to choose from: every guess scored 0. Make the score less strict, or give every weight a very small number to start from. |
 | `import numpy` | ModuleNotFoundError on line 1 | There is no module called 'numpy' here. Python's standard library and setpoint are available. |
 | `robot.wheels(speed, speed)` inside a function, a line above the function's own `speed = 0.5` | UnboundLocalError on line 2 | Line 2 reads 'speed' before the function it is in has given it a value. Move the line that sets 'speed' above line 2. |
 | `count = count + 1` inside a function, with `count` set outside it | UnboundLocalError on line 4 | Line 4 reads 'count' before the function it is in has given it a value. A function that sets 'count' anywhere inside it does not look at the 'count' outside. To use that one, make 'global count' the first line of the function. |
@@ -2374,7 +2617,8 @@ Programs that do not let time pass:
 | What happened | Title | Message |
 | --- | --- | --- |
 | A loop that reads sensors or sends commands but never sleeps | Stopped on line 2 | Your program made 300,000 robot calls in a row without calling sleep(), so time stood still. Time only moves forward inside sleep(). Add sleep(0.02) inside the loop around line 2. |
-| A loop that does nothing with the robot and never sleeps (`while True: pass`) | Stopped: the program stopped calling sleep() | Python was busy for 4 seconds without calling sleep(), so the run was stopped. Time only moves forward inside sleep(). If your program has a loop, put sleep(0.02) inside it. |
+| A `while` loop that goes round for 4 s without a sleep() | Stopped on line 2 | Your program was still running after 4 s, going round the loop on line 2. And then what to look at: [Loops that never end](#loops-that-never-end). |
+| Anything else that keeps Python busy (a `for` loop over a huge range) | Stopped: the program stopped calling sleep() | Python was busy for 6 seconds without calling sleep(), so the run was stopped. Time only moves forward inside sleep(). If your program has a loop, put sleep(0.02) inside it. |
 
 When the `sleep()` that should be in the loop sits straight after it, one level too far out, the first message goes on: "Your sleep() on line 3 comes after the loop. Line 3 should be indented under the `while` on line 1, so it repeats." The words before that are unchanged, so lessons can keep quoting them.
 
@@ -2426,11 +2670,13 @@ On a robot the same program runs in real time: `sleep(1)` waits one second, sens
 ## Trying things out
 
 - `/playground` is the lab with a scene picker and five working examples. `/playground?example=follow-line` and `/playground?scene=maze-simple` link straight to one.
-- `/dev/codelab` shows one lab of each kind, then one for each of variants, hints, blanks, the prediction lock, the console's notes, the recorder's lanes and function calls. Narrow the window below 640 px for the phone view. `/dev/codelab/fixtures?lab=<name>` shows a single lab in a known state (`&w=600` sets its width; `&spec=<JSON of props>` describes a lab on the spot).
+- `/dev/codelab` shows one lab of each kind, then one for each of variants, hints, blanks, the prediction lock, the console's notes, the recorder's lanes and function calls. Narrow the window below 640 px for the phone view. `/dev/codelab/fixtures?lab=<name>` shows a single lab in a known state (`&w=600` sets its width; `&spec=<JSON of props>` describes a lab on the spot, and `&spec=stored` reads the JSON from `sessionStorage` under `setpoint:dev-spec`, for one too long for an address).
 - `node --import ./scripts/ts-hooks.mjs scripts/test-codelab.mjs` drives the labs in a real browser against the running dev server. `--only=text` runs the tests whose name contains the text, and `--shots` saves a screenshot of each into `.shots/codelab-test/`. Every `<CodeLab>` example in this file is run by it.
 - `/dev/deciding` shows chapter 6's labs: the state lane and the diagram, the rooms with stools and stairs, coverage, and a project of ten generated rooms. Its programs are in `src/app/dev/deciding/programs.ts`.
 - `node --import ./scripts/ts-hooks.mjs scripts/test-deciding.mjs` (`pnpm test:deciding`) runs those programs with no browser, in the lab's real worker, and holds every number this file quotes for chapter 6. It takes about 20 s. `--pool` adds the reference vacuum in every room of the pool, with five seeds each (about a minute more).
 - `/dev/where-am-i` shows chapter 7's labs: the ghost, dots and clouds, a lab with no robot, tiles, and a project of twenty lost rovers.
+- `node --import ./scripts/ts-hooks.mjs scripts/test-lessons.mjs` (`pnpm test:lessons`) reads every `<CodeLab>`, `<OrderAndRun>` and `<ClipQuiz>` out of the lesson files and runs it with no browser: each solution has to pass all its cases and its project. Give it part of a route, such as `feedback/tuning`, for one lesson. All of them take about half a minute. Run it after any change to the lab or the simulator.
+- `/dev/finding-a-way` shows chapter 8's labs: the printed map, routes and grids over the room, a box that drops onto the route, the shelf, and the checkpoint's eight clips. `node --import ./scripts/ts-hooks.mjs scripts/test-finding-a-way.mjs` (`pnpm test:finding`) runs its programs with no browser and holds every number quoted for chapter 8. It takes about half a minute, most of it waiting for loops that never end.
 - `/dev/tuning` shows chapter 5's labs. Its last five steps are the lift's labs for lessons 5.5 and 5.6 (`/dev/tuning?preview=all` shows every step at once); their programs, checks and notes are in `src/app/dev/tuning/lift.ts`.
 - `node --import ./scripts/ts-hooks.mjs scripts/test-lift.mjs` (`pnpm test:lift`) runs those programs with no browser, in the lab's real worker, and holds every number this file quotes for the lift, and what two labs under one `storageKey` keep. It takes a few seconds.
 - After installing dependencies, `node scripts/copy-pyodide.mjs` copies the Python runtime into `public/pyodide/`.

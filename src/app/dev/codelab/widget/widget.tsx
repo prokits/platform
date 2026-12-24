@@ -24,9 +24,10 @@ import { Lesson, Option, Quiz, Step } from "@/components/lesson";
 import { type LessonInfo, LessonInfoProvider } from "@/components/lesson/context";
 import { DrawPrediction, type DrawPredictionProps, PredictPanel, type PredictPanelProps } from "@/components/robot";
 import { runtime } from "@/lib/python";
+import { readSpec } from "../spec";
 
 /**
- * What `?spec=<JSON>` holds. One widget, optionally with a code lab above it (for `program={{ lab }}`), inside a
+ * What `?spec=` holds, or names (spec.ts). One widget, optionally with a code lab above it (for `program={{ lab }}`), inside a
  * <PredictPanel>, or as the first step of a two-step lesson (to see the gate hold and open the Continue button).
  */
 type Spec = {
@@ -88,7 +89,7 @@ export function WidgetFixture() {
   const spec = useMemo<Spec | null>(() => {
     if (search === null) return null;
     try {
-      return JSON.parse(new URLSearchParams(search).get("spec") ?? "") as Spec;
+      return JSON.parse(readSpec(new URLSearchParams(search)) ?? "") as Spec;
     } catch {
       return null;
     }

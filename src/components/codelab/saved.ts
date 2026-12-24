@@ -86,3 +86,32 @@ export function saveLab(key: string, id: string, shared: { code: string; starter
   if (before.code === next.code && JSON.stringify(before.log ?? null) === JSON.stringify(next.log ?? null)) return;
   for (const changed of [...(watchers.get(key) ?? [])]) if (changed !== self) changed();
 }
+
+/* ---- the program that passed, for another lab to open with ------------------------------------------------------ */
+
+/**
+ * The last program of the learner's own that passed a lab, under `setpoint:passed:<lab id>`. It is kept apart from the
+ * program in the editor, so what they try afterwards does not change it. `<CodeLab program={{ lab: "that-id" }}>` opens
+ * with it.
+ */
+export const PASSED_PREFIX = "setpoint:passed:";
+
+export function readPassing(id: string): string | null {
+  try {
+    const code = window.localStorage.getItem(PASSED_PREFIX + id);
+    return code?.trim() ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keep the program that has just passed the lab called `id`, and tell the labs on this page that open with it. */
+export function keepPassing(id: string, code: string): void {
+  if (readPassing(id) === code) return;
+  try {
+    window.localStorage.setItem(PASSED_PREFIX + id, code);
+  } catch {
+    return;
+  }
+  for (const changed of [...(watchers.get(PASSED_PREFIX + id) ?? [])]) changed();
+}

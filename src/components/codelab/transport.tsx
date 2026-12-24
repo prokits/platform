@@ -17,7 +17,7 @@ const FLAG_TONES: Record<TimeFlag["tone"], { fill: string; ring: string }> = {
   accent: { fill: "bg-accent", ring: "ring-accent" },
 };
 
-/** Marks on the timeline where something happened: a goal reached, a collision, a pickup, and whatever the widget points at. */
+/** Marks on the timeline where something happened: a goal reached, a collision, a pickup, a box that lands, and whatever the widget points at. */
 function Marks({ lab, flags }: { lab: Playback; flags?: readonly TimeFlag[] }) {
   const recording = lab.recording;
   const duration = lab.duration;
@@ -26,6 +26,7 @@ function Marks({ lab, flags }: { lab: Playback; flags?: readonly TimeFlag[] }) {
     ...recording.goals.map((event) => ({ t: event.t, tone: "bg-green" })),
     ...recording.hits.slice(0, 40).map((event) => ({ t: event.t, tone: "bg-red" })),
     ...recording.pickups.map((event) => ({ t: event.t, tone: "bg-ink" })),
+    ...recording.appeared.map((event) => ({ t: event.t, tone: "bg-ink" })),
   ];
   const at = (t: number) => `${Math.max(0, Math.min(1, t / duration)) * 100}%`;
   return (
@@ -105,7 +106,7 @@ export function Clock({ lab, live = false }: { lab: Playback; live?: boolean }) 
 const SPEED_OPTIONS = SPEEDS.map((speed) => ({ value: String(speed), label: `${speed}×` }));
 
 /** Copies a link that replays the run on screen. The tick says it worked; it goes back to the link after a moment. */
-function CopyLink({ copy, disabled }: { copy: () => Promise<boolean>; disabled: boolean }) {
+function CopyLink({ copy, disabled, narrow = false, className }: { copy: () => Promise<boolean>; disabled: boolean; /** The one at the end of the timeline. */ narrow?: boolean; className?: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -113,7 +114,7 @@ function CopyLink({ copy, disabled }: { copy: () => Promise<boolean>; disabled: 
     return () => clearTimeout(timer);
   }, [copied]);
   return (
-    <IconButton label={copied ? "Link copied" : "Copy a link to this run"} size="sm" disabled={disabled} onClick={() => void copy().then((done) => setCopied(done))} className="@max-md/lab:hidden" data-lab-replay-link={copied ? "copied" : ""}>
+    <IconButton label={copied ? "Link copied" : "Copy a link to this run"} size="sm" disabled={disabled} onClick={() => void copy().then((done) => setCopied(done))} className={className} {...{ [narrow ? "data-lab-replay-link-narrow" : "data-lab-replay-link"]: copied ? "copied" : "" }}>
       {copied ? <Check strokeWidth={2.5} className="text-green" /> : <Link2 strokeWidth={2.25} />}
     </IconButton>
   );
@@ -121,7 +122,8 @@ function CopyLink({ copy, disabled }: { copy: () => Promise<boolean>; disabled: 
 
 /**
  * The strip under the picture: a timeline to scrub, replay, playback speed and skip to the end.
- * With `onCopyLink`, a button that copies a link to the run on screen (hidden where the strip is too narrow for it).
+ * With `onCopyLink`, a button that copies a link to the run on screen: beside the speeds, or at the end of the timeline
+ * where the strip is too narrow for both.
  */
 export function Transport({ lab, onCopyLink }: { lab: LabController; onCopyLink?: () => Promise<boolean> }) {
   const playing = useLab(lab, (l) => l.playing);
@@ -141,14 +143,17 @@ export function Transport({ lab, onCopyLink }: { lab: LabController; onCopyLink?
         </IconButton>
       )}
       {!robot && (
-        <div className="order-first basis-full @5xl/lab:order-none @5xl/lab:min-w-0 @5xl/lab:flex-1 @5xl/lab:basis-0">
-          <Scrubber lab={lab} />
+        <div className="order-first flex basis-full items-center gap-2 @5xl/lab:order-none @5xl/lab:min-w-0 @5xl/lab:flex-1 @5xl/lab:basis-0">
+          <div className="min-w-0 flex-1">
+            <Scrubber lab={lab} />
+          </div>
+          {onCopyLink && <CopyLink copy={onCopyLink} disabled={!usable || phase !== "ended"} narrow className="-my-1 -mr-1.5 @md/lab:hidden" />}
         </div>
       )}
       <Clock lab={lab} live={robot} />
       {!robot && (
         <div className="ml-auto flex items-center gap-1 @5xl/lab:ml-0">
-          {onCopyLink && <CopyLink copy={onCopyLink} disabled={!usable || phase !== "ended"} />}
+          {onCopyLink && <CopyLink copy={onCopyLink} disabled={!usable || phase !== "ended"} className="@max-md/lab:hidden" />}
           <Segmented size="sm" aria-label="Playback speed" value={String(speed)} onChange={(value) => lab.setSpeed(Number(value) as Speed)} options={SPEED_OPTIONS} />
           <IconButton label="Skip to the result" size="sm" disabled={!usable || atEnd} onClick={() => lab.skipToEnd()} className="-mr-1.5">
             <SkipForward strokeWidth={2.25} />

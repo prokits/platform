@@ -14,7 +14,9 @@
  * starts cold each time and nothing is remembered between tests. A test fails on a wrong result, on a
  * timeout, and on any error the page logs. Some tests look elsewhere: one runs the examples written in
  * docs/authoring/codelab.md, one drives /playground, and the tests of OrderAndRun, BatchRunner and DrawPrediction
- * open /dev/codelab/widget?spec=<JSON>, which holds one widget, alone or as the first step of a lesson.
+ * open /dev/codelab/widget, which holds one widget, alone or as the first step of a lesson. What to show goes into the
+ * tab's storage before the page loads (`carry`), not into the address: a whole program there is too long for the dev
+ * server when it refreshes the page because somebody saved a file.
  *
  * The dev server is shared. While someone else's half-saved file does not build, it answers 500 on every
  * route. The runner waits for the server to be well before each test (up to three minutes), runs a test once
@@ -39,6 +41,9 @@ import { readReplayLink, unpackReplay } from "../src/lib/python/replay.ts";
 import * as CH6 from "../src/app/dev/deciding/programs.ts";
 // Lesson 7.5's two labs, whose programs the tiles in the authoring doc run.
 import * as CH7 from "../src/app/dev/where-am-i/labs.ts";
+// Chapter 8's labs and programs, as the development page /dev/finding-a-way shows them.
+import * as CH8 from "../src/app/dev/finding-a-way/labs.ts";
+import * as CH8P from "../src/app/dev/finding-a-way/programs.ts";
 // The lift of lessons 5.5 and 5.6, as the development page /dev/tuning shows it.
 import * as LIFT from "../src/app/dev/tuning/lift.ts";
 
@@ -65,9 +70,17 @@ function check(condition, message) {
   if (!condition) throw new Failure(message);
 }
 
+/** Puts the JSON a fixture page is to show where the page looks for it (src/app/dev/codelab/spec.ts), before every load. */
+const carry = (context, json) => context.addInitScript(([key, text]) => window.sessionStorage.setItem(key, text), ["setpoint:dev-spec", json]);
+
 /** Open one fixture and return helpers for driving it. */
 async function open(name, { width = 1180, height = 900, query = "", path = `/dev/codelab/fixtures?lab=${name}${query}`, context: contextOptions = {} } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, ...contextOptions });
+  const described = /&spec=([^&#]*)/.exec(path)?.[1];
+  if (described && described !== "stored") {
+    await carry(context, decodeURIComponent(described));
+    path = path.replace(described, "stored");
+  }
   const page = await context.newPage();
   const problems = [];
   /** Everything the page said, newest last, and how many times it loaded: for explaining a failure. */
@@ -207,7 +220,7 @@ function docExamples() {
   });
 }
 
-/** The query string that describes a lab on the spot. */
+/** Describes a lab on the spot, for `open`, which takes it out of the address again. */
 const spec = (props) => `&spec=${encodeURIComponent(JSON.stringify(props))}`;
 
 /** A lab made on the spot from a program: run it to the end and hand back the lab, its result and its console. */
@@ -270,6 +283,7 @@ function docBlocks(file, tag) {
  */
 async function widget(specification, { width = 1180, height = 900, phone = false, context: contextOptions = {} } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, ...(phone ? { isMobile: true, hasTouch: true } : {}), ...contextOptions });
+  await carry(context, JSON.stringify(specification));
   const page = await context.newPage();
   const problems = [];
   const log = [];
@@ -279,7 +293,7 @@ async function widget(specification, { width = 1180, height = 900, phone = false
     log.push(`${message.type()}: ${message.text().replace(/\s+/g, " ").slice(0, 200)}`);
     if (log.length > 40) log.shift();
   });
-  await page.goto(`${BASE}/dev/codelab/widget?spec=${encodeURIComponent(JSON.stringify(specification))}`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${BASE}/dev/codelab/widget?spec=stored`, { waitUntil: "domcontentloaded" });
   const selector = specification.lessonLab ? "[data-codelab]" : specification.quiz ? ".quiz" : specification.order ? "[data-order-run], [data-codelab-problem]" : specification.batch ? "[data-batch], [data-batch-problem]" : "[data-stage], .not-prose";
   const root = page.locator(selector).first();
   await root.waitFor({ timeout: 60_000 });
@@ -490,7 +504,8 @@ const withToolbox = (functions) => ({
 });
 /** Put another lab on the page a test already has open, keeping what the browser has stored. */
 async function reopen(t, props) {
-  await t.page.goto(`${BASE}/dev/codelab/fixtures?lab=tool${spec(props)}`, { waitUntil: "domcontentloaded" });
+  await carry(t.page.context(), JSON.stringify(props));
+  await t.page.goto(`${BASE}/dev/codelab/fixtures?lab=tool&spec=stored`, { waitUntil: "domcontentloaded" });
   await t.lab.waitFor({ timeout: 60_000 });
 }
 /** The toolbox drawer of the lab on the page: open it and say what it lists. */
@@ -667,18 +682,37 @@ const tests = {
   },
 
   "limits: a loop that never sleeps is caught, explained, and Python comes back": async () => {
-    const t = await open("infinite-loop");
+    // A `while` loop is stopped from inside: the program ends with an error on the loop's line, and Python lives on.
+    let t = await open("infinite-loop");
     await t.run();
     await t.phase("live", 30_000);
-    const started = Date.now();
-    await t.status("killed", 12_000);
+    let started = Date.now();
+    await t.status("error", 12_000);
+    measured["a while loop without sleep() ended after"] = `${Date.now() - started} ms`;
+    let [result] = await t.results();
+    check(result.error?.type === "Stuck" && result.error.line === 3, `error: ${JSON.stringify(result.error)}`);
+    check((await t.consoleText()).includes("Your program was still running after 4 s, going round the loop on line 3."), `console: ${await t.consoleText()}`);
+    check((await t.clock()) > 0.4, "the half second before the loop was lost");
+    await t.setCode('print("alive")\n');
+    let again = Date.now();
+    await t.run();
+    await t.until(() => document.querySelector("[data-lab-console]")?.textContent.includes("alive"), null, 10_000, "the next run to print");
+    measured["after a stuck loop: next run printed in"] = `${Date.now() - again} ms`;
+    await t.close();
+
+    // Any other endless piece of Python is ended from outside, with the worker it ran in, and a spare one takes the next run.
+    t = await open("endless-for", { query: spec({ kind: "rover", scene: "open-floor", maxTime: 10, starter: "from itertools import count\nrobot.wheels(0.3, 0.3)\nsleep(0.5)\nfor i in count():\n    pass\n" }) });
+    await t.run();
+    await t.phase("live", 30_000);
+    started = Date.now();
+    await t.status("killed", 14_000);
     measured["watchdog: spinning program ended after"] = `${Date.now() - started} ms`;
-    const [result] = await t.results();
+    [result] = await t.results();
     check(result.error?.type === "Watchdog", `error: ${JSON.stringify(result.error)}`);
     check((await t.consoleText()).includes("without calling sleep()"), `console: ${await t.consoleText()}`);
     check((await t.clock()) > 0.4, "the half second before the loop was lost");
     await t.setCode('print("alive")\n');
-    const again = Date.now();
+    again = Date.now();
     await t.run();
     await t.until(() => document.querySelector("[data-lab-console]")?.textContent.includes("alive"), null, 10_000, "the next run to print");
     measured["after a kill: next run printed in"] = `${Date.now() - again} ms`;
@@ -1723,10 +1757,10 @@ const tests = {
     same(result.error.message, "Your toolbox in this lab holds `forward()` and `turn()`. There is no `tern` in it. Did you mean `turn`?", "a misspelt name");
     await t.close();
     // A name no lab has saved and the course does not have: the drawer says so too.
-    ({ t, result } = await ran("tool", "from toolbox import bfs\n", { toolbox: ["forward", "bfs"], lesson: "3.3" }));
-    same(result.error.message, "Your toolbox in this lab holds `forward()`. There is no `bfs` in it.", "a function nobody has written");
+    ({ t, result } = await ran("tool", "from toolbox import rrt\n", { toolbox: ["forward", "rrt"], lesson: "3.3" }));
+    same(result.error.message, "Your toolbox in this lab holds `forward()`. There is no `rrt` in it.", "a function nobody has written");
     await t.lab.locator("[data-lab-file=toolbox]").click();
-    same(await t.lab.locator("[data-toolbox-missing]").innerText(), "bfs() has not been written yet, so this lab cannot import it.", "the drawer on a missing function");
+    same(await t.lab.locator("[data-toolbox-missing]").innerText(), "rrt() has not been written yet, so this lab cannot import it.", "the drawer on a missing function");
     return t;
   },
 
@@ -2770,7 +2804,7 @@ const tests = {
       step: true,
     });
     same(await t.bar(), { label: "Continue", open: false }, "the lesson bar before the run");
-    check((await t.page.locator("body").innerText()).includes("Find the moment to continue."), "the lesson bar should say what it is waiting for");
+    check((await t.page.locator("body").innerText()).includes("Find the moment in the recording to continue."), "the lesson bar should say what it is waiting for");
     check((await t.page.locator("[data-recorder-idle]").innerText()).includes("Run the program in the code lab first."), "the recorder should ask for a run");
     await playThrough(t);
     const deck = t.page.locator("[data-recorder-deck]");
@@ -3566,16 +3600,20 @@ const tests = {
     const replayed = await t.page.evaluate(() => ({
       lanes: [...document.querySelectorAll("[data-recorder-deck] [data-lane]")].map((node) => node.dataset.lane),
       length: document.querySelector("[data-recorder-deck] [data-lab-clock]").textContent.replace(/\s+/g, "").split("/")[1],
-      room: /Generated room \d+/.test(document.querySelector("[data-replay-lab]").textContent),
+      room: /Room \d+/.exec(document.querySelector("[data-replay-lab] [data-recorder-deck]").textContent)?.[0],
       tint: document.querySelectorAll("[data-replay-lab] [data-lab-cover]").length,
     }));
-    same(replayed, { lanes: ["state", "wheels"], length, room: true, tint: 1 }, "the replay page");
+    same(replayed, { lanes: ["state", "wheels"], length, room: "Room 1", tint: 1 }, "the replay page");
     await t.close();
 
     // Without a floor check it falls in nearly every room.
     t = await open("ch6-project-falls", { width: 1280, query: spec({ ...VACUUM_LAB, starter: CH6.VACUUM_NO_FLOOR }) });
     result = await race(t);
     check(!result.passed && result.variants.filter((one) => !one.passed).length >= 8, `without a floor check: ${brief(result)}`);
+    // The line under the button counts the rooms that broke the check no room may fail, beside the rooms that passed.
+    const fell = result.broken?.length ?? 0;
+    const good = result.variants.filter((one) => one.passed).length;
+    same(await t.statusText(), `${good} of 10 rooms passed. ${fell} rooms ended in a fall.`, "the status line after falls");
     await t.close();
 
     // Two cases of three are enough for this lab, and two pass. The third falls, which no case may do.
@@ -3978,6 +4016,305 @@ const tests = {
     same(await lab("drive-straight-hold").locator("[data-lab-hints]").getAttribute("data-lab-hints"), "1", "the first lab's opened hint");
     same(await lab("drive-straight-knock").locator('[data-lab-solution="unlocked"]').count(), 0, "the second lab's solution");
     same([await lab("drive-straight-hold").locator("[data-log-row]").count(), await lab("drive-straight-knock").locator("[data-log-row]").count()], [1, 1], "the one log, in both labs");
+    return t;
+  },
+
+  /* ---- chapter 8: maps, routes, boxes that appear, and programs handed from one lab to the next ---- */
+
+  "ch8 program: a lab opens with the program that passed an earlier one, follows it while it is read only, and keeps its own once it is edited": async () => {
+    const pads = { kind: "rover", scene: "pad-strip", maxTime: 6, checks: [{ type: "stopped-in", goal: "A" }] };
+    const drive = (seconds, note) => `# ${note}\nrobot.wheels(0.5, 0.5)\nsleep(${seconds})\nrobot.stop()\n`;
+    const first = { ...pads, id: "carry-one", starter: drive(1, "the first lab's starter") };
+    const watch = { ...pads, id: "carry-two", readOnly: true, program: { lab: "carry-one" }, starter: drive(2, "the course's program") };
+    const t = await widget({ lessonLab: first, second: watch });
+    const lab = (id) => t.page.locator(`[data-codelab="${id}"]`);
+    const code = (id) => lab(id).locator(".cm-content:visible").first().innerText().then((text) => text.replace(/\s+$/gm, "").trim());
+    const tag = (id) => lab(id).locator("[data-lab-tag]").allInnerTexts().then((all) => all.map((one) => one.trim()));
+    const write = (id, program) =>
+      lab(id)
+        .locator(".cm-content:visible")
+        .first()
+        .evaluate((node, text) => {
+          node.focus();
+          document.getSelection().selectAllChildren(node);
+          const data = new DataTransfer();
+          data.setData("text/plain", text);
+          node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+        }, program);
+    const play = async (id) => {
+      const passedNow = () => lab(id).locator("[data-lab-checks]").getAttribute("data-passed");
+      await lab(id).locator("[data-lab-run]").click();
+      await t.page.evaluate(() => (window.__ranLab = ""));
+      await t.until(
+        (name) => {
+          const root = document.querySelector(`[data-codelab="${name}"]`);
+          if (root.dataset.phase !== "ended") window.__ranLab = "seen";
+          const skip = root.querySelector('button[aria-label="Skip to the result"]:not(:disabled)');
+          if (root.dataset.phase === "live" && skip) skip.click();
+          return window.__ranLab === "seen" && root.dataset.phase === "ended";
+        },
+        id,
+        90_000,
+        `the run of ${id} to end`,
+      );
+      return passedNow();
+    };
+    const shows = (id, text, what) => t.until(([name, wanted]) => document.querySelector(`[data-codelab="${name}"] .cm-content`)?.textContent.includes(wanted), [id, text], 5_000, what);
+    await lab("carry-two").locator(".cm-content").first().waitFor({ timeout: 60_000 });
+
+    // Until the first has passed there is nothing of the learner's to open with: the course's own stands in, and says so.
+    same([await code("carry-two"), await tag("carry-two")], [watch.starter.trim(), ["The course's program, read only"]], "the second lab before the first has passed");
+    // A run that misses hands nothing on.
+    same(await play("carry-one"), "false", "the first lab's starter");
+    same(await tag("carry-two"), ["The course's program, read only"], "whose program it is after a miss");
+    // One that passes does, at once, with no reload.
+    const mine = drive(2, "mine, and it passes");
+    await write("carry-one", mine);
+    same(await play("carry-one"), "true", "the program that parks on the pad");
+    await shows("carry-two", "mine, and it passes", "the second lab to open with the program that passed");
+    same([await code("carry-two"), await tag("carry-two")], [mine.trim(), ["Your program, read only"]], "the second lab after the pass");
+    same(await play("carry-two"), "true", "the program, run in the second lab");
+    // What is tried in the first lab afterwards does not reach it: it is the last one that passed.
+    await write("carry-one", drive(3, "a later try"));
+    same(await play("carry-one"), "false", "a later try that misses");
+    same(await code("carry-two"), mine.trim(), "the second lab's program after a later miss");
+    same(await t.page.evaluate(() => window.localStorage.getItem("setpoint:passed:carry-one")), mine, "the program that is kept for other labs");
+
+    // A lab further on, on another page, that can be edited: it opens with a copy.
+    const edit = { ...pads, id: "carry-three", program: { lab: "carry-one" }, starter: drive(2, "the course's program") };
+    await carry(t.page.context(), JSON.stringify({ lessonLab: edit }));
+    const visit = async () => {
+      await t.page.reload({ waitUntil: "domcontentloaded" });
+      await lab("carry-three").locator(".cm-content").first().waitFor({ timeout: 60_000 });
+    };
+    await visit();
+    await shows("carry-three", "mine, and it passes", "the third lab to open with the program that passed");
+    same(await tag("carry-three"), ["Your program"], "whose program the third lab has");
+    const changed = drive(1.5, "changed in the third lab");
+    await write("carry-three", changed);
+    await t.until(() => JSON.parse(window.localStorage.getItem("setpoint:codelab:carry-three") ?? "{}").code?.includes("changed in the third lab"), null, 5_000, "the change to be stored");
+    same(await tag("carry-three"), [], "whose program it is once it has been changed");
+    await visit();
+    await shows("carry-three", "changed in the third lab", "the third lab to keep its own copy");
+    same(await t.page.evaluate(() => window.localStorage.getItem("setpoint:passed:carry-one")), mine, "the first lab's program, which editing a copy does not touch");
+    // Starting over goes back to what it opened with, not to the course's.
+    await lab("carry-three").getByRole("button", { name: "Restore starter code" }).first().click();
+    await t.page.getByRole("button", { name: "Restore starter code" }).last().click();
+    await shows("carry-three", "mine, and it passes", "the third lab to go back to the program it opened with");
+    return t;
+  },
+
+  "ch8 stage: the map in two greys and the route over it, on a laptop and on a phone, where the picture comes up by itself": async () => {
+    const drawn = (root) => root.locator("[data-lab-viewport]").evaluate((stage) => ({ grids: [...stage.querySelectorAll("[data-lab-grid]")].map((node) => node.dataset.labGrid), routes: [...stage.querySelectorAll("[data-lab-route]")].map((node) => Number(node.dataset.labRoute)) }));
+    let t = await open("ch8-search", { width: 1280, query: spec({ ...CH8.search, solution: undefined, starter: CH8.search.solution }) });
+    let result = await t.runToEnd();
+    same(result.passed, true, `the search: ${brief(result)}`);
+    // Nothing moved, so nothing is played: the last case with a drawing stays on the stage. The route has the rover's cell and 35 more.
+    await t.chip("The flat").click();
+    same(await drawn(t.lab), { grids: [], routes: [36] }, "what the search drew over the flat");
+    await t.close();
+
+    // Growing the walls: three cases, three routes, and none for the last.
+    t = await open("ch8-grow", { width: 1280, query: spec({ ...CH8.robotSize, solution: undefined, starter: CH8.robotSize.solution }) });
+    result = await t.runToEnd();
+    same(result.passed, true, `the grown map: ${brief(result)}`);
+    const pictures = [];
+    for (const label of ["Growth 1", "Growth 2", "Growth 3"]) {
+      await t.chip(label).click();
+      const { grids, routes } = await drawn(t.lab);
+      pictures.push([grids.length, ...routes]);
+    }
+    same(pictures, [[1, 44], [1, 48], [1]], "the grid and the route for each growth");
+    await t.close();
+
+    // On a phone the code is in front until there is something to see. A drawing is, though the run takes no time.
+    t = await widget({ lessonLab: { ...CH8.search, solution: undefined, starter: CH8.search.solution } }, { width: 390, height: 844, phone: true });
+    await t.until(() => document.querySelector("[data-codelab]")?.dataset.phone === "true", null, 10_000, "the phone view");
+    const shown = () => t.root.locator("[data-lab-viewport]").isVisible();
+    same(await shown(), false, "the picture before a run");
+    await playThrough(t);
+    await t.until(() => document.querySelector("[data-lab-viewport]")?.checkVisibility(), null, 5_000, "the picture to come to the front");
+    same([await t.overflow(), t.problems], [0, []], "the page at 390 px");
+    return t;
+  },
+
+  "ch8 appear: the box falls in the last moment before it lands, stands after it, and the program finds it with its sensor": async () => {
+    const program = (stop) => `plot("route", [(-0.95, 0.85), (-0.95, -0.4)])\nwhile robot.range() > ${stop}:\n    robot.drive(0.2, 0)\n    sleep(0.02)\nrobot.stop()\n`;
+    const props = { kind: "rover", scene: { base: "plan-flat", appear: { at: 2, x: -0.95, y: 0.1, w: 0.2, h: 0.2 } }, maxTime: 10, checks: [{ type: "no-collisions" }] };
+    const t = await open("ch8-box", { query: spec({ ...props, starter: program(0.15) }) });
+    const result = await t.runToEnd();
+    same(result.passed, true, `stopping for the box: ${brief(result)}`);
+    check(result.time > 2 && result.time < 2.5, `the rover should stop as soon as the box is there, at 2 s: ${result.time} s`);
+    const crates = () => t.lab.locator("[data-lab-viewport] [data-lab-falling]").count();
+    /** Go to a moment with the timeline's own keys: to the start, and up in steps of a two-hundredth of the run. */
+    const to = async (wanted) => {
+      const slider = t.lab.getByRole("slider", { name: "Playback position" });
+      await slider.focus();
+      await t.page.keyboard.press("Home");
+      for (let i = 0; i < 400 && (await t.clock()) < wanted - 1e-6; i++) await t.page.keyboard.press("ArrowRight");
+      return t.clock();
+    };
+    await to(1);
+    same(await crates(), 0, "the box a second before it lands");
+    const at = await to(1.8);
+    check(at < 2, `the clock on the way down: ${at}`);
+    same(await crates(), 1, `the box at ${at} s`);
+    await t.page.keyboard.press("End");
+    same(await crates(), 0, "nothing is in the air once it stands");
+    check(await t.lab.locator("[data-lab-replay-link-narrow]").isHidden(), "a wide lab has one button for the replay link, beside the speeds");
+    return t;
+  },
+
+  "ch8 errors: a loop that never ends is stopped with its line and the page goes on, and a note stands under the error": async () => {
+    let t = await open("ch8-endless", { query: spec({ ...CH8.search, variants: undefined, checks: [{ type: "console", contains: "Route of" }], solution: undefined, starter: CH8P.SEARCH_STANDS_STILL }) });
+    const from = Date.now();
+    let result = await t.runToEnd();
+    const took = (Date.now() - from) / 1000;
+    const line = CH8P.SEARCH_STANDS_STILL.split("\n").findIndex((text) => text.trim().startsWith("while cell is not None")) + 1;
+    check(result.error?.type === "Stuck" && [line, line + 1, line + 2].includes(result.error.line), `the walk that never ends: ${JSON.stringify(result.error)}`);
+    same(result.error.title, `Stopped on line ${result.error.line}`, "the title of the error");
+    check(took < 30, `it took ${took.toFixed(1)} s to stop a loop that never ends, Python's own start included`);
+    // It was stopped from inside: Python is still there, and the next run needs no new start.
+    await t.setCode(CH8.search.solution);
+    const again = Date.now();
+    result = await t.runToEnd();
+    same(result.error ?? null, null, "the next run");
+    check(Date.now() - again < 4_000, `the run after it took ${Date.now() - again} ms: did Python start again?`);
+    await t.close();
+
+    // The wrong name in 8.5: the error says what is wrong, and the lab's own note under the checks what to write.
+    t = await open("ch8-note", { query: spec({ ...CH8.replan, variants: CH8.replan.variants.slice(0, 1), solution: undefined, starter: CH8P.REPLAN_KNOWN }) });
+    result = await t.runToEnd();
+    check(result.error?.type === "NameError", `is_free(known, ...): ${JSON.stringify(result.error)}`);
+    same(result.notes?.length, 1, "notes about the run");
+    same((await t.lab.locator("[data-lab-note]").allInnerTexts()).map((text) => spaced(text).trim().replaceAll("`", "")), result.notes.map((text) => text.replaceAll("`", "")), "the note on the page");
+    same(await t.lab.locator("[data-lab-error]").count(), 1, "the error in the console");
+    return t;
+  },
+
+  "ch8 fix: gate=\"ran\" in a lab with a project waits for the project, gives no advice, and the result names the check no case may fail": async () => {
+    // Two of the three starts end on the right, which is enough. The third goes over the edge, which no start may do.
+    const { variants, checks, require: enough, ...room } = ALWAYS_LAB;
+    const props = { ...room, id: "ran-project", gate: "ran", checks, project: { label: "Run all", noun: "Start", variants, require: enough, checks } };
+    const t = await widget({ lessonLab: props, step: true });
+    const verdict = () => t.root.locator("[data-lab-checks] [role=status]").first().innerText().then(spaced);
+    same(await t.bar(), { label: "Continue", open: false }, "the lesson bar before a run");
+    check((await t.page.locator("body").innerText()).includes("Press Run all to continue."), "the lesson bar should name the project's button");
+    await playThrough(t);
+    await t.page.waitForTimeout(300);
+    same((await t.bar()).open, false, "the lesson bar after practice");
+    await t.page.evaluate(() => (window.__sawRun = false));
+    await t.root.locator("[data-lab-project]").click();
+    await t.until(
+      () => {
+        const lab = document.querySelector("[data-codelab]");
+        if (lab.dataset.phase !== "ended") window.__sawRun = true;
+        const skip = lab.querySelector('button[aria-label="Skip to the result"]:not(:disabled)');
+        if (lab.dataset.phase === "live" && skip) skip.click();
+        return window.__sawRun && lab.dataset.phase === "ended";
+      },
+      null,
+      90_000,
+      "the project to end",
+    );
+    await t.barOpens("the step to open once the project has run, passed or not");
+    same(await verdict(), "2 of 3 starts passed, which would be enough, but Top failed a check that no start may fail.", "the result, with no advice after it");
+    return t;
+  },
+
+  "ch8 fix: a clip plays at the speed it asks for, and a clip and a recorder take the colours of the states": async () => {
+    const program = 'plot("state", "cruise")\nrobot.wheels(0.3, 0.3)\nsleep(1)\nplot("state", "back up")\nrobot.stop()\nsleep(7)\n';
+    const clip = {
+      replay: { scene: "pad-strip", duration: 8, code: program },
+      lanes: ["state", "wheels"],
+      states: ["cruise", "back up"],
+      colours: { cruise: "violet", "back up": "orange" },
+      speed: 4,
+      question: "Why does the rover stop?",
+      options: [
+        { label: "The program stops it", correct: true, feedback: "One second, and then `robot.stop()`." },
+        { label: "It meets something", feedback: "Nothing is near it." },
+      ],
+      cause: { t: 1, label: "The state changes here." },
+    };
+    const legend = (root) => root.locator('[data-lane="state"] [data-lane-legend] > span').evaluateAll((nodes) => nodes.map((node) => `${node.textContent.trim()}=${node.querySelector("span").style.background.replace(/var\(--|\)/g, "")}`));
+    let t = await widget({ clip });
+    const root = t.page.locator("[data-clip-quiz]");
+    await t.until(() => document.querySelector("[data-clip-quiz]").dataset.clipStatus === "ready", null, 90_000, "the clip's run to be worked out");
+    const from = Date.now();
+    same(await root.getByRole("radio", { name: "4×", exact: true }).getAttribute("aria-checked"), "true", "the speed the clip starts at");
+    same(await legend(root), ["cruise=violet", "back up=orange"], "the clip's own colours");
+    await t.until(() => Number(document.querySelector("[data-clip-quiz] [data-lab-clock]").dataset.t) >= 7.99, null, 6_000, "eight seconds to play in about two");
+    check(Date.now() - from < 5_000, `8 s at 4× took ${Date.now() - from} ms`);
+    // Its cause is shown at the pace things happened.
+    await root.locator('[data-clip-option="0"]').click();
+    await root.locator("[data-clip-check]").click();
+    await t.until(() => document.querySelector('[data-clip-quiz] [role=radio][aria-checked="true"]')?.textContent.trim() === "1×", null, 3_000, "the replay of the cause to run at 1×");
+    await t.close();
+
+    // A recorder takes them too, over those of the lab it records.
+    t = await widget({
+      lessonLab: { id: "rec8", kind: "rover", scene: "pad-strip", readOnly: true, maxTime: 9, recorder: ["state", "wheels"], machine: { states: ["cruise", "back up"], arrows: [{ from: "cruise", to: "back up", label: "1 s passed" }] }, starter: program },
+      recorder: { source: { lab: "rec8" }, colours: { cruise: "cyan" } },
+    });
+    await playThrough(t);
+    await t.page.locator('[data-recorder-deck] [data-lane="state"] [data-lane-legend]').waitFor({ timeout: 90_000 });
+    same((await legend(t.page.locator("[data-recorder-deck]")))[0], "cruise=cyan", "the recorder's own colours");
+    return t;
+  },
+
+  "ch8 fix: on a phone the replay link is at the end of the timeline, and it carries the case and the colours": async () => {
+    const program = 'plot("state", "go")\nrobot.wheels(0.4, 0.4)\nsleep(1)\nplot("state", "stop")\nrobot.stop()\nsleep(0.5)\n';
+    const props = {
+      kind: "rover",
+      scene: "pad-strip",
+      maxTime: 3,
+      recorder: ["state", "wheels"],
+      machine: { states: ["go", "stop"], arrows: [{ from: "go", to: "stop", label: "1 s passed" }], colours: { go: "cyan", stop: "violet" } },
+      variants: [{ label: "Empty" }, { label: "Package on", payload: true }],
+      checks: [{ type: "no-collisions" }],
+      starter: program,
+    };
+    const t = await open("ch8-phone-link", { width: 390, height: 844, context: { hasTouch: true, isMobile: true, permissions: ["clipboard-read", "clipboard-write"] }, query: spec(props) });
+    await t.until(() => document.querySelector("[data-codelab]")?.dataset.phone === "true", null, 10_000, "the phone view");
+    await t.runToEnd();
+    const narrow = t.lab.locator("[data-lab-replay-link-narrow]");
+    same([await t.lab.locator("[data-lab-replay-link]").isVisible(), await narrow.isVisible()], [false, true], "which of the two buttons a phone shows");
+    await t.chip("Package on").click();
+    await narrow.click();
+    await t.until(() => document.querySelector("[data-lab-replay-link-narrow]")?.dataset.labReplayLinkNarrow === "copied", null, 5_000, "the link to be copied");
+    const link = await t.page.evaluate(() => navigator.clipboard.readText());
+    const replay = await unpackReplay(readReplayLink(new URL(link).hash));
+    check(JSON.stringify(replay).includes("Package on"), `the link should say which case it is: ${JSON.stringify(replay).slice(0, 300)}`);
+    check(JSON.stringify(replay).includes('"go":"cyan"'), `the link should carry the states' colours: ${JSON.stringify(replay).slice(0, 300)}`);
+    same(await t.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, "page overflow at 390 px");
+    return t;
+  },
+
+  "ch8 order and run: the loop of the search imports from the toolbox, passes in order, and fits a phone": async () => {
+    let t = await puzzle(CH8.searchOrder);
+    const right = CH8.searchOrder.lines.map((_, i) => i);
+    await t.arrange(right);
+    let result = await t.runToEnd();
+    same([result.passed, result.error ?? null], [true, null], `the loop in order: ${brief(result)}`);
+    check((await t.root.locator("[data-lab-viewport]").count()) === 1, "the puzzle shows the room");
+    await t.close();
+    t = await puzzle(CH8.searchOrder, { width: 390, height: 844, phone: true });
+    same(await t.overflow(), 0, "page overflow at 390 px");
+    const wide = await t.root.locator("[data-order-lines] [role=listitem]").evaluateAll((tiles) => tiles.filter((tile) => tile.scrollWidth > tile.clientWidth + 1).length);
+    same(wide, 0, "tiles whose line is cut off at 390 px");
+    return t;
+  },
+
+  "ch8 dev page: /dev/finding-a-way opens every lab of the chapter, the puzzle and the eight clips": async () => {
+    const t = await open(null, { path: "/dev/finding-a-way?preview=all", width: 1280, height: 1000 });
+    const wanted = CH8.LABS.map((lab) => `dev-${lab.id}`);
+    await t.until((n) => document.querySelectorAll("[data-codelab]").length >= n, wanted.length, 30_000, "the labs to be on the page");
+    const ids = await t.page.locator("[data-codelab]").evaluateAll((labs) => labs.map((lab) => lab.dataset.codelab));
+    same(wanted.filter((id) => !ids.includes(id)), [], "labs that are not on the page");
+    same([await t.page.locator("[data-codelab-problem], [data-order-problem]").count(), await t.page.locator("[data-order-run]").count(), await t.page.locator("[data-clip-quiz]").count()], [0, 1, 8], "labs set up wrong, puzzles, and clips");
+    const spill = await t.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(spill <= 0, `the page scrolls sideways by ${spill} px`);
     return t;
   },
 };

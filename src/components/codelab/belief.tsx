@@ -2,12 +2,14 @@
 
 import { useMemo } from "react";
 import { Dot, RoverGlyph, useWorld } from "@/components/stage";
-import { type DrawnCloud, type PlacedDot, type Recording, beliefOf, countUntil, ghostAt } from "@/lib/python";
+import { GridLayer, RouteLine } from "@/components/robot/grid-search/picture";
+import { type DrawnCloud, type LessonMap, type PlacedDot, type Recording, type RoverScene, beliefOf, countUntil, ghostAt, lessonMap, shadeRows } from "@/lib/python";
 import type { RoverParams } from "@/lib/sim";
 
 /*
  * What a program draws in the picture (api-requests.md A9 and A12): where it believes it is, places it has marked,
- * and clouds of guesses. Chapter 8's routes and grids belong here too.
+ * clouds of guesses, routes through the room and grids laid over it. Everything plot() puts on the stage is drawn
+ * here, each as it stood at the moment on screen.
  */
 
 /**
@@ -91,6 +93,49 @@ export function DrawnClouds({ recording, t, faint = false }: { recording: Record
         return n === 0 ? null : (
           <g key={name} data-lab-cloud={faint ? undefined : drawn[n - 1].poses.length / 3}>
             <Cloud cloud={drawn[n - 1]} faint={faint} />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function Grid({ map, rows }: { map: LessonMap; rows: string[] }) {
+  // Dark where the lesson's map is blocked too, light where only the program's grid is: what growing the walls added.
+  const shaded = useMemo(() => ({ rows: shadeRows(map, rows), cols: map.rows[0].length, count: map.rows.length, cell: map.cell, left: map.left, top: map.top }), [map, rows]);
+  return <GridLayer map={shaded} shade />;
+}
+
+/** Grids the program laid over the room with plot(name, ["..#", ...]). Drawn on the floor, under everything else. */
+export function DrawnGrids({ recording, scene, t }: { recording: Recording; scene: RoverScene; t: number }) {
+  const map = recording.grids.size > 0 ? lessonMap(scene) : null;
+  if (!map) return null;
+  return (
+    <g aria-hidden>
+      {[...recording.grids].map(([name, drawn]) => {
+        const n = countUntil(drawn, t);
+        const rows = n === 0 ? [] : drawn[n - 1].rows;
+        return rows.length === 0 ? null : (
+          <g key={name} data-lab-grid={name}>
+            <Grid map={map} rows={rows} />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** Lines the program drew through the room with plot(name, [(x, y), ...]): yellow, the colour of goals and plans. */
+export function DrawnRoutes({ recording, t }: { recording: Recording; t: number }) {
+  if (recording.routes.size === 0) return null;
+  return (
+    <g aria-hidden>
+      {[...recording.routes].map(([name, drawn]) => {
+        const n = countUntil(drawn, t);
+        const points = n === 0 ? [] : drawn[n - 1].points;
+        return points.length === 0 ? null : (
+          <g key={name} data-lab-route={points.length}>
+            {points.length === 1 ? <Dot at={points[0]} r={4} tone="yellow" /> : <RouteLine points={points} />}
           </g>
         );
       })}

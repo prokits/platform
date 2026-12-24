@@ -9,12 +9,13 @@ import { Explanation } from "@/components/lesson/quiz";
 import { useConst, useFrame } from "@/components/stage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { type CheckSpec, type LabKind, type LabResult, type LabWorld, type NoiseInput, type Scene, SceneError, type SceneInput, resolveScene, resolveWorlds, roverView } from "@/lib/python";
+import { type CheckSpec, type LabKind, type LabResult, type LabWorld, type NoiseInput, type Scene, SceneError, type SceneInput, resolveScene, resolveWorlds, roverView, toolboxImports } from "@/lib/python";
 import { ChecksPanel } from "./checks-panel";
 import { tidyCode } from "./code-lab";
 import { LabController, useLab } from "./controller";
-import { useDelayed, useRuntimeStatus, useStable, useWarmPython } from "./hooks";
+import { useDelayed, useLessonLabel, useRuntimeStatus, useStable, useWarmPython } from "./hooks";
 import { ErrorCard, OutputPanel } from "./output";
+import { useNarrowScreen } from "./phone";
 import { type Lane, RecorderStrip, lanesFor } from "./recorder";
 import { type SharedRun, registerLab } from "./registry";
 import { Transport } from "./transport";
@@ -27,7 +28,7 @@ export type OrderAndRunProps = {
   lines: string[];
   /** Lines that do not belong in the program. The learner leaves them under a divider, and they do not run. */
   distractors?: string[];
-  /** Code that always runs first. Shown above the lines, but not as tiles. */
+  /** Code that always runs first. Shown above the lines, but not as tiles. It may import from the learner's toolbox: `from toolbox import to_cell`. */
   before?: string;
   /** Code that always runs last. Shown below the lines. */
   after?: string;
@@ -151,6 +152,17 @@ function Puzzle({
   // The picture draws the distance sensor's beam only when some line reads it.
   const reads = useMemo(() => sensorsRead(...head, ...texts, ...tail), [head, texts, tail]);
 
+  // Functions from earlier labs that the program imports, in the versions this lesson should have.
+  const toolbox = useMemo(() => toolboxImports([...head, ...texts, ...tail].join("\n")), [head, texts, tail]);
+  const lesson = useLessonLabel();
+
+  // A phone's tile holds about 23 characters, and a loop inside a loop spends eight of them on spaces. There every
+  // step in is shown two wide instead of four, above and below the tiles as well as on them, in slightly smaller type,
+  // and no line breaks between its spaces and its first word. What runs does not change.
+  const narrow = useNarrowScreen();
+  const tight = narrow && texts.some((text) => /^ {8}/.test(text));
+  const shown = (line: string): string => (tight ? line.replace(/^(?: {4})+/, (spaces) => "\u00a0".repeat(spaces.length / 2)) : line);
+
   const [order, setOrder] = useState<number[]>(() => startOrder(lines, distractors));
   /** How the last finished run did, and the arrangement it was a run of. */
   const [verdict, setVerdict] = useState<{ order: number[]; ok: boolean; exact: boolean } | null>(null);
@@ -193,6 +205,8 @@ function Puzzle({
       worlds: [world],
       checks,
       maxTime,
+      toolbox: toolbox.length > 0 ? toolbox : undefined,
+      lesson,
       onResult: (result) => {
         const ran = live.current.ran;
         const exact = exactly(ran);
@@ -281,7 +295,7 @@ function Puzzle({
       <div className="overflow-hidden rounded-xl border-2 border-line bg-surface @3xl/lab:grid @3xl/lab:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="flex min-w-0 flex-col @3xl/lab:border-r-2 @3xl/lab:border-line">
           <div className="flex-1 bg-sunken p-2.5" data-order-lines>
-            {head.length > 0 && <FixedLines lines={head} from={1} className="mb-2" />}
+            {head.length > 0 && <FixedLines lines={head.map(shown)} from={1} small={tight} className="mb-2" />}
             <Reorder.Group
               axis="y"
               values={order}
@@ -299,7 +313,8 @@ function Puzzle({
                 "[&>[role=listitem]>span:first-of-type]:whitespace-pre-wrap [&>[role=listitem]>span:first-of-type]:[overflow-wrap:anywhere]",
                 "[&>[role=listitem]>span:first-of-type]:pl-[6ch] [&>[role=listitem]>span:first-of-type]:[text-indent:-6ch]",
                 // On a phone the code is the editor's size, so that most lines keep to one row.
-                "@max-lg/lab:[&>[role=listitem]>span:first-of-type]:text-[0.84375rem]",
+                tight ? "@max-lg/lab:[&>[role=listitem]>span:first-of-type]:text-[0.8125rem]" : "@max-lg/lab:[&>[role=listitem]>span:first-of-type]:text-[0.84375rem]",
+                "@max-lg/lab:[&>[role=listitem]>span:first-of-type]:pl-[4ch] @max-lg/lab:[&>[role=listitem]>span:first-of-type]:[text-indent:-4ch]",
               )}
               style={{ counterReset: `line ${head.length}` } as CSSProperties}
             >
@@ -314,7 +329,7 @@ function Puzzle({
                   <OrderLine
                     key={line}
                     value={line}
-                    text={texts[line]}
+                    text={shown(texts[line])}
                     code
                     locked={false}
                     mark={dividerAt >= 0 && position > dividerAt ? null : position === errorTile ? "wrong" : current?.ok ? "right" : null}
@@ -325,7 +340,7 @@ function Puzzle({
                 ),
               )}
             </Reorder.Group>
-            {tail.length > 0 && <FixedLines lines={tail} from={head.length + count + 1} className="mt-2" />}
+            {tail.length > 0 && <FixedLines lines={tail.map(shown)} from={head.length + count + 1} small={tight} className="mt-2" />}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 border-t-2 border-line px-3 py-2.5">
@@ -381,9 +396,9 @@ function Puzzle({
 }
 
 /** Code that is part of the program but not of the puzzle: numbered like the tiles, and still. */
-function FixedLines({ lines, from, className }: { lines: string[]; from: number; className?: string }) {
+function FixedLines({ lines, from, small, className }: { lines: string[]; from: number; /** The smaller type the tiles have on a phone when their lines are far in. */ small: boolean; className?: string }) {
   return (
-    <div className={cn("flex flex-col font-mono text-[0.9375rem] leading-7 text-ink-2 @max-lg/lab:text-[0.84375rem]", className)} data-order-fixed>
+    <div className={cn("flex flex-col font-mono text-[0.9375rem] leading-7 text-ink-2", small ? "@max-lg/lab:text-[0.8125rem]" : "@max-lg/lab:text-[0.84375rem]", className)} data-order-fixed>
       {lines.map((line, i) => (
         <div key={i} className="flex min-w-0 items-baseline gap-2.5">
           <span className="w-[1.125rem] shrink-0 text-right text-xs font-medium text-ink-3">{from + i}</span>
@@ -429,7 +444,7 @@ function Status({
     tone = "text-ink-2";
   } else if (phase === "ended" && outcome) {
     const limit = outcome.status === "time-limit";
-    const time = limit ? `Stopped at the ${maxTime} s time limit` : `Finished in ${outcome.programTime.toFixed(2)} s`;
+    const time = limit ? `Stopped at the ${maxTime} s time limit` : outcome.programTime < 0.005 ? "Finished" : `Finished in ${outcome.programTime.toFixed(2)} s`;
     if (verdict?.ok) {
       icon = <Check className="size-4" strokeWidth={3} />;
       text = verdict.exact ? `Correct. ${time}.` : `That order works too. ${time}.`;

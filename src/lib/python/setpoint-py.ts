@@ -45,7 +45,16 @@ class _RunEnded(BaseException):
     """Raised inside sleep() when the run is over. It is not an error."""
 
 
-_state = {"backend": "sim", "kind": "rover", "caps": {}, "max_time": None, "drove": False, "loops": [], "notes": set(), "tools": {}, "tool_problems": {}, "tool_names": None, "no_task": None, "piloted": False}
+class _Stuck(BaseException):
+    """Raised inside a while loop that has kept the program busy for too long. Holds the loop, and what its condition gave."""
+
+    def __init__(self, loop, value):
+        BaseException.__init__(self, "the program was still running")
+        self.loop = loop
+        self.value = value
+
+
+_state = {"backend": "sim", "kind": "rover", "caps": {}, "max_time": None, "drove": False, "loops": [], "notes": set(), "tools": {}, "tool_problems": {}, "tool_names": None, "no_task": None, "piloted": False, "task": {}, "patience": 4.0, "beat": 0, "spent": 0.0, "now": 0.0, "half": None}
 _last_namespace = None
 _last_source = ""
 
@@ -75,6 +84,9 @@ _clock = _h.clock
 _plot = _h.plot
 _plot_dot = _h.plot_dot
 _plot_cloud = _h.plot_cloud
+_plot_line = _h.plot_line
+_plot_grid = _h.plot_grid
+_plot_nothing = _h.plot_nothing
 _out = _h.out
 _trace = _h.trace
 _labels = _h.labels
@@ -436,6 +448,37 @@ class _Task:
         x, y, theta = pose.to_py()
         return (float(x), float(y), float(theta))
 
+    def _given(self, what):
+        """One of the facts about the room that hold for the whole run, or why the lesson does not have it."""
+        if _state["no_task"]:
+            raise RobotError(_state["no_task"])
+        value = _state["task"].get(what)
+        if value is None:
+            if what == "goal":
+                raise RobotError("There is no goal in this lesson's room, so there is no task.goal.")
+            raise RobotError("This lesson gives no map of its room, so there is no task." + what + ".")
+        return value
+
+    @property
+    def map(self):
+        """The room as text, one string a row, the top row first: "#" is blocked, "." is free."""
+        return self._given("map")
+
+    @property
+    def cell(self):
+        """The size of one cell of the map, metres."""
+        return self._given("cell")
+
+    @property
+    def top_left(self):
+        """(x, y) of the map's top-left corner, in the room."""
+        return self._given("top_left")
+
+    @property
+    def goal(self):
+        """(x, y) of the middle of the goal, in the room."""
+        return self._given("goal")
+
     def scan_at(self, pose):
         """The readings a perfect scanner would give from pose = (x, y, theta), on the lesson's map."""
         if _state["no_task"]:
@@ -476,10 +519,20 @@ def sleep(seconds):
         _note("long-sleep", _long_sleep(seconds, limit), _user_line())
     if _state["backend"] == "sim":
         ended = _sleep(seconds)
+        if seconds > 0 and _state["kind"] != "python":
+            _time_moved()
     else:
         ended = _run_sync(_sleep_async(seconds))
     if ended:
         raise _RunEnded()
+
+
+def _time_moved():
+    """Start counting again how long the program has been busy without time passing in the simulator."""
+    _state["beat"] += 1
+    _state["spent"] = 0.0
+    _state["half"] = None
+    _state["now"] = _time.perf_counter()
 
 
 def clock():
@@ -488,7 +541,10 @@ def clock():
 
 
 def plot(name, value):
-    """Show value under the name given: a number as a line over time, text as a band, (x, y) as a dot on the stage, a list of (x, y, theta) as a cloud there."""
+    """
+    Show value under the name given: a number as a line over time, text as a band. In the room: (x, y) as a dot, a list
+    of (x, y, theta) as a cloud, a list of (x, y) as a line, a list of strings as a grid over the map.
+    """
     if _state["kind"] == "python":
         raise RobotError("This lab has no robot and no chart: it is about the numbers. Show one with " + _code("print()") + ".")
     if not isinstance(name, str):
@@ -521,20 +577,22 @@ def _draw(name, value):
     if len(value) == 2 and _are_numbers(value):
         _plot_dot(name, _num(value[0], "plot(name, (x, y))", "x"), _num(value[1], "plot(name, (x, y))", "y"))
         return
-    if isinstance(value, tuple) and _are_numbers(value):
-        raise TypeError(_DRAWS)
+    if len(value) == 0 and isinstance(value, list):
+        # Nothing to draw: whatever stood under this name goes.
+        _plot_nothing(name)
+        return
+    texts = sum(isinstance(one, str) for one in value)
+    if value and texts == len(value):
+        _plot_grid(name, "\n".join(value))
+        return
     try:
         sizes = set(map(len, value))
-        # An empty list is a cloud with nothing in it: the last one goes.
-        if sizes <= {3} and not any(isinstance(one, str) for one in value):
-            _plot_cloud(name, _array.array("f", [number for one in value for number in one]))
+        if texts == 0 and sizes in ({2}, {3}):
+            draw = _plot_cloud if sizes == {3} else _plot_line
+            draw(name, _array.array("f", [number for one in value for number in one]))
             return
     except (TypeError, OverflowError):
-        raise TypeError(_DRAWS) from None
-    # A line through points and a grid of cells come with the lessons that draw them.
-    if all(isinstance(one, str) for one in value) or (sizes == {2} and all(_are_numbers(one) for one in value)):
-        what = "a grid from a list of strings" if isinstance(value[0], str) else "a line from a list of (x, y)"
-        raise TypeError("plot cannot draw " + what + " in this lab. It draws a dot from (x, y) and a cloud from a list of (x, y, theta).")
+        pass
     raise TypeError(_DRAWS)
 
 
@@ -590,6 +648,9 @@ def _configure(config):
     _state["kind"] = config["kind"]
     _state["caps"] = config.get("caps") or {}
     _state["max_time"] = config.get("maxTime")
+    # Seconds of real time a program may be busy with no time passing in the simulator. With no robot, seconds in all.
+    _state["patience"] = float(config.get("patience") or 4.0)
+    _time_moved()
     _state["drove"] = False
     _state["piloted"] = bool(config.get("piloted"))
     _state["loops"] = []
@@ -615,6 +676,14 @@ def _configure(config):
     else:
         _state["no_task"] = None
         _task_beams(int(config.get("beams") or 36))
+    told = config.get("task") or {}
+    _state["task"] = {
+        "map": tuple(told["map"]) if told.get("map") else None,
+        "cell": float(told["cell"]) if told.get("map") else None,
+        # JavaScript has one kind of number, so a 1 would come as an int beside the floats of task.start.
+        "top_left": tuple(map(float, told["topLeft"])) if told.get("map") else None,
+        "goal": tuple(map(float, told["goal"])) if told.get("goal") else None,
+    }
 
 
 # --------------------------------------------------------------------------
@@ -676,8 +745,105 @@ def _sentence(text):
     return text if text[-1] in ".?!" else text + "."
 
 
-def _explain(exc, line, raw, full):
+def _failing(exc, source):
+    """
+    The piece of the program an exception came out of, as (expression, what it is part of, the names it can see).
+    Python marks the exact columns, so 'grid[row]' is found inside a longer line, and 'grid[row][col]' around it.
+    (None, None, {}) when it cannot be said.
+    """
+    found = None
+    trail = exc.__traceback__
+    for frame in _traceback.extract_tb(exc.__traceback__):
+        file = frame.filename
+        if file == _FILE or file.startswith(_TOOL_FILE):
+            text = source if file == _FILE else (_state["tools"].get(file[len(_TOOL_FILE):]) or {}).get("source", "")
+            found = (frame, trail.tb_frame, text)
+        trail = trail.tb_next
+    try:
+        frame, scope, text = found
+        where = (frame.lineno, frame.colno, frame.end_lineno, frame.end_colno)
+        names = {**scope.f_globals, **scope.f_locals}
+        for outer in _ast.walk(_ast.parse(text)):
+            for inner in _ast.iter_child_nodes(outer):
+                if isinstance(inner, _ast.expr) and (inner.lineno, inner.col_offset, inner.end_lineno, inner.end_col_offset) == where:
+                    return inner, outer, names
+    except Exception:
+        pass
+    return None, None, {}
+
+
+_PLAIN_NODES = (_ast.Name, _ast.Constant, _ast.BinOp, _ast.UnaryOp, _ast.Subscript, _ast.Tuple, _ast.Load, _ast.operator, _ast.unaryop, _ast.Attribute)
+
+
+def _worth(node, names):
+    """The value of a piece of the program, worked out again. Only for names, numbers, arithmetic and lookups: nothing is called."""
+    if not all(isinstance(inner, _PLAIN_NODES) for inner in _ast.walk(node)):
+        raise ValueError("not a plain expression")
+    return eval(compile(_ast.Expression(body=node), "<value>", "eval"), {"__builtins__": {}}, names)
+
+
+def _looks_like(node, words):
+    """Whether an index is named for a row or for a column: 'row - 1' looks like 'row'."""
+    names = [inner.id.lower() for inner in _ast.walk(node) if isinstance(inner, _ast.Name)]
+    return any(name in words or any(len(word) > 1 and word in name for word in words) for name in names)
+
+
+_ROW_WORDS = ("row", "r", "y")
+_COL_WORDS = ("col", "c", "x")
+
+
+def _explain_index(node, around, names):
+    """A lookup in a grid, grid[row][col], that missed: which of the two was off, or that they are the wrong way round."""
+    try:
+        if not isinstance(node, _ast.Subscript):
+            return None
+        # When the first lookup misses, Python points at that one alone.
+        if isinstance(around, _ast.Subscript) and around.value is node:
+            node = around
+        double = isinstance(node.value, _ast.Subscript)
+        grid_node = node.value.value if double else node.value
+        first = node.value.slice if double else node.slice
+        grid = _worth(grid_node, names)
+        if not isinstance(grid, (list, tuple)) or not grid or not all(isinstance(line, (str, list, tuple)) for line in grid):
+            return None
+        name = _ast.unparse(grid_node)
+        row = _worth(first, names)
+        if not isinstance(row, int):
+            return None
+        missed = not -len(grid) <= row < len(grid)
+        if missed:
+            said = "There is no row " + str(row) + " in " + _code(name) + ": its rows run from 0 to " + str(len(grid) - 1) + "."
+        elif double:
+            col = _worth(node.slice, names)
+            line = grid[row]
+            if not isinstance(col, int) or -len(line) <= col < len(line):
+                return None
+            said = "There is no column " + str(col) + " in " + _code(name) + ": its columns run from 0 to " + str(len(line) - 1) + "."
+        else:
+            return None
+        if double and _looks_like(first, _COL_WORDS) and _looks_like(node.slice, _ROW_WORDS):
+            right = _code(name + "[" + _ast.unparse(node.slice) + "][" + _ast.unparse(first) + "]")
+            return right + ": the row comes first, because " + _code(name) + " is a list of rows. " + said
+        return said + " Check that a cell is on the grid before you look it up."
+    except Exception:
+        return None
+
+
+def _explain_lookup(node, names):
+    """A list used as a dictionary's key: say which name holds the list."""
+    try:
+        for inner in _ast.walk(node):
+            key = inner.slice if isinstance(inner, _ast.Subscript) else inner.left if isinstance(inner, _ast.Compare) else None
+            if key is not None and isinstance(_worth(key, names), list):
+                return _code(_ast.unparse(key)) + " is a list, and a dictionary cannot be asked for a list. Look up one thing from it, such as a cell " + _code("(col, row)") + "."
+    except Exception:
+        pass
+    return "A list cannot be a key in a dictionary, or go in a set. Use one thing from it, such as a cell " + _code("(col, row)") + "."
+
+
+def _explain(exc, line, raw, full, node=None, around=None, names=None):
     """What went wrong and what to do about it, for someone who has never seen a traceback."""
+    names = names or {}
     at = "line " + str(line) if line else "your program"
     At = "Line " + str(line) if line else "Your program"
     suggestion = _re.search(r"Did you mean:? '([^']+)'", full)
@@ -801,6 +967,18 @@ def _explain(exc, line, raw, full):
             if "function" in kinds or "method" in kinds or "builtin_function_or_method" in kinds:
                 return said + " A function has to be called to give a value: add brackets after its name."
             return said
+        if raw.startswith("unhashable type: 'list'"):
+            return _explain_lookup(node, names)
+        if "indices must be integers or slices, not tuple" in raw:
+            return "A list is looked up with one number at a time. For a cell " + _code("(col, row)") + " of a grid that is " + _code("grid[row][col]") + ": the row first."
+        if raw == "'tuple' object does not support item assignment" and _state["task"].get("map"):
+            return At + " changes something that cannot be changed. If it is " + _code("task.map") + ", make a copy first with " + _code("list(task.map)") + "."
+        if raw == "'str' object does not support item assignment":
+            return At + " changes one letter of a piece of text, and Python does not allow that. Build a new one: " + _code('line[:col] + "#" + line[col + 1:]') + "."
+        if "NoneType" in raw and ("has no len()" in raw or "is not iterable" in raw or "non-iterable" in raw or "is not subscriptable" in raw):
+            return At + " uses None as if it held something. None is what a function gives back when it found nothing, or when it ends without a " + _code("return") + "."
+    if isinstance(exc, ValueError) and raw == "Total of weights must be greater than zero":
+        return "Every weight is 0, so there is nothing to choose from: every guess scored 0. Make the score less strict, or give every weight a very small number to start from."
     if isinstance(exc, ImportError) and getattr(exc, "name", None) == "toolbox":
         return _explain_toolbox(exc, raw)
     if isinstance(exc, ModuleNotFoundError):
@@ -814,6 +992,9 @@ def _explain(exc, line, raw, full):
             return _sentence(raw) + " Did you mean " + repr(suggestion.group(1)) + "?"
         return _sentence(raw)
     if isinstance(exc, IndexError):
+        grid = _explain_index(node, around, names)
+        if grid:
+            return grid
         return _sentence(raw) + " The position you asked for is past the end. A list of 4 items has positions 0 to 3."
     if isinstance(exc, KeyError):
         return "There is no entry " + raw + " in that dictionary."
@@ -832,6 +1013,9 @@ def _describe(exc, source):
     line = None
     tool = None
     raw = str(exc)
+
+    if isinstance(exc, _Stuck):
+        return _describe_stuck(exc, source)
 
     if isinstance(exc, SyntaxError) and exc.filename == _FILE:
         line = exc.lineno
@@ -889,7 +1073,7 @@ def _describe(exc, source):
         message = "Something went wrong inside the simulator. " + _sentence(getattr(exc, "message", raw))
         error["title"] = "Simulator error"
     else:
-        message = _explain(exc, tool.lineno if tool else line, raw, full)
+        message = _explain(exc, tool.lineno if tool else line, raw, full, *_failing(exc, source))
         error["title"] = kind + " on line " + str(line) if line else kind
         # Python's own wording is worth showing only when the explanation above rephrased it.
         # A call's argument names and a colon are not a rephrasing: "robot.drive(v, w): missing ..." says what Python said.
@@ -912,6 +1096,31 @@ def _describe(exc, source):
         error["line"] = line
     if trace:
         error["trace"] = trace
+    return error
+
+
+def _describe_stuck(exc, source):
+    """A loop that never ended, as an error that points at the loop."""
+    loop = exc.loop
+    message = _explain_stuck(exc)
+    error = {"type": "Stuck", "title": "Stopped on line " + str(loop["line"])}
+    if loop["file"] == _FILE:
+        error["line"] = loop["line"]
+        outside = _sleep_after_loop(source, loop["line"]) if _state["kind"] != "python" else None
+        if outside:
+            message += (
+                " Your sleep() on line " + str(outside[0]) + " comes after the loop. Line " + str(outside[0])
+                + " should be indented under the " + _code(outside[1]) + " on line " + str(outside[2]) + ", so it repeats."
+            )
+    else:
+        name = loop["file"][len(_TOOL_FILE):]
+        message = _tool_where(name, loop["line"]) + message
+        error["title"] = "Stopped in " + name + "()"
+        error["toolbox"] = {"name": name, "line": loop["line"]}
+        for frame in _traceback.extract_tb(exc.__traceback__):
+            if frame.filename == _FILE:
+                error["line"] = frame.lineno
+    error["message"] = message
     return error
 
 
@@ -981,6 +1190,11 @@ def _tool_problem(entry, exc):
     return owner[0].upper() + owner[1:] + " could not be loaded. " + why + (" Open the toolbox to fix it." if entry.get("own", True) else "")
 
 
+def _listed(words):
+    """'a', 'a and b', 'a, b and c'."""
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+
+
 def _imported_tools(source):
     """The toolbox names a program imports. None when it takes the whole module, or cannot be read."""
     try:
@@ -1033,9 +1247,10 @@ def _install_toolbox(entries, source):
                 "clock": clock,
                 "plot": plot,
                 "input": _no_input,
+                "__setpoint_test__": _tested,
             }
             try:
-                exec(compile(entry["source"], _TOOL_FILE + name, "exec"), space)
+                exec(_prepare(entry["source"], _TOOL_FILE + name), space)
                 if not callable(space.get(name)):
                     raise NameError("there is no function called " + name + " in it")
             except _RunEnded:
@@ -1052,14 +1267,20 @@ def _install_toolbox(entries, source):
 
     # Say so when the course's version stands in for one the learner has not finished.
     used = _imported_tools(source)
-    for entry in entries:
-        name = entry["name"]
-        if entry.get("own", True) or name in _state["tool_problems"] or (used is not None and name not in used):
-            continue
-        text = "Using the course's " + _code(name + "()") + "."
-        if entry.get("lesson"):
-            text += " Yours from " + entry["lesson"] + " isn't finished yet."
-        _note("toolbox:" + name, text)
+    borrowed = [
+        entry for entry in entries
+        if not entry.get("own", True) and entry["name"] not in _state["tool_problems"] and (used is None or entry["name"] in used)
+    ]
+    if borrowed:
+        lessons = []
+        for entry in borrowed:
+            if entry.get("lesson") and entry["lesson"] not in lessons:
+                lessons.append(entry["lesson"])
+        lessons.sort(key=lambda lesson: [int(part) for part in _re.findall(r"\d+", lesson)])
+        text = "Using the course's " + _listed([_code(entry["name"] + "()") for entry in borrowed]) + "."
+        if lessons:
+            text += " Yours from " + _listed(lessons) + (" isn't" if len(borrowed) == 1 else " aren't") + " finished yet."
+        _note("toolbox", text)
 
 
 def _defines(stmt):
@@ -1142,12 +1363,20 @@ def _extract(source, names):
                     first -= 1
                 keep.update(range(first, (stmt.end_lineno or stmt.lineno) + 1))
                 queue.extend(_needs(stmt, tables))
+        # An import from the toolbox brings only the names used here: a function should not depend on what another one needs.
+        trimmed = {}
+        for stmt in tree.body:
+            if stmt.lineno in keep and isinstance(stmt, _ast.ImportFrom) and stmt.module == "toolbox" and not stmt.level and stmt.names[0].name != "*":
+                used = [alias for alias in stmt.names if (alias.asname or alias.name) in seen]
+                if used and len(used) < len(stmt.names):
+                    trimmed[stmt.lineno] = "from toolbox import " + ", ".join(alias.name + (" as " + alias.asname if alias.asname else "") for alias in used)
+                    keep.difference_update(range(stmt.lineno + 1, (stmt.end_lineno or stmt.lineno) + 1))
         text = []
         before = None
         for number in sorted(keep):
             if before is not None and number != before + 1:
                 text.append("")
-            text.append(lines[number - 1].rstrip())
+            text.append(trimmed.get(number) or lines[number - 1].rstrip())
             before = number
         out[wanted] = "\n".join(text) + "\n"
     return out
@@ -1208,11 +1437,14 @@ class _Lint(_ast.NodeTransformer):
     and every while loop counts how often its condition was checked and whether it was ever true.
     """
 
-    def __init__(self):
+    def __init__(self, file=_FILE):
+        self.file = file
         self.loops = []
 
     def visit_Expr(self, node):
         self.generic_visit(node)
+        if self.file != _FILE:
+            return node
         name = _dotted(node.value)
         if name is None:
             return node
@@ -1221,8 +1453,12 @@ class _Lint(_ast.NodeTransformer):
 
     def visit_While(self, node):
         self.generic_visit(node)
-        self.loops.append({"line": node.lineno, "tests": 0, "ran": False, "metres": _range_in_centimetres(node.test)})
-        node.test = _hidden("__setpoint_test__", [_ast.Constant(len(self.loops) - 1), node.test], node.test)
+        self.loops.append({
+            "file": self.file, "line": node.lineno, "end": node.end_lineno or node.lineno, "test": node.test,
+            "sleeps": any(_is_sleep(inner) for inner in _ast.walk(node)),
+            "tests": 0, "ran": False, "metres": _range_in_centimetres(node.test), "beat": -1, "since": 0,
+        })
+        node.test = _hidden("__setpoint_test__", [_ast.Constant(len(_state["loops"]) + len(self.loops) - 1), node.test], node.test)
         return node
 
 
@@ -1249,22 +1485,96 @@ def _tested(index, value):
     record["tests"] += 1
     if value:
         record["ran"] = True
+    if record["beat"] != _state["beat"]:
+        record["beat"] = _state["beat"]
+        record["since"] = 0
+    record["since"] += 1
+    if record["since"] % 16 == 0 and _state["backend"] == "sim":
+        _still_going(record, value)
     return value
 
 
-def _prepare(source):
-    """Compile a learner program, with the observers above when they can be added."""
-    tree = _ast.parse(source, _FILE, "exec")
+def _still_going(record, value):
+    """
+    Called now and then by a loop that has gone round without time passing. Once the program has been busy for as long
+    as the lab allows, it is stopped here, where the loop that never ends can be named. A stretch in which the whole
+    page was asleep counts as a second at most.
+    """
+    now = _time.perf_counter()
+    _state["spent"] += min(now - _state["now"], 1.0)
+    _state["now"] = now
+    if _state["half"] is None:
+        if _state["spent"] >= _state["patience"] / 2:
+            _state["half"] = [loop["since"] if loop["beat"] == _state["beat"] else 0 for loop in _state["loops"]]
+        return
+    if _state["spent"] < _state["patience"]:
+        return
+    # Which loop? The outermost one the program is in that has gone round more than once lately. The loops inside it
+    # end, each time; the loops around it have been waiting for it.
+    frames = []
+    frame = _sys._getframe(1)
+    while frame is not None:
+        frames.append((frame.f_code.co_filename, frame.f_lineno))
+        frame = frame.f_back
+    for file, line in reversed(frames):
+        for loop, before in zip(_state["loops"], _state["half"]):
+            if loop["file"] == file and loop["line"] <= line <= loop["end"] and loop["beat"] == _state["beat"] and loop["since"] > before + 1:
+                raise _Stuck(loop, value if loop is record else None)
+    raise _Stuck(record, value)
+
+
+def _explain_stuck(exc):
+    """What to look at in a loop that never ended."""
+    loop = exc.loop
+    test = loop["test"]
+    value = exc.value
+    shown = _code(_ast.unparse(test))
+    moves = _state["kind"] != "python"
+    text = "Your program was still running after " + _plain(_state["patience"]) + " s, going round the loop on line " + str(loop["line"]) + ". "
+    if isinstance(test, _ast.Constant) and test.value:
+        if not moves:
+            return text + _code("while " + _ast.unparse(test)) + " never ends by itself: it needs a " + _code("break") + "."
+        if loop["sleeps"]:
+            return text + "The " + _code("sleep()") + " inside it was never reached, and time only moves inside " + _code("sleep()") + "."
+        return (
+            text + _code("while " + _ast.unparse(test)) + " never ends by itself. Put " + _code("sleep(0.02)") + " inside it if the robot "
+            "should go on, because time only moves there, or a " + _code("break") + " to leave it."
+        )
+    if any(isinstance(node, _ast.Call) and _dotted(node.func) == "clock" for node in _ast.walk(test)):
+        return text + "It repeats while " + shown + ", and the clock only moves inside " + _code("sleep()") + ". Put " + _code("sleep(0.02)") + " inside the loop."
+    if isinstance(test, _ast.Name) and hasattr(value, "__len__") and not isinstance(value, str):
+        many = len(value)
+        text += "It repeats while there is something in " + shown + ", which holds " + ("1 thing" if many == 1 else _grouped(many) + " things") + " by now. "
+        if many > 1000:
+            return text + "Does the loop put the same things in again and again?"
+        return text + "Does the loop take something out of it each time round?"
+    called = {id(node.func) for node in _ast.walk(test) if isinstance(node, _ast.Call)}
+    names = []
+    for node in _ast.walk(test):
+        if isinstance(node, _ast.Name) and id(node) not in called and node.id not in names and node.id not in _CODE_WORDS:
+            names.append(node.id)
+    text += "It repeats while " + shown + ". "
+    if len(names) == 1:
+        text += "Does " + _code(names[0]) + " change each time round the loop?"
+    elif names:
+        text += "Does " + ", ".join(_code(name) for name in names[:-1]) + " or " + _code(names[-1]) + " change each time round the loop?"
+    if moves and (_state["drove"] or loop["sleeps"]):
+        text += " Time only moves inside " + _code("sleep()") + (", and the one in this loop was never reached." if loop["sleeps"] else ".")
+    return text.strip()
+
+
+def _prepare(source, file=_FILE):
+    """Compile a learner program, or a toolbox function, with the observers above when they can be added."""
+    tree = _ast.parse(source, file, "exec")
     try:
-        lint = _Lint()
-        code = compile(_ast.fix_missing_locations(lint.visit(tree)), _FILE, "exec")
-        _state["loops"] = lint.loops
+        lint = _Lint(file)
+        code = compile(_ast.fix_missing_locations(lint.visit(tree)), file, "exec")
+        _state["loops"].extend(lint.loops)
         return code
     except SyntaxError:
         raise
     except Exception:
-        _state["loops"] = []
-        return compile(source, _FILE, "exec")
+        return compile(source, file, "exec")
 
 
 def _sleep_after_loop(source, line):
@@ -1300,7 +1610,7 @@ def _afterthoughts():
     if _state["backend"] != "sim" or _clock() > 0:
         return
     for record in _state["loops"]:
-        if record["tests"] == 1 and not record["ran"]:
+        if record["file"] == _FILE and record["tests"] == 1 and not record["ran"]:
             text = "Your loop's condition was false the first time it was checked, so its body never ran."
             if record["metres"]:
                 text += " " + _code("robot.range()") + " is in metres."
@@ -1346,6 +1656,8 @@ def _run(source, config_json):
         pass
     except BaseException as exc:
         result = {"status": "error", "error": _describe(exc, source)}
+        # A lab's notes may still have something to say, and they ask what kind of error it was.
+        _time_moved()
     finally:
         if result["status"] == "ok":
             try:
@@ -1461,9 +1773,12 @@ def _fill(text, facts_json):
 def _check(expression, facts_json):
     """Evaluate one 'expr' check. Returns JSON: {"ok": bool} or {"ok": false, "error": "..."}."""
     namespace = _check_space(facts_json)
+    _time_moved()
     try:
         value = eval(compile(expression, "<check>", "eval"), namespace)
         return _json.dumps({"ok": bool(value)})
+    except _Stuck as exc:
+        return _json.dumps({"ok": False, "error": "The loop on line " + str(exc.loop["line"]) + " never ended"})
     except BaseException as exc:
         return _json.dumps({"ok": False, "error": type(exc).__name__ + ": " + str(exc)})
 `;

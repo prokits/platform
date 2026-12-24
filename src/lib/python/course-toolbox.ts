@@ -15,6 +15,28 @@ def ticks_moved(start):
     return (abs(left - start[0]) + abs(right - start[1])) / 2   # average of the two wheels
 `;
 
+const IS_FREE = `def is_free(grid, cell):
+    col, row = cell
+    return (0 <= row < len(grid)
+            and 0 <= col < len(grid[0])
+            and grid[row][col] == ".")
+`;
+
+const NEIGHBOURS = `# right, up, left, down
+STEPS = [(1, 0), (0, -1), (-1, 0), (0, 1)]
+
+${IS_FREE}
+def neighbours(grid, cell):
+    # The free cells next to this one, in
+    # the order right, up, left, down
+    found = []
+    for dc, dr in STEPS:
+        n = (cell[0] + dc, cell[1] + dr)
+        if is_free(grid, n):
+            found.append(n)
+    return found
+`;
+
 export const COURSE_TOOLBOX: CourseFunction[] = [
   // 3.2: by the clock. Right on an empty rover, short on a loaded one.
   {
@@ -176,6 +198,275 @@ def score(expected, measured, spread):
     # 1 when the reading is what this guess
     # expects, falling toward 0 as they differ
     return math.exp(-((measured - expected) / spread) ** 2 / 2)
+`,
+  },
+  // 8.1: from metres to cells and back, on the map the lesson gives.
+  {
+    name: "to_cell",
+    lesson: "8.1",
+    source: `# the side of a cell: 0.10 m
+CELL = task.cell
+# the map's top-left corner, in the room:
+# (-1.30, 1.10)
+LEFT, TOP = task.top_left
+
+def to_cell(x, y):
+    # The (col, row) of the cell that
+    # holds the point (x, y)
+    col = int((x - LEFT) / CELL)
+    row = int((TOP - y) / CELL)
+    return (col, row)
+`,
+  },
+  {
+    name: "to_xy",
+    lesson: "8.1",
+    source: `# the side of a cell: 0.10 m
+CELL = task.cell
+# the map's top-left corner, in the room:
+# (-1.30, 1.10)
+LEFT, TOP = task.top_left
+
+def to_xy(cell):
+    # The middle of a cell, in the room
+    col, row = cell
+    return (LEFT + (col + 0.5) * CELL,
+            TOP - (row + 0.5) * CELL)
+`,
+  },
+  // 8.2: breadth-first search, and what it is made of.
+  {
+    name: "is_free",
+    lesson: "8.2",
+    source: IS_FREE,
+  },
+  {
+    name: "neighbours",
+    lesson: "8.2",
+    source: NEIGHBOURS,
+  },
+  {
+    name: "bfs",
+    lesson: "8.2",
+    source: `from collections import deque
+
+${NEIGHBOURS}
+def bfs(grid, start, goal):
+    # found but not yet checked, oldest first
+    frontier = deque([start])
+    # every cell found, and the cell
+    # it was found from
+    came_from = {start: None}
+    checked = 0
+    while frontier:
+        cell = frontier.popleft()
+        checked += 1
+        if cell == goal: break
+        for n in neighbours(grid, cell):
+            if n not in came_from:
+                came_from[n] = cell
+                frontier.append(n)
+    if goal not in came_from:
+        # no route
+        return None, checked
+    # Walk back from the goal, one
+    # found-from link at a time
+    path = []
+    cell = goal
+    while cell is not None:
+        path.append(cell)
+        cell = came_from[cell]
+    # it was built goal-first
+    path.reverse()
+    return path, checked
+`,
+  },
+  {
+    name: "draw",
+    lesson: "8.2",
+    source: `from toolbox import to_xy
+
+def draw(path):
+    points = []
+    for cell in path:
+        points.append(to_xy(cell))
+    plot("route", points)
+`,
+  },
+  // 8.3: the same search, led by a guess of the steps left.
+  {
+    name: "astar",
+    lesson: "8.3",
+    source: `import heapq
+from toolbox import neighbours
+
+def guess(cell, goal):
+    # Steps left if nothing were in the way:
+    # across plus up
+    return abs(goal[0] - cell[0]) + abs(goal[1] - cell[1])
+
+def astar(grid, start, goal):
+    # (steps so far + guess, guess, cell)
+    first = guess(start, goal)
+    frontier = [(first, first, start)]
+    came_from = {start: None}
+    # steps from the start, for every cell found
+    cost = {start: 0}
+    checked = 0
+    while frontier:
+        # the smallest priority; on a tie,
+        # the smaller guess
+        priority, left, cell = heapq.heappop(frontier)
+        if priority > cost[cell] + left:
+            # an old entry: this cell has been
+            # reached in fewer steps since
+            continue
+        checked += 1
+        if cell == goal: break
+        for n in neighbours(grid, cell):
+            steps = cost[cell] + 1
+            if n not in cost or steps < cost[n]:
+                cost[n] = steps
+                came_from[n] = cell
+                heapq.heappush(frontier,
+                    (steps + guess(n, goal), guess(n, goal), n))
+    if goal not in came_from:
+        return None, checked
+    path = []
+    cell = goal
+    while cell is not None:
+        path.append(cell)
+        cell = came_from[cell]
+    path.reverse()
+    return path, checked
+`,
+  },
+  // 8.4: walls grown by whole cells, so that a route is safe for the rover's body.
+  {
+    name: "inflate",
+    lesson: "8.4",
+    source: `def near_blocked(grid, col, row, cells):
+    # True if a cell within \`cells\` of
+    # (col, row), across or up, is blocked
+    # or off the map
+    for r in range(row - cells, row + cells + 1):
+        for c in range(col - cells, col + cells + 1):
+            if (r < 0 or r >= len(grid)
+                    or c < 0 or c >= len(grid[0])):
+                # off the map: a wall
+                return True
+            if grid[r][c] == "#":
+                return True
+    return False
+
+def inflate(grid, cells):
+    # A new grid with every blocked cell
+    # grown by \`cells\`
+    new = []
+    for row in range(len(grid)):
+        line = ""
+        for col in range(len(grid[0])):
+            if near_blocked(grid, col, row, cells):
+                line += "#"
+            else:
+                line += "."
+        new.append(line)
+    return new
+`,
+  },
+  // 8.5: plan, drive the plan, and plan again when something new is in the way.
+  {
+    name: "go_to",
+    lesson: "8.5",
+    source: `import math
+from toolbox import (update_pose, turn_to_face,
+    to_cell, to_xy, to_world, is_free,
+    astar, inflate, draw)
+
+LOOKAHEAD = 0.15
+SPEED = 0.25
+
+def mark(grid, point):
+    # A copy of grid with the cell that
+    # holds point blocked
+    col, row = to_cell(point[0], point[1])
+    new = list(grid)
+    line = grid[row]
+    new[row] = line[:col] + "#" + line[col + 1:]
+    return new
+
+def follow(path, pose, grid, goal):
+    # Drive along the route to goal; return
+    # (pose, arrived, seen), where seen is
+    # a point the map did not have
+    last_left, last_right = robot.encoders()
+    i = 0
+    while True:
+        left, right = robot.encoders()
+        x, y, theta = update_pose(pose,
+            left - last_left, right - last_right)
+        theta = task.start[2] + robot.heading()
+        pose = (x, y, theta)
+        last_left, last_right = left, right
+        plot("est_x", x)
+        plot("est_y", y)
+        plot("est_theta", theta)
+        while i < len(path) - 1:
+            cx, cy = to_xy(path[i])
+            if math.hypot(cx - x, cy - y) >= LOOKAHEAD:
+                break
+            i = i + 1
+        aim_x, aim_y = to_xy(path[i])
+        speed = SPEED
+        if i == len(path) - 1:
+            aim_x, aim_y = goal
+            to_go = math.hypot(aim_x - x, aim_y - y)
+            if to_go < 0.03:
+                robot.stop()
+                return pose, True, None
+            speed = min(SPEED, 2 * to_go)
+        d = robot.range()
+        # something close ahead?
+        if d < 0.20:
+            # 0.09 m to the sensor, then
+            # 2 cm into the thing
+            seen = to_world(pose, d + 0.11, 0)
+            # is that spot free on the grown
+            # map? then it is new
+            if is_free(grid, to_cell(seen[0], seen[1])):
+                robot.stop()
+                return pose, False, seen
+        turn = 3 * turn_to_face(pose, aim_x, aim_y)
+        robot.drive(speed, turn)
+        sleep(0.05)
+
+def go_to(goal, pose):
+    # Plan from pose to goal, drive, and plan
+    # again when something new is in the way;
+    # return the pose on arrival
+    # the map, plus anything the rover finds
+    known = list(task.map)
+    grid = inflate(known, 1)
+    arrived = False
+    while not arrived:
+        path, checked = astar(grid,
+            to_cell(pose[0], pose[1]),
+            to_cell(goal[0], goal[1]))
+        if path is None:
+            print("No route")
+            return pose
+        draw(path)
+        pose, arrived, seen = follow(path, pose,
+                                     grid, goal)
+        if not arrived:
+            print("Something new at",
+                  round(seen[0], 2),
+                  round(seen[1], 2))
+            # mark it on the map
+            known = mark(known, seen)
+            # and grow the map again
+            grid = inflate(known, 1)
+    return pose
 `,
   },
 ];

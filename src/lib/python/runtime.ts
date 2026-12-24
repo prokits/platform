@@ -12,8 +12,13 @@ import type { Batch, CheckSpec, FrameLayout, FromWorker, LabError, LabNote, LabW
 import type { RoverNoise } from "@/lib/sim";
 import type { ToolboxEntry } from "./toolbox";
 
-/** Wall-clock milliseconds a simulated run may stay silent before it is ended. */
-export const WATCHDOG_MS = 4000;
+/**
+ * Wall-clock milliseconds a simulated run may stay silent before the page ends it. Python stops a `while` loop that
+ * never ends by itself after 4 s, and says which one it was; this is for whatever Python cannot stop.
+ */
+export const WATCHDOG_MS = 6000;
+/** How much longer than its own limit the page gives a program with no robot, for the same reason. */
+const NUMBERS_GRACE_MS = 1000;
 /** The same for hardware runs, which report in every 50 ms while they sleep. */
 export const HARDWARE_WATCHDOG_MS = 2000;
 /** Simulated seconds a run may last unless the lab says otherwise. */
@@ -404,7 +409,7 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
         return;
       }
       runtime.kill(mine);
-      finish({ status: "killed", error: numbers ? MESSAGES.numbers(limit / 1000) : MESSAGES.watchdog(Math.round(limit / 1000)), checks: [], programTime: 0 });
+      finish({ status: "killed", error: numbers ? MESSAGES.numbers((limit - NUMBERS_GRACE_MS) / 1000) : MESSAGES.watchdog(Math.round(limit / 1000)), checks: [], programTime: 0 });
     }, 250);
     cleanups.push(() => clearInterval(watchdog));
 
@@ -419,7 +424,7 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
         lastBeat = performance.now();
         suspect = false;
       }
-      if (numbers && message.type === "started") limit = 1000 * (worlds?.[message.world]?.maxTime ?? options.maxTime);
+      if (numbers && message.type === "started") limit = 1000 * (worlds?.[message.world]?.maxTime ?? options.maxTime) + NUMBERS_GRACE_MS;
       if (message.type === "started") callbacks.onStarted(message.world, message.layout, robotName);
       else if (message.type === "batch") callbacks.onBatch(message);
       else if (message.type === "finished") {

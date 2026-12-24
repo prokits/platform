@@ -2,11 +2,12 @@
 
 import { Check } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useGate } from "@/components/lesson";
+import { type Gate, useGate } from "@/components/lesson";
+import type { StateTone } from "@/components/robot/state-machine/model";
 import type { StageStatus } from "@/components/stage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { DEFAULT_MAX_TIME, type Recording, type ReplaySpec, type Scene, SceneError, readReplayLink, replayWorld, unpackReplay } from "@/lib/python";
+import { DEFAULT_MAX_TIME, type Recording, type ReplaySpec, type Scene, SceneError, readReplayLink, replayName, replayWorld, unpackReplay } from "@/lib/python";
 import { useDelayed, useStable } from "./hooks";
 import { CodeText } from "./inline";
 import { type Mark, type PickMoment, type Player, judgePick, numberMarks } from "./playback";
@@ -14,6 +15,7 @@ import { type Lane, type StateLook, type TimeFlag, lanesFor } from "./recorder";
 import { DeckRow, RecorderDeck, SetupProblem, WorldNotes, usePlayer } from "./recorder-deck";
 import { useLabRun, useSharedLab } from "./registry";
 import { type RunJob, useComputedRun, useSeen } from "./replay-run";
+import { stateColours } from "./verdict";
 
 export type FlightRecorderProps = {
   /**
@@ -33,9 +35,12 @@ export type FlightRecorderProps = {
   lanes?: Lane[];
   /**
    * The states in the order of the lab's `machine`, so that the state lane gives each the colour it has in the lab.
-   * A recorder of a lab on the page (`source: { lab }`) takes them from that lab; say them for a replay link.
+   * A recorder of a lab on the page (`source: { lab }`) takes them from that lab, and a replay link carries its lab's:
+   * say them for a link that was made before links did, or for a run with no machine.
    */
   states?: string[];
+  /** Colours for states that should have a particular one, as in the lab's `machine`: `{ "back up": "red" }`. */
+  colours?: Record<string, StateTone>;
   /** Notes on the run: a time and a few words, and a place in the world (`x`, `y`, metres) when there is one to point at. */
   marks?: Mark[];
   /** Ask the learner to find a moment. Holds the step until the time they pick falls inside `window`. */
@@ -57,11 +62,25 @@ const LAB_WAIT_MS = 1500;
  *   <FlightRecorder source={{ lab: "escape-open-floor" }} lanes={["wheels", "range"]}
  *     pickMoment={{ prompt: "Find the moment the rover first sees the box.", window: [2.1, 2.6], feedback: { inside: "...", outside: "..." } }} />
  */
-export function FlightRecorder({ source, ...rest }: FlightRecorderProps) {
-  return "lab" in source ? <FromLab id={source.lab} {...rest} /> : <FromLink link={source.replay} {...rest} />;
+export function FlightRecorder(props: FlightRecorderProps) {
+  return props.pickMoment ? <Held {...props} /> : <Source {...props} />;
 }
 
-type Rest = Omit<FlightRecorderProps, "source">;
+/** `gate` is the step's, for a recorder that asks for a moment. */
+type Rest = Omit<FlightRecorderProps, "source" | "hint"> & { gate?: Gate };
+
+/**
+ * A recorder that asks for a moment holds the step from the start, before there is a run to look in: the lesson bar
+ * then says what to do first, and a question under the recorder comes after it.
+ */
+function Held({ hint, ...rest }: FlightRecorderProps) {
+  const gate = useGate({ hint: hint ?? "Find the moment in the recording to continue." });
+  return <Source {...rest} gate={gate} />;
+}
+
+function Source({ source, ...rest }: Rest & { source: FlightRecorderProps["source"] }) {
+  return "lab" in source ? <FromLab id={source.lab} {...rest} /> : <FromLink link={source.replay} {...rest} />;
+}
 
 /** Holds the place of the widget until it knows what it is showing, so the page does not jump when it does. */
 function Placeholder() {
@@ -75,9 +94,13 @@ function FromLab({ id, ...rest }: Rest & { id: string }) {
   if (!lab) return missing ? <SetupProblem what="This recorder has nothing to show">There is no code lab called “{id}” on this page.</SetupProblem> : <Placeholder />;
   // A run on a real robot has no frames to replay.
   const take = run?.takes[run.shown]?.layout ? run.takes[run.shown] : null;
-  const scene = (take && run ? run.worlds[run.shown] : lab.worlds()[0])?.scene;
-  if (!scene) return <Placeholder />;
-  return <Recorder {...rest} take={take} scene={scene} look={lab.states} idle="Run the program in the code lab first. Its run shows up here." />;
+  const world = take && run ? run.worlds[run.shown] : lab.worlds()[0];
+  if (!world) return <Placeholder />;
+  // The limit the lab's own "Off by" lane has a line at: the check of the case on screen, or the lab's.
+  const within = (world.checks ?? lab.setup?.checks)?.find((check) => check.type === "estimate")?.within;
+  // A project's worlds are known by the names on its chips.
+  const name = take && run?.result.run === "project" ? world.label : undefined;
+  return <Recorder {...rest} title={rest.title ?? (name || undefined)} take={take} scene={world.scene} look={lab.states} within={within} idle="Run the program in the code lab first. Its run shows up here." />;
 }
 
 function FromLink({ link, ...rest }: Rest & { link: string }) {
@@ -113,10 +136,11 @@ export function FromSpec({ spec, ...rest }: Rest & { spec: ReplaySpec }) {
     }
   }, [spec]);
   const run = useComputedRun("job" in made ? made.job : null, near);
+  const look = useMemo<StateLook | undefined>(() => (spec.states?.length ? { states: spec.states, colours: stateColours(spec.colours) } : undefined), [spec]);
   if ("problem" in made) return <SetupProblem what="This replay cannot be run here">{made.problem}</SetupProblem>;
   return (
     <div ref={root}>
-      <Recorder {...rest} take={run.take} scene={made.job.world.scene} at={spec.t} busy={run.status === "starting" || run.status === "running" ? run.status : null} problem={run.problem} />
+      <Recorder {...rest} title={rest.title ?? replayName(spec)} take={run.take} scene={made.job.world.scene} look={look} within={spec.within} at={spec.t} busy={run.status === "starting" || run.status === "running" ? run.status : null} problem={run.problem} />
     </div>
   );
 }
@@ -130,12 +154,14 @@ function Recorder({
   mode = "full",
   lanes: asked,
   states: rawStates,
+  colours: rawColours,
   look,
+  within,
   marks: rawMarks,
   pickMoment: rawPick,
   title,
   caption,
-  hint,
+  gate,
   at,
   idle,
   busy = null,
@@ -143,8 +169,10 @@ function Recorder({
 }: Rest & {
   take: Recording | null;
   scene: Scene;
-  /** The machine of the lab the run came from. `states` goes first when both are given. */
+  /** The machine of the lab the run came from. `states` and `colours` go first when both are given. */
   look?: StateLook;
+  /** What the lab's `estimate` check allows, m. */
+  within?: number;
   /** Where to open the run, s. */
   at?: number;
   /** What to say while there is no run and none is on its way. */
@@ -159,7 +187,8 @@ function Recorder({
   const hasStates = Boolean(take?.texts.has("state"));
   const lanes = useMemo(() => lanesFor(scene.kind, askedLanes ?? (hasStates ? ["state", "wheels"] : undefined)), [scene.kind, askedLanes, hasStates]);
   const ownStates = useStable(rawStates);
-  const states = useMemo<StateLook | undefined>(() => (ownStates ? { states: ownStates } : look), [ownStates, look]);
+  const ownColours = useStable(rawColours);
+  const states = useMemo<StateLook | undefined>(() => (ownStates || ownColours ? { states: ownStates ?? look?.states ?? [], colours: ownColours ?? look?.colours } : look), [ownStates, ownColours, look]);
   const marks = useStable(rawMarks);
   const pickMoment = useStable(rawPick);
   const numbered = useMemo(() => numberMarks(marks, take?.duration ?? 0), [marks, take]);
@@ -185,7 +214,7 @@ function Recorder({
   else if (!take && problem) status = { tone: "red", text: "Could not run" };
 
   return (
-    <RecorderDeck frame={frame} player={player} scene={scene} mode={mode} lanes={lanes} states={states} title={title} status={status} flags={flags} caption={caption} over={<WorldNotes player={player} pins={numbered} />}>
+    <RecorderDeck frame={frame} player={player} scene={scene} mode={mode} lanes={lanes} states={states} within={within} title={title} status={status} flags={flags} caption={caption} over={<WorldNotes player={player} pins={numbered} />}>
       {!take && !busy && (problem || idle) && (
         <DeckRow className={cn("text-sm font-semibold leading-snug", problem ? "text-red" : "text-ink-2")} data-recorder-idle>
           {problem ?? idle}
@@ -197,7 +226,7 @@ function Recorder({
         </DeckRow>
       )}
       {numbered.length > 0 && <MarkList player={player} marks={numbered} />}
-      {pickMoment && <PickRow player={player} ask={pickMoment} pick={pick} hint={hint} onPick={setPick} />}
+      {pickMoment && <PickRow player={player} ask={pickMoment} pick={pick} gate={gate} onPick={setPick} />}
     </RecorderDeck>
   );
 }
@@ -238,8 +267,7 @@ function MarkList({ player, marks }: { player: Player; marks: readonly (Mark & {
 }
 
 /** The question about a moment: the prompt, one button, and what the lesson has to say about the pick. */
-function PickRow({ player, ask, pick, hint, onPick }: { player: Player; ask: PickMoment; pick: Pick; hint?: string; onPick: (pick: Pick) => void }) {
-  const gate = useGate({ hint: hint ?? "Find the moment to continue." });
+function PickRow({ player, ask, pick, gate, onPick }: { player: Player; ask: PickMoment; pick: Pick; gate?: Gate; onPick: (pick: Pick) => void }) {
   const usable = useSyncExternalStore(
     player.subscribe,
     () => player.usable,
@@ -249,7 +277,7 @@ function PickRow({ player, ask, pick, hint, onPick }: { player: Player; ask: Pic
   const choose = () => {
     const verdict = judgePick(player.t, ask.window, pick.misses);
     onPick({ misses: verdict.misses, said: verdict.inside ? "inside" : "outside", reveal: pick.reveal || verdict.reveal, at: player.t });
-    if (verdict.inside) gate.pass();
+    if (verdict.inside) gate?.pass();
   };
   return (
     <DeckRow className="flex flex-col gap-2.5" data-recorder-pick={pick.said ?? ""} data-pick-misses={pick.misses} data-pick-reveal={pick.reveal ? "true" : "false"}>

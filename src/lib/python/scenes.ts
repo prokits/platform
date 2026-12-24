@@ -6,9 +6,10 @@
  * Everything is in metres, +x right, +y up.
  */
 import type { Vec2 } from "@/lib/math/vec";
-import { type Behaviour, CARGO, DEFAULT_ROVER, OPEN_CLEARANCE, type Obstacle, OpenFloor, PAYLOAD, type Pose, REALISTIC, type RoverNoise, type RoverParams, TRACK_SEEDS, type World, compileWorld, discCollides, dropAt, insideSolid, packWorld, room, streamFor, trackWorld, vacuumRoom, worldAt } from "@/lib/sim";
-import { COURSE_SCENES, COURSE_SCENE_SUMMARIES, trackScene, vacuumScene } from "./course-scenes";
-import { type ArmScene, type CheckSpec, DEFAULT_SEED, type LabKind, type LabVariant, type LabWorld, type MotorScene, type NoiseInput, type ProgramKind, type PythonScene, type RoverScene, type Scene, type SceneInput } from "./types";
+import { type Behaviour, CARGO, DEFAULT_ROVER, OPEN_CLEARANCE, type Obstacle, OpenFloor, PAYLOAD, type Pose, REALISTIC, type RoverNoise, type RoverParams, TRACK_SEEDS, type World, compileWorld, discCollides, dropAt, insideSolid, packWorld, room, standing, streamFor, trackWorld, vacuumRoom, worldAt } from "@/lib/sim";
+import { COURSE_SCENES, COURSE_SCENE_SUMMARIES, SHELF, trackScene, vacuumScene } from "./course-scenes";
+import { MAP_CELL } from "./lesson-map";
+import { type AppearingBox, type ArmScene, type CheckSpec, DEFAULT_SEED, type LabKind, type LabVariant, type LabWorld, type MotorScene, type NoiseInput, type ProgramKind, type PythonScene, type RoverScene, type Scene, type SceneInput } from "./types";
 
 const PI = Math.PI;
 
@@ -453,13 +454,16 @@ export function resolveScene(kind: ProgramKind, input: SceneInput | undefined, f
     if (preset.kind !== kind) throw new SceneError(`The scene "${input}" is a ${preset.kind} scene, but this lab's kind is "${kind}".`);
     return preset;
   }
-  if (kind !== "rover" && ((input as { start?: unknown }).start === "random" || (input as { pickup?: unknown }).pickup !== undefined)) throw new SceneError('start: "random" and pickup are about a rover. This lab has none.');
+  if (kind !== "rover" && ((input as { start?: unknown }).start === "random" || ["pickup", "appear", "shelf", "map"].some((key) => (input as Record<string, unknown>)[key] !== undefined))) {
+    throw new SceneError('start: "random", pickup, appear, shelf and map are about a rover\'s room. This lab has none.');
+  }
   const { base, ...rest } = input as { base?: string } & Record<string, unknown>;
   const start = base === undefined && from ? from : resolveScene(kind, base ?? DEFAULT_SCENE[kind]);
   // A scene built from nothing but a few goals should not inherit a preset's name. One built on a named scene keeps it.
   const untitled = base === undefined && !from && (rest as { title?: string }).title === undefined;
   if (start.kind === "rover") {
-    const overrides = rest as Partial<Omit<RoverScene, "rover">> & Partial<World> & { world?: Partial<World>; rover?: Partial<RoverParams> | "cargo" };
+    const { appear, shelf, map, ...overrides } = rest as Partial<Omit<RoverScene, "rover" | "map">> &
+      Partial<World> & { world?: Partial<World>; rover?: Partial<RoverParams> | "cargo"; appear?: AppearingBox | AppearingBox[]; shelf?: boolean; map?: boolean | { cell: number } };
     const world: World = { ...start.world, ...(overrides.world ?? {}) };
     const scene: Record<string, unknown> = { ...start };
     for (const [key, value] of Object.entries(overrides)) {
@@ -478,6 +482,9 @@ export function resolveScene(kind: ProgramKind, input: SceneInput | undefined, f
       else scene[key] = value;
     }
     if (untitled) scene.title = "Custom scene";
+    if (map !== undefined) withMap(scene, map);
+    if (shelf !== undefined) withShelf(scene, world, shelf);
+    if (appear !== undefined) world.obstacles = [...standing(world).obstacles, ...appearing(appear, world)];
     // A start and a pickup drawn at random stand somewhere from the first: the run's own seed moves them (`placed`).
     const made = drawn({ ...(scene as RoverScene), kind: "rover", world }, DEFAULT_SEED);
     checkStart(made);
@@ -501,6 +508,40 @@ export function resolveScene(kind: ProgramKind, input: SceneInput | undefined, f
   return merged;
 }
 
+/** `map: true` gives the program a map of the room in cells of 10 cm, `{ cell: 0.05 }` one in cells of that size, `false` none. */
+function withMap(scene: Record<string, unknown>, map: boolean | { cell: number }): void {
+  if (map === false) {
+    delete scene.map;
+    return;
+  }
+  const cell = map === true ? MAP_CELL : map?.cell;
+  if (!(typeof cell === "number" && cell >= 0.02 && cell <= 1)) throw new SceneError("A scene's map is true, or { cell: 0.1 } with the size of a cell in metres, from 0.02 to 1.");
+  scene.map = { cell };
+}
+
+/** The package on the flat's bookshelf and the goal beside it, put there or taken away. */
+function withShelf(scene: Record<string, unknown>, world: World, shelf: boolean): void {
+  const goals = (world.goals ?? []).filter((goal) => goal.id !== SHELF.goal.id);
+  const items = ((scene.items as RoverScene["items"]) ?? []).filter((item) => item.id !== SHELF.item.id);
+  if (shelf && !world.obstacles.some((o) => o.label === SHELF.on)) throw new SceneError("shelf: true puts the package on the bookshelf of `plan-flat`, and this scene has no bookshelf.");
+  world.goals = shelf ? [...goals, SHELF.goal] : goals;
+  if (shelf || items.length > 0) scene.items = shelf ? [...items, SHELF.item] : items;
+  else delete scene.items;
+}
+
+/** Boxes that somebody puts down while the program runs, as obstacles that are not there until then. */
+function appearing(input: AppearingBox | AppearingBox[], world: World): Obstacle[] {
+  const b = world.bounds;
+  return (Array.isArray(input) ? input : [input]).map((box) => {
+    const { at, x, y, w, h } = box ?? {};
+    if (![at, x, y, w, h].every((value) => typeof value === "number" && Number.isFinite(value)) || at < 0 || !(w > 0 && h > 0)) {
+      throw new SceneError("A box that appears needs a time in seconds, 0 or more, its middle and its size in metres: appear: { at: 3, x: -0.25, y: 0.25, w: 0.2, h: 0.2 }.");
+    }
+    if (x - w / 2 < b.minX - 1e-9 || x + w / 2 > b.maxX + 1e-9 || y - h / 2 < b.minY - 1e-9 || y + h / 2 > b.maxY + 1e-9) throw new SceneError(`The box that appears at (${x}, ${y}) does not fit inside the room (x from ${b.minX} to ${b.maxX}, y from ${b.minY} to ${b.maxY}).`);
+    return { kind: "rect", x, y, w, h, label: "Box", appears: at };
+  });
+}
+
 /** The scene with what it leaves to chance drawn from a seed: where the rover starts, and where it is set down after a pickup. */
 function drawn(scene: RoverScene, seed: number): RoverScene {
   let made = scene;
@@ -509,7 +550,7 @@ function drawn(scene: RoverScene, seed: number): RoverScene {
     if (!pose) throw new SceneError(`${what} on open floor, ${OPEN_CLEARANCE} m from anything, and this room has none.`);
     return pose;
   };
-  if (made.randomStart) made = { ...made, world: { ...made.world, start: place(made.world, "start", 'start: "random" sets the rover down') } };
+  if (made.randomStart) made = { ...made, world: { ...made.world, start: place(worldAt(made.world, 0), "start", 'start: "random" sets the rover down') } };
   const pickup = made.pickup;
   if (pickup) {
     if (!(typeof pickup.at === "number" && pickup.at >= 0)) throw new SceneError("A pickup needs a time in seconds, 0 or more: { at: 30 }.");
@@ -549,7 +590,8 @@ function checkStart(scene: RoverScene): void {
   if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) throw new SceneError(`The rover starts at ${at}, which is outside the room (x from ${b.minX} to ${b.maxX}, y from ${b.minY} to ${b.maxY}).`);
   // Half a centimetre of overlap is a rover parked against something, which a lesson may want. More is a rover inside it.
   const radius = roverParams(scene).bodyRadius;
-  const solid = compileWorld(world);
+  // As it stands when the program starts: a box that comes later may well come down where the rover was.
+  const solid = compileWorld(worldAt(world, 0));
   if (discCollides(solid, world.start, radius - 0.005) || insideSolid(packWorld(solid), x, y)) {
     throw new SceneError(`The rover starts at ${at}, where its body (radius ${radius} m) overlaps a wall or an obstacle. Move the start, or what is in its way.`);
   }

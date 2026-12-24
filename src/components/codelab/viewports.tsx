@@ -8,10 +8,10 @@ import { type Vec2, fmt } from "@/lib/math/vec";
 import { type ArmScene, type MotorScene, type PlotSample, type Recording, type RoverSample, type RoverScene, type Scene, countUntil, motorShown, roverParams, roverView, trailPieces } from "@/lib/python";
 import { DEFAULT_MOTOR, Rover, compileWorld, forwardKinematics, robotToWorld, softWorld, ultrasonic, worldAt } from "@/lib/sim";
 import { RangeBeam, SoundCone } from "./beams";
-import { BeliefGhost, DrawnClouds, PlacedDots } from "./belief";
+import { BeliefGhost, DrawnClouds, DrawnGrids, DrawnRoutes, PlacedDots } from "./belief";
 import { type Ghost, type LabController, useLab, useLabFrame } from "./controller";
 import { floorCover, shareBy } from "./cover";
-import { BeepMark, Checkpoints, CoverTint, Drops, StoolSeats } from "./floor";
+import { BeepMark, Checkpoints, CoverTint, Drops, FallingBoxes, GoalNames, Items, StoolSeats } from "./floor";
 import type { Playback } from "./playback";
 import { ghostSignal, ghostTake, ghostTrail } from "./ghosts";
 import { LiftPicture } from "./lift";
@@ -169,6 +169,8 @@ function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; 
       {tinted && <CoverTint cover={tinted} t={t} />}
       <Drops world={scene.world} />
       <StoolSeats world={scene.world} />
+      {recording && <DrawnGrids recording={recording} scene={scene} t={t} />}
+      <Items items={scene.items} />
       <Checkpoints goals={faint} reached={reached} />
       {scene.track && <StartLine at={scene.world.start} />}
       {/* Earlier runs, faint, under the one on screen. The one picked out in the row below is drawn boldly. */}
@@ -190,6 +192,8 @@ function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; 
           <Path points={outline.points.map(([x, y]) => ({ x, y }))} closed={outline.closed} tone="violet" width={7} opacity={0.32} />
         </g>
       ))}
+      {recording && <DrawnRoutes recording={recording} t={t} />}
+      {recording && recording.routes.size > 0 && <GoalNames goals={world.goals ?? []} reached={reached} />}
       {recording &&
         (scene.pen ? (
           // Pen down: the whole path stays, as a line of ink.
@@ -216,6 +220,7 @@ function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; 
       {/* Again over the rover, faintly: a cloud that has gathered on it tints it and does not hide it. */}
       {recording && <DrawnClouds recording={recording} t={t} faint />}
       {recording && <BeliefGhost recording={recording} t={t} params={params} />}
+      {recording && <FallingBoxes world={scene.world} t={t} />}
       {beeping && <BeepMark at={sample.pose} radius={params.bodyRadius} />}
       {/* Over the edge: a red ring round the rover where it went down. */}
       {fall && (

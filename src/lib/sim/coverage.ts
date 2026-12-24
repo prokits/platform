@@ -4,7 +4,7 @@
  */
 import type { Vec2 } from "@/lib/math/vec";
 import { DEFAULT_ROVER } from "./rover";
-import { type World, compileWorld, discCollides, dropAt } from "./world";
+import { type World, compileWorld, discCollides, dropAt, standing } from "./world";
 
 /** The side of a coverage cell, m. */
 export const COVER_CELL = 0.05;
@@ -37,6 +37,8 @@ export type CoverGrid = {
 };
 
 export function coverGrid(world: World, radius: number = DEFAULT_ROVER.bodyRadius, cell: number = COVER_CELL): CoverGrid {
+  // The floor is the room's own: a box somebody puts down later covers some of it up, and does not take it away.
+  world = standing(world);
   const b = world.bounds;
   const cols = Math.max(1, Math.round((b.maxX - b.minX) / cell));
   const rows = Math.max(1, Math.round((b.maxY - b.minY) / cell));

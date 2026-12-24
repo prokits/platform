@@ -246,8 +246,7 @@ test("what plot says about anything else", async () => {
   for (const wrong of ["(1, 2, 3)", "(1,)", "()", "[1, 2, 3]", '[(1, 2, "a")]', "[(1, 2, 3), (1, 2)]", "{1: 2}", "{1, 2}", '("a", 1)', "(i for i in range(3))", "[1]", "[None]"]) {
     assert.equal(await say(`plot("x", ${wrong})`), draws, wrong);
   }
-  assert.match(await say('plot("x", [(1, 2), (3, 4)])'), /^plot cannot draw a line from a list of \(x, y\) in this lab\./);
-  assert.match(await say('plot("x", ["#.", ".."])'), /^plot cannot draw a grid from a list of strings in this lab\./);
+  assert.match(await say('plot("x", ["#.", ".."])'), /^plot lays a grid over the lesson's map, and this lesson gives no map\./);
   assert.match(await say('plot("x", None)'), /value must be a number or text/);
   assert.match(await say('plot("x", (float("nan"), 1))'), /ordinary number/);
   assert.match(await say('plot("x", 1)\nplot("x", (1, 2))'), /was given a number earlier and a dot now/);

@@ -4,6 +4,7 @@ Every code lab of chapter 7, "Where am I?", as MDX that can be pasted into its l
 
 - **The numbers** under each lesson are what this simulator gives for the programs written out here, read by the lab's own checks. "The plan" is `docs/curriculum/chapters/07-where-am-i.md`, whose numbers come from another model: quote the column "What happens here".
 - **Held by a test.** `scripts/test-where-am-i.mjs` (`pnpm test:where`) runs every lab with its solution, holds the numbers, and reads the labs out of this page: change one here and the test asks for the same change in `src/app/dev/where-am-i/labs.ts`, which `/dev/where-am-i` shows.
+- **The lessons are written, and the lesson file is what the learner gets.** 7.4, 7.5 and 7.6 changed their programs for the phone: 7.4 and 7.5 have more and shorter blanks, 7.5 has one more check, and 7.6 starts with seven one-line blanks and 300 guesses. This page keeps the versions the numbers were first measured with. `pnpm test:lessons` runs the lessons' own.
 - **Comments sit on their own lines** in the programs, because a phone's code pane holds about 37 characters. The text of each task (the line inside `<CodeLab>`) and of the predictions is a suggestion; the checks, notes and fail texts have been run.
 
 ## Lesson 7.1's labs

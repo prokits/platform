@@ -127,15 +127,21 @@ function Plots({ lab }: { lab: LabController }) {
   useLabFrame(lab);
   const recording = lab.recording;
   // Numbers are lines on this chart. Text (a state's name) is bands in a lane of the recorder strip, not a line here.
-  const names = recording ? [...recording.plots.keys()].filter((name) => !recording.texts.has(name)) : [];
+  const names = recording?.chartedNames ?? [];
   if (!recording || names.length === 0) {
     const text = recording ? [...recording.texts.keys()] : [];
-    const drawn = recording ? [...recording.dots.keys(), ...recording.clouds.keys()] : [];
+    const drawn = recording ? [...recording.dots.keys(), ...recording.clouds.keys(), ...recording.routes.keys(), ...recording.grids.keys()] : [];
+    const estimate = Boolean(recording?.plots.has("est_x") || recording?.plots.has("est_y") || recording?.plots.has("est_theta"));
     return (
       <div className="absolute inset-0 px-3 py-2 text-[0.8125rem] leading-snug text-ink-3" data-lab-plots-empty>
         {text.length > 0 ? (
           <>
             <span className="font-mono text-ink-2">plot(&quot;{text[0]}&quot;, ...)</span> was given text, which is drawn as bands of colour under the picture. A number you plot is charted here.
+          </>
+        ) : estimate ? (
+          <>
+            <span className="font-mono text-ink-2">est_x</span>, <span className="font-mono text-ink-2">est_y</span> and <span className="font-mono text-ink-2">est_theta</span> say where your program believes the rover is. That is the violet ghost in the picture. Any other
+            number you plot is charted here.
           </>
         ) : drawn.length > 0 ? (
           <>

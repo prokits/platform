@@ -9,7 +9,9 @@
  *   https://.../replay#run=zH4sIAAAAA...
  */
 import type { Behaviour, RoverParams } from "@/lib/sim";
+import { COURSE_TOOLBOX } from "./course-toolbox";
 import { placed, resolveScene, resolveWorlds, withAutopilot, withRover } from "./scenes";
+import { type ToolboxEntry, resolveToolbox, toolboxImports, usesToolbox } from "./toolbox";
 import type { LabVariant, LabWorld, NoiseInput, ProgramKind, SceneInput } from "./types";
 
 /**
@@ -48,7 +50,16 @@ export type ReplaySpec = {
   lab?: string;
   /** A moment in the run to open at, in seconds. */
   t?: number;
+  /** How the lab's recorder looked: the states of its machine in order, the colours it gave them, and the distance its `estimate` check allows, m. */
+  states?: string[];
+  colours?: Record<string, string>;
+  within?: number;
 };
+
+/** What the lab called the world of this run, when the scene's own name would mean nothing to a reader: "Room 3", for "Generated room 18". */
+export function replayName(spec: ReplaySpec): string | undefined {
+  return spec.rooms || spec.tracks ? spec.variant?.label : undefined;
+}
 
 /** What a `ClipQuiz` is given: a short failing run of a rover, written out by the lesson. */
 export type ClipSpec = {
@@ -60,6 +71,8 @@ export type ClipSpec = {
   payload?: boolean;
   rover?: LabVariant["rover"];
   noise?: NoiseInput;
+  /** The lab's `autopilot`: a built-in behaviour drives while the program runs beside it, as 7.5's filter does. */
+  autopilot?: Behaviour;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -179,7 +192,15 @@ export function replayWorld(spec: ReplaySpec): LabWorld {
 
 /** The world a clip runs in: a rover scene with the clip's own rover, package, noise and seed. */
 export function clipWorld(clip: ClipSpec): LabWorld {
-  const scene = resolveScene("rover", clip.scene);
+  const scene = withAutopilot(resolveScene("rover", clip.scene), clip.autopilot);
   const world = resolveWorlds("rover", scene, [{ label: "Clip", rover: clip.rover, payload: clip.payload, noise: clip.noise, seed: clip.seed }])[0];
   return { ...world, label: "" };
+}
+
+/**
+ * The toolbox functions a clip's program imports: always the course's own, newest version. A clip shows everyone the
+ * same run, and its question is about that run, so a learner's `bfs` is no part of it.
+ */
+export function clipToolbox(clip: ClipSpec): ToolboxEntry[] | undefined {
+  return usesToolbox(clip.code) ? resolveToolbox(toolboxImports(clip.code), null, {}, COURSE_TOOLBOX).entries : undefined;
 }

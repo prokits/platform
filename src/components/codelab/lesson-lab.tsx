@@ -3,12 +3,13 @@
 import { Wide, useGate } from "@/components/lesson";
 import { CodeLab, type CodeLabProps } from "./code-lab";
 
-export type LessonLabProps = Omit<CodeLabProps, "onPass" | "onResult" | "hardware"> & {
+export type LessonLabProps = Omit<CodeLabProps, "onPass" | "onResult" | "hardware" | "watched"> & {
   /**
    * What holds the lesson's Continue button.
    * - `true`: a run that passes. The default when the lab has checks.
    * - `"ran"`: one run played to its end without an error, whatever the checks say. For a lab that is there to be
-   *   watched or tried, which by itself would not hold the step at all.
+   *   watched or tried, which by itself would not hold the step at all. In a lab with a `project` it is the project's
+   *   run that counts. Checks that do not hold are shown, with no advice to change the code.
    * - `false`: nothing. The default when the lab has no checks.
    */
   gate?: boolean | "ran";
@@ -28,13 +29,15 @@ export function LessonLab({ gate, hint, narrow = false, ...lab }: LessonLabProps
   return narrow ? body : <Wide>{body}</Wide>;
 }
 
-/** Holds the step until the program has run: played to its end, with no error and not stopped half way. */
+/** Holds the step until the program has run: played to its end, with no error and not stopped half way. A lab with a project is run by the project's button. */
 function RanLab({ hint, ...lab }: CodeLabProps & { hint?: string }) {
-  const gate = useGate({ hint: hint ?? "Run the program to continue." });
+  const gate = useGate({ hint: hint ?? (lab.project ? `Press ${lab.project.label} to continue.` : "Run the program to continue.") });
   return (
     <CodeLab
       {...lab}
+      watched
       onResult={(result) => {
+        if (result.run === "practice") return;
         if (result.status === "ok" || result.status === "time-limit") gate.pass();
       }}
     />
@@ -48,7 +51,7 @@ function GatedLab({ hint, ...lab }: CodeLabProps & { hint?: string }) {
   // A lab with a project is passed by the project: its own button, and its own worlds.
   const project = lab.project;
   if (project) {
-    const n = project.tracks ?? project.variants?.length ?? 0;
+    const n = project.tracks ?? project.rooms ?? project.variants?.length ?? 0;
     const noun = (project.noun?.trim() || "case").toLowerCase();
     const some = project.require !== undefined && project.require < n;
     asked = `Press ${project.label} and pass ${some ? `${project.require} of the ${n} ${noun}s` : n === 1 ? `the ${noun}` : n === 2 ? `both ${noun}s` : `all ${n} ${noun}s`} to continue.`;

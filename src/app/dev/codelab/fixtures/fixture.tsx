@@ -5,6 +5,7 @@ import { CodeLab, type CodeLabProps, type LabResult, type LabVariant, createMock
 import { EXAMPLES } from "@/components/codelab/examples";
 import { PredictPanel, type PredictPanelProps } from "@/components/robot";
 import { type CheckSpec, runtime } from "@/lib/python";
+import { readSpec } from "../spec";
 
 type Fixture = Omit<CodeLabProps, "id" | "children"> & {
   text?: string;
@@ -328,9 +329,9 @@ export function Fixture() {
   if (!query) return null;
 
   const name = query.get("lab") ?? "wall-stop";
-  // ?spec=<JSON> describes a lab on the spot. The test script uses it to run the examples in the authoring docs.
+  // ?spec= describes a lab on the spot: see spec.ts. The test script uses it to run the examples in the authoring docs.
   let fixture: Fixture | undefined = FIXTURES[name];
-  const spec = query.get("spec");
+  const spec = readSpec(query);
   if (spec) {
     try {
       fixture = JSON.parse(spec) as Fixture;

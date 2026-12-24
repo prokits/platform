@@ -42,6 +42,10 @@ export class Player implements Playback {
   private stopAt: number | null = null;
   private listeners = new Set<() => void>();
 
+  constructor(speed = 1) {
+    if (speed > 0) this.speed = speed;
+  }
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => {

@@ -3,6 +3,7 @@
  * lines, plot samples and events. The page plays it back by asking for the state at a time `t`.
  */
 import type { Vec2 } from "@/lib/math/vec";
+import { isEstimate } from "./belief";
 import { type ArmSample, type Batch, type FrameLayout, type MotorSample, type MotorShown, type RoverSample, type RunEvent, type RunOutcome, SIM_DT } from "./types";
 
 export type ConsoleLine = { t: number; stream: "stdout" | "stderr" | "system"; text: string };
@@ -14,6 +15,10 @@ type Timed<T> = T & { t: number };
 export type PlacedDot = { t: number; x: number; y: number };
 /** A cloud of poses the program drew on the stage: x, y and theta of each, back to back. */
 export type DrawnCloud = { t: number; poses: Float32Array };
+/** A line the program drew through points of the room, m. */
+export type DrawnRoute = { t: number; points: Vec2[] };
+/** A grid it laid over the room: its rows, the top one first. No rows once it has been taken away. */
+export type DrawnGrid = { t: number; rows: string[] };
 
 /** Number of items with time <= t in a list sorted by time. */
 export function countUntil<T extends { t: number }>(items: T[], t: number): number {
@@ -79,10 +84,17 @@ export class Recording {
   /** Times somebody lifted the rover (`pickup`), and where it was set down. */
   readonly pickups: Timed<{ x: number; y: number }>[] = [];
 
+  /** Boxes somebody put down part-way through (`appear`). */
+  readonly appeared: Timed<{ x: number; y: number; w: number; h: number }>[] = [];
+
   /** Places the program put a dot at (`plot(name, (x, y))`), by name, in time order. */
   readonly dots = new Map<string, PlacedDot[]>();
   /** Clouds of poses it drew (`plot(name, [(x, y, theta), ...])`), by name: each stands from its moment until the next. */
   readonly clouds = new Map<string, DrawnCloud[]>();
+  /** Lines it drew through the room (`plot(name, [(x, y), ...])`), by name, in the same way. */
+  readonly routes = new Map<string, DrawnRoute[]>();
+  /** Grids it laid over the room (`plot(name, ["..#", ...])`), by name, in the same way. */
+  readonly grids = new Map<string, DrawnGrid[]>();
 
   /** The rover's path, thinned to one point every centimetre or so, with the frame each point came from. */
   readonly trail: Vec2[] = [];
@@ -158,6 +170,16 @@ export class Recording {
       if (!drawn) this.clouds.set(name, (drawn = []));
       drawn.push({ t, poses });
     }
+    for (const { name, t, points } of batch.routes ?? []) {
+      let drawn = this.routes.get(name);
+      if (!drawn) this.routes.set(name, (drawn = []));
+      drawn.push({ t, points: Array.from({ length: points.length / 2 }, (_, i) => ({ x: points[2 * i], y: points[2 * i + 1] })) });
+    }
+    for (const { name, t, rows } of batch.grids ?? []) {
+      let drawn = this.grids.get(name);
+      if (!drawn) this.grids.set(name, (drawn = []));
+      drawn.push({ t, rows: rows === "" ? [] : rows.split("\n") });
+    }
     this.version += 1;
   }
 
@@ -193,6 +215,9 @@ export class Recording {
       case "pickup":
         this.pickups.push({ t: event.t, x: event.x, y: event.y });
         break;
+      case "appear":
+        this.appeared.push({ t: event.t, x: event.x, y: event.y, w: event.w, h: event.h });
+        break;
     }
   }
 
@@ -223,9 +248,12 @@ export class Recording {
       hold(this.knocks);
       hold(this.falls);
       hold(this.pickups);
+      hold(this.appeared);
       for (const points of this.plots.values()) hold(points);
       for (const placed of this.dots.values()) hold(placed);
       for (const drawn of this.clouds.values()) hold(drawn);
+      for (const drawn of this.routes.values()) hold(drawn);
+      for (const drawn of this.grids.values()) hold(drawn);
       for (const runs of this.texts.values()) hold(runs);
     }
     this.version += 1;
@@ -257,9 +285,12 @@ export class Recording {
     cut(this.knocks);
     cut(this.falls);
     cut(this.pickups);
+    cut(this.appeared);
     for (const points of this.plots.values()) cut(points);
     for (const placed of this.dots.values()) cut(placed);
     for (const drawn of this.clouds.values()) cut(drawn);
+    for (const drawn of this.routes.values()) cut(drawn);
+    for (const drawn of this.grids.values()) cut(drawn);
     for (const [name, runs] of this.texts) {
       cut(runs);
       // What comes next is compared with the last stretch kept.
@@ -269,11 +300,22 @@ export class Recording {
     this.version += 1;
   }
 
-  /** How many of the plotted series are numbers: the ones a chart can draw as lines. A text series is drawn as bands in a lane instead. */
+  /** True once the program has drawn something over the room: a dot, a cloud, a route or a grid. */
+  get drew(): boolean {
+    return this.dots.size + this.clouds.size + this.routes.size + this.grids.size > 0;
+  }
+
+  /**
+   * The plotted series a chart draws as lines: the numbers, but for the program's estimate of its pose. Text is bands
+   * in a lane. `est_x`, `est_y` and `est_theta` are the ghost in the picture and the "Off by" lane, and on a chart a
+   * heading that never wraps would flatten everything beside it.
+   */
+  get chartedNames(): string[] {
+    return [...this.plots.keys()].filter((name) => !this.texts.has(name) && !(this.layout?.kind === "rover" && isEstimate(name)));
+  }
+
   get charted(): number {
-    let n = 0;
-    for (const name of this.plots.keys()) if (!this.texts.has(name)) n += 1;
-    return n;
+    return this.chartedNames.length;
   }
 
   /** The value a text series had at time t: the state in charge then. Null before its first value, or for a series that is not text. */

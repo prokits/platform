@@ -909,10 +909,11 @@ or one you made yourself and kept as a replay link. A global.
 | `source` | The run to show. `{ lab: "id" }`: the last run that played to its end in a code lab or an `<OrderAndRun>` on the same page; until there is one the widget says "Run the program in the code lab first. Its run shows up here." `{ replay: "…" }`: a replay link (the whole address or only what follows `#run=`; copy one with the link button in a code lab's transport, see codelab.md), which is simulated again out of sight when the widget comes near the screen. |
 | `mode` | `"full"` (default): the world, the lanes, a timeline, play, and two buttons that step 0.05 s back and forward. It waits at the start of the run for the learner. `"replay"`: the world and a timeline only, no lanes. It plays once by itself the first time it comes on screen (with reduced motion it shows the end of the run instead). |
 | `lanes` | The lanes under the picture, top to bottom, as a code lab's `recorder` takes them: `state`, `wheels`, `speed`, `range`, `line`, `encoders`, `heading`, `bumper`, `plot:<name>`. `["wheels"]` unless told otherwise, with the state lane above it when the program plotted its state (`plot("state", state)`). A press or a drag on a lane goes to that moment. |
-| `states` | The states in the order of the lab's `machine`, so that each has the colour it has in the lab's diagram. A recorder of a lab on the page (`source: { lab }`) takes them from that lab; say them for a replay link. Without them, states are coloured in the order they first appear. |
+| `states` | The states in the order of the lab's `machine`, so that each has the colour it has in the lab's diagram. A recorder of a lab on the page (`source: { lab }`) takes them from that lab, and a replay link carries its lab's. Without them, states are coloured in the order they first appear. |
+| `colours` | With `states`: a colour of its own for a state, as in the lab's `machine`: `{ avoid: "orange" }`. It wins over the lab's or the link's. |
 | `marks` | Your notes on the run: `{ t, label }`, with `x` and `y` in metres when there is a place to point at. Each is a numbered tick on the timeline, a line in a list under the lanes that goes to its moment when pressed, and, with a place, a numbered pin in the world. They are numbered in time order. Code between backticks in a label is set as code. |
 | `pickMoment` | `{ prompt, window: [from, to], feedback: { inside, outside } }`. The learner scrubs to a moment and presses "This is the moment". Inside the window (seconds) the step opens and `inside` is shown; outside, `outside` is shown with the time they picked, and after two misses the window is marked in green on the timeline. Holds the step until found. |
-| `hint` | With `pickMoment`: the line on the lesson bar while the step is held. "Find the moment to continue." by default. |
+| `hint` | With `pickMoment`: the line on the lesson bar while the step is held. "Find the moment in the recording to continue." by default. |
 | `title`, `caption` | The name in the strip above the picture (the scene's own by default), and one line under the widget. |
 
 Things to know:
@@ -950,11 +951,13 @@ editor. A global. It never holds the step, and it counts as a question for the c
 
 | Prop | What it does |
 | --- | --- |
-| `replay` | The failing run: `{ scene, code, duration, seed?, payload?, rover?, noise? }`. `scene` is a rover scene, by name or as an override object; `code` is the Python (lines joined with `\n`); `duration` is how long the clip lasts in seconds, and the program is stopped there if it has not ended. `payload: true` puts the package on board, `rover` and `noise` change the rover and its sensors as a code lab's variant does, and `seed` fixes the noise. |
+| `replay` | The failing run: `{ scene, code, duration, seed?, payload?, rover?, noise?, autopilot? }`. `scene` is a rover scene, by name or as an override object, with everything a code lab's scene can have: `start: "random"`, `pickup: { at: 30 }`, a box that lands (`appear: { at: 3, x, y, w, h }`), `shelf`; `code` is the Python (lines joined with `\n`); `duration` is how long the clip lasts in seconds, and the program is stopped there if it has not ended. `payload: true` puts the package on board, `rover` and `noise` change the rover and its sensors as a code lab's variant does (`noise: "realistic-1"` too), and `seed` fixes the noise and the random places. `autopilot` is a driver of the lesson's, as a code lab takes it: a filter that only watches needs one, or the clip stands still. |
 | `question`, `options` | The question, and its answers: `{ label, correct?, feedback, lesson? }`. Exactly one is `correct`. `feedback` is shown when that option is picked, right or wrong; code between backticks is set as code. `lesson` is the slug of the lesson to go back to ("same-command"); it becomes a button, "Revisit 2.1, …", under the feedback. A slug the outline does not have is an error in the checker. |
 | `cause` | `{ t, label }`: when it went wrong, and one sentence about it. After the answer the replay starts again one second before `t` and pauses on it, with a red ring round the rover and on the timeline, and the label under the picture. Give `x`, `y` (metres) to ring somewhere other than the rover, and `r` for the ring's size. |
 | `lanes` | Recorder lanes under the clip. `["wheels", "range"]` by default. Add `"state"` for a program that plots its state. |
 | `states` | With a `"state"` lane: the states in the order of the lesson's `machine`, so that each has the colour it has in the lab (`states={["explore", "back up", "turn", "escape"]}`). Without them, states are coloured in the order they first appear in the clip. |
+| `colours` | With `states`: a colour of its own for a state, as in the lab's `machine`: `colours={{ avoid: "orange" }}`. Green, red, orange, violet, cyan, accent (blue) or yellow. |
+| `speed` | How fast the clip plays to begin with: 1, 2, 4 or 16. With it, or when the clip is longer than 20 s, the speeds stand under the clip and the learner can choose. The second showing, of the cause, is always at 1. |
 | `id` | A name for the clip, unique in the whole course (start it with the lesson's name: `checkpoint4-pad`), because the browser keeps answers by this name alone. With one, the answer is kept in the browser (`setpoint:clip:<id>`), so the clip is still answered on a return visit. |
 | `title` | The name in the strip above the picture. The scene's own by default. |
 
@@ -964,6 +967,7 @@ Things to know:
   clip has its own "Check answer" button so that the lesson bar keeps Continue.
 - **Find `cause.t` by running the clip.** Put the clip on a dev page, scrub to the moment, and read the clock.
   A time past the end of the run is pulled back to the end.
+- **A program may import from the toolbox** (`from toolbox import astar, inflate`), and gets the course's versions, the newest, whatever the learner has saved: everyone sees the run the question is about. So a clip of a chapter 8 program is as short as the lab's.
 - **Make the failure visible in the lanes you choose.** A clip about a stale reading wants `range`; one about
   unequal wheels wants `speed`.
 - The clip plays once by itself when it comes on screen, then waits. With reduced motion it shows the end of the
@@ -2356,6 +2360,8 @@ Do all of these before you report a lesson as done.
 
 1. **Content check.** `node scripts/check-content.mjs <chapter>/<lesson>` must show no errors, and you should have
    a reason for any warning you leave.
+   A lesson with code labs also has `pnpm test:lessons <chapter>/<lesson>`: it runs every lab's solution, the
+   ordering puzzles and the clips as the lesson file has them, in a few seconds, and must pass.
 2. **Types and lint.** `pnpm exec tsc --noEmit --incremental false 2>&1 | grep "content/<chapter>/"` must print
    nothing, and `pnpm exec eslint content/<chapter>/<lesson>` must be clean. The lint rules include React's
    compiler rules: do not read a ref while rendering, and do not assign to something a hook returned (give the

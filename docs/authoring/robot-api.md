@@ -45,6 +45,9 @@ plot(name, value)             # add a point (clock(), value) to the series calle
                               # as bands of colour in the lab's recorder strip. One kind per series: mixing them is an error
 plot(name, (x, y))            # a cyan dot at that place in the room. Dots of one name build up (nothing is drawn on hardware)
 plot(name, [(x, y, theta)])   # a cloud: a small violet arrow for each pose in the list. It replaces the last one of that name
+plot(name, [(x, y)])          # a yellow line through these places. It replaces the last one of that name
+plot(name, ["..#", ...])      # a grid laid over the room, a string for each row, as task.map is. It replaces the last one of that name
+plot(name, [])                # takes the cloud, the line or the grid of that name away
 print(...)                    # goes to the console panel
 ```
 
@@ -83,14 +86,20 @@ from setpoint import task     # also available as a global without importing
 task.start                    # (x, y, theta): where the rover starts, in the room's frame
 task.scan_at(pose)            # the readings a perfect scanner would give from pose = (x, y, theta), on the lesson's map
 task.random_pose()            # a random (x, y, theta) on open floor, at least 0.15 m from anything
+task.map                      # the room as rows of text, the top row first: "#" is blocked, "." is free
+task.cell                     # the side of one cell of the map, m
+task.top_left                 # (x, y): the map's top-left corner, in the room's frame
+task.goal                     # (x, y): the middle of the goal, in the room's frame
 ```
 
-These are the facts a lesson gives the robot, not things it senses: that is why they are not on `robot`. Chapter 8 adds the map as a grid and the goal here.
+These are the facts a lesson gives the robot, not things it senses: that is why they are not on `robot`.
 
 - **Read-only.** `task.start = ...` raises "task values are given by the lesson and cannot be changed."
 - **`task.start`** is a tuple in the room's frame: origin at the room's centre, x to the right, y up the screen, theta anticlockwise from +x in radians. In a run with `start: "random"` the lesson does not know it either, and reading it raises "This rover is set down at random, so the lesson cannot say where it starts. Working that out is the program's job."
 - **`task.scan_at(pose)`** gives the same beams as `robot.scan()`: as many as the rover's scanner has (36 on a rover without one), straight ahead first, then counter-clockwise, from the middle of the rover, `robot.RANGE_MAX` where nothing is in range, and no noise. On a rover whose scanner has no noise, `task.scan_at(robot.pose())` is `robot.scan()`. It knows the walls and the things that stand still; glass and moving objects are not on the map. From inside something, or outside the walls, every reading is 0, so such a guess scores badly by itself. Anything but three numbers raises "scan_at needs a pose: (x, y, theta)."
 - **`task.random_pose()`** is drawn evenly over the open floor, facing anywhere from -π to π, from a stream of its own: a run draws the same poses every time, another `seed` draws others, and asking for poses changes nothing else about the run (neither the sensors' noise nor Python's `random`).
+- **`task.map`** is a tuple of strings, so it cannot be changed by accident: `grid = list(task.map)` is a copy whose rows can be replaced. `task.map[row][col]` is one cell, the row first; rows count down from the top and columns from the left, both from 0. A cell is blocked when any part of an obstacle lies in it. The walls are the map's edge. In `plan-flat` it is 22 rows of 26, 80 cells blocked. Only some rooms have one: elsewhere `task.map`, `task.cell` and `task.top_left` raise "This lesson gives no map of its room, so there is no task.map." How a scene gets a map is in [codelab.md](codelab.md#the-map-a-lesson-gives-taskmap). A box that is put down while the program runs is not on it.
+- **`task.goal`** is the room's first goal, whatever the lab checks. In a room with none it raises "There is no goal in this lesson's room, so there is no task.goal."
 - **None of them takes time**, and `scan_at` is made to be called a great deal: see "How fast a filter runs" in [codelab.md](codelab.md#how-fast-a-filter-runs).
 - **On a real robot** every one of them raises "This lesson's task data is only available in the simulator." In an arm, motor or no-robot lab, the error says that there is no rover.
 

@@ -3,12 +3,14 @@
 import { Check, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
+import type { StateTone } from "@/components/robot/state-machine/model";
 import { type StageStatus, useReducedMotion } from "@/components/stage";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { lessons } from "@/lib/course";
-import { type ClipSpec, SceneError, clipWorld } from "@/lib/python";
+import { type ClipSpec, SceneError, clipToolbox, clipWorld } from "@/lib/python";
 import { tidyCode } from "./code-lab";
+import { SPEEDS, type Speed } from "./controller";
 import { useDelayed, useStable } from "./hooks";
 import { CodeText } from "./inline";
 import { type ClipOption, causeStretch, rightOption } from "./playback";
@@ -28,6 +30,13 @@ export type ClipQuizProps = {
   lanes?: Lane[];
   /** The states in the order of the lab's `machine`, so that the state lane gives each the colour it has in the lab. */
   states?: string[];
+  /** Colours for states that should have a particular one, as in the lab's `machine`: `{ "back up": "red" }`. */
+  colours?: Record<string, StateTone>;
+  /**
+   * How fast the clip plays to begin with: 1, 2, 4 or 16. The learner can choose another under the clip. A clip of
+   * more than 20 s offers the choice without being asked. The second showing, of the cause, is always at 1.
+   */
+  speed?: Speed;
   question: string;
   /** One per answer. Exactly one is `correct`. `feedback` is shown when the learner picks it; `lesson` is the slug of the lesson to revisit. */
   options: ClipOption[];
@@ -38,6 +47,8 @@ export type ClipQuizProps = {
 };
 
 const DEFAULT_LANES: Lane[] = ["wheels", "range"];
+/** A clip longer than this, s, has speeds to choose from. */
+const LONG_CLIP = 20;
 const STORE = "setpoint:clip:";
 
 type Kept = { picked: number; correct: boolean };
@@ -71,7 +82,7 @@ export function ClipQuiz(props: ClipQuizProps) {
   const made = useMemo<{ job: RunJob } | { problem: string }>(() => {
     try {
       if (!(replay.duration > 0)) return { problem: "A clip needs a `duration`: how many seconds of the run to keep." };
-      return { job: { code: tidyCode(replay.code), world: clipWorld(replay), maxTime: replay.duration } };
+      return { job: { code: tidyCode(replay.code), world: clipWorld(replay), maxTime: replay.duration, toolbox: clipToolbox(replay) } };
     } catch (error) {
       if (error instanceof SceneError) return { problem: error.message };
       throw error;
@@ -83,17 +94,19 @@ export function ClipQuiz(props: ClipQuizProps) {
   return <Clip {...props} options={options} job={made.job} right={right} />;
 }
 
-function Clip({ id, job, lanes: asked, states: rawStates, question, options, cause, title, right }: Omit<ClipQuizProps, "replay"> & { job: RunJob; right: number }) {
+function Clip({ id, job, lanes: asked, states: rawStates, colours: rawColours, speed, question, options, cause, title, right }: Omit<ClipQuizProps, "replay"> & { job: RunJob; right: number }) {
   const root = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const near = useSeen(root, { rootMargin: "500px" });
   const run = useComputedRun(job, near);
-  const player = usePlayer(run.take, frame, { autoplay: true });
+  const player = usePlayer(run.take, frame, { autoplay: true, speed });
   const reduced = useReducedMotion();
   const askedLanes = useStable(asked);
   const lanes = useMemo(() => lanesFor("rover", askedLanes ?? DEFAULT_LANES), [askedLanes]);
   const ownStates = useStable(rawStates);
-  const states = useMemo<StateLook | undefined>(() => (ownStates ? { states: ownStates } : undefined), [ownStates]);
+  const ownColours = useStable(rawColours);
+  const states = useMemo<StateLook | undefined>(() => (ownStates || ownColours ? { states: ownStates ?? [], colours: ownColours } : undefined), [ownStates, ownColours]);
+  const speeds = speed !== undefined || job.maxTime > LONG_CLIP ? SPEEDS : undefined;
   const slow = useDelayed(run.status === "running", 250);
 
   const key = id ? STORE + id : null;
@@ -115,7 +128,11 @@ function Clip({ id, job, lanes: asked, states: rawStates, question, options, cau
   const correct = answer === right;
 
   /** The second showing: from a second before the cause, pausing on it. */
-  const showCause = () => player.playTo(...causeStretch(cause.t, player.duration), reduced);
+  const showCause = () => {
+    // The second before the cause: at 16x nobody would see it.
+    player.setSpeed(1);
+    player.playTo(...causeStretch(cause.t, player.duration), reduced);
+  };
 
   const check = () => {
     if (picked === null || answered) return;
@@ -146,6 +163,7 @@ function Clip({ id, job, lanes: asked, states: rawStates, question, options, cau
         title={title}
         status={stageStatus}
         flags={flags}
+        speeds={speeds}
         over={answered ? <WorldNotes player={player} ring={cause} /> : undefined}
       >
         {run.status === "failed" && (

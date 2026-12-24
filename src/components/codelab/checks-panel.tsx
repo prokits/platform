@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { type CheckSpec, type Scene, describeCheck } from "@/lib/python";
 import { type LabController, useLab } from "./controller";
 import { CodeText } from "./inline";
+import { brokenLine, casesPassed } from "./verdict";
 
 /**
  * One character per check: "p" passed, "f" failed, "-" not decided yet.
@@ -61,7 +62,7 @@ export function ChecksPanel({
   /** The run on screen was practice in a lab that is passed by its project: what the project's button says. */
   practiceFor?: string;
   toCode?: { label: string; go: () => void };
-  /** The code cannot be changed, so a miss is not followed by advice to change it. */
+  /** The code cannot be changed, or the lab is there to be watched: a miss is not followed by advice to change it. */
   readOnly?: boolean;
 }) {
   const states = useLab(lab, (l) => decided(l, checks.length));
@@ -85,7 +86,6 @@ export function ChecksPanel({
   const good = cases?.filter((one) => one.passed).length ?? 0;
   const one = noun ? noun.toLowerCase() : "case";
   const many = `${one}s`;
-  const where = noun ? "on" : "in";
   // One case: every check holds. Several: as many cases pass as the lab asks for.
   const held = cases ? (result?.passed ?? false) : ran && passedCount === checks.length && !unjudged;
   // Practice that goes well is not a pass: the lab is passed by its project.
@@ -100,7 +100,7 @@ export function ChecksPanel({
   else if (ended && outcome.status === "stopped") verdict = "Not checked, because the run was stopped.";
   else if (cases && held && practiceFor !== undefined) verdict = `${total === 1 ? "Passed" : total === 2 ? "Both cases passed" : `All ${total} cases passed`}. This was practice: press ${practiceFor} to pass the lab.`;
   else if (ran && held && practiceFor !== undefined) verdict = `Every check passed. This was practice: press ${practiceFor} to pass the lab.`;
-  else if (cases && result?.broken?.length)
+  else if (cases && result?.enough && result.broken?.length)
     // Enough cases passed, and the run failed all the same: say which case broke a check no case may fail.
     verdict = (
       <span data-lab-broken>
@@ -110,7 +110,8 @@ export function ChecksPanel({
   else if (cases)
     verdict = (
       <>
-        {good} of {total} {total === 1 ? one : many} passed.{advice}
+        {good} of {total} {total === 1 ? one : many} passed.{result?.broken?.length ? ` ${brokenLine(result.broken, noun)}` : ""}
+        {advice}
       </>
     );
   else if (ended && !ran) verdict = "Not checked, because the program did not finish.";
@@ -121,13 +122,7 @@ export function ChecksPanel({
       </>
     );
   const praise = cases
-    ? good < total
-      ? `Passed ${where} ${good} of ${total} ${many}`
-      : total === 1
-        ? "Passed"
-        : total === 2
-          ? `Passed ${where} both ${many}`
-          : `Passed ${where} all ${total} ${many}`
+    ? casesPassed(good, total, noun)
     : checks.length === 1
       ? "Passed"
       : "All checks passed";

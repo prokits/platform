@@ -53,10 +53,10 @@ import { CodeEditor, type EditorError, type EditorHandle } from "./editor";
 import { Hints } from "./hints";
 import { CodeText } from "./inline";
 import { type LogRow, addRow, readRows, restoreValues, rowOf, valuesIn } from "./log";
-import { type Progress, STORAGE_PREFIX, progressIn, readSaved, saveLab, watchSaved } from "./saved";
+import { type Progress, STORAGE_PREFIX, keepPassing, progressIn, readSaved, saveLab, watchSaved } from "./saved";
 import { type LabMachine, MachinePanel, machineHeight } from "./machine";
 import { LOG_HEIGHT, RunLog } from "./run-log";
-import { useDelayed, useLessonLabel, useRuntimeStatus, useStable } from "./hooks";
+import { useAwake, useDelayed, useLessonLabel, usePassing, useRuntimeStatus, useStable } from "./hooks";
 import { ConsolePanel, OutputPanel } from "./output";
 import { LaptopStrip, PhoneCode, type PhoneCodeHandle, useNarrowScreen } from "./phone";
 import { type Lane, RecorderStrip, lanesFor, recorderHeight } from "./recorder";
@@ -64,6 +64,7 @@ import { type LabSetup, type SharedRun, registerLab } from "./registry";
 import { ToolboxPane, useToolbox } from "./toolbox-pane";
 import { Transport } from "./transport";
 import { VariantChips } from "./variants";
+import { brokenLine, casesMissed, casesPassed } from "./verdict";
 import { GhostChips } from "./ghosts";
 import { LabViewport, ViewportValues, sensorsRead } from "./viewports";
 
@@ -122,6 +123,12 @@ export type CodeLabProps = {
   scene?: SceneInput;
   /** The code the learner starts from. A leading blank line and shared indentation are removed. */
   starter: string;
+  /**
+   * Open with the learner's own program from another lab, on this page or an earlier one: the last that passed the lab
+   * with this `id`. `starter` is what the lab opens with when there is none, so write it as that lab solved. A lab that
+   * can be edited starts from a copy and keeps its own changes; the other lab's program is never touched.
+   */
+  program?: { lab: string };
   /** A working answer. "Show solution" unlocks after three runs that do not pass. */
   solution?: string;
   /** What a passing run looks like. Without any, every run that finishes counts as a pass. */
@@ -213,6 +220,8 @@ export type CodeLabProps = {
   height?: number;
   /** The code can be run but not changed, and nothing is saved. */
   readOnly?: boolean;
+  /** The lab is there to be watched, whatever its checks say: a run that misses them is not followed by advice to change the code. `gate="ran"` sets it. */
+  watched?: boolean;
   /** Run once, by itself, the first time the lab scrolls into view. */
   autoRun?: boolean;
   /** Save the learner's code under this name instead of `id`. */
@@ -351,6 +360,8 @@ export function CodeLab(props: CodeLabProps) {
   const origin = useMemo<LabOrigin>(() => ({ scene, variants, noise, pen, show, rover, autopilot }), [worldsKey]);
   const realLabel = realism?.label;
   const switchOf = useMemo(() => (realLabel ? { label: realLabel, on: real, set: setReal } : undefined), [realLabel, real]);
+  // The program another lab was passed with, which this one opens with in place of its starter.
+  const carried = usePassing(props.program?.lab);
 
   if ("problem" in resolved) {
     return (
@@ -361,7 +372,7 @@ export function CodeLab(props: CodeLabProps) {
     );
   }
   // A different lab (or a different save slot) starts from scratch.
-  return <Lab key={`${props.storageKey ?? props.id}:${kind}`} {...props} worlds={resolved.worlds} base={resolved.base} origin={origin} realism={switchOf} />;
+  return <Lab key={`${props.storageKey ?? props.id}:${kind}`} {...props} starter={carried ?? props.starter} own={carried !== null} worlds={resolved.worlds} base={resolved.base} origin={origin} realism={switchOf} />;
 }
 
 /** What the lesson wrote to say where a lab runs: the stuff a replay link carries, since the worlds made from it are far too big to. */
@@ -382,6 +393,8 @@ function Lab({
   project: rawProject,
   consoleLines,
   starter: rawStarter,
+  program,
+  own,
   solution: rawSolution,
   checks: rawChecks,
   maxTime: givenTime,
@@ -397,6 +410,7 @@ function Lab({
   lesson: givenLesson,
   height,
   readOnly = false,
+  watched = false,
   autoRun = false,
   storageKey,
   onPass,
@@ -404,7 +418,7 @@ function Lab({
   hardware,
   children,
   className,
-}: Omit<CodeLabProps, "scene" | "variants" | "noise" | "pen" | "show" | "rover" | "autopilot" | "realism"> & { worlds: LabWorld[]; base: Scene; origin: LabOrigin; realism?: RealismSwitch }) {
+}: Omit<CodeLabProps, "scene" | "variants" | "noise" | "pen" | "show" | "rover" | "autopilot" | "realism"> & { /** The starter is the learner's own program, from the lab `program` names. */ own: boolean; worlds: LabWorld[]; base: Scene; origin: LabOrigin; realism?: RealismSwitch }) {
   /** A program with no robot: no picture, no playback, no recorder. The console takes their place. */
   const numbers = kind === "python";
   const maxTime = givenTime ?? (numbers ? NUMBERS_MAX_TIME : DEFAULT_MAX_TIME);
@@ -479,13 +493,15 @@ function Lab({
     () => "",
   );
   const passedBefore = useLab(lab, (l) => l.passedBefore);
-  const watching = useLab(lab, (l) => l.phase === "live" && l.duration > 0.05);
+  // Something to look at: time passing, or, from a program that is over at once, what it drew on the floor (a route, a grid, a cloud).
+  const watching = useLab(lab, (l) => (l.phase === "live" && l.duration > 0.05) || (l.phase === "ended" && l.duration <= 0.05 && !l.outcome?.error && l.takes.some((take) => take.drew)));
   const computeMs = useLab(lab, (l) => l.computeMs);
   const ranCode = useLab(lab, (l) => l.code);
   const hintsOpen = useLab(lab, (l) => l.hintsOpen);
   const said = useSyncExternalStore(notice.subscribe, notice.get, notice.get);
   const docVersion = useSyncExternalStore(doc.subscribe, doc.getVersion, doc.getVersion);
   const starting = useDelayed(phase === "starting", 160);
+  const awake = useAwake();
   const dirty = useSyncExternalStore(
     doc.subscribe,
     () => doc.value !== starter,
@@ -571,6 +587,7 @@ function Lab({
       const inProject = lab.project ? projectOrigin.current : null;
       const variant = inProject ? inProject.variants[index] : origin.variants?.[index];
       const limit = lab.worlds[index]?.maxTime ?? lab.project?.maxTime ?? maxTime;
+      const within = (lab.worlds[index]?.checks ?? lab.project?.checks ?? checks).find((check) => check.type === "estimate")?.within;
       return {
         sim: SIM_VERSION,
         kind,
@@ -588,10 +605,13 @@ function Lab({
         // A replay has no checks to say the floor should be tinted, so the link says it.
         ...(origin.show === undefined && !cover ? {} : { show: { ...origin.show, ...(cover ? { coverage: true } : {}) } }),
         ...(limit === DEFAULT_MAX_TIME ? {} : { maxTime: limit }),
+        // How the lab's recorder looked: the machine's states in order, their colours, and the limit on the estimate.
+        ...(machine ? { states: machine.states, ...(machine.colours ? { colours: machine.colours } : {}) } : {}),
+        ...(within === undefined ? {} : { within }),
         ...(tools.length > 0 ? { toolbox: tools } : {}),
       };
     },
-    [lab, kind, id, origin, maxTime, cover],
+    [lab, kind, id, origin, maxTime, cover, machine, checks],
   );
 
   /** "Copy a link to this run": the address that plays the run on screen again, on the clipboard. False when it could not be put there. */
@@ -632,7 +652,11 @@ function Lab({
       onPass,
       onResult: (result) => {
         // In a lab with a project, an ordinary run is practice: it can go well without passing the lab.
-        if (result.passed && result.run !== "practice") saved.current.passed = true;
+        if (result.passed && result.run !== "practice") {
+          saved.current.passed = true;
+          // For the labs that open with this one's program.
+          if (!result.usedSolution && !readOnly) keepPassing(id, result.code);
+        }
         // The run log: a row for every run of the learner's own program that got as far as its variables.
         if (logged && !result.usedSolution) {
           const row = rowOf(result, log);
@@ -966,6 +990,10 @@ function Lab({
     "--log-height": `${LOG_HEIGHT}px`,
   } as CSSProperties;
   const hasText = children != null && children !== false;
+  // Beside the file's name: that it cannot be changed here, and in a lab that opens with another lab's program, whose it is.
+  const whose = program && awake && file === "main" && (readOnly || !dirty) ? (own ? "Your program" : "The course's program") : "";
+  const fixed = phone && file === "main" && hasBlanks ? "Fill in the blanks" : readOnly || file === "solution" || phone ? "Read only" : "";
+  const tag = file === "toolbox" ? "" : whose && readOnly ? `${whose}, read only` : whose || fixed;
 
   return (
     <section
@@ -1100,9 +1128,11 @@ function Lab({
               ) : (
                 <span className="font-mono text-xs font-medium text-ink-2">main.py</span>
               )}
-              {file !== "toolbox" && (readOnly || file === "solution" || phone) && (
+              {tag && (
                 // A phone has no room for this beside two tabs and the solution's button. The blanks are plain to see.
-                <span className={cn("whitespace-nowrap rounded-xs bg-sunken px-1.5 py-0.5 text-2xs font-bold text-ink-3", toolbox && solution !== undefined && "@max-md/lab:hidden")}>{phone && file === "main" && hasBlanks ? "Fill in the blanks" : "Read only"}</span>
+                <span className={cn("truncate rounded-xs bg-sunken px-1.5 py-0.5 text-2xs font-bold text-ink-3", toolbox && solution !== undefined && "@max-md/lab:hidden")} data-lab-tag>
+                  {tag}
+                </span>
               )}
               <div className="ml-auto flex items-center gap-0.5">
                 {solution !== undefined && (
@@ -1200,7 +1230,7 @@ function Lab({
             caseLabel={onSim && cases ? world.label : ""}
             noun={onSim && projectRun ? projectRun.noun : undefined}
             practiceFor={practice ? project?.label : undefined}
-            readOnly={readOnly}
+            readOnly={readOnly || watched}
             // One column wide and showing the picture: after a miss, the checks are where the learner is reading, so the way back to the code goes there.
             toCode={pane === "sim" && !numbers && !readOnly ? { label: phone && !hasBlanks ? "See the code" : "Edit the code", go: backToCode } : undefined}
           />
@@ -1388,7 +1418,15 @@ function Status({
   } else if (phase === "ended" && kept.length > 0) {
     // A lab that saves functions: the pass is the moment they go into the toolbox.
     icon = <Check className="size-4" strokeWidth={3} />;
-    text = <CodeText text={`Passed. ${callList(kept)} ${kept.length === 1 ? "is" : "are"} in your toolbox now.`} />;
+    // One line on a phone holds one name.
+    text = (
+      <>
+        <span className={kept.length > 1 ? "@max-md/lab:hidden" : undefined}>
+          <CodeText text={`Passed. ${callList(kept)} ${kept.length === 1 ? "is" : "are"} in your toolbox now.`} />
+        </span>
+        {kept.length > 1 && <span className="@md/lab:hidden">Passed. {kept.length} functions are in your toolbox now.</span>}
+      </>
+    );
     tone = "text-green";
   } else if (phase === "ended" && outcome) {
     if (outcome.error && outcome.status !== "stopped") {
@@ -1414,9 +1452,11 @@ function Status({
         tone = "text-ink";
       } else {
         text = casesMissed(good, counted.length, result.run === "project" ? noun : undefined);
-        // A check no case may fail did not hold: name the case and what happened in it, since the count alone can read as a pass.
+        // A check no case may fail did not hold: say in how many cases, since the count alone can read as a pass. When it
+        // was one case, and all that stood in the way, name the case and what happened in it.
         const broke = result.broken?.[0];
-        if (broke) text = `${text} ${broke.world === "" ? "" : `${broke.world}: `}${broke.check.short ?? broke.check.message}.`.replace(/\.\.$/, ".");
+        if (broke && result.enough && result.broken?.length === 1) text = `${text} ${broke.world === "" ? "" : `${broke.world}: `}${broke.check.short ?? broke.check.message}.`.replace(/\.\.$/, ".");
+        else if (broke) text = `${text} ${brokenLine(result.broken, result.run === "project" ? noun : undefined)}`;
         tone = "text-ink-2";
       }
     } else {
@@ -1425,10 +1465,12 @@ function Status({
       const held = outcome.checks.filter((check) => check.pass).length;
       // A run that ended at the bottom of the stairs did not finish: say what ended it.
       const fall = lab.recording?.falls[0];
-      const time = fall ? `Fell down the stairs at ${fall.t.toFixed(1)} s` : limit ? `Stopped at the ${maxTime} s time limit` : timed ? `Finished in ${outcome.programTime.toFixed(2)} s` : "Finished";
+      // A program that never sleeps takes no time: there is no number to quote.
+      const took = timed && outcome.programTime >= 0.005 ? ` in ${outcome.programTime.toFixed(2)} s` : "";
+      const time = fall ? `Fell down the stairs at ${fall.t.toFixed(1)} s` : limit ? `Stopped at the ${maxTime} s time limit` : `Finished${took}`;
       if (passed && checks > 0) {
         icon = <Check className="size-4" strokeWidth={3} />;
-        text = limit ? `Passed. ${time}.` : timed ? `Passed in ${outcome.programTime.toFixed(2)} s` : "Passed";
+        text = limit ? `Passed. ${time}.` : `Passed${took}`;
         tone = "text-green";
       } else if (practice && result?.passed && checks > 0) {
         icon = <Check className="size-4 text-green" strokeWidth={3} />;
@@ -1471,20 +1513,6 @@ function Status({
       <span className="truncate">{text}</span>
     </div>
   );
-}
-
-/** "Passed in both cases", "Passed on all 3 tracks": how a run that passed says how many. */
-export function casesPassed(good: number, total: number, noun?: string): string {
-  const many = noun ? `${noun.toLowerCase()}s` : "cases";
-  const where = noun ? "on" : "in";
-  if (good < total) return `Passed ${where} ${good} of ${total} ${many}`;
-  return total === 1 ? "Passed" : total === 2 ? `Passed ${where} both ${many}` : `Passed ${where} all ${total} ${many}`;
-}
-
-/** "1 of 3 tracks passed.": how a run that did not pass says how many did. */
-export function casesMissed(good: number, total: number, noun?: string): string {
-  const one = noun ? noun.toLowerCase() : "case";
-  return `${good} of ${total} ${total === 1 ? one : `${one}s`} passed.`;
 }
 
 /** How long the picture says that the rover was picked up, s of the run. */

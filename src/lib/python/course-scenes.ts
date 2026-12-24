@@ -8,8 +8,9 @@
  * watches: in a room much wider than this it is a speck on a phone. Where a lesson needs a long room, `view`
  * shows only the part where things happen.
  */
-import { CARGO, type Obstacle, type Track, type World, boxOnLine, raceA, raceB, room, stationLoop, stoolLegs, testLoop } from "@/lib/sim";
-import type { RoverScene } from "./types";
+import { CARGO, type Goal, type Obstacle, type Track, type World, boxOnLine, raceA, raceB, room, stationLoop, stoolLegs, testLoop } from "@/lib/sim";
+import { MAP_CELL } from "./lesson-map";
+import type { RoverScene, SceneItem } from "./types";
 
 const FRONT = 0.09;
 
@@ -207,6 +208,17 @@ const particleRoom: RoverScene = {
 };
 
 /**
+ * What `shelf: true` puts in the flat (lesson 8.5's last errand, and chapter 11): the package on the bookshelf's bottom
+ * shelf, 4 cm across as the arm of chapters 9 and 11 picks it, and the place to park beside it, in the bay. Parked there
+ * the rover's side is 12 cm from the package's middle.
+ */
+export const SHELF: { on: string; item: SceneItem; goal: Goal } = {
+  on: "Bookshelf",
+  item: { id: "package", x: 0.64, y: -0.3, size: 0.04, label: "Package" },
+  goal: { id: "shelf", x: 0.85, y: -0.3, r: 0.08, label: "Shelf", noun: "spot" },
+};
+
+/**
  * Chapter 8 (and 7.6, with a random start). A flat with a bookshelf that walls off a bay, a cabinet, a table and a
  * pillar; the dock is in the bay. Sizes are chosen so that 10 cm cells fall on the bookshelf's top edge: laid over
  * this room, a 26 × 22 grid has 80 blocked cells (widgets.md S25), and the rover starts in the middle of cell (3, 2).
@@ -225,9 +237,10 @@ const planFlat: RoverScene = {
       { kind: "circle", x: -0.25, y: 0.8, r: 0.025, label: "Table" },
       { kind: "circle", x: -0.2, y: -0.55, r: 0.07, label: "Pillar" },
     ],
-    goals: [{ id: "dock", x: 1.0, y: -0.75, r: 0.08, label: "Dock" }],
+    goals: [{ id: "dock", x: 1.0, y: -0.75, r: 0.08, label: "Dock", noun: "dock" }],
     start: { x: -0.95, y: 0.85, theta: -1.571 },
   },
+  map: { cell: MAP_CELL },
   scanner: 36,
   noise: { range: 0.01 },
 };
@@ -533,7 +546,7 @@ export const COURSE_SCENE_SUMMARIES: Record<CourseSceneName, string> = {
   "test-loop-cargo-clockwise": "The test loop, clockwise, with the cargo rover.",
   "station-loop": "The test loop with four stripes across the tape, a quarter of a lap (1.17 m) apart, the first at the start.",
   "particle-room": "A 2.4 by 2.0 m room with a sofa, a cabinet and a post, and a 36-reading scanner. No two places in it look alike.",
-  "plan-flat": "A 2.6 by 2.2 m flat: a bookshelf walls off a bay with the dock in it; a cabinet, a table's four legs and a pillar stand in the rest. The rover starts in the top-left corner, facing down the screen, with a 36-reading scanner.",
+  "plan-flat": "A 2.6 by 2.2 m flat: a bookshelf walls off a bay with the dock in it; a cabinet, a table's four legs and a pillar stand in the rest. The rover starts in the top-left corner, facing down the screen, with a 36-reading scanner, and the program is given a map of 10 cm cells. `shelf: true` adds a package on the bookshelf's bottom shelf and the goal `shelf` beside it.",
   "race-a": "The line race's first practice track: a rounded rectangle 2.2 by 1.6 m, 7.08 m round. Cargo rover. Par 17.7 s.",
   "race-b": "The second practice track: 7.76 m, with a bay of 25 cm curves both ways pushed into its top side. Cargo rover. Par 20.4 s.",
   "box-on-line": "The test loop with a box across the tape on the top straight, and marks `east` and `west` on its faces. Cargo rover.",

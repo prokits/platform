@@ -1,8 +1,8 @@
 import { type Vec2, clamp } from "@/lib/math/vec";
 import { type Pose, robotToWorld, stepUnicycle, wheelsToTwist, twistToWheels } from "./diffdrive";
-import { type CompiledWorld, type World, compileWorld, discCollides, hasMotion, insideGoal, motionOffset, nearestPoint, raycast, reflectanceAt, worldAt } from "./world";
+import { type CompiledWorld, type Obstacle, type World, compileWorld, discCollides, hasMotion, insideGoal, isThere, motionOffset, nearestPoint, raycast, reflectanceAt, shiftObstacle, worldAt } from "./world";
 import { type Rng, createRng } from "./rng";
-import { type UltrasonicReading, lidarWorld, softWorld, ultrasonic } from "./sensors";
+import { type UltrasonicReading, insideSolid, lidarWorld, packWorld, softWorld, ultrasonic } from "./sensors";
 
 /** Physical description of the course's reference rover (a small two-wheeled robot). */
 export type RoverParams = {
@@ -132,6 +132,8 @@ export class Rover {
    */
   senses: Rng | null = null;
   private moving: boolean;
+  /** True when something moves on a script, so the room is another one at every step. */
+  private scripted: boolean;
   /** The scene without its glass, for the scanner, and its soft things alone, for the sonar. Rebuilt when the scene moves. */
   private seen: { of: CompiledWorld; light: CompiledWorld; soft: CompiledWorld | null } | null = null;
   /** True when the distance sensor has a rate, a lateness or outliers of its own, so its readings are made on a clock. */
@@ -167,6 +169,7 @@ export class Rover {
     this.params = { ...DEFAULT_ROVER, ...params };
     this.noise = noise;
     this.moving = hasMotion(world);
+    this.scripted = world.obstacles.some((o) => o.motion !== undefined);
     this.scene = worldAt(world, 0);
     this.cw = compileWorld(this.scene);
     this.rng = createRng(seed);
@@ -208,22 +211,46 @@ export class Rover {
     this.bumper = false;
   }
 
-  /** Move the scripted obstacles on by one step. One that runs into the rover pushes it along. Returns true if the rover was pushed. */
+  /**
+   * Something has just been put down where the rover is: the rover is pushed aside, the shortest way that is free.
+   * Returns false when it was not in the way. With no way out it stays, held where it is.
+   */
+  private pushedOut(o: Obstacle): boolean {
+    const r = this.params.bodyRadius;
+    const alone = compileWorld({ ...this.scene, walled: false, obstacles: [o] });
+    if (!discCollides(alone, this.pose, r) && !insideSolid(packWorld(alone), this.pose.x, this.pose.y)) return false;
+    const solid = packWorld(this.cw);
+    for (let d = 0.001; d < 1; d += 0.001) {
+      for (let k = 0; k < 16; k++) {
+        const at = { ...this.pose, x: this.pose.x + d * Math.cos((k * Math.PI) / 8), y: this.pose.y + d * Math.sin((k * Math.PI) / 8) };
+        if (discCollides(this.cw, at, r) || insideSolid(solid, at.x, at.y)) continue;
+        this.pose = at;
+        return true;
+      }
+    }
+    return true;
+  }
+
+  /** Move the scripted obstacles on by one step, and put down those whose time has come. One that runs into the rover pushes it along. Returns true if the rover was pushed. */
   private advanceScene(dt: number): boolean {
     const r = this.params.bodyRadius;
     const t0 = this.time;
     const t1 = this.time + dt;
+    const landed = this.world.obstacles.filter((o) => isThere(o, t1) && !isThere(o, t0));
+    // Between two landings, a room where nothing else moves stands still: keep it, and everything worked out from it.
+    if (landed.length === 0 && !this.scripted) return false;
     this.scene = worldAt(this.world, t1);
     this.cw = compileWorld(this.scene);
+    if (landed.some((o) => this.pushedOut(o))) return true;
     if (!discCollides(this.cw, this.pose, r)) return false;
     let px = 0;
     let py = 0;
-    this.world.obstacles.forEach((o, i) => {
-      if (!o.motion) return;
+    this.world.obstacles.forEach((o) => {
+      if (!o.motion || !isThere(o, t1)) return;
       const a = motionOffset(o.motion, t0);
       const b = motionOffset(o.motion, t1);
       if (a.x === b.x && a.y === b.y) return;
-      const alone = compileWorld({ ...this.scene, walled: false, obstacles: [this.scene.obstacles[i]] });
+      const alone = compileWorld({ ...this.scene, walled: false, obstacles: [shiftObstacle(o, b)] });
       if (discCollides(alone, this.pose, r)) {
         px += b.x - a.x;
         py += b.y - a.y;

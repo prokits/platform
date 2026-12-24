@@ -12,6 +12,9 @@ function reason(outcome: RunOutcome | null | undefined): string {
   return outcome.checks.find((check) => !check.pass)?.message ?? "";
 }
 
+/** A call longer than this, in characters, is left off its chip: two of them would not fit in the row. The chip's name still says it. */
+const LONG_CALL = 22;
+
 /**
  * One chip for each world the program runs in. A chip shows whether the program passed there, and choosing
  * it puts that world in the picture: its scene before a run, its replay afterwards.
@@ -37,7 +40,7 @@ export function VariantChips({ lab, worlds }: { lab: LabController; worlds: LabW
             aria-pressed={selected}
             // The name starts with the words on the chip, as they read there.
             aria-label={`${[world.label, call, gauge].filter(Boolean).join(" ")}: ${said}`}
-            title={why || undefined}
+            title={why || (call.length > LONG_CALL ? call : undefined)}
             onClick={() => lab.select(i)}
             data-variant={verdict}
             className={cn(
@@ -59,7 +62,7 @@ export function VariantChips({ lab, worlds }: { lab: LabController; worlds: LabW
             {/* A flex row does not draw the spaces. They keep the words apart for a program that compares them with the name. */}
             {world.label}{" "}
             {/* A case that tries the learner's function shows the call it makes. */}
-            {call && <span className="font-mono text-xs font-medium text-ink-3">{call}</span>}{" "}
+            {call && call.length <= LONG_CALL && <span className="font-mono text-xs font-medium text-ink-3">{call}</span>}{" "}
             {gauge && (
               <span className="tabular text-xs font-bold text-ink-3" data-variant-gauge>
                 {gauge}

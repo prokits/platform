@@ -115,11 +115,14 @@ const ROOM_NAMES = (() => {
   return names;
 })();
 
+/** Scenes made from a number, on demand: "track-12", "vacuum-room-3". See `generatedTrack` and `generatedRoom` in src/lib/python/scenes.ts. */
+const GENERATED_ROOM = /^(?:track|vacuum-room)-\d{1,9}$/;
+
 /** A `scene` attribute that names a room must name one that exists. */
 function roomScene(where, tag, value) {
   const text = String(value ?? "");
   const name = /^[\w-]+$/.test(text) ? text : (text.match(/base:\s*"([^"]+)"/) ?? [])[1];
-  if (name && ROOM_NAMES.size > 0 && !ROOM_NAMES.has(name)) error(where, `<${tag}> asks for the room "${name}", which does not exist. See the scene list in docs/authoring/lesson-authoring.md`);
+  if (name && ROOM_NAMES.size > 0 && !ROOM_NAMES.has(name) && !GENERATED_ROOM.test(name)) error(where, `<${tag}> asks for the room "${name}", which does not exist. See the scene list in docs/authoring/lesson-authoring.md`);
 }
 
 const attrValue = (node, name) => {

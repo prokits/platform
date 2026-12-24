@@ -35,6 +35,8 @@ type PyFunction = ((...args: unknown[]) => unknown) & { callPromising: (...args:
 
 const scope = self as unknown as WorkerScope;
 const post = (message: FromWorker, transfer: Transferable[] = []): void => scope.postMessage(message, transfer);
+/** Seconds a `while` loop may go round without sleep() in the cases after one that was stopped for it. The first gets 4. */
+const LATER_PATIENCE = 1;
 
 let session: Session | null = null;
 let runProgram: PyFunction | null = null;
@@ -134,16 +136,30 @@ function runChecks(specs: CheckSpec[], notes: LabNote[], scene: RunRequest["scen
   // A note can ask which checks passed: `sim.checks` is a list of True and False, in the order the lab lists them.
   let noteJson: string | null = null;
   const noteText = (): string => (noteJson ??= JSON.stringify({ ...sim.simObject(facts), checks: checks.map((check) => check.pass) }));
+  said.push(...remarks(notes.filter((note) => note.on === undefined || note.on === (passed ? "pass" : "fail")), noteText));
+  return { checks, notes: said };
+}
+
+/** What the notes that hold for this run say. One that cannot be worked out says nothing: it is the lab's, not the learner's. */
+function remarks(notes: LabNote[], simText: () => string): string[] {
+  const said: string[] = [];
   for (const note of notes) {
-    if ((note.on === "fail" && passed) || (note.on === "pass" && !passed)) continue;
     try {
-      const verdict = JSON.parse(String(checkExpression?.(note.when, noteText()))) as { ok: boolean; error?: string };
-      if (verdict.ok && !verdict.error) said.push(filled(note.text, noteText()));
+      const verdict = JSON.parse(String(checkExpression?.(note.when, simText()))) as { ok: boolean; error?: string };
+      if (verdict.ok && !verdict.error) said.push(filled(note.text, simText()));
     } catch {
-      // Not worth a message: the note is the lab's, not the learner's.
+      // Python would not even read it.
     }
   }
-  return { checks, notes: said };
+  return said;
+}
+
+/** A program that stopped with an error is not judged. What the lab has to say about that kind of error (`on: "error"`) still goes with it. */
+function afterError(notes: LabNote[], sim: SimSession | NumbersSession, error: LabError | undefined): Judged {
+  const mine = notes.filter((note) => note.on === "error");
+  if (mine.length === 0) return { checks: [], notes: [] };
+  const text = JSON.stringify({ ...sim.simObject(sim.facts("ok")), checks: [], error: error?.type ?? "" });
+  return { checks: [], notes: remarks(mine, () => text) };
 }
 
 /** The values the lab logs: what each named top-level variable held when the program ended. */
@@ -191,6 +207,8 @@ async function run(request: RunRequest): Promise<void> {
 
   // One program, one world after another. A lab without variants has a single world.
   const worlds: LabWorld[] = request.worlds?.length ? request.worlds : [{ label: "", scene: request.scene, noise: request.noise }];
+  // One case has gone round a loop for ever: the next is stopped sooner, so that nobody waits out every case in turn.
+  let hurry: { patience?: number } = {};
   for (let index = 0; index < worlds.length && !broken; index++) {
     const world = worlds[index];
     const maxTime = world.maxTime ?? request.maxTime;
@@ -200,13 +218,14 @@ async function run(request: RunRequest): Promise<void> {
       session = numbers;
       post({ type: "started", runId, world: index, layout: null });
       try {
-        result = JSON.parse(String(runProgram(withCall(request.code, world.call), JSON.stringify({ ...numbers.config(), ...extra })))) as ProgramResult;
+        result = JSON.parse(String(runProgram(withCall(request.code, world.call), JSON.stringify({ ...numbers.config(), ...hurry, ...extra })))) as ProgramResult;
       } catch (error) {
         result = crashed(error);
         broken = true;
       }
+      if (result.error?.type === "Stuck") hurry = { patience: LATER_PATIENCE };
       numbers.finish();
-      const judged: Judged = result.status === "error" ? { checks: [], notes: [] } : runChecks(world.checks ?? request.checks, request.notes ?? [], world.scene, numbers, "ok");
+      const judged: Judged = result.status === "error" ? afterError(request.notes ?? [], numbers, result.error) : runChecks(world.checks ?? request.checks, request.notes ?? [], world.scene, numbers, "ok");
       const logged = loggedValues(request.log);
       session = null;
       post({
@@ -236,11 +255,12 @@ async function run(request: RunRequest): Promise<void> {
     session = sim;
     post({ type: "started", runId, world: index, layout: sim.layout });
     try {
-      result = JSON.parse(String(runProgram(withCall(request.code, world.call), JSON.stringify({ ...sim.config(), ...extra })))) as ProgramResult;
+      result = JSON.parse(String(runProgram(withCall(request.code, world.call), JSON.stringify({ ...sim.config(), ...hurry, ...extra })))) as ProgramResult;
     } catch (error) {
       result = crashed(error);
       broken = true;
     }
+    if (result.error?.type === "Stuck") hurry = { patience: LATER_PATIENCE };
     if (result.status === "time-limit" && sim.fellAt !== null) {
       // Over the edge: the run is over, and it is judged as a run that ended, not as one that ran out of time.
       result = { ...result, status: "ok" };
@@ -252,7 +272,7 @@ async function run(request: RunRequest): Promise<void> {
     } else if (result.status === "time-limit") sim.out("system", `The run reached its ${maxTime} s time limit and was stopped.`);
     sim.finish();
     const programTime = sim.facts("ok").programTime;
-    const judged: Judged = result.status === "error" ? { checks: [], notes: [] } : runChecks(specs, request.notes ?? [], world.scene, sim, result.status);
+    const judged: Judged = result.status === "error" ? afterError(request.notes ?? [], sim, result.error) : runChecks(specs, request.notes ?? [], world.scene, sim, result.status);
     const logged = loggedValues(request.log);
     session = null;
     post({

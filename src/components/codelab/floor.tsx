@@ -3,13 +3,14 @@
 import { useId } from "react";
 import { useWorld } from "@/components/stage";
 import type { Vec2 } from "@/lib/math/vec";
+import type { SceneItem } from "@/lib/python";
 import type { Goal, World as SimWorld } from "@/lib/sim";
 import type { FloorCover } from "./cover";
 
 /**
  * What a rover room's floor can have on it beyond walls, boxes and tape, drawn by the lab's own picture on top of
  * the shared room: floor that ends (the top of the stairs), the tint of the floor the rover has been over,
- * checkpoints that are only there to be passed, and the seats of stools.
+ * checkpoints that are only there to be passed, the seats of stools, a box being put down, and things on the furniture.
  */
 
 /**
@@ -181,6 +182,81 @@ export function BeepMark({ at, radius }: { at: Vec2; radius: number }) {
       <path d={arc(5)} strokeWidth={2.25} />
       <path d={arc(10)} strokeWidth={2} opacity={0.65} />
       <path d={arc(15)} strokeWidth={1.75} opacity={0.35} />
+    </g>
+  );
+}
+
+/** How long a box takes to come down, s. It stands on the floor from the moment it lands. */
+const DROP_SECONDS = 0.3;
+
+/**
+ * Boxes on their way down: in the last moments before one lands it is drawn over the room, larger the higher it still
+ * is, with its shadow closing in under it. Once it stands on the floor the shared room draws it, as any other box.
+ */
+export function FallingBoxes({ world, t }: { world: SimWorld; t: number }) {
+  const w = useWorld();
+  const falling = world.obstacles.flatMap((o) => (o.kind === "rect" && o.appears !== undefined && t < o.appears - 1e-6 && t > o.appears - DROP_SECONDS ? [o] : []));
+  if (falling.length === 0) return null;
+  return (
+    <g data-lab-falling={falling.length} aria-hidden>
+      {falling.map((o, i) => {
+        // Height left to fall, 1 to 0, as something dropped covers it: slowly at first.
+        const done = 1 - ((o.appears ?? 0) - t) / DROP_SECONDS;
+        const height = 1 - done * done;
+        const width = w.s(o.w);
+        const depth = w.s(o.h);
+        const scale = 1 + 0.45 * height;
+        const lift = 0.35 * depth * height;
+        return (
+          <g key={i} transform={`translate(${w.x(o.x)} ${w.y(o.y)})`}>
+            <rect x={-width / 2} y={-depth / 2 + 3} width={width} height={depth} rx={3} fill="var(--scene-shadow)" opacity={1 - 0.6 * height} />
+            <g transform={`translate(0 ${-lift}) scale(${scale})`}>
+              <rect x={-width / 2} y={-depth / 2} width={width} height={depth} rx={3} fill="var(--crate)" stroke="var(--crate-edge)" strokeWidth={1.5} />
+              <rect x={-width / 2} y={-depth * 0.09} width={width} height={depth * 0.18} fill="var(--crate-tape)" />
+            </g>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** Things standing on the furniture, such as the package on the flat's shelf: small boxes at their true size, and never too small to see. */
+export function Items({ items }: { items?: readonly SceneItem[] }) {
+  const w = useWorld();
+  if (!items || items.length === 0) return null;
+  return (
+    <g data-lab-items={items.length}>
+      {items.map((item) => {
+        const side = Math.max(7, w.s(item.size));
+        const x = w.x(item.x) - side / 2;
+        const y = w.y(item.y) - side / 2;
+        return (
+          <g key={item.id}>
+            <title>{item.label ?? item.id}</title>
+            <rect x={x} y={y} width={side} height={side} rx={1.5} fill="var(--orange)" stroke="var(--ink)" strokeWidth={1.25} />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/**
+ * The names of the pads again, where the shared room wrote them (see `WorldScene`): a planned route ends at a pad and
+ * runs across its name, so with a route on the floor the names go on top of it.
+ */
+export function GoalNames({ goals, reached }: { goals: readonly Goal[]; reached: readonly string[] }) {
+  const w = useWorld();
+  return (
+    <g aria-hidden data-lab-goal-names>
+      {goals.map((goal) =>
+        goal.label ? (
+          <text key={goal.id} x={w.x(goal.x)} y={w.y(goal.y) - w.s(goal.r) - 7} textAnchor="middle" fill={reached.includes(goal.id) ? "var(--green)" : "var(--ink-2)"} stroke="var(--mat)" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" className="pointer-events-none text-xs font-bold">
+            {goal.label}
+          </text>
+        ) : null,
+      )}
     </g>
   );
 }

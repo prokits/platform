@@ -24,13 +24,12 @@ import { ReplayViewport } from "./viewports";
  * through once, the first time `frame` is well on screen. With reduced motion the run is shown finished instead,
  * and Play is there for whoever wants to watch.
  */
-export function usePlayer(take: Recording | null, frame: RefObject<Element | null>, options: { autoplay?: boolean; at?: number } = {}): Player {
-  const player = useConst(() => new Player());
+export function usePlayer(take: Recording | null, frame: RefObject<Element | null>, options: { autoplay?: boolean; at?: number; speed?: number } = {}): Player {
+  const { autoplay = false, at = 0, speed = 1 } = options;
+  const player = useConst(() => new Player(speed));
   const reduced = useReducedMotion();
   const seen = useSeen(frame, { threshold: 0.4 });
   const started = useRef<Recording | null>(null);
-  const { autoplay = false, at = 0 } = options;
-
   useEffect(() => {
     player.load(take, at);
   }, [player, take, at]);
@@ -148,6 +147,8 @@ export type RecorderDeckProps = {
   lanes: Lane[];
   /** The states in a machine's order, and their colours: the state lane is coloured by them. In order of first appearance without. */
   states?: StateLook;
+  /** How far an estimate was allowed to be from the truth, m: the dashed line across the `est` lane. */
+  within?: number;
   /** The name in the strip above the picture. The scene's own unless given. */
   title?: string;
   status?: StageStatus | null;
@@ -162,7 +163,7 @@ export type RecorderDeckProps = {
   caption?: ReactNode;
 };
 
-export function RecorderDeck({ frame, player, scene, mode, lanes, states, title, status, flags, speeds, over, children, caption }: RecorderDeckProps) {
+export function RecorderDeck({ frame, player, scene, mode, lanes, states, within, title, status, flags, speeds, over, children, caption }: RecorderDeckProps) {
   const aspect = aspectOf(scene);
   const strip = mode === "full" && lanes.length > 0;
   return (
@@ -176,7 +177,7 @@ export function RecorderDeck({ frame, player, scene, mode, lanes, states, title,
         caption={caption}
         readouts={
           <>
-            {strip && <RecorderStrip lab={player} lanes={lanes} scene={scene} flags={flags} states={states} first />}
+            {strip && <RecorderStrip lab={player} lanes={lanes} scene={scene} flags={flags} states={states} within={within} first />}
             <ReplayBar player={player} mode={mode} flags={flags} first={!strip} speeds={speeds} />
             {children}
           </>
