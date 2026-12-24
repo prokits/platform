@@ -58,11 +58,11 @@ export const roundTo = (value: number, decimals = 2): number => {
   return Math.round(value * k) / k;
 };
 
-/** Format a number for a readout: fixed decimals, and never "-0.00". */
+/** Format a number for a readout: fixed decimals, a real minus sign as in the lessons' prose, and never "−0.00". For the eye only: `Number()` cannot read it back. */
 export const fmt = (value: number, decimals = 2): string => {
   if (!Number.isFinite(value)) return "–";
   const s = value.toFixed(decimals);
-  return Number(s) === 0 ? (0).toFixed(decimals) : s;
+  return Number(s) === 0 ? (0).toFixed(decimals) : s.replace("-", "−");
 };
 
 /** Distance from point p to the segment a–b, plus the closest point on it. */

@@ -29,7 +29,7 @@ const keepUnits = path.resolve("src/lib/mdx/remark-keep-units.mjs");
 const withMDX = createMDX({
   options: {
     // The number is only there to be raised when the plugin's own file changes: see the note in that file.
-    remarkPlugins: ["remark-gfm", "remark-math", [keepUnits, { edition: 2 }]],
+    remarkPlugins: ["remark-gfm", "remark-math", [keepUnits, { edition: 3 }]],
     rehypePlugins: [["rehype-katex", { strict: false, throwOnError: false }]],
   },
 });
