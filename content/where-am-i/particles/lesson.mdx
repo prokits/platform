@@ -1,0 +1,750 @@
+import { Plot, Readout, Readouts, Stage } from "@/components/stage";
+
+<Lesson>
+
+<Step>
+
+## Too many places for bars
+
+A rover is set down somewhere in a room, facing any way, and nobody tells it where. It has a map of the room and a scanner.
+
+In lesson 7.4 the corridor had ten places. This room is 2.4 m by 2.0 m. Cut it into squares of 1 cm, with 360 headings in each, and there are about 17 million places to be.
+
+<Quiz>
+
+How should the rover keep its belief about all of them?
+
+<Option feedback="That is 17 million multiplications for every reading, nearly all of them for places where the rover plainly is not.">A chance for every one, as in lesson 7.4</Option>
+<Option correct>A few hundred guesses, kept where the rover probably is</Option>
+<Option feedback="That is lesson 7.1's estimate, and it needs a start that is known. Here the one guess would almost surely start in the wrong place, with nothing to compare it with.">One guess, corrected as it goes</Option>
+
+<Explain>
+
+A guess can stand at any x and y and face any way. Each one is called a <Term def="One guess of a robot's whole pose: x, y and heading.">particle</Term>: one guess of the whole pose, x, y and heading. Where the rover probably is there will be many of them, and elsewhere few or none.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Move, weigh, resample
+
+Here are 300 guesses, spread over the open floor at random. The rover is hidden. One round has three parts:
+
+- **Move.** The rover drives on a little. Every guess moves as the rover's wheels say, with a small wobble of its own.
+- **Weigh.** The rover scans. The better that scan fits what a guess would see, the bigger the guess's disc.
+- **Resample.** 300 new guesses are picked from the old ones. Heavy ones are picked many times, light ones hardly ever.
+
+<Try>Do five rounds. When the guesses have gathered in one place, the rover shows itself.</Try>
+
+<ParticleView gate={{ type: "ran" }} />
+
+Picking a new set of guesses by weight is <Term def="Picking a new set of guesses from the old ones, the heavy ones more often.">resampling</Term>. The three parts together are a <Term def="A way to find a robot's pose with many guesses: move them all, weigh each against the sensors, and resample.">particle filter</Term>.
+
+We picked this scatter because it ends well, with the middle of the cloud 2 cm from the rover. Not every scatter does, as you will see.
+
+</Step>
+
+<Step>
+
+## Score one reading
+
+What makes a guess heavy? The rover has the map, so for any guess it can work out what a perfect scanner would read from there. Compare that with the real scan, one reading at a time.
+
+A reading scores 1 when the two agree, and less the further apart they are. Too long and too short count the same. The **spread** says how far apart they may be and still score well.
+
+<Stage
+  title="The score of one reading"
+  aspect="auto"
+  readouts={
+    <Readouts>
+      <Readout className="max-sm:min-w-[45%]" label="The same" value="1" tone="violet" />
+      <Readout className="max-sm:min-w-[45%]" label="1 spread apart" value="0.61" tone="violet" />
+      <Readout className="max-sm:min-w-[45%]" label="2 spreads apart" value="0.14" tone="violet" />
+      <Readout className="max-sm:min-w-[45%]" label="3 spreads apart" value="0.01" tone="violet" />
+    </Readouts>
+  }
+>
+  <Plot
+    height={260}
+    legend={false}
+    series={[{ id: "score", tone: "violet", width: 3, points: Array.from({ length: 71 }, (_, i) => ({ t: i / 20, y: Math.exp(-((i / 20) ** 2) / 2) })) }]}
+    x={[0, 3.5]}
+    y={[0, 1.05]}
+    xLabel="How far apart, in spreads"
+    yLabel="Score"
+    label="A curve of the score against how many spreads apart the two readings are. It is 1 at 0, 0.61 at one spread, 0.14 at two and 0.01 at three."
+  />
+</Stage>
+
+<NumericAnswer answer={0.32} tolerance={0.06} hint="How far apart are the two readings? Divide that by the spread, then read the curve there." explain="0.95 − 0.80 = 0.15 m, and that is 1.5 spreads. There the curve stands at 0.32.">
+
+The spread is 0.10 m. A guess expects 0.80 m, and the scanner reads 0.95 m. About what does the reading score?
+
+</NumericAnswer>
+
+A guess's weight is its scores for all the readings, multiplied together. One reading that is badly wrong leaves it with almost nothing.
+
+</Step>
+
+<Step>
+
+## Code it: the score
+
+The filter is written for you. In `localise`, the comments 1, 2 and 3 mark the three parts of a round. Only the score is missing. The lesson drives the rover.
+
+New here:
+
+- `task.scan_at(guess)` is what a perfect scanner would read from that guess, by the map.
+- `task.random_pose()` is a random pose on open floor.
+- `random.gauss(0, 0.01)` is a wobble: a random number around 0, with a spread of 0.01.
+- `random.choices(moved, weights, k=N)` picks N items from `moved`, heavy ones more often.
+- `for x, y, theta in guesses:` unpacks each guess in turn.
+- `math.exp(n)` is 1 when `n` is 0, and falls toward 0 as `n` goes below 0.
+
+<CodeLab
+  id="particles"
+  kind="rover"
+  scene={{ base: "particle-room", start: "random" }}
+  noise="realistic-1"
+  autopilot={{ type: "wander", speed: 0.3, near: 0.3, clear: 0.45, turn: "random", backOff: 0.3 }}
+  maxTime={60}
+  recorder={["est"]}
+  toolbox={["update_pose"]}
+  saves={["score"]}
+  variants={[
+    { label: "Seed 2", seed: 2 },
+    { label: "Seed 3", seed: 3 },
+    { label: "Seed 4", seed: 4 },
+  ]}
+  checks={[
+    { type: "estimate", at: 60, within: 0.15, heading: 0.26, label: "Found by 60 s, within 15 cm and 15°" },
+    { type: "expr", python: "abs(score(1.0, 1.2, 0.1) - 0.135) < 0.01", label: "A reading two spreads off scores 0.14", fail: "A reading two spreads off scored {score(1.0, 1.2, 0.1):.2f}. The curve gives 0.14." },
+  ]}
+  notes={[
+    { when: "score(1.0, 1.0, 0.1) < 0.99", on: "fail", text: "A guess that expects exactly what the scanner reads scores {score(1.0, 1.0, 0.1):.2f}. It should score 1." },
+    { when: "score(1.0, 1.0, 0.1) > 0.99 and score(1.2, 1.0, 0.1) > 1.05 and score(1.0, 1.2, 0.1) > 1.05", on: "fail", text: "A reading that is off by two spreads scores {score(1.0, 1.2, 0.1):.1f}, more than one that is right. Put a minus in front of the square." },
+    { when: "score(1.0, 1.0, 0.1) > 0.99 and score(1.2, 1.0, 0.1) > 1.05 and score(1.0, 1.2, 0.1) < 1", on: "fail", text: "A guess that expects 1.20 m scores {score(1.2, 1.0, 0.1):.1f} when the scanner reads 1.00 m, more than a guess that is right. Square `off`, so that too far and too near count the same." },
+    { when: "0.9 < score(1.0, 1.3, 0.1) < 1.05 and score(1.0, 1.0, 0.1) > 0.99", on: "fail", text: "A reading that is off by three spreads still scores {score(1.0, 1.3, 0.1):.2f}. Divide the gap by the spread." },
+  ]}
+  blankChoices={[
+    ["gap", "gap * spread", "gap / spread"],
+    ["math.exp(-off / 2)", "math.exp(-off ** 2 / 2)", "off ** 2 / 2"],
+  ]}
+  hints={[
+    "`gap` is in metres. How many times does the spread go into it?",
+    "`off = gap / spread`. The score is `math.exp` of minus half of `off` squared.",
+    "`return math.exp(-off ** 2 / 2)`",
+  ]}
+  starter={`
+    import math
+    import random
+    from toolbox import update_pose
+
+    # how many guesses
+    N = 300
+    # score 9 of the 36 readings,
+    # 40° apart
+    BEAMS = range(0, 36, 4)
+
+    def score(expected, measured, spread):
+        gap = measured - expected
+        # how many spreads is that?
+        off = ___
+        # 1 when they agree, falling
+        # toward 0 as they differ
+        return ___
+
+    def weight(guess, scan, spread):
+        # what a perfect scanner would read
+        # from this guess, by the map
+        expected = task.scan_at(guess)
+        w = 1
+        for i in BEAMS:
+            w = w * score(
+                expected[i], scan[i],
+                spread)
+        return w
+
+    def show(guesses):
+        # Draw the cloud, and plot the
+        # estimate: the average position
+        # and heading
+        plot("particles", guesses)
+        sx = 0
+        sy = 0
+        s = 0
+        c = 0
+        for x, y, theta in guesses:
+            sx += x
+            sy += y
+            s += math.sin(theta)
+            c += math.cos(theta)
+        plot("est_x", sx / N)
+        plot("est_y", sy / N)
+        # add up every guess's arrow: the
+        # total points the average way
+        plot("est_theta", math.atan2(s, c))
+
+    def localise(spread, fresh):
+        guesses = []
+        for k in range(N):
+            # anywhere on open floor,
+            # facing anywhere
+            guesses.append(task.random_pose())
+        last_left, last_right = robot.encoders()
+        while True:
+            # 1. Move every guess as the
+            # wheels say, each with its own
+            # small wobble
+            left, right = robot.encoders()
+            moved = []
+            for g in guesses:
+                x, y, theta = update_pose(
+                    g, left - last_left,
+                    right - last_right)
+                moved.append((
+                    x + random.gauss(0, 0.01),
+                    y + random.gauss(0, 0.01),
+                    theta + random.gauss(0, 0.02)))
+            last_left, last_right = left, right
+            # 2. Weigh every guess by how
+            # well it explains the scan
+            scan = robot.scan()
+            weights = []
+            for g in moved:
+                weights.append(
+                    weight(g, scan, spread))
+            if sum(weights) == 0:
+                # no guess explains the scan
+                # at all: keep them all
+                weights = [1] * N
+            # 3. Resample: N picks, the heavy
+            # guesses more often
+            guesses = random.choices(
+                moved, weights, k=N)
+            # Fresh guesses go here
+            show(guesses)
+            sleep(0.25)
+
+    # Try it
+    localise(0.10, 0)
+  `}
+  solution={`
+    import math
+    import random
+    from toolbox import update_pose
+
+    # how many guesses
+    N = 300
+    # score 9 of the 36 readings,
+    # 40° apart
+    BEAMS = range(0, 36, 4)
+
+    def score(expected, measured, spread):
+        gap = measured - expected
+        # how many spreads is that?
+        off = gap / spread
+        # 1 when they agree, falling
+        # toward 0 as they differ
+        return math.exp(-off ** 2 / 2)
+
+    def weight(guess, scan, spread):
+        # what a perfect scanner would read
+        # from this guess, by the map
+        expected = task.scan_at(guess)
+        w = 1
+        for i in BEAMS:
+            w = w * score(
+                expected[i], scan[i],
+                spread)
+        return w
+
+    def show(guesses):
+        # Draw the cloud, and plot the
+        # estimate: the average position
+        # and heading
+        plot("particles", guesses)
+        sx = 0
+        sy = 0
+        s = 0
+        c = 0
+        for x, y, theta in guesses:
+            sx += x
+            sy += y
+            s += math.sin(theta)
+            c += math.cos(theta)
+        plot("est_x", sx / N)
+        plot("est_y", sy / N)
+        # add up every guess's arrow: the
+        # total points the average way
+        plot("est_theta", math.atan2(s, c))
+
+    def localise(spread, fresh):
+        guesses = []
+        for k in range(N):
+            # anywhere on open floor,
+            # facing anywhere
+            guesses.append(task.random_pose())
+        last_left, last_right = robot.encoders()
+        while True:
+            # 1. Move every guess as the
+            # wheels say, each with its own
+            # small wobble
+            left, right = robot.encoders()
+            moved = []
+            for g in guesses:
+                x, y, theta = update_pose(
+                    g, left - last_left,
+                    right - last_right)
+                moved.append((
+                    x + random.gauss(0, 0.01),
+                    y + random.gauss(0, 0.01),
+                    theta + random.gauss(0, 0.02)))
+            last_left, last_right = left, right
+            # 2. Weigh every guess by how
+            # well it explains the scan
+            scan = robot.scan()
+            weights = []
+            for g in moved:
+                weights.append(
+                    weight(g, scan, spread))
+            if sum(weights) == 0:
+                # no guess explains the scan
+                # at all: keep them all
+                weights = [1] * N
+            # 3. Resample: N picks, the heavy
+            # guesses more often
+            guesses = random.choices(
+                moved, weights, k=N)
+            # Fresh guesses go here
+            show(guesses)
+            sleep(0.25)
+
+    # Try it
+    localise(0.10, 0)
+  `}
+>
+  Fill in how many spreads apart the readings are, then the curve: `math.exp` of minus half of `off` squared.
+</CodeLab>
+
+</Step>
+
+<Step>
+
+## Watch the cloud gather
+
+Here is your last run again. The violet ghost is the average of the whole cloud.
+
+<FlightRecorder source={{ lab: "particles" }} lanes={["est"]} />
+
+<Try>Press play and watch the first five seconds. When does the ghost settle on the blue rover?</Try>
+
+You never see 300 guesses spread over the floor, as you did in the picture above. This program draws for the first time after its first resample. By then all 300 are copies of one, two or three guesses.
+
+From 5 s on the ghost stays within about 2 cm of the rover. Nobody told the program where it started.
+
+<Reveal label="Who thought of this?">
+
+Frank Dellaert, Dieter Fox, Wolfram Burgard and Sebastian Thrun described this way of finding a robot in 1999. They called it Monte Carlo localisation, after the casino, because it works by drawing random guesses.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## How strict a score?
+
+`localise(0.10, 0)` uses a spread of 0.10 m. The scanner's own noise has a spread of only 0.01 m. So why not use that?
+
+Below, your program runs from the same ten starts with each of three spreads: 0.01, 0.10 and 4 m. A tick means the rover was found by 60 s, and the number is how far off the estimate was.
+
+<Try>Lock in your prediction, then press Run all 30. The squares take about 12 s to work out, and fill in as they are ready.</Try>
+
+<PredictPanel
+  question="Which spread finds the rover most often?"
+  options={[
+    { label: "0.01 m, the scanner's own noise", feedback: "For that, one of the 300 guesses would have to start almost exactly on the rover. The nearest one that faces roughly the right way is usually more than 10 cm off." },
+    { label: "0.10 m", correct: true },
+    { label: "4 m", feedback: "For that, wrong guesses would have to score clearly worse than right ones. With a spread of 4 m, a reading that is 2 m out still scores 0.88." },
+  ]}
+  explain="In our runs about 4, 8 and 2 of the 10 starts were found. Too strict: a guess only 3 cm and 1° out has a reading about 6 cm off, and at 0.01 m that scores next to nothing. Nearly right guesses are thrown away with the rest, and the luckiest one takes over. Too loose: wrong guesses score almost as well as right ones, so the cloud settles badly or not at all. There is nothing magic about 0.10 m: 0.02 m and 0.50 m each found 8 of 10 too."
+>
+  <BatchRunner
+    layout="tiles"
+    program={{ lab: "particles" }}
+    variants={["localise(0.01, 0)", "localise(0.10, 0)", "localise(4.0, 0)"].flatMap((call) =>
+      Array.from({ length: 10 }, (_, k) => ({ call, seed: k + 1 })),
+    )}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Sure, and wrong
+
+Even with a spread of 0.10 m, about 2 starts in 10 were never found. This picture shows how that happens. It has another scatter of guesses, and the spread is 0.10 m, as in your program.
+
+<Try>Do one round. Read the line under the buttons, then turn on Auto for a few more rounds.</Try>
+
+<ParticleView title="Room" spread={0.1} seed={2} gate={{ type: "rounds", count: 5 }} />
+
+One guess in the wrong place fitted the first scan better than all the others. It took all the weight, and the resample made 300 copies of it, 1.26 m from the rover.
+
+The distance changes as the two drive on, but the cloud does not find the rover. The right place has no guesses left, and resampling can only copy what is there.
+
+</Step>
+
+<Step>
+
+## Code it: keep some guesses fresh
+
+After every resample, replace a few guesses with new random ones. Most land in useless places and are soon gone. Now and then one lands near the rover, scores well and is copied.
+
+This lab opens with your program, and has a fourth start: Seed 1. `localise` already takes a second number, `fresh`, but nothing uses it yet.
+
+<Try>Run it as it stands and press the Seed 1 chip: 1.2 m out at 60 s. Then add the fresh guesses.</Try>
+
+New here: `random.randrange(N)` is a random whole number from 0 to `N` − 1.
+
+<CodeLab
+  id="particles-fresh"
+  storageKey="particles"
+  kind="rover"
+  scene={{ base: "particle-room", start: "random" }}
+  noise="realistic-1"
+  autopilot={{ type: "wander", speed: 0.3, near: 0.3, clear: 0.45, turn: "random", backOff: 0.3 }}
+  maxTime={60}
+  recorder={["est"]}
+  toolbox={["update_pose"]}
+  variants={[
+    { label: "Seed 2", seed: 2 },
+    { label: "Seed 3", seed: 3 },
+    { label: "Seed 4", seed: 4 },
+    { label: "Seed 1", seed: 1 },
+  ]}
+  checks={[
+    { type: "estimate", at: 60, within: 0.15, heading: 0.26, label: "Found by 60 s, within 15 cm and 15°" },
+  ]}
+  notes={[
+    { when: "''.join(sim.source.split()).endswith(',0)')", on: "fail", text: "How many fresh guesses does your last line ask for?" },
+    { when: "sim.source.count('random_pose()') < 2 and not ''.join(sim.source.split()).endswith(',0)')", on: "fail", text: "Your last line asks for fresh guesses, but nothing in `localise` puts them in yet." },
+  ]}
+  hints={[
+    "Resampling can only copy guesses that are there. Put a few new ones in after it.",
+    "`random.randrange(N)` picks which guess to replace. `task.random_pose()` makes the new one.",
+    "`for k in range(fresh):` and, under it, `guesses[random.randrange(N)] = task.random_pose()`. Then `localise(0.10, 15)`.",
+  ]}
+  starter={`
+    import math
+    import random
+    from toolbox import update_pose
+
+    # how many guesses
+    N = 300
+    # score 9 of the 36 readings,
+    # 40° apart
+    BEAMS = range(0, 36, 4)
+
+    def score(expected, measured, spread):
+        gap = measured - expected
+        # how many spreads is that?
+        off = gap / spread
+        # 1 when they agree, falling
+        # toward 0 as they differ
+        return math.exp(-off ** 2 / 2)
+
+    def weight(guess, scan, spread):
+        # what a perfect scanner would read
+        # from this guess, by the map
+        expected = task.scan_at(guess)
+        w = 1
+        for i in BEAMS:
+            w = w * score(
+                expected[i], scan[i],
+                spread)
+        return w
+
+    def show(guesses):
+        # Draw the cloud, and plot the
+        # estimate: the average position
+        # and heading
+        plot("particles", guesses)
+        sx = 0
+        sy = 0
+        s = 0
+        c = 0
+        for x, y, theta in guesses:
+            sx += x
+            sy += y
+            s += math.sin(theta)
+            c += math.cos(theta)
+        plot("est_x", sx / N)
+        plot("est_y", sy / N)
+        # add up every guess's arrow: the
+        # total points the average way
+        plot("est_theta", math.atan2(s, c))
+
+    def localise(spread, fresh):
+        guesses = []
+        for k in range(N):
+            # anywhere on open floor,
+            # facing anywhere
+            guesses.append(task.random_pose())
+        last_left, last_right = robot.encoders()
+        while True:
+            # 1. Move every guess as the
+            # wheels say, each with its own
+            # small wobble
+            left, right = robot.encoders()
+            moved = []
+            for g in guesses:
+                x, y, theta = update_pose(
+                    g, left - last_left,
+                    right - last_right)
+                moved.append((
+                    x + random.gauss(0, 0.01),
+                    y + random.gauss(0, 0.01),
+                    theta + random.gauss(0, 0.02)))
+            last_left, last_right = left, right
+            # 2. Weigh every guess by how
+            # well it explains the scan
+            scan = robot.scan()
+            weights = []
+            for g in moved:
+                weights.append(
+                    weight(g, scan, spread))
+            if sum(weights) == 0:
+                # no guess explains the scan
+                # at all: keep them all
+                weights = [1] * N
+            # 3. Resample: N picks, the heavy
+            # guesses more often
+            guesses = random.choices(
+                moved, weights, k=N)
+            # Fresh guesses go here
+            show(guesses)
+            sleep(0.25)
+
+    # Try it
+    localise(0.10, 0)
+  `}
+  solution={`
+    import math
+    import random
+    from toolbox import update_pose
+
+    # how many guesses
+    N = 300
+    # score 9 of the 36 readings,
+    # 40° apart
+    BEAMS = range(0, 36, 4)
+
+    def score(expected, measured, spread):
+        gap = measured - expected
+        # how many spreads is that?
+        off = gap / spread
+        # 1 when they agree, falling
+        # toward 0 as they differ
+        return math.exp(-off ** 2 / 2)
+
+    def weight(guess, scan, spread):
+        # what a perfect scanner would read
+        # from this guess, by the map
+        expected = task.scan_at(guess)
+        w = 1
+        for i in BEAMS:
+            w = w * score(
+                expected[i], scan[i],
+                spread)
+        return w
+
+    def show(guesses):
+        # Draw the cloud, and plot the
+        # estimate: the average position
+        # and heading
+        plot("particles", guesses)
+        sx = 0
+        sy = 0
+        s = 0
+        c = 0
+        for x, y, theta in guesses:
+            sx += x
+            sy += y
+            s += math.sin(theta)
+            c += math.cos(theta)
+        plot("est_x", sx / N)
+        plot("est_y", sy / N)
+        # add up every guess's arrow: the
+        # total points the average way
+        plot("est_theta", math.atan2(s, c))
+
+    def localise(spread, fresh):
+        guesses = []
+        for k in range(N):
+            # anywhere on open floor,
+            # facing anywhere
+            guesses.append(task.random_pose())
+        last_left, last_right = robot.encoders()
+        while True:
+            # 1. Move every guess as the
+            # wheels say, each with its own
+            # small wobble
+            left, right = robot.encoders()
+            moved = []
+            for g in guesses:
+                x, y, theta = update_pose(
+                    g, left - last_left,
+                    right - last_right)
+                moved.append((
+                    x + random.gauss(0, 0.01),
+                    y + random.gauss(0, 0.01),
+                    theta + random.gauss(0, 0.02)))
+            last_left, last_right = left, right
+            # 2. Weigh every guess by how
+            # well it explains the scan
+            scan = robot.scan()
+            weights = []
+            for g in moved:
+                weights.append(
+                    weight(g, scan, spread))
+            if sum(weights) == 0:
+                # no guess explains the scan
+                # at all: keep them all
+                weights = [1] * N
+            # 3. Resample: N picks, the heavy
+            # guesses more often
+            guesses = random.choices(
+                moved, weights, k=N)
+            # Fresh guesses go here
+            for k in range(fresh):
+                one = random.randrange(N)
+                guesses[one] = task.random_pose()
+            show(guesses)
+            sleep(0.25)
+
+    # Try it
+    localise(0.10, 15)
+  `}
+>
+  After resampling, replace `fresh` of the guesses with new random ones. Then change the last line to `localise(0.10, 15)`.
+</CodeLab>
+
+Now Seed 1 is found after about 8 s. There is a price: at 60 s the ghost stands 2 to 5 cm from the rover, not within 1 cm. The 15, scattered over the room, pull the average.
+
+</Step>
+
+<Step>
+
+## Picked up
+
+Robots get picked up: by people, by children, by someone who wants to sweep. In these runs the rover is lifted at 30 s and set down somewhere else. Its wheels hang still in the air, so they count nothing.
+
+The first row is your program without fresh guesses. The second has 15 at every update.
+
+<Try>Lock in your prediction and press Run all 20. When the squares are full, press one from each row and watch what happens after 30 s.</Try>
+
+<PredictPanel
+  question="Which row finds the rover again by 60 s?"
+  options={[
+    { label: "Both, nearly always", feedback: "For that, the first row would need guesses near the new place. After 30 s of settling, all its guesses stand together at the old one." },
+    { label: "Neither: nothing reports the move", feedback: "The wheels report nothing, but the scan does: it stops matching. For the cloud to move, some guess has to be near the new place." },
+    { label: "Only the row with fresh guesses, nearly always", correct: true },
+  ]}
+  explain="In our runs about 2 of 10 were found again without fresh guesses, and 10 of 10 with them. Without them every guess is at the old place, and it takes luck to get to the new one. With 15 new ones at every update, 60 a second, one lands near the rover sooner or later, scores well and is copied. That took from less than a second to 22 s."
+>
+  <BatchRunner
+    layout="tiles"
+    program={{ lab: "particles-fresh" }}
+    variants={["localise(0.10, 0)", "localise(0.10, 15)"].flatMap((call) =>
+      Array.from({ length: 10 }, (_, k) => ({ call, seed: k + 1, scene: { pickup: { at: 30 } } })),
+    )}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: copies of copies
+
+<Quiz>
+
+After resampling, many guesses are exact copies of one another. Why does the cloud not shrink to a few dots for good?
+
+<Option correct>The next move gives every copy its own wobble, so the copies spread out again</Option>
+<Option feedback="`random.choices` makes exact copies. Look for what makes them differ later in the round.">Resampling makes copies that differ a little</Option>
+<Option feedback="It would if all the copies then moved alike. Look at part 1 of `localise`: what does `random.gauss` add to each guess?">It does shrink to a few dots for good</Option>
+
+<Explain>
+
+The wobble stands for what the wheel counts miss: tyres that differ a little, and slip. It also helps the search. Some copies end up nearer the truth than the guess they came from, and the next scan favours those.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: from bars to guesses
+
+<Quiz>
+
+In lesson 7.4 a sense update multiplied each place by how likely the reading was there, then rescaled. Which part of the particle filter does that job?
+
+<Option feedback="Move is lesson 7.4's move: it shifts every chance with the robot and blurs it a little. Here the wobble does the blurring.">Move</Option>
+<Option correct>Weigh and resample</Option>
+<Option feedback="They play no part in reading the sensor. In lesson 7.4's words, they keep every place from reaching 0.">The fresh guesses</Option>
+
+<Explain>
+
+The weight is how likely the scan would be from that guess. Picking by weight plays the part of rescaling: there are 300 guesses again, and more of them stand where the chance is high.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: twenty rovers
+
+<Quiz>
+
+In lesson 3.5, twenty slightly different rovers drove one square program and ended up apart. How is a particle like one of those rovers?
+
+<Option feedback="Only one rover is real. The guesses exist in its program, and together they show how unsure it is.">Each is a real rover somewhere in the room</Option>
+<Option feedback="The guesses move too. In every round each one makes the rover's move, a little differently from the others.">It is not: those rovers moved, and guesses only get scores</Option>
+<Option correct>Each shows where the rover would be if its moves had gone a little differently</Option>
+
+<Explain>
+
+Both are many copies of one motion, each a little different, and both spread out the longer they move. The filter adds what the twenty rovers lacked: a scan, to sort the likely ones from the rest.
+
+In the project of lesson 7.6, the lost robot, your own program drives the rover and runs the filter, and the rover is picked up along the way.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A particle is one guess of the pose. Keep a few hundred.
+- Move them all as the wheels say, each with its own wobble. Weigh each by how well it explains the scan. Resample by weight.
+- The spread must allow for how far a nearly right guess disagrees, not only for the sensor's noise. Too strict and too loose both fail.
+- Keep a few guesses fresh. Then the filter can recover from a wrong start or a pickup.
+
+</Recap>
+
+</Step>
+
+</Lesson>
