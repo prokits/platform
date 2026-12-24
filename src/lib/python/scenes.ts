@@ -284,6 +284,32 @@ const armWithGravity: MotorScene = {
   visual: "weight",
 };
 
+/**
+ * Lessons 5.5 and 5.6. The package lift of chapter 2 as a motor to control: the motor winds a cord onto a 2 cm
+ * spool, so the platform rises 2 cm for each radian, and the lab says its angle as a height in centimetres. The
+ * driver gives 6 V at most. The mark is 10 cm up (5 rad), and within 2 mm of it counts as there.
+ */
+const liftEmpty: MotorScene = {
+  kind: "motor",
+  title: "The lift",
+  mode: "position",
+  params: { gain: 2.2, tau: 0.25, maxInput: 6, deadband: 0, load: 0 },
+  target: 5,
+  targetLabel: "10 cm shelf",
+  tolerance: 0.1,
+  duration: 3,
+  visual: "spool",
+  shown: { name: "height", unit: "cm", scale: 2 },
+};
+
+/** The same lift with the package on it: a load that pulls down all the time, as much as 1.5 V of the motor's effort. */
+const liftPackage: MotorScene = {
+  ...liftEmpty,
+  title: "The lift, with the package",
+  params: { ...liftEmpty.params, load: 1.5 },
+  duration: 4,
+};
+
 /* -------------------------------------------------------------------------- */
 /*  Registry                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -304,6 +330,8 @@ export const SCENES = {
   "position-step": positionStep,
   "speed-step": speedStep,
   "arm-with-gravity": armWithGravity,
+  "lift-empty": liftEmpty,
+  "lift-package": liftPackage,
   // The rooms the course's lessons name: see course-scenes.ts.
   ...COURSE_SCENES,
 } satisfies Record<string, Scene>;
@@ -329,6 +357,8 @@ export const SCENE_SUMMARIES: Record<SceneName, string> = {
   "position-step": "A motor with nothing on its shaft. Turn it to 2 rad and hold it there.",
   "speed-step": "The same motor. Bring it to 12 rad/s and hold that speed.",
   "arm-with-gravity": "The motor lifts a weight that pulls back all the time. Hold 1.5 rad.",
+  "lift-empty": "The package lift: a motor winds a platform up beside a ruler, 2 cm for each radian, with 6 V at most. Raise it to the 10 cm shelf.",
+  "lift-package": "The same lift with the package on it, which pulls down as hard as 1.5 V of the motor's effort.",
   ...COURSE_SCENE_SUMMARIES,
 };
 
@@ -438,6 +468,14 @@ export function resolveScene(kind: LabKind, input: SceneInput | undefined, from?
   }
   const merged = { ...start, ...rest, kind: start.kind } as Scene;
   if (untitled) merged.title = "Custom scene";
+  if (merged.kind === "motor" && merged.shown !== undefined) {
+    const { name, unit, scale } = merged.shown;
+    if (typeof name !== "string" || !/^[a-z][a-z0-9_]*$/i.test(name) || typeof unit !== "string" || !(scale > 0)) {
+      throw new SceneError('`shown` says the motor\'s angle another way and needs all three parts: a name in one word, a unit, and a scale above zero, as in { name: "height", unit: "cm", scale: 2 }.');
+    }
+    if (["angle", "speed", "input"].includes(name)) throw new SceneError(`\`shown\` cannot be called "${name}": the motor already has a signal of that name.`);
+    if (merged.mode !== "position") throw new SceneError('`shown` says the angle another way, so it needs a scene with mode: "position".');
+  }
   if (merged.kind === "arm") {
     if (merged.links.length !== merged.start.length || merged.links.length !== merged.limits.length) {
       throw new SceneError("An arm scene needs one start angle and one [min, max] limit for every link.");

@@ -17,6 +17,7 @@ import {
   type FromWorker,
   type HardwareCommand,
   type MotorScene,
+  type MotorShown,
   type RobotCapabilities,
   type RobotConstants,
   type RobotTelemetry,
@@ -24,6 +25,7 @@ import {
   type RunEvent,
   type Scene,
   SIM_DT,
+  motorShown,
 } from "./types";
 
 /** Robot calls allowed without time passing before the run is ended as stuck. */
@@ -810,7 +812,15 @@ export class SimSession extends Session {
       speed: (f, o) => f[o + 1],
       input: (f, o) => f[o + 2],
     };
+    // A scene that says its angle another way has that as a signal too, in its own unit: the lift's "height", in cm.
+    const shown = this.shown();
+    if (shown && signal === shown.name) return (f, o) => f[o] * shown.scale;
     return table[signal] ?? null;
+  }
+
+  /** How a motor scene says its angle (the lift: a height in centimetres), when it says it another way at all. */
+  private shown(): MotorShown | undefined {
+    return motorShown(this.scene);
   }
 
   facts(status: "ok" | "time-limit"): Facts {
@@ -861,6 +871,8 @@ export class SimSession extends Session {
     if (this.motor) {
       const motor = this.motor.motor;
       facts.motor = { angle: motor.position, speed: motor.velocity, input: motor.input };
+      const shown = this.shown();
+      if (shown) facts.shown = shown;
     }
     return facts;
   }
@@ -930,6 +942,8 @@ export class SimSession extends Session {
       });
     }
     if (facts.motor) Object.assign(sim, { angle: facts.motor.angle, speed: facts.motor.speed, input: facts.motor.input });
+    // The lift's `sim.height`: the final angle as the scene says it, beside the angle itself.
+    if (facts.motor && facts.shown) sim[facts.shown.name] = facts.motor.angle * facts.shown.scale;
     return sim;
   }
 }

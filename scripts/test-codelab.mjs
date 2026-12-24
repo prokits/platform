@@ -37,6 +37,8 @@ import { SHARE_LIMIT, readShareLink, shareLink } from "../src/lib/python/share.t
 import { readReplayLink, unpackReplay } from "../src/lib/python/replay.ts";
 // Chapter 6's programs, as the development page /dev/deciding shows them.
 import * as CH6 from "../src/app/dev/deciding/programs.ts";
+// The lift of lessons 5.5 and 5.6, as the development page /dev/tuning shows it.
+import * as LIFT from "../src/app/dev/tuning/lift.ts";
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(`--${name}`);
@@ -3649,7 +3651,306 @@ const tests = {
     check(spill <= 0, `the page scrolls sideways by ${spill} px`);
     return t;
   },
+
+  /* ---- the lift of lessons 5.5 and 5.6: a motor lab that reads in centimetres ---- */
+
+  "lift: the picture, the height in cm on the header, the plot and the checks, and the command lane with its limit": async () => {
+    let t = await open("lift", { query: spec({ kind: "motor", scene: "lift-empty", maxTime: 3, ghosts: 3, recorder: ["command"], checks: LIFT.D_CHECKS, notes: LIFT.D_NOTES, starter: LIFT.withKd(0) }) });
+    const header = () => headerOf(t);
+    const drawn = () => t.lab.locator("[data-lab-viewport] svg text").allTextContents().then((all) => all.map((one) => one.trim()));
+    const lift = () => t.lab.locator("[data-lab-lift]").getAttribute("data-lab-lift");
+    // Before any run: the lift at rest, with its ruler, and a plot whose axis and line are in centimetres.
+    check((await t.lab.locator("[data-lab-lift]").count()) === 1 && (await t.lab.locator("[data-lab-lift-loaded]").count()) === 0, "the empty lift is drawn, with no package");
+    same([await lift(), await header()], ["0.0", "Input 0.0 V Height 0.00 cm"], "the lift at rest");
+    let texts = await drawn();
+    for (const wanted of ["Height (cm)", "10 cm shelf", "0", "5", "10", "15", "cm"]) check(texts.includes(wanted), `the picture and the plot say "${wanted}": ${JSON.stringify(texts)}`);
+    check(!texts.some((text) => /rad/.test(text)), `nothing on the stage is in radians: ${JSON.stringify(texts)}`);
+    same(await t.lab.locator("[data-check]").allInnerTexts().then((all) => all.map((one) => spaced(one).trim().split("\n")[0])), ["Never above 10.3 cm", "Within 2 mm of 10 cm from 1.3 s on"], "the checks as the lesson labels them");
+
+    // P alone: over the mark, and late. The sentences are in centimetres.
+    let result = await t.runToEnd();
+    same(
+      result.checks.map((c) => c.message),
+      ["Reached 12.02 cm, which is 2.02 cm past 10 cm. The limit is 0.3 cm past (3% of the step).", "The height only stayed within ±0.2 cm of 10 cm from 1.83 s on. It has to get there by 1.3 s."],
+      "what the checks say about P alone",
+    );
+    check(/^Input -?0\.\d V Height (9\.9|10\.0)\d cm$/.test(await header()), `the header at the end of the run: "${await header()}"`);
+    check(Math.abs(Number(await lift()) - 10) <= 0.1, `the picture's platform is at the mark: ${await lift()} cm`);
+    check((await t.lab.locator("[data-lab-lift-contact]").count()) === 0, "nothing is in the platform's way at 10 cm");
+
+    // The command lane: what the motor was given, with the limit marked. A third of a second in, it is flat out.
+    const lane = t.lab.locator('[data-lane="command"]');
+    check((await lane.count()) === 1, "the recorder strip has a command lane");
+    const box = await lane.locator("canvas").boundingBox();
+    await t.page.mouse.click(box.x + box.width * 0.1, box.y + box.height / 2);
+    await t.until(() => document.querySelector('[data-lane="command"] [data-lane-value]')?.textContent.replace(/\s+/g, " ").trim() === "6.0 V", null, 5_000, "the command lane to read 6.0 V at 0.3 s");
+    check(/^Input 6\.0 V Height [0-4]\.\d\d cm$/.test(await header()), `the header at 0.3 s: "${await header()}"`);
+    check(Number(await lift()) > 0.5 && Number(await lift()) < 5, `the picture follows the moment chosen: ${await lift()} cm`);
+
+    // The gain that passes, with the run before it left behind as a ghost.
+    await t.setCode(LIFT.D_SOLUTION);
+    result = await t.runToEnd();
+    same([result.passed, result.checks.map((c) => c.message)], [true, ["Peak overshoot 0.8%.", "Within ±0.2 cm from 0.88 s on."]], "the reference run");
+    same(await t.lab.locator("[data-lab-ghost-lines]").getAttribute("data-lab-ghost-lines"), "1", "ghost lines on the plot");
+
+    // The sign the wrong way round: the note quotes the peak in centimetres.
+    await t.setCode(LIFT.D_SIGN_SWAPPED);
+    result = await t.runToEnd();
+    same(result.notes, ["Peaked at 15.4 cm. While the error shrinks, the D term should pull back, not push."], "the note for the swapped sign");
+    same(await t.lab.locator("[data-lab-note]").allInnerTexts().then((all) => all.map((one) => spaced(one).trim())), ["Peaked at 15.4 cm. While the error shrinks, the D term should pull back, not push."], "the note on the page");
+
+    // Driven past everything: the plot and the header keep the true number, and the picture stops at the spool and marks it.
+    await t.setCode("motor.set(6)\nsleep(1.5)\n");
+    result = await t.runToEnd();
+    check(Number(await lift()) > 30, `the lift's own number is the true height: ${await lift()} cm`);
+    check(/Height 3\d\.\d\d cm$/.test(await header()), `the header says the true height: "${await header()}"`);
+    check((await t.lab.locator("[data-lab-lift-contact]").count()) === 1, "the hook has met the spool, and the picture marks it");
+    // What the program asked for, before the limit cut it, is a plot of its own beside what the motor was given.
+    await t.close();
+    const asked = await open("lift", { query: spec({ kind: "motor", scene: "lift-empty", maxTime: 2, recorder: ["command", "plot:command"], starter: "while clock() < 1:\n    command = 30 * (10 - motor.angle() * 2)\n    plot('command', command)\n    motor.set(command)\n    sleep(0.02)\n" }) });
+    await asked.runToEnd();
+    same(await asked.lab.locator("[data-lane]").evaluateAll((lanes) => lanes.map((lane) => lane.dataset.lane)), ["command", "plot:command"], "the two lanes");
+    const first = await asked.lab.locator('[data-lane="command"] canvas').boundingBox();
+    await asked.page.mouse.click(first.x + 3, first.y + first.height / 2);
+    await asked.until(() => document.querySelector('[data-lane="command"] [data-lane-value]')?.textContent.replace(/\s+/g, " ").trim() === "6.0 V", null, 5_000, "the motor's lane to read the 6 V it was given");
+    check(/^(29\d|300)/.test(await asked.lab.locator('[data-lane="plot:command"] [data-lane-value]').innerText()), `the plot's lane reads what the program asked for: ${await asked.lab.locator('[data-lane="plot:command"] [data-lane-value]').innerText()}`);
+    await asked.close();
+    t = await open("lift", { query: spec({ kind: "motor", scene: "lift-empty", maxTime: 3, starter: LIFT.withKd(0) }) });
+    // And down into the floor.
+    await t.setCode("motor.set(-3)\nsleep(0.5)\n");
+    await t.runToEnd();
+    check(Number(await lift()) < 0 && (await t.lab.locator("[data-lab-lift-contact]").count()) === 1, `the platform on the floor is marked too: ${await lift()} cm`);
+    return t;
+  },
+
+  "lift: at 390 px the picture keeps its ruler, nothing is cut off and the page does not scroll sideways": async () => {
+    const t = await open("lift", { width: 390, height: 844, context: { isMobile: true, hasTouch: true }, query: spec({ kind: "motor", scene: "lift-package", maxTime: 5, recorder: ["command"], checks: LIFT.WINDUP_CHECKS, notes: LIFT.WINDUP_NOTES, starter: LIFT.WINDUP_STARTER }) });
+    await t.run();
+    await t.phase("live", 60_000).catch(() => {});
+    await t.until(
+      () => {
+        const root = document.querySelector("[data-codelab]");
+        const skip = root?.querySelector('button[aria-label="Skip to the result"]:not(:disabled)');
+        if (root?.dataset.phase === "live" && skip) skip.click();
+        return root?.dataset.phase === "ended";
+      },
+      null,
+      60_000,
+      "the run to end",
+    );
+    const facts = await t.page.evaluate(() => {
+      const picture = document.querySelector("[data-lab-lift]");
+      const view = document.querySelector("[data-lab-viewport]");
+      const box = picture.getBoundingClientRect();
+      const inside = (rect) => rect.left >= box.left - 0.5 && rect.right <= box.right + 0.5 && rect.top >= box.top - 0.5 && rect.bottom <= box.bottom + 0.5;
+      const labels = [...picture.querySelectorAll("svg text")].map((node) => ({ text: node.textContent.trim(), inside: inside(node.getBoundingClientRect()), height: node.getBoundingClientRect().height }));
+      const plot = [...view.querySelectorAll("svg text")].filter((node) => !picture.contains(node)).map((node) => {
+        const rect = node.getBoundingClientRect();
+        const frame = view.getBoundingClientRect();
+        return { text: node.textContent.trim(), inside: rect.left >= frame.left - 0.5 && rect.right <= frame.right + 0.5 && rect.top >= frame.top - 0.5 && rect.bottom <= frame.bottom + 0.5 };
+      });
+      const values = document.querySelector("[data-lab-values]").getBoundingClientRect();
+      return {
+        spill: document.documentElement.scrollWidth - window.innerWidth,
+        picture: { width: Math.round(box.width), height: Math.round(box.height), left: box.left, right: box.right },
+        labels,
+        plot,
+        plotWidth: Math.round(view.getBoundingClientRect().width - box.width),
+        values: { left: values.left, right: values.right, text: document.querySelector("[data-lab-values]").innerText.replace(/\s+/g, " ").trim() },
+        lane: document.querySelector('[data-lane="command"]')?.getBoundingClientRect().width ?? 0,
+      };
+    });
+    check(facts.spill <= 0, `the page scrolls sideways by ${facts.spill} px`);
+    check(facts.picture.width >= 138 && facts.picture.height >= 180, `the lift is drawn ${facts.picture.width} by ${facts.picture.height} px`);
+    for (const wanted of ["0", "5", "10", "15", "cm"]) {
+      const label = facts.labels.find((one) => one.text === wanted);
+      check(label?.inside && label.height >= 9, `the ruler's "${wanted}" is inside the picture and readable: ${JSON.stringify(label)}`);
+    }
+    check(facts.plotWidth >= 150, `the plot beside the lift is ${facts.plotWidth} px wide`);
+    for (const wanted of ["Height (cm)", "10 cm shelf"]) check(facts.plot.find((one) => one.text === wanted)?.inside, `the plot's "${wanted}" is not cut off: ${JSON.stringify(facts.plot.filter((one) => one.text === wanted))}`);
+    check(facts.values.left >= 0 && facts.values.right <= 390, `the header's numbers fit the screen: ${JSON.stringify(facts.values)}`);
+    check(/Height \d+\.\d\d cm$/.test(readable(facts.values.text)), `the header on a phone: "${facts.values.text}"`);
+    check(facts.lane > 250, `the command lane is ${facts.lane} px wide`);
+    return t;
+  },
+
+  "lift with the package: the gap to the line is shaded when the scene asks, and the picture stops under the upper shelf": async () => {
+    let t = await open("lift", { query: spec({ kind: "motor", scene: { base: "lift-package", shade: true }, readOnly: true, maxTime: 4, recorder: ["command"], starter: LIFT.SAG }) });
+    const header = () => headerOf(t);
+    await t.runToEnd();
+    check((await t.lab.locator("[data-lab-lift-loaded]").count()) === 1, "the package is on the platform");
+    same(await header(), "Input 1.5 V Height 9.00 cm", "where the package rests, and what holds it there");
+    check((await t.lab.locator('[data-plot-area="gap"]').count()) === 1, "the gap between the height and the 10 cm line is shaded");
+    const said = await t.lab.locator("[data-lab-viewport] [role=img]").last().getAttribute("aria-label");
+    check(/Height over time, with a line at 10 cm shelf\. The gap between the two is shaded\./.test(said ?? ""), `the plot's description: "${said}"`);
+    check((await t.lab.locator("[data-lab-lift-contact]").count()) === 0, "at 9 cm the package touches nothing");
+    await t.close();
+
+    // Without `shade` nothing is filled in. A total with no time step sends the package into the shelf above.
+    t = await open("lift", { query: spec({ kind: "motor", scene: { base: "lift-package", duration: 5 }, maxTime: 5, checks: LIFT.I_CHECKS, notes: LIFT.I_NOTES, starter: LIFT.I_NO_DT }) });
+    const result = await t.runToEnd();
+    check((await t.lab.locator("[data-plot-area]").count()) === 0, "no shaded gap unless the scene asks for one");
+    same(result.checks.map((c) => c.message), ["Final height is 21.94 cm, which is 11.94 cm away from 10 cm."], "the check, in centimetres");
+    same(result.notes, ["Peaked at 23.7 cm. Each pass should add the error times the 0.02 s the pass lasts."], "the note");
+    check((await t.lab.locator("[data-lab-lift-contact]").count()) === 1, "the package is against the upper shelf, and the picture marks it");
+    check(/Height 21\.9\d cm$/.test(await headerOf(t)), `the header keeps the true number: "${await headerOf(t)}"`);
+    return t;
+  },
+
+  "motor labs without a unit of their own look as they did: a dial, radians, no command lane unless asked": async () => {
+    const t = await open("motor-step");
+    const texts = await t.lab.locator("[data-lab-viewport] svg text").allTextContents().then((all) => all.map((one) => one.trim()));
+    check(texts.includes("Angle (rad)") && texts.includes("Target"), `the plot's axis and line: ${JSON.stringify(texts)}`);
+    check((await t.lab.locator("[data-lab-lift]").count()) === 0 && (await t.lab.locator("[data-lab-shown]").count()) === 0, "no lift and no height on a bench motor");
+    await t.runToEnd();
+    const header = await headerOf(t);
+    check(/^Input -?\d+\.\d V Angle -?\d+\.\d\d rad$/.test(header), `the header of a bench motor: "${header}"`);
+    check((await t.lab.locator('[data-lane="command"]').count()) === 0, "no command lane unless the lesson asks for one");
+    return t;
+  },
+
+  "two labs, one storageKey: the second shows what the first wrote without a reload, and each has its own pass": async () => {
+    const scene = { base: "lift-package", duration: 5 };
+    const mine = `# written in task 1\n${LIFT.I_SOLUTION}`;
+    const pair = {
+      lessonLab: { id: "pair-one", storageKey: "pair-lift", kind: "motor", scene, maxTime: 5, checks: LIFT.I_CHECKS, notes: LIFT.I_NOTES, hints: ["first hint of task 1"], starter: LIFT.I_STARTER, solution: LIFT.I_SOLUTION },
+      second: { id: "pair-two", storageKey: "pair-lift", kind: "motor", scene, maxTime: 5, recorder: ["command"], checks: LIFT.WINDUP_CHECKS, notes: LIFT.WINDUP_NOTES, hints: ["first hint of task 2"], starter: LIFT.WINDUP_STARTER, solution: LIFT.WINDUP_SOLUTION },
+      predict: {
+        question: "Why did the package fly to 12 cm before settling?",
+        options: [{ label: "The I term piled up while the motor was already at full power", correct: true }, { label: "The D term is too big", feedback: "D was the same in 5.5." }],
+        explain: "For the first half second the motor is at its 6 V limit.",
+      },
+      step: true,
+    };
+    let t = await widget(pair);
+    const lab = (id) => t.page.locator(`[data-codelab="${id}"]`);
+    const code = (id) => lab(id).locator(".cm-content:visible").first().evaluate((node) => [...node.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\n"));
+    const write = async (id, text) => {
+      const editor = lab(id).locator(".cm-content:visible").first();
+      await editor.click();
+      await t.page.keyboard.press("ControlOrMeta+a");
+      await editor.evaluate((node, pasted) => {
+        const data = new DataTransfer();
+        data.setData("text/plain", pasted);
+        node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      }, text);
+    };
+    /** Press Run in one lab and wait for its playback to be over. Returns the state of its checks. */
+    const play = async (id) => {
+      await t.page.evaluate((name) => (window.__ranLab = document.querySelector(`[data-codelab="${name}"]`).dataset.phase === "ended" ? "again" : "first"), id);
+      await lab(id).locator("[data-lab-run]").click();
+      await t.until(
+        (name) => {
+          const root = document.querySelector(`[data-codelab="${name}"]`);
+          if (root.dataset.phase !== "ended") window.__ranLab = "seen";
+          const skip = root.querySelector('button[aria-label="Skip to the result"]:not(:disabled)');
+          if (root.dataset.phase === "live" && skip) skip.click();
+          return window.__ranLab === "seen" && root.dataset.phase === "ended";
+        },
+        id,
+        90_000,
+        `the run of ${id} to end`,
+      );
+      return lab(id).locator("[data-check]").evaluateAll((nodes) => nodes.map((node) => node.dataset.check));
+    };
+    const stored = () => t.page.evaluate(() => JSON.parse(window.localStorage.getItem("setpoint:codelab:pair-lift") ?? "null"));
+    const trim = (text) => text.replace(/\s+$/gm, "").trim();
+    await lab("pair-two").waitFor({ timeout: 60_000 });
+
+    // Each opens with its own starter, and the second waits for the prediction.
+    same([trim(await code("pair-one")), trim(await code("pair-two"))], [trim(LIFT.I_STARTER), trim(LIFT.WINDUP_STARTER)], "the two starters");
+    check((await lab("pair-two").locator("[data-lab-run][data-locked]").count()) === 1, "the lab inside the panel cannot run before the prediction");
+    check((await lab("pair-one").locator("[data-lab-run][data-locked]").count()) === 0, "the lab outside the panel can");
+
+    // What is written in the first is in the second half a second later, with no reload.
+    await write("pair-one", mine);
+    await t.until((first) => document.querySelector('[data-codelab="pair-two"] .cm-content')?.textContent.includes(first), "# written in task 1", 5_000, "the second lab to show the first lab's program");
+    same(trim(await code("pair-two")), trim(mine), "the second lab's program");
+
+    // Task 1 passes. That is task 1's pass alone.
+    same(await play("pair-one"), ["pass"], "task 1's check");
+    await t.until(() => JSON.parse(window.localStorage.getItem("setpoint:codelab:pair-lift") ?? "{}").others?.["pair-one"]?.passed === true, null, 5_000, "task 1's pass to be stored");
+    same((await stored()).others, { "pair-one": { passed: true } }, "what is stored about each lab");
+    same([await lab("pair-one").locator("[data-lab-checks]").getAttribute("data-passed"), await lab("pair-two").locator("[data-lab-checks]").getAttribute("data-passed")], ["true", "false"], "which lab shows itself passed");
+    same([await lab("pair-one").locator('[data-lab-solution="unlocked"]').count(), await lab("pair-two").locator('[data-lab-solution="unlocked"]').count()], [1, 0], "whose solution is open");
+    check((await t.bar()) === null || !(await t.bar()).open, "the step is still held");
+
+    // The prediction, then task 1's program run again in the second lab: it is the windup, and the panel says why.
+    await t.page.getByRole("radio", { name: /The D term is too big/ }).click();
+    await t.page.getByRole("button", { name: "Lock it in" }).click();
+    await t.until(() => document.querySelector("[data-predict]")?.dataset.predict === "ready", null, 5_000, "the prediction to be locked in");
+    same(await play("pair-two"), ["fail", "fail"], "task 1's program under task 2's checks");
+    same(
+      await lab("pair-two").locator("[data-check-message]").allInnerTexts().then((all) => all.map((one) => spaced(one).trim())),
+      ["Reached 11.97 cm, which is 1.97 cm past 10 cm. The limit is 0.5 cm past (5% of the step).", "The height only stayed within ±0.2 cm of 10 cm from 3.95 s on. It has to get there by 2 s."],
+      "what task 2's checks say about it",
+    );
+    await t.until(() => document.querySelector("[data-predict]")?.dataset.predict === "done", null, 5_000, "the panel to show the outcome");
+    check((await t.page.getByText("For the first half second the motor is at its 6 V limit.").count()) === 1, "the panel explains the windup after the run");
+    // The panel is satisfied; task 2's lab still holds the step.
+    await t.page.waitForTimeout(300);
+    let bar = await t.bar();
+    check(bar && !bar.open, `the step is held until task 2 passes: ${JSON.stringify(bar)}`);
+    same((await stored()).others, { "pair-one": { passed: true }, "pair-two": { failed: 1 } }, "one failed run, in task 2's name");
+
+    // A reload: both show the program, task 1 is still passed, and task 2 is not.
+    await t.page.reload({ waitUntil: "domcontentloaded" });
+    await lab("pair-two").waitFor({ timeout: 60_000 });
+    await t.until(() => document.querySelector('[data-codelab="pair-two"] .cm-content')?.textContent.includes("# written in task 1") && document.querySelector('[data-codelab="pair-one"] .cm-content')?.textContent.includes("# written in task 1"), null, 10_000, "both labs to show the stored program after a reload");
+    await t.until(() => document.querySelectorAll('[data-codelab="pair-one"] [data-lab-solution="unlocked"]').length === 1, null, 5_000, "task 1 to remember its pass");
+    same(await lab("pair-two").locator('[data-lab-solution="unlocked"]').count(), 0, "task 2's solution after the reload");
+    bar = await t.bar();
+    check(bar === null || !bar.open, "after a reload the step is held again");
+
+    // Task 2, done: the change is in task 1's editor as well, and the step opens.
+    await t.page.getByRole("radio", { name: /The I term piled up/ }).click();
+    await t.page.getByRole("button", { name: "Lock it in" }).click();
+    await write("pair-two", LIFT.WINDUP_SOLUTION);
+    await t.until(() => document.querySelector('[data-codelab="pair-one"] .cm-content')?.textContent.includes("if abs(command) < motor.MAX_INPUT:"), null, 5_000, "the first lab to show the second lab's program");
+    same(await play("pair-two"), ["pass", "pass"], "task 2's checks");
+    // Task 1's lab has to pass again on this page before the step opens: a pass is not carried over a reload by the lab.
+    same(await play("pair-one"), ["pass"], "task 2's program under task 1's check");
+    await t.barOpens("the step to open once both tasks have passed");
+    same((await stored()).others, { "pair-one": { passed: true }, "pair-two": { failed: 1, passed: true } }, "what is stored at the end");
+    same(trim((await stored()).code), trim(LIFT.WINDUP_SOLUTION), "the one program the two labs keep");
+
+    // "Restore starter code" in the second lab: each lab is back at its own starter, and what each had done is kept.
+    await lab("pair-two").getByRole("button", { name: "Restore starter code" }).first().click();
+    await t.page.getByRole("button", { name: "Restore starter code" }).last().click();
+    await t.until(() => document.querySelector('[data-codelab="pair-one"] .cm-content')?.textContent.includes("total = ___"), null, 5_000, "the first lab to go back to its own starter");
+    same([trim(await code("pair-one")), trim(await code("pair-two"))], [trim(LIFT.I_STARTER), trim(LIFT.WINDUP_STARTER)], "the two starters again");
+    same(await stored(), { others: { "pair-one": { passed: true }, "pair-two": { failed: 1, passed: true } } }, "the record with no program in it");
+    return t;
+  },
+
+  "two labs, one storageKey: lesson 5.3's pair keeps one program and one log, and what was stored before still opens": async () => {
+    const KP = (kp) => `KP = ${kp}\n\nwhile clock() < 6:\n    error = 0 - robot.heading()\n    robot.drive(0.25, KP * error)\n    sleep(0.05)\nrobot.stop()\n`;
+    const hold = { id: "drive-straight-hold", kind: "rover", scene: "open-room", maxTime: 8, log: ["KP"], checks: [{ type: "expr", python: "KP >= 2", label: "A gain of 2 or more" }], starter: KP("___"), solution: KP(3) };
+    const knock = { ...hold, id: "drive-straight-knock", storageKey: "drive-straight-hold", gate: false };
+    const pair = { lessonLab: hold, second: knock, predict: { question: "What happens after the knock?", options: [{ label: "It turns back", correct: true }, { label: "It keeps the new heading" }] }, step: true };
+    // A record from before this change: one program, one log, and one lab's progress, all at the top.
+    const before = { code: KP(1), log: [{ values: { KP: 1 }, results: [{ pass: false, text: "A gain of 2 or more" }], passed: false }], failed: 2, hints: 1, passed: true };
+    let t = await widget({ ...pair, lessonLab: { ...hold, hints: ["a hint"] } }, { context: { storageState: { cookies: [], origins: [{ origin: new URL(BASE).origin, localStorage: [{ name: "setpoint:codelab:drive-straight-hold", value: JSON.stringify(before) }] }] } } });
+    const lab = (id) => t.page.locator(`[data-codelab="${id}"]`);
+    await lab("drive-straight-knock").waitFor({ timeout: 60_000 });
+    await t.until(() => [...document.querySelectorAll("[data-codelab] .cm-content")].every((node) => node.textContent.includes("KP = 1")), null, 10_000, "both labs to open with the stored program");
+    // The lab the record is named after keeps what it had; the other starts with none of it.
+    await t.until(() => document.querySelectorAll('[data-codelab="drive-straight-hold"] [data-lab-solution="unlocked"]').length === 1, null, 5_000, "the first lab to remember its pass");
+    same(await lab("drive-straight-hold").locator("[data-lab-hints]").getAttribute("data-lab-hints"), "1", "the first lab's opened hint");
+    same(await lab("drive-straight-knock").locator('[data-lab-solution="unlocked"]').count(), 0, "the second lab's solution");
+    same([await lab("drive-straight-hold").locator("[data-log-row]").count(), await lab("drive-straight-knock").locator("[data-log-row]").count()], [1, 1], "the one log, in both labs");
+    return t;
+  },
 };
+
+/** The numbers at the top of a lab's stage, as one line: "Input 0.0 V Height 0.00 cm". */
+function headerOf(t) {
+  return t.lab.locator("[data-lab-values]").innerText().then((text) => readable(text));
+}
+/** A value and its unit are two pieces of the page with no space between them: read them as a person does. */
+function readable(text) {
+  return spaced(text).replace(/\s+/g, " ").replace(/(\d)(?=[A-Za-z])/g, "$1 ").trim();
+}
 
 /* ---- chapter 5's labs: programs and settings ---- */
 

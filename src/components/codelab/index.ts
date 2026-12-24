@@ -14,6 +14,7 @@ export type { ClipQuizProps } from "./clip-quiz";
 export { ExplainMoment } from "./explain-moment";
 export type { ExplainMomentProps } from "./explain-moment";
 export { ReplayLab } from "./replay-lab";
+export { useStored, writeStored } from "./replay-run";
 export type { ClipOption, Mark, PickMoment, Playback } from "./playback";
 export { findLab, registerLab, useLabCode, useLabRun, useSharedLab } from "./registry";
 export type { SharedLab, SharedRun } from "./registry";

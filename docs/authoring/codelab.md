@@ -99,7 +99,7 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 | `height` | `number` | `500`, plus the strips | Height in pixels of the editor and the simulation column when they sit side by side. Left out, it is 500 plus the height of the recorder strip and the row of variant chips, so the picture keeps its size. |
 | `readOnly` | `boolean` | `false` | The code can be run but not changed, and nothing is saved. Use it for demonstrations. |
 | `autoRun` | `boolean` | `false` | Run once, by itself, the first time the lab scrolls into view. |
-| `storageKey` | `string` | `id` | Save the learner's code under this name instead. Two labs with the same `storageKey` share code. |
+| `storageKey` | `string` | `id` | Save the learner's code under this name instead. Two labs with the same `storageKey` share code: see [Two labs, one program](#two-labs-one-program-storagekey). |
 | `onPass` | `(result: LabResult) => void` | none | Called when a run passes. |
 | `onResult` | `(result: LabResult) => void` | none | Called at the end of every run, pass or not. |
 | `hardware` | `RobotAdapter \| null` | none | Rover labs only. A real robot to run on. A Simulator / Robot switch appears. See [Running on a robot](#running-on-a-robot). |
@@ -108,7 +108,7 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 
 The lab fills the width of its container and lays itself out from that width, not from the window: side by side from 768 px, stacked with a Code / Simulation switch below that. It works from 340 px to 1200 px. Its parent must give it a width (any normal block does; inside a flex row give it `w-full` or `flex-1`). One thing does go by the screen: below 640 px the lab is the [phone view](#on-a-phone).
 
-The learner's code is saved in `localStorage` under `setpoint:codelab:<storageKey or id>`, along with how many runs have failed, how many hints are open and whether the lab has been passed. The page first renders the starter and swaps the saved code in after it loads, so there is no hydration mismatch.
+The learner's code is saved in `localStorage` under `setpoint:codelab:<storageKey or id>`, along with how many runs have failed, how many hints are open and whether the lab has been passed. Labs that share a `storageKey` share the code and the run log, and each keeps its own failed runs, hints and pass. The page first renders the starter and swaps the saved code in after it loads, so there is no hydration mismatch.
 
 ### The result
 
@@ -211,6 +211,10 @@ One DC motor: the shaft speed settles at 2.2 rad/s per volt with a time constant
 | `position-step` | Nothing on the shaft. Turn it to 2 rad and hold it there. | angle 2 rad, band ±0.05 |
 | `speed-step` | The same motor. Bring it to 12 rad/s and hold that speed. | speed 12 rad/s, band ±0.5 |
 | `arm-with-gravity` | The motor lifts a weight that pulls back with 2 V worth of torque all the time. P control alone stops short. | angle 1.5 rad, band ±0.03 |
+| `lift-empty` | The package lift of chapter 2: the motor winds a cord onto a 2 cm spool and raises an empty platform beside a ruler. The input is limited to ±6 V, and the lab reads in centimetres. | height 10 cm (angle 5 rad), band ±2 mm |
+| `lift-package` | The same lift with the package on: a load worth 1.5 V all the time. P and D alone stop 1 cm short. | the same |
+
+The two lift scenes, their picture and their units are under [The lift](#the-lift-a-motor-lab-that-reads-in-centimetres).
 
 ### Your own scene
 
@@ -241,7 +245,7 @@ Pass an object instead of a name. It starts from `base` (a scene name; the plain
 
 - **Rover:** `title`, `bounds`, `walled` (default `true`), `obstacles` (`{ kind: "rect", x, y, w, h, angle?, label? }`, `{ kind: "circle", x, y, r }`, `{ kind: "wall", a: {x, y}, b: {x, y} }`), `tapes` (`{ points: [{x, y}, ...], width, closed? }`), `goals` (`{ id, x, y, r, label? }`), `drops` (`{ x, y, w, h, label? }`: floor that ends, with `x` and `y` the centre; see [Floor that ends](#floor-that-ends-drops)), `start` (`{ x, y, theta }`), `view` (`{ x: [min, max], y: [min, max] }`), `grid`, `rover` (changes to the reference rover), `scanner` (number of rays; 0 means none), `noise`.
 - **Arm:** `title`, `links`, `limits` (one `[min, max]` per link), `start` (one angle per link), `jointSpeed` (default 2 rad/s), `gripRange`, `objects` (`{ id, x, y, r, label?, tone? }`), `zones` and `targets` (`{ id, x, y, r, label? }`), `view`.
-- **Motor:** `title`, `mode` (`"position"` or `"speed"`), `params` (`{ gain, tau, maxInput, deadband, load }`), `target`, `targetLabel` (what the dashed line is called, "Target" by default; `false` leaves the line out when the lab asks the learner to read the value off the plot), `tolerance`, `duration` (seconds of plot shown before a run), `visual` (`"dial"` or `"weight"`).
+- **Motor:** `title`, `mode` (`"position"` or `"speed"`), `params` (`{ gain, tau, maxInput, deadband, load }`), `target`, `targetLabel` (what the dashed line is called, "Target" by default; `false` leaves the line out when the lab asks the learner to read the value off the plot), `tolerance`, `duration` (seconds of plot shown before a run), `visual` (`"dial"`, `"weight"` or `"spool"`, the lift's picture), `shown` (`{ name, unit, scale }`: say the angle another way, as the lift says a height in cm; see [A height, not an angle](#a-height-not-an-angle-shown)), `shade` (`true` fills the gap between the curve and the target line). `params` is taken whole: give all five or none, because a field left out goes back to the plain motor's, not the base scene's.
 
 To change one thing about a preset, name it as the base: `scene={{ base: "wall-stop", noise: { range: 0.02 } }}`.
 
@@ -255,7 +259,7 @@ A scene that cannot work (an unknown name, a scene of another kind, or a rover s
 
 Each check is an object with a `type`. All of them also take `label` (replaces the wording in the list; code between backticks is set in the code font), `hint` (replaces the line under it before the run) and `fail` (said when the check does not pass, in place of the lab's own sentence; code between backticks is set in the code font). Use `fail` when the lesson has a better word for the thing than the lab does. A check that is set up wrong ("This scene has no goal called ...") keeps its own words, so a typo in the lab is not hidden. Labels are written for you from the scene, so `{ type: "reach", goal: "stop" }` in `wall-stop` reads "Reach “Stop here”". `always: true` marks a check that no case may fail, whatever `require` says: see [`always`](#always-a-check-no-case-may-fail).
 
-A `fail` text can quote what the check measured. On the built-in checks, `{value}` is the number ("0.31"; `{value:1}` for one decimal), `{cm}` the same number as centimetres ("3.5"; `{cm:0}` for none after the point) and `{time}` the moment it was decided ("3.2 s"), on the checks that have them (`trace`, `settles`, `overshoot`, `laps`, `stays-on-line`). On an `expr` check, anything in braces is filled in by Python as in an f-string, so it can quote the learner's own values: `fail: "Your average was {round(average, 3)}."`.
+A `fail` text can quote what the check measured. On the built-in checks, `{value}` is the number ("0.31"; `{value:1}` for one decimal), `{cm}` the same number as centimetres ("3.5"; `{cm:0}` for none after the point) and `{time}` the moment it was decided ("3.2 s"), on the checks that have them (`trace`, `settles`, `overshoot`, `laps`, `stays-on-line`). On `settles`, `{value}` is always the signal and never a time: the closest it came when it was never inside the band, where it ended when it ended outside, and where it was at `by` when it settled late, with `{time}` the moment it did settle. On `overshoot`, `{value}` is the furthest the signal went and `{time}` when. In a motor scene with a unit of its own (the lift), `{value}` is in that unit. On an `expr` check, anything in braces is filled in by Python as in an f-string, so it can quote the learner's own values: `fail: "Your average was {round(average, 3)}."`.
 
 | Type | Lab | Fields | Passes when |
 | --- | --- | --- | --- |
@@ -324,7 +328,7 @@ One example of each:
 | --- | --- |
 | rover | `x`, `y`, `heading`, `left`, `right` (wheel speeds, m/s), `left-command`, `right-command` (what the program asked for, -1 to 1), `speed`, `turn-rate`, `range` (what the sensor said, noise and all), `range-true` (the real distance straight ahead of the rover's front, which no noise touches: the one to judge parking by) |
 | arm | `q1`, `q2`, ... (joint angles), `tip-x`, `tip-y` |
-| motor | `angle`, `speed`, `input` |
+| motor | `angle`, `speed`, `input`; in a scene with [`shown`](#a-height-not-an-angle-shown), also the scene's own name for the angle, in its unit (`height`, in cm, on the lift) |
 | any | `plot:<name>` for whatever the program sent to `plot("<name>", value)` |
 
 ### `expr`
@@ -342,6 +346,8 @@ The escape hatch. `python` is one expression, evaluated after the run in the lea
 | `source` | any | the text of the program that ran, for a note about how it is written |
 | `joints`, `tip`, `holding`, `objects`, `reached` | arm | final joint angles, tip `(x, y)`, held object id or `None`, `{id: [x, y]}`, target ids touched |
 | `angle`, `speed`, `input` | motor | final values |
+| `height` (the name the scene gives) | motor, in a scene with [`shown`](#a-height-not-an-angle-shown) | the final angle in the scene's unit: `sim.height` is centimetres on the lift. `values("height")` and `trace("height")` are the run in that unit |
+| `checks` | any, in a note only | whether each of the lab's checks passed, `True` or `False`, in the order of `checks` |
 | `trace(signal)`, `values(signal)`, `series(name)` | any | a recorded signal as `(time, value)` pairs, just its values, or a `plot()` series |
 
 ```tsx
@@ -457,6 +463,8 @@ notes={[
 ```
 
 - `when` is a Python expression, evaluated after the run exactly as an [`expr`](#expr) check is: the learner's own variables and functions, `math`, and `sim`. `sim.source` is the program's text.
+- A note is worked out after the checks, so it can ask how they went: `sim.checks` is a list with `True` or `False` for each of the lab's checks, in order. `when: "sim.checks[0] and not sim.checks[1] and abs(sim.height - 10) <= 0.2"` is a lift that never went over and settled, but late; with `> 0.2` it never settled. An `expr` check has no `sim.checks`.
+- Three ways a note can know something, each used in [lesson 5.5's and 5.6's labs](#lesson-55s-lab): a variable as the program left it (`rate == 0`, `abs(total) < 0.1`), the program's text (`sim.source`), and a recorded series (`max(sim.values('height'))`).
 - `text` is filled in by Python as an f-string, so it can quote values. Code between backticks is set in the code font.
 - `on: "fail"` says it only when the case did not pass, `on: "pass"` only when it did. Without `on`, whenever `when` is true.
 - Every note whose `when` holds is listed under the checks, in the order written, once the run has played to its end. With variants each case has its own. They come back in `result.notes`.
@@ -640,6 +648,476 @@ How it behaves:
 - The verdict is in the project's words: "Passed on all 3 tracks", "2 of 3 tracks passed." When enough worlds passed and one broke a check marked `always`: "8 of 10 rooms passed. Room 4: fell at 47.0 s."
 - An ordinary Run in a lab with a project is practice. It is checked and logged as usual, its result has `run: "practice"`, and it does not call `onPass`: the status line says "Passed in both cases. Now press Race." In a lesson, the Continue button asks for the project: "Press Race and pass all 3 tracks to continue."
 - A replay link made after a race carries the seeds of all its tracks and the one that was showing. No checks travel in a link, so the replay runs for the lab's `maxTime` where the race stopped at the finish line.
+
+## The lift: a motor lab that reads in centimetres
+
+Lessons 5.5 and 5.6 use the package lift of chapter 2 as a motor lab: the gearmotor on its test board winds a cord onto a spool, and the cord raises a platform beside a ruler. The motor is the lab's usual motor. What the lift adds is a picture, a scene that says its angle as a height, a lane for what the motor was given, and a shaded gap on the chart.
+
+| Scene | What is in it | Target |
+| --- | --- | --- |
+| `lift-empty` | The empty platform. The shaft speed settles at 2.2 rad/s per volt with a time constant of 0.25 s, the input is limited to ±6 V, and nothing pulls back. The spool's radius is 2 cm, so the platform is 2 cm up for each radian. | 10 cm (angle 5 rad), band ±2 mm (0.1 rad) |
+| `lift-package` | The same lift with the package on the platform: a load that pulls back as much as 1.5 V does, all the time. | the same |
+
+Both scenes have `visual: "spool"` and `shown: { name: "height", unit: "cm", scale: 2 }`, call the line on the chart "10 cm shelf", and show 3 s (`lift-empty`) or 4 s (`lift-package`) of chart before a run. `motor.MAX_INPUT` is 6 in both, and a command beyond ±6 V is cut to it.
+
+The program is the same Python as in any motor lab: `motor.angle()` is in radians and `motor.set()` in volts. The lessons' programs turn the angle into centimetres themselves (`error = 10 - motor.angle() * 2`). The scene changes how the lab shows the angle, not what the program reads.
+
+To change one thing, name the scene as the base: `scene={{ base: "lift-package", duration: 5 }}`. Do not give `params` this way unless you give all five (`gain`, `tau`, `maxInput`, `deadband`, `load`): an object scene's `params` replaces the whole set, and a field left out goes back to the plain motor's (12 V, no load), not the lift's.
+
+### The picture: `visual: "spool"`
+
+The picture is built from chapter 2's parts (the board, the gearmotor, the spool and the shelves of `src/components/robot/motor-bench/art.tsx`) in `src/components/codelab/lift.tsx`, at true size:
+
+- A ruler is printed on the board to the right of the platform: a mark for each centimetre and the numbers 0, 5, 10 and 15. The platform is a blue tray with a pointer at the ruler, level with its upper face, so the height can be read off.
+- A dashed yellow line with an arrow marks the height to reach, from the shelf at that height across to the ruler. It turns green while the platform is within the scene's `tolerance` of it.
+- There are three shelves: the floor the platform starts on, the shelf to reach, and one above it. The package's top meets the upper shelf when the platform is 12 cm up, which is what lesson 5.5's first step means by "the package would have hit the shelf above".
+- A scene whose `params.load` is above zero has the package on the tray.
+- The simulation has no shelf and no floor in it: the angle goes where the program drives it, and the chart, the header and the checks say that number. The picture stops the platform where the real thing would stop (the package under the upper shelf at 12 cm, the empty platform's hook under the spool at 15 cm, the tray on the floor at 0) and marks the contact with a short red bar. Task 1 of lesson 5.6 with `total = total + error` reads 23.7 cm on the chart, and in the picture the package is pressed against the upper shelf.
+- The picture takes 40% of the stage's width, between 148 and 224 px. On a 390 px screen it is 148 by 231 px and the ruler's numbers keep their size. It has no animation of its own: it shows the moment playback is at, as the dial does.
+- The picture is always the 2 cm spool and the 15 cm ruler, with the marked shelf drawn at `target` × 2 cm. It has only been looked at with the mark at 10 cm.
+
+### A height, not an angle: `shown`
+
+`shown: { name, unit, scale }` on a motor scene in `mode: "position"` says how the lab shows the angle: `scale` of the unit for each radian, under that name. The two lift scenes have `{ name: "height", unit: "cm", scale: 2 }`. With it:
+
+- The chart's axis reads "Height (cm)", and the line, the band, the curve and the [ghosts](#ghosts-of-earlier-runs) are drawn in centimetres.
+- The header reads "Height 9.96 cm" where a bench motor reads "Angle 4.98 rad". "Input" stays in volts.
+- `settles`, `overshoot` and `trace` on the angle say centimetres in their label, their hint and their message.
+- In a `fail` text, `{value}` is in centimetres.
+- In an `expr` check or a note, `sim.height` is the final height in centimetres, and `sim.values("height")` and `sim.trace("height")` are the whole run in centimetres. `sim.angle` and `sim.values("angle")` are still radians.
+- `measure="height"` (or `"angle"`) hands a `<PredictPanel>` the final height in centimetres.
+
+A check can be written either way. These two pairs decide the same and say the same, to the letter:
+
+```tsx
+// On the angle, in radians, as the chapter plan writes them:
+{ type: "overshoot", signal: "angle", target: 5, maxPercent: 3, label: "Never above 10.3 cm" }
+{ type: "settles", signal: "angle", target: 5, tolerance: 0.1, by: 1.3, label: "Within 2 mm of 10 cm from 1.3 s on" }
+
+// On the scene's own signal, in centimetres:
+{ type: "overshoot", signal: "height", target: 10, maxPercent: 3, label: "Never above 10.3 cm" }
+{ type: "settles", signal: "height", target: 10, tolerance: 0.2, by: 1.3, label: "Within 2 mm of 10 cm from 1.3 s on" }
+```
+
+Write them in centimetres when the lesson talks in centimetres: the numbers in the check are then the numbers on the ruler. What the learner reads:
+
+| Check | Outcome | Message |
+| --- | --- | --- |
+| `overshoot` | passes | "Peak overshoot 0.8%." |
+| `overshoot` | too far | "Reached 12.02 cm, which is 2.02 cm past 10 cm. The limit is 0.3 cm past (3% of the step)." |
+| `settles` | passes | "Within ±0.2 cm from 0.88 s on." |
+| `settles` | settled late | "The height only stayed within ±0.2 cm of 10 cm from 1.71 s on. It has to get there by 1.3 s." |
+| `settles` | ended outside the band | "The height ended at 5.86 cm, which is 4.14 cm away from 10 cm." |
+| `settles` | never inside the band | "Never got within 0.2 cm of 10 cm. The closest was 8.68 cm." |
+| `trace`, `stat: "final"` | passes | "Final height is 10.08 cm." |
+| `trace`, `stat: "final"` | misses | "Final height is 9.01 cm, which is 0.99 cm away from 10 cm." |
+
+Without a `label` the lab writes "Overshoot under 3%", "Height settles at 10 cm by 1.3 s" and "Final height within ±0.2 cm of 10 cm", with hints in centimetres too.
+
+- `speed` and `input` are not the angle and keep their own numbers: rad/s and volts.
+- The name is one word and cannot be `angle`, `speed` or `input`; `scale` is above zero; the scene is in `mode: "position"`. Anything else shows the "This code lab is set up wrong" panel with the reason.
+- A motor scene without `shown` reads exactly as it did before: the dial or the weight, radians, the same sentences.
+
+### What the motor was given: the `command` lane
+
+`recorder={["command"]}` gives a motor lab a strip under the picture with one lane: the input the motor got, step by step, as orange steps about a zero line. The two dashed lines are the scene's limit, labelled "6 V" and "−6 V" on the lift. Where the input is at the limit, a dark cap runs along the line, so a command pinned at 6 V for half a second is plain to see. The number beside the lane is the input at the moment playback is at ("6.0 V"), and a press or a drag on the lane goes to that moment, as on any lane.
+
+- The lane shows what reached the motor: the program's command after it was cut to the limit. It needs nothing from the program.
+- To show what the program asked for before the cut, plot it and ask for that lane as well: `plot("command", command)` and `recorder={["command", "plot:command"]}`.
+- A motor lab has no strip unless it asks for one. The lane is 42 px tall, and the lab grows by the strip's height, as with any recorder.
+- Lesson 5.6's first hint for task 2 names the lane ("Look at the command lane: it sits at 6 V for the first half second"), so both of its task labs ask for it.
+
+### The gap to the line, shaded: `shade`
+
+`scene={{ base: "lift-package", shade: true }}` fills the space between the curve and the target line, in violet, the colour `<GainSweep>` uses for `show: ["area"]`. It follows playback, so the area grows as the run plays. It works on any motor scene in `mode: "position"`, with or without `shown`, and the chart's description for screen readers says the gap is shaded.
+
+### Lesson 5.5's lab
+
+The plan's starter has its comments at the ends of the lines, up to 76 characters wide. A phone's code pane holds about 37, so here each comment is on a line of its own, above the line it explains.
+
+```mdx
+<CodeLab
+  id="the-d-term-lift"
+  kind="motor"
+  scene="lift-empty"
+  maxTime={3}
+  ghosts={3}
+  recorder={["command"]}
+  checks={[
+    { type: "overshoot", signal: "angle", target: 5, maxPercent: 3, label: "Never above 10.3 cm" },
+    { type: "settles", signal: "angle", target: 5, tolerance: 0.1, by: 1.3, label: "Within 2 mm of 10 cm from 1.3 s on" },
+  ]}
+  notes={[
+    { when: "KD != 0 and rate == 0", on: "fail", text: "Peaked at {max(sim.values('height')):.1f} cm: your rate was 0 on every pass. Use `prev` before you update it." },
+    {
+      when: "max(sim.values('height')) > 12.3 and ('prev-error' in sim.source.replace(' ', '') or KD < 0)",
+      on: "fail",
+      text: "Peaked at {max(sim.values('height')):.1f} cm. While the error shrinks, the D term should pull back, not push.",
+    },
+    {
+      when: "KD > 0.5 and max(sim.values('height')) < 9.8 and sim.speed > 0",
+      on: "fail",
+      text: "Too much braking: it was {10 - sim.height:.1f} cm short at {sim.time:.0f} s and still creeping up.",
+    },
+  ]}
+  hints={[
+    "Without D it peaks at 12 cm. Add a little braking and run; add more if it still goes over.",
+    "Try 0.1, 0.25 and 0.5 and compare the ghosts: one goes over, one crawls in.",
+    "`KD = 0.25`",
+  ]}
+  starter={`
+    # volts for each cm below the mark
+    KP = 1.5
+    # volts for each cm/s of change
+    KD = ___
+
+    prev = 10 - motor.angle() * 2
+    while clock() < 3:
+        # cm below the 10 cm mark
+        error = 10 - motor.angle() * 2
+        # cm/s: negative while closing in
+        rate = (error - prev) / 0.02
+        motor.set(KP * error + KD * rate)
+        plot("height", motor.angle() * 2)
+        prev = error
+        sleep(0.02)
+  `}
+  solution={`
+    # volts for each cm below the mark
+    KP = 1.5
+    # volts for each cm/s of change
+    KD = 0.25
+
+    prev = 10 - motor.angle() * 2
+    while clock() < 3:
+        # cm below the 10 cm mark
+        error = 10 - motor.angle() * 2
+        # cm/s: negative while closing in
+        rate = (error - prev) / 0.02
+        motor.set(KP * error + KD * rate)
+        plot("height", motor.angle() * 2)
+        prev = error
+        sleep(0.02)
+  `}
+>
+  Fill in the gain of the D term.
+</CodeLab>
+```
+
+The three notes, and how each knows:
+
+| The learner wrote | The note | How it is done |
+| --- | --- | --- |
+| `prev = error` above the `rate` line | "Peaked at 12.0 cm: your rate was 0 on every pass. Use \`prev\` before you update it." | Variables after the run. With `prev` updated first, `rate` is exactly 0 on every pass, the last one too, so `rate == 0` when the program ends. `KD != 0` keeps the note away from a run with no D term at all. |
+| `rate = (prev - error) / 0.02`, or a negative `KD` | "Peaked at 15.4 cm. While the error shrinks, the D term should pull back, not push." | The program's text or a variable, and the series. `sim.source` with its spaces taken out holds `prev-error`, or `KD` is below zero; and the highest point of `sim.values('height')` is above 12.3 cm, higher than no D term at all would go. |
+| `KD = 2` | "Too much braking: it was 1.3 cm short at 3 s and still creeping up." | The series and the final values. The height never reached 9.8 cm, and `sim.speed` is still above zero at the end. `KD = 1` gets it too: "0.2 cm short". |
+
+All three have `on: "fail"`, and each quotes the run's own number, so the note names what the learner has just watched. The step's first lab (P alone, read-only, running by itself) is the same lab without checks:
+
+```mdx
+<CodeLab
+  id="the-d-term-p-only"
+  kind="motor"
+  scene="lift-empty"
+  readOnly
+  autoRun
+  maxTime={3}
+  recorder={["command"]}
+  starter={`
+    # volts for each cm below the mark
+    KP = 1.5
+
+    while clock() < 3:
+        # cm below the 10 cm mark
+        error = 10 - motor.angle() * 2
+        motor.set(KP * error)
+        plot("height", motor.angle() * 2)
+        sleep(0.02)
+  `}
+/>
+```
+
+### Lesson 5.6's labs
+
+**Step 1, the run that fails.** Read-only, running by itself, with the gap shaded. It rises to 9.07 cm and rests at 9.00 cm.
+
+```mdx
+<CodeLab
+  id="the-i-term-sag"
+  kind="motor"
+  scene={{ base: "lift-package", shade: true }}
+  readOnly
+  autoRun
+  maxTime={4}
+  recorder={["command"]}
+  starter={`
+    KP = 1.5
+    KD = 0.25
+
+    prev = 10 - motor.angle() * 2
+    while clock() < 4:
+        error = 10 - motor.angle() * 2
+        rate = (error - prev) / 0.02
+        motor.set(KP * error + KD * rate)
+        plot("height", motor.angle() * 2)
+        prev = error
+        sleep(0.02)
+  `}
+/>
+```
+
+**Step 8, task 1: the running total.** `storageKey` is what task 2 shares. The scene's `duration: 5` makes the chart 5 s wide before the first run, since the program runs for 5 s.
+
+```mdx
+<CodeLab
+  id="the-i-term-total"
+  storageKey="the-i-term-lift"
+  kind="motor"
+  scene={{ base: "lift-package", duration: 5 }}
+  maxTime={5}
+  ghosts={3}
+  recorder={["command"]}
+  checks={[{ type: "trace", signal: "angle", stat: "final", near: 5, tolerance: 0.1, label: "Ends within 2 mm of 10 cm" }]}
+  notes={[
+    { when: "sim.height < 9.8 and abs(total) < 0.1", on: "fail", text: "Ended at {sim.height:.1f} cm: is the total adding up? It was only {total:.2f} when the run ended." },
+    { when: "max(sim.values('height')) > 15", on: "fail", text: "Peaked at {max(sim.values('height')):.1f} cm. Each pass should add the error times the 0.02 s the pass lasts." },
+  ]}
+  hints={[
+    "Each pass, the total should grow by this pass's error times the time between passes.",
+    "The loop runs every 0.02 s. So add `error * 0.02` to what the total already was.",
+    "`total = total + error * 0.02`",
+  ]}
+  starter={`
+    # volts for each cm below the mark
+    KP = 1.5
+    # volts for each cm/s of change
+    KD = 0.25
+    # volts for each cm x s added up
+    KI = 1.0
+
+    prev = 10 - motor.angle() * 2
+    # error added up over time, cm x s
+    total = 0
+    while clock() < 5:
+        error = 10 - motor.angle() * 2
+        rate = (error - prev) / 0.02
+        # add this pass's error x time
+        total = ___
+        command = KP * error + KD * rate + KI * total
+        motor.set(command)
+        plot("height", motor.angle() * 2)
+        prev = error
+        sleep(0.02)
+  `}
+  solution={`
+    # volts for each cm below the mark
+    KP = 1.5
+    # volts for each cm/s of change
+    KD = 0.25
+    # volts for each cm x s added up
+    KI = 1.0
+
+    prev = 10 - motor.angle() * 2
+    # error added up over time, cm x s
+    total = 0
+    while clock() < 5:
+        error = 10 - motor.angle() * 2
+        rate = (error - prev) / 0.02
+        # add this pass's error x time
+        total = total + error * 0.02
+        command = KP * error + KD * rate + KI * total
+        motor.set(command)
+        plot("height", motor.angle() * 2)
+        prev = error
+        sleep(0.02)
+  `}
+>
+  Fill in the running total.
+</CodeLab>
+```
+
+| The learner wrote | The note | How it is done |
+| --- | --- | --- |
+| `total = error * 0.02`, or `total = 0` left inside the loop | "Ended at 9.0 cm: is the total adding up? It was only 0.02 when the run ended." | A variable after the run. The package needs a total of 1.5 (1.5 V at `KI = 1`); a `total` under 0.1 with the height still short never added up. |
+| `total = total + error` | "Peaked at 23.7 cm. Each pass should add the error times the 0.02 s the pass lasts." | The series: no right total sends the package above 15 cm. |
+
+**Step 9: the prediction on task 1's run, then task 2.** One lab does both. It has task 1's `storageKey` and an `id` of its own, and it sits inside the `<PredictPanel>`:
+
+```mdx
+<PredictPanel
+  question="Why did the package fly to 12 cm before settling?"
+  options={[
+    { label: "The I term piled up while the motor was already at full power on the way up", correct: true },
+    { label: "The D term is too big", feedback: "D was the same in 5.5 and did not overshoot. Something new is pushing." },
+    { label: "The package is too heavy", feedback: "Heavier would sag more, not shoot higher." },
+  ]}
+  explain="For the first half second the motor is at its 6 V limit, and the error is large the whole time, so the total piles up. When the package reaches 10 cm, the total is worth 4.6 V, three times what the package needs, and it takes a second or more to drain."
+>
+  <CodeLab
+    id="the-i-term-windup"
+    storageKey="the-i-term-lift"
+    kind="motor"
+    scene={{ base: "lift-package", duration: 5 }}
+    maxTime={5}
+    ghosts={3}
+    recorder={["command"]}
+    checks={[
+      { type: "overshoot", signal: "angle", target: 5, maxPercent: 5, label: "Never above 10.5 cm" },
+      { type: "settles", signal: "angle", target: 5, tolerance: 0.1, by: 2, label: "Within 2 mm of 10 cm from 2 s on" },
+    ]}
+    notes={[
+      {
+        when: "sum(1 for line in sim.source.split('\\n') if line[:1] in (' ', '\\t') and line.replace(' ', '').startswith(('total=', 'total+='))) >= 2",
+        text: "Your total is updated on two lines. Keep only the one under the `if`.",
+      },
+      {
+        when: "any(line.strip().startswith('if') and line.count('MAX_INPUT') == 1 and 'abs' not in line for line in sim.source.split('\\n'))",
+        text: "This works here because the command is never at −6 V. Write `abs(command)`, so the total also stops adding up when the motor is flat out the other way.",
+      },
+    ]}
+    hints={[
+      "Where does the total pile up? Look at the command lane: it sits at 6 V for the first half second.",
+      "Work out the command first. Then add to the total only if the command is inside the motor's limit.",
+      "`if abs(command) < motor.MAX_INPUT:` and, under it, `total = total + error * 0.02`",
+    ]}
+    starter={`
+      # volts for each cm below the mark
+      KP = 1.5
+      # volts for each cm/s of change
+      KD = 0.25
+      # volts for each cm x s added up
+      KI = 1.0
+
+      prev = 10 - motor.angle() * 2
+      # error added up over time, cm x s
+      total = 0
+      while clock() < 5:
+          error = 10 - motor.angle() * 2
+          rate = (error - prev) / 0.02
+          # add this pass's error x time
+          total = total + error * 0.02
+          command = KP * error + KD * rate + KI * total
+          motor.set(command)
+          plot("height", motor.angle() * 2)
+          prev = error
+          sleep(0.02)
+    `}
+    solution={`
+      # volts for each cm below the mark
+      KP = 1.5
+      # volts for each cm/s of change
+      KD = 0.25
+      # volts for each cm x s added up
+      KI = 1.0
+
+      prev = 10 - motor.angle() * 2
+      # error added up over time, cm x s
+      total = 0
+      while clock() < 5:
+          error = 10 - motor.angle() * 2
+          rate = (error - prev) / 0.02
+          command = KP * error + KD * rate + KI * total
+          # only while the motor has room
+          if abs(command) < motor.MAX_INPUT:
+              total = total + error * 0.02
+          motor.set(command)
+          plot("height", motor.angle() * 2)
+          prev = error
+          sleep(0.02)
+    `}
+  >
+    Run your program once more as it is. Then work out the command first, and add to the total only while the command is inside the motor's limit.
+  </CodeLab>
+</PredictPanel>
+```
+
+What the learner meets, in order:
+
+1. The lab opens with the program they wrote in task 1, because of the `storageKey`. Its Run button reads "Make your prediction first".
+2. They pick an answer and press "Lock it in" on the lesson bar. The panel says "Locked in. Now run it and watch."
+3. They press Run. Task 1's program runs again, here: the package goes to 11.97 cm, the command lane shows the motor at 6 V until 0.52 s, and both of task 2's checks fail ("Reached 11.97 cm, which is 1.97 cm past 10 cm. The limit is 0.5 cm past (5% of the step)."). When playback ends the panel shows which answer was right and the explanation.
+4. They change the program. The step opens when both checks pass: the panel's gate was met by the first run, and the lab's own gate needs the pass.
+
+The lab's `starter` is task 1 solved. It is what a learner sees who arrives with nothing stored (another browser, or task 1 skipped), and what "Restore starter code" in this lab goes back to. Task 2's two notes have no `on`, so the `abs` one is said on a run that passes:
+
+| The learner wrote | The note | How it is done |
+| --- | --- | --- |
+| `if command < motor.MAX_INPUT:` | "This works here because the command is never at −6 V. Write \`abs(command)\`, so the total also stops adding up when the motor is flat out the other way." | The program's text: a line that starts with `if`, names `MAX_INPUT` once and has no `abs`. A limit tested from both sides (`if -motor.MAX_INPUT < command < motor.MAX_INPUT:`) names it twice and gets no note. The run passes both checks; the note is under them. |
+| the old `total = ...` line left in above the new ones | "Your total is updated on two lines. Keep only the one under the \`if\`." | The program's text: two or more indented lines begin `total =` or `total +=`. The first `total = 0`, above the loop, is not indented and is not counted. The run peaks at 12.17 cm and fails both checks. |
+
+A note that needs to know which checks passed can ask: `sim.checks` is a list of true and false in the order of the lab's `checks` (see [Notes](#notes-something-to-say-beyond-the-checks)).
+
+### The lift, as built
+
+Every number here is what the lab's own simulator gives, read off the recording 100 times a second as the checks read it. `scripts/test-lift.mjs` (`pnpm test:lift`) holds each of them. "Settles" is the moment from which the height stays within 2 mm of 10 cm.
+
+Lesson 5.5, `lift-empty`, 3 s, KP 1.5 unless said:
+
+| Program | Highest point | Settles | The two checks |
+| --- | --- | --- | --- |
+| P alone (step 1), or `KD = 0` | 12.02 cm at 0.88 s | 1.83 s | over, late |
+| P alone, `KP = 0.5` | 10.64 cm | 2.03 s | |
+| P alone, `KP = 0.25` | 9.95 cm, never past the mark | 2.47 s | |
+| `KD = 0.19` | 10.34 cm | in time | over |
+| `KD = 0.20` to `0.37` | under 10.3 cm | by 1.3 s | pass |
+| `KD = 0.25`, the reference | 10.08 cm | 0.88 s | pass |
+| `KD = 0.38` | never past the mark | 1.33 s | late |
+| `KD = 0.5` | never past the mark | 1.71 s | late |
+| `KD = 1` | 9.77 cm at 3 s, still rising | never | late |
+| `KD = 2` | 8.68 cm at 3 s, 1.32 cm short | never | late |
+| `rate = (prev - error) / 0.02` | 15.39 cm | never; ends at 5.86 cm | over, late |
+| `prev = error` above the `rate` line | 12.02 cm | 1.83 s | over, late |
+
+Lesson 5.6, `lift-package`, KP 1.5, KD 0.25, KI 1 unless said:
+
+| Program | Highest point | Where it ends | Checks |
+| --- | --- | --- | --- |
+| 5.5's reference, 4 s (step 1) | 9.07 cm at 1.26 s | rests at 9.00 cm | none |
+| The same with `KP = 5` | 10.44 cm | rests at 9.70 cm | none |
+| Task 1's reference, `total = total + error * 0.02`, 5 s | 11.97 cm at 1.25 s | 10.08 cm at 5 s; within 2 mm from 3.95 s | passes task 1; fails both of task 2's |
+| `total = error * 0.02` | 9.09 cm | 9.01 cm, with `total` at 0.02 | fails |
+| `total = 0` inside the loop | 9.09 cm | 9.01 cm | fails |
+| `total = total + error` | 23.73 cm | 21.94 cm at 5 s | fails |
+| Task 2's reference, with the condition | 10.14 cm | settles at 1.05 s | passes both, and task 1's |
+| The condition without `abs` | 10.14 cm | settles at 1.05 s | passes both, with the note |
+| The old line left in as well | 12.17 cm | | fails both, with the note |
+| With the condition, `KI = 0.65` to `1.25` | under 10.5 cm | settles by 2 s | pass |
+| With the condition, `KI = 0.5` | | within 2 mm only from 3.34 s | late |
+| With the condition, `KI = 0.6` / `1.3` | | settles at 2.31 s / 2.06 s | late |
+| With the condition, `KI = 1.5` | 10.56 cm | | over, late |
+
+In task 1's reference run the motor is at 6 V until 0.52 s, and when the platform first reaches 10 cm, at 0.79 s, the total stands at 4.61 cm × s, which is 4.6 V at `KI = 1`: three times the 1.5 V the package needs.
+
+Where this differs from the chapter plan (`docs/curriculum/chapters/05-feedback.md`), the plan's number is a rounding or a little off:
+
+- Task 1's reference "ends at 10.0 cm": at 5 s it is at 10.08 cm, still coming down. It passes the check (within 2 mm) and has been inside the band since 3.95 s.
+- The D gains that pass are 0.20 to 0.37 (the plan says about 0.2 to 0.35), and the I gains 0.65 to 1.25 (the plan says about 0.75 to 1.2).
+- The reference settles at 0.88 s in 5.5 and 1.05 s in 5.6 (the plan says 0.87 s and 1.04 s). `KP = 5` peaks at 10.44 cm (the plan says about 10.5).
+
+### The lift: things to know
+
+- **The lab and `<GainSweep plant="lift">` are one motor.** Both use `Motor` from `src/lib/sim/control.ts` with the same numbers, and the same gains give the same run: 12.024 cm for P alone, 10.080 cm at `KD = 0.25`, 9.000 cm with the package. Two small things differ in how they are read. The lab's checks sample 100 times a second and GainSweep once per pass of its loop (0.02 s), so a settling time can read 0.01 s apart (1.83 s here, 1.84 s there). And with an I term, GainSweep uses the total in the same pass that adds to it, while the lessons' task 2 program works out the command first and so uses last pass's total: 10.138 cm and 1.05 s here against 10.130 cm and 1.04 s there. A lesson can quote either widget's number to one decimal without the other contradicting it.
+- **`maxTime` is the program's own length.** The programs loop `while clock() < 3:` (or 4, or 5) under a `maxTime` of the same number. They end by themselves on the last pass, so the status line says "Finished in 3.00 s" and not that the time ran out.
+- **One line is too wide for a phone.** `command = KP * error + KD * rate + KI * total` is 49 characters inside the loop, and a phone's code pane holds about 37, so it scrolls sideways there. It is kept on one line because the plan's hints and the step's text name it as one line.
+- **`{value}` in a `fail` text is a height.** On `settles` it is where the platform was: the closest it came (never inside the band), where it ended (ended outside), or where it was at `by` (settled late, with `{time}` the moment it did settle). On `overshoot` it is the highest point, with `{time}` when. See [Checks](#checks).
+- **The picture has limits and the numbers do not.** See [The picture](#the-picture-visual-spool).
+- **Try it** on `/dev/tuning` (add `?preview=all` to see every step at once): its last five steps are these labs.
+
+## Two labs, one program: `storageKey`
+
+Give two labs the same `storageKey` and they are two views of one program: lesson 5.3's hold and knock labs, lesson 5.6's two tasks, lesson 6.2's and 6.3's two tasks. The rules:
+
+- **The program and the [run log](#the-run-log) belong to the key.** Whatever the learner writes in one lab is in the other. On the same page that happens within half a second of the last keystroke, with no reload: the second lab's editor follows the first, and the first follows the second. A lab that mounts later (a later step) opens with the program as it stands. A lab with no `log` of its own leaves the key's log as it is.
+- **Runs that failed, hints opened and the pass belong to each lab.** Passing task 1 does not pass task 2, does not open task 2's "Show solution", and does not count against task 2's hints. Each lab's gate on the lesson bar is its own, as it always was.
+- **Each lab has its own `id`, `checks`, `notes`, `hints`, `starter` and `solution`.** Only what the learner wrote is shared.
+- **Write the second lab's `starter` as the first lab solved.** With nothing stored, each lab shows its own starter: a learner who skipped task 1, or opens the lesson in another browser, starts task 2 from a program that works. The two starters may differ (5.6, 6.2) or be the same (5.3).
+- **"Restore starter code" puts back the starter of the lab it is pressed in**, and the other lab follows: once the stored program is one lab's starter again, the record holds no program and each lab shows its own.
+- **A `readOnly` lab takes no part.** It saves nothing and reads nothing, whatever its `storageKey`.
+- **The two labs can be on different pages** (5.7 and 5.8 share `pd-line-follower`). There the second opens with what the first saved; nothing follows live, because only one is on the page.
+- **Inside a `<PredictPanel>`** the second lab is locked until the prediction, then runs the shared program: that is how a lesson shows task 1's run again before asking for task 2. See [Lesson 5.6's labs](#lesson-56s-labs).
+- **Say it in the lesson.** "This lab opens with your program from the first lab" spares the learner from wondering why their code is already there.
+
+What is stored, under `setpoint:codelab:<storageKey>`: `code` and `log` for the key, and each lab's `failed`, `hints` and `passed`. The lab whose `id` is the key (5.3's first lab has no `storageKey`, and the second names the first's `id`) keeps its three at the top of the record, where a lab alone keeps them; any other lab keeps its own under `others[<id>]`.
 
 ## States: text in `plot`, the state lane and the diagram
 
@@ -1083,7 +1561,7 @@ The pocket room's start is 4 cm right of and 5 cm below the plan's (−0.62, 0.6
 - **Checks that need something the scene lacks say so**, in place of passing or failing quietly: `state-changes` with an `until` that is no goal ("This scene has no goal called “kitchen”."), `no-falls` with no drops, `coverage` with `min` outside 0 to 1, `never-stuck` without both numbers.
 - **A scene the rover cannot start in is refused** with the panel "This code lab is set up wrong": "The rover starts at (-1.15, 0.48), which is over the drop "Stairs": it would fall before the program ran. Move the start or the drop.", "The rover starts at (2, 0), which is outside the room (x from -1.2 to 1.2, y from -1 to 1).", "The rover starts at (-0.57, 0.5), where its body (radius 0.09 m) overlaps a wall or an obstacle. Move the start, or what is in its way." Half a centimetre of overlap is allowed, so a rover can start parked against a wall. Named scenes are not checked.
 - **A note adds a line.** The lab keeps its height through a run, but a note under the checks is one more line (44 px) below everything else. The state notes appear by themselves on failed runs, so expect it.
-- **`storageKey` across tasks.** 6.2's two tasks and 6.3's two tasks continue one program: give both labs the same `storageKey` and the second opens with what the learner wrote in the first.
+- **`storageKey` across tasks.** 6.2's two tasks and 6.3's two tasks continue one program: give both labs the same `storageKey` and the second opens with what the learner wrote in the first. Give each lab its own `id`, checks, hints and solution, and write the second lab's `starter` as the first task solved, for a learner who arrives with nothing stored. Passing the first task does not pass the second or open its solution. The rules are under [Two labs, one program](#two-labs-one-program-storagekey).
 - **The six rooms are in `src/lib/python/course-scenes.ts`**, the generator in `src/lib/sim/rooms.ts`, and coverage in `src/lib/sim/coverage.ts` (see `sim-reference.md`).
 
 ## Hints
@@ -1166,8 +1644,9 @@ Under the picture, a strip of thin lanes shows what happened over the time of th
 | `bumper` | Red while the rover is pressed against something. |
 | `plot:<name>` | A series the program sent to `plot("<name>", value)`. Any kind of lab. A series of text is drawn as bands of colour, with its value at the playback time beside the lane. |
 | `state` | The series `plot("state", state)`: a band of colour for each stretch in a state, named, with a legend under the lane. Any kind of lab. See [The state lane](#the-state-lane). |
+| `command` | Motor labs only. The input the motor was given, as orange steps about a zero line, with the scene's limit as two dashed lines and a dark cap where the input is at the limit. See [What the motor was given](#what-the-motor-was-given-the-command-lane). |
 
-A rover lab shows `["wheels"]` unless you say otherwise. `recorder={["wheels", "range"]}` asks for more, top to bottom; `recorder={[]}` hides the strip. Arm and motor labs have no strip unless they ask for `plot:` lanes or `state`. A name that is no lane is left out.
+A rover lab shows `["wheels"]` unless you say otherwise. `recorder={["wheels", "range"]}` asks for more, top to bottom; `recorder={[]}` hides the strip. Arm and motor labs have no strip unless they ask for `plot:` lanes or `state`, or a motor lab for `command`. A name that is no lane is left out.
 
 The same lanes, with a replay of the world above them, are a widget of their own: `<FlightRecorder source={{ lab: "that-id" }}>` shows the lab's last run further down the page, with your notes on it or a moment for the learner to find. `<ExplainMoment lab="that-id">` asks the learner to pick a moment on the lab's recorder and write about it. Both are in lesson-authoring.md.
 
@@ -1380,7 +1859,8 @@ Wrap a lab in `<PredictPanel>` and the lab's Run button reads "Make your predict
 ```
 
 - The panel shows its feedback when a run has shown its outcome: it finished, or hit the time limit. A run stopped by hand does not count. Nor does a run of the learner's own edits that ends in an error (a typo should not give the answer away); they fix it and run again. When the program that ran is the one the lesson gave (a `readOnly` lab, or an untouched starter), an error is an outcome like any other and does count.
-- For a slider guess with `answer: "measured"`, give the lab `measure` and it hands that number to the panel when the run ends: `"time"` (the program's seconds), `"plot:<name>"` (the last value sent to that plot), and for a rover `"distance"` (metres driven), `"x"`, `"y"`, `"heading"` or `"range"`; for a motor `"angle"` or `"speed"`. With variants it is measured in the case on screen.
+- For a slider guess with `answer: "measured"`, give the lab `measure` and it hands that number to the panel when the run ends: `"time"` (the program's seconds), `"plot:<name>"` (the last value sent to that plot), and for a rover `"distance"` (metres driven), `"x"`, `"y"`, `"heading"` or `"range"`; for a motor `"angle"` or `"speed"`. In a motor scene with a unit of its own (the lift), `"angle"` and the scene's name (`"height"`) both hand over that unit: centimetres. With variants it is measured in the case on screen.
+- A lab with checks inside a panel holds the step twice: the panel's gate is met by the first run, and the lab's own by a run that passes. That is how lesson 5.6 shows task 1's run again and then asks for task 2, in one lab: see [Lesson 5.6's labs](#lesson-56s-labs). Give the lab `gate={false}` when only the prediction should hold the step, as lesson 5.3's second lab does.
 - On a narrow lab the button reads "Predict first"; the status line gives the sentence in full.
 
 ## Put the lines in order: `<OrderAndRun>`
@@ -1430,6 +1910,8 @@ A code lab or an `<OrderAndRun>` with an `id` can lend its program to other widg
 
 - `<BatchRunner program={{ lab: "that-id" }}>` runs it once in each of its lanes, or twenty times with small differences. See lesson-authoring.md.
 - `<DrawPrediction program={{ lab: "that-id" }}>` asks the learner to draw the path first, then shows the path the program really takes.
+
+Two code labs that carry one program on from task to task are another thing: they share a `storageKey`. See [Two labs, one program](#two-labs-one-program-storagekey).
 
 The two must be on the same page and the lab must be a rover lab. If the id is wrong the widget says "There is no code lab called …" in place of a picture, so a typo cannot go unnoticed. Runs made this way happen out of sight in the same Python, with the same 100 Hz clock, and never change what the lab itself shows.
 
@@ -1736,4 +2218,6 @@ On a robot the same program runs in real time: `sleep(1)` waits one second, sens
 - `node --import ./scripts/ts-hooks.mjs scripts/test-codelab.mjs` drives the labs in a real browser against the running dev server. `--only=text` runs the tests whose name contains the text, and `--shots` saves a screenshot of each into `.shots/codelab-test/`. Every `<CodeLab>` example in this file is run by it.
 - `/dev/deciding` shows chapter 6's labs: the state lane and the diagram, the rooms with stools and stairs, coverage, and a project of ten generated rooms. Its programs are in `src/app/dev/deciding/programs.ts`.
 - `node --import ./scripts/ts-hooks.mjs scripts/test-deciding.mjs` (`pnpm test:deciding`) runs those programs with no browser, in the lab's real worker, and holds every number this file quotes for chapter 6. It takes about 20 s. `--pool` adds the reference vacuum in every room of the pool, with five seeds each (about a minute more).
+- `/dev/tuning` shows chapter 5's labs. Its last five steps are the lift's labs for lessons 5.5 and 5.6 (`/dev/tuning?preview=all` shows every step at once); their programs, checks and notes are in `src/app/dev/tuning/lift.ts`.
+- `node --import ./scripts/ts-hooks.mjs scripts/test-lift.mjs` (`pnpm test:lift`) runs those programs with no browser, in the lab's real worker, and holds every number this file quotes for the lift, and what two labs under one `storageKey` keep. It takes a few seconds.
 - After installing dependencies, `node scripts/copy-pyodide.mjs` copies the Python runtime into `public/pyodide/`.

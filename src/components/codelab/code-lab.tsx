@@ -30,6 +30,7 @@ import {
   type SceneInput,
   type SharedLab,
   findBlanks,
+  motorShown,
   readShareLink,
   replayLink,
   resolveScene,
@@ -47,6 +48,7 @@ import { CodeEditor, type EditorError, type EditorHandle } from "./editor";
 import { Hints } from "./hints";
 import { CodeText } from "./inline";
 import { type LogRow, addRow, readRows, restoreValues, rowOf, valuesIn } from "./log";
+import { type Progress, STORAGE_PREFIX, progressIn, readSaved, saveLab, watchSaved } from "./saved";
 import { type LabMachine, MachinePanel, machineHeight } from "./machine";
 import { LOG_HEIGHT, RunLog } from "./run-log";
 import { useDelayed, useLessonLabel, useRuntimeStatus, useStable } from "./hooks";
@@ -64,6 +66,7 @@ import { LabViewport, ViewportValues, sensorsRead } from "./viewports";
  * A number a run can be summed up by, for a prediction to be compared with: how things stood when it was over.
  * "time" is the program's own seconds. A rover lab also has "distance" (metres driven), "x", "y", "heading" and
  * "range"; a motor lab "angle" and "speed". "plot:<name>" is the last value the program sent to plot() under that name.
+ * In a motor scene that says its angle another way (`shown`: the lift's height in cm), "angle" is handed back that way.
  */
 export type Measure = "time" | "distance" | "x" | "y" | "heading" | "range" | "angle" | "speed" | `plot:${string}`;
 
@@ -211,7 +214,6 @@ export type CodeLabProps = {
   className?: string;
 };
 
-const STORAGE_PREFIX = "setpoint:codelab:";
 const UNLOCK_AFTER = 3;
 const DEFAULT_HEIGHT = 500;
 
@@ -233,26 +235,6 @@ const CHIPS_HEIGHT = 44;
  */
 const PICTURE_ROOM = 259;
 
-type Saved = { code?: string; failed?: number; passed?: boolean; hints?: number; log?: LogRow[] };
-
-function readSaved(key: string): Saved | null {
-  try {
-    const raw = window.localStorage.getItem(key);
-    const value: unknown = raw ? JSON.parse(raw) : null;
-    return value && typeof value === "object" ? (value as Saved) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeSaved(key: string, saved: Saved): void {
-  try {
-    if (saved.code === undefined && !saved.failed && !saved.passed && !saved.hints && !saved.log?.length) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, JSON.stringify(saved));
-  } catch {
-    // Storage is full or blocked: the lab still works, it just will not remember.
-  }
-}
 
 /** Code written inside an MDX template literal arrives indented, with a blank first line. Straighten it. */
 export function tidyCode(text: string): string {
@@ -439,7 +421,8 @@ function Lab({
   const root = useRef<HTMLElement>(null);
   const mainEditor = useRef<EditorHandle>(null);
   const phoneCode = useRef<PhoneCodeHandle>(null);
-  const saved = useRef<Saved>({});
+  /** This lab's own progress, as last read from the browser or made since: a pass, and how many hints are open. */
+  const saved = useRef<Progress>({});
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fromLink = useRef(false);
   /** What the lab shares with the other widgets on the page: see registry.ts. */
@@ -518,18 +501,37 @@ function Lab({
 
   /* ---- saving ---------------------------------------------------------- */
 
+  /**
+   * Another lab on this page saved the program this one shares (the same `storageKey`): show it here as it now
+   * stands, and its log. The two labs are two views of one program, so the learner never finds an old copy.
+   */
+  const follow = useCallback(() => {
+    if (readOnly) return;
+    const stored = readSaved(key);
+    const code = typeof stored?.code === "string" ? stored.code : starter;
+    if (code !== doc.value) {
+      mainEditor.current?.setDoc(code, { undoable: false });
+      doc.replace(code);
+      notice.set(null);
+    }
+    if (logged) rows.set(readRows(stored?.log));
+  }, [key, doc, rows, notice, readOnly, starter, logged]);
+
   const persist = useCallback(() => {
     if (saveTimer.current !== null) clearTimeout(saveTimer.current);
     saveTimer.current = null;
     if (readOnly) return;
-    writeSaved(key, {
-      code: doc.value === starter ? undefined : doc.value,
-      failed: lab.failedRuns || undefined,
-      passed: saved.current.passed || undefined,
-      hints: saved.current.hints || undefined,
-      log: rows.value.length > 0 ? rows.value : undefined,
-    });
-  }, [key, lab, doc, rows, readOnly, starter]);
+    // The program and the log are the key's; the runs that failed, the hints opened and the pass are this lab's own.
+    saveLab(
+      key,
+      id,
+      { code: doc.value, starter, log: !logged ? "keep" : rows.value.length > 0 ? rows.value : undefined },
+      { failed: lab.failedRuns || undefined, passed: saved.current.passed || undefined, hints: saved.current.hints || undefined },
+      follow,
+    );
+  }, [key, id, lab, doc, rows, readOnly, starter, follow, logged]);
+
+  useEffect(() => watchSaved(key, follow), [key, follow]);
 
   /** What it takes to make the run on screen again, in one of its worlds: what a replay link carries. */
   const replayOf = useCallback(
@@ -619,7 +621,7 @@ function Lab({
         const ran = result.status === "ok" || result.status === "time-limit";
         const given = readOnly || result.usedSolution || result.code.trim() === starter.trim();
         if (ran || (given && result.status !== "stopped" && result.status !== "unavailable")) {
-          const value = measure ? (lab.recording?.measure(measure) ?? NaN) : NaN;
+          const value = measure ? (lab.recording?.measure(measure, motorShown(scene)) ?? NaN) : NaN;
           if (Number.isFinite(value)) lock.report(value);
           lock.finish();
         }
@@ -667,11 +669,13 @@ function Lab({
     if (readOnly) return;
     const stored = readSaved(key);
     if (stored) {
-      saved.current = stored;
+      // The program and the log are shared by every lab under this key. How far the learner got is this lab's own.
+      const mine = progressIn(stored, key, id);
+      saved.current = { ...mine };
       if (typeof stored.code === "string" && stored.code !== doc.value) replaceDoc(stored.code);
-      if (typeof stored.failed === "number" && stored.failed > 0) lab.restoreFailedRuns(stored.failed);
-      if (stored.passed) lab.restorePassed();
-      if (typeof stored.hints === "number" && stored.hints > 0) lab.showHints(stored.hints);
+      if (typeof mine.failed === "number" && mine.failed > 0) lab.restoreFailedRuns(mine.failed);
+      if (mine.passed) lab.restorePassed();
+      if (typeof mine.hints === "number" && mine.hints > 0) lab.showHints(mine.hints);
       if (logged) rows.set(readRows(stored.log));
     }
     // "Send me a link" from a phone: the link's code replaces what this browser had, as an edit that can be undone.

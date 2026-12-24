@@ -7,7 +7,7 @@
  */
 import { type Pose } from "@/lib/sim";
 import { angleDiff, deg, dist, fmt } from "@/lib/math/vec";
-import type { ArmObject, ArmTarget, ArmZone, CheckResult, CheckSpec, LabKind, Scene } from "./types";
+import { type ArmObject, type ArmTarget, type ArmZone, type CheckResult, type CheckSpec, type LabKind, type MotorShown, type Scene, motorShown } from "./types";
 
 export type Trace = { t: ArrayLike<number>; v: ArrayLike<number> };
 
@@ -60,6 +60,8 @@ export type Facts = {
     reached: { id: string; t: number }[];
   };
   motor?: { angle: number; speed: number; input: number };
+  /** A motor scene that says its angle another way (the lift: a height in centimetres). The checks' sentences say it that way too. */
+  shown?: MotorShown;
   /** A list of (x, y) pairs the program left in a variable of this name, or why it could not be read. Asked of Python by the worker. */
   shape?: (variable: string) => { points: [number, number][] } | { error: string };
 };
@@ -154,6 +156,17 @@ function margin(value: number, signal: string, kind?: LabKind): string {
   return unit ? `${num(value, 3)} ${unit}` : num(value, 3);
 }
 
+/**
+ * A motor scene's own way of saying its angle, for a check on that angle: the lift says a height in centimetres.
+ * The check may be written on "angle", in radians (`scale` then turns its numbers into the scene's unit), or on the
+ * scene's own name, already in that unit. Null for every other signal and every other scene.
+ */
+function shownAs(signal: string, shown: MotorShown | undefined): MotorShown | null {
+  if (!shown) return null;
+  if (signal === "angle") return shown;
+  return signal === shown.name ? { ...shown, scale: 1 } : null;
+}
+
 const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** A state's name in a sentence, as the learner wrote it: 'turn around'. */
@@ -234,20 +247,27 @@ export function describeCheck(spec: CheckSpec, scene?: Scene): { label: string; 
       label = spec.contains !== undefined ? `Print “${spec.contains}”` : `Print a line matching ${spec.matches ?? ""}`;
       hint = "Use print() to write to the console.";
       break;
-    case "settles":
-      label = `${cap(signalName(spec.signal))} settles at ${num(spec.target)} by ${num(spec.by)} s`;
-      hint = `It has to stay within ±${num(spec.tolerance, 3)} from then until the program ends.`;
+    case "settles": {
+      const as = shownAs(spec.signal, motorShown(scene));
+      const say = (value: number, decimals = 2): string => (as ? `${num(value * as.scale, decimals)} ${as.unit}` : num(value, decimals));
+      label = `${cap(as?.name ?? signalName(spec.signal))} settles at ${say(spec.target)} by ${num(spec.by)} s`;
+      hint = `It has to stay within ±${say(spec.tolerance, 3)} from then until the program ends.`;
       break;
-    case "overshoot":
+    }
+    case "overshoot": {
+      const as = shownAs(spec.signal, motorShown(scene));
       label = `Overshoot under ${num(spec.maxPercent)}%`;
-      hint = `How far the ${signalName(spec.signal)} goes past ${num(spec.target)}, as a share of the step.`;
+      hint = `How far the ${as?.name ?? signalName(spec.signal)} goes past ${as ? `${num(spec.target * as.scale)} ${as.unit}` : num(spec.target)}, as a share of the step.`;
       break;
+    }
     case "trace": {
-      const what = `${cap(STAT_WORDS[spec.stat] ?? spec.stat)} ${signalName(spec.signal)}`;
-      if (spec.near !== undefined) label = `${what} within ±${num(spec.tolerance ?? 0, 3)} of ${num(spec.near)}`;
-      else if (spec.min !== undefined && spec.max !== undefined) label = `${what} between ${num(spec.min)} and ${num(spec.max)}`;
-      else if (spec.min !== undefined) label = `${what} at least ${num(spec.min)}`;
-      else label = `${what} at most ${num(spec.max ?? 0)}`;
+      const as = shownAs(spec.signal, motorShown(scene));
+      const say = (value: number, decimals = 2): string => (as ? `${num(value * as.scale, decimals)} ${as.unit}` : num(value, decimals));
+      const what = `${cap(STAT_WORDS[spec.stat] ?? spec.stat)} ${as?.name ?? signalName(spec.signal)}`;
+      if (spec.near !== undefined) label = `${what} within ±${say(spec.tolerance ?? 0, 3)} of ${say(spec.near)}`;
+      else if (spec.min !== undefined && spec.max !== undefined) label = `${what} between ${say(spec.min)} and ${say(spec.max)}`;
+      else if (spec.min !== undefined) label = `${what} at least ${say(spec.min)}`;
+      else label = `${what} at most ${say(spec.max ?? 0)}`;
       hint = "Measured from the recorded run.";
       break;
     }
@@ -325,6 +345,8 @@ type Verdict = {
   at?: number;
   /** The number the check measured, for `{value}` in the lesson's own `fail` text. */
   value?: number;
+  /** The moment `{time}` quotes, where that is not the moment the check was decided (`at`), which is when its result shows. */
+  when?: number;
   /** The result in a few words, for the run log. */
   short?: string;
   /** The check itself is set up wrong, or the message is already the lesson's own: `fail` does not replace it. */
@@ -573,7 +595,12 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
     case "settles": {
       const trace = facts.trace(spec.signal);
       if (!trace || trace.v.length === 0) return missingSignal(spec.signal);
-      const name = signalName(spec.signal);
+      // The lift says its angle as a height in centimetres: so do these sentences, and the number a `fail` text quotes.
+      const as = shownAs(spec.signal, facts.shown);
+      const k = as?.scale ?? 1;
+      const name = as?.name ?? signalName(spec.signal);
+      const measured = (value: number): string => (as ? `${fmt(value * k, 2)} ${as.unit}` : fmt(value, 2));
+      const asked = (value: number, decimals = 2): string => (as ? `${num(value * k, decimals)} ${as.unit}` : num(value, decimals));
       if (end < spec.by - 1e-6) return no(`The program ended at ${fmt(end, 1)} s, before the ${num(spec.by)} s mark. Let it run longer.`);
       let lastOutside = -1;
       let closest = Infinity;
@@ -588,22 +615,28 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       }
       if (closest > spec.tolerance) {
         // It never came inside the band at all: say how close it got, which is the number to work on.
-        const band = margin(spec.tolerance, spec.signal, facts.kind);
-        const target = amount(spec.target, spec.signal, facts.kind);
-        return no(`Never got within ${band} of ${target}. The closest was ${amount(trace.v[closestAt], spec.signal, facts.kind)}.`, undefined, { value: trace.v[closestAt], short: "never settled" });
+        const band = as ? asked(spec.tolerance, 3) : margin(spec.tolerance, spec.signal, facts.kind);
+        const target = as ? asked(spec.target) : amount(spec.target, spec.signal, facts.kind);
+        const closestWas = as ? measured(trace.v[closestAt]) : amount(trace.v[closestAt], spec.signal, facts.kind);
+        return no(`Never got within ${band} of ${target}. The closest was ${closestWas}.`, undefined, { value: trace.v[closestAt] * k, short: "never settled" });
       }
       if (lastOutside === trace.v.length - 1) {
         const final = trace.v[lastOutside];
-        return no(`The ${name} ended at ${fmt(final, 2)}, which is ${fmt(Math.abs(final - spec.target), 2)} away from ${num(spec.target)}.`, undefined, { value: final, short: "not settled" });
+        return no(`The ${name} ended at ${measured(final)}, which is ${measured(Math.abs(final - spec.target))} away from ${asked(spec.target)}.`, undefined, { value: final * k, short: "not settled" });
       }
       const settledAt = lastOutside < 0 ? 0 : trace.t[lastOutside + 1];
       if (settledAt > spec.by + 1e-6) {
-        return no(`The ${name} only stayed within ±${num(spec.tolerance, 3)} of ${num(spec.target)} from ${fmt(settledAt, 2)} s on. It has to get there by ${num(spec.by)} s.`, undefined, {
-          value: settledAt,
+        // Late. In a `fail` text `{value}` is where the signal was when it should have been settled, as in the two
+        // cases above it is where the signal was, and `{time}` is when it did settle.
+        let due = 0;
+        while (due < trace.t.length - 1 && trace.t[due] < spec.by - 1e-9) due++;
+        return no(`The ${name} only stayed within ±${asked(spec.tolerance, 3)} of ${asked(spec.target)} from ${fmt(settledAt, 2)} s on. It has to get there by ${num(spec.by)} s.`, undefined, {
+          value: trace.v[due] * k,
+          when: settledAt,
           short: `settled by ${fmt(settledAt, 1)} s`,
         });
       }
-      return ok(`Within ±${num(spec.tolerance, 3)} from ${fmt(settledAt, 2)} s on.`, undefined, { value: settledAt, short: `settled by ${fmt(settledAt, 1)} s` });
+      return ok(`Within ±${asked(spec.tolerance, 3)} from ${fmt(settledAt, 2)} s on.`, undefined, { value: settledAt, short: `settled by ${fmt(settledAt, 1)} s` });
     }
     case "overshoot": {
       const trace = facts.trace(spec.signal);
@@ -612,11 +645,27 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       const step = spec.target - from;
       if (Math.abs(step) < 1e-9) return no("The target equals the starting value, so there is no step to overshoot.");
       let peak = -Infinity;
-      for (let i = 0; i < trace.v.length; i++) peak = Math.max(peak, (trace.v[i] - spec.target) / step);
+      let peakAt = 0;
+      for (let i = 0; i < trace.v.length; i++) {
+        const past = (trace.v[i] - spec.target) / step;
+        if (past > peak) {
+          peak = past;
+          peakAt = i;
+        }
+      }
       const percent = Math.max(0, peak) * 100;
-      return percent <= spec.maxPercent + 1e-9
-        ? ok(`Peak overshoot ${fmt(percent, 1)}%.`)
-        : no(`Overshot by ${fmt(percent, 0)}%, reaching ${fmt(spec.target + peak * step, 2)}. The limit is ${num(spec.maxPercent)}%.`);
+      const as = shownAs(spec.signal, facts.shown);
+      // The furthest it went, for a `fail` text to quote, and when: in the scene's own unit where it has one.
+      const reached = (spec.target + peak * step) * (as?.scale ?? 1);
+      const more = { value: reached, when: trace.t[peakAt] };
+      if (percent <= spec.maxPercent + 1e-9) return ok(`Peak overshoot ${fmt(percent, 1)}%.`, undefined, more);
+      // A scene with a unit of its own says how far past in that unit, and the limit too: numbers a learner can find on the ruler.
+      if (as) {
+        const past = Math.abs(peak * step) * as.scale;
+        const allowed = (spec.maxPercent / 100) * Math.abs(step) * as.scale;
+        return no(`Reached ${fmt(reached, 2)} ${as.unit}, which is ${fmt(past, 2)} ${as.unit} past ${num(spec.target * as.scale)} ${as.unit}. The limit is ${num(allowed)} ${as.unit} past (${num(spec.maxPercent)}% of the step).`, undefined, more);
+      }
+      return no(`Overshot by ${fmt(percent, 0)}%, reaching ${fmt(reached, 2)}. The limit is ${num(spec.maxPercent)}%.`, undefined, more);
     }
     case "trace": {
       const trace = facts.trace(spec.signal);
@@ -633,12 +682,14 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
         // The spread is the standard deviation: how far a typical sample is from the mean of the window.
         value = spec.stat === "std" ? Math.sqrt(values.reduce((s, v) => s + (v - mean) ** 2, 0) / values.length) : mean;
       }
-      const what = `${STAT_WORDS[spec.stat] ?? spec.stat} ${signalName(spec.signal)}`;
+      // The lift says its angle as a height in centimetres: so do these sentences, and the number a `fail` text quotes.
+      const as = shownAs(spec.signal, facts.shown);
+      const what = `${STAT_WORDS[spec.stat] ?? spec.stat} ${as?.name ?? signalName(spec.signal)}`;
       // A distance held to a few centimetres is said in centimetres: "3.5 cm" against "3 cm", where metres to two places would say 0.03 against 0.03.
       const fine = unitOf(spec.signal, facts.kind) === "m" && Math.abs(spec.near !== undefined ? (spec.tolerance ?? 0) : (spec.max ?? spec.min ?? 1)) < 0.1 && (spec.near === undefined || (spec.tolerance ?? 0) > 0);
-      const shown = (v: number): string => (fine ? `${fmt(v * 100, 1)} cm` : fmt(v, 2));
-      const bound = (v: number): string => (fine ? `${num(v * 100, 1)} cm` : num(v));
-      const more = { value, short: `${STAT_WORDS[spec.stat] === "spread of" ? "spread" : (STAT_WORDS[spec.stat] ?? spec.stat)} ${shown(value)}` };
+      const shown = (v: number): string => (as ? `${fmt(v * as.scale, 2)} ${as.unit}` : fine ? `${fmt(v * 100, 1)} cm` : fmt(v, 2));
+      const bound = (v: number): string => (as ? `${num(v * as.scale)} ${as.unit}` : fine ? `${num(v * 100, 1)} cm` : num(v));
+      const more = { value: value * (as?.scale ?? 1), short: `${STAT_WORDS[spec.stat] === "spread of" ? "spread" : (STAT_WORDS[spec.stat] ?? spec.stat)} ${shown(value)}` };
       if (spec.near !== undefined) {
         const off = Math.abs(value - spec.near);
         return off <= (spec.tolerance ?? 0)
@@ -865,7 +916,7 @@ function failText(text: string, verdict: Verdict): string {
   return text
     .replace(/\{value(?::(\d))?\}/g, (_, decimals: string | undefined) => (verdict.value === undefined ? "" : decimals !== undefined ? verdict.value.toFixed(Number(decimals)) : fmt(verdict.value, 2)))
     .replace(/\{cm(?::(\d))?\}/g, (_, decimals: string | undefined) => (verdict.value === undefined ? "" : (verdict.value * 100).toFixed(Number(decimals ?? 1))))
-    .replace(/\{time\}/g, verdict.at === undefined ? "" : `${fmt(verdict.at, 1)} s`);
+    .replace(/\{time\}/g, (verdict.when ?? verdict.at) === undefined ? "" : `${fmt(verdict.when ?? verdict.at ?? 0, 1)} s`);
 }
 
 /** Decide one built-in check. `expr` checks are decided separately, in Python. */

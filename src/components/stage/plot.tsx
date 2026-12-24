@@ -20,6 +20,8 @@ export type PlotSeries = {
 
 export type PlotLine = { y: number; label?: string; tone?: PlotTone; dashed?: boolean };
 export type PlotBand = { from: number; to: number; tone?: PlotTone };
+/** The space between a curve and a level, filled: an error over time, as the area between a signal and its setpoint. */
+export type PlotArea = { id: string; points: PlotPoint[]; to: number; tone?: PlotTone };
 
 export type PlotProps = {
   series: PlotSeries[];
@@ -33,6 +35,8 @@ export type PlotProps = {
   lines?: PlotLine[];
   /** Shaded horizontal bands, such as a tolerance. */
   bands?: PlotBand[];
+  /** Filled areas between a curve and a level, drawn under the lines. */
+  areas?: PlotArea[];
   /** A vertical marker at this x. */
   cursor?: number;
   /** Height in pixels. Omit inside a <Stage> to fill the viewport. */
@@ -66,7 +70,7 @@ function tickLabel(v: number, step: number): string {
 }
 
 /** A line chart for live or recorded signals. Time (or any x) runs left to right. */
-export function Plot({ series, x, y = "auto", xLabel, yLabel, lines = [], bands = [], cursor, height, legend = true, className, label }: PlotProps) {
+export function Plot({ series, x, y = "auto", xLabel, yLabel, lines = [], bands = [], areas = [], cursor, height, legend = true, className, label }: PlotProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const clipId = useId().replace(/:/g, "");
@@ -207,6 +211,13 @@ export function Plot({ series, x, y = "auto", xLabel, yLabel, lines = [], bands 
           </text>
         )}
         <g clipPath={`url(#clip-${clipId})`}>
+          {areas.map((a) => {
+            const inside = a.points.filter((p) => p.t >= x0 - (x1 - x0) * 0.02 && p.t <= x1 + (x1 - x0) * 0.02);
+            if (inside.length < 2) return null;
+            const level = sy(a.to).toFixed(1);
+            const edge = inside.map((p) => `L${sx(p.t).toFixed(1)} ${sy(p.y).toFixed(1)}`).join("");
+            return <path key={a.id} data-plot-area={a.id} d={`M${sx(inside[0].t).toFixed(1)} ${level}${edge}L${sx(inside[inside.length - 1].t).toFixed(1)} ${level}Z`} fill={tv(a.tone ?? "violet")} opacity={0.2} />;
+          })}
           {lines.map((l, i) => (
             <g key={i}>
               <line x1={m.left} x2={m.left + pw} y1={sy(l.y)} y2={sy(l.y)} stroke={tv(l.tone ?? "ink-3")} strokeWidth={1.5} strokeDasharray={l.dashed === false ? undefined : "6 4"} />

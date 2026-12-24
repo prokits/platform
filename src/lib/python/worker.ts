@@ -131,11 +131,14 @@ function runChecks(specs: CheckSpec[], notes: LabNote[], scene: RunRequest["scen
   const passed = checks.every((check) => check.pass);
   // What the lab itself notices about the program's states comes first; the lesson's own remarks follow.
   const said: string[] = stateNotes(facts, checks);
+  // A note can ask which checks passed: `sim.checks` is a list of True and False, in the order the lab lists them.
+  let noteJson: string | null = null;
+  const noteText = (): string => (noteJson ??= JSON.stringify({ ...sim.simObject(facts), checks: checks.map((check) => check.pass) }));
   for (const note of notes) {
     if ((note.on === "fail" && passed) || (note.on === "pass" && !passed)) continue;
     try {
-      const verdict = JSON.parse(String(checkExpression?.(note.when, simText()))) as { ok: boolean; error?: string };
-      if (verdict.ok && !verdict.error) said.push(filled(note.text, simText()));
+      const verdict = JSON.parse(String(checkExpression?.(note.when, noteText()))) as { ok: boolean; error?: string };
+      if (verdict.ok && !verdict.error) said.push(filled(note.text, noteText()));
     } catch {
       // Not worth a message: the note is the lab's, not the learner's.
     }

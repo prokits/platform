@@ -5,7 +5,7 @@ import { type ReactNode, useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { ArmGlyph, Box, Disc, Dot, Label, Path, Plot, type PlotSeries, RoverGlyph, Trail, World, WorldScene, useFrame, useRedraw, useWorld } from "@/components/stage";
 import { type Vec2, fmt } from "@/lib/math/vec";
-import { type ArmScene, type MotorScene, type RoverSample, type RoverScene, type Scene, countUntil, roverParams, roverView } from "@/lib/python";
+import { type ArmScene, type MotorScene, type PlotSample, type RoverSample, type RoverScene, type Scene, countUntil, motorShown, roverParams, roverView } from "@/lib/python";
 import { DEFAULT_MOTOR, Rover, compileWorld, forwardKinematics, robotToWorld, softWorld, ultrasonic, worldAt } from "@/lib/sim";
 import { RangeBeam, SoundCone } from "./beams";
 import { type Ghost, type LabController, useLab, useLabFrame } from "./controller";
@@ -13,6 +13,7 @@ import { floorCover, shareBy } from "./cover";
 import { BeepMark, Checkpoints, CoverTint, Drops, StoolSeats } from "./floor";
 import type { Playback } from "./playback";
 import { ghostSignal, ghostTake, ghostTrail } from "./ghosts";
+import { LiftPicture } from "./lift";
 
 /* -------------------------------------------------------------------------- */
 /*  Rover                                                                     */
@@ -337,19 +338,27 @@ function Dial({ angle, scene }: { angle: number; scene: MotorScene }) {
   );
 }
 
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 function MotorView({ lab, scene, behind }: { lab: Playback; scene: MotorScene; behind?: GhostSource }) {
   useLabFrame(lab);
   const recording = lab.recording?.layout?.kind === "motor" ? lab.recording : null;
   const t = lab.t;
   const sample = recording?.motor(t) ?? { t: 0, angle: 0, speed: 0, input: 0 };
-  const column = scene.mode === "position" ? 0 : 1;
-  const tolerance = scene.tolerance ?? 0;
-  const all = recording ? recording.motorSeries(column, recording.duration) : [];
-  const shown = recording ? recording.motorSeries(column, t) : [];
+  const position = scene.mode === "position";
+  const column = position ? 0 : 1;
+  // A scene that says its angle another way (the lift: a height in centimetres) has its plot drawn that way.
+  const shown = motorShown(scene);
+  const k = shown?.scale ?? 1;
+  const scaled = (points: PlotSample[]): PlotSample[] => (k === 1 ? points : points.map((point) => ({ t: point.t, y: point.y * k })));
+  const target = scene.target * k;
+  const tolerance = (scene.tolerance ?? 0) * k;
+  const all = scaled(recording ? recording.motorSeries(column, recording.duration) : []);
+  const drawn = scaled(recording ? recording.motorSeries(column, t) : []);
   let span = Math.max(scene.duration ?? 4, recording?.duration ?? 0);
 
-  let lo = Math.min(0, scene.target - tolerance);
-  let hi = Math.max(0, scene.target + tolerance);
+  let lo = Math.min(0, target - tolerance);
+  let hi = Math.max(0, target + tolerance);
   const fit = (points: { y: number }[]) => {
     for (const point of points) {
       if (point.y < lo) lo = point.y;
@@ -363,30 +372,42 @@ function MotorView({ lab, scene, behind }: { lab: Playback; scene: MotorScene; b
     const take = ghostTake(ghost, behind?.shown ?? 0);
     if (take?.layout?.kind !== "motor") continue;
     const bold = ghost.run === behind?.emphasis;
-    const points = ghostSignal(take, column);
+    const points = scaled(ghostSignal(take, column));
     fit(points);
     span = Math.max(span, take.duration);
     series.push({ id: `ghost-${ghost.run}`, tone: bold ? "ink" : "ink-3", points, width: bold ? 2 : 1.25 });
   }
   const pad = (hi - lo || 1) * 0.14;
-  series.push({ id: "signal", tone: "blue", points: shown, width: 2.25 });
+  series.push({ id: "signal", tone: "blue", points: drawn, width: 2.25 });
+  const spool = scene.visual === "spool";
+  const what = shown?.name ?? (position ? "angle" : "speed");
+  const max = scene.params?.maxInput ?? DEFAULT_MOTOR.maxInput;
 
   return (
     <div className="absolute inset-0 flex items-stretch" data-lab-ghost-lines={series.length - 1}>
-      <div className="flex w-[30%] min-w-[6.5rem] max-w-[12rem] shrink-0 items-center justify-center border-r border-line p-3">
-        <Dial angle={sample.angle} scene={scene} />
-      </div>
+      {spool ? (
+        // The lift is a scene of its own, on the stage's floor like the rover's rooms, and wider than a dial: it has a ruler to read.
+        <div className="relative w-[40%] min-w-[9.25rem] max-w-[14rem] shrink-0 border-r border-line bg-stage">
+          <LiftPicture angle={sample.angle} target={scene.target} drive={Math.min(1, Math.abs(sample.input) / max)} loaded={(scene.params?.load ?? 0) > 0} reached={recording !== null && Math.abs(sample.angle - scene.target) <= (scene.tolerance ?? 0)} />
+        </div>
+      ) : (
+        <div className="flex w-[30%] min-w-[6.5rem] max-w-[12rem] shrink-0 items-center justify-center border-r border-line p-3">
+          <Dial angle={sample.angle} scene={scene} />
+        </div>
+      )}
       <div className="relative min-w-0 flex-1">
         <Plot
           x={[0, span]}
           y={[lo - pad, hi + pad]}
-          yLabel={scene.mode === "position" ? "Angle (rad)" : "Speed (rad/s)"}
+          yLabel={shown ? `${capital(shown.name)} (${shown.unit})` : position ? "Angle (rad)" : "Speed (rad/s)"}
           series={series}
-          lines={scene.targetLabel === false ? [] : [{ y: scene.target, label: scene.targetLabel ?? "Target", tone: "ink-3" }]}
-          bands={tolerance > 0 ? [{ from: scene.target - tolerance, to: scene.target + tolerance, tone: "green" }] : []}
+          lines={scene.targetLabel === false ? [] : [{ y: target, label: scene.targetLabel ?? "Target", tone: "ink-3" }]}
+          bands={tolerance > 0 ? [{ from: target - tolerance, to: target + tolerance, tone: "green" }] : []}
+          // What is still missing, for as long as it is missing: the space between the line and the target.
+          areas={scene.shade && position ? [{ id: "gap", points: drawn, to: target, tone: "violet" }] : []}
           cursor={recording ? t : undefined}
           legend={false}
-          label={`Shaft ${scene.mode === "position" ? "angle" : "speed"} over time${scene.targetLabel === false ? "" : `, with ${scene.targetLabel ? `a line at ${scene.targetLabel}` : "the target"}`}.`}
+          label={`${shown ? capital(what) : `Shaft ${what}`} over time${scene.targetLabel === false ? "" : `, with ${scene.targetLabel ? `a line at ${scene.targetLabel}` : "the target"}`}${scene.shade && position ? ". The gap between the two is shaded" : ""}.`}
         />
       </div>
     </div>
@@ -567,10 +588,20 @@ export function ViewportValues({ lab, scene, reads, cover }: { lab: LabControlle
   }
   const sample = recording?.motor(t) ?? { angle: 0, speed: 0, input: 0 };
   const max = scene.params?.maxInput ?? DEFAULT_MOTOR.maxInput;
+  // The lift's angle is read as a height in centimetres, here as everywhere else in its lab.
+  const shown = motorShown(scene);
   return (
     <>
       <Value label="Input" value={fmt(Math.max(-max, Math.min(max, sample.input)), 1)} unit="V" tone="orange" width={6} className="@max-md/lab:hidden" />
-      {scene.mode === "position" ? <Value label="Angle" value={fmt(sample.angle, 2)} unit="rad" tone="blue" width={8} /> : <Value label="Speed" value={fmt(sample.speed, 1)} unit="rad/s" tone="blue" width={10} />}
+      {shown ? (
+        <span data-lab-shown={fmt(sample.angle * shown.scale, 2)} className="contents">
+          <Value label={capital(shown.name)} value={fmt(sample.angle * shown.scale, 2)} unit={shown.unit} tone="blue" width={8} />
+        </span>
+      ) : scene.mode === "position" ? (
+        <Value label="Angle" value={fmt(sample.angle, 2)} unit="rad" tone="blue" width={8} />
+      ) : (
+        <Value label="Speed" value={fmt(sample.speed, 1)} unit="rad/s" tone="blue" width={10} />
+      )}
     </>
   );
 }

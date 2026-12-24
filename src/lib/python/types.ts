@@ -98,9 +98,32 @@ export type MotorScene = {
   tolerance?: number;
   /** Seconds of plot to show before the run has any data. Defaults to 4. */
   duration?: number;
-  /** "weight" draws a mass hanging from the shaft, for scenes with a constant load. */
-  visual?: "dial" | "weight";
+  /**
+   * "weight" draws a mass hanging from the shaft, for scenes with a constant load. "spool" draws the package lift:
+   * the motor winds a cord onto a 2 cm spool and a platform rises beside a ruler, with a package on it when the
+   * scene has a load.
+   */
+  visual?: "dial" | "weight" | "spool";
+  /**
+   * Say the angle another way, wherever the lab speaks about it: the lift's `{ name: "height", unit: "cm", scale: 2 }`
+   * turns 5 rad into "10 cm" on the plot, in the readout, in the checks' sentences and in what `measure` hands back.
+   * The program still reads radians from `motor.angle()`. A scene in "position" mode only.
+   */
+  shown?: MotorShown;
+  /**
+   * Shade the gap between the line and the target on the plot, in the colour of an error: what is still missing,
+   * for as long as it is missing. A scene in "position" mode only.
+   */
+  shade?: boolean;
 };
+
+/** How a motor scene says its angle: what it is called, in which unit, and how many of that unit one radian is. */
+export type MotorShown = { name: string; unit: string; scale: number };
+
+/** How a scene says its motor's angle, when it says it another way. Only a motor scene in "position" mode can. */
+export function motorShown(scene: Scene | undefined): MotorShown | undefined {
+  return scene?.kind === "motor" && scene.mode === "position" ? scene.shown : undefined;
+}
 
 export type Scene = RoverScene | ArmScene | MotorScene;
 

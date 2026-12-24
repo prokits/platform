@@ -3,7 +3,7 @@
  * lines, plot samples and events. The page plays it back by asking for the state at a time `t`.
  */
 import type { Vec2 } from "@/lib/math/vec";
-import { type ArmSample, type Batch, type FrameLayout, type MotorSample, type RoverSample, type RunEvent, type RunOutcome, SIM_DT } from "./types";
+import { type ArmSample, type Batch, type FrameLayout, type MotorSample, type MotorShown, type RoverSample, type RunEvent, type RunOutcome, SIM_DT } from "./types";
 
 export type ConsoleLine = { t: number; stream: "stdout" | "stderr" | "system"; text: string };
 export type PlotSample = { t: number; y: number };
@@ -302,9 +302,9 @@ export class Recording {
 
   /**
    * One number that sums a run up, for a prediction to be compared with: where things were when it was all over.
-   * NaN when this kind of run has no such number.
+   * NaN when this kind of run has no such number. `shown` is how the scene says its motor's angle, if it has a way.
    */
-  measure(what: string): number {
+  measure(what: string, shown?: MotorShown): number {
     if (what === "time") return this.outcome?.programTime ?? this.duration;
     if (what.startsWith("plot:")) {
       const points = this.plots.get(what.slice(5));
@@ -323,6 +323,8 @@ export class Recording {
       return column === undefined ? NaN : this.at(last, column);
     }
     if (layout.kind === "motor") {
+      // A scene that says its angle another way hands the angle back that way: the lift's height, in centimetres.
+      if (shown && (what === "angle" || what === shown.name)) return this.at(last, 0) * shown.scale;
       const column = { angle: 0, speed: 1 }[what];
       return column === undefined ? NaN : this.at(last, column);
     }

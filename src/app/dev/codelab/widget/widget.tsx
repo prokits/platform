@@ -41,6 +41,8 @@ type Spec = {
   lab?: Omit<CodeLabProps, "children">;
   /** A code lab the way a lesson file gets it: wide, and holding the step. */
   lessonLab?: Omit<LessonLabProps, "children">;
+  /** A second lesson lab, in the widget's place (so inside `predict`, if there is one): for two labs under one `storageKey`. */
+  second?: Omit<LessonLabProps, "children">;
   predict?: Omit<PredictPanelProps, "children">;
   step?: boolean;
   /** The id of a lab on the page: what another widget can read of it is written out in a `data-probe` element. */
@@ -122,6 +124,7 @@ export function WidgetFixture() {
         ))}
       </Quiz>
     );
+  if (spec.second) widget = <LessonLab {...spec.second} />;
   if (spec.predict) widget = <PredictPanel {...spec.predict}>{widget}</PredictPanel>;
 
   let body = (

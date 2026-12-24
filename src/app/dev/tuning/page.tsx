@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { BatchRunner, CodeLab, LessonLab } from "@/components/codelab";
 import { Lesson, Step } from "@/components/lesson";
+import { PredictPanel } from "@/components/robot/predict";
+import { D_CHECKS, D_NOTES, D_SOLUTION, D_STARTER, I_CHECKS, I_NOTES, I_SOLUTION, I_STARTER, P_ONLY, SAG, WINDUP_CHECKS, WINDUP_NOTES, WINDUP_SOLUTION, WINDUP_STARTER } from "./lift";
 
-export const metadata: Metadata = { title: "Run log, lap timer, race (dev)" };
+export const metadata: Metadata = { title: "Run log, lap timer, race, the lift (dev)" };
 
 /** Lesson 5.2's lab: park 0.30 m from the dock wall with one gain. */
 const PARK = `
@@ -39,6 +41,9 @@ const RACER = FOLLOW.replace("KP = 3", "KP = 4").replace("KD = 0 ", "KD = 0.6");
  * Development page for what chapter 5's labs add to the code lab: the run log (C17), checks of a case's own (C3),
  * notes, the lap timer and lap checks (C8), 16× and "Skip to the result", and a project run (C9). The three labs
  * are lessons 5.2, 5.7 and 5.8 as planned in docs/curriculum/chapters/05-feedback.md, so they double as test cases.
+ *
+ * The last five steps are the package lift of lessons 5.5 and 5.6 as a motor lab (their programs, checks and notes
+ * are in ./lift.ts, which scripts/test-lift.mjs runs as well). /dev/tuning?preview=all shows every step at once.
  */
 export default function Page() {
   return (
@@ -168,6 +173,108 @@ export default function Page() {
             show={{ distances: true }}
             maxTime={12}
           />
+        </Step>
+        <Step>
+          <h2 className="display-sm mb-2 text-xl">The lift: lessons 5.5 and 5.6</h2>
+          <p>
+            The package lift as a motor lab: heights in centimetres, the command lane with the 6 V limit, the shaded gap, and two tasks that share one program.
+            The programs, checks and notes are in <code>lift.ts</code> beside this page, and <code>scripts/test-lift.mjs</code> pins their numbers. To see every
+            step at once, open <code>/dev/tuning?preview=all</code>.
+          </p>
+          <h2 className="display-sm mb-4 text-xl">5.5, step 1: P control alone</h2>
+          <p>Read-only, and it runs by itself. The platform goes to 12 cm and settles at 10 cm after about 1.8 s.</p>
+          <LessonLab id="dev-lift-p" kind="motor" scene="lift-empty" readOnly autoRun maxTime={3} recorder={["command"]} starter={P_ONLY} />
+        </Step>
+
+        <Step>
+          <h2 className="display-sm mb-4 text-xl">5.5, step 7: add the D term</h2>
+          <LessonLab
+            id="dev-lift-d"
+            kind="motor"
+            scene="lift-empty"
+            maxTime={3}
+            ghosts={3}
+            recorder={["command"]}
+            checks={D_CHECKS}
+            notes={D_NOTES}
+            hints={[
+              "Without D it peaks at 12 cm. Add a little braking and run; add more if it still goes over.",
+              "Try 0.1, 0.25 and 0.5 and compare the ghosts: one goes over, one crawls in.",
+              "`KD = 0.25`",
+            ]}
+            starter={D_STARTER}
+            solution={D_SOLUTION}
+          >
+            Fill in the gain of the D term. Try 0, 0.25, 0.5 and 2.
+          </LessonLab>
+        </Step>
+
+        <Step>
+          <h2 className="display-sm mb-4 text-xl">5.6, step 1: the same controller, with the package on</h2>
+          <p>Read-only, and it runs by itself. It rises to 9.0 cm and stays there. The gap to the 10 cm line is shaded.</p>
+          <LessonLab id="dev-lift-sag" kind="motor" scene={{ base: "lift-package", shade: true }} readOnly autoRun maxTime={4} recorder={["command"]} starter={SAG} />
+        </Step>
+
+        <Step>
+          <h2 className="display-sm mb-4 text-xl">5.6, task 1: the running total</h2>
+          <LessonLab
+            id="dev-lift-i"
+            storageKey="dev-the-i-term-lift"
+            kind="motor"
+            scene={{ base: "lift-package", duration: 5 }}
+            maxTime={5}
+            ghosts={3}
+            recorder={["command"]}
+            checks={I_CHECKS}
+            notes={I_NOTES}
+            hints={[
+              "Each pass, the total should grow by this pass's error times the time between passes.",
+              "The loop runs every 0.02 s. So add `error * 0.02` to what the total already was.",
+              "`total = total + error * 0.02`",
+            ]}
+            starter={I_STARTER}
+            solution={I_SOLUTION}
+          >
+            Fill in the running total.
+          </LessonLab>
+        </Step>
+
+        <Step>
+          <h2 className="display-sm mb-4 text-xl">5.6, step 9: windup, then task 2</h2>
+          <p>
+            The second lab shares task 1&apos;s <code>storageKey</code>, so it opens with the program the learner wrote there. The prediction comes first; the first run
+            afterwards is task 1&apos;s program again, and shows the answer. Then the learner changes it until the two checks pass.
+          </p>
+          <PredictPanel
+            question="Why did the package fly to 12 cm before settling?"
+            options={[
+              { label: "The I term piled up while the motor was already at full power on the way up", correct: true },
+              { label: "The D term is too big", feedback: "D was the same in 5.5 and did not overshoot. Something new is pushing." },
+              { label: "The package is too heavy", feedback: "Heavier would sag more, not shoot higher." },
+            ]}
+            explain="For the first half second the motor is at its 6 V limit, and the error is large the whole time, so the total piles up. When the package reaches 10 cm, the total is worth 4.6 V, three times what the package needs, and it takes a second or more to drain."
+          >
+            <LessonLab
+              id="dev-lift-windup"
+              storageKey="dev-the-i-term-lift"
+              kind="motor"
+              scene={{ base: "lift-package", duration: 5 }}
+              maxTime={5}
+              ghosts={3}
+              recorder={["command"]}
+              checks={WINDUP_CHECKS}
+              notes={WINDUP_NOTES}
+              hints={[
+                "Where does the total pile up? Look at the command lane: it sits at 6 V for the first half second.",
+                "Work out the command first. Then add to the total only if the command is inside the motor's limit.",
+                "`if abs(command) < motor.MAX_INPUT:` and, under it, `total = total + error * 0.02`",
+              ]}
+              starter={WINDUP_STARTER}
+              solution={WINDUP_SOLUTION}
+            >
+              Work out the command first. Then add to the total only while the command is inside the motor&apos;s limit.
+            </LessonLab>
+          </PredictPanel>
         </Step>
       </Lesson>
 

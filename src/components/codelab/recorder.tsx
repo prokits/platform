@@ -6,6 +6,7 @@ import { type Tokens, useRedraw, useTokens } from "@/components/stage";
 import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/math/vec";
 import { type LabKind, type Recording, type RoverScene, SIM_DT, type Scene, type TextRun, countUntil, roverParams } from "@/lib/python";
+import { DEFAULT_MOTOR } from "@/lib/sim";
 import { useLabFrame } from "./controller";
 import type { Playback } from "./playback";
 
@@ -18,18 +19,20 @@ import type { Playback } from "./playback";
  * - encoders: wheel ticks counted so far.
  * - heading: the gyro.
  * - bumper: red while the rover is pressed against something.
+ * - command: a motor lab's own lane. The voltage the motor was given, as orange steps about a zero line, between two
+ *   dashed lines at the driver's limit; a stretch spent on the limit has a dark cap along that line.
  * - plot:<name>: a series the program sent to plot(): a line for numbers, bands of colour for text.
  * - state: the series the program sends with plot("state", text), as bands of colour, one colour a state, with
  *   the states named under it. Any kind of lab can have it.
  */
-export type Lane = "wheels" | "speed" | "range" | "line" | "encoders" | "heading" | "bumper" | "state" | `plot:${string}`;
+export type Lane = "wheels" | "speed" | "range" | "line" | "encoders" | "heading" | "bumper" | "command" | "state" | `plot:${string}`;
 
 const ROVER_LANES = new Set<string>(["wheels", "speed", "range", "line", "encoders", "heading", "bumper"]);
 
 /** The lanes a lab of this kind can draw, out of the ones it was asked for. Rover labs show the wheel commands unless told otherwise. */
 export function lanesFor(kind: LabKind, asked: readonly Lane[] | undefined): Lane[] {
   const lanes = asked ?? (kind === "rover" ? (["wheels"] as Lane[]) : []);
-  return [...new Set(lanes)].filter((lane) => lane === "state" || lane.startsWith("plot:") || (kind === "rover" && ROVER_LANES.has(lane)));
+  return [...new Set(lanes)].filter((lane) => lane === "state" || lane.startsWith("plot:") || (kind === "rover" && ROVER_LANES.has(lane)) || (kind === "motor" && lane === "command"));
 }
 
 /**
@@ -80,6 +83,7 @@ function lookOf(lane: Lane): Look {
     encoders: { name: "Ticks", dot: "bg-blue", height: 30 },
     heading: { name: "Heading", dot: "bg-blue", height: 22 },
     bumper: { name: "Bumper", dot: "bg-red", height: 14 },
+    command: { name: "Command", dot: "bg-orange", height: 42 },
   };
   return looks[lane] ?? { name: lane, dot: "bg-ink-4", height: 22 };
 }
@@ -102,6 +106,9 @@ function ticks(recording: Recording, scene: RoverScene): { left: Float64Array; r
   return made;
 }
 
+/** The frame that holds the command in force at time t: a frame records the command that led to it. */
+const commandFrame = (recording: Recording, t: number): number => Math.max(0, Math.min(recording.count - 1, Math.floor(t / SIM_DT + 1e-6) + 1));
+
 /** The numbers shown at the right of a lane: what it reads at the playback time. */
 function readout(lane: Lane, recording: Recording | null, t: number, scene: Scene): string[] {
   const series = seriesOf(lane);
@@ -112,6 +119,7 @@ function readout(lane: Lane, recording: Recording | null, t: number, scene: Scen
     const n = points ? countUntil(points, t) : 0;
     return [points && n > 0 ? fmt(points[n - 1].y, 2) : ""];
   }
+  if (scene.kind === "motor") return lane === "command" ? [`${fmt(recording?.layout?.kind === "motor" ? recording.at(commandFrame(recording, t), 2) : 0, 1)} V`] : [];
   const sample = scene.kind === "rover" ? recording?.rover(t) : null;
   if (scene.kind !== "rover") return [];
   switch (lane) {
@@ -251,6 +259,55 @@ function drawBands(d: Drawing, runs: readonly TextRun[]): void {
   });
 }
 
+/**
+ * A motor's command: the voltage it was given, as solid steps standing on a zero line. The two dashed lines are the
+ * most the driver can give, either way, named at the right; a stretch spent on one of them gets a dark cap along it,
+ * so a command that is pinned at the limit is plain to see.
+ */
+function drawCommand(d: Drawing, limit: number): void {
+  const { ctx, W, H, tokens, recording } = d;
+  const mid = Math.round(H / 2);
+  const reach = Math.floor(H / 2) - 3;
+  ctx.fillStyle = tokens["line-strong"];
+  ctx.fillRect(0, mid - 0.5, W, 1);
+  pastAndFuture(d, (from, to) => {
+    for (let x = from; x <= to; x++) {
+      const v = recording.at(commandAt(d, x), 2);
+      if (v === 0) continue;
+      const share = Math.min(1, Math.abs(v) / limit);
+      // Even a small command is tall enough to see.
+      const tall = Math.max(2, share * reach);
+      ctx.fillStyle = tokens.orange;
+      ctx.fillRect(x, v > 0 ? mid - tall : mid, 1, tall);
+      if (share >= 1 - 1e-6) {
+        // On the limit: a dark cap along the dashed line, which orange alone would hide.
+        ctx.fillStyle = tokens.ink;
+        ctx.fillRect(x, v > 0 ? mid - reach - 2 : mid + reach - 1, 1, 3);
+      }
+    }
+  });
+  ctx.save();
+  ctx.strokeStyle = tokens["ink-3"];
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  for (const y of [mid - reach - 0.5, mid + reach + 0.5]) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+  // The limits by name, where a run that has settled leaves the lane empty.
+  ctx.font = `700 9.5px ${d.font}`;
+  ctx.textAlign = "right";
+  ctx.fillStyle = tokens["ink-3"];
+  ctx.textBaseline = "top";
+  ctx.fillText(`${Number(limit.toFixed(1))} V`, W - 4, mid - reach + 2);
+  ctx.textBaseline = "bottom";
+  ctx.fillText(`−${Number(limit.toFixed(1))} V`, W - 4, mid + reach - 1);
+  ctx.textAlign = "left";
+}
+
 function drawLane(lane: Lane, d: Drawing, scene: Scene): void {
   const { ctx, W, H, tokens, recording } = d;
   const series = seriesOf(lane);
@@ -283,6 +340,10 @@ function drawLane(lane: Lane, d: Drawing, scene: Scene): void {
       }
       ctx.stroke();
     });
+    return;
+  }
+  if (scene.kind === "motor" && recording.layout?.kind === "motor") {
+    if (lane === "command") drawCommand(d, scene.params?.maxInput ?? DEFAULT_MOTOR.maxInput);
     return;
   }
   if (scene.kind !== "rover" || recording.layout?.kind !== "rover") return;

@@ -7,7 +7,7 @@ export type { Tone, HandleProps } from "./shapes";
 export { RoverGlyph, ArmGlyph, WorldScene } from "./glyphs";
 export type { RoverGlyphProps, ArmGlyphProps, WorldSceneProps } from "./glyphs";
 export { Plot, SeriesBuffer } from "./plot";
-export type { PlotProps, PlotSeries, PlotPoint, PlotLine, PlotBand, PlotTone } from "./plot";
+export type { PlotProps, PlotSeries, PlotPoint, PlotLine, PlotBand, PlotArea, PlotTone } from "./plot";
 export { CanvasLayer } from "./canvas-layer";
 export { useFrame, useRedraw, useConst, useReducedMotion } from "./use-frame";
 export { useTokens } from "./use-tokens";
