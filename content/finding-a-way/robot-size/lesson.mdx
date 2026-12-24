@@ -1,0 +1,580 @@
+import { TwoPictures } from "./two-pictures";
+
+<Lesson>
+
+<Step>
+
+## Every cell is free
+
+Your A* found a route of 35 steps to the dock. It goes between the table's legs and over the top of the bookshelf, and every cell on it is free. Now the rover drives it.
+
+The program plans the route, draws it, and calls `follow` to drive along it. You write `follow` in the next lesson. Here it is enough to know that it keeps the rover's middle close to the yellow line. The violet ghost is the program's estimate, from the wheel counts and the gyro, as in lesson 7.2.
+
+<PredictPanel
+  question="Every cell on this route is free. Will the rover reach the dock?"
+  options={[
+    { label: "It docks", feedback: "For that, the rover would have to fit wherever its middle fits. Look at where the route passes the table's legs." },
+    { label: "It touches something on the way", correct: true },
+    { label: "It won't start", feedback: "For that, something would have to be in its way at once. The first cells are free and wide open. The trouble comes later." },
+  ]}
+  explain="At 1.9 s the rover touches a table leg. The route passes 7.5 cm from that leg, and the rover's side is 9 cm from its middle. Later it gets stuck, pressing against the bookshelf. Its wheels still turn, so the counts go on and the ghost drives on without it. At 13.8 s the program thinks it is at the dock. The rover is 1.38 m away."
+>
+  <CodeLab
+    id="robot-size-point"
+    kind="rover"
+    scene="plan-flat"
+    maxTime={30}
+    recorder={["bumper", "est"]}
+    toolbox={["update_pose", "turn_to_face", "to_cell", "to_xy", "astar", "draw"]}
+    variants={[{ label: "Realistic 1", noise: "realistic-1", seed: 1 }]}
+    readOnly
+    gate="ran"
+    checks={[
+      { type: "stopped-in", goal: "dock" },
+      { type: "no-collisions" },
+    ]}
+    starter={`
+      import math
+      from toolbox import update_pose
+      from toolbox import turn_to_face
+      from toolbox import to_cell, to_xy
+      from toolbox import astar, draw
+
+      # aim at the first route cell at
+      # least this far away, m
+      LOOKAHEAD = 0.15
+      # m/s
+      SPEED = 0.25
+      # the dock's middle
+      GOAL = task.goal
+
+      def follow(path, pose):
+          # Drive along the route from pose.
+          # Gives the pose on arrival
+          last_left, last_right = (
+              robot.encoders())
+          # the route cell being aimed at
+          i = 0
+          while True:
+              left, right = (
+                  robot.encoders())
+              x, y, theta = update_pose(
+                  pose, left - last_left,
+                  right - last_right)
+              # 7.2: heading from the gyro
+              theta = (task.start[2]
+                       + robot.heading())
+              pose = (x, y, theta)
+              last_left = left
+              last_right = right
+              plot("est_x", x)
+              plot("est_y", y)
+              plot("est_theta", theta)
+              # move the aim along until it
+              # is far enough ahead
+              while i < len(path) - 1:
+                  cx, cy = to_xy(path[i])
+                  away = math.hypot(
+                      cx - x, cy - y)
+                  if away >= LOOKAHEAD:
+                      break
+                  i = i + 1
+              aim_x, aim_y = to_xy(path[i])
+              speed = SPEED
+              if i == len(path) - 1:
+                  # the last cell: aim at
+                  # the goal
+                  aim_x, aim_y = GOAL
+                  to_go = math.hypot(
+                      aim_x - x, aim_y - y)
+                  if to_go < 0.03:
+                      robot.stop()
+                      return pose
+                  # slow down over the last
+                  # 12 cm
+                  speed = min(SPEED,
+                              2 * to_go)
+              turn = 3 * turn_to_face(
+                  pose, aim_x, aim_y)
+              robot.drive(speed, turn)
+              sleep(0.05)
+
+      grid = task.map
+      path, checked = astar(
+          grid,
+          to_cell(task.start[0],
+                  task.start[1]),
+          to_cell(GOAL[0], GOAL[1]))
+      draw(path)
+      follow(path, task.start)
+    `}
+  >
+    A route planned on `task.map`, and a driver that follows it.
+  </CodeLab>
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Plan for the middle
+
+A route is a line for the rover's middle. So what matters is where its middle can go.
+
+<Try>Drag the rover against the table leg and slide it all the way round. Watch the point in the right-hand picture.</Try>
+
+<TwoPictures />
+
+The rover touches the leg when its middle is 11.5 cm from the leg's middle: 2.5 cm of leg and 9 cm of rover. A point touches the grown leg at the same places. So grow every obstacle by the rover's radius, and you can plan for a point.
+
+All the places the rover's middle can be are its <Term def="All the places the robot can be. For a round rover, all the places its middle can be without its body touching anything.">configuration space</Term>. Growing the obstacles to get it is called <Term def="Growing every obstacle on a map by the robot's radius, so that a route can be planned for its middle alone.">inflation</Term>.
+
+</Step>
+
+<Step>
+
+## How many cells?
+
+On the map, obstacles are blocked cells, and those can only grow by whole cells.
+
+<NumericAnswer answer={1} tolerance={0} hint="How many cells is 0.09 m? The growth must be at least that much, and a whole number." explain="0.09 ÷ 0.10 = 0.9, rounded up: 1 cell. After that there is always a whole cell between a free cell and anything blocked. In the middle of a free cell, the rover's middle is at least 15 cm from anything and its side at least 6 cm.">
+
+The rover's radius is 0.09 m and a cell is 0.10 m. By how many cells must the blocked cells grow?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: grow the map
+
+`inflate(grid, cells)` builds a new map. For every cell it asks: is anything blocked within `cells` cells of here? Off the map counts as blocked too, because the map's edge is a wall.
+
+New here:
+
+- `range(row - cells, row + cells + 1)` runs from `cells` rows above to `cells` rows below. `range` stops before its second number, so the `+ 1` is needed.
+- Several tests joined by `or` are true if any one of them is.
+- The old map stays as it is. Each new row starts as an empty text and grows by one character at a time, and `new` collects the rows.
+
+<CodeLab
+  id="robot-size"
+  kind="rover"
+  scene="plan-flat"
+  maxTime={5}
+  recorder={[]}
+  height={640}
+  toolbox={["to_cell", "astar", "draw"]}
+  saves={["inflate"]}
+  variants={[
+    {
+      label: "Growth 1",
+      call: "plan(1)",
+      checks: [
+        { type: "console", contains: "Growth of 1 cell(s): 43 steps", label: "Grown by one cell: a route of 43 steps" },
+        { type: "expr", python: "sum(line.count('.') for line in inflate(task.map, 1)) == 310", label: "Grown by one cell, the flat has 310 free cells", fail: "Yours has {sum(line.count('.') for line in inflate(task.map, 1))}." },
+      ],
+    },
+    {
+      label: "Growth 2",
+      call: "plan(2)",
+      checks: [
+        { type: "console", contains: "Growth of 2 cell(s): 47 steps", label: "Grown by two cells: 47 steps" },
+        { type: "expr", python: "sum(line.count('.') for line in inflate(task.map, 1)) == 310", label: "Grown by one cell, the flat has 310 free cells", fail: "Yours has {sum(line.count('.') for line in inflate(task.map, 1))}." },
+      ],
+    },
+  ]}
+  checks={[
+    { type: "expr", python: "sum(line.count('.') for line in inflate(task.map, 1)) == 310", label: "Grown by one cell, the flat has 310 free cells", fail: "Yours has {sum(line.count('.') for line in inflate(task.map, 1))}." },
+  ]}
+  notes={[
+    { when: "not any('.' in line for line in inflate(task.map, 1))", on: "fail", text: "Every cell came out blocked. Cells that are not near anything stay `\".\"`." },
+    { when: "sum(line.count('.') for line in inflate(task.map, 1)) == 408", on: "fail", text: "Only cells along the walls were added. Your test looks at the cell itself every time. Look at the one the loops have reached: row `r`, column `c`." },
+    { when: "sum(line.count('.') for line in inflate(task.map, 1)) == 20", on: "fail", text: "Your test is true for a free cell close by. Blocked cells hold `\"#\"`." },
+    { when: "sum(line.count('.') for line in inflate(task.map, 1)) == 379", on: "fail", text: "`return False` ends the function, so it has to wait until both loops have looked at every cell." },
+    { when: "sum(line.count('.') for line in inflate(task.map, 1)) in (405, 354, 365)", on: "fail", text: "Your walls grew on one side only. `range` stops before its second number: add 1." },
+    { when: "sim.error == 'IndexError' and ('>= height' not in sim.source or '>= width' not in sim.source)", on: "error", text: "Off the map counts as blocked: the walls. Keep the test before `grid[r][c]`." },
+  ]}
+  blankChoices={[
+    ["grid[c][r] == \"#\"", "grid[r][c] == \"#\"", "grid[r][c] == \".\""],
+    ["\"#\"", "\".\""],
+  ]}
+  hints={[
+    "The loops go through the cells round (col, row). The one they have reached is in row `r`, column `c`: `grid[r][c]`. Blocked cells hold `\"#\"`.",
+    "A cell that is not near anything stays free.",
+    "`if grid[r][c] == \"#\":` and `line += \".\"`",
+  ]}
+  starter={`
+    from toolbox import to_cell, astar
+    from toolbox import draw
+
+    def near_blocked(grid, col, row,
+                     cells):
+        # True if a cell within \`cells\` of
+        # (col, row), across or up, is
+        # blocked or off the map
+        height = len(grid)
+        width = len(grid[0])
+        rows = range(row - cells,
+                     row + cells + 1)
+        cols = range(col - cells,
+                     col + cells + 1)
+        for r in rows:
+            for c in cols:
+                if (r < 0 or r >= height
+                        or c < 0
+                        or c >= width):
+                    # off the map: a wall
+                    return True
+                if ___:
+                    return True
+        return False
+
+    def inflate(grid, cells):
+        # A new grid with every blocked
+        # cell grown by \`cells\`
+        new = []
+        width = len(grid[0])
+        for row in range(len(grid)):
+            line = ""
+            for col in range(width):
+                if near_blocked(
+                        grid, col, row,
+                        cells):
+                    line += "#"
+                else:
+                    line += ___
+            new.append(line)
+        return new
+
+    START = to_cell(task.start[0],
+                    task.start[1])
+    DOCK = to_cell(task.goal[0],
+                   task.goal[1])
+
+    def plan(cells):
+        grid = inflate(task.map, cells)
+        plot("grid", grid)
+        path, checked = astar(
+            grid, START, DOCK)
+        if path is None:
+            print("Growth of", cells,
+                  "cell(s): no route")
+        else:
+            print("Growth of", cells,
+                  "cell(s):",
+                  len(path) - 1, "steps")
+            draw(path)
+
+    # Try it
+    plan(1)
+  `}
+  solution={`
+    from toolbox import to_cell, astar
+    from toolbox import draw
+
+    def near_blocked(grid, col, row,
+                     cells):
+        # True if a cell within \`cells\` of
+        # (col, row), across or up, is
+        # blocked or off the map
+        height = len(grid)
+        width = len(grid[0])
+        rows = range(row - cells,
+                     row + cells + 1)
+        cols = range(col - cells,
+                     col + cells + 1)
+        for r in rows:
+            for c in cols:
+                if (r < 0 or r >= height
+                        or c < 0
+                        or c >= width):
+                    # off the map: a wall
+                    return True
+                if grid[r][c] == "#":
+                    return True
+        return False
+
+    def inflate(grid, cells):
+        # A new grid with every blocked
+        # cell grown by \`cells\`
+        new = []
+        width = len(grid[0])
+        for row in range(len(grid)):
+            line = ""
+            for col in range(width):
+                if near_blocked(
+                        grid, col, row,
+                        cells):
+                    line += "#"
+                else:
+                    line += "."
+            new.append(line)
+        return new
+
+    START = to_cell(task.start[0],
+                    task.start[1])
+    DOCK = to_cell(task.goal[0],
+                   task.goal[1])
+
+    def plan(cells):
+        grid = inflate(task.map, cells)
+        plot("grid", grid)
+        path, checked = astar(
+            grid, START, DOCK)
+        if path is None:
+            print("Growth of", cells,
+                  "cell(s): no route")
+        else:
+            print("Growth of", cells,
+                  "cell(s):",
+                  len(path) - 1, "steps")
+            draw(path)
+
+    # Try it
+    plan(1)
+  `}
+>
+  Write the test at the heart of `inflate`, and what a cell with nothing near it becomes.
+</CodeLab>
+
+In the picture, dark grey is blocked on the map and light grey is what your program added. Press the chip Growth 2 to see it with two cells.
+
+</Step>
+
+<Step>
+
+## Which routes survive?
+
+The shortest route was 35 steps. Grown by one cell it is 43, and by two it is 47.
+
+<Try>Lock in your prediction and press Run. Then move the slider up one cell at a time, to 3, and watch where the route has to go.</Try>
+
+<PredictPanel
+  question="Grown by three cells, what happens?"
+  options={[
+    { label: "A longer route", feedback: "For that, some way round would have to stay open. Look at the way over the bookshelf, and at the bay the dock is in." },
+    { label: "No route at all", correct: true },
+    { label: "The same route as with two", feedback: "For that, the route would have to be clear of everything by three cells already. Over the bookshelf there are only six cells from the shelf to the wall." },
+  ]}
+  explain="The way over the bookshelf and the bay behind it are each six cells wide. Three cells from one side and three from the other close them both. The rover's own cell and the dock's are closed too. Every cell of growth makes the rover safer and closes ways through."
+>
+  <GridSearch mode="run" algorithm="astar" inflate={{ max: 3 }} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## How much margin?
+
+<Quiz>
+
+Grown by one cell, the map leaves the rover's side at least 6 cm to spare in the middle of a cell. On this route the estimate is never more than 1.7 cm from the truth. Would you grow by two cells, to be safe?
+
+<Option feedback="Three cells leave no route at all. Every cell of growth has a price: 4 more steps here, and in a tighter room perhaps the only way through.">Yes: more margin is always safer</Option>
+<Option correct>No: one cell covers the error, and a second makes the route longer and closes gaps</Option>
+<Option feedback="Growing by the radius is not margin. It makes room for the body. Without it the rover's side hits the table leg, however good the estimate is.">No, and one is not needed either: the estimate is good enough</Option>
+
+<Explain>
+
+The first 9 cm of growth are for the body. What is left over is margin, for how far the rover may be from where it thinks it is.
+
+With the wheels' heading, the rovers of lesson 7.2 were 30 cm out on average after about half a minute. No growth that leaves a route here would cover that. Then the estimate is the thing to improve.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Drive it again
+
+This is the program from the first step with one change: it plans on `inflate(task.map, 1)`, your grown map. The rover and the driver are the same.
+
+<Try>Press Run code. The program drives three realistic rovers. Press the chips to see each one.</Try>
+
+<CodeLab
+  id="robot-size-body"
+  kind="rover"
+  scene="plan-flat"
+  maxTime={30}
+  recorder={["bumper", "est"]}
+  toolbox={["update_pose", "turn_to_face", "to_cell", "to_xy", "astar", "inflate", "draw"]}
+  variants={[
+    { label: "Realistic 1", noise: "realistic-1", seed: 1 },
+    { label: "Realistic 2", noise: "realistic-2", seed: 2 },
+    { label: "Realistic 3", noise: "realistic-3", seed: 3 },
+  ]}
+  readOnly
+  gate="ran"
+  checks={[
+    { type: "stopped-in", goal: "dock" },
+    { type: "no-collisions" },
+  ]}
+  starter={`
+    import math
+    from toolbox import update_pose
+    from toolbox import turn_to_face
+    from toolbox import to_cell, to_xy
+    from toolbox import astar, draw
+    from toolbox import inflate
+
+    # aim at the first route cell at
+    # least this far away, m
+    LOOKAHEAD = 0.15
+    # m/s
+    SPEED = 0.25
+    # the dock's middle
+    GOAL = task.goal
+
+    def follow(path, pose):
+        # Drive along the route from pose.
+        # Gives the pose on arrival
+        last_left, last_right = (
+            robot.encoders())
+        # the route cell being aimed at
+        i = 0
+        while True:
+            left, right = (
+                robot.encoders())
+            x, y, theta = update_pose(
+                pose, left - last_left,
+                right - last_right)
+            # 7.2: heading from the gyro
+            theta = (task.start[2]
+                     + robot.heading())
+            pose = (x, y, theta)
+            last_left = left
+            last_right = right
+            plot("est_x", x)
+            plot("est_y", y)
+            plot("est_theta", theta)
+            # move the aim along until it
+            # is far enough ahead
+            while i < len(path) - 1:
+                cx, cy = to_xy(path[i])
+                away = math.hypot(
+                    cx - x, cy - y)
+                if away >= LOOKAHEAD:
+                    break
+                i = i + 1
+            aim_x, aim_y = to_xy(path[i])
+            speed = SPEED
+            if i == len(path) - 1:
+                # the last cell: aim at
+                # the goal
+                aim_x, aim_y = GOAL
+                to_go = math.hypot(
+                    aim_x - x, aim_y - y)
+                if to_go < 0.03:
+                    robot.stop()
+                    return pose
+                # slow down over the last
+                # 12 cm
+                speed = min(SPEED,
+                            2 * to_go)
+            turn = 3 * turn_to_face(
+                pose, aim_x, aim_y)
+            robot.drive(speed, turn)
+            sleep(0.05)
+
+    grid = inflate(task.map, 1)
+    path, checked = astar(
+        grid,
+        to_cell(task.start[0],
+                task.start[1]),
+        to_cell(GOAL[0], GOAL[1]))
+    draw(path)
+    follow(path, task.start)
+  `}
+>
+  The same rover and the same driver. Only the map it plans on has changed.
+</CodeLab>
+
+The route is 8 steps longer, and nothing is touched. All three rovers dock in about 16.6 s and stop within 4 cm of the dock's middle. On the way their sides never come closer than about 6 cm to anything.
+
+</Step>
+
+<Step>
+
+## Check: a bigger robot
+
+<Quiz>
+
+A robot vacuum 38 cm across plans on 10 cm cells. By how many cells should the obstacles grow?
+
+<Option feedback="One cell keeps its middle at least 15 cm from anything, in the middle of a cell. Its side is 19 cm from its middle.">1 cell</Option>
+<Option correct>2 cells</Option>
+<Option feedback="That is 38 cm rounded up. The growth is for the radius, half of that: 19 cm. Four cells would close most gaps for nothing.">4 cells</Option>
+
+<Explain>
+
+Its radius is 0.19 m, or 1.9 cells: rounded up, 2. In the middle of a free cell that leaves its side at least 6 cm to spare.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: what A* adds
+
+<Quiz>
+
+Greedy search used only the guess and took 61 steps to the dock. A* took 35. What does A* add to the guess?
+
+<Option correct>The steps so far</Option>
+<Option feedback="A guess that is too big can make A* pass by the shortest route. Twice the guess gave 43 steps.">A second guess, to be safe</Option>
+<Option feedback="Both searches moved in four directions. With diagonal steps the guess has to change, for greedy search as well.">Diagonal steps</Option>
+
+<Explain>
+
+The guess says how far a cell seems to be from the goal. The steps so far say what it cost to get there. The sum is how long a route through that cell might be, and A* checks the smallest first.
+
+On a grown map A* works just as before. It only finds fewer free cells.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: a better estimate
+
+<Quiz>
+
+In lesson 7.2, twenty rovers wandered for half a minute, counted their way home and missed the dock by 30 cm on average. One change brought that down to about 6 cm, even after 3 minutes. Which one?
+
+<Option feedback="A right tyre a little larger than the left turns the rover by the same angle for every metre, fast or slow.">Driving more slowly</Option>
+<Option correct>Taking the heading from the gyro</Option>
+<Option feedback="Stripes put the distance right on the taped loop. A stripe does not say which way the rover faces, and in a room that is where most of the error comes from.">Resetting the count at stripes</Option>
+
+<Explain>
+
+`follow` does the same, and that is why one cell of growth is enough for it.
+
+You have used `follow` without looking inside. In lesson 8.5, Following the plan, you write it. Then someone puts a box down on the route, and the box is not on the map.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A route through free cells is safe for a point. A robot has a body.
+- Grow the obstacles by the robot's radius, rounded up to whole cells, and plan for its middle. Off the map counts as blocked.
+- Growing closes ways through: 35 steps, then 43, then 47, then no route.
+- What the growth leaves beyond the radius is margin. It has to cover how far the robot may be from where it thinks it is.
+
+</Recap>
+
+</Step>
+
+</Lesson>
