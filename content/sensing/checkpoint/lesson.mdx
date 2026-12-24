@@ -1,0 +1,295 @@
+import { AnswersByPart } from "./answers-by-part";
+
+<Lesson>
+
+<Step>
+
+## Eight runs that fail
+
+Here are eight short runs from chapters 2 to 4. Each one fails. Watch it, then say what went wrong.
+
+The answer is always one of the same three parts of the robot:
+
+- **The motors** (chapter 2): what the wheels did with their commands.
+- **The way it drives** (chapter 3): how two wheel speeds become a path.
+- **What it sensed** (chapter 4): what a reading told the program.
+
+Each clip plays once by itself. After that, drag the timeline back and forth as often as you like. You get one answer for each clip, and then the clip shows the moment it went wrong.
+
+Nothing here is marked, and nothing holds you back. Continue is always open.
+
+</Step>
+
+<Step>
+
+## Clip 1: short of the pad
+
+The rover carries the package. Its program drives both wheels at half speed for 2 s, then stops.
+
+<ClipQuiz
+  id="checkpoint4-same-command"
+  replay={{ scene: "pad-strip", payload: true, duration: 3, code: "robot.wheels(0.5, 0.5)\nsleep(2)\nrobot.stop()\nsleep(1)" }}
+  lanes={["wheels", "speed"]}
+  question="The program parks on pad A when the rover is empty. Today it stops short. Why?"
+  options={[
+    { label: "The rover drives at an angle", feedback: "The trail is a straight line through the pads. Both wheels turned at the same speed all the way, so the rover ends short of the pad, not beside it.", lesson: "whose-left" },
+    { label: "The package slows the wheels, and the program only counts seconds", correct: true, feedback: "The program asks for 2 s, not for a distance. Loaded, the wheels reach 0.21 m/s where the empty rover's reach 0.25 m/s, so 2 s covers 0.40 m.", lesson: "same-command" },
+    { label: "The distance sensor misjudged the pad", feedback: "This program never calls `robot.range()`. Nothing it sensed could change what it did.", lesson: "blind-spots" },
+  ]}
+  cause={{ t: 2, label: "0.40 m, not 0.50 m: the package slowed the wheels, and a timed program cannot notice." }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 2: into the wall
+
+This rover runs the stop loop from lesson 1.5: drive at half speed while `robot.range()` reads more than 0.30 m, then stop.
+
+<ClipQuiz
+  id="checkpoint4-blind-spots"
+  replay={{
+    scene: "angled-wall",
+    duration: 5.2,
+    code: `
+      while robot.range() > 0.3:
+          robot.wheels(0.5, 0.5)
+          sleep(0.05)
+      robot.stop()
+    `,
+  }}
+  lanes={["wheels", "range"]}
+  question="The loop stops 0.30 m from walls. Why did it hit this one?"
+  options={[
+    { label: "The echo bounced away from the slanted wall, so the sensor heard nothing", correct: true, feedback: "The wall slants across the rover's path, so the sound glances off it and never comes back. The reading stays at 2.00 m and the loop keeps driving.", lesson: "blind-spots" },
+    { label: "The motors could not stop in time", feedback: "The wheels were never told to stop. The Wheels lane shows the same command before the touch and after it.", lesson: "same-command" },
+    { label: "The rover curved into it", feedback: "The trail is a straight line up to the touch. The wall crosses the rover's path. The rover did not leave its path.", lesson: "arcs" },
+  ]}
+  cause={{ t: 4.36, label: 'The reading is 2.00 m right up to the touch. "No echo" means "heard nothing", not "nothing there".' }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 3: the doorway
+
+The doorway is 3 m straight ahead. The program gives both wheels full speed for 6.2 s, then stops.
+
+<ClipQuiz
+  id="checkpoint4-arcs"
+  replay={{ scene: { base: "doorway", view: { x: [-2.2, 2.0], y: [-0.6, 0.8] } }, duration: 6.6, code: "robot.wheels(1, 1)\nsleep(6.2)\nrobot.stop()" }}
+  lanes={["wheels", "heading"]}
+  question="Both wheels got the same command. Why did it miss the doorway?"
+  options={[
+    { label: "The command was too weak to drive straight", feedback: "The command was full speed. A weaker one bends the path just as much: the bend comes from two wheels that are not equal.", lesson: "strong-or-fast" },
+    { label: "The sensor steered it left", feedback: "This program never reads a sensor. It calls `robot.wheels(1, 1)` once, and then it only waits.", lesson: "scans" },
+    { label: "One wheel covers slightly more ground, so the path is an arc", correct: true, feedback: "The right wheel covers 1% more ground than the left. That small difference is a very large circle, and it carries the rover 30 cm to the left in 2.9 m.", lesson: "arcs" },
+  ]}
+  cause={{ t: 5.86, label: "30 cm to the left after 2.9 m: the right wheel covers 1% more ground." }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 4: lurching
+
+This program was meant to drive smoothly at half speed. It switches the wheels fully on for 0.25 s, then off for 0.25 s, eight times.
+
+<ClipQuiz
+  id="checkpoint4-pulses"
+  replay={{
+    scene: { base: "open-floor", title: "Open floor", start: { x: -0.6, y: 0, theta: 0 }, view: { x: [-0.85, 0.65], y: [-0.4, 0.4] } },
+    duration: 4.2,
+    code: `
+      for i in range(8):
+          robot.wheels(1, 1)
+          sleep(0.25)
+          robot.stop()
+          sleep(0.25)
+    `,
+  }}
+  lanes={["wheels", "speed"]}
+  question="The program switches the power on and off to get half speed. Why does the rover lurch?"
+  options={[
+    { label: "The pulses are so slow that the wheels speed up and stop inside each one", correct: true, feedback: "The motors need about 0.03 s to follow a command, and each pulse lasts 0.25 s. So the Speed lane climbs to full speed and falls to zero eight times.", lesson: "pulses" },
+    { label: "The loop is waiting for the sensor", feedback: "This program never reads a sensor. Its waits are the `sleep(0.25)` lines written into the loop.", lesson: "too-late" },
+    { label: "The rover is turning on the spot", feedback: "A spin needs opposite commands. Here both wheels get the same one every time, and the trail is a straight line.", lesson: "turning" },
+  ]}
+  cause={{ t: 0.3, label: "The pulse ended 0.05 s ago and the wheels are already still. Each pulse lasts 0.25 s, eight times the motors' 0.03 s lag. A motor only averages pulses much shorter than its lag." }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 5: a stop in an empty corridor
+
+The stop loop again, in a corridor with the wall 1.5 m ahead. It should stop 0.30 m from the wall.
+
+<ClipQuiz
+  id="checkpoint4-smoothing"
+  replay={{
+    scene: "outlier-corridor",
+    seed: 4,
+    duration: 2.2,
+    code: `
+      while robot.range() > 0.3:
+          robot.wheels(0.5, 0.5)
+          sleep(0.05)
+      robot.stop()
+      sleep(1.5)
+    `,
+  }}
+  lanes={["wheels", "range"]}
+  question="Nothing is in front of the rover. Why did it stop?"
+  options={[
+    { label: "It had counted enough wheel turns", feedback: "This program never reads the encoders. It drives until `robot.range()` says less than 0.30 m.", lesson: "counting-turns" },
+    { label: "The motors stalled", feedback: "A stalled motor still has its command. Here the command in the Wheels lane drops to zero: the program chose to stop.", lesson: "strong-or-fast" },
+    { label: "One wild reading said 0.16 m, and the loop believed it", correct: true, feedback: "The wall was 1.33 m away. One false short reading came in under 0.30 m, and the loop tests each reading alone. The next reading said 1.33 m again, too late.", lesson: "smoothing" },
+  ]}
+  cause={{ t: 0.7, label: "One reading of 0.16 m, with the wall 1.33 m away. A median of the last five readings would have ignored it." }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 6: the pad on the left
+
+The rover starts facing down the screen. Its program is `turn(90)`, a left turn, and then `forward(0.6)`.
+
+<ClipQuiz
+  id="checkpoint4-whose-left"
+  replay={{
+    scene: { base: "facing-down", view: { x: [-1.05, 1.05], y: [-0.3, 1.05] } },
+    duration: 5,
+    code: `
+      def turn(degrees):
+          radians = degrees * 3.1416 / 180
+          rate = robot.MAX_SPEED / robot.WHEEL_BASE
+          robot.wheels(-0.5, 0.5)
+          sleep(radians / rate + 0.02)
+          robot.stop()
+
+      def forward(metres):
+          speed = 0.5 * robot.MAX_SPEED
+          robot.wheels(0.5, 0.5)
+          sleep(metres / speed + 0.02)
+          robot.stop()
+
+      sleep(0.5)
+      turn(90)
+      sleep(0.5)
+      forward(0.6)
+      sleep(1)
+    `,
+  }}
+  lanes={["wheels"]}
+  question="The pad is to the left on your screen. The program turned left and drove. Why did it miss?"
+  options={[
+    { label: "The sensor lost the pad", feedback: "The rover has no sensor that sees pads, and this program reads none. It turns for a set time, then drives for a set time.", lesson: "blind-spots" },
+    { label: "It turned to its own left, which is your right while it faces down the screen", correct: true, feedback: "The turn was a good one: 88° to the rover's left. Facing down the screen, the rover's left is the screen's right.", lesson: "whose-left" },
+    { label: "The left motor is weaker", feedback: "A weaker left motor would bend the straight part to the left. The trail is straight, and it ends 0.60 m from the turn, as asked.", lesson: "same-command" },
+  ]}
+  cause={{ t: 1.2, label: "Left means the robot's left. Facing down your screen, that is your right." }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 7: nothing moves
+
+The package is on again. The program gives both wheels a small command, 0.06, for 5 s.
+
+<ClipQuiz
+  id="checkpoint4-strong-or-fast"
+  replay={{ scene: "pad-strip", payload: true, duration: 5, code: "robot.wheels(0.06, 0.06)\nsleep(5)\nrobot.stop()" }}
+  lanes={["wheels", "speed"]}
+  question="Empty, this program creeps 15 cm. With the package on, the rover does not move. Why?"
+  options={[
+    { label: "The distance sensor sees something too close to start", feedback: "This program never reads the sensor, so it cannot be waiting for it.", lesson: "blind-spots" },
+    { label: "The rover is facing a wall", feedback: "The strip ahead is clear. Pad A is 0.5 m away and nothing stands before it.", lesson: "whose-left" },
+    { label: "At this small command the motors push less than the load resists, so they stall", correct: true, feedback: "The Wheels lane shows a command for the whole 5 s. The Speed lane stays at zero: the push is too small to turn the loaded wheels.", lesson: "strong-or-fast" },
+  ]}
+  cause={{ t: 1, label: "Command 0.06, wheel speed 0. Loaded, the wheels need a command above about 0.08 before they turn at all." }}
+/>
+
+</Step>
+
+<Step>
+
+## Clip 8: the corner
+
+The package stays on. The route is three timed moves: `forward(0.6)`, `turn(90)`, `forward(0.6)`.
+
+<ClipQuiz
+  id="checkpoint4-turning"
+  replay={{
+    scene: {
+      title: "L route",
+      bounds: { minX: -1, maxX: 1, minY: -0.8, maxY: 0.8 },
+      walled: true,
+      obstacles: [],
+      goals: [{ id: "pad", x: 0, y: 0.2, r: 0.06, label: "Pad" }],
+      start: { x: -0.6, y: -0.4, theta: 0 },
+      view: { x: [-0.95, 0.55], y: [-0.62, 0.42] },
+    },
+    payload: true,
+    duration: 7.5,
+    code: `
+      def turn(degrees):
+          radians = degrees * 3.1416 / 180
+          rate = robot.MAX_SPEED / robot.WHEEL_BASE
+          robot.wheels(-0.5, 0.5)
+          sleep(radians / rate + 0.02)
+          robot.stop()
+
+      def forward(metres):
+          speed = 0.5 * robot.MAX_SPEED
+          robot.wheels(0.5, 0.5)
+          sleep(metres / speed + 0.02)
+          robot.stop()
+
+      forward(0.6)
+      sleep(0.5)
+      turn(90)
+      sleep(0.5)
+      forward(0.6)
+      sleep(1)
+    `,
+  }}
+  lanes={["wheels", "heading"]}
+  question="This route lands on the pad when the rover is empty. Why does the corner come out short today?"
+  options={[
+    { label: "The package slows the wheels, so a turn timed for an empty rover turns less", correct: true, feedback: "The spin lasts the same time whatever the load. Loaded, the wheels turn more slowly and take longer to get going, so the rover turns 64° and the last leg points the wrong way.", lesson: "turning" },
+    { label: "The motors were pulsed too slowly", feedback: "Slow pulses make a rover lurch. Here the Wheels lane shows three steady moves, and the Heading lane one smooth turn that ends early.", lesson: "pulses" },
+    { label: "The scanner misread the corner", feedback: "This program reads no scanner. It is three timed moves and nothing else.", lesson: "scans" },
+  ]}
+  cause={{ t: 3.6, label: "64°, not 90°: the turn was timed for the empty rover's speed." }}
+/>
+
+</Step>
+
+<Step>
+
+## Your answers by part
+
+<AnswersByPart />
+
+This is the question the rest of the course keeps asking: which part failed? From chapter 5 on, the answer is often "the controller" or "the decision".
+
+<Recap>
+
+- Motors: a command is a request. Load and lag change what you get.
+- Driving: small wheel differences become arcs, and left is the robot's left.
+- Sensing: a reading has blind spots, wobble, outliers and delay.
+
+</Recap>
+
+</Step>
+
+</Lesson>
