@@ -1,0 +1,407 @@
+import { ShareRace } from "./share-race";
+
+<Lesson>
+
+<Step>
+
+## The brief
+
+Race the loaded rover round tracks it has never seen.
+
+When you press Race, three new tracks are drawn. Each is a closed loop of 4 cm tape, 5 to 8 m round, with turns to the left and to the right and no curve tighter than 25 cm. On each track the rover has to:
+
+- drive three laps,
+- never be off the tape for more than half a second,
+- finish every lap within par.
+
+<Term def="The lap time to beat on a track. In the line race it is the reference follower's first lap on that track, plus 5%.">Par</Term> is the time to beat. It is the first lap of our reference follower on that track, plus 5%. The reference is the pair from lesson 5.7: 3 rad/s and 0.4 rad.
+
+Here are the two practice tracks, and four of the 30 tracks a race draws from.
+
+{/* The four generated tracks are written as "track-" + seed: scripts/check-content.mjs knows only the named rooms and reports "track-25" as a room that does not exist. They are real scenes (see "Tracks, laps and par" in codelab.md). */}
+
+<Columns>
+
+<DriveRoom scene="race-a" control="none" show={{ trail: false }} title="Race A" caption="7.08 m round. Par 17.7 s." label="Race A: a loop of tape shaped like a rounded rectangle, with the loaded rover on its start line." />
+
+<DriveRoom scene="race-b" control="none" show={{ trail: false }} title="Race B" caption="7.76 m round. Par 20.4 s." label="Race B: a loop of tape with a bay pushed into its top side, with the loaded rover on its start line." />
+
+<DriveRoom scene={"track-" + 25} control="none" show={{ trail: false }} title="A race track" caption="5.28 m round. Par 14.3 s." label="A generated race track, the shortest of the 30, with the loaded rover on its start line." />
+
+<DriveRoom scene={"track-" + 12} control="none" show={{ trail: false }} title="A race track" caption="6.87 m round. Par 17.8 s." label="A generated race track of middling length, with the loaded rover on its start line." />
+
+<DriveRoom scene={"track-" + 9} control="none" show={{ trail: false }} title="A race track" caption="7.38 m round. Par 20.2 s." label="A generated race track with bends on more than one side, with the loaded rover on its start line." />
+
+<DriveRoom scene={"track-" + 27} control="none" show={{ trail: false }} title="A race track" caption="7.86 m round. Par 20.6 s." label="A generated race track, the longest of the 30, with the loaded rover on its start line." />
+
+</Columns>
+
+Race A is a plain loop. Race B has a bay in one side, with the only right-hand turns of the two and curves of 25 cm, the tightest a race allows.
+
+</Step>
+
+<Step>
+
+## Will the gains carry over?
+
+Lesson 5.7 tuned the follower on the test loop. It is 4.69 m round, and every corner is a left turn of radius 30 cm.
+
+Race B is 7.76 m round. The four curves of its bay have a radius of 25 cm, and two of them turn right.
+
+This lab runs the reference pair, 3 rad/s and 0.4 rad, on Race B. It is the course's copy of the program. Your own is in the next step.
+
+<Try>Lock in your prediction, then press Run code. Three laps take about a minute, so press 4× under the picture.</Try>
+
+<PredictPanel
+  question="This pair was tuned on the test loop. Does it lap Race B three times inside the par of 20.4 s?"
+  options={[
+    { label: "Yes: the rover and its load are the same, and the curves are only a little tighter", correct: true },
+    { label: "No: every track needs its own gains", feedback: "For that, gains would have to belong to the track. They belong to the robot and its load far more. This is the same rover with the same crate, and its motors answer as late here as they did on the test loop." },
+    { label: "No: it holds the left-hand curves and loses the tape on the right-hand ones", feedback: "For that, the gains would have to steer one way only. `line_error()` changes sign when the tape is on the other side, so the same two gains steer both ways." },
+  ]}
+  explain="Laps of 19.4, 19.1 and 19.1 s against a par of 20.4 s, on the tape all the way. On the same robot with the same load, gains from the valley carry over to a new track. Still, run three laps of a new track before you trust a pair. A tighter curve, or a turn the other way, is where a weak pair shows."
+>
+  <CodeLab
+    id="line-race-carry"
+    kind="rover"
+    scene="race-b"
+    rover="cargo"
+    toolbox={["line_error"]}
+    recorder={["wheels", "plot:error"]}
+    readOnly
+    gate={false}
+    maxTime={75}
+    checks={[
+      { type: "laps", count: 3, maxLapTime: "par", label: "Three laps, each within par" },
+      { type: "stays-on-line", maxOff: 0.5, label: "Never off the tape for more than 0.5 s" },
+    ]}
+    starter={`
+      from toolbox import line_error
+
+      # the pair from lesson 5.7
+      KP = 3
+      KD = 0.4
+
+      prev = line_error()
+      while True:
+          error = line_error()
+          rate = (error - prev) / 0.02
+          turn = KP * error + KD * rate
+          robot.drive(0.5, turn)
+          plot("error", error)
+          prev = error
+          sleep(0.02)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Tune, then race
+
+This lab opens with your program from lesson 5.7 and its log. If you have saved none, it opens with that lesson's starter, with both gains to fill in.
+
+It has two buttons.
+
+- **Run code** is practice. It drives Race A and Race B, checks them and logs the run. It does not pass the lab.
+- **Race** draws three new tracks and drives three laps on each. Only a race passes the lab, and it has to pass on all three tracks.
+
+After a race, press a chip under the picture to watch that track. A track that fails keeps its replay. The next race draws three new tracks.
+
+<CodeLab
+  id="line-race-race"
+  kind="rover"
+  scene="race-a"
+  rover="cargo"
+  toolbox={["line_error"]}
+  log={["KP", "KD"]}
+  recorder={["wheels", "plot:error"]}
+  storageKey="pd-line-follower"
+  maxTime={75}
+  variants={[
+    { label: "Race A" },
+    { label: "Race B", scene: "race-b" },
+  ]}
+  project={{ label: "Race", noun: "Track", tracks: 3 }}
+  realism={{ label: "Realistic sensors", noise: { line: 0.03 } }}
+  checks={[
+    { type: "laps", count: 3, maxLapTime: "par", label: "Three laps, each within par" },
+    { type: "stays-on-line", maxOff: 0.5, label: "Never off the tape for more than 0.5 s" },
+  ]}
+  notes={[
+    { when: "'prev-error' in sim.source.replace(' ', '')", on: "fail", text: "Your rate is `prev - error`: the change, the wrong way round. D then pushes each swing further when it should ease it. Write `error - prev`." },
+    { when: "KD != 0 and 0 <= sim.source.find('prev = error') < sim.source.find('rate =')", on: "fail", text: "Your rate was 0 on every pass. `prev = error` runs before the rate is worked out, so the two are always equal. Move it back to the end of the loop." },
+    { when: "max((l + r) / 2 for l, r in zip(sim.values('left-command'), sim.values('right-command'))) < 0.95", on: "fail", text: "Keep 0.5 m/s. A slower rover stays on the tape and misses par." },
+    { when: "KP < 2 and sim.off_tape > 0.5", on: "fail", text: "The tightest curve a race allows is 25 cm. At 0.5 m/s it needs 2 rad/s of turn. With `KP = {KP:g}` the P term gives at most {KP:g} rad/s. Raise `KP`." },
+    { when: "KD == 0 and KP >= 2", on: "fail", text: "With `KD = 0` the rover weaves. A weaving rover drives further than the tape is long, and a big swing can carry it off a curve. Look at the Error lane on a straight, then add `KD` a little at a time." },
+    { when: "(lambda d: sum(1 for a, b in zip(d, d[1:]) if a * b < 0 and abs(a - b) > 0.2))([r - l for l, r in zip(sim.values('left-command'), sim.values('right-command'))]) > 8 * sim.time", on: "fail", text: "Look at the Wheels lane: the two commands swap over many times a second, and each swap costs speed. The D term multiplies every small jump between two readings. Try a smaller `KD`. If Realistic sensors is on, the jumps are the sensors' flicker." },
+  ]}
+  blankChoices={[["1", "2", "3", "4", "6", "8", "12", "16"], ["0", "0.1", "0.2", "0.3", "0.4", "0.6", "0.8", "1.2"]]}
+  hints={[
+    "Use the method from lesson 5.7, and watch Race B. Its 25 cm curves are the tightest a race track can have.",
+    "A curve of radius 0.25 m at 0.5 m/s needs a turn of 0.5 ÷ 0.25 = 2 rad/s. The error is at most 1, so the P term gives at most `KP` × 1. Keep `KP` above 2 rad/s, with room to spare. If the rover weaves on the straights, raise `KD`.",
+    "`KP = 3` and `KD = 0.4` pass both practice tracks and every track a race can draw.",
+  ]}
+  starter={`
+    from toolbox import line_error
+
+    # rad/s of turn at full error
+    KP = ___
+    # rad/s of turn for each unit
+    # per second the error changes
+    KD = ___
+
+    prev = line_error()
+    while True:
+        error = line_error()
+        # how fast the error is changing
+        rate = (error - prev) / 0.02
+        turn = KP * error + KD * rate
+        robot.drive(0.5, turn)
+        plot("error", error)
+        prev = error
+        sleep(0.02)
+  `}
+  solution={`
+    from toolbox import line_error
+
+    # rad/s of turn at full error
+    KP = 4
+    # rad/s of turn for each unit
+    # per second the error changes
+    KD = 0.6
+
+    prev = line_error()
+    while True:
+        error = line_error()
+        # how fast the error is changing
+        rate = (error - prev) / 0.02
+        turn = KP * error + KD * rate
+        robot.drive(0.5, turn)
+        plot("error", error)
+        prev = error
+        sleep(0.02)
+  `}
+>
+  Practise with Run code until both tracks pass, then press Race. Leave Realistic sensors off: it belongs to the next step.
+</CodeLab>
+
+<Reveal label="Which pairs pass?">
+
+The race has the valley too. Any `KD` from 0.2 to 1.2 rad passes with any `KP` from 2 to 12 rad/s, on both practice tracks and on all 30 tracks a race draws from.
+
+With `KD = 0`, no `KP` passes any of them. And `KP = 1` is too weak: with `KD = 0.4` the rover leaves Race A at 3.1 s, on its first corner.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Stretch: realistic sensors
+
+Real line sensors flicker by a few hundredths from one reading to the next. You do not have to pass anything in this step.
+
+<Try>Go back to the race lab, switch on Realistic sensors, and press Run code.</Try>
+
+With 3 rad/s and 0.4 rad, the first lap of Race A slows from 16.9 s to about 19.2 s, outside its par. In the Wheels lane the two commands swap over about 20 times a second, and each swap costs speed. More D is worse: 8 rad/s and 1.2 rad takes about 26 s.
+
+A flicker of 0.03 between two readings 0.02 s apart looks like a change of 1.5 per second, and the D term multiplies it. So work the rate out over five passes of the loop.
+
+```python
+errors = []
+while True:
+    error = line_error()
+    errors.append(error)
+    if len(errors) > 5:
+        # the change over 5 passes
+        change = error - errors[-6]
+        rate = change / 0.1
+    else:
+        rate = 0
+    turn = KP * error + KD * rate
+    robot.drive(0.5, turn)
+    plot("error", error)
+    sleep(0.02)
+```
+
+The same flicker is now divided by 0.1 s, so it makes a fifth of the rate. With the same gains, that first lap comes back to about 17.3 s.
+
+<Reveal label="What does the longer rate cost?">
+
+The rate now describes the last 0.1 s, so it arrives about two passes late, like any window in lesson 4.3. Here that is cheap: the loaded motors take 0.3 s to answer anyway.
+
+Too much is still too much. With 8 rad/s and 1.2 rad, the five-pass rate laps Race A in about 20 s with the flicker on.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Explain one moment
+
+A project ends with an explanation in your own words. Nobody marks it. Writing it is how you find out whether you can name what you saw.
+
+<Try>Play one run in the race lab. Drag its recorder to one moment, press Use this moment, and write two or three sentences.</Try>
+
+<ExplainMoment
+  lab="line-race-race"
+  gate="written"
+  prompt="Pick one moment in one run, give its time, and explain why your rover did what it did. Name the P term, the D term or the rover's lag."
+  example="On Race A at 3.3 s my rover was coming out of the first corner. The error had sat near 0.47 all the way round, and here it fell to 0 and stayed there. P had been turning the rover with the tape. As the error fell, D saw it shrinking fast and eased the turn off early, because the loaded motors answer late. So the rover did not swing out the other side, the way it does with `KD = 0`."
+/>
+
+</Step>
+
+<Step>
+
+## Share your race
+
+One track of your race fits in a link. Whoever opens it sees your program drive that track again, in their own browser.
+
+<Try>In the race lab, press the chip of the track you want to show. Then copy the link here.</Try>
+
+<ShareRace lab="line-race-race" />
+
+A replay has no finish line. The rover drives on past its three laps, for the lab's full 75 s.
+
+</Step>
+
+<Step>
+
+## A box on the line
+
+Someone leaves a box on the test loop, across the tape on the top straight.
+
+Here is the reference follower again, with the same pair of gains. Nothing in its program has changed.
+
+<Try>Lock in your prediction, then press Run code. Watch the Bumper lane under the picture.</Try>
+
+<PredictPanel
+  question="The follower meets a box on the tape. What does it do?"
+  options={[
+    { label: "It steers round the box and finds the tape again", feedback: "For that, something in the program would have to know about boxes. It reads the line sensors and nothing else." },
+    { label: "It drives into the box and keeps pushing", correct: true },
+    { label: "It stops at the box", feedback: "For that, the program would need a rule that reads the bumper or the distance sensor. This one reads only the tape, and the tape still runs straight ahead under the box." },
+  ]}
+  explain="The rover meets the box at about 5.6 s and pushes for the rest of the run. Both wheels are still told full speed, the Bumper lane is red, and the box does not move. The rover cannot go forward, but it still steers: it shifts a few millimetres sideways until the tape is centred under its sensors. So the check for the tape still passes. The follower does one thing well, and that one thing holds it against the box. A robot with more than one thing to do needs a way to choose what to do. That is chapter 6, Deciding what to do."
+>
+  <CodeLab
+    id="line-race-box"
+    kind="rover"
+    scene="box-on-line"
+    rover="cargo"
+    toolbox={["line_error"]}
+    recorder={["wheels", "line", "bumper"]}
+    readOnly
+    gate={false}
+    maxTime={20}
+    checks={[
+      { type: "laps", count: 1, label: "One lap of the loop" },
+      { type: "stays-on-line", maxOff: 0.5, label: "Never off the tape for more than 0.5 s" },
+    ]}
+    starter={`
+      from toolbox import line_error
+
+      KP = 3
+      KD = 0.4
+
+      prev = line_error()
+      while True:
+          error = line_error()
+          rate = (error - prev) / 0.02
+          turn = KP * error + KD * rate
+          robot.drive(0.5, turn)
+          plot("error", error)
+          prev = error
+          sleep(0.02)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Check: the tightest curve
+
+<NumericAnswer answer={2} unit="rad/s" tolerance={0.05} hint="A curve needs a turn of speed ÷ radius. The P term gives at most the gain × 1." explain="The curve needs 0.5 ÷ 0.25 = 2 rad/s, and the P term gives at most `KP` × 1. So `KP` has to be at least 2 rad/s, and 3 leaves room for the D term pulling the other way. In the lab, 1.5 rad/s with 0.4 rad leaves Race B at 10.2 s, on a right-hand curve of its bay.">
+
+The tightest curve a race allows has a radius of 0.25 m. The rover drives at 0.5 m/s, and the error is never more than 1. What is the smallest `KP` that can steer round that curve?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: a weave on the straights
+
+<Quiz>
+
+Your follower holds every curve of Race A, but it weaves on the long straights. By the method from lesson 5.7, what do you change?
+
+<Option correct>Raise `KD` a little, and change nothing else</Option>
+<Option feedback="Holding the curves shows that `KP` is big enough already. A weave on a straight is a correction that arrives late and goes too far, and that is the D term's job to calm.">Raise `KP`</Option>
+<Option feedback="That is two changes in one run. If the next run is better, it cannot tell you which change did it.">Raise `KP` and `KD` together</Option>
+
+<Explain>
+
+The P gain is for the curves, and the D gain is for the weave. On Race A with 3 rad/s, the first lap takes 20.1 s with no D and 16.9 s with 0.4 rad.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: flicker
+
+<Quiz>
+
+On a real kit the line readings flicker by a few hundredths. Which term of the controller suffers most?
+
+<Option correct>D: it divides a small flicker by 0.02 s, which makes it a large rate</Option>
+<Option feedback="P multiplies the flicker by `KP`, about 3. D divides it by 0.02 s first, which is the same as multiplying by 50, and then multiplies by `KD`.">P: it multiplies the flicker by `KP`</Option>
+<Option feedback="Flicker mostly cancels when it is added up: about half the readings are high and half are low. That is why a mean is steadier than one reading (lesson 4.2).">I: it adds the flicker up</Option>
+
+<Explain>
+
+Noise is small, but it changes fast, and the D term answers to change. So a D term needs a rate worked out over several readings, or a small gain.
+
+Your follower now does one thing well. Chapter 6, Deciding what to do, starts with the box on the line.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- On one robot with one load, gains from the valley carry over to new tracks. Run three laps before you trust them.
+- Every curve needs a turn of speed ÷ radius, and `KP` has to allow it.
+- On noisy sensors, work the rate out over a few passes, or use a smaller `KD`.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: race on your own floor">
+
+This needs a rover with line sensors, 7 m of dark tape and a clear hard floor of 3 m by 2.5 m. The code labs on this page run in the simulator only, so on a real rover you are the controller again.
+
+Tape Race A: a loop 2.2 m long and 1.6 m wide, with corners of radius 30 cm. A short strip of tape beside one straight is the start line. Connect the rover below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Drive three laps with the pad and time each from the start line. Then strap a full half-litre bottle on top and drive three more.
+
+Expect laps slower than the simulator's 16.6 s, and slower again with the bottle on. Watch the line readings while the rover stands still on the tape: they flicker. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
