@@ -1,0 +1,573 @@
+<Lesson>
+
+<Step>
+
+## Where is that?
+
+The gyro keeps the rover's estimate close to the truth for minutes at a time. In this lesson the rover uses that estimate to draw the room it is in.
+
+It starts with one reading. The scanner reports something 0.80 m away, 60° to the left of the rover's nose. The rover is at (0.50, 0.20) in the room, and it faces 30°.
+
+<PredictPanel
+  question="Where in the room is that something? Guess its y: how far up the room it is from the middle."
+  guess={{ label: "Room y", unit: "m", min: -1, max: 1.5, step: 0.05, answer: 1, tolerance: 0.05 }}
+  explain="The rover faces 30°, and the beam points 60° to the left of that. In the room it points at 30° + 60° = 90°, straight up the screen. 0.80 m straight up from (0.50, 0.20) is (0.50, 1.00)."
+>
+  <FrameExplorer mode="reading" rover={{ x: 0.5, y: 0.2, heading: 30 }} beam={{ distance: 0.8, angle: 60 }} hide={["x", "y"]} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Three addresses
+
+It is one point, and there are three ways to say where it is:
+
+- **From the scanner:** how far, and at what angle from the nose.
+- **From the rover:** how far ahead, and how far to the left (lesson 3.3).
+- **In the room:** x and y.
+
+<Try>Drag the rover, then turn it by its blue diamond. Which numbers change, and which never do?</Try>
+
+<FrameExplorer
+  mode="reading"
+  rover={{ x: 0.5, y: 0.2, heading: 30, draggable: true, rotatable: true }}
+  beam={{ distance: 0.8, angle: 60 }}
+  gate={{ type: "moved" }}
+/>
+
+The point never moved, so its room address never changed. The other two are measured from the rover, and change when it does.
+
+Turning a position given in one frame into the same position in another frame is a <Term def="A rule that turns a position given in one frame into the same position in another frame.">transform</Term>.
+
+</Step>
+
+<Step>
+
+## The rule
+
+The scanner reports in the rover's frame. A drawing of the room needs the room's. The transform between them takes two moves.
+
+1. **Turn.** The rover faces $\theta$ and the reading is at angle $a$ from its nose, left positive. In the room the reading points along $\theta + a$.
+2. **Shift.** Start at the rover and go the distance $d$ that way. That is lesson 3.3's across and up.
+
+<Callout tone="math" title="From a reading to a point in the room">
+
+For a rover at $(x, y)$ facing $\theta$, a reading of $d$ at angle $a$ lands at
+
+$$
+\big(x + d \cos(\theta + a),\; y + d \sin(\theta + a)\big)
+$$
+
+</Callout>
+
+<NumericAnswer answer={0.2} unit="m" tolerance={0.01} hint="First find which way the reading points in the room: the rover's heading plus the reading's angle. Then go 0.50 m that way from the rover." explain="90° + (−90°) = 0°, so the reading points along +x, to the right of the screen. x = −0.30 + 0.50 = 0.20 m, and y stays 0.10 m.">
+
+A rover at (−0.30, 0.10) faces 90°. It reads 0.50 m at −90°, straight out of its right side. What is the point's x in the room?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: a room made of dots
+
+`to_world` is that rule as a function. While the lesson drives, your program draws a dot where each reading landed, once a second. For now it uses the true pose, `robot.pose()`.
+
+New here:
+
+- `plot("seen", (x, y))` draws a dot at that point.
+- `range(0, 36, 4)` counts 0, 4, 8 and so on, up to 32.
+- 10° is π ÷ 18 radians, so reading `i` points `i` × π ÷ 18 round.
+
+<CodeLab
+  id="frames-to-world"
+  kind="rover"
+  scene="particle-room"
+  autopilot={{ type: "wander", speed: 0.3, near: 0.3, clear: 0.45, turn: "random", backOff: 0.3 }}
+  maxTime={40}
+  recorder={[]}
+  saves={["to_world"]}
+  checks={[
+    { type: "expr", python: "abs(to_world((0.5, 0.2, math.pi / 6), 0.8, math.pi / 3)[0] - 0.5) < 0.001 and abs(to_world((0.5, 0.2, math.pi / 6), 0.8, math.pi / 3)[1] - 1.0) < 0.001", label: "0.80 m at 60° from (0.50, 0.20), facing 30°, lands at (0.50, 1.00)", fail: "`to_world` gave ({to_world((0.5, 0.2, math.pi / 6), 0.8, math.pi / 3)[0]:.2f}, {to_world((0.5, 0.2, math.pi / 6), 0.8, math.pi / 3)[1]:.2f}), not (0.50, 1.00)." },
+    { type: "expr", python: "abs(to_world((-0.3, 0.1, math.pi / 2), 0.5, -math.pi / 2)[0] - 0.2) < 0.001 and abs(to_world((-0.3, 0.1, math.pi / 2), 0.5, -math.pi / 2)[1] - 0.1) < 0.001", label: "0.50 m at −90° from (−0.30, 0.10), facing 90°, lands at (0.20, 0.10)", fail: "`to_world` gave ({to_world((-0.3, 0.1, math.pi / 2), 0.5, -math.pi / 2)[0]:.2f}, {to_world((-0.3, 0.1, math.pi / 2), 0.5, -math.pi / 2)[1]:.2f}), not (0.20, 0.10)." },
+  ]}
+  blankChoices={[
+    ["x + distance * math.cos(angle)", "distance * math.cos(theta + angle)", "x + distance * math.cos(theta + angle)", "x + distance * math.cos(theta - angle)"],
+    ["y + distance * math.sin(angle)", "y + distance * math.sin(theta + angle)", "distance * math.sin(theta + angle)", "y + distance * math.sin(theta - angle)"],
+  ]}
+  hints={[
+    "In the room, the reading points along θ + angle.",
+    "Then across and up from the rover: across is `distance * math.cos(theta + angle)`, up is `distance * math.sin(theta + angle)`. Add them to `x` and `y`.",
+    "`return (x + distance * math.cos(theta + angle), y + distance * math.sin(theta + angle))`",
+  ]}
+  starter={`
+    import math
+
+    def to_world(pose, distance, angle):
+        # A reading distance m away, angle
+        # radians to the left of the nose,
+        # as a point in the room
+        x, y, theta = pose
+        return (___,
+                ___)
+
+    while True:
+        # the simulator's truth, for now
+        pose = robot.pose()
+        scan = robot.scan()
+        # every fourth reading: 40° apart
+        for i in range(0, 36, 4):
+            # RANGE_MAX means it saw nothing
+            if scan[i] < robot.RANGE_MAX:
+                # reading i points i × 10° left
+                angle = i * math.pi / 18
+                plot("seen",
+                     to_world(pose, scan[i], angle))
+        sleep(1)
+  `}
+  solution={`
+    import math
+
+    def to_world(pose, distance, angle):
+        # A reading distance m away, angle
+        # radians to the left of the nose,
+        # as a point in the room
+        x, y, theta = pose
+        return (x + distance * math.cos(theta + angle),
+                y + distance * math.sin(theta + angle))
+
+    while True:
+        # the simulator's truth, for now
+        pose = robot.pose()
+        scan = robot.scan()
+        # every fourth reading: 40° apart
+        for i in range(0, 36, 4):
+            # RANGE_MAX means it saw nothing
+            if scan[i] < robot.RANGE_MAX:
+                # reading i points i × 10° left
+                angle = i * math.pi / 18
+                plot("seen",
+                     to_world(pose, scan[i], angle))
+        sleep(1)
+  `}
+>
+  Fill in the point's x, then its y. At 4×, the 40 s run takes 10 s.
+</CodeLab>
+
+About 360 dots collect in 40 s, and half are within 6 mm of a surface. Look for the sofa, the cabinet and the post. The few dots floating alone come from the very end of the scanner's 2 m reach.
+
+A scan is a list of distances. Turned into room points, it is a drawing of the room.
+
+</Step>
+
+<Step>
+
+## Code it: draw from your estimate
+
+A real robot cannot call `robot.pose()`. All it has is its estimate. So this program keeps one, with `update_pose` from lesson 7.1 and the gyro's heading from lesson 7.2. The rover is Realistic 1.
+
+The estimate needs 20 passes a second, but one scan a second is plenty.
+
+`passes % 20` is the remainder when `passes` is divided by 20. It is 0 once in every 20 passes, so once a second.
+
+<CodeLab
+  id="frames-from-the-estimate"
+  kind="rover"
+  scene="particle-room"
+  autopilot={{ type: "wander", speed: 0.3, near: 0.3, clear: 0.45, turn: "random", backOff: 0.3 }}
+  maxTime={40}
+  recorder={["est"]}
+  toolbox={["update_pose", "to_world"]}
+  variants={[
+    { label: "Realistic 1", noise: "realistic-1", seed: 1 },
+  ]}
+  checks={[
+    { type: "estimate", within: 0.05 },
+  ]}
+  notes={[
+    { when: "'to_world(robot.pose()' in ''.join(sim.source.split())", text: "Those dots were drawn from the simulator's truth. Draw them from `pose`, the robot's own estimate." },
+    { when: "'to_world(task.start' in ''.join(sim.source.split())", text: "Every reading was drawn as if the rover had never left its start. Which pose does your program think it is at now?" },
+  ]}
+  blankChoices={[["robot.pose()", "pose", "task.start"]]}
+  hints={[
+    "Which pose should the dots be drawn from now?",
+    "The one your program keeps up to date: `pose`.",
+    "`to_world(pose, scan[i], angle)`",
+  ]}
+  starter={`
+    import math
+    from toolbox import update_pose, to_world
+
+    pose = task.start
+    last_left, last_right = robot.encoders()
+    passes = 0
+    while True:
+        left, right = robot.encoders()
+        x, y, theta = update_pose(
+            pose, left - last_left,
+            right - last_right)
+        # 7.2: heading from the gyro
+        theta = task.start[2] + robot.heading()
+        pose = (x, y, theta)
+        last_left, last_right = left, right
+        plot("est_x", x)
+        plot("est_y", y)
+        plot("est_theta", theta)
+        passes = passes + 1
+        # once a second
+        if passes % 20 == 0:
+            scan = robot.scan()
+            for i in range(0, 36, 4):
+                if scan[i] < robot.RANGE_MAX:
+                    angle = i * math.pi / 18
+                    plot("seen",
+                         to_world(___, scan[i],
+                                  angle))
+        sleep(0.05)
+  `}
+  solution={`
+    import math
+    from toolbox import update_pose, to_world
+
+    pose = task.start
+    last_left, last_right = robot.encoders()
+    passes = 0
+    while True:
+        left, right = robot.encoders()
+        x, y, theta = update_pose(
+            pose, left - last_left,
+            right - last_right)
+        # 7.2: heading from the gyro
+        theta = task.start[2] + robot.heading()
+        pose = (x, y, theta)
+        last_left, last_right = left, right
+        plot("est_x", x)
+        plot("est_y", y)
+        plot("est_theta", theta)
+        passes = passes + 1
+        # once a second
+        if passes % 20 == 0:
+            scan = robot.scan()
+            for i in range(0, 36, 4):
+                if scan[i] < robot.RANGE_MAX:
+                    angle = i * math.pi / 18
+                    plot("seen",
+                         to_world(pose, scan[i],
+                                  angle))
+        sleep(0.05)
+  `}
+>
+  Each dot needs a pose to be drawn from. Fill in the one this program keeps for itself.
+</CodeLab>
+
+The estimate is never more than 0.7 cm out, and half the dots are again within 6 mm of a surface. The rover was told where it started. The rest of this drawing comes from its own sensors.
+
+</Step>
+
+<Step>
+
+## Take the gyro away
+
+How much did the gyro matter? Here is the same drive again, with the heading worked out from the wheels, as in lesson 7.1.
+
+<Try>Lock in your prediction, then press Run code.</Try>
+
+<PredictPanel
+  question="The scanner is as good as before. Only the heading in the estimate is worse. What do the dots draw?"
+  options={[
+    { label: "The same clean walls", feedback: "The distances are as good as before. But each one is drawn from a pose, and that pose is now wrong." },
+    { label: "Clean walls, all shifted a little to one side", feedback: "For that, the estimate would have to be wrong by the same amount all the time. This error grows, so each scan lands in a different wrong place." },
+    { label: "Walls that smear out into fans", correct: true },
+  ]}
+  explain="The wheels' heading is 4° out after 5 s and 18° out after 40 s. Every dot is drawn along θ + a, so each scan lands turned a little further than the one before. Half the dots are now more than 5 cm from any surface, and a tenth are more than 16 cm away. The check goes red at 5.2 s. A map is only as good as the pose it is drawn from."
+>
+  <CodeLab
+    id="frames-without-the-gyro"
+    kind="rover"
+    scene="particle-room"
+    autopilot={{ type: "wander", speed: 0.3, near: 0.3, clear: 0.45, turn: "random", backOff: 0.3 }}
+    maxTime={40}
+    recorder={["est"]}
+    toolbox={["update_pose", "to_world"]}
+    variants={[
+      { label: "Realistic 1", noise: "realistic-1", seed: 1 },
+    ]}
+    readOnly
+    gate="ran"
+    checks={[
+      { type: "estimate", within: 0.05 },
+    ]}
+    starter={`
+      import math
+      from toolbox import update_pose, to_world
+
+      pose = task.start
+      last_left, last_right = robot.encoders()
+      passes = 0
+      while True:
+          left, right = robot.encoders()
+          x, y, theta = update_pose(
+              pose, left - last_left,
+              right - last_right)
+          pose = (x, y, theta)
+          last_left, last_right = left, right
+          plot("est_x", x)
+          plot("est_y", y)
+          plot("est_theta", theta)
+          passes = passes + 1
+          # once a second
+          if passes % 20 == 0:
+              scan = robot.scan()
+              for i in range(0, 36, 4):
+                  if scan[i] < robot.RANGE_MAX:
+                      angle = i * math.pi / 18
+                      plot("seen",
+                           to_world(pose, scan[i],
+                                    angle))
+          sleep(0.05)
+    `}
+  >
+    The program from the last step, without the line that took the heading from the gyro.
+  </CodeLab>
+</PredictPanel>
+
+<Reveal label="Drawing a map and finding yourself on it at once">
+
+Your map came out right because the pose was right. A robot that works for hours drifts too far for that. It needs the map to correct its pose, and the pose to draw the map, and it starts with neither.
+
+Solving both together is called SLAM: simultaneous localisation and mapping. Robot vacuums with a spinning laser on top do it.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Which way is it from here?
+
+Now the other way round. The rover knows where something stands in the room. Which way must it face to look at it?
+
+`math.atan2(up, across)` gives the direction of a move that goes `across` along x and `up` along y. It undoes cosine and sine. Mind the order: up comes first. In code the answer is in radians. The picture shows degrees.
+
+<Try>Drag the point into each quarter of the floor. Compare up ÷ across with what atan2 gives.</Try>
+
+<FrameExplorer mode="direction" point={{ x: 0.6, y: 0.4 }} gate={{ type: "moved" }} />
+
+<NumericAnswer answer={135} unit="°" tolerance={1} hint="Up is 0.5 and across is −0.5: up, and to the left. Put the point there and read the angle." explain="Half a metre up and half a metre to the left is midway between up, 90°, and left, 180°: 135°. Up ÷ across alone is −1, and it is also −1 for the opposite point, at −45°. atan2 looks at both signs, so it can tell the two apart.">
+
+What is `math.atan2(0.5, -0.5)`, in degrees?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: face the post
+
+In lessons 7.1 and 7.2, `turn_to_face` pointed your rover at its dock. It was written for you. Now you write the line that matters: which way the point lies from the rover.
+
+The turn is that direction minus the way the rover already faces. The function's last line tidies up the answer. The next step shows what it is for.
+
+The rover starts at (−0.60, −0.60), facing 30°. The post stands at (0.45, −0.45).
+
+<CodeLab
+  id="frames-turn-to-face"
+  kind="rover"
+  scene="particle-room"
+  maxTime={10}
+  toolbox={["update_pose"]}
+  saves={["turn_to_face"]}
+  checks={[
+    { type: "final-heading", angle: 0.142, tolerance: 0.05, label: "Face the post" },
+    { type: "expr", python: "abs(math.degrees(turn_to_face((0, 0, math.radians(170)), -0.985, -0.174)) - 20) < 0.6", label: "From 170°, a point in the direction −170° is 20° to the left", fail: "From 170°, a point in the direction −170° came out as {abs(math.degrees(turn_to_face((0, 0, math.radians(170)), -0.985, -0.174))):.0f}° to the {'left' if math.degrees(turn_to_face((0, 0, math.radians(170)), -0.985, -0.174)) > 0 else 'right'}." },
+  ]}
+  blankChoices={[["math.atan2(y, x)", "math.atan2(x - px, y - py)", "math.atan2(y - py, x - px)"]]}
+  hints={[
+    "From the rover to the post is a move of `x - px` across and `y - py` up.",
+    "`math.atan2(up, across)`: up first.",
+    "`math.atan2(y - py, x - px)`",
+  ]}
+  starter={`
+    import math
+    from toolbox import update_pose
+
+    def turn_to_face(pose, x, y):
+        # How far to turn, in radians, to face
+        # the point (x, y); left is positive
+        px, py, theta = pose
+        # which way the point lies from the
+        # rover, in the room
+        direction = ___
+        turn = direction - theta
+        # the same turn, between -180° and 180°
+        return math.atan2(math.sin(turn),
+                          math.cos(turn))
+
+    POST_X, POST_Y = 0.45, -0.45
+
+    pose = task.start
+    last_left, last_right = robot.encoders()
+    while True:
+        left, right = robot.encoders()
+        x, y, theta = update_pose(
+            pose, left - last_left,
+            right - last_right)
+        theta = task.start[2] + robot.heading()
+        pose = (x, y, theta)
+        last_left, last_right = left, right
+        turn = turn_to_face(pose, POST_X, POST_Y)
+        if abs(turn) < 0.02:
+            break
+        robot.drive(0, 3 * turn)
+        sleep(0.05)
+    robot.stop()
+  `}
+  solution={`
+    import math
+    from toolbox import update_pose
+
+    def turn_to_face(pose, x, y):
+        # How far to turn, in radians, to face
+        # the point (x, y); left is positive
+        px, py, theta = pose
+        # which way the point lies from the
+        # rover, in the room
+        direction = math.atan2(y - py, x - px)
+        turn = direction - theta
+        # the same turn, between -180° and 180°
+        return math.atan2(math.sin(turn),
+                          math.cos(turn))
+
+    POST_X, POST_Y = 0.45, -0.45
+
+    pose = task.start
+    last_left, last_right = robot.encoders()
+    while True:
+        left, right = robot.encoders()
+        x, y, theta = update_pose(
+            pose, left - last_left,
+            right - last_right)
+        theta = task.start[2] + robot.heading()
+        pose = (x, y, theta)
+        last_left, last_right = left, right
+        turn = turn_to_face(pose, POST_X, POST_Y)
+        if abs(turn) < 0.02:
+            break
+        robot.drive(0, 3 * turn)
+        sleep(0.05)
+    robot.stop()
+  `}
+>
+  Write the direction from the rover to the post. The program turns the rover until it faces that way.
+</CodeLab>
+
+The rover turns about 21° to the right and stops within a degree or so of the post's direction, 8°.
+
+</Step>
+
+<Step>
+
+## The short way round
+
+<Quiz>
+
+A rover faces 170°. The post lies in the direction −170°. Which way should it turn, and how far?
+
+<Option feedback="That does end facing the post, but it goes nearly all the way round. There is a much shorter turn the other way.">340° to the right</Option>
+<Option correct>20° to the left</Option>
+<Option feedback="−170° − 170° is −340°, and a negative turn is to the right. 340° to the left would leave the rover facing 150°, not at the post.">340° to the left</Option>
+
+<Explain>
+
+170° is 10° short of straight left, and −170° is 10° past it. So they are 20° apart.
+
+Direction minus heading gives −170° − 170° = −340°. That is the same direction as +20°, with the same sine and the same cosine. `math.atan2(math.sin(turn), math.cos(turn))` picks the version between −180° and 180°, which is the short way round. That is the last line of `turn_to_face`, and what the lab's second check tested.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: to the rover's left
+
+<Quiz>
+
+A rover at (1.0, 0.0) faces 180°, toward the left of the screen. Its scanner reads 0.5 m at 90°, to the rover's left. Where is the point in the room?
+
+<Option feedback="That is up the screen. When the rover faces the left of the screen, its own left is down the screen.">(1.0, 0.5)</Option>
+<Option correct>(1.0, −0.5)</Option>
+<Option feedback="That is straight ahead of the rover: a reading at 0°, not at 90°.">(0.5, 0.0)</Option>
+
+<Explain>
+
+180° + 90° = 270°, straight down the screen. The point is 0.5 m below (1.0, 0.0).
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: what smeared the map?
+
+<Quiz>
+
+Without the gyro, your drawing of the room smeared into fans. Which error was behind it?
+
+<Option correct>The heading: it swung every scan round, and it sent x and y off course too</Option>
+<Option feedback="Both programs measured distance with the same wheels. With the gyro's heading, the estimate stayed within 0.7 cm, so the distances were good enough.">The distance the wheels counted</Option>
+<Option feedback="The scanner was just as noisy in the clean drawing, and there half the dots were within 6 mm of a surface.">The scanner's noise</Option>
+
+<Explain>
+
+A heading error does its harm twice. Every dot is drawn along θ + a, so a heading 18° out moves a dot 1 m away by about 30 cm. And as in lesson 7.2, each metre driven with a wrong heading takes the estimate further from the rover.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: reading 27
+
+<Quiz>
+
+A scan has 36 readings. They start straight ahead and go round counter-clockwise. Which way does reading 27 point?
+
+<Option feedback="The readings are 10° apart, not 1°. Reading 27 is 270° round.">27° to the left</Option>
+<Option feedback="That is reading 9: 9 × 10° = 90° counter-clockwise.">90° to the left</Option>
+<Option correct>90° to the right</Option>
+
+<Explain>
+
+27 × 10° = 270° counter-clockwise, which is the same as 90° clockwise: straight out of the right side.
+
+Everything in this lesson needed a pose to begin with. In lesson 7.4, Where might I be?, the robot is set down somewhere and nobody tells it where.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- One point has three addresses: from the scanner (distance and angle), from the rover (ahead and left) and in the room (x and y). Moving the rover changes the first two.
+- To put a reading in the room, add its angle to the heading, then go across and up from the rover's position.
+- A map is only as good as the pose it is drawn from.
+- `math.atan2(up, across)` gives the direction of a point. Keep a turn between −180° and 180°, and it is the short way round.
+
+</Recap>
+
+</Step>
+
+</Lesson>
