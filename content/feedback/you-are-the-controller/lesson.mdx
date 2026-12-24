@@ -1,0 +1,271 @@
+<Lesson>
+
+<Step>
+
+## Watch it fail again
+
+This is your program from lesson 4.5. It drives up to a box and stops 0.30 m from it, using your `stop_distance()`. Then someone pushes the box toward the rover.
+
+<Try>Watch the run to its end. Keep an eye on the two lanes under the picture.</Try>
+
+<CodeLab
+  id="you-are-the-controller-replay"
+  kind="rover"
+  scene="moving-box"
+  toolbox={["median_of", "stop_distance"]}
+  show={{ range: true }}
+  recorder={["wheels", "range"]}
+  readOnly
+  autoRun
+  gate="ran"
+  hint="Watch the run to its end to continue."
+  checks={[{ type: "no-collisions", label: "Touch nothing", fail: "The box ran into the rover." }]}
+  maxTime={10}
+  starter={`
+    from toolbox import median_of
+    from toolbox import stop_distance
+
+    log = [robot.range()]
+    robot.drive(0.25, 0)
+    gap = 0.30 + stop_distance(0.25)
+    while median_of(log[-5:]) > gap:
+        sleep(0.05)
+        log.append(robot.range())
+    robot.stop()
+    # nothing left to do but wait
+    sleep(6)
+  `}
+/>
+
+The rover stops at about 3 s, 0.30 m from the box. At 4 s the box starts to move. At 6 s it reaches the rover and shoves it back 0.3 m.
+
+Now read the lanes. The range readings fall from 0.30 m to almost nothing. The wheel lane has been flat at zero since the stop. The program stopped once and was done.
+
+</Step>
+
+<Step>
+
+## You are the controller
+
+Do the job that program could not. The box will be pushed toward you and pulled away, again and again. Hold the rover 0.30 m behind it.
+
+The strip under the room draws the distance ahead. The line is 0.30 m and the green band is 0.25 to 0.35 m.
+
+<Try>Push the throttle forward to drive up to the box. Then keep the reading in the green band for 10 seconds in total.</Try>
+
+<DriveRoom
+  scene="pushed-box"
+  jog="throttle"
+  readouts={["range"]}
+  trace={{ signal: "range", setpoint: 0.3, band: 0.05 }}
+  gate={{ type: "held", target: 0.3, within: 0.05, seconds: 10 }}
+  badge="Held for 10 s"
+  record="hand"
+  label="A round rover in a long arena, facing a cardboard box 1 m ahead. The box slides toward the rover and away from it. A strip under the room draws the distance ahead against a line at 0.30 m."
+/>
+
+The box does the same moves every 14 s, so you get more than one try at each of them.
+
+</Step>
+
+<Step>
+
+## What were you doing?
+
+Think back over your run.
+
+<Quiz>
+
+When the gap was much bigger than 0.30 m, what did you do to get it back?
+
+<Option correct>Pushed the throttle hard forward, then eased off as the gap closed</Option>
+<Option feedback="A nudge closes a big gap slowly, and the box moves away at 0.2 m/s. With the throttle under about two thirds the rover is slower than that, so the gap keeps growing. Look at your strip: it comes down fastest where you pushed hardest.">Nudged it forward a little and held it there</Option>
+<Option feedback="That works only while the box is coming your way. When it moves away, waiting lets the gap grow, and nothing brings it back.">Left the throttle at zero and waited for the box</Option>
+
+<Explain>
+
+You read the gap. You compared it with 0.30 m. You pushed in the direction that made it better, harder when it was further off. Then you did it all again, several times a second, for as long as the box kept moving.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A name for what you were
+
+Measure, compare, push, repeat. In a robot, the part of the program that does this is the <Term def="The part of a robot's program that works out a command from a measurement and a setpoint, again and again.">controller</Term>. It takes a measurement and a setpoint, and works out a command, again and again.
+
+Here the measurement was the distance ahead, the setpoint was 0.30 m, and the command was the throttle. For the last minute, the controller was you.
+
+The rover in lesson 1.1 had a controller too: "turn when the distance is under 0.35 m". That is a controller with one rule.
+
+The 4.5 program had none. It measured until it stopped, then never looked again.
+
+</Step>
+
+<Step>
+
+## A rule takes over
+
+Now a rule drives in your place. It reads the distance 20 times a second. Over 0.30 m, it drives full forward at 0.5 m/s. Under 0.30 m, full reverse. There is nothing in between.
+
+It gets one 14 s round of the same box. The lower lane of the strip shows what it tells the wheels.
+
+<PredictPanel
+  question="The rule tries to hold 0.30 m behind the box. What happens?"
+  options={[
+    { label: "It holds the gap smoothly", feedback: "For that, the rule would need a gentle push for a small gap. It has two commands, full forward and full reverse, and the wheel lane shows it swapping between them the whole time." },
+    { label: "It holds the gap, but jerks back and forth all the time", correct: true },
+    { label: "It runs into the box", feedback: "For that, it would have to keep driving forward with the gap under 0.30 m. It reverses on the first reading under 0.30 m, so the reading never fell much below 0.25 m." },
+  ]}
+  explain="It never touches the box, and the reading stays between about 0.25 and 0.35 m. But look at the wheel lane: full forward, full reverse, 8 or 9 times a second. The rule cannot stop on the line. By the time a reading says the gap is under 0.30 m, the rover is already past it. So it flips, drives back across the line, and flips again."
+>
+  <DriveRoom
+    scene="pushed-box"
+    control="auto"
+    behaviour={{ type: "hold-distance", law: "on-off", target: 0.3, speed: 0.5 }}
+    trace={{ signal: "range", setpoint: 0.3, band: 0.05, wheels: true }}
+    readouts={["range", "reversals"]}
+    duration={14}
+    label="The rover drives itself up to the sliding box and holds a gap behind it. A strip under the room draws the distance ahead and, under that, the command to the wheels."
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## A name for the rule
+
+Control that is always full one way or full the other, depending on which side of the setpoint the measurement is, is <Term def="Control that is always full one way or full the other, depending on which side of the setpoint the measurement is.">on-off control</Term>.
+
+A room thermostat works this way: heater on below the setpoint, off above it. That is fine for a room, which warms slowly. In the time the thermostat takes to notice, the temperature has hardly moved.
+
+The rover is not slow. Its wheels answer in about a hundredth of a second, and at 0.5 m/s it covers 2.5 cm between two readings. So it shakes.
+
+</Step>
+
+<Step>
+
+## Can a faster loop fix it?
+
+Maybe the rule only needs to look more often, or to drive more gently. Here it is again, with a slider for each.
+
+<Try>Press Run. Take Checks per second down to 5, then up to 50. Then take Speed down to 0.2 m/s, then 0.1 m/s.</Try>
+
+<DriveRoom
+  scene="pushed-box"
+  control="auto"
+  behaviour={{ type: "hold-distance", law: "on-off", target: 0.3, speed: 0.5 }}
+  trace={{ signal: "range", setpoint: 0.3, band: 0.05, wheels: true }}
+  readouts={["range", "reversals"]}
+  sliders={{ loopRate: [5, 50], speed: [0.1, 0.5] }}
+  gate={{ type: "moved" }}
+  badge="Both moved"
+  label="The rover holds a gap behind the sliding box by an on-off rule. Two sliders set how many times a second the rule looks and how fast it drives."
+/>
+
+At 5 checks a second the swing is about twice as wide, with about 3 reversals a second. So looking more often narrows it, and makes the wheels reverse more often, never less. Past 20 checks nothing more changes: the sensor makes only 20 readings a second.
+
+Driving slower hardly helps. At 0.2 m/s the swing is only a little narrower. At 0.1 m/s the rover is slower than the box, and the gap runs from about 0.13 to 0.60 m.
+
+</Step>
+
+<Step>
+
+## You against the rule
+
+Here is one 14 s round of the box, twice over: your best round by hand, and the rule's. The lanes under the strip show your throttle and the rule's wheels.
+
+<TraceCompare
+  scene="pushed-box"
+  yours="hand"
+  behaviour={{ type: "hold-distance", law: "on-off", target: 0.3, speed: 0.5 }}
+  setpoint={0.3}
+  band={0.05}
+/>
+
+The rule keeps the reading in the band for 12 s or more of the 14, which is more than most people manage. It also reverses about a hundred times. Compare that with your count.
+
+You eased off as the gap closed. The rule cannot: it only knows "too far" and "too close". A controller that pushes hard when it is far off, and gently when it is nearly right, could hold the gap without the shaking. That is the next lesson.
+
+</Step>
+
+<Step>
+
+## Check: a heater
+
+<Quiz>
+
+An on-off heater switches fully on below 20 °C and fully off above it. The room's temperature changes slowly. What happens?
+
+<Option correct>The temperature wobbles a little around 20 °C as the heater clicks on and off</Option>
+<Option feedback="For that, the heater would need a setting that exactly balances the heat the room loses. It has only on and off, so the temperature always crosses 20 °C a little before the heater switches.">The temperature sits exactly at 20 °C</Option>
+<Option feedback="For that, the heater would have to stay on above 20 °C. It switches off there, and the room cools back down.">The room gets hotter and hotter</Option>
+
+<Explain>
+
+On-off control suits things that change slowly. In the time the thermostat takes to notice, the room has moved a fraction of a degree, so the wobble is small and the clicks are minutes apart. In the time the rover's rule takes to notice, the rover has moved a few centimetres of a 30 cm gap.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: why it goes past the line
+
+<Quiz>
+
+The on-off rule reverses only after a reading says the gap has crossed 0.30 m. Which delay from lesson 4.5 explains why the rover always goes past the line?
+
+<Option correct>Waiting for the next reading, and for the loop to check it</Option>
+<Option feedback="Braking takes this rover about 0.01 s. At 0.5 m/s that is half a centimetre. The swing is ten times that, so most of it comes from somewhere else.">The time the wheels take to brake</Option>
+<Option feedback="That was the biggest delay in lesson 4.5, but this rule has no median. It uses each raw reading, and it still goes past the line.">The lag of the median filter</Option>
+
+<Explain>
+
+The sensor makes a reading every 0.05 s, and the rule looks every 0.05 s. At 0.5 m/s the rover covers 2.5 cm in each of those waits. So it is always a few centimetres past 0.30 m before the wheels flip. A faster loop shortens one wait. Nothing in the rule can shorten the sensor's.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the three boxes
+
+<Sort
+  buckets={["Sense", "Think", "Act"]}
+  items={[
+    { text: "The distance sensor reads the gap", bucket: "Sense" },
+    { text: "The rule compares the reading with 0.30 m", bucket: "Think" },
+    { text: "The rule picks full forward or full reverse", bucket: "Think" },
+    { text: "The two wheels turn", bucket: "Act" },
+  ]}
+  explain="The controller is the Think box: it compares, then picks a command. When you drove by hand, the sensor and the wheels were the same ones. Only the Think box changed, from you to a rule."
+>
+
+Lesson 1.1 drew a robot as three boxes in a loop. Sort each part of the on-off rule into its box.
+
+</Sort>
+
+<Recap>
+
+- A controller turns a measurement and a setpoint into a command, over and over.
+- On-off control holds but shakes: it always crosses the setpoint before it reverses.
+- A faster loop narrows the shake only as far as the sensor's own rate, and never removes it.
+- You eased off as you got close. The next lesson writes that down.
+
+</Recap>
+
+</Step>
+
+</Lesson>
