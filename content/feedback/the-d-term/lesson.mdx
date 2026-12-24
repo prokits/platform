@@ -1,0 +1,313 @@
+<Lesson>
+
+<Step>
+
+## Past the shelf
+
+The package lift from chapter 2 is back, with nothing on it. Its motor winds a cord onto a spool, and the cord raises the platform. The job is to stop at the shelf, 10 cm up.
+
+The controller is P: 1.5 V for each centimetre below the mark, up to the motor's 6 V.
+
+The program reads `motor.angle()` in radians. The spool raises the platform 2 cm for each radian, so `motor.angle() * 2` is the height in centimetres.
+
+<Try>Watch the platform, then find the highest point on the chart.</Try>
+
+<CodeLab
+  id="the-d-term-p-only"
+  kind="motor"
+  scene="lift-empty"
+  readOnly
+  autoRun
+  gate="ran"
+  maxTime={3}
+  recorder={["command"]}
+  starter={`
+    # volts for each cm below the mark
+    KP = 1.5
+
+    while clock() < 3:
+        # cm below the 10 cm mark
+        error = 10 - motor.angle() * 2
+        motor.set(KP * error)
+        plot("height", motor.angle() * 2)
+        sleep(0.02)
+  `}
+/>
+
+It shoots up to 12 cm, drops back, and settles at 10 cm after about 1.8 s. With a package on the platform, the package would have hit the shelf above.
+
+</Step>
+
+<Step>
+
+## Turn the gain down?
+
+In lesson 5.2 a big gain made the rover shake, and a smaller one calmed it. Here is the lift again. The run at 1.5 V/cm is already on the plot.
+
+<Try>Lock in your prediction. Then set the P gain to 0.5 V/cm and press Run.</Try>
+
+<PredictPanel
+  question="Would a smaller gain fix the overshoot?"
+  options={[
+    { label: "Yes: a gentler push arrives gently", feedback: "For that, the platform would have to be nearly still when it reaches the mark. At 0.5 V/cm it is slower, but still moving, so it goes past." },
+    { label: "Partly: it goes past by less, but climbs more slowly", correct: true },
+    { label: "No: a smaller gain goes past by more", feedback: "For that, less push would have to mean more speed at the mark. It means less speed, so the platform goes past by less." },
+  ]}
+  explain="At 0.5 V/cm the platform still peaks at 10.6 cm, and takes 2.0 s to settle where 1.5 V/cm took 1.8 s. At 0.25 V/cm it no longer goes past, but needs 2.5 s. The trouble is not that P pushes too hard. It is that P only pulls back once the platform is past the mark."
+>
+  <GainSweep plant="lift" gains={{ kp: [0.25, 5] }} initial={{ kp: 1.5 }} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Why it goes past
+
+This is the run at 1.5 V/cm. At any moment you pick, a short violet line touches the curve. Its slope is how fast the platform is climbing.
+
+<Try>Move along the plot. Read the slope at a height of 7 cm, then at 10 cm.</Try>
+
+<GainSweep plant="lift" initial={{ kp: 1.5 }} show={["slope"]} />
+
+At 7 cm the platform climbs at 22 cm/s. At the mark it still climbs at about 17 cm/s, though P has almost stopped pushing. P only pushes down once the platform is above the mark, and by then it is moving fast.
+
+The motor cannot stop it at once. It needs about a quarter of a second to get most of the way to a new speed. The time between a command and its effect is a <Term def="The time between a command, or a change in the world, and its effect.">delay</Term>. Every robot has delays: in its motors, its sensors and its loop.
+
+</Step>
+
+<Step>
+
+## Add braking
+
+The error shrinks as fast as the platform climbs. So add a second push that depends on how fast the error is changing. While the error shrinks fast, this push points down: it brakes.
+
+The slider marked D gain sets how strongly. It is in volts for each cm/s of change, which the slider writes as V·s/cm. The P gain stays at 1.5 V/cm.
+
+The green target: never above 10.3 cm, and within 2 mm of the mark from 1.3 s on.
+
+<Try>Run it at 0, then raise the D gain until a run is on target. Then go too far: 0.5 V·s/cm, and 1 V·s/cm.</Try>
+
+<GainSweep
+  plant="lift"
+  gains={{ kd: [0, 1] }}
+  initial={{ kp: 1.5, kd: 0 }}
+  show={["slope", "terms"]}
+  spec={{ overshoot: 3, settle: 1.3, band: 0.2 }}
+  ghosts={5}
+  gate={{ type: "met-spec" }}
+/>
+
+At 0.25 V·s/cm it peaks at 10.1 cm and settles in 0.9 s: calmer, and in half the time. At 0.5 V·s/cm it creeps in and takes 1.7 s. At 1 V·s/cm it is still short when the run ends.
+
+Move along a run and watch the bars. D pushes down while P still pushes up.
+
+</Step>
+
+<Step>
+
+## Names for the brake
+
+The part of the command that grows with how fast the error is changing is the <Term def="The part of a controller's command that is proportional to how fast the error is changing.">derivative term</Term>, or D term.
+
+Anything that calms a swing is <Term def="Anything that takes the energy out of a swing, so it dies away.">damping</Term>. The D term adds it.
+
+<Callout tone="math" title="The D term">
+
+rate = (error now − error before) ÷ time between readings
+
+command = $k_p \times e + k_d \times \text{rate}$, where $e$ is the error, $k_p$ is the P gain and $k_d$ is the D gain.
+
+On the way up the error shrinks, so the rate is negative and D takes away from the command. That is the braking.
+
+With the error in cm and time in s, the rate is in cm/s, and $k_d$ is in volts for each cm/s.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Work out the braking
+
+<NumericAnswer answer={-5} unit="V" tolerance={0.05} hint="First the rate: the error now minus the error before, divided by 0.02 s. Mind its sign. Then multiply by the D gain." explain="The rate is (2.6 − 3.0) ÷ 0.02 = −20 cm/s, and 0.25 × −20 = −5 V. P gives 1.5 × 2.6 = 3.9 V, so the command is −1.1 V. The motor is already braking, with the platform still 2.6 cm below the mark.">
+
+The platform is on its way up. The error was 3.0 cm, and 0.02 s later it is 2.6 cm. The D gain is 0.25 V for each cm/s. What does the D term add to the command?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: add the D term
+
+This is the lift's program with a D term. To find a rate, the loop needs two errors: this one and the last one. So `prev` carries the error from one pass to the next. The line `prev = error`, near the end, keeps this pass's error for the next one.
+
+The D gain is missing.
+
+<CodeLab
+  id="the-d-term-lift"
+  kind="motor"
+  scene="lift-empty"
+  maxTime={3}
+  ghosts={3}
+  recorder={["command"]}
+  checks={[
+    { type: "overshoot", signal: "height", target: 10, maxPercent: 3, label: "Never above 10.3 cm" },
+    { type: "settles", signal: "height", target: 10, tolerance: 0.2, by: 1.3, label: "Within 2 mm of 10 cm from 1.3 s on" },
+  ]}
+  notes={[
+    { when: "KD != 0 and rate == 0", on: "fail", text: "Peaked at {max(sim.values('height')):.1f} cm: your rate was 0 on every pass. Use `prev` before you update it." },
+    {
+      when: "max(sim.values('height')) > 12.3 and ('prev-error' in sim.source.replace(' ', '') or KD < 0)",
+      on: "fail",
+      text: "Peaked at {max(sim.values('height')):.1f} cm. While the error shrinks, the D term should pull back, not push.",
+    },
+    {
+      when: "KD > 0.5 and max(sim.values('height')) < 9.8 and sim.speed > 0",
+      on: "fail",
+      text: "Too much braking: it was {10 - sim.height:.1f} cm short at {sim.time:.0f} s and still creeping up.",
+    },
+  ]}
+  hint="Find a D gain that passes both checks to continue."
+  blankChoices={[["-0.25", "0", "0.1", "0.25", "0.5", "1", "2"]]}
+  hints={[
+    "Without D it peaks at 12 cm. Add a little braking and run. Add more if it still goes over.",
+    "Try 0.1, 0.25 and 0.5 and compare the grey lines: one goes over, one creeps in.",
+    "Try `KD = 0.25`.",
+  ]}
+  starter={`
+    # volts for each cm below the mark
+    KP = 1.5
+    # volts for each cm/s of change
+    KD = ___
+
+    prev = 10 - motor.angle() * 2
+    while clock() < 3:
+        # cm below the 10 cm mark
+        error = 10 - motor.angle() * 2
+        # cm/s: negative while closing in
+        rate = (error - prev) / 0.02
+        motor.set(KP * error + KD * rate)
+        plot("height", motor.angle() * 2)
+        prev = error
+        sleep(0.02)
+  `}
+  solution={`
+    # volts for each cm below the mark
+    KP = 1.5
+    # volts for each cm/s of change
+    KD = 0.25
+
+    prev = 10 - motor.angle() * 2
+    while clock() < 3:
+        # cm below the 10 cm mark
+        error = 10 - motor.angle() * 2
+        # cm/s: negative while closing in
+        rate = (error - prev) / 0.02
+        motor.set(KP * error + KD * rate)
+        plot("height", motor.angle() * 2)
+        prev = error
+        sleep(0.02)
+  `}
+>
+  Fill in the D gain and run. Try 0 first, to see the overshoot again. Earlier runs stay on the chart in grey.
+</CodeLab>
+
+Any `KD` from 0.20 to 0.37 V for each cm/s passes. Once it does, run it with `KD = -0.25`. With its sign flipped, D pushes harder the faster the platform climbs, and the height goes past 15 cm. The red bar in the picture is the platform's hook, jammed against the spool. Writing `prev - error` in the rate line does the same.
+
+</Step>
+
+<Step>
+
+## Break it: D on a noisy sensor
+
+The lift's encoder is clean. The rover's distance sensor is off by about 1 cm at every reading.
+
+Here is lesson 5.2's parking controller, at 4 /s, with a D term. Its D gain is m/s of speed for each m/s of change. The units cancel, so the slider shows a bare number.
+
+<Try>Run it at 0, then at 0.5, then at 1. Compare the Shake column.</Try>
+
+<GainSweep
+  plant="park"
+  gains={{ kd: [0, 1] }}
+  initial={{ kp: 4, kd: 0 }}
+  spec={{ settle: 3, band: 0.02 }}
+  ghosts={5}
+  gate={{ type: "tried-above", gain: "kd", value: 0.5 }}
+/>
+
+The shake goes from 0.03 m/s with no D to 0.10 at 0.5 and 0.16 at 1. That is as hard as 20 /s shook the wheels in lesson 5.2, and the rover parks later.
+
+Noise alone makes two readings, 0.05 s apart, differ by about 1.4 cm. That looks like 0.28 m/s, and D multiplies it. On a noisy sensor keep the D gain small, or smooth the readings first, which adds delay (lesson 4.3).
+
+</Step>
+
+<Step>
+
+## Check: a D term for the rover
+
+<NumericAnswer answer={-0.2} unit="m/s" tolerance={0.005} hint="The rate is the error now minus the error before, divided by the time between them." explain="The rate is (0.18 − 0.20) ÷ 0.05 = −0.4 m/s, and 0.5 × −0.4 = −0.2 m/s. The gap is closing, so D slows the rover down.">
+
+A rover parks with P and D. Its error was 0.20 m, and one reading later, 0.05 s, it is 0.18 m. The D gain is 0.5 m/s of speed for each m/s of change. What does the D term add to the speed?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: why the rover did not need it
+
+<Quiz>
+
+In lesson 5.2 the rover parked under P control alone, at 4 /s, with no overshoot to speak of. Under P control alone, the lift goes 2 cm past its shelf. Why the difference?
+
+<Option correct>The rover's motors reach a new speed in about 0.03 s, so it slows down as its command fades. The lift's take about 0.25 s, so it arrives still moving</Option>
+<Option feedback="The two gains have different units: m/s for each metre, and volts for each centimetre. Their sizes cannot be compared. And in lesson 5.2 it was the bigger gain that made the rover go past.">The rover's gain is bigger: 4 against 1.5</Option>
+<Option feedback="A weight pulls down, so on the way up it would slow the platform before the mark. This lift is empty, and nothing in its run pulls it past.">The lift has to work against gravity, and the rover does not</Option>
+
+<Explain>
+
+P eases off in both. What differs is how soon the motor obeys. Give this lift a motor that answers in 0.03 s, and the same 1.5 V/cm stops at 10.0 cm with no D at all. Overshoot comes from delay, and D makes up for it by braking early.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: smooth it first?
+
+<Quiz>
+
+To calm a shaking D term, someone takes the median of the last 9 readings before working out the rate. The sensor takes 20 readings a second. What does the median cost?
+
+<Option correct>About 0.2 s of delay, so the braking comes late</Option>
+<Option feedback="It does calm the noise, but not for free. A window of N readings lags (N − 1) ÷ 2 of them: here 4 readings, which is 0.2 s.">Nothing: a median removes noise for free</Option>
+<Option feedback="The median does not scale the rate. The rate comes out about the same size, and later.">It makes the rate twice as big</Option>
+
+<Explain>
+
+(9 − 1) ÷ 2 = 4 readings, and 4 × 0.05 s = 0.2 s. D is there to make up for a delay, so a filter that adds one works against it.
+
+Your lift now stops at the shelf, but it is empty. The next lesson puts the package on it.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Overshoot comes from delay: the platform arrives still moving, and P only pulls back after the mark.
+- D term = D gain × how fast the error is changing. On the way in the rate is negative, so D brakes before arrival.
+- Too little D goes past. Too much creeps in. D on a noisy sensor shakes.
+
+</Recap>
+
+</Step>
+
+</Lesson>
