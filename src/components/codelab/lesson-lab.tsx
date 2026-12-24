@@ -6,11 +6,11 @@ import { CodeLab, type CodeLabProps } from "./code-lab";
 export type LessonLabProps = Omit<CodeLabProps, "onPass" | "onResult" | "hardware" | "watched"> & {
   /**
    * What holds the lesson's Continue button.
-   * - `true`: a run that passes. The default when the lab has checks.
+   * - `true`: a run that passes. The default when the lab, or any of its cases, has checks.
    * - `"ran"`: one run played to its end without an error, whatever the checks say. For a lab that is there to be
    *   watched or tried, which by itself would not hold the step at all. In a lab with a `project` it is the project's
    *   run that counts. Checks that do not hold are shown, with no advice to change the code.
-   * - `false`: nothing. The default when the lab has no checks.
+   * - `false`: nothing. The default when there are no checks.
    */
   gate?: boolean | "ran";
   /** Shown on the lesson bar while the gate is closed. */
@@ -24,7 +24,7 @@ export type LessonLabProps = Omit<CodeLabProps, "onPass" | "onResult" | "hardwar
  * so the code and the simulation sit side by side, and it holds Continue until a run passes its checks.
  */
 export function LessonLab({ gate, hint, narrow = false, ...lab }: LessonLabProps) {
-  const gated = gate ?? (lab.checks?.length ?? 0) > 0;
+  const gated = gate ?? [lab, ...(lab.variants ?? [])].some((part) => (part.checks?.length ?? 0) > 0);
   const body = gated === "ran" ? <RanLab hint={hint} {...lab} /> : gated ? <GatedLab hint={hint} {...lab} /> : <CodeLab {...lab} />;
   return narrow ? body : <Wide>{body}</Wide>;
 }
@@ -47,7 +47,7 @@ function RanLab({ hint, ...lab }: CodeLabProps & { hint?: string }) {
 function GatedLab({ hint, ...lab }: CodeLabProps & { hint?: string }) {
   // What the bar asks for is what the lab asks for: every check, in every case, or in as many cases as `require` says.
   const cases = lab.variants?.length ?? 0;
-  let asked = cases === 0 ? "Get every check to pass to continue." : lab.require !== undefined && lab.require < cases ? `Pass ${lab.require} of the ${cases} cases to continue.` : `Pass all ${cases} cases to continue.`;
+  let asked = cases <= 1 ? "Get every check to pass to continue." : lab.require !== undefined && lab.require < cases ? `Pass ${lab.require} of the ${cases} cases to continue.` : `Pass all ${cases} cases to continue.`;
   // A lab with a project is passed by the project: its own button, and its own worlds.
   const project = lab.project;
   if (project) {

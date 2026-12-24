@@ -15,7 +15,7 @@ In `lesson.mdx`, `<CodeLab>` is a global: no import. It is the same lab wrapped 
 
 - It runs wider than the text column (up to 1120 px), so the code and the simulation sit side by side on a laptop.
   Do not wrap it in `<Wide>` yourself. Pass `narrow` to keep it in the column, where it stacks.
-- With `checks`, it holds the step's Continue button until a run passes them. `hint="..."` changes the line on the
+- With `checks`, of its own or in any of its `variants`, it holds the step's Continue button until a run passes them. `hint="..."` changes the line on the
   lesson bar ("Get every check to pass to continue."). Pass `gate={false}` for a lab that is only there to try
   things in. A lab with no checks does not hold the step.
 - `gate="ran"` holds the step until the program has run once: played to its end, with no error and not stopped
