@@ -1,0 +1,677 @@
+import { BlendLine } from "./blend-line";
+
+<Lesson>
+
+<Step>
+
+## Sure of itself, and wrong
+
+In lesson 7.1 the three realistic rovers drove home by their own count and stopped about 50, 20 and 70 cm from the dock. Each estimate said the rover was home.
+
+Nothing went wrong at the end. The violet ghost had been sliding away from the blue rover since the first seconds of the run. An error in an estimate that grows like this is called <Term def="Error in an estimate that grows over time, because every small mistake is kept and added to.">drift</Term>.
+
+This lesson finds out where drift comes from and takes most of it away. Then it looks for something that can take back the rest.
+
+</Step>
+
+<Step>
+
+## Two kinds of error
+
+A count can be wrong in two ways: how far the rover went, and which way it was facing. A right tyre 0.6% larger than the left, as on Realistic 1, makes both kinds at once.
+
+Here the two are pulled apart. The blue rover drives 2 m by its counts, both wheels told the same speed. One violet ghost has only the distance error: it always knows which way the rover faces. The other has only the heading error: it always knows how far the rover has gone.
+
+<PredictPanel
+  question="Which ghost ends further from the rover?"
+  options={[
+    { label: "The one with the distance error only", feedback: "Its counts are short by 0.3%, the average of the two wheels. Over 2 m that is 6 mm." },
+    { label: "The one with the heading error only", correct: true },
+    { label: "They end about the same distance away", feedback: "They would if both errors grew in step with the distance. Look at the two readouts: one is under a centimetre." },
+  ]}
+  explain="The distance ghost ends 0.6 cm behind the rover. The heading ghost ends 8.6 cm to its side. The larger tyre turns the rover 2.5° for every metre it drives, and equal counts miss that turn. A heading error does not stay a heading error: every metre driven after it goes a little the wrong way."
+>
+  <OdometryView mode="straight" distance={2} wheelBias={0.006} />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Twice as far
+
+After 2 m the heading ghost was 8.6 cm to the side of the rover. Now the same rover drives 4 m.
+
+<NumericAnswer answer={34.4} unit="cm" tolerance={3} hint="It drives twice as far. On the way, its heading error is on average twice as large as before. Both make the sideways error bigger." explain="Twice as far, with on average twice the heading error, so four times the sideways error: 4 × 8.6 = 34 cm. The sideways error grows with the square of the distance. That is why drift hides at first and then grows fast.">
+
+How far to the side is the heading ghost after 4 m?
+
+</NumericAnswer>
+
+<Try>Answer first. Then press Drive 4 m to check, and watch how little happens in the first metre.</Try>
+
+<OdometryView mode="straight" distance={4} wheelBias={0.006} />
+
+</Step>
+
+<Step>
+
+## Code it: heading from the gyro
+
+So the heading is the part to fix. In lesson 5.3 the gyro held a rover straight on tyres that did not match. It measures turning itself, so a tyre cannot fool it.
+
+This lab opens with your program from lesson 7.1. Let `update_pose` go on working out `x` and `y`, but take `theta` from the gyro. `robot.heading()` is 0 where the program started. Think about what the rover's heading in the room is at that moment.
+
+Then make the test harder: 3 minutes of wandering in place of 30 s.
+
+<CodeLab
+  id="drift-and-landmarks"
+  storageKey="dead-reckoning-home"
+  kind="rover"
+  scene="dock-room"
+  maxTime={240}
+  recorder={["est", "wheels"]}
+  variants={[
+    { label: "Realistic 1", noise: "realistic-1", seed: 1 },
+    { label: "Realistic 2", noise: "realistic-2", seed: 2 },
+    { label: "Realistic 3", noise: "realistic-3", seed: 3 },
+  ]}
+  checks={[
+    { type: "expr", python: "WANDER >= 180", label: "Wander for 3 minutes", fail: "Set `WANDER` to 180 first." },
+    { type: "estimate", within: 0.15 },
+    { type: "expr", python: "math.hypot(sim.x - task.start[0], sim.y - task.start[1]) < 0.15 and sim.stopped", label: "Park within 15 cm of the dock", fail: "The rover ended {math.hypot(sim.x - task.start[0], sim.y - task.start[1]) * 100:.0f} cm from the dock." },
+  ]}
+  notes={[
+    { when: "'robot.heading()' in sim.source and abs(theta - robot.heading()) < 0.05", on: "fail", text: "The gyro starts at 0. The rover starts facing `task.start[2]` in the room. Add the two." },
+    { when: "'robot.heading()' in sim.source and abs(theta - pose[2]) > 0.01", on: "fail", text: "`theta` has the gyro's heading, and `pose` still has the wheels'. Put it back: `pose = (x, y, theta)`." },
+  ]}
+  hints={[
+    "`robot.heading()` is the gyro's heading. Where should it go in your pose?",
+    "The gyro starts at 0 when the program starts, but the rover starts facing `task.start[2]` in the room. Add them.",
+    "Under the line `x, y, theta = pose`, add two lines: `theta = task.start[2] + robot.heading()`, then `pose = (x, y, theta)`.",
+  ]}
+  starter={`
+    import math
+    import random
+
+    # metres per count: 0.000576
+    TICK = (2 * math.pi * robot.WHEEL_RADIUS
+            / robot.TICKS_PER_REV)
+
+    def update_pose(pose, left_ticks, right_ticks):
+        x, y, theta = pose
+        # how far each wheel rolled, m
+        left = left_ticks * TICK
+        right = right_ticks * TICK
+        # how far the middle of the rover moved
+        d = (left + right) / 2
+        # how far it turned, in radians (3.1)
+        turn = (right - left) / robot.WHEEL_BASE
+        # across, then up (3.3)
+        x = x + d * math.cos(theta)
+        y = y + d * math.sin(theta)
+        return (x, y, theta + turn)
+
+    def turn_to_face(pose, x, y):
+        # How far to turn, in radians, to face
+        # the point (x, y); left is positive.
+        # Lesson 7.3 opens this up.
+        px, py, theta = pose
+        a = math.atan2(y - py, x - px) - theta
+        return math.atan2(math.sin(a), math.cos(a))
+
+    # seconds of wandering
+    WANDER = 30
+    HOME_X, HOME_Y = task.start[0], task.start[1]
+
+    # where the rover starts: (x, y, theta)
+    pose = task.start
+    last_left, last_right = robot.encoders()
+    state = "explore"
+    started = clock()
+    turn_time = 0
+    while True:
+        left, right = robot.encoders()
+        # the move since the last pass
+        pose = update_pose(pose, left - last_left,
+                           right - last_right)
+        last_left, last_right = left, right
+        x, y, theta = pose
+        # these three draw the ghost
+        plot("est_x", x)
+        plot("est_y", y)
+        plot("est_theta", theta)
+
+        if state != "home" and clock() > WANDER:
+            state = "home"
+
+        # the wander from 6.3
+        distance = robot.range()
+        if state == "explore":
+            robot.drive(0.4, 0)
+            if distance < 0.30:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "turn":
+            robot.drive(0, 2)
+            age = clock() - started
+            if age > turn_time and distance > 0.45:
+                state = "explore"
+                started = clock()
+        elif state == "home":
+            distance_home = math.hypot(HOME_X - x,
+                                       HOME_Y - y)
+            if distance_home < 0.02:
+                robot.stop()
+                break
+            # turn toward home,
+            # as heading hold did in 5.3
+            robot.drive(min(0.3, 2 * distance_home),
+                        3 * turn_to_face(pose, HOME_X, HOME_Y))
+        sleep(0.05)
+  `}
+  solution={`
+    import math
+    import random
+
+    # metres per count: 0.000576
+    TICK = (2 * math.pi * robot.WHEEL_RADIUS
+            / robot.TICKS_PER_REV)
+
+    def update_pose(pose, left_ticks, right_ticks):
+        x, y, theta = pose
+        # how far each wheel rolled, m
+        left = left_ticks * TICK
+        right = right_ticks * TICK
+        # how far the middle of the rover moved
+        d = (left + right) / 2
+        # how far it turned, in radians (3.1)
+        turn = (right - left) / robot.WHEEL_BASE
+        # across, then up (3.3)
+        x = x + d * math.cos(theta)
+        y = y + d * math.sin(theta)
+        return (x, y, theta + turn)
+
+    def turn_to_face(pose, x, y):
+        # How far to turn, in radians, to face
+        # the point (x, y); left is positive.
+        # Lesson 7.3 opens this up.
+        px, py, theta = pose
+        a = math.atan2(y - py, x - px) - theta
+        return math.atan2(math.sin(a), math.cos(a))
+
+    # seconds of wandering
+    WANDER = 180
+    HOME_X, HOME_Y = task.start[0], task.start[1]
+
+    # where the rover starts: (x, y, theta)
+    pose = task.start
+    last_left, last_right = robot.encoders()
+    state = "explore"
+    started = clock()
+    turn_time = 0
+    while True:
+        left, right = robot.encoders()
+        # the move since the last pass
+        x, y, theta = update_pose(
+            pose, left - last_left,
+            right - last_right)
+        # the gyro starts at 0; the rover
+        # starts facing task.start[2]
+        theta = task.start[2] + robot.heading()
+        pose = (x, y, theta)
+        last_left, last_right = left, right
+        # these three draw the ghost
+        plot("est_x", x)
+        plot("est_y", y)
+        plot("est_theta", theta)
+
+        if state != "home" and clock() > WANDER:
+            state = "home"
+
+        # the wander from 6.3
+        distance = robot.range()
+        if state == "explore":
+            robot.drive(0.4, 0)
+            if distance < 0.30:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "turn":
+            robot.drive(0, 2)
+            age = clock() - started
+            if age > turn_time and distance > 0.45:
+                state = "explore"
+                started = clock()
+        elif state == "home":
+            distance_home = math.hypot(HOME_X - x,
+                                       HOME_Y - y)
+            if distance_home < 0.02:
+                robot.stop()
+                break
+            # turn toward home,
+            # as heading hold did in 5.3
+            robot.drive(min(0.3, 2 * distance_home),
+                        3 * turn_to_face(pose, HOME_X, HOME_Y))
+        sleep(0.05)
+  `}
+>
+  Use the gyro's heading in the estimate in place of the wheels', then set `WANDER = 180`. Keep the violet ghost on the blue rover.
+</CodeLab>
+
+With the gyro's heading the three rovers stop 8, 6 and 13 cm from the dock after 3 minutes. With the wheels' heading they stop between 1 and 2 m away.
+
+</Step>
+
+<Step>
+
+## Twenty rovers, twice
+
+Three rovers are not many. Here are twenty, each with its own small tyre difference, its own slip and its own gyro drift.
+
+<Try>Run the first batch: the program from lesson 7.1, by the wheels' heading, for 30 s.</Try>
+
+<BatchRunner
+  layout="overlay"
+  title="Heading from the wheels, 30 s"
+  scene="dock-room"
+  program={{ type: "python", code: `
+    import math
+    import random
+
+    # metres per count: 0.000576
+    TICK = (2 * math.pi * robot.WHEEL_RADIUS
+            / robot.TICKS_PER_REV)
+
+    def update_pose(pose, left_ticks, right_ticks):
+        x, y, theta = pose
+        # how far each wheel rolled, m
+        left = left_ticks * TICK
+        right = right_ticks * TICK
+        # how far the middle of the rover moved
+        d = (left + right) / 2
+        # how far it turned, in radians (3.1)
+        turn = (right - left) / robot.WHEEL_BASE
+        # across, then up (3.3)
+        x = x + d * math.cos(theta)
+        y = y + d * math.sin(theta)
+        return (x, y, theta + turn)
+
+    def turn_to_face(pose, x, y):
+        # How far to turn, in radians, to face
+        # the point (x, y); left is positive.
+        # Lesson 7.3 opens this up.
+        px, py, theta = pose
+        a = math.atan2(y - py, x - px) - theta
+        return math.atan2(math.sin(a), math.cos(a))
+
+    # seconds of wandering
+    WANDER = 30
+    HOME_X, HOME_Y = task.start[0], task.start[1]
+
+    # where the rover starts: (x, y, theta)
+    pose = task.start
+    last_left, last_right = robot.encoders()
+    state = "explore"
+    started = clock()
+    turn_time = 0
+    while True:
+        left, right = robot.encoders()
+        # the move since the last pass
+        pose = update_pose(pose, left - last_left,
+                           right - last_right)
+        last_left, last_right = left, right
+        x, y, theta = pose
+        # these three draw the ghost
+        plot("est_x", x)
+        plot("est_y", y)
+        plot("est_theta", theta)
+
+        if state != "home" and clock() > WANDER:
+            state = "home"
+
+        # the wander from 6.3
+        distance = robot.range()
+        if state == "explore":
+            robot.drive(0.4, 0)
+            if distance < 0.30:
+                state = "turn"
+                started = clock()
+                turn_time = random.uniform(0.8, 2.4)
+        elif state == "turn":
+            robot.drive(0, 2)
+            age = clock() - started
+            if age > turn_time and distance > 0.45:
+                state = "explore"
+                started = clock()
+        elif state == "home":
+            distance_home = math.hypot(HOME_X - x,
+                                       HOME_Y - y)
+            if distance_home < 0.02:
+                robot.stop()
+                break
+            # turn toward home,
+            # as heading hold did in 5.3
+            robot.drive(min(0.3, 2 * distance_home),
+                        3 * turn_to_face(pose, HOME_X, HOME_Y))
+        sleep(0.05)
+  ` }}
+  count={20}
+  vary={{ wheelBias: 0.005, wheelSlip: 0.02, gyroDrift: 0.0003 }}
+  maxTime={60}
+  show={{ endpoints: true, spread: true }}
+  miss="goal"
+  unit="cm"
+  gate="ran"
+/>
+
+<Try>Now your program from the last step: the gyro's heading, for 3 minutes.</Try>
+
+<BatchRunner
+  layout="overlay"
+  title="Heading from the gyro, 3 minutes"
+  scene="dock-room"
+  program={{ lab: "drift-and-landmarks" }}
+  count={20}
+  vary={{ wheelBias: 0.005, wheelSlip: 0.02, gyroDrift: 0.0003 }}
+  maxTime={240}
+  show={{ endpoints: true, spread: true }}
+  miss="goal"
+  unit="cm"
+  gate="ran"
+/>
+
+All twenty are sure they are home. By the wheels they miss the dock by 30 cm on average. By the gyro, after six times as long, they miss it by about 6 cm.
+
+How far off an estimate might be is its <Term def="How far off an estimate might be.">uncertainty</Term>. The spread of the twenty dots is a picture of it.
+
+</Step>
+
+<Step>
+
+## Does drift stop?
+
+Three minutes went well. A vacuum works for longer than that.
+
+<Try>Lock in your prediction, then press Run code. At 16× the ten minutes take about 40 s. When the run ends, press the other two chips.</Try>
+
+<PredictPanel
+  question="Ten minutes of wandering, then home, with the gyro's heading. How far from the dock do the three rovers stop?"
+  options={[
+    { label: "Within 5 cm", feedback: "That would need a gyro that never drifts. These three were already 6 to 13 cm out after 3 minutes." },
+    { label: "About 20 cm off", correct: true },
+    { label: "More than a metre off", feedback: "The wheels' heading does that, after only 3 minutes. The gyro is far better, but not perfect." },
+  ]}
+  explain="They stop 18, 20 and 20 cm from the dock. This gyro drifts about 1° a minute, so after 10 minutes the heading is 10° out, and a wrong heading spoils every move again. Counting better slows drift down. It cannot stop it. To take drift back, the robot has to recognise something whose place it already knows."
+>
+  <CodeLab
+    id="drift-ten-minutes"
+    kind="rover"
+    scene="dock-room"
+    maxTime={700}
+    recorder={["est"]}
+    variants={[
+      { label: "Realistic 1", noise: "realistic-1", seed: 1 },
+      { label: "Realistic 2", noise: "realistic-2", seed: 2 },
+      { label: "Realistic 3", noise: "realistic-3", seed: 3 },
+    ]}
+    readOnly
+    gate="ran"
+    checks={[
+      { type: "stopped-in", goal: "dock" },
+    ]}
+    starter={`
+      import math
+      import random
+
+      # metres per count: 0.000576
+      TICK = (2 * math.pi * robot.WHEEL_RADIUS
+              / robot.TICKS_PER_REV)
+
+      def update_pose(pose, left_ticks, right_ticks):
+          x, y, theta = pose
+          # how far each wheel rolled, m
+          left = left_ticks * TICK
+          right = right_ticks * TICK
+          # how far the middle of the rover moved
+          d = (left + right) / 2
+          # how far it turned, in radians (3.1)
+          turn = (right - left) / robot.WHEEL_BASE
+          # across, then up (3.3)
+          x = x + d * math.cos(theta)
+          y = y + d * math.sin(theta)
+          return (x, y, theta + turn)
+
+      def turn_to_face(pose, x, y):
+          # How far to turn, in radians, to face
+          # the point (x, y); left is positive.
+          # Lesson 7.3 opens this up.
+          px, py, theta = pose
+          a = math.atan2(y - py, x - px) - theta
+          return math.atan2(math.sin(a), math.cos(a))
+
+      # seconds of wandering
+      WANDER = 600
+      HOME_X, HOME_Y = task.start[0], task.start[1]
+
+      # where the rover starts: (x, y, theta)
+      pose = task.start
+      last_left, last_right = robot.encoders()
+      state = "explore"
+      started = clock()
+      turn_time = 0
+      while True:
+          left, right = robot.encoders()
+          # the move since the last pass
+          x, y, theta = update_pose(
+              pose, left - last_left,
+              right - last_right)
+          # the gyro starts at 0; the rover
+          # starts facing task.start[2]
+          theta = task.start[2] + robot.heading()
+          pose = (x, y, theta)
+          last_left, last_right = left, right
+          # these three draw the ghost
+          plot("est_x", x)
+          plot("est_y", y)
+          plot("est_theta", theta)
+
+          if state != "home" and clock() > WANDER:
+              state = "home"
+
+          # the wander from 6.3
+          distance = robot.range()
+          if state == "explore":
+              robot.drive(0.4, 0)
+              if distance < 0.30:
+                  state = "turn"
+                  started = clock()
+                  turn_time = random.uniform(0.8, 2.4)
+          elif state == "turn":
+              robot.drive(0, 2)
+              age = clock() - started
+              if age > turn_time and distance > 0.45:
+                  state = "explore"
+                  started = clock()
+          elif state == "home":
+              distance_home = math.hypot(HOME_X - x,
+                                         HOME_Y - y)
+              if distance_home < 0.02:
+                  robot.stop()
+                  break
+              # turn toward home,
+              # as heading hold did in 5.3
+              robot.drive(min(0.3, 2 * distance_home),
+                          3 * turn_to_face(pose, HOME_X, HOME_Y))
+          sleep(0.05)
+    `}
+  >
+    The same program, with ten minutes of wandering.
+  </CodeLab>
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Something that stays put
+
+Something the robot can detect, at a place it already knows, is a <Term def="Something a robot can detect whose position it already knows.">landmark</Term>.
+
+Here Realistic 1 follows chapter 5's taped loop, 4.7 m round, and counts how far it has gone. Four stripes cross the tape at known distances. The violet ghost is where the count puts the rover.
+
+<Try>Press Run and let it drive about ten laps. Without stopping it, switch on "Reset at the stripes" and watch the chart for another lap or more.</Try>
+
+<OdometryView mode="track" rover="realistic-1" laps={20} gate={{ type: "tried-both" }} />
+
+Without resets the count ends 64 cm behind after 20 laps. A perfect rover's ends 26 cm behind, because it cuts the corners. With resets the first stripe takes all of it back at once, and the count is never more than 1.5 cm out again.
+
+Some factory robots that follow tape do this between markers.
+
+</Step>
+
+<Step>
+
+## What a stripe cannot do
+
+<Quiz>
+
+Back to the vacuum, 10 minutes into its wander with the gyro's heading 10° out. Would a few stripes across the floor of the room put its drift right?
+
+<Option feedback="Right after a stripe the position across it is right. The heading is still 10° out, so 1 m further on the estimate is 17 cm to the side again.">Yes: reset the position at each stripe, as on the loop</Option>
+<Option correct>No: a stripe corrects where the rover is, not which way it faces</Option>
+<Option feedback="More stripes correct the position more often. None of them says which way the rover faces, so the heading error stays and goes on growing.">Only if there are enough of them</Option>
+
+<Explain>
+
+On the loop the tape itself steers the rover, so the only drift left is in the distance, and that is what a stripe measures. In an open room the heading drifts too. We tried it: with three perfect stripes across the room, the three rovers still stopped 17, 16 and 20 cm from the dock after 10 minutes.
+
+A landmark takes back only what it measures. For a room the robot needs one that also shows which way it faces. Lesson 7.5 uses the walls.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Snap or blend?
+
+At a stripe, the loop's rover threw its count away and believed the stripe. But a landmark's reading is not perfect either. Call how far off a source usually is, either way, its wobble.
+
+The count says 1.10 m. The stripe says 1.00 m. A blend can use both: give each a weight of 1 ÷ wobble², then take the weighted average.
+
+<Try>Make one wobble much smaller than the other. Which way does the ring move? Compare its bar with the other two.</Try>
+
+<BlendLine />
+
+<NumericAnswer answer={1.01} unit="m" tolerance={0.005} hint="The weights are 1 ÷ 6² and 1 ÷ 2², or 1 to 9. So the count gets a tenth of the say, and the stripe nine tenths." explain="The weights are 1 ÷ 6² = 0.028 and 1 ÷ 2² = 0.25: one share for the count, nine for the stripe. 0.1 × 1.10 + 0.9 × 1.00 = 1.01 m. The blend sits close to the steadier source, and its own wobble, 1.9 cm, is smaller than either's. Set the sliders to 6 and 2 to see it.">
+
+The count wobbles by 6 cm and the stripe by 2 cm. What is the blend?
+
+</NumericAnswer>
+
+<Reveal label="Where this goes">
+
+Blending with weights of 1 ÷ wobble², while keeping track of how the wobble grows between landmarks, is the heart of the Kalman filter. Rudolf Kálmán published it in 1960, and it helped to navigate the Apollo spacecraft to the Moon.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Check: three times as far
+
+<Quiz>
+
+One tyre is 0.6% larger than the other. After 1 m the estimate is about 2.1 cm out to the side. How far out is it after 3 m?
+
+<Option feedback="It would be if the sideways error grew in step with the distance. The heading error does. The sideways error grows with the square of the distance.">About 6 cm</Option>
+<Option correct>About 19 cm</Option>
+<Option feedback="Nothing cancels here. The tyre is larger on every turn of the wheel, so it pushes the error the same way every metre.">Still about 2 cm: the errors cancel out</Option>
+
+<Explain>
+
+Three times as far is 3 × 3 = 9 times the sideways error, and 9 × 2.1 is about 19 cm.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: why the change in the counts?
+
+<Quiz>
+
+In lesson 7.1, `update_pose` takes the change in the counts since the last pass. Why not the counts themselves?
+
+<Option feedback="They climb for the whole run (lesson 3.4). That is why the program has to keep `last_left` and `last_right`.">The counts start again from 0 on every pass</Option>
+<Option correct>Each call adds one short move, and the counts since the start would add every earlier move again</Option>
+<Option feedback="A count of 6,000 ticks is as exact as a count of 20. What matters is what the function does with it: it adds a move to the pose.">Smaller numbers are more accurate</Option>
+
+<Explain>
+
+The pose already holds every move up to the last pass. All that is missing is what happened since.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the square's spread
+
+<Quiz>
+
+In lesson 3.5, twenty rovers ran one square program and ended up to 40 cm apart. In this lesson's words, what were you looking at?
+
+<Option feedback="The square used no range sensor. It counted wheel turns and nothing else.">Noise in the range sensor</Option>
+<Option feedback="It was one program, the same for all twenty. What differed was their tyres and how much their wheels slipped.">Twenty different programs</Option>
+<Option correct>The uncertainty of dead reckoning</Option>
+
+<Explain>
+
+All twenty counted their way to the same place. The spread shows how far from it a rover could really be.
+
+In lesson 7.3, Same point, three addresses, the rover uses its estimate for something new: it turns what its scanner sees into a drawing of the room.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Drift is error that grows. A heading error does the most harm: twice the distance, four times the sideways error.
+- The gyro measures turning directly, so its heading drifts far more slowly than the wheels'. It still drifts, about 1° a minute here.
+- A landmark at a known place takes drift back, but only for what it measures.
+- Blend two sources with weights of 1 ÷ wobble². The result sits nearer the steadier one and wobbles less than either.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: a stripe on your own floor">
+
+This needs a rover with wheel encoders and line sensors. The code labs here run in the simulator only, so you do the counting.
+
+Lay a straight line of tape 2 m long, with a short stripe across it 1.5 m from the start. Measure the gap from the line sensors to the wheels. Connect the rover below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Set the wheels on the start of the tape. Drive along it until the panel says they have rolled 1.9 m on average, and measure where they really are.
+
+Then drive it again. Creep up to the stripe and stop when all the line sensors go dark. The wheels are now at 1.5 m minus the gap. Count on to 1.9 m from there, and measure again.
+
+Expect the first run to be a few centimetres out and the second to be closer. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
