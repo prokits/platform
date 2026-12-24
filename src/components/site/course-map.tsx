@@ -116,7 +116,7 @@ export function CourseMap({ published }: { published: string[] }) {
                         {/* On a phone the tags go under the summary, so the summary keeps the row's width. */}
                         <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
                           <span className="min-w-0 flex-1">
-                            <span className="block font-bold leading-snug">{ref.lesson.title}</span>
+                            <span className={cn("block font-bold leading-snug", !isOpen && "text-ink-2")}>{ref.lesson.title}</span>
                             <span className="mt-0.5 block text-[0.9375rem] leading-snug text-ink-3">{ref.lesson.summary}</span>
                           </span>
                           <span className="flex shrink-0 items-center gap-2.5 text-sm font-semibold text-ink-3">
@@ -129,7 +129,7 @@ export function CourseMap({ published }: { published: string[] }) {
                             {ref.lesson.kind && KIND_LABEL[ref.lesson.kind] && (
                               <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-bold", tone.soft, tone.text)}>{KIND_LABEL[ref.lesson.kind]}</span>
                             )}
-                            {isOpen ? <span className="tabular sm:w-12 sm:text-right">{ref.lesson.minutes} min</span> : <span className="text-ink-4">Soon</span>}
+                            {isOpen ? <span className="tabular sm:w-12 sm:text-right">{ref.lesson.minutes} min</span> : <span className="sm:w-12 sm:text-right">Soon</span>}
                           </span>
                         </span>
                       </>
@@ -144,7 +144,9 @@ export function CourseMap({ published }: { published: string[] }) {
                             {row}
                           </Link>
                         ) : (
-                          <div className="flex items-center gap-4 px-4 py-3.5 opacity-60 sm:px-5">{row}</div>
+                          // A lesson to come is not a link, and its title is a step lighter. Its words stay at full strength: the
+                          // outline is where a learner reads what is ahead.
+                          <div className="flex items-center gap-4 px-4 py-3.5 sm:px-5">{row}</div>
                         )}
                       </li>
                     );

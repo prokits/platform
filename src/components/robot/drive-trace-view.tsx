@@ -136,7 +136,7 @@ export function TraceStrip({ spec, lines, from, window, span, full, ends, wheelL
           </div>
         );
       })}
-      <div className="flex justify-between pl-10 text-[0.6875rem] font-semibold leading-none text-ink-4">
+      <div className="flex justify-between pl-10 text-[0.6875rem] font-semibold leading-none text-ink-3">
         <span>{ends[0]}</span>
         <span>{ends[1]}</span>
       </div>

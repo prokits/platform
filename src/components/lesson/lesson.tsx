@@ -312,7 +312,7 @@ export function Step({ children }: { children: ReactNode }) {
 
 function LessonTopBar({ count, reached, backHref, title }: { count: number; reached: number; backHref: string; title?: string }) {
   return (
-    <div className="sticky top-0 z-30 bg-bg">
+    <header className="sticky top-0 z-30 bg-bg">
       <div className="mx-auto flex h-16 max-w-[1120px] items-center gap-3 px-3 sm:gap-5 sm:px-5">
         <Link
           href={backHref}
@@ -350,7 +350,7 @@ function LessonTopBar({ count, reached, backHref, title }: { count: number; reac
           {Math.min(reached + 1, count)} of {count}
         </p>
       </div>
-    </div>
+    </header>
   );
 }
 

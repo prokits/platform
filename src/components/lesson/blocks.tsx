@@ -189,7 +189,7 @@ export function Figure({ src, alt, caption, credit, width, height, ratio, plate,
         <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3 [overflow-wrap:anywhere]">
           {caption}
           {credit && (
-            <span className="text-ink-4">
+            <span>
               {caption ? " " : ""}Source: <Credit credit={credit} />
             </span>
           )}
