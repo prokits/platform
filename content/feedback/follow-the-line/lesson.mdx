@@ -1,0 +1,478 @@
+<Lesson>
+
+<Step>
+
+## Tape on the floor
+
+Warehouse robots often find their way by following a line of tape on the floor. Small robots do it too.
+
+<Figure
+  src="/media/feedback/follow-the-line/mbot2-following-a-line.webp"
+  alt="A small blue two-wheeled robot on a white paper mat, driving along a black line that curves in an S. Under its nose, a row of sensors lights the paper pink where they look down at it."
+  caption="A hobby robot following a printed line. The glow under its nose comes from its line sensors, which light the floor and measure how much comes back."
+  credit="https://commons.wikimedia.org/wiki/File:LineFollowerMBot2.jpg"
+  width={1600}
+  height={1200}
+  maxWidth={520}
+/>
+
+In lesson 1.3, a vehicle with two light sensors wired straight to its two motors swung away from a lamp. Point two such sensors at the floor. The same wiring swings a rover away from bright floor, and that is toward dark tape.
+
+<Try>Press Run and watch the rover round the first corner.</Try>
+
+<DriveRoom
+  scene="test-loop"
+  control="auto"
+  behaviour={{ type: "follow-line", speed: 0.2, gain: 2 }}
+  show={{ line: true, trail: true }}
+  readouts={["line", "rule"]}
+  gate={{ type: "drove", metres: 1 }}
+  hint="Run it and watch the rover round the first corner to continue."
+  badge="Round the corner"
+  label="A rover follows a loop of dark tape round a room. Under the picture are the readings of its four floor sensors and what its rule decided: centred, steer left or steer right."
+/>
+
+By the end of this lesson you will have written that rover's program.
+
+</Step>
+
+<Step>
+
+## What the sensors see
+
+Here is the rover's nose from above, ten times life size, over a strip of tape 4 cm wide. The rover is drawn as glass so the tape shows through.
+
+Each of the four floor sensors has a gauge: 1 on bright floor, 0 on tape. The chart underneath draws the steering signal: the rightmost reading minus the leftmost, against how far the rover sits from the middle of the tape.
+
+<Try>Drag the rover across the tape until you have been in all four parts of the chart named on the chips.</Try>
+
+<LineSensorZoom gate={{ type: "visited", regions: ["dead", "slope", "flat", "lost"] }} />
+
+Within 4 mm of the middle the signal is 0: both outer sensors are over bare floor. From 4 to 16 mm it climbs to 1 as one of them slides onto the tape, and it stays at 1 out to 44 mm.
+
+Past 56 mm it is 0 again. Far off the tape, the signal says the same thing as dead centre.
+
+</Step>
+
+<Step>
+
+## Names for the parts
+
+A sensor that faces down and reads how bright the floor is is a <Term def="A sensor under a robot that faces down and reads how bright the floor is, so the robot can tell dark tape from bare floor.">line sensor</Term>. Lesson 1.2 called them floor sensors. One reads about 1 over bare floor, near 0 over dark tape, and something in between over the tape's edge.
+
+The rover has four in a row under its nose. `robot.line()` gives their readings as a list, left to right.
+
+The labs on this page use only the outer two: `robot.line()[0]` on the left and `robot.line()[-1]` on the right. An index of −1 means the last item of a list, however long the list is. So the same code runs on a kit that has two sensors.
+
+The steering signal, right minus left, is what will steer the rover. First, see how far one sensor gets.
+
+</Step>
+
+<Step>
+
+## One sensor
+
+This program uses only the left sensor. When that sensor is on the tape, the rover turns left. When it is on the floor, the rover turns right. The rover goes clockwise round the loop, at 0.2 m/s.
+
+<Try>Watch the lap, then look at the two lanes under the picture. The speed buttons make the replay quicker.</Try>
+
+<CodeLab
+  id="follow-the-line-one-sensor"
+  kind="rover"
+  scene="test-loop-clockwise"
+  recorder={["wheels", "line"]}
+  readOnly
+  autoRun
+  gate="ran"
+  checks={[
+    { type: "laps", count: 1, maxLapTime: 30, label: "One lap, in under 30 s" },
+    { type: "stays-on-line", label: "Never off the tape for more than 0.5 s" },
+  ]}
+  maxTime={40}
+  starter={`
+    while True:
+        # left sensor on the tape
+        if robot.line()[0] < 0.5:
+            # turn left, off the tape
+            robot.drive(0.2, 1.0)
+        else:
+            # turn right, back to it
+            robot.drive(0.2, -1.0)
+        sleep(0.02)
+  `}
+/>
+
+It gets round in 25.8 s. Driving the middle of the tape at 0.2 m/s would take 23.4 s.
+
+Look at the Wheels lane: the command swaps from one turn to the other 26 times a second, and the rover wriggles all the way. In the Line lane, only the left sensor's row flickers. The rover is following the tape's left edge, with tape on one side of that sensor and floor on the other.
+
+</Step>
+
+<Step>
+
+## From the other side
+
+Here is the same program, going the same way round. This time the rover starts inside the loop, pointing along the tape, with its middle 8 cm to the right of the tape's. None of its sensors is over the tape.
+
+<Try>Lock in your prediction, then press Run code.</Try>
+
+<PredictPanel
+  question="Started on the other side of the tape, what does the rover do?"
+  options={[
+    { label: "It turns toward the tape, finds it and follows it", feedback: "For that, the sensor would have to say which side the tape is on. It reads 1 over floor on either side. The program answers floor with a right turn, and here the tape is to the left." },
+    { label: "It turns away from the tape and drives in circles", correct: true },
+    { label: "It stops and waits", feedback: "For that, some line of the program would have to stop the wheels. Both branches drive at 0.2 m/s. They differ only in which way they turn." },
+  ]}
+  explain="The left sensor reads 1, so the program turns right, away from the tape, and keeps turning. The rover drives a circle 0.4 m across, again and again, and no sensor ever sees the tape. On the last lap, floor meant the tape was to the right. That was only true on the tape's left edge. One sensor can say tape or floor. It cannot say which side the tape is on."
+>
+  <CodeLab
+    id="follow-the-line-wrong-side"
+    kind="rover"
+    scene={{ base: "test-loop-clockwise", start: { x: 0, y: -0.42, theta: Math.PI } }}
+    recorder={["wheels", "line"]}
+    readOnly
+    gate={false}
+    checks={[
+      { type: "laps", count: 1, maxLapTime: 30, label: "One lap, in under 30 s" },
+      { type: "stays-on-line", label: "Find the tape and stay on it", fail: "No sensor ever saw the tape." },
+    ]}
+    maxTime={14}
+    starter={`
+      while True:
+          # left sensor on the tape
+          if robot.line()[0] < 0.5:
+              # turn left, off the tape
+              robot.drive(0.2, 1.0)
+          else:
+              # turn right, back to it
+              robot.drive(0.2, -1.0)
+          sleep(0.02)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Code it: two sensors
+
+Two sensors can tell the sides apart. If the left one is on the tape, the tape is to the left. If the right one is, it is to the right. If neither is, the tape is between them and the rover can drive straight.
+
+That is three cases, and `if` with `else` gives two. `elif` is short for "else if": a second test, which Python only tries when the first one was false.
+
+The second test is missing. Two rovers run your program, one each way round the loop, so it has to turn both ways.
+
+<CodeLab
+  id="follow-the-line-two-sensors"
+  kind="rover"
+  scene="test-loop"
+  recorder={["wheels", "line"]}
+  maxTime={40}
+  variants={[
+    { label: "Anticlockwise" },
+    { label: "Clockwise", scene: "test-loop-clockwise" },
+  ]}
+  checks={[
+    { type: "laps", count: 1, maxLapTime: 30, label: "One lap, in under 30 s" },
+    { type: "stays-on-line", label: "Never off the tape for more than 0.5 s" },
+  ]}
+  notes={[
+    { when: "sim.off_tape > 0.5 and max(l - r for l, r in zip(sim.values('left-command'), sim.values('right-command'))) < 0.01", on: "fail", text: "The rover never turned right, so it ran off the first right-hand curve. The `elif` test has to be true when the right sensor, `s[-1]`, is on the tape." },
+    { when: "len(sim.laps) > 0 and sim.laps[0] > 30 and min(abs(l - r) for l, r in zip(sim.values('left-command')[10:], sim.values('right-command')[10:])) > 0.01", on: "fail", text: "The rover got round in {sim.laps[0]:.1f} s, but it never drove straight: it turned left or right the whole way. The `elif` test was true whenever the first test was not. It should be true only when the right sensor is on the tape, and a sensor on the tape reads low." },
+  ]}
+  hint="Get the rover round the loop both ways to continue."
+  blankChoices={[["s[0] < 0.5", "s[-1] > 0.5", "s[-1] < 0.5"]]}
+  hints={[
+    "The first test looks at the left sensor. What should the second test look at?",
+    "The right sensor is `s[-1]`. It is on the tape when its reading is low.",
+    "`elif s[-1] < 0.5:`",
+  ]}
+  starter={`
+    while True:
+        s = robot.line()
+        # left sensor on the tape:
+        # the tape is to the left
+        if s[0] < 0.5:
+            robot.drive(0.2, 2.0)
+        # right sensor on the tape
+        elif ___:
+            robot.drive(0.2, -2.0)
+        # neither: tape in between
+        else:
+            robot.drive(0.2, 0)
+        sleep(0.02)
+  `}
+  solution={`
+    while True:
+        s = robot.line()
+        # left sensor on the tape:
+        # the tape is to the left
+        if s[0] < 0.5:
+            robot.drive(0.2, 2.0)
+        # right sensor on the tape
+        elif s[-1] < 0.5:
+            robot.drive(0.2, -2.0)
+        # neither: tape in between
+        else:
+            robot.drive(0.2, 0)
+        sleep(0.02)
+  `}
+>
+  Fill in the second test and run it. Press a chip to see that rover's lap.
+</CodeLab>
+
+With the right test the rover laps in 24.5 s either way. Its Wheels lane is flat for most of the lap: it only turns in the corners.
+
+</Step>
+
+<Step>
+
+## One number for steering
+
+The two-sensor rule has three commands: hard left, hard right and straight on. Lesson 5.2 swapped a rule like that for a push that fades as the error shrinks. To do the same here, you need an error: one number that says which way the tape is and how far.
+
+Take the right reading minus the left reading. That is the steering signal from the chart under the glass rover.
+
+The rover has drifted a little to the right of the tape. Its left sensor reads 0.20 and its right sensor reads 1.00.
+
+<NumericAnswer answer={0.8} tolerance={0.005} hint="Take the left reading away from the right one." explain="1.00 − 0.20 = 0.80. The left sensor is the darker one, so the tape is to the left, and the number is positive. A positive turn rate turns left (lesson 3.1). So right minus left is positive when the rover should turn left, negative when it should turn right, and 0 when the tape is between the two sensors. The sign does the deciding that `if` and `elif` did.">
+
+What is `robot.line()[-1] - robot.line()[0]`?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Code it: P on the line
+
+Now steer with P: turn rate = gain × error. The function `line_error()` should return the error, right minus left. The loop below multiplies it by `KP` and drives at 0.25 m/s.
+
+The error is a difference of two readings. It has no unit, and it never goes past 1 either way. So this gain is in rad/s: the turn rate at full error.
+
+When your program passes, `line_error()` goes into your toolbox. Later lessons import it.
+
+<CodeLab
+  id="follow-the-line-p"
+  kind="rover"
+  scene="test-loop"
+  recorder={["wheels", "line"]}
+  saves={["line_error"]}
+  maxTime={36}
+  variants={[
+    { label: "Anticlockwise" },
+    { label: "Clockwise", scene: "test-loop-clockwise" },
+  ]}
+  checks={[
+    { type: "laps", count: 1, maxLapTime: 25, label: "One lap, in under 25 s" },
+    { type: "stays-on-line", label: "Never off the tape for more than 0.5 s" },
+    { type: "expr", python: "'line_error' in globals() and callable(line_error)", label: "Keep the function `line_error()`", fail: "Your program has no function called `line_error`. Later lessons import it by that name." },
+  ]}
+  notes={[
+    { when: "sim.off_tape > 0.5 and (lambda h, x: next(((v - h[0]) * (x[40] - x[0]) < 0 for v in h if abs(v - h[0]) > 0.05), False))(sim.values('heading'), sim.values('x'))", on: "fail", text: "At the first curve the rover turned away from the tape. `line_error()` has to be positive when the tape is to the left, and the tape is on the side of the sensor that reads lower. Check which reading is taken away from which." },
+    { when: "sim.off_tape > 0.5 and 'KP' in globals() and KP > 0 and (lambda h, x: next(((v - h[0]) * (x[40] - x[0]) > 0 for v in h if abs(v - h[0]) > 0.05), False))(sim.values('heading'), sim.values('x'))", on: "fail", text: "The rover turned the right way, but not fast enough to stay with the curve. The error is never more than 1, so at `KP = {KP:g}` the rover turns at {KP:g} rad/s at most." },
+    { when: "'[1]' in sim.source or '[2]' in sim.source or '[-2]' in sim.source or '[-3]' in sim.source", text: "`s[1]` and `s[2]` are the inner pair. They work on this rover, but a rover with two sensors has no `s[2]`. Use the outer pair, `s[0]` and `s[-1]`, and the same function runs on any rover." },
+  ]}
+  hint="Get the rover round the loop both ways to continue."
+  blankChoices={[["s[0] - s[-1]", "s[-1] - s[0]", "s[2] - s[1]"]]}
+  hints={[
+    "Which sensor reads lower when the tape is to the left?",
+    "The left one, `s[0]`, reads lower. So right minus left is positive when the tape is to the left.",
+    "`return s[-1] - s[0]`",
+  ]}
+  starter={`
+    # rad/s of turn at full error
+    KP = 3
+
+    def line_error():
+        s = robot.line()
+        # positive when the tape
+        # is to the left
+        return ___
+
+    while True:
+        turn = KP * line_error()
+        robot.drive(0.25, turn)
+        sleep(0.02)
+  `}
+  solution={`
+    # rad/s of turn at full error
+    KP = 3
+
+    def line_error():
+        s = robot.line()
+        # positive when the tape
+        # is to the left
+        return s[-1] - s[0]
+
+    while True:
+        turn = KP * line_error()
+        robot.drive(0.25, turn)
+        sleep(0.02)
+  `}
+>
+  Fill in what `line_error()` returns and run it. Press a chip to see that rover's lap.
+</CodeLab>
+
+With right minus left the rover laps in 18.7 s both ways. That is the 4.69 m of tape at 0.25 m/s, with nothing lost to wriggling. In the Wheels lane the two commands sit level on the straights and part smoothly in the corners.
+
+</Step>
+
+<Step>
+
+## Break it: full speed
+
+Here is the working follower with two numbers changed. The speed is 0.5 m/s, the fastest this rover goes, and `KP` is 1 rad/s.
+
+<Try>Lock in your prediction, then press Run code.</Try>
+
+<PredictPanel
+  question="At 0.5 m/s with a gain of 1 rad/s, what happens?"
+  options={[
+    { label: "It follows the tape and laps in half the time", feedback: "For that, a gain of 1 rad/s would have to turn the rover as tightly at 0.5 m/s as 3 rad/s did at 0.25 m/s. At twice the speed, the same corner needs twice the turn rate." },
+    { label: "It leaves the tape on the first corner", correct: true },
+    { label: "It weaves from side to side but stays on the tape", feedback: "Weaving comes from turning too hard and going past the middle. This gain is a third of the last one, so the rover turns too gently, not too hard." },
+  ]}
+  explain="It runs wide on the first corner. The sensor bar leaves the tape at 1.5 s, with the rover only 21° into a 90° corner, and at 2.0 s the rover meets the wall. The error did reach its full 1, and the rover turned as hard as this gain lets it: 1 rad/s. That was not enough. The next step works out how much the corner needs."
+>
+  <CodeLab
+    id="follow-the-line-fast"
+    kind="rover"
+    scene="test-loop"
+    recorder={["wheels", "line"]}
+    readOnly
+    gate={false}
+    checks={[
+      { type: "laps", count: 1, maxLapTime: 12, label: "One lap, in under 12 s" },
+      { type: "stays-on-line", label: "Never off the tape for more than 0.5 s" },
+    ]}
+    maxTime={6}
+    starter={`
+      # was 3
+      KP = 1
+
+      def line_error():
+          s = robot.line()
+          return s[-1] - s[0]
+
+      while True:
+          turn = KP * line_error()
+          # was 0.25
+          robot.drive(0.5, turn)
+          sleep(0.02)
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## The turn a corner needs
+
+Lesson 3.1 tied three numbers together: radius = speed ÷ turn rate. Turned round, that gives the turn rate a corner asks for: speed ÷ radius.
+
+The corners of this loop have a radius of 0.3 m.
+
+<NumericAnswer answer={1.67} unit="rad/s" tolerance={0.02} hint="Divide the speed by the radius." explain="0.5 ÷ 0.3 = 1.67 rad/s. The error never goes past 1, so a gain of 1 rad/s can ask for 1 rad/s at most, and the rover runs wide. A gain of 3 rad/s has room to spare: at 0.5 m/s it laps in 10.3 s. At 0.25 m/s the same corner needs 0.25 ÷ 0.3 = 0.83 rad/s. That is why 3 rad/s was plenty in your lab, and why a gain of 0.5 rad/s leaves the tape there too. The gain has to cover the tightest turn the track needs at the speed you drive.">
+
+At 0.5 m/s, what turn rate does a corner of radius 0.3 m need?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Check: dead centre
+
+<Quiz>
+
+The rover's nose is over the middle of the 4 cm tape. Its outer sensors are 3 cm either side of the middle. What do they read?
+
+<Option correct>Both about 1: they are over bare floor</Option>
+<Option feedback="The tape reaches 2 cm either side of its middle, and the outer sensors are 3 cm out. Only the inner pair is over the tape.">Both about 0: they are over the tape</Option>
+<Option feedback="That is what they read with the rover 2 to 4 cm off to one side, on the flat stretch of the chart. In the middle, the two see the same thing.">One reads 0 and the other reads 1</Option>
+
+<Explain>
+
+So the error is 1 − 1 = 0 in the middle, and the rover drives straight. It is 0 again once the rover is more than 5.6 cm from the tape, where both sensors are back over floor. The error only means something close to the tape. A follower that has lost the tape gets no help from it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: a knock
+
+<Quiz>
+
+In lesson 5.3 a knock turned the rover 20°. Heading hold turned it back, and it drove on 1.5 cm to one side of its old path. The line follower gets the same knock on a straight. What does it do?
+
+<Option correct>It steers back onto the tape, because it measures where the tape is</Option>
+<Option feedback="Heading hold measured a direction, so a direction was all it could put right. The line follower's error is how far the tape is to one side, so it puts the position right.">The same as heading hold: it carries on beside the tape</Option>
+<Option feedback="Nothing in the program stops the wheels. The loop keeps driving at 0.25 m/s and steering by the error.">It stops</Option>
+
+<Explain>
+
+In the lab on this page, the follower with a gain of 3 rad/s gets 0.6 cm off the middle of the tape after a 20° knock, and is back over the middle 0.7 s later. A controller can only correct what it measures. Heading hold measured which way the rover faced. The follower measures where the tape is.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the wiring
+
+<Quiz>
+
+When the tape slides under the left sensor, that sensor sees less light and the follower slows its left wheel. Which vehicle from lesson 1.3 has a sensor that slows the wheel on its own side when it sees less light?
+
+<Option correct>Straight wires, more light makes a motor faster: the one that swung away from the lamp</Option>
+<Option feedback="Crossed, the left sensor drives the right wheel. That vehicle swung toward the lamp. A rover wired like it would swing toward bright floor and away from the tape.">Crossed wires, more light makes a motor faster: the one that drove at the lamp</Option>
+<Option feedback="With that rule, less light makes a motor faster, not slower. That vehicle swings toward the bright side and slows as it gets there. The follower swings toward the dark side and keeps its speed.">Straight wires, more light makes a motor slower: the one that came to rest by the lamp</Option>
+
+<Explain>
+
+The follower swings away from bright floor the way that vehicle swung away from the lamp. With bright floor on both sides, that keeps it over the dark tape. In lesson 1.3 the rule was fixed in two wires. Here it is one line of Python, with a gain you can change.
+
+P control has now held a gap, a heading and a line. In the next lesson it lifts a platform to a shelf, and goes past it.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A line sensor reads how bright the floor is: about 1 on bare floor, near 0 on dark tape.
+- One sensor can follow an edge, but it cannot tell which side of the tape it is on. Two sensors can.
+- `line_error()` is right minus left: positive when the tape is to the left. Steer with turn rate = gain × error. The function is in your toolbox.
+- The gain has to cover the tightest turn the track needs at your speed: speed ÷ radius.
+
+</Recap>
+
+<Callout tone="hardware" title="Optional: be the line follower">
+
+This needs a rover with line sensors under its nose. Two are enough. The code labs on this page run in the simulator only, so on a real rover you are the controller again.
+
+Stick a loop of black tape on a light floor. Use tape narrower than the gap between the outer sensors, with no corner tighter than 30 cm. Connect the rover below. For the first try, hold it with its wheels off the ground.
+
+<DevicePanel />
+
+Slide the rover sideways across the tape by hand and watch the floor readings change. Then drive a lap with the pad, looking only at the readings: turn toward the side that reads lower.
+
+Expect about 0.1 over tape and 0.9 over floor, not 0 and 1. A threshold of 0.5 still splits them. Expect to wriggle more than the simulator's follower: you react in 0.3 to 0.5 s, and its loop took 0.02 s. Setup and wiring are on the [hardware page](/hardware).
+
+</Callout>
+
+</Step>
+
+</Lesson>
