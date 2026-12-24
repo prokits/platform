@@ -11,7 +11,7 @@ import { type Vec2, clamp, deg, rad } from "@/lib/math/vec";
 import { type World as SimWorld } from "@/lib/sim/world";
 import { snap, tidy } from "./frame-explorer/geometry";
 import { PredictionContext } from "./prediction";
-import { Beams, ChairLegCap, EchoTimeline, ThingArt, Wavefront } from "./range-probe/art";
+import { Beams, ChairLegCap, EchoTimeline, ThingsArt, Wavefront } from "./range-probe/art";
 import { DOOR, GLASS_LENGTH, type ProbeKind, RANGE_MAX, RANGE_MIN, type Reading, SOUND, type Spot, TABLE, type Thing, WALL_LENGTH, echoLostAt, echoMs, keepOnTable, probe, setOut } from "./range-probe/model";
 
 export type { ProbeKind, Spot } from "./range-probe/model";
@@ -66,6 +66,10 @@ const SPOT_NEEDS: Record<Spot, "sonar" | "lidar" | null> = { "too-close": null, 
 const THING_NAME: Record<ProbeKind, string> = { wall: "wall", glass: "pane of glass", cushion: "cushion", post: "chair leg", doorway: "doorway" };
 
 type Kept = { things: Thing[]; sensorX: number };
+
+/** How far along a panel its grip is, m: partway, clear of the spot where the beam lands on it. */
+const holdOf = (t: Thing): number => (t.kind === "wall" ? WALL_LENGTH * 0.36 : t.kind === "glass" ? GLASS_LENGTH * 0.3 : 0);
+const gripOf = (t: Thing): Vec2 => ({ x: t.x - Math.sin(t.angle) * holdOf(t), y: t.y + Math.cos(t.angle) * holdOf(t) });
 
 /** One click of sound on its way, timed by how far it has gone. Changed only through its own methods. */
 class Ping {
@@ -255,6 +259,13 @@ export function RangeProbe({
   const ms = (ping.travelled / SOUND) * 1000;
   const echoAt = state.sonar.echo ? echoMs(state.sonar.distance) : null;
 
+  // What a thing's name must not be printed over: the rover, and the grips the things are dragged by (also while a
+  // click is flying and the grips are put away, so the names stay where they were).
+  const clear = [
+    { x: sensorX - BODY, y: 0, r: BODY },
+    ...(draggable ? things.filter((t) => t.kind !== "doorway").map((t) => ({ ...gripOf(t), r: 0, px: t.kind === "post" ? 8 : 7 })) : []),
+  ];
+
   const reads = (r: Reading, none: string) => (r.echo ? `${tidy(r.distance)} m` : `${tidy(RANGE_MAX)} m, ${none}`);
   const label = `A rover's distance sensor looks along a table, seen from above, at ${kinds.map((k) => `a ${THING_NAME[k]}`).join(", ")}.${
     asking ? "" : `${sonarOn ? ` The sonar reads ${reads(state.sonar, "no echo")}.` : ""}${laserOn ? ` The laser reads ${reads(state.laser, "nothing came back")}.` : ""}`
@@ -357,9 +368,7 @@ export function RangeProbe({
         <WorldScene world={world} grid={0.1} />
         {/* Before the prediction is locked in the cone is only a shape, so it lies under the things: it says nothing about what stops it. */}
         {asking && <Beams sensor={sensorAt} state={state} sonar={sonarOn} laser={laserOn} showRays={showRays} plain />}
-        {things.map((t) => (
-          <ThingArt key={t.id} thing={t} />
-        ))}
+        <ThingsArt things={things} clear={clear} />
         {/* Hard against the sensor there is no room for a fan of rays: the bounces would be drawn over the rover. */}
         {!asking && <Beams sensor={sensorAt} state={state} sonar={sonarOn} laser={laserOn} showRays={showRays && !state.spots.includes("too-close")} quiet={flying} />}
         <RoverGlyph pose={{ x: sensorX - BODY, y: 0, theta: 0 }} />
@@ -368,9 +377,8 @@ export function RangeProbe({
           !frozen &&
           things.map((t, i) => {
             if (t.kind === "doorway") return null;
-            // A panel is held partway along, clear of the spot where the beam lands on it.
-            const hold = t.kind === "wall" ? WALL_LENGTH * 0.36 : t.kind === "glass" ? GLASS_LENGTH * 0.3 : 0;
-            const grip = { x: t.x - Math.sin(t.angle) * hold, y: t.y + Math.cos(t.angle) * hold };
+            const hold = holdOf(t);
+            const grip = gripOf(t);
             return (
               <g key={t.id}>
               <Handle

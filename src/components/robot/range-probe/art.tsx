@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useId } from "react";
-import { useWorld } from "@/components/stage";
+import { type WorldApi, useWorld } from "@/components/stage";
 import { cn } from "@/lib/cn";
 import { type Vec2, clamp } from "@/lib/math/vec";
 import { tidy } from "../frame-explorer/geometry";
@@ -19,20 +19,123 @@ const DROP = 4;
 
 type Px = { x: number; y: number };
 
+type Box = { x0: number; y0: number; x1: number; y1: number };
+/** Where a thing's name is printed, px, and which end of the word sits there. */
+type Name = { x: number; y: number; anchor: "start" | "end" };
+/** What is known of a thing before its name is placed: the word, its two homes and what the thing itself covers. */
+type Named = { text: string; width: number; far: Px; near: Px; covers: (box: Box) => boolean };
+
+/** A circle a name must stay out of: its middle and radius in the room's own units, plus `px` on the screen. */
+export type Clear = { x: number; y: number; r: number; px?: number };
+/** Half the height of a name, px. */
+const NAME_HALF = 7;
+const boxOf = (name: Name, width: number): Box => ({
+  x0: name.anchor === "start" ? name.x : name.x - width,
+  x1: name.anchor === "start" ? name.x + width : name.x,
+  y0: name.y - NAME_HALF,
+  y1: name.y + NAME_HALF,
+});
+const overlap = (a: Box, b: Box): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+const around = (c: Px, rx: number, ry = rx): Box => ({ x0: c.x - rx, x1: c.x + rx, y0: c.y - ry, y1: c.y + ry });
+
+/** Does the line from `a` to `b` pass through the box? (Liang and Barsky's clipping, kept to a yes or no.) */
+function crosses(a: Px, b: Px, box: Box): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  for (const [p, q] of [
+    [-dx, a.x - box.x0],
+    [dx, box.x1 - a.x],
+    [-dy, a.y - box.y0],
+    [dy, box.y1 - a.y],
+  ]) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
+const panelThick = (w: WorldApi, glass: boolean): number => (glass ? clamp(w.s(0.025), 5, 7) : clamp(w.s(0.045), 6, 10));
+
+/** A thing's name and the two places it would like to be: on its far side from the sensor, or else on its near side. */
+function named(thing: Thing, w: WorldApi): Named | null {
+  const c = w.p(thing);
+  switch (thing.kind) {
+    case "wall":
+    case "glass": {
+      const glass = thing.kind === "glass";
+      const long = w.s(glass ? GLASS_LENGTH : WALL_LENGTH);
+      const thick = panelThick(w, glass);
+      // The name sits beside the end nearer the bottom of the screen (the grip is toward the other end).
+      const sin = Math.sin(thing.angle);
+      const cos = Math.cos(thing.angle);
+      const lower = cos >= 0 ? 1 : -1;
+      const along = Math.max(0, long / 2 - 9);
+      const end = { x: c.x + lower * sin * along, y: c.y + lower * cos * along };
+      const off = thick / 2 + 7;
+      const half = { x: (sin * long) / 2, y: (cos * long) / 2 };
+      const pad = thick / 2 + 2;
+      return {
+        text: glass ? "glass" : "wall",
+        width: glass ? 30 : 24,
+        far: { x: end.x + cos * off, y: end.y - sin * off },
+        near: { x: end.x - cos * off, y: end.y + sin * off },
+        covers: (box) => crosses({ x: c.x - half.x, y: c.y - half.y }, { x: c.x + half.x, y: c.y + half.y }, { x0: box.x0 - pad, x1: box.x1 + pad, y0: box.y0 - pad, y1: box.y1 + pad }),
+      };
+    }
+    case "cushion": {
+      const deep = w.s(CUSHION.deep);
+      const body = around(c, deep / 2 + 2, w.s(CUSHION.wide) / 2 + 2);
+      return { text: "cushion", width: 46, far: { x: c.x + deep / 2 + 7, y: c.y }, near: { x: c.x - deep / 2 - 7, y: c.y }, covers: (box) => overlap(box, body) };
+    }
+    case "post": {
+      const body = around(c, 10);
+      return { text: "chair leg", width: 52, far: { x: c.x + 14, y: c.y }, near: { x: c.x - 14, y: c.y }, covers: (box) => overlap(box, body) };
+    }
+    case "doorway":
+      return null;
+  }
+}
+
 /**
- * A thing's name, printed on the mat on its far side from the sensor: that is the side its own shadow of the beam
- * falls on, so the name stays clear of the rays. `width` is roughly how wide the word is, px; at the table's right
- * edge, where there is no room for it, the name goes to `near` instead.
+ * Where each thing's name goes. A name is printed on the mat on its thing's far side from the sensor: that is the
+ * side the thing's own shadow of the beam falls on, so the name stays clear of the rays. Where that would run off
+ * the table, into another thing, into another name or into something in `clear` (the rover, the grips), it goes to
+ * the near side instead, and failing that a line lower or higher. The first thing in the list chooses first.
  */
-function MatLabel({ far, near, width, children }: { far: Px; near: Px; width: number; children: ReactNode }) {
-  const w = useWorld();
-  const fits = far.x + width < w.x(TABLE.maxX) - 3;
-  const at = fits ? far : near;
+function placeNames(things: Thing[], w: WorldApi, clear: Clear[]): (Name | null)[] {
+  const all = things.map((t) => named(t, w));
+  const table: Box = { x0: w.x(TABLE.minX) + 3, x1: w.x(TABLE.maxX) - 3, y0: w.y(TABLE.maxY) + 3, y1: w.y(TABLE.minY) - 3 };
+  const kept: Box[] = clear.map((c) => around(w.p(c), w.s(c.r) + (c.px ?? 0) + 2));
+  return all.map((mine, i) => {
+    if (!mine) return null;
+    const onTable = (b: Box) => b.x0 >= table.x0 && b.x1 <= table.x1 && b.y0 >= table.y0 && b.y1 <= table.y1;
+    const free = (b: Box) => onTable(b) && !kept.some((k) => overlap(b, k)) && !all.some((other, j) => j !== i && other !== null && other.covers(b));
+    const homes: Name[] = [];
+    for (const dy of [0, 14, -14, 28, -28]) {
+      homes.push({ x: mine.far.x, y: mine.far.y + dy, anchor: "start" }, { x: mine.near.x, y: mine.near.y + dy, anchor: "end" });
+    }
+    // With nowhere free, the old rule: the far side unless the table ends there.
+    const fallback: Name = mine.far.x + mine.width < table.x1 ? homes[0] : homes[1];
+    const name = homes.find((home) => free(boxOf(home, mine.width))) ?? fallback;
+    kept.push(boxOf(name, mine.width));
+    return name;
+  });
+}
+
+function MatLabel({ at, children }: { at: Name; children: ReactNode }) {
   return (
     <text
       x={at.x}
       y={at.y}
-      textAnchor={fits ? "start" : "end"}
+      textAnchor={at.anchor}
       dominantBaseline="central"
       fill="var(--ink-3)"
       stroke="var(--mat)"
@@ -51,17 +154,8 @@ function Panel({ thing, length, glass }: { thing: Thing; length: number; glass?:
   const w = useWorld();
   const c = w.p(thing);
   const long = w.s(length);
-  const thick = glass ? clamp(w.s(0.025), 5, 7) : clamp(w.s(0.045), 6, 10);
+  const thick = panelThick(w, glass ?? false);
   const turn = `rotate(${(-thing.angle * 180) / Math.PI})`;
-  // The name sits beside the end nearer the bottom of the screen (the grip is toward the other end), on the far side.
-  const sin = Math.sin(thing.angle);
-  const cos = Math.cos(thing.angle);
-  const lower = cos >= 0 ? 1 : -1;
-  const along = Math.max(0, long / 2 - 9);
-  const end = { x: c.x + lower * sin * along, y: c.y + lower * cos * along };
-  const off = thick / 2 + 7;
-  const far = { x: end.x + cos * off, y: end.y - sin * off };
-  const near = { x: end.x - cos * off, y: end.y + sin * off };
   const bar = <rect x={-thick / 2} y={-long / 2} width={thick} height={long} rx={thick / 2} />;
   return (
     <g>
@@ -79,9 +173,6 @@ function Panel({ thing, length, glass }: { thing: Thing; length: number; glass?:
           {bar}
         </g>
       )}
-      <MatLabel far={far} near={near} width={glass ? 30 : 24}>
-        {glass ? "glass" : "wall"}
-      </MatLabel>
     </g>
   );
 }
@@ -103,9 +194,6 @@ function Cushion({ thing }: { thing: Thing }) {
       {/* the button in the middle, and the dimple round it */}
       <circle cx={c.x} cy={c.y - rise / 2} r={Math.min(deep, wide) * 0.2} fill={side} fillOpacity={0.22} />
       <circle cx={c.x} cy={c.y - rise / 2} r={Math.max(1.5, Math.min(deep, wide) * 0.07)} fill={side} />
-      <MatLabel far={{ x: c.x + deep / 2 + 7, y: c.y }} near={{ x: c.x - deep / 2 - 7, y: c.y }} width={46}>
-        cushion
-      </MatLabel>
     </g>
   );
 }
@@ -154,9 +242,7 @@ function Doorway({ thing }: { thing: Thing }) {
   );
 }
 
-/** One thing on the table, with its name printed on the mat beside it. */
-export function ThingArt({ thing }: { thing: Thing }) {
-  const w = useWorld();
+function ThingArt({ thing }: { thing: Thing }) {
   switch (thing.kind) {
     case "wall":
       return <Panel thing={thing} length={WALL_LENGTH} />;
@@ -166,18 +252,34 @@ export function ThingArt({ thing }: { thing: Thing }) {
       return <Cushion thing={thing} />;
     case "doorway":
       return <Doorway thing={thing} />;
-    case "post": {
-      const c = w.p(thing);
-      return (
-        <g>
-          <Post at={thing} radius={POST_RADIUS} wood />
-          <MatLabel far={{ x: c.x + 14, y: c.y }} near={{ x: c.x - 14, y: c.y }} width={52}>
-            chair leg
-          </MatLabel>
-        </g>
-      );
-    }
+    case "post":
+      return <Post at={thing} radius={POST_RADIUS} wood />;
   }
+}
+
+/**
+ * The things on the table, each with its name printed on the mat beside it. `clear` lists what a name must not be
+ * printed over besides the things themselves: the rover, the grips.
+ */
+export function ThingsArt({ things, clear = [] }: { things: Thing[]; clear?: Clear[] }) {
+  const w = useWorld();
+  const names = placeNames(things, w, clear);
+  const words = things.map((t) => named(t, w)?.text);
+  return (
+    <>
+      {things.map((t) => (
+        <ThingArt key={t.id} thing={t} />
+      ))}
+      {things.map((t, i) => {
+        const at = names[i];
+        return at ? (
+          <MatLabel key={t.id} at={at}>
+            {words[i]}
+          </MatLabel>
+        ) : null;
+      })}
+    </>
+  );
 }
 
 const fan = (origin: Px, points: Px[]): string => `M${origin.x.toFixed(1)} ${origin.y.toFixed(1)}${points.map((p) => `L${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join("")}Z`;
