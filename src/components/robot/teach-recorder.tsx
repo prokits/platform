@@ -87,10 +87,10 @@ const NEXT_NAMES: Record<TeachMode, string> = { drive: "Next: drive", takeover: 
 const FROM_START: TeachTest = { label: "From the start" };
 const NETWORKS: readonly NetworkName[] = ["laps", "more-laps", "takeovers", "other-way", "everything"];
 
-const HINTS: Record<TeachGate, (network: NetworkName) => string> = {
+const HINTS: Record<TeachGate, (network: NetworkName, tests: number) => string> = {
   recorded: (network) => (network === "takeovers" ? "Let the network drive, and take over when it gets into trouble. The sample driver can do it for you." : "Drive the laps, or use the sample driving."),
   trained: () => "Train the network.",
-  tested: () => "Run the test to its end.",
+  tested: (_, tests) => (tests > 1 ? "Run every test to its end." : "Run the test to its end."),
   watched: () => "Play the run to its end.",
   explained: () => "Pick a failed run, and save what went wrong in it.",
   reported: () => "Hand in a report that passes.",
@@ -135,6 +135,13 @@ export function TeachRecorder({ id, from, scene = "corridor-loop", modes = ["dri
     explained: book.note?.test === testKey(replayed) || nothingFailed,
     reported: book.report !== null,
   };
+
+  // The lesson bar names the first thing left to do: nobody can run a test before there is a network to test. Once the
+  // step has opened the words stay as they are, because a new hint registers the gate again, and that would close it.
+  const [opened, setOpened] = useState(false);
+  if (ready && gate && passed[gate] && !opened) setOpened(true);
+  const undone = !opened && (gate === "tested" || gate === "trained") ? modes.find((one) => (one === "drive" || one === "takeover" || one === "train") && !isDone(one)) : undefined;
+  const asks = undone === undefined ? gate : undone === "train" ? "trained" : "recorded";
 
   const subjectOf = (name: NetworkName): Subject => {
     const version = networkOf(book, name, practice);
@@ -272,7 +279,7 @@ export function TeachRecorder({ id, from, scene = "corridor-loop", modes = ["dri
 
   return (
     <div ref={frame} className="not-prose flex flex-col gap-3.5" data-teach-recorder={id} data-teach-mode={mode} data-teach-ready={ready ? "" : undefined}>
-      {gate && <GatePass hint={HINTS[gate](network)} done={ready && passed[gate]} />}
+      {gate && asks && <GatePass hint={HINTS[asks](network, tests.length * about.length)} done={ready && passed[gate]} />}
       {modes.length > 1 && <Progress modes={modes} mode={mode} isDone={isDone} open={setOpen} />}
       <div key={mode}>{view}</div>
     </div>

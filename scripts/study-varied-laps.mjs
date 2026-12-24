@@ -29,12 +29,12 @@ const nothing = { shift: 0, noise: loop.noise, lost: 0, scale: 0, slip: 0, lag: 
 const kinds = { "all of it": {}, "without skids": { skid: 0 }, "only skids": { ...nothing, skid: full.skid }, "nothing (check)": nothing };
 const med = (a) => [...a].sort((x, y) => x - y);
 const show = (a) => { const m = med(a); return `${m[0]}..${m.at(-1)} median ${(m[(m.length - 1) >> 1] + m[m.length >> 1]) / 2}`; };
-const N = 25, base = [], res = {};
+const N = 25, base = [];
 for (let seed = 1; seed <= N; seed++) base.push([CLEAN_20, VARIED_20, STARTS_30].map((s) => got(fit(sampleLaps(loop, 3, seed).examples), s)));
 console.log("clean laps", [0, 1, 2].map((k) => show(base.map((r) => r[k]))).join(" | "));
 console.log(base.map((r) => r[1]).join(" "));
 for (const [name, change] of Object.entries(kinds)) {
-  const out = [], near = [];
+  const out = [];
   for (let seed = 1; seed <= N; seed++) {
     Object.assign(VARIED, full, change);
     const v = variedLaps(loop, seed, [9000, 9001, 9002].map((w) => w + 10 * seed));
