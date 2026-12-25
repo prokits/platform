@@ -1,0 +1,234 @@
+import { FourGroups, FourQuestions } from "./four-groups";
+import { GrownRover } from "./grown-rover";
+import { StopButton } from "./stop-button";
+
+<Lesson>
+
+<Step>
+
+## Someone steps out
+
+Your delivery rover is out in a corridor, and there are people behind those doors. In a moment one of them will step out in front of it.
+
+Its stopping rule from lesson 4.5 is running, so nobody gets hurt. But this time you are the one who should stop it.
+
+<Try>Press Start. The moment someone steps out, press Stop, or the space bar.</Try>
+
+<StopButton />
+
+From someone appearing to your press is your reaction time. In large studies with a screen and a button, average reaction times run from about 0.23 to 0.4 s. Those people were waiting for the signal, as you were. Drivers who are taken by surprise need about twice as long as drivers who are ready.
+
+Your times are a little long too: a screen and a keyboard add some hundredths of a second.
+
+</Step>
+
+<Step>
+
+## You are the reaction time
+
+The rover kept its speed until you pressed. So the sum from lesson 4.5 still holds, with you in it:
+
+<Callout tone="math" title="Stopping distance">
+
+Stopping distance ≈ speed × (reaction time + braking time)
+
+</Callout>
+
+<NumericAnswer answer={0.13} unit="m" tolerance={0.005} hint="Add the two times first, then multiply by the speed." explain="0.5 × (0.25 + 0.01) = 0.13 m, or 13 cm. The rover's own rule from lesson 4.5 needs 8 cm at that speed. It is quicker than you are, as long as it is running.">
+
+Someone takes 0.25 s to press Stop, and the rover brakes in 0.01 s. At 0.5 m/s, how far does it go after the person appears?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Why the stop is outside the program
+
+An <Term def="A switch that cuts a robot's motion at once, whatever its program is doing.">emergency stop</Term> stops the robot at once, whatever its program is doing. On a real robot it is a switch that cuts the power to the motors, not a line of code.
+
+The moment you need it is often the moment the program is wrong: stuck in a loop, misled by a sensor, or crashed.
+
+<Quiz>
+
+A program is stuck in a `while True:` loop that drives forward. Which stop still works?
+
+<Option feedback="The loop goes round and round its own lines. An `if` anywhere else is never reached, so the button is never checked.">An `if` further down the program that checks a stop button</Option>
+<Option correct>A switch that cuts the motors' power</Option>
+<Option feedback="The program would have to read the message, and it is busy in its loop.">A message that asks the program to stop</Option>
+
+<Explain>
+
+Without power the motors can't drive, whatever the program asks for. The switch doesn't need the program to notice anything.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Protections built in
+
+An emergency stop needs a person to press it. Robots that work near people carry other protections too.
+
+An <Term def="A protection that blocks an action by itself for as long as it would be unsafe.">interlock</Term> blocks an action for as long as it would be unsafe. You met one in lesson 11.2: with the arm out, the wheels would not turn, whatever your program asked.
+
+Others limit the robot's speed, or slow it down when a sensor sees someone near.
+
+<Sort
+  buckets={["Works even if the program is wrong", "Works only if the program is right"]}
+  items={[
+    { text: "Your stopping rule from lesson 4.5", bucket: "Works only if the program is right" },
+    { text: "An emergency stop that cuts the motors' power", bucket: "Works even if the program is wrong" },
+    { text: "The rover's interlock: no driving while the arm is out", bucket: "Works even if the program is wrong" },
+    { text: "A state in your program that slows down near people", bucket: "Works only if the program is right" },
+    { text: "A top speed set in the motor driver", bucket: "Works even if the program is wrong" },
+  ]}
+  explain="The stopping rule and the slow state are lines in your program, so a mistake there can switch them off. The other three sit outside it. Good designs use both: the program tries to be careful, and protections outside it catch the times it isn't."
+>
+
+Which of these need your program to be right?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Who a robot affects
+
+A robot changes things for more people than the one who programs it.
+
+<FourGroups />
+
+<FourQuestions />
+
+The last question comes from a real case. In December 2022, MIT Technology Review reported on pictures taken inside homes in 2020 by robot vacuums still in development. The company said the people testing them had signed agreements to send it video for training. The pictures went to workers paid to label them, and some of those workers posted them in online groups.
+
+<Quiz>
+
+A hospital plans robots that carry medicines down its corridors. Which question should it ask first?
+
+<Option feedback="Speed matters, but you can only choose a safe one once you know who is near and what a failure could do to them.">How fast can it go?</Option>
+<Option feedback="The method matters less than what the robot does when it goes wrong. That was the last of the questions to ask a robot video in lesson 10.5.">Which kind of network does it use?</Option>
+<Option correct>What happens when one fails, and who near it could be hurt?</Option>
+
+<Explain>
+
+Four questions for any robot: Who is near it? What happens when it fails? Who sees what its sensors record? Who decided it should be there, and who can say no?
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Your rover, and where to go next
+
+<Try>Slide back to chapter 1, then watch the rover grow again.</Try>
+
+<GrownRover />
+
+Three ways on:
+
+**A real robot.** Many lessons in chapters 1 to 8 end with an optional part for one. A real floor teaches what no simulator does. The [hardware page](/hardware) says what you need.
+
+**The software many robots share.** <Term def="The Robot Operating System: free software for building a robot out of many programs that pass messages to each other.">ROS</Term>, the Robot Operating System, joins sensors, planners and motors as programs that pass messages. Many research labs and companies use it. The current version is ROS 2. [Its documentation](https://docs.ros.org/) starts beginners off with a small simulated turtle.
+
+**The subject you liked most.** Each of these goes much deeper than this course:
+
+- Control (chapter 5): [*Feedback Systems*](https://fbswiki.org/) by Åström and Murray, free online.
+- Estimation (chapter 7): *Probabilistic Robotics* by Thrun, Burgard and Fox.
+- Planning (chapter 8): [*Planning Algorithms*](https://lavalle.pl/planning/) by LaValle, free online.
+- Arms (chapter 9): [*Modern Robotics*](http://modernrobotics.org) by Lynch and Park, free online, with videos.
+- Learning (chapter 10): [CS 285](https://rail.eecs.berkeley.edu/deeprlcourse/), Berkeley's course on deep reinforcement learning, with recorded lectures.
+
+</Step>
+
+<Step>
+
+## Check: the frozen screen
+
+<Quiz>
+
+A cleaning robot's program has crashed, and its wheels are still turning. On its touchscreen is a large red Stop, drawn by the same program. On its back is a red switch in the motors' power line. Which one do you reach for, and why?
+
+<Option feedback="The screen may well be nearer. But the program that would notice your finger has crashed.">The one on the screen, because it is quicker to reach</Option>
+<Option feedback="They look alike, but one of them is only a picture, and it needs a working program behind it.">Either, because both are stop buttons</Option>
+<Option correct>The switch, because it works without the program</Option>
+
+<Explain>
+
+What makes an emergency stop is not its colour. It has to work at the moment the program doesn't.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: wheels that would not turn
+
+<Quiz>
+
+In lesson 11.2 the wheels would not turn while the arm was out. What kind of protection is that?
+
+<Option correct>An interlock</Option>
+<Option feedback="A person has to press an emergency stop. This one acted by itself, for as long as the arm was out.">An emergency stop</Option>
+<Option feedback="A reward scores what a robot did, as in lesson 10.4, and a search can still choose the low score. This blocked the move outright.">A reward</Option>
+
+<Explain>
+
+The program could ask, and the wheels stayed still. That is why it also protects you from a mistake in the program.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the first loop
+
+<Quiz>
+
+In lesson 1.1 the rover sensed, decided and acted 20 times a second. Where is that loop in the `go_to` you wrote in lesson 8.5?
+
+<Option feedback="The lines at the bottom do run once. But `go_to` calls `follow`, and `follow` has a `while` loop that goes round until the rover arrives or sees something new.">There is none: the program runs once, from top to bottom</Option>
+<Option correct>In `follow`: read the counts, the gyro and the range sensor, choose a turn, drive, sleep 0.05 s, again</Option>
+<Option feedback="`astar` loops as well, but over cells of the map, while the rover stands still. It reads no sensor and moves no wheel.">In `astar`, which goes round until it finds the goal</Option>
+
+<Explain>
+
+A sleep of 0.05 s each time round makes 20 rounds a second, the same as in the first lesson.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- An emergency stop has to work when the program is wrong, so it sits outside the program.
+- Your reaction time is part of the stopping distance: 0.5 m/s × (0.25 + 0.01) s = 13 cm.
+- Interlocks and limits protect people without the program's help. Good designs use them as well as careful programs.
+- Of any robot, ask who is near it, what happens when it fails, who sees what it records, and who decided it should be there.
+
+</Recap>
+
+In the first lesson, a rover measured one distance, compared it with one number and turned its wheels. It could sense, think and act, and that was all.
+
+It still does only those three things. But now it knows how far its wheels have rolled and roughly where it is. It plans a way through a building it has never seen, notices the box nobody told it about, picks up a package and puts it down where it belongs.
+
+You wrote the parts that make it do that, and you have seen each of them fail. When a robot does something strange, you know where to look: at what it sensed, what it decided and what it did.
+
+</Step>
+
+</Lesson>
