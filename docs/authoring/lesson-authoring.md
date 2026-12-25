@@ -336,20 +336,38 @@ const WORLD: SimWorld = {
   start: { x: -0.7, y: -0.32, theta: 0 },
 };
 
+// What changes from frame to frame lives in a class of its own, with methods that change it.
+// The lint rules do not let a component write to a value it got from a hook.
+class Drive {
+  readonly rover = new Rover(WORLD);
+  readonly trail: Vec2[] = [];
+
+  step(dt: number, left: number, right: number) {
+    this.rover.setWheels(left, right);
+    this.rover.step(dt);
+    this.trail.push({ x: this.rover.pose.x, y: this.rover.pose.y });
+    if (this.trail.length > 600) this.trail.shift();
+  }
+
+  restart() {
+    this.rover.pose = { ...WORLD.start };
+    this.rover.left = this.rover.right = 0;
+    this.rover.reached.clear();
+    this.trail.length = 0;
+  }
+}
+
 export function ReachPad() {
   const [left, setLeft] = useState(0);
   const [right, setRight] = useState(0);
-  const rover = useConst(() => new Rover(WORLD));      // the simulation object lives for the life of the component
-  const trail = useConst<Vec2[]>(() => []);
+  const drive = useConst(() => new Drive());           // lives for the life of the component
+  const { rover, trail } = drive;
   const redraw = useRedraw();
   const gate = useGate({ hint: "Drive the rover onto the pad to continue." });
   const reached = rover.reached.has("pad");
 
   useFrame((dt) => {                                    // once per animation frame, dt in seconds
-    rover.setWheels(left, right);
-    rover.step(dt);
-    trail.push({ x: rover.pose.x, y: rover.pose.y });
-    if (trail.length > 600) trail.shift();
+    drive.step(dt, left, right);
     redraw();                                           // the simulation is mutable, so ask React to draw
   });
 
@@ -358,10 +376,7 @@ export function ReachPad() {
   }, [reached, gate]);
 
   const reset = () => {
-    rover.pose = { ...WORLD.start };
-    rover.left = rover.right = 0;
-    rover.reached.clear();
-    trail.length = 0;
+    drive.restart();
     setLeft(0);
     setRight(0);
   };
