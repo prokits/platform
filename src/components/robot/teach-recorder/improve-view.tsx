@@ -203,10 +203,12 @@ export function ImproveView({ scene, book, store, project, sample, lock, onScree
         <Panel title="Your networks">
           <ul className="flex flex-col" data-teach-versions>
             {versions.map((version) => (
-              <li key={version.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
-                <span className={cn("min-w-0 flex-1 basis-40 text-sm leading-snug", version.id === current.id ? "font-bold text-ink" : "font-medium text-ink-2")}>{version.label}</span>
-                <ScoreBar result={version.results[key] ?? null} />
-                <span className="flex w-32 justify-end">
+              <li key={version.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 sm:flex sm:py-1.5">
+                <span className={cn("col-span-2 min-w-0 text-sm leading-snug sm:flex-1", version.id === current.id ? "font-bold text-ink" : "font-medium text-ink-2")}>{version.label}</span>
+                <span className="flex items-center gap-3">
+                  <ScoreBar result={version.results[key] ?? null} />
+                </span>
+                <span className="flex h-9 items-center justify-end sm:w-32">
                   {version.id === current.id ? (
                     <span className="text-[0.8125rem] font-semibold text-ink-3">Working on this</span>
                   ) : (

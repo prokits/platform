@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { corridorOf } from "@/lib/learn/corridors";
 import { SAMPLE } from "@/lib/learn/driver";
 import { teach } from "@/lib/learn/network";
+import { PROJECT } from "@/lib/learn/project";
 import { TakeoverSession, quantile, runNetwork, sampleLaps } from "@/lib/learn/session";
 import { practiceOf, startsOf } from "@/lib/learn/tests";
 
@@ -116,6 +117,10 @@ function study(habits, seeds) {
     put("L takeovers", `${takenL.count}/${takenL.examples}`);
     put("L:all", got(fit(lapsL.examples, backL, takenL), PROJECT_50));
     put("L:+take", got(fit(lapsL.examples, takeovers(threeL, PRACTICE_L, habits)), PROJECT_50));
+    // Lesson 10.6 tells somebody whose own driving falls short to let the sample driver take over: does that pass? An x
+    // marks a count that does not. The lesson's "68 of the 72" counts these over the other twelve drivers.
+    const helped = got(fit(lapsL.examples, takeovers(threeL, PRACTICE_L, SAMPLE)), PROJECT_50);
+    put("L:+sample's", `${helped >= Math.min(PROJECT.atLeast, got(threeL, PROJECT_50) + PROJECT.orMore) ? "" : "x"}${helped}`);
   }
   return Object.entries(columns).map(([name, values]) => `  ${name.padEnd(12)} ${values.map((v) => String(v).padStart(8)).join("")}`).join("\n");
 }

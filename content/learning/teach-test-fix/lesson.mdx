@@ -1,0 +1,249 @@
+import { CorridorPlan } from "./corridor-plan";
+import { PlacesTried } from "./places-tried";
+
+<Lesson>
+
+<Step>
+
+## The brief
+
+Teach a network to drive a corridor of another shape. Find out where it fails, and teach it there.
+
+<Try>Switch between the two ways round. What happens to the bends?</Try>
+
+<CorridorPlan />
+
+Turn the rover round, and every left-hand bend becomes a right-hand one.
+
+The corridor is 0.4 m wide all the way. The test is 50 starts, 25 each way round, each in a varied world of its own, as in the last lesson.
+
+To pass, hand in a report with three things:
+
+- one failed run of your first network, and what went wrong in it, in your own words
+- what you added to its examples
+- a new network that gets round from at least 45 of the 50 starts, or from at least 8 more than your first did.
+
+You can drive everything yourself, or press "Use the sample driving". Either can pass.
+
+</Step>
+
+<Step>
+
+## Teach
+
+<Try>Drive three laps anticlockwise, or use the sample driving. Then train the network.</Try>
+
+<TeachRecorder id="teach-test-fix" scene="corridor-l" modes={["drive", "train"]} gate="trained" />
+
+A lap takes about 25 seconds. The sample driver's three give 1,489 examples.
+
+If your laps went badly, drive them again now. Everything after this step is built on them.
+
+</Step>
+
+<Step>
+
+## Test
+
+The tiles fill in two rows, one for each way round.
+
+<TeachRecorder id="teach-test-fix" scene="corridor-l" modes={["test"]} gate="tested" />
+
+That count is your "before". The recorder keeps it with the network it belongs to. If it is already above 45, your next network has to do at least as well.
+
+The sample driver's network gets round from 38 of the 50: 22 of 25 anticlockwise and 16 of 25 clockwise.
+
+</Step>
+
+<Step>
+
+## Read a failure
+
+Pick one failed run and write down what went wrong, for the report. Read it as you read a record in lesson 6.4, and say:
+
+1. which way round it was going, and where it touched
+2. the last thing that changed before that
+3. what your laps never showed it.
+
+<Try>Press a red tile and play its run. Then drag back through the last second before the touch.</Try>
+
+<TeachRecorder id="teach-test-fix" scene="corridor-l" modes={["replay"]} replay={{ run: "choose", write: true }} gate="explained" />
+
+<Reveal label="See an answer for another run">
+
+This one is for the failed run at the start of lesson 10.3: "It was going anticlockwise and touched the block at 1.8 s. It had straightened up after a crooked start, but then it kept turning left, toward the block. My laps stayed near the middle, so no example showed how to get away from the block."
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Fix
+
+Choose what to add, train, and test on the same 50 starts. Add one thing at a time, so that you know what made the difference. You are done when the recorder says "That is enough to pass."
+
+<TeachRecorder id="teach-test-fix" scene="corridor-l" modes={["improve"]} />
+
+Adding examples usually helps and sometimes hurts. The recorder keeps every network, so you can always go back.
+
+<Reveal label="If your own driving doesn't get you there">
+
+Go back to your first network, choose takeovers, and press "Use the sample driver". We tried this on the driving of 12 other modelled drivers, some of them poor, six times each. It was enough to pass in 68 of the 72.
+
+You can also drive new laps in the second step. That starts the project again.
+
+</Reveal>
+
+<Quiz>
+
+Say a network got round from 47 of the 50. After adding 60 takeovers it gets round from 42 of the same 50. What would you do?
+
+<Option feedback="More examples isn't the aim. More starts got round is, and by that count the new network is worse.">Keep the new network: it learned from more examples</Option>
+<Option feedback="The same network, from the same starts in the same worlds, gives the same count every time.">Test it again until it says 47</Option>
+<Option correct>Go back to the network with 47, and try a different change</Option>
+
+<Explain>
+
+The test decides, not the number of examples. That is why you test after every change and keep the network that tested best.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Report
+
+The report has filled itself in from your work. If something is missing, it says what.
+
+<Try>Read it through, then hand it in.</Try>
+
+<TeachRecorder id="teach-test-fix" scene="corridor-l" modes={["report"]} gate="reported" />
+
+Handing it in saves it in this browser. Nothing is sent to anyone. To show it to somebody, press "Copy the report" and paste the text where you like.
+
+<Reveal label="Compare with the sample driver's networks">
+
+| Learned from | Examples | Of 50 |
+| --- | --- | --- |
+| 3 laps | 1,489 | 38 |
+| 6 laps | 2,975 | 42 |
+| 3 laps and 1 lap clockwise | 1,985 | 47 |
+| 3 laps, 1 lap clockwise and 37 takeovers | 2,984 | 47 |
+
+It needed 45. Three more laps the same way fell short. One lap clockwise was enough, and the takeovers after it added nothing to the count.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## How often, not whether
+
+A count like "47 of 50" is a measurement. It says more than any single lap, because it says how often.
+
+The robots you programmed by hand were each tried in a few places.
+
+<PlacesTried />
+
+<Quiz>
+
+In lesson 8.5 your errand program reached the shelf. What does that one good run tell you?
+
+<Option feedback="It worked once, in that flat, from that start. The next flat may have a gap or a corner it can't cope with.">That the program works</Option>
+<Option correct>That it can work, but not how often</Option>
+<Option feedback="It does tell you something: a program that could never do it would not have reached the shelf.">Nothing at all</Option>
+
+<Explain>
+
+One run can't tell a program that works nine times in ten from one that works once in ten. For that you need many flats.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: which number?
+
+<Quiz>
+
+Your first network got round from 41 of the 50 starts. After adding examples, the new one gets round from 43 of the same 50, and from 46 of 50 other starts. Which number compares fairly with 41?
+
+<Option correct>43, from the same 50 starts</Option>
+<Option feedback="The other 50 starts may be easier. You can't tell how much of the 46 is the network and how much is the starts.">46, from the other 50 starts</Option>
+<Option feedback="That mixes a fair comparison with an unfair one, so the result is unfair too.">44.5, the average of the two</Option>
+
+<Explain>
+
+On the same starts, in the same worlds, only the network has changed. So the gain is 2 starts.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: varied worlds
+
+<Quiz>
+
+In lesson 10.5 the sample driver's three-lap network got round from 8 of 20 varied worlds. The one that also had takeovers and a clockwise lap got round from all 20. Why did it cope better?
+
+<Option feedback="Both networks had the same 113 knobs.">It was a bigger network</Option>
+<Option feedback="Laps driven in varied worlds can help, as that lesson showed. But both of these networks learned in the clean corridor.">It had learned in varied worlds</Option>
+<Option correct>Its examples showed it how to get back from more situations</Option>
+
+<Explain>
+
+A skid or a wrong reading pushes the rover off its line. A network that has seen how to get back can recover from that, whatever caused it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: twenty rovers
+
+<Quiz>
+
+In lesson 3.5, twenty slightly different rovers drove the same square program. How many stopped on the mark?
+
+<Option feedback="That is what one perfect rover suggested. Of the twenty, the worst ended 23 cm away, and on average they missed by 9 cm.">All 20</Option>
+<Option correct>9 of the 20</Option>
+<Option feedback="Nearly half of them did. That was the trouble: watch one of those, and you would think the program works.">1 of the 20</Option>
+
+<Explain>
+
+One rover told you little, and twenty told you how it goes. It is the same with a learned policy: one lap says it can, and 50 starts say how often.
+
+That is the end of chapter 10. You can now teach a robot by showing it, test it from many starts, find where it fails and give it the examples it lacked. And when somebody shows you a robot that learned, you know what to ask.
+
+Your hand-written programs never had a test like this. Chapter 11, Fetch and deliver, gives them one. It starts with lesson 11.1, One run proves nothing.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Teach, test from many starts, read a failure, add examples where it fails, and test again on the same starts.
+- Adding examples usually helps and sometimes hurts. Test after every change, and keep the network that tested best.
+- "47 of 50" is what a robot's ability looks like: a count over many tries, not one good run.
+
+</Recap>
+
+</Step>
+
+</Lesson>
