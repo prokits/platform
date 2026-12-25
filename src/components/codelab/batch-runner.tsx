@@ -42,7 +42,7 @@ import {
 } from "@/lib/python";
 import { type Pose, worldAt } from "@/lib/sim";
 import { type BatchProgram, useBatchProgram } from "./batch-program";
-import { TileBatch } from "./batch-tiles";
+import { type BatchReport, TileBatch } from "./batch-tiles";
 import { useDelayed, useLessonLabel, useStable, useWarmPython } from "./hooks";
 import { CodeText } from "./inline";
 import { ErrorCard } from "./output";
@@ -67,6 +67,12 @@ export type BatchRunnerProps = {
   layout?: "lanes" | "overlay" | "tiles";
   /** Tiles only. What each run has to do. The checks of the lab in `program` unless given. */
   checks?: CheckSpec[];
+  /**
+   * Tiles only. A summary over the tiles: how many went well, the give-or-take of that rate, and under the tiles the
+   * failures by cause. `"rate"` leaves the causes out. `{ before: "first-delivery" }` puts the rate of the batch that ran
+   * that lab's program on the same runs under this one. `{ causes: [{ when, text }] }` names causes of your own.
+   */
+  report?: BatchReport;
   /** The runs, when they differ by more than chance: another room, the package on board, another seed. Each needs a `label`; a tile can go by its `seed`. */
   variants?: BatchVariant[];
   /** How many copies to run, when `variants` are not listed. Defaults to 20 in an overlay. */
@@ -346,8 +352,8 @@ export function BatchRunner(props: BatchRunnerProps) {
   }
   const maxTime = props.maxTime ?? (input === undefined || layout === "tiles" ? setup?.maxTime : undefined);
   if (layout === "tiles") {
-    const { program, checks, gate, caption } = props;
-    return <TileBatch program={program} checks={checks} gate={gate} caption={caption} maxTime={maxTime ?? PYTHON_SECONDS} base={resolved.scene} copies={resolved.copies} />;
+    const { program, checks, gate, caption, report } = props;
+    return <TileBatch program={program} checks={checks} gate={gate} caption={caption} report={report} maxTime={maxTime ?? PYTHON_SECONDS} base={resolved.scene} copies={resolved.copies} />;
   }
   const body = <Batch {...props} maxTime={maxTime} layout={layout} base={resolved.scene} copies={resolved.copies} />;
   // Three or four pictures side by side need more room than the text column has.
@@ -397,7 +403,7 @@ function Batch({
   title,
   caption,
   notes,
-}: Omit<BatchRunnerProps, "scene" | "variants" | "count" | "vary" | "seed" | "seeds" | "narrow" | "layout" | "checks"> & { base: RoverScene; copies: LabWorld[]; layout: "lanes" | "overlay" }) {
+}: Omit<BatchRunnerProps, "scene" | "variants" | "count" | "vary" | "seed" | "seeds" | "narrow" | "layout" | "checks" | "report"> & { base: RoverScene; copies: LabWorld[]; layout: "lanes" | "overlay" }) {
   const batch = useConst(() => new BatchController());
   const root = useRef<HTMLElement>(null);
   const lock = usePredictionLock();

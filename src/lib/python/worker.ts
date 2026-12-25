@@ -18,11 +18,12 @@
  */
 import type { PyodideInterface } from "pyodide";
 import { withCall } from "./call";
+import { causeOf } from "./causes";
 import { evaluateCheck, stateNotes } from "./checks";
 import { type RewardCalls, runSearch } from "./search";
 import { HardwareSession, NumbersSession, type Session, SimSession, createHost } from "./session";
 import { SETPOINT_PY } from "./setpoint-py";
-import type { CheckResult, CheckSpec, FromWorker, LabError, LabNote, LabWorld, LoggedValue, RunRequest, ToWorker } from "./types";
+import type { CheckResult, CheckSpec, FromWorker, LabError, LabNote, LabWorld, LoggedValue, RunCause, RunRequest, ToWorker } from "./types";
 
 /** The few parts of the worker global scope this file uses (the project compiles against the DOM lib only). */
 type WorkerScope = {
@@ -131,7 +132,7 @@ function runChecks(specs: CheckSpec[], notes: LabNote[], scene: RunRequest["scen
       const verdict = JSON.parse(String(checkExpression?.(spec.python, simText()))) as { ok: boolean; error?: string };
       pass = verdict.ok;
       // The lesson's own sentence may quote the learner's values: "Your average was {round(average, 3)}".
-      message = verdict.error ? `This could not be checked. ${verdict.error}.` : pass ? "Yes." : spec.fail !== undefined ? filled(spec.fail, simText()) : "This was not true when the program ended.";
+      message = verdict.error ? `This could not be checked. ${verdict.error}.` : pass ? (spec.pass === undefined ? "Yes." : filled(spec.pass, simText())) : spec.fail !== undefined ? filled(spec.fail, simText()) : "This was not true when the program ended.";
     } catch (error) {
       message = `This could not be checked. ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -168,6 +169,16 @@ function afterError(notes: LabNote[], sim: SimSession | NumbersSession, error: L
   if (mine.length === 0) return { checks: [], notes: [] };
   const text = JSON.stringify({ ...sim.simObject(sim.facts("ok")), checks: [], error: error?.type ?? "" });
   return { checks: [], notes: remarks(mine, () => text) };
+}
+
+/** Why a simulated run failed, for a report. The first of the author's causes that holds, else what the lab itself makes of it. */
+function whyFailed(request: RunRequest, sim: SimSession, specs: CheckSpec[], judged: Judged, result: ProgramResult): RunCause | null {
+  if (!request.causes || (result.status !== "error" && judged.checks.every((check) => check.pass))) return null;
+  const facts = sim.facts(result.status === "time-limit" ? "time-limit" : "ok");
+  const text = JSON.stringify({ ...sim.simObject(facts), checks: judged.checks.map((check) => check.pass), error: result.error?.type ?? "" });
+  const own = causeOf(facts, specs, judged.checks, result.error);
+  const [named] = remarks(request.causes, () => text);
+  return named !== undefined ? { text: named, t: own?.t ?? facts.programTime } : own;
 }
 
 /** The values the lab logs: what each named top-level variable held when the program ended. */
@@ -295,6 +306,7 @@ async function run(request: RunRequest): Promise<void> {
     const programTime = sim.facts("ok").programTime;
     const judged: Judged = result.status === "error" ? afterError(request.notes ?? [], sim, result.error) : runChecks(specs, request.notes ?? [], world.scene, sim, result.status);
     const logged = loggedValues(request.log);
+    const cause = whyFailed(request, sim, specs, judged, result);
     session = null;
     post({
       type: "finished",
@@ -308,6 +320,7 @@ async function run(request: RunRequest): Promise<void> {
         programTime,
         saved: result.saved,
         used: [...sim.used],
+        ...(cause ? { cause } : {}),
         ...(judged.notes.length > 0 ? { notes: judged.notes } : {}),
         ...(logged ? { logged } : {}),
         ...(world.checks !== undefined && world.checks.length === 0 ? { unjudged: true } : {}),

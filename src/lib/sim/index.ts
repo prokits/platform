@@ -15,4 +15,6 @@ export * from "./behaviours";
 export * from "./tracks";
 export * from "./coverage";
 export * from "./rooms";
+export * from "./stations";
+export * from "./buildings";
 export * from "./known-map";

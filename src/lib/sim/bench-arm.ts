@@ -59,7 +59,7 @@ export const REACH = {
   outer: L1 + L2,
 };
 
-export type ItemKind = "box" | "can" | "bottle" | "package" | "tall box";
+export type ItemKind = "box" | "can" | "bottle" | "package" | "parcel" | "tall box";
 export type ItemColour = "red" | "blue" | "yellow";
 
 /** What stands on the bench. Sizes in m, weights in N. A round item lies on its side; a fixed one is never picked up. */
@@ -68,8 +68,14 @@ export const ITEMS: Record<ItemKind, { width: number; height: number; weight: nu
   can: { width: 0.03, height: 0.04, weight: 1, mu: 0.4 },
   bottle: { width: 0.04, height: 0.04, weight: 2, mu: 0.3, round: true },
   package: { width: 0.04, height: 0.04, weight: 2, mu: 0.5 },
+  // Chapter 11's package. A rover parks to a centimetre or so, and open fingers clear this one by 1 cm on either side,
+  // where they clear chapter 9's by half that.
+  parcel: { width: 0.03, height: 0.04, weight: 2, mu: 0.5 },
   "tall box": { width: 0.04, height: 0.12, weight: 0, mu: 0.5, fixed: true },
 };
+
+/** What a program and the console call an item: "red box". A package has no colour. */
+export const itemName = ({ kind, colour }: { kind: ItemKind; colour: ItemColour }): string => (kind === "package" || kind === "parcel" ? "package" : `${colour} ${kind}`);
 
 export type BenchItem = { kind: ItemKind; colour: ItemColour; /** Where its middle is along the table, m. */ x: number };
 /** An opening in the table between two lips, for items of one colour. */

@@ -7,12 +7,13 @@ import type { StateTone } from "@/components/robot/state-machine/model";
 import type { StageStatus } from "@/components/stage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { DEFAULT_MAX_TIME, type Recording, type ReplaySpec, type Scene, SceneError, isBench, readReplayLink, replayName, replayWorld, unpackReplay } from "@/lib/python";
+import { type ClipSpec, DEFAULT_MAX_TIME, type Recording, type ReplaySpec, type Scene, SceneError, clipToolbox, clipWorld, isBench, readReplayLink, replayName, replayWorld, unpackReplay } from "@/lib/python";
 import type { Beside } from "./bench";
 import { useDelayed, useStable } from "./hooks";
 import { CodeText } from "./inline";
 import { type Mark, type PickMoment, type Player, judgePick, numberMarks } from "./playback";
 import { type Lane, type StateLook, type TimeFlag, lanesFor, usualLanes } from "./recorder";
+import { tidyCode } from "./program";
 import { DeckRow, RecorderDeck, SetupProblem, WorldNotes, usePlayer } from "./recorder-deck";
 import { useLabRun, useSharedLab } from "./registry";
 import { type RunJob, useComputedRun, useSeen } from "./replay-run";
@@ -21,9 +22,10 @@ import { stateColours } from "./verdict";
 export type FlightRecorderProps = {
   /**
    * The run to show: the last finished run of a code lab (or an `<OrderAndRun>`) on the same page, by its id, or
-   * a replay link (the whole address, or just what follows `#run=`), which is simulated again out of sight.
+   * a replay link (the whole address, or just what follows `#run=`), which is simulated again out of sight; or a clip
+   * written out as a `<ClipQuiz>`'s `replay` is: a scene, a program and how many seconds of it to keep.
    */
-  source: { lab: string } | { replay: string };
+  source: { lab: string } | { replay: string } | { clip: ClipSpec };
   /**
    * `full` (default): the world replay, the lanes, one timeline for both, and buttons to step by 0.05 s.
    * `replay`: the world and a timeline only, played once by itself when it comes on screen.
@@ -70,7 +72,7 @@ export function FlightRecorder(props: FlightRecorderProps) {
 }
 
 /** `gate` is the step's, for a recorder that asks for a moment. */
-type Rest = Omit<FlightRecorderProps, "source" | "hint"> & { gate?: Gate };
+type Rest = Omit<FlightRecorderProps, "source" | "hint"> & { gate?: Gate; /** Buttons for how fast it plays: the replay page has them, where a run can be a minute long. */ speeds?: readonly number[] };
 
 /**
  * A recorder that asks for a moment holds the step from the start, before there is a run to look in: the lesson bar
@@ -82,6 +84,7 @@ function Held({ hint, ...rest }: FlightRecorderProps) {
 }
 
 function Source({ source, ...rest }: Rest & { source: FlightRecorderProps["source"] }) {
+  if ("clip" in source) return <FromClip clip={source.clip} {...rest} />;
   return "lab" in source ? <FromLab id={source.lab} {...rest} /> : <FromLink link={source.replay} {...rest} />;
 }
 
@@ -125,25 +128,40 @@ function FromLink({ link, ...rest }: Rest & { link: string }) {
   return <FromSpec spec={read.spec} {...rest} />;
 }
 
-/** A run described by a replay link: simulated again out of sight, a little before it comes on screen. */
+/** The run a widget has to work out, or why it cannot: `make` throws a SceneError for a scene the course does not have. */
+function jobOf(make: () => RunJob): { job: RunJob } | { problem: string } {
+  try {
+    return { job: make() };
+  } catch (error) {
+    if (error instanceof SceneError) return { problem: error.message };
+    throw error;
+  }
+}
+
+/** A run described by a replay link. */
 export function FromSpec({ spec, ...rest }: Rest & { spec: ReplaySpec }) {
-  const root = useRef<HTMLDivElement>(null);
-  const near = useSeen(root, { rootMargin: "500px" });
-  const made = useMemo<{ job: RunJob } | { problem: string }>(() => {
-    try {
-      const toolbox = spec.toolbox?.map((entry) => ({ ...entry, own: true }));
-      return { job: { code: spec.code, world: replayWorld(spec), maxTime: spec.maxTime ?? DEFAULT_MAX_TIME, toolbox } };
-    } catch (error) {
-      if (error instanceof SceneError) return { problem: error.message };
-      throw error;
-    }
-  }, [spec]);
-  const run = useComputedRun("job" in made ? made.job : null, near);
+  const made = useMemo(() => jobOf(() => ({ code: spec.code, world: replayWorld(spec), maxTime: spec.maxTime ?? DEFAULT_MAX_TIME, toolbox: spec.toolbox?.map((entry) => ({ ...entry, own: true })) })), [spec]);
   const look = useMemo<StateLook | undefined>(() => (spec.states?.length ? { states: spec.states, colours: stateColours(spec.colours) } : undefined), [spec]);
   if ("problem" in made) return <SetupProblem what="This replay cannot be run here">{made.problem}</SetupProblem>;
+  return <Computed {...rest} title={rest.title ?? replayName(spec)} job={made.job} look={look} within={spec.within} at={spec.t} />;
+}
+
+/** A run the lesson writes out, with the course's toolbox: the same for every learner, like a clip's. */
+function FromClip({ clip: rawClip, ...rest }: Rest & { clip: ClipSpec }) {
+  const clip = useStable(rawClip);
+  const made = useMemo(() => jobOf(() => ({ code: tidyCode(clip.code), world: clipWorld(clip), maxTime: clip.duration, toolbox: clipToolbox(clip) })), [clip]);
+  if ("problem" in made) return <SetupProblem what="This recorder is set up wrong">{made.problem}</SetupProblem>;
+  return <Computed {...rest} job={made.job} />;
+}
+
+/** Simulated out of sight, a little before it comes on screen. */
+function Computed({ job, ...rest }: Rest & { job: RunJob; look?: StateLook; within?: number; at?: number }) {
+  const root = useRef<HTMLDivElement>(null);
+  const near = useSeen(root, { rootMargin: "500px" });
+  const run = useComputedRun(job, near);
   return (
     <div ref={root}>
-      <Recorder {...rest} title={rest.title ?? replayName(spec)} take={run.take} scene={made.job.world.scene} look={look} within={spec.within} at={spec.t} busy={run.status === "starting" || run.status === "running" ? run.status : null} problem={run.problem} />
+      <Recorder {...rest} take={run.take} scene={job.world.scene} busy={run.status === "starting" || run.status === "running" ? run.status : null} problem={run.problem} />
     </div>
   );
 }
@@ -167,6 +185,7 @@ function Recorder({
   caption,
   gate,
   at,
+  speeds,
   idle,
   busy = null,
   problem = null,
@@ -218,7 +237,7 @@ function Recorder({
   else if (!take && problem) status = { tone: "red", text: "Could not run" };
 
   return (
-    <RecorderDeck frame={frame} player={player} scene={scene} mode={mode} lanes={lanes} beside={isBench(scene) ? beside : undefined} states={states} within={within} title={title} status={status} flags={flags} caption={caption} over={<WorldNotes player={player} pins={numbered} />}>
+    <RecorderDeck frame={frame} player={player} scene={scene} mode={mode} lanes={lanes} beside={isBench(scene) ? beside : undefined} states={states} within={within} title={title} status={status} flags={flags} speeds={speeds} caption={caption} over={<WorldNotes player={player} pins={numbered} />}>
       {!take && !busy && (problem || idle) && (
         <DeckRow className={cn("text-sm font-semibold leading-snug", problem ? "text-red" : "text-ink-2")} data-recorder-idle>
           {problem ?? idle}
@@ -260,7 +279,7 @@ function MarkList({ player, marks }: { player: Player; marks: readonly (Mark & {
           <span className="tabular inline-flex size-5 shrink-0 translate-y-[0.1em] items-center justify-center self-start rounded-full bg-ink text-[0.6875rem] font-bold text-bg" aria-hidden>
             {mark.n}
           </span>
-          <span className="tabular w-12 shrink-0 font-bold text-ink">{mark.t.toFixed(2)} s</span>
+          <span className="tabular min-w-[3.25rem] shrink-0 whitespace-nowrap font-bold text-ink">{mark.t.toFixed(2)} s</span>
           <span className="min-w-0 flex-1 font-medium text-ink-2">
             <CodeText text={mark.label} />
           </span>

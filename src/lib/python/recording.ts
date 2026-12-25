@@ -5,6 +5,7 @@
 import type { Vec2 } from "@/lib/math/vec";
 import { type ArmPart, type Joints, handOf } from "@/lib/sim/bench-arm";
 import { BENCH_COLUMN, type BenchSample, SPEED_STEPS, readBench } from "./arm-bench";
+import { type MountedSample, readMounted } from "./arm-rover";
 import { isEstimate } from "./belief";
 import { type ArmSample, type Batch, type FrameLayout, type MotorSample, type MotorShown, type RoverSample, type RunEvent, type RunOutcome, SIM_DT } from "./types";
 
@@ -405,9 +406,24 @@ export class Recording {
     return readBench(this.frames, this.layout, at.a, t, at.b, at.f);
   }
 
-  /** The bench arm's joint angles in one frame, rad. */
+  /** A rover's arm and its package at time t, ready to draw. Null for a rover without one. */
+  mounted(t: number): MountedSample | null {
+    const at = this.locate(t);
+    if (!at || this.layout?.kind !== "rover" || this.layout.arm === undefined) return null;
+    const from = this.layout.arm;
+    return readMounted(this.frames, at.a + from, t, at.b + from, at.f);
+  }
+
+  /** Where an arm's columns start in a frame, on its bench or on a rover. Null in a recording without one. */
+  get armColumn(): number | null {
+    if (this.layout?.kind === "bench") return 0;
+    return this.layout?.kind === "rover" ? (this.layout.arm ?? null) : null;
+  }
+
+  /** The arm's joint angles in one frame, rad: the bench arm's, or a rover's. */
   joints(frame: number): Joints {
-    return [this.at(frame, BENCH_COLUMN.shoulder), this.at(frame, BENCH_COLUMN.elbow)];
+    const from = this.armColumn ?? 0;
+    return [this.at(frame, from + BENCH_COLUMN.shoulder), this.at(frame, from + BENCH_COLUMN.elbow)];
   }
 
   /** How fast each joint of the bench arm was turning at a frame, rad/s: how far it came over the last `SPEED_STEPS` steps. */
@@ -417,9 +433,9 @@ export class Recording {
     return [(now[0] - before[0]) / (SPEED_STEPS * SIM_DT), (now[1] - before[1]) / (SPEED_STEPS * SIM_DT)];
   }
 
-  /** The bench arm's poses from `from` to `to`, s, leaving out those that are all but the one before: its route through joint space. */
+  /** The arm's poses from `from` to `to`, s, leaving out those that are all but the one before: its route through joint space. */
   poses(from: number, to: number): Joints[] {
-    if (this.layout?.kind !== "bench") return [];
+    if (this.armColumn === null) return [];
     const last = Math.min(this.count - 1, Math.floor(to / SIM_DT + 1e-6));
     const out: Joints[] = [];
     for (let i = Math.max(0, Math.ceil(from / SIM_DT - 1e-6)); i <= last; i++) {
@@ -431,11 +447,11 @@ export class Recording {
   }
 
   /**
-   * Where the bench arm's hand has been from `from` to `to`, s: a point a frame while it moves, none while it stands
+   * Where the arm's hand has been, seen from its shoulder, from `from` to `to`, s: a point a frame while it moves, none while it stands
    * still. The recording is the same whichever way it is watched, so scrubbing back takes the line back.
    */
   handPath(from: number, to: number): Vec2[] {
-    if (this.layout?.kind !== "bench") return [];
+    if (this.armColumn === null) return [];
     const last = Math.min(this.count - 1, Math.floor(to / SIM_DT + 1e-6));
     const out: Vec2[] = [];
     for (let i = Math.max(0, Math.ceil(from / SIM_DT - 1e-6)); i <= last; i++) {

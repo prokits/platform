@@ -8,11 +8,11 @@
  *
  *   https://.../replay#run=zH4sIAAAAA...
  */
-import type { Behaviour, RoverParams } from "@/lib/sim";
+import type { Behaviour } from "@/lib/sim";
 import { COURSE_TOOLBOX } from "./course-toolbox";
 import { SCENES, placed, resolveScene, resolveWorlds, withAutopilot, withRover } from "./scenes";
-import { type ToolboxEntry, resolveToolbox, toolboxImports, usesToolbox } from "./toolbox";
-import type { LabVariant, LabWorld, NoiseInput, ProgramKind, Scene, SceneInput } from "./types";
+import { type ToolboxEntry, courseVersions, toolboxImports, usesToolbox } from "./toolbox";
+import type { LabVariant, LabWorld, NoiseInput, ProgramKind, RoverInput, Scene, SceneInput } from "./types";
 
 /**
  * Goes up whenever a change to the simulator can alter how an old program plays back (the rover's physics, the
@@ -30,8 +30,8 @@ export type ReplaySpec = {
   /** The case the run was in, when the lab has several. */
   variant?: LabVariant;
   noise?: NoiseInput;
-  /** The lab's own rover, in every case: changes to the reference rover, or "cargo". */
-  rover?: Partial<RoverParams> | "cargo";
+  /** The lab's own rover, in every case: changes to the reference rover, "cargo" or "arm". */
+  rover?: RoverInput;
   /** A race on generated tracks: the seeds of all its tracks, in order. The run in the link is on the one its `variant` names. */
   tracks?: number[];
   /** A project in generated rooms: the seeds of all its rooms, in order. The run in the link is in the one its `variant` names. */
@@ -44,7 +44,7 @@ export type ReplaySpec = {
   show?: { range?: boolean; heading?: boolean; coverage?: boolean };
   /** The lab's `autopilot`: the lesson drove. */
   autopilot?: Behaviour;
-  /** The toolbox functions the program imports, as they were when it ran. */
+  /** The toolbox functions the program needs, those its functions import included, as they were when it ran. */
   toolbox?: { name: string; source: string; lesson: string }[];
   /** The lab the run was made in. */
   lab?: string;
@@ -210,5 +210,5 @@ export function clipWorld(clip: ClipSpec): LabWorld {
  * same run, and its question is about that run, so a learner's `bfs` is no part of it.
  */
 export function clipToolbox(clip: ClipSpec): ToolboxEntry[] | undefined {
-  return usesToolbox(clip.code) ? resolveToolbox(toolboxImports(clip.code), null, {}, COURSE_TOOLBOX).entries : undefined;
+  return usesToolbox(clip.code) ? courseVersions(toolboxImports(clip.code), null, COURSE_TOOLBOX).entries : undefined;
 }

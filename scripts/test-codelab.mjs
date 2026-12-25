@@ -49,6 +49,9 @@ import * as CH9 from "../src/app/dev/arm-lab/labs.ts";
 import * as CH9P from "../src/app/dev/arm-lab/programs.ts";
 // The lift of lessons 5.5 and 5.6, as the development page /dev/tuning shows it.
 import * as LIFT from "../src/app/dev/tuning/lift.ts";
+// Chapter 11's delivery, the project that runs in buildings and says why they failed.
+import * as CH11 from "../src/app/dev/delivery/labs.ts";
+import * as CH11P from "../src/app/dev/delivery/programs.ts";
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(`--${name}`);
@@ -2654,7 +2657,7 @@ const tests = {
   },
 
   "batch runner: the tiles in the authoring doc run the lab they name, and a square plays its run": async () => {
-    const blocks = docBlocks("lesson-authoring.md", "BatchRunner").map((mdx) => tagProps(mdx, "BatchRunner").props).filter((props) => props.layout === "tiles");
+    const blocks = docBlocks("lesson-authoring.md", "BatchRunner").map((mdx) => tagProps(mdx, "BatchRunner").props).filter((props) => props.layout === "tiles" && !props.report); // The one with a report is chapter 11's, below.
     same(blocks.length, 2, "examples of tiles in the doc");
     let t;
     for (const props of blocks) {
@@ -4432,6 +4435,80 @@ const tests = {
       same(wanted.filter((id) => !ids.includes(id)), [], "labs that are not on the page");
       const count = (selector) => t.page.locator(selector).count();
       same([await count("[data-codelab-problem], [data-order-problem], [data-replay-problem]"), await count("[data-order-run]"), await count("[data-clip-quiz]"), await count("[data-explain-moment]")], [0, 1, 1, 1], "labs set up wrong, puzzles, clips, and moments to explain");
+      const spill = await t.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      check(spill <= 0, `the page scrolls sideways by ${spill} px at ${width} px`);
+      if (width === 390) return t;
+      await t.close();
+    }
+  },
+
+  "ch11 buildings: Run all sorts its failures by cause, a change comes back to the same twenty, and a reload keeps the report": async () => {
+    const t = await open("ch11-deliver", { width: 1280, query: spec({ ...CH11.deliverLab, solution: undefined, gate: undefined, starter: CH11P.deliver("held = pick(0.15, SURFACE)", "0.25") }) });
+    const report = t.lab.locator("[data-lab-report]");
+    const tiles = () => report.locator("[data-tile]").evaluateAll((all) => all.map((tile) => ({ name: tile.innerText.replace(/\D/g, ""), state: tile.dataset.tile })));
+    const delivered = async () => Number((await report.innerText()).match(/(\d+) of 20 delivered/)?.[1]);
+    const runAll = async () => {
+      const before = (await t.results()).length;
+      await t.lab.locator("[data-lab-project]").click();
+      await t.until((n) => (window.__labResults ?? []).length > n && document.querySelector("[data-codelab]").dataset.phase === "ended", before, 90_000, "the twenty buildings");
+      return (await t.results()).at(-1);
+    };
+    same(await report.getAttribute("data-lab-report"), "empty", "the report before a run");
+    // Picking short of the package: nothing is delivered, and the causes add up to the twenty.
+    let result = await runAll();
+    same([result.run, result.passed, await delivered()], ["project", false, 0], `picking short: ${brief(result)}`);
+    const first = await tiles();
+    same([first.length, new Set(first.map((one) => one.name)).size, first.filter((one) => one.state === "fail").length], [20, 20, 20], "twenty buildings, no two the same, all failed");
+    const causes = await report.locator("[data-report-cause]").evaluateAll((all) => all.map((one) => [one.dataset.reportCause, Number(one.dataset.reportCount)]));
+    same([causes[0][0], causes.reduce((sum, one) => sum + one[1], 0)], ["The package stayed on the shelf", 20], `the causes: ${JSON.stringify(causes)}`);
+    // A cause plays the first of its buildings, with the package still on the shelf.
+    await report.locator("[data-report-cause]").first().click();
+    await t.until(() => ["live", "ended"].includes(document.querySelector("[data-codelab]").dataset.phase), null, 20_000, "the building to be played");
+    const shown = await report.locator('[data-tile][aria-pressed="true"]').innerText();
+    check((await t.lab.innerText()).includes(`Building ${shown.replace(/\D/g, "")}`), `the picture is not of building ${shown}`);
+    same(await t.lab.locator("[data-lab-building], [data-lab-arm]").count() >= 2, true, "the building and the arm beside it");
+    // The change: the package looked for. The same buildings, and the last rate under the new one.
+    await t.setCode(CH11P.DELIVER_FIRST);
+    await t.until(() => /Your program has changed since/.test(document.querySelector("[data-report-line]")?.textContent ?? ""), null, 5_000, "the line about the change");
+    result = await runAll();
+    const second = await tiles();
+    same(second.map((one) => one.name), first.map((one) => one.name), "the buildings of the second run");
+    const good = await delivered();
+    check(good >= 14 && result.passed === good >= CH11.PASS_LINE, `after the change ${good} of 20: ${brief(result)}`);
+    check((await report.innerText()).includes(`Before the change: 0 of 20, 0%. ${good} won back, none lost.`), await report.innerText());
+    // A reload brings the report back; new buildings start a comparison afresh.
+    await t.page.reload({ waitUntil: "domcontentloaded" });
+    await t.until(() => document.querySelector("[data-lab-report]")?.dataset.labReport === "done", null, 30_000, "the report after a reload");
+    same([await delivered(), (await tiles()).map((one) => one.name)], [good, first.map((one) => one.name)], "the report after a reload");
+    await report.locator("[data-report-new]").click();
+    await t.until((old) => document.querySelector("[data-lab-report]").dataset.labReport === "done" && [...document.querySelectorAll("[data-tile]")].map((tile) => tile.innerText.replace(/\D/g, "")).join() !== old, first.map((one) => one.name).join(), 90_000, "new buildings");
+    const third = await tiles();
+    same([third.length, third.filter((one) => first.some((old) => old.name === one.name)).length], [20, 0], "new buildings, none of the last twenty");
+    check(!(await report.innerText()).includes("Before the change"), "nothing to compare with in new buildings");
+    return t;
+  },
+
+  "ch11 report: the example in the authoring doc gives the rate and the cause, and the cause plays its building": async () => {
+    const [props] = docBlocks("lesson-authoring.md", "BatchRunner").map((mdx) => tagProps(mdx, "BatchRunner").props).filter((one) => one.report);
+    const t = await batch(props, { spec: { lab: CH11.firstDelivery } });
+    await t.button().click();
+    await t.until(() => document.querySelector("[data-batch]")?.dataset.phase === "done", null, 90_000, "every building to be run");
+    const said = spaced(await t.root.innerText()).replace(/\s+/g, " ");
+    check(said.includes("2 of 4 delivered") && said.includes("50%, give or take 25 points"), `the head of the report: ${said.slice(0, 300)}`);
+    same(await t.root.locator("[data-report-cause]").evaluateAll((all) => all.map((one) => [one.dataset.reportCause, one.dataset.reportCount])), [["Not docked: facing the wrong way", "1"], ["A finger landed on the package", "1"]], "the causes");
+    await t.root.locator("[data-report-cause]").last().click();
+    await t.until(() => /Building 80/.test(document.querySelector("[data-recorder-deck]")?.innerText ?? ""), null, 20_000, "the first building of the cause in the picture");
+    same(await t.root.locator("[data-lab-building]").count(), 1, "the building from above");
+    return t;
+  },
+
+  "ch11 dev page: /dev/delivery opens every lab, report, record and clip of the two lessons": async () => {
+    for (const [width, height] of [[1280, 1000], [390, 844]]) {
+      const t = await open(null, { path: "/dev/delivery?preview=all", width, height });
+      await t.until(() => document.querySelectorAll("[data-codelab]").length >= 3, null, 30_000, "the labs to be on the page");
+      same(await t.page.locator("[data-codelab]").evaluateAll((labs) => labs.map((lab) => lab.dataset.codelab)), ["dev-first-delivery", "dev-first-delivery-face", "dev-deliver"], "the labs");
+      const count = (selector) => t.page.locator(selector).count();
+      same([await count("[data-codelab-problem], [data-order-problem], [data-replay-problem]"), await count("[data-clip-quiz]"), await count("[data-explain-moment]")], [0, 1, 1], "labs set up wrong, clips, and moments to explain");
       const spill = await t.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       check(spill <= 0, `the page scrolls sideways by ${spill} px at ${width} px`);
       if (width === 390) return t;

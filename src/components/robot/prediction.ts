@@ -59,6 +59,8 @@ export function usePrediction(): Prediction {
 }
 
 export type PredictionLock = {
+  /** The widget sits in a panel: what it shows has to wait for a run of this visit, or it would give the answer away. */
+  inside: boolean;
   /** True until the learner has committed a prediction: disable your Run button and put `reason` on it. */
   locked: boolean;
   reason: string;
@@ -70,7 +72,7 @@ export type PredictionLock = {
   report: (value: number) => void;
 };
 
-const UNLOCKED: PredictionLock = { locked: false, reason: "", begin: noop, finish: noop, report: noop };
+const UNLOCKED: PredictionLock = { inside: false, locked: false, reason: "", begin: noop, finish: noop, report: noop };
 
 /**
  * For a widget with its own Run button (a code lab, a bench, a batch of runs) that may sit inside a
@@ -85,7 +87,7 @@ export function usePredictionLock(): PredictionLock {
   const claim = ctx?.claim;
   useEffect(() => claim?.(), [claim]);
   return useMemo<PredictionLock>(
-    () => (ctx ? { locked: ctx.phase === "predict", reason: "Make your prediction first", begin: ctx.begin, finish: ctx.finish, report: ctx.report } : UNLOCKED),
+    () => (ctx ? { inside: true, locked: ctx.phase === "predict", reason: "Make your prediction first", begin: ctx.begin, finish: ctx.finish, report: ctx.report } : UNLOCKED),
     [ctx],
   );
 }

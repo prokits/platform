@@ -116,7 +116,7 @@ const ROOM_NAMES = (() => {
 })();
 
 /** Scenes made from a number, on demand: "track-12", "vacuum-room-3". See `generatedTrack` and `generatedRoom` in src/lib/python/scenes.ts. */
-const GENERATED_ROOM = /^(?:track|vacuum-room)-\d{1,9}$/;
+const GENERATED_ROOM = /^(?:track|vacuum-room|building)-\d{1,9}$/;
 
 /** A `scene` attribute that names a room must name one that exists. */
 function roomScene(where, tag, value) {
@@ -321,9 +321,13 @@ for (const { id, dir } of lessonDirs) {
       if (typeof attrValue(node, "lab") !== "string") error(where, "<ExplainMoment> needs `lab`: the id of a code lab on the same page, in double quotes");
       else if (!labIds.has(attrValue(node, "lab"))) error(where, `<ExplainMoment lab="${attrValue(node, "lab")}"> names a code lab that is not in this lesson`);
     }
+    if (node.name === "BatchRunner") {
+      const before = /\bbefore:\s*"([^"]+)"/.exec(String(attrValue(node, "report") ?? ""))?.[1];
+      if (before && !labIds.has(before)) error(where, `<BatchRunner report> compares with the code lab "${before}", which is not in this lesson`);
+    }
     if (node.name === "FlightRecorder") {
       const source = String(attrValue(node, "source") ?? "");
-      if (!/\b(lab|replay):/.test(source)) error(where, "<FlightRecorder> needs a `source`: { lab: \"id of a code lab on the page\" } or { replay: \"a replay link\" }");
+      if (!/\b(lab|replay|clip):/.test(source)) error(where, "<FlightRecorder> needs a `source`: { lab: \"id of a code lab on the page\" }, { replay: \"a replay link\" } or { clip: { scene, code, duration } }");
       const named = /\blab:\s*"([^"]+)"/.exec(source)?.[1];
       if (named && !labIds.has(named)) error(where, `<FlightRecorder> names the code lab "${named}", which is not in this lesson`);
       const mode = attrValue(node, "mode");

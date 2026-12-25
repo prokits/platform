@@ -116,7 +116,7 @@ export function RestoreButton({ disabled, onRestore }: { disabled: boolean; onRe
   );
 }
 
-export function SolutionButton({ unlocked, open, failedRuns, onToggle, runs = "runs" }: { unlocked: boolean; open: boolean; failedRuns: number; onToggle: () => void; /** What this lab's runs are called: "searches". */ runs?: string }) {
+export function SolutionButton({ unlocked, open, short = false, failedRuns, onToggle, runs = "runs" }: { unlocked: boolean; open: boolean; /** Just "Hide" at every width: three tabs share the row. */ short?: boolean; failedRuns: number; onToggle: () => void; /** What this lab's runs are called: "searches". */ runs?: string }) {
   if (unlocked) {
     return (
       <button type="button" className={quietButton} onClick={onToggle} aria-label={open ? "Hide solution" : undefined} data-lab-solution="unlocked">
@@ -124,7 +124,7 @@ export function SolutionButton({ unlocked, open, failedRuns, onToggle, runs = "r
         {open ? (
           // With its tab open there is one more name in this row: on a phone the button gives way.
           <span>
-            Hide<span className="@max-md/lab:hidden"> solution</span>
+            Hide{!short && <span className="@max-md/lab:hidden"> solution</span>}
           </span>
         ) : (
           "Show solution"

@@ -4,21 +4,22 @@ import { Pencil } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { COURSE_TOOLBOX, type ProgramKind, type ToolboxEntry, resolveToolbox, toolboxStore } from "@/lib/python";
+import { COURSE_TOOLBOX, type ProgramKind, type ToolboxEntry, courseVersions, resolveToolbox, toolboxStore } from "@/lib/python";
 import { CodeEditor } from "./editor";
 import { CodeText } from "./inline";
 import { CodeLines } from "./static-code";
 
 /** The functions a lab with this `toolbox` list gets, kept current as the learner saves and edits them. */
-export function useToolbox(names: readonly string[] | undefined, lesson: string | null): { entries: ToolboxEntry[]; missing: string[] } | null {
+export function useToolbox(names: readonly string[] | undefined, lesson: string | null, /** The course's versions only, whatever the learner has saved. */ course = false): { entries: ToolboxEntry[]; missing: string[] } | null {
   // On the server, and until the page wakes up, nothing has been saved: the course's versions stand in.
   const saved = useSyncExternalStore(toolboxStore.subscribe, toolboxStore.get, toolboxStore.empty);
-  return useMemo(() => (names ? resolveToolbox(names, lesson, saved, COURSE_TOOLBOX) : null), [names, lesson, saved]);
+  return useMemo(() => (!names ? null : course ? courseVersions(names, lesson, COURSE_TOOLBOX) : resolveToolbox(names, lesson, saved, COURSE_TOOLBOX)), [names, lesson, saved, course]);
 }
 
 /** Where a toolbox function came from, as one sentence. */
-function origin(entry: ToolboxEntry, fromLab: boolean): string {
+function origin(entry: ToolboxEntry, fromLab: boolean, course: boolean): string {
   const call = `\`${entry.name}()\``;
+  if (course) return `The course's ${call}, so that this lab does the same for everybody.`;
   if (!entry.own) return entry.lesson ? `Using the course's ${call}. Yours from ${entry.lesson} isn't finished yet.` : `Using the course's ${call}.`;
   if (!fromLab) return entry.lesson ? `The course's version from ${entry.lesson}, with your changes.` : "The course's version, with your changes.";
   if (!entry.lesson) return entry.edited ? "Written by you, changed here since." : "Written by you.";
@@ -35,6 +36,7 @@ export function ToolboxPane({
   toolbox,
   kind,
   canEdit,
+  course = false,
   errorAt,
   className,
 }: {
@@ -42,6 +44,8 @@ export function ToolboxPane({
   kind: ProgramKind;
   /** False on a phone and in a read-only lab: the functions can be read, not changed. */
   canEdit: boolean;
+  /** The lab runs with the course's versions only. */
+  course?: boolean;
   /** The toolbox function the last run stopped in, and the line of its text. */
   errorAt?: { name: string; line: number };
   className?: string;
@@ -59,7 +63,8 @@ export function ToolboxPane({
             key={`${entry.name}@${entry.lesson}`}
             entry={entry}
             kind={kind}
-            canEdit={canEdit}
+            canEdit={canEdit && !course}
+            course={course}
             editing={editing === entry.name}
             errorLine={errorAt?.name === entry.name ? errorAt.line : undefined}
             onEdit={(on) => setEditing(on ? entry.name : null)}
@@ -79,6 +84,7 @@ function ToolboxFunction({
   entry,
   kind,
   canEdit,
+  course,
   editing,
   errorLine,
   onEdit,
@@ -86,6 +92,7 @@ function ToolboxFunction({
   entry: ToolboxEntry;
   kind: ProgramKind;
   canEdit: boolean;
+  course: boolean;
   editing: boolean;
   errorLine?: number;
   onEdit: (on: boolean) => void;
@@ -163,7 +170,7 @@ function ToolboxFunction({
         </div>
       </div>
       <p className="px-3 pb-1 text-[0.8125rem] leading-snug text-ink-3" data-toolbox-origin>
-        <CodeText text={origin(entry, fromLab)} />
+        <CodeText text={origin(entry, fromLab, course)} />
       </p>
       {problem && (
         <p className="px-3 pb-1 text-[0.8125rem] font-semibold leading-snug text-red" role="alert">

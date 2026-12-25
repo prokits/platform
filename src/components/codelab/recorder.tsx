@@ -494,7 +494,7 @@ function drawGrip(d: Drawing): void {
         const x0 = px(from);
         const x1 = Math.min(W, px(to));
         const item = now >= 0 ? layout.items[now] : null;
-        ctx.fillStyle = item ? (item.kind === "package" ? tokens["ink-3"] : tokens[ITEM_TONE[item.colour]]) : tokens["ink-4"];
+        ctx.fillStyle = item ? (itemName(item) === "package" ? tokens["ink-3"] : tokens[ITEM_TONE[item.colour]]) : tokens["ink-4"];
         ctx.fillRect(x0, item ? 0 : H * 0.3, Math.max(1, x1 - x0), item ? H : H * 0.4);
         const name = item ? itemName(item) : "";
         if (name && ctx.measureText(name).width <= x1 - x0 - 10) {

@@ -14,6 +14,7 @@ export type Motion = { keys: [t: number, dx: number, dy: number][]; loop?: boole
  * `soft: true` marks one that is solid but swallows sound, so a sonar hears nothing from it (see `softWorld`): a cushion, a curtain.
  * `motion` makes it move on a script (see `worldAt`).
  * `appears` is a time in seconds: it is not in the room before then (see `worldAt`), and no map shows it (see `standing`).
+ * 0 is a thing that was there all along and that nobody put on the map.
  */
 export type RectObstacle = { kind: "rect"; x: number; y: number; w: number; h: number; angle?: number; label?: string; glass?: boolean; soft?: boolean; motion?: Motion; appears?: number };
 export type CircleObstacle = { kind: "circle"; x: number; y: number; r: number; label?: string; glass?: boolean; soft?: boolean; motion?: Motion; appears?: number };
@@ -276,7 +277,7 @@ export function motionOffset(motion: Motion, t: number): Vec2 {
 
 /** True if anything in the world moves on a script, or is not there from the start. */
 export function hasMotion(world: World): boolean {
-  return world.obstacles.some((o) => o.appears !== undefined || (o.motion !== undefined && o.motion.keys.length > 0));
+  return world.obstacles.some((o) => (o.appears !== undefined && o.appears > 0) || (o.motion !== undefined && o.motion.keys.length > 0));
 }
 
 /** True once an obstacle is in the room. The hair's breadth is for a clock that adds up hundredths and lands just short. */

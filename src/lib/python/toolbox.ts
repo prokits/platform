@@ -42,6 +42,8 @@ export type ToolboxEntry = {
   own: boolean;
   /** The learner changed it in the drawer. */
   edited?: boolean;
+  /** The lab asks for the course's version whatever the learner has (`courseToolbox`), so the console has nothing to say about it. */
+  meant?: boolean;
 };
 
 /** Compare two lesson labels by their numbers: "3.4" comes before "3.10". No label sorts first. */
@@ -66,6 +68,26 @@ export function toolboxImports(code: string): string[] {
     }
   }
   return [...names];
+}
+
+/** What a lab with `courseToolbox` gives its programs: the course's version of each function, for everybody. */
+export function courseVersions(names: readonly string[], lesson: string | null, course: readonly CourseFunction[]): { entries: ToolboxEntry[]; missing: string[] } {
+  const { entries, missing } = resolveToolbox(names, lesson, {}, course);
+  return { entries: entries.map((entry) => ({ ...entry, meant: true })), missing };
+}
+
+/** Of `entries`, those a program needs to run: the functions it imports, the ones those import, and so on. */
+export function toolboxNeeds<T extends { name: string; source: string }>(code: string, entries: readonly T[]): T[] {
+  const needed = new Set<string>();
+  const queue = toolboxImports(code);
+  while (queue.length > 0) {
+    const name = queue.shift()!;
+    const entry = needed.has(name) ? undefined : entries.find((one) => one.name === name);
+    if (!entry) continue;
+    needed.add(name);
+    queue.push(...toolboxImports(entry.source));
+  }
+  return entries.filter((entry) => needed.has(entry.name));
 }
 
 /** True when the code mentions the toolbox module at all. */

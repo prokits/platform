@@ -6,12 +6,12 @@
  * Everything is in metres, +x right, +y up.
  */
 import type { Vec2 } from "@/lib/math/vec";
-import { type Behaviour, CARGO, DEFAULT_ROVER, OPEN_CLEARANCE, type Obstacle, OpenFloor, PAYLOAD, type Pose, REALISTIC, type RoverNoise, type RoverParams, TRACK_SEEDS, type World, compileWorld, discCollides, dropAt, insideSolid, packWorld, room, standing, streamFor, trackWorld, vacuumRoom, worldAt } from "@/lib/sim";
+import { type Behaviour, CARGO, DEFAULT_ROVER, OPEN_CLEARANCE, type Obstacle, OpenFloor, PAYLOAD, type Pose, REALISTIC, type RoverNoise, type RoverParams, TRACK_SEEDS, type World, compileWorld, discCollides, dropAt, insideSolid, packWorld, room, standing, streamFor, trackWorld, vacuumRoom, worldAt, building } from "@/lib/sim";
 import { BENCH_ARM, ITEMS, contacts } from "@/lib/sim/bench-arm";
 import { benchOf } from "./arm-bench";
-import { COURSE_SCENES, COURSE_SCENE_SUMMARIES, SHELF, trackScene, vacuumScene } from "./course-scenes";
+import { COURSE_SCENES, COURSE_SCENE_SUMMARIES, SHELF, buildingScene, trackScene, vacuumScene } from "./course-scenes";
 import { MAP_CELL } from "./lesson-map";
-import { type AppearingBox, type ArmScene, type BenchScene, type CheckSpec, DEFAULT_SEED, type LabKind, type LabVariant, type LabWorld, type MotorScene, type NoiseInput, type ProgramKind, type PythonScene, type RoverScene, type Scene, type SceneInput, type SceneView, isBench } from "./types";
+import { type AppearingBox, type ArmScene, type BenchScene, type CheckSpec, DEFAULT_SEED, type LabKind, type LabVariant, type LabWorld, type MotorScene, type NoiseInput, type ProgramKind, type PythonScene, type RoverInput, type RoverScene, type Scene, type SceneInput, type SceneView, isBench } from "./types";
 
 const PI = Math.PI;
 
@@ -456,6 +456,23 @@ export function generatedRoom(name: string): RoverScene | null {
   return rooms.get(seed) ?? null;
 }
 
+const buildings = new Map<number, RoverScene | null>();
+
+/**
+ * The scene of a generated building, by name: "building-12" is the building `building(12)` makes, with chapter 11's
+ * delivery rover in it. Null for a name that is not one, or a seed that makes no building.
+ */
+export function generatedBuilding(name: string): RoverScene | null {
+  const match = /^building-(\d{1,9})$/.exec(name);
+  if (!match) return null;
+  const seed = Number(match[1]);
+  if (!buildings.has(seed)) {
+    const made = building(seed);
+    buildings.set(seed, made ? buildingScene(seed, made) : null);
+  }
+  return buildings.get(seed) ?? null;
+}
+
 /** A lab with no robot has nowhere to be: this stands where other labs have a scene. */
 const NUMBERS: PythonScene = { kind: "python", title: "Console" };
 
@@ -466,7 +483,7 @@ export function resolveScene(kind: ProgramKind, input: SceneInput | undefined, f
   }
   if (input === undefined) return from ?? SCENES[DEFAULT_SCENE[kind]];
   if (typeof input === "string") {
-    const preset = (SCENES as Record<string, Scene>)[input] ?? generatedTrack(input) ?? generatedRoom(input);
+    const preset = (SCENES as Record<string, Scene>)[input] ?? generatedTrack(input) ?? generatedRoom(input) ?? generatedBuilding(input);
     if (!preset) throw new SceneError(`There is no scene called "${input}". The ${kind} scenes are: ${sceneNamesFor(kind).join(", ")}.`);
     if (preset.kind !== kind) throw new SceneError(`The scene "${input}" is a ${preset.kind} scene, but this lab's kind is "${kind}".`);
     return preset;
@@ -480,9 +497,10 @@ export function resolveScene(kind: ProgramKind, input: SceneInput | undefined, f
   const untitled = base === undefined && !from && (rest as { title?: string }).title === undefined;
   if (start.kind === "rover") {
     const { appear, shelf, map, ...overrides } = rest as Partial<Omit<RoverScene, "rover" | "map">> &
-      Partial<World> & { world?: Partial<World>; rover?: Partial<RoverParams> | "cargo"; appear?: AppearingBox | AppearingBox[]; shelf?: boolean; map?: boolean | { cell: number } };
+      Partial<World> & { world?: Partial<World>; rover?: RoverInput; appear?: AppearingBox | AppearingBox[]; shelf?: boolean; map?: boolean | { cell: number } };
     const world: World = { ...start.world, ...(overrides.world ?? {}) };
     const scene: Record<string, unknown> = { ...start };
+    let named: RoverInput | undefined;
     for (const [key, value] of Object.entries(overrides)) {
       if (value === undefined || key === "world") continue;
       if (key === "start") {
@@ -493,8 +511,11 @@ export function resolveScene(kind: ProgramKind, input: SceneInput | undefined, f
           world.start = value as World["start"];
         }
       } else if ((WORLD_KEYS as readonly string[]).includes(key)) (world as Record<string, unknown>)[key] = value;
-      // "cargo" is the rover with a full crate on, by name.
-      else if (key === "rover") scene.rover = roverChanges(start.rover, value as Partial<RoverParams> | "cargo");
+      else if (key === "rover") {
+        // An object replaces what the scene had, as it always did. A rover with a name goes on top of it.
+        if (typeof value !== "string") scene.rover = value;
+        else named = value as RoverInput;
+      }
       else if (key === "noise") scene.noise = noiseOf(value as NoiseInput);
       else scene[key] = value;
     }
@@ -503,7 +524,7 @@ export function resolveScene(kind: ProgramKind, input: SceneInput | undefined, f
     if (shelf !== undefined) withShelf(scene, world, shelf);
     if (appear !== undefined) world.obstacles = [...standing(world).obstacles, ...appearing(appear, world)];
     // A start and a pickup drawn at random stand somewhere from the first: the run's own seed moves them (`placed`).
-    const made = drawn({ ...(scene as RoverScene), kind: "rover", world }, DEFAULT_SEED);
+    const made = drawn(withRover({ ...(scene as RoverScene), kind: "rover", world }, named), DEFAULT_SEED);
     checkStart(made);
     return made;
   }
@@ -664,18 +685,18 @@ function checkStart(scene: RoverScene): void {
   }
 }
 
-/** A scene's changes to the rover with more put on top. "cargo" is the full crate; an object replaces what the scene had, as it always did. */
-function roverChanges(had: Partial<RoverParams> | undefined, more: Partial<RoverParams> | "cargo"): Partial<RoverParams> {
-  return more === "cargo" ? { ...(had ?? {}), ...CARGO } : more;
-}
-
 /**
- * A lab's scene with the lab's own rover on it: changes to the reference rover on top of the scene's, or "cargo"
- * for the rover with a full crate. Left out, the scene as it is.
+ * A lab's scene with the lab's own rover on it: changes to the reference rover on top of the scene's, "cargo" for the
+ * rover with a full crate, or "arm" for the rover with chapter 9's arm. Left out, the scene as it is.
  */
-export function withRover(scene: Scene, rover: Partial<RoverParams> | "cargo" | undefined): Scene {
+export function withRover<S extends Scene>(scene: S, rover: RoverInput | undefined): S {
   if (rover === undefined) return scene;
   if (scene.kind !== "rover") throw new SceneError("rover only means something in a rover lab.");
+  if (rover === "arm") {
+    if (!scene.stations?.length) throw new SceneError('rover="arm" needs a scene with stations for the arm to work at: "delivery-practice", or a building such as "building-1".');
+    return { ...scene, arm: true };
+  }
+  if (typeof rover === "string" && rover !== "cargo") throw new SceneError(`There is no rover called "${String(rover)}". rover is a set of changes to the reference rover, "cargo" or "arm".`);
   return { ...scene, rover: { ...(scene.rover ?? {}), ...(rover === "cargo" ? CARGO : rover) } };
 }
 
@@ -754,7 +775,7 @@ export function resolveWorlds(kind: ProgramKind, scene: Scene, variants: LabVari
     const roverOnly = variant.rover !== undefined || variant.payload !== undefined || variant.noise !== undefined || variant.knock !== undefined;
     if (world.kind === "rover") {
       if (variant.rover !== undefined || variant.payload !== undefined) {
-        world = { ...world, rover: { ...(world.rover ?? {}), ...(variant.rover === "cargo" ? CARGO : (variant.rover ?? {})) }, payload: variant.payload ?? world.payload };
+        world = { ...withRover(world, variant.rover), payload: variant.payload ?? world.payload };
       }
       if (variant.knock !== undefined) {
         const { t, angle } = variant.knock;

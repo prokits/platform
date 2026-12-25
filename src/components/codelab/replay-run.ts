@@ -83,6 +83,8 @@ export function useSeen(ref: RefObject<Element | null>, options: { rootMargin?: 
 /* -------------------------------------------------------------------------- */
 
 const listeners = new Set<() => void>();
+/** What the browser would not keep, for as long as the page is open. */
+const unkept = new Map<string, string>();
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
@@ -96,19 +98,20 @@ function subscribe(listener: () => void): () => void {
 function readStored(key: string | null): string | null {
   if (key === null) return null;
   try {
-    return window.localStorage.getItem(key);
+    return window.localStorage.getItem(key) ?? unkept.get(key) ?? null;
   } catch {
-    return null;
+    return unkept.get(key) ?? null;
   }
 }
 
-/** Keep a value under `key` (null forgets it) and tell every `useStored` on the page. A full or blocked store is not an error: the widget still works, it just will not remember. */
+/** Keep a value under `key` (null forgets it) and tell every `useStored` on the page. A full or blocked store is not an error: the widget still works, and remembers until the page is closed. */
 export function writeStored(key: string, value: string | null): void {
+  unkept.delete(key);
   try {
     if (value === null) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, value);
   } catch {
-    // Nothing to do.
+    if (value !== null) unkept.set(key, value);
   }
   for (const listener of [...listeners]) listener();
 }

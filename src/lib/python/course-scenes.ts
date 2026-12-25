@@ -9,7 +9,7 @@
  * shows only the part where things happen.
  */
 import { type Route, makeRoute, reverseRoute } from "@/lib/learn/route";
-import { CARGO, type Goal, type Obstacle, type Track, type World, boxOnLine, raceA, raceB, room, stationLoop, stoolLegs, testLoop } from "@/lib/sim";
+import { type Building, CARGO, type Goal, type Obstacle, REALISTIC, type Station, type Track, type World, boxOnLine, raceA, raceB, room, packageSpot, stationGoals, stationLoop, stoolLegs, testLoop } from "@/lib/sim";
 import { MAP_CELL } from "./lesson-map";
 import type { RoverScene, SceneItem } from "./types";
 
@@ -529,6 +529,61 @@ function corridorL(route: Route): RoverScene {
   };
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Chapter 11: fetch and deliver                                             */
+/* -------------------------------------------------------------------------- */
+
+/** The package where the arm finds it: on the shelf, across from the dock spot. */
+function packageOn(stations: readonly Station[]): SceneItem[] {
+  const shelf = stations.find((one) => one.id === "shelf");
+  return shelf ? [{ ...SHELF.item, ...packageSpot(shelf) }] : [];
+}
+
+/**
+ * The delivery rover: chapter 8's map and scanner, chapter 9's arm, and the wheels of a real rover. Which of the three
+ * realistic rovers it is goes by the building's number, so a building is always driven by the same one. Its gyro drifts
+ * a third as much as theirs: over a minute's errand theirs would put the arm a centimetre further out.
+ */
+function delivering(rover: number) {
+  return { map: { cell: MAP_CELL }, scanner: 36, arm: true, noise: { ...REALISTIC[rover % REALISTIC.length].noise, gyroDrift: 0.0001, range: 0.01 } } as const;
+}
+
+/**
+ * Lesson 11.1. The flat of chapter 8 with chapter 9's arm on the rover. The shelf's dock is where `shelf: true` has the
+ * rover park. Two things have moved: the bookshelf ends 0.4 m short of the bottom wall, so that the bay has a way
+ * out at both ends, and a drop table stands where the pillar was. The rover drives down the bay, stops at the shelf, goes
+ * on out at the bottom and along the wall to the table, and comes to both docks facing their way.
+ */
+const PRACTICE_STATIONS: Station[] = [
+  { id: "shelf", dock: { x: 0.85, y: -0.3, theta: -Math.PI / 2 } },
+  { id: "table", dock: { x: -0.25, y: -0.85, theta: Math.PI } },
+];
+const deliveryPractice: RoverScene = {
+  ...planFlat,
+  title: "Practice flat",
+  world: {
+    ...planFlat.world,
+    obstacles: [
+      { kind: "rect", x: 0.55, y: -0.1, w: 0.25, h: 1.2, label: "Bookshelf" },
+      ...planFlat.world.obstacles.filter(({ label }) => label !== "Bookshelf" && label !== "Pillar"),
+      { kind: "rect", x: -0.25, y: -0.55, w: 0.4, h: 0.25, label: "Drop table" },
+    ],
+    goals: stationGoals(PRACTICE_STATIONS),
+  },
+  stations: PRACTICE_STATIONS,
+  items: packageOn(PRACTICE_STATIONS),
+  decor: {
+    rooms: [{ x: 0, y: 0, w: 2.6, h: 2.2, tint: "sand" }],
+    rugs: [{ x: -0.62, y: -0.05, w: 0.5, h: 0.4, tint: "sky" }],
+  },
+  ...delivering(0),
+};
+
+/** A building from the generator (`building` in src/lib/sim/buildings.ts), with the delivery rover in it. */
+export function buildingScene(seed: number, { world, stations, decor }: Building): RoverScene {
+  return { kind: "rover", title: `Building ${seed}`, world, stations, decor, items: packageOn(stations), ...delivering(seed) };
+}
+
 export const COURSE_SCENES = {
   "first-room": firstRoom,
   "dark-room": darkRoom,
@@ -574,6 +629,7 @@ export const COURSE_SCENES = {
   "corridor-loop-clockwise": corridorLoop(CORRIDOR_ROUTES["corridor-loop-clockwise"]),
   "corridor-l": corridorL(CORRIDOR_ROUTES["corridor-l"]),
   "corridor-l-clockwise": corridorL(CORRIDOR_ROUTES["corridor-l-clockwise"]),
+  "delivery-practice": deliveryPractice,
 } satisfies Record<string, RoverScene>;
 
 /** One line about each, for the authoring docs and scene pickers. */
@@ -624,4 +680,5 @@ export const COURSE_SCENE_SUMMARIES: Record<CourseSceneName, string> = {
   "corridor-loop-clockwise": "The corridor loop, with the rover starting the other way round.",
   "corridor-l": "A 2.4 by 1.8 m room with an L-shaped block and a filled corner: a corridor 0.4 m wide and 6.29 m round, with one right-hand bend among the left-hand ones. 36-reading scanner.",
   "corridor-l-clockwise": "The L corridor, with the rover starting the other way round.",
+  "delivery-practice": "The flat of `plan-flat` with two stations: the bookshelf with the package on it, and a drop table in the open floor beside it. The rover carries chapter 9's arm and drives like a real one. `building-<number>`, such as `building-12`, is a building from the generator with the same rover in it.",
 };

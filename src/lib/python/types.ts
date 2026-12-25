@@ -7,6 +7,8 @@ import type { Behaviour, MotorParams, Pose, RoverNoise, RoverParams, World } fro
 import type { ArmPart, ItemColour, ItemKind } from "@/lib/sim/bench-arm";
 import type { Feed } from "@/lib/sim/bench-sim";
 import type { RunFacts, SearchPlan, Settings } from "@/lib/sim/reward-search";
+import type { Decor } from "@/lib/sim/buildings";
+import type { Station } from "@/lib/sim/stations";
 import type { ToolboxEntry } from "./toolbox";
 
 /** The robots a lab can be about. */
@@ -19,6 +21,12 @@ export type ProgramKind = LabKind | "python";
  * the simulator), which is its tyres, its slip and its drifting gyro. Its slip on a run also comes from the seed.
  */
 export type NoiseInput = RoverNoise | "realistic-1" | "realistic-2" | "realistic-3";
+
+/**
+ * A rover other than the scene's: changes to it, or one of the course's by name. "cargo" carries a full crate
+ * (`CARGO`). "arm" carries chapter 9's arm, for a scene with stations.
+ */
+export type RoverInput = Partial<RoverParams> | "cargo" | "arm";
 
 /** The region a viewport shows, in metres. */
 export type SceneView = { x: [number, number]; y: [number, number] };
@@ -75,6 +83,15 @@ export type RoverScene = {
   map?: { cell: number };
   /** Things on the furniture, such as the package on the flat's bookshelf (`shelf: true`). */
   items?: SceneItem[];
+  /**
+   * Where a rover's arm can work: the bookshelf with the package and the drop table, each with its dock. The program
+   * reads them as `task.stations`. The furniture itself is in the world, as obstacles; the package is one of `items`.
+   */
+  stations?: Station[];
+  /** Floors and rugs, for the picture of a building only. */
+  decor?: Decor;
+  /** Chapter 9's arm stands on the rover (`rover="arm"`), reaching out to its right. For a scene with stations. */
+  arm?: boolean;
   /** The lesson drives: this built-in behaviour has the wheels, and the program's own drive commands are ignored. Set by the lab's `autopilot`. */
   autopilot?: Behaviour;
 };
@@ -200,13 +217,13 @@ export function isBench(scene: Scene | undefined): scene is BenchScene {
  */
 export type SceneInput =
   | string
-  | (Partial<Omit<RoverScene, "kind" | "world" | "rover" | "randomStart" | "noise" | "map">> &
+  | (Partial<Omit<RoverScene, "kind" | "world" | "rover" | "randomStart" | "noise" | "map" | "arm">> &
       Partial<Omit<World, "start">> & {
         start?: Pose | "random";
         noise?: NoiseInput;
         base?: string;
         world?: Partial<World>;
-        rover?: Partial<RoverParams> | "cargo";
+        rover?: RoverInput;
         /** Boxes put down while the program runs. They replace any the scene already had; `[]` takes those away. */
         appear?: AppearingBox | AppearingBox[];
         /** The flat only (`plan-flat`): the package on the bookshelf's bottom shelf, and the goal "shelf" beside it. */
@@ -227,8 +244,8 @@ export type LabVariant = {
   label?: string;
   /** A scene name, or an object. An object without `base` changes the lab's own scene, not the plainest preset. */
   scene?: SceneInput;
-  /** Rover only: changes to the rover itself, on top of the scene's. "cargo" is the rover carrying a full crate (`CARGO`). */
-  rover?: Partial<RoverParams> | "cargo";
+  /** Rover only: changes to the rover itself, on top of the scene's, or a rover by name. */
+  rover?: RoverInput;
   /** Rover only: imperfections, on top of the scene's and the lab's: `{ wheelBias: 0.006 }`, or "realistic-1". */
   noise?: NoiseInput;
   /** Rover only: put the package on the rover (true) or take it off (false). */
@@ -346,7 +363,7 @@ export type CheckSpec =
   /** Arm: an object lies inside a zone at the end and the gripper has let go of it. */
   | (CheckBase & { type: "placed"; object: string; zone: string })
   /** Escape hatch: a Python expression, evaluated in the learner's namespace with `sim` in scope. Truthy passes. */
-  | (CheckBase & { type: "expr"; python: string; label: string })
+  | (CheckBase & { type: "expr"; python: string; label: string; /** Said when it passes, in place of "Yes.", filled in as `fail` is: "Delivered at {sim.delivered_at:.1f} s." */ pass?: string })
   /**
    * Rover, on a track scene: drive `count` laps. A lap counts when the rover's centre crosses the start line in the
    * track's direction after going round the far half. With `maxLapTime`, each of those laps takes no longer than
@@ -473,9 +490,17 @@ export type RunOutcome = {
   logged?: Record<string, LoggedValue>;
   /** True when this world was not judged: it had `checks: []`. */
   unjudged?: boolean;
+  /** A run sorted by a report (`causes` in the request) that did not pass: the first thing that went wrong. */
+  cause?: RunCause;
   /** A settings search: what it found. Missing when the reward could not be worked out. */
   found?: SearchFound;
 };
+
+/** A cause of failure the author names: Python on `sim`, as in a lab's notes (`sim.error` is the kind of error the program stopped on). */
+export type ReportCause = { when: string; text: string };
+
+/** What went wrong first in a failed run, in words other runs can share, and when, s. */
+export type RunCause = { text: string; t: number };
 
 /* -------------------------------------------------------------------------- */
 /*  Settings searches (lesson 10.4)                                           */
@@ -597,7 +622,7 @@ export const DEFAULT_SEED = 7;
  * motor: angle, speed, input
  */
 export type FrameLayout =
-  | { kind: "rover"; stride: number; lineSensors: number }
+  | { kind: "rover"; stride: number; lineSensors: number; /** A rover with an arm: where the arm's columns start (`arm-rover.ts` writes and reads them). */ arm?: number }
   | { kind: "arm"; stride: number; joints: number; objects: number }
   | { kind: "bench"; stride: number; items: { kind: ItemKind; colour: ItemColour; /** It comes from the feeder, so it is one to sort. */ fed: boolean }[] }
   | { kind: "motor"; stride: number };
@@ -711,6 +736,8 @@ export type RunRequest = {
   log?: string[];
   /** Remarks to make about a run when their condition holds. */
   notes?: LabNote[];
+  /** A report: say why each failed run failed (`outcome.cause`). The author's own causes come first, the lab's after them. */
+  causes?: ReportCause[];
   /**
    * The program is a `reward(s)`: search for the settings of a line follower that earn the most by it, then drive the
    * best ones in `scene`. The laps and the tape are judged by `checks`.

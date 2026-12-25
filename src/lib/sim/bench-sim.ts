@@ -17,6 +17,7 @@ import {
   type BenchInput,
   type ItemColour,
   type ItemKind,
+  itemName,
   type Joints,
   type Shape,
   type Solid,
@@ -58,6 +59,20 @@ export type LiveItem = {
   dropped: boolean;
   /** It came from the feeder, so it counts in the results. */
   fed: boolean;
+  /** It stands somewhere the arm is not: the arm's rover has driven away from it. Nothing here touches it or moves it. */
+  away?: boolean;
+};
+
+/** Something an item can stand on, level with the table top (y = −0.10), from x to x. */
+export type Ground = { name: string; from: number; to: number };
+
+/** What is round the arm when it does not stand on its bench but on something that moves: a rover at a station, or between two. */
+export type Surroundings = {
+  ground: Ground[];
+  /** Everything fixed the arm could touch, the ground itself included. */
+  solids: Solid[];
+  /** The floor under the ground, m: where an item that misses the ground ends up. */
+  floor: number;
 };
 
 export type BenchEvent =
@@ -115,9 +130,6 @@ const degrees = (radians: number) => {
   return whole < 0 ? `−${-whole}` : String(whole);
 };
 const plain = (value: number, digits = 2) => String(Number(value.toFixed(digits)));
-/** An item as the console and `arm.holding()` name it: colour then kind. A package is cardboard, with no colour to name. */
-const nameOf = (item: { kind: ItemKind; colour: ItemColour }) => (item.kind === "package" ? "package" : `${item.colour} ${item.kind}`);
-
 /** The items a feed brings, in order. The same seed always gives the same items. */
 export function feedItems(feed: Feed): { kind: ItemKind; colour: ItemColour; x: number }[] {
   const rng = createRng(feed.seed);
@@ -150,7 +162,11 @@ export class BenchSim {
   readonly events: BenchEvent[] = [];
 
   /** The table, the lips and whatever is fixed to the table. */
-  private readonly fixed: Solid[];
+  private fixed: Solid[];
+  /** What items can stand on: the whole table, on the bench. */
+  private ground: Ground[] = [{ name: "the table", from: BENCH_ARM.table.minX, to: BENCH_ARM.table.maxX }];
+  /** Where an item that misses the ground stops falling, m. */
+  private floor = BENCH_ARM.table.y - BENCH_SIM.fallOut;
   /** The lips, joined where two bins share one: from x to x, with the bin that opens on each side (null for table). */
   private readonly ridges: { from: number; to: number; left: Bin | null; right: Bin | null }[];
   private readonly queue: { kind: ItemKind; colour: ItemColour; x: number }[];
@@ -202,6 +218,30 @@ export class BenchSim {
     if (this.queue.length > 0) this.feedNext();
   }
 
+  /** Put other things round the arm: what a rover under it has driven up to, or away from. Items keep their places until `move` gives them new ones. */
+  surround({ ground, solids: around, floor }: Surroundings): void {
+    this.ground = ground;
+    this.fixed = around;
+    this.floor = floor;
+  }
+
+  /** An item the arm does not hold is somewhere else across the arm now, or nowhere near it (null). */
+  move(id: number, x: number | null): void {
+    const item = this.items[id];
+    item.away = x === null;
+    if (x !== null) item.x = x;
+  }
+
+  /** The name of what is under a place across the arm, at the height of the table: null over a gap, or past the end. */
+  under(x: number): string | null {
+    return this.ground.find((one) => x >= one.from && x <= one.to)?.name ?? null;
+  }
+
+  /** The fingers are shut, or closing. */
+  get closed(): boolean {
+    return this.closing;
+  }
+
   // What a program can ask.
 
   /**
@@ -248,7 +288,7 @@ export class BenchSim {
 
   /** The held item, colour then kind ("red box"; a package is just "package"), or null. */
   holding(): string | null {
-    return this.held ? nameOf(this.held) : null;
+    return this.held ? itemName(this.held) : null;
   }
 
   /** What is on the pad: colour, kind and the x of its middle, or null while the pad is empty. Only the sorting bench has the camera. */
@@ -375,11 +415,11 @@ export class BenchSim {
   // The fingers.
 
   /** The item the grasp point is inside, if any: above its bottom, and between its sides at that height. */
-  private under(): { item: LiveItem; height: number } | null {
+  private inGrasp(): { item: LiveItem; height: number } | null {
     const hand = handOf(this.q);
     const point = { x: hand.x, y: hand.y - BENCH_ARM.gripper.grasp };
     for (const item of this.items) {
-      if (item.state !== "standing") continue;
+      if (item.state !== "standing" || item.away) continue;
       const height = point.y - item.bottom;
       if (height <= 0 || height > ITEMS[item.kind].height) continue;
       if (Math.abs(point.x - item.x) <= Math.max(halfWidthAt(item.kind, height), 1e-6)) return { item, height };
@@ -402,7 +442,7 @@ export class BenchSim {
       this.fingerTime = 0;
       return;
     }
-    const found = this.under();
+    const found = this.inGrasp();
     // The fingers stop on the sides of whatever is between them, and push it to their middle on the way.
     const stop = found ? halfWidthAt(found.item.kind, Math.min(found.height, ITEMS[found.item.kind].height)) : 0;
     this.half = Math.max(stop, this.half - rate * (before - this.fingerTime));
@@ -463,7 +503,7 @@ export class BenchSim {
   private around(): { solid: Solid; item: LiveItem | null }[] {
     const out: { solid: Solid; item: LiveItem | null }[] = this.fixed.map((solid) => ({ solid, item: null }));
     for (const item of this.items) {
-      if (item.state === "standing") out.push({ solid: { name: `the ${item.kind}`, shape: itemShape(item.kind, item.x, item.bottom) }, item });
+      if (item.state === "standing" && !item.away) out.push({ solid: { name: `the ${item.kind === "parcel" ? "package" : item.kind}`, shape: itemShape(item.kind, item.x, item.bottom) }, item });
     }
     return out;
   }
@@ -501,6 +541,11 @@ export class BenchSim {
     if (!held) return false;
     const lowered: Shape = itemShape(held.kind, handOf(q).x, held.bottom - 0.0005);
     return this.around().some(({ solid }) => gap(lowered, solid.shape) < -TOUCH);
+  }
+
+  /** True while the held item rests on something, which then carries its weight. */
+  get resting(): boolean {
+    return this.supported(this.q);
   }
 
   /** Which joints are asked for more than they can give in a pose, holding what the arm holds. */
@@ -577,15 +622,15 @@ export class BenchSim {
     this.forget();
   }
 
-  /** A new contact: counted, and named in the console. A held item coming to rest on the table is neither. */
+  /** A new contact: counted, and named in the console. A held item coming to rest on the table, or whatever else items stand on, is neither. */
   private touch(pair: { part: ArmPart; with: string }, t: number): void {
     const key = `${pair.part}|${pair.with}`;
     if (this.touching.has(key)) return;
     this.touching.add(key);
-    if (pair.part === "held item" && pair.with === "the table") return;
+    if (pair.part === "held item" && this.ground.some((one) => one.name === pair.with)) return;
     this.collisions += 1;
     this.events.push({ t, type: "contact", part: pair.part, with: pair.with });
-    const what = pair.part === "held item" && this.held ? `The ${nameOf(this.held)}` : "The arm";
+    const what = pair.part === "held item" && this.held ? `The ${itemName(this.held)}` : "The arm";
     this.events.push({ t, type: "note", text: `${what} touched ${pair.with}.` });
   }
 
@@ -613,7 +658,7 @@ export class BenchSim {
         // It comes down onto the table first, then rolls.
         if (item.bottom > table.y) item.bottom = Math.max(table.y, item.bottom - 0.2 * dt);
         const next = item.x + way * BENCH_SIM.roll * dt;
-        const blocked = this.around().some(({ solid, item: other }) => other !== item && solid.name !== "the table" && gap(itemShape(item.kind, next, table.y), solid.shape) < -TOUCH);
+        const blocked = this.around().some(({ solid, item: other }) => other !== item && !this.ground.some((one) => one.name === solid.name) && gap(itemShape(item.kind, next, table.y), solid.shape) < -TOUCH);
         if (blocked) {
           item.state = "standing";
           item.bottom = table.y;
@@ -622,7 +667,7 @@ export class BenchSim {
         }
         item.spin += (way * BENCH_SIM.roll * dt) / w;
         item.x = next;
-        if (item.x > table.maxX || item.x < table.minX) {
+        if (this.under(item.x) === null) {
           item.state = "falling";
           this.fallSpeed.set(item.id, 0);
         }
@@ -633,10 +678,10 @@ export class BenchSim {
       this.fallSpeed.set(item.id, speed);
       const before = item.bottom;
       item.bottom -= speed * dt;
-      const offTable = item.x > table.maxX || item.x < table.minX;
+      const offTable = this.under(item.x) === null;
       if (offTable || item.bin) {
         // Past the table's end, or through a bin's opening: it keeps falling until it is out of the way.
-        const floor = table.y - (item.bin ? BENCH_SIM.binDepth : BENCH_SIM.fallOut);
+        const floor = item.bin ? table.y - BENCH_SIM.binDepth : this.floor;
         if (item.bottom <= floor) {
           item.bottom = floor;
           item.state = item.bin ? "binned" : "off";
@@ -698,7 +743,7 @@ export class BenchSim {
       // Still above the table: has it met the top of the pedestal, or of something standing there?
       const tops: { from: number; to: number; top: number }[] = [{ from: -pedestal.width / 2, to: pedestal.width / 2, top: 0 }];
       for (const { solid, item: other } of this.around()) {
-        if (other === item || (!other && !solid.name.startsWith("the tall"))) continue;
+        if (other === item || (!other && !STANDING_TALL.includes(solid.name))) continue;
         const shape = solid.shape;
         if (shape.kind === "rect") tops.push({ from: shape.minX, to: shape.maxX, top: shape.maxY });
         else tops.push({ from: Math.min(shape.a.x, shape.b.x) - shape.r, to: Math.max(shape.a.x, shape.b.x) + shape.r, top: Math.max(shape.a.y, shape.b.y) + shape.r });
@@ -712,5 +757,8 @@ export class BenchSim {
     return { x: item.x, bin: null };
   }
 }
+
+/** Fixed things an item can land on, and tips off: they stand up from the ground. */
+const STANDING_TALL: readonly string[] = ["the tall box", "the books"];
 
 const clampBetween = (value: number, low: number, high: number) => (low > high ? (low + high) / 2 : Math.min(high, Math.max(low, value)));

@@ -90,6 +90,7 @@ task.map                      # the room as rows of text, the top row first: "#"
 task.cell                     # the side of one cell of the map, m
 task.top_left                 # (x, y): the map's top-left corner, in the room's frame
 task.goal                     # (x, y): the middle of the goal, in the room's frame
+task.stations                 # {"shelf": (x, y, theta), ...}: each station's dock, where to park and which way to face (a rover with an arm)
 ```
 
 These are the facts a lesson gives the robot, not things it senses: that is why they are not on `robot`.
@@ -100,6 +101,7 @@ These are the facts a lesson gives the robot, not things it senses: that is why 
 - **`task.random_pose()`** is drawn evenly over the open floor, facing anywhere from -π to π, from a stream of its own: a run draws the same poses every time, another `seed` draws others, and asking for poses changes nothing else about the run (neither the sensors' noise nor Python's `random`).
 - **`task.map`** is a tuple of strings, so it cannot be changed by accident: `grid = list(task.map)` is a copy whose rows can be replaced. `task.map[row][col]` is one cell, the row first; rows count down from the top and columns from the left, both from 0. A cell is blocked when any part of an obstacle lies in it. The walls are the map's edge. In `plan-flat` it is 22 rows of 26, 80 cells blocked. Only some rooms have one: elsewhere `task.map`, `task.cell` and `task.top_left` raise "This lesson gives no map of its room, so there is no task.map." How a scene gets a map is in [codelab.md](codelab.md#the-map-a-lesson-gives-taskmap). A box that is put down while the program runs is not on it.
 - **`task.goal`** is the room's first goal, whatever the lab checks. In a room with none it raises "There is no goal in this lesson's room, so there is no task.goal."
+- **`task.stations`** can be read and not changed. In a room without stations it raises "There are no stations in this scene.", and for a name that is none "There is no station called 'desk'. `task.stations` is looked up by name: 'shelf' or 'table'."
 - **None of them takes time**, and `scan_at` is made to be called a great deal: see "How fast a filter runs" in [codelab.md](codelab.md#how-fast-a-filter-runs).
 - **On a real robot** every one of them raises "This lesson's task data is only available in the simulator." In an arm, motor or no-robot lab, the error says that there is no rover.
 
@@ -137,6 +139,7 @@ task.bins                     # {"red": (-0.12, -0.04), ...}: each bin's middle 
 - **Holding.** The fingers hold an item when they close with their tips inside it, at least 5 mm below its top, and friction carries it. A round item gripped far from its middle height squirts out. A joint that would need more than its 0.6 N·m (shoulder) or 0.5 N·m (elbow) gives way, and the arm sinks.
 - **`arm.look()`** sees the pad on the table and nothing else, takes no time and has no noise. `colour` is "red", "blue" or "yellow" and `kind` "box", "can" or "bottle". Where there is no such pad it raises "There is no camera over a pad in this scene."
 - **`task.bins`** can be read and not changed. Without bins it raises "There are no bins in this scene.", and for a name that is no colour "There is no bin called 'red can'. `task.bins` is looked up by colour: 'red', 'blue' or 'yellow'."
+- **On a rover** (`rover="arm"`, chapter 11) the same calls work at a station. `arm.joints()`, `arm.tip()` and `arm.holding()` answer anywhere, and `arm.move_joints([1.571, 0])`, straight up, is allowed anywhere. Everything else needs the rover docked, its middle within 5 cm of the dock spot and its heading within 0.2 rad: otherwise `NotDocked` says "The arm can only reach a station when the rover is docked at it." and how the rover stands. `arm.look()` gives `(None, "package", x)` at the shelf, with x measured across from the shoulder of the rover as it is parked, and `None` where the station is empty. The wheels stay still while either joint is more than 0.05 rad from straight up, and the console says so once. More in [codelab.md](codelab.md#the-rover-with-an-arm-what-chapter-11-adds).
 - **An older arm** in the scenes `reach-targets` and `pick-and-place`, seen from above, answers the same calls but `look`, with links of 0.30 and 0.25 m. No lesson uses it.
 
 What a lesson can put on the bench, and what a lab checks and records there, is in [codelab.md](codelab.md#the-arm-on-its-bench-what-chapter-9-adds).

@@ -30,7 +30,7 @@ export function Item({ kind, colour, x, bottom = BENCH_ARM.table.y, spin }: { ki
   const height = w.s(item.height);
   const left = w.x(x) - width / 2;
   const top = w.y(bottom + item.height);
-  const paint = kind === "package" || kind === "tall box" ? CRATE : COLOUR[colour];
+  const paint = kind === "package" || kind === "parcel" || kind === "tall box" ? CRATE : COLOUR[colour];
   const lip = Math.max(1.5, Math.min(3, height * 0.12));
   if (item.round) {
     // A bottle lying on its side, seen end on: a circle, with the ring of its base.
@@ -64,7 +64,7 @@ export function Item({ kind, colour, x, bottom = BENCH_ARM.table.y, spin }: { ki
           <rect x={left} y={top + height * 0.74} width={width} height={1.5} fill={paint.edge} opacity={0.55} />
         </>
       )}
-      {kind === "package" && <rect x={left + width * 0.4} y={top} width={width * 0.2} height={height - lip} fill="var(--crate-tape)" />}
+      {(kind === "package" || kind === "parcel") && <rect x={left + width * 0.4} y={top} width={width * 0.2} height={height - lip} fill="var(--crate-tape)" />}
       {kind === "tall box" && (
         <>
           <rect x={left} y={top + height * 0.22} width={width} height={Math.max(2, height * 0.05)} fill="var(--crate-tape)" />

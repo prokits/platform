@@ -5,6 +5,7 @@ import { DriveReplay } from "@/components/robot/teach-recorder/drive-replay";
 import { Button } from "@/components/ui/button";
 import { readDriveLink } from "@/lib/learn/drive-link";
 import { type ReplaySpec, SIM_VERSION, readReplayLink, unpackReplay } from "@/lib/python";
+import { SPEEDS } from "./controller";
 import { FromSpec } from "./flight-recorder";
 import { SetupProblem } from "./recorder-deck";
 import { CodeLines } from "./static-code";
@@ -92,7 +93,7 @@ export function ReplayLab() {
         {held ? (
           <div className="rounded-xl border-2 border-line bg-surface px-5 py-4 text-[0.9375rem] font-medium leading-snug text-ink-2">The run is not shown until you choose to play it on this version.</div>
         ) : (
-          <FromSpec spec={spec} mode="full" caption={spec.t !== undefined ? `Opened at ${spec.t.toFixed(2)} s, the moment its author picked.` : undefined} />
+          <FromSpec spec={spec} mode="full" speeds={SPEEDS} caption={spec.t !== undefined ? `Opened at ${spec.t.toFixed(2)} s, the moment its author picked.` : undefined} />
         )}
       </div>
     </div>

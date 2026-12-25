@@ -8,7 +8,7 @@
  * - For hardware runs this is where robot commands leave the worker's world and reach the adapter.
  */
 import { KEEPALIVE_MS, type RobotAdapter, TELEMETRY_MS } from "./hardware";
-import type { Batch, CheckSpec, FrameLayout, FromWorker, LabError, LabNote, LabWorld, RunOutcome, RunRequest, RunTarget, Scene, SearchRound, ToWorker } from "./types";
+import type { Batch, CheckSpec, FrameLayout, FromWorker, LabError, LabNote, LabWorld, ReportCause, RunOutcome, RunRequest, RunTarget, Scene, SearchRound, ToWorker } from "./types";
 import type { RoverNoise } from "@/lib/sim";
 import type { SearchPlan } from "@/lib/sim/reward-search";
 import type { ToolboxEntry } from "./toolbox";
@@ -247,6 +247,8 @@ export type RunOptions = {
   log?: string[];
   /** Remarks to make about a run when their condition holds: see `LabNote`. */
   notes?: LabNote[];
+  /** Say why each failed run failed (`outcome.cause`), for a report: these first, then what the lab itself makes of it. An empty list asks for the lab's alone. */
+  causes?: ReportCause[];
   /** The program is a `reward(s)`: search with it, then drive the best settings in `scene`. */
   search?: SearchPlan;
 };
@@ -338,6 +340,7 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
       saves: options.saves,
       log: options.log,
       notes: options.notes,
+      causes: options.causes,
       search: options.search,
     };
     let robotName: string | undefined;

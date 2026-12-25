@@ -230,9 +230,10 @@ export type Moment = {
 
 export type SavedExplanation = { moment: Moment; text: string; link?: string };
 
-/** "2.35 s", "2.35 s in Wall at 1.0 m", "2.35 s, seed 12". */
-export function momentText(moment: Moment): string {
-  return `${moment.t.toFixed(2)} s${moment.label ? ` in ${moment.label}` : ""}${moment.seed !== undefined ? `, seed ${moment.seed}` : ""}`;
+/** "2.35 s", "2.35 s in Wall at 1.0 m", "2.35 s, seed 12". A building is called by its seed already: "11.80 s in Building 93". */
+export function momentText({ t, label, seed }: Moment): string {
+  const said = seed === undefined || label?.endsWith(` ${seed}`);
+  return `${t.toFixed(2)} s${label ? ` in ${label}` : ""}${said ? "" : `, seed ${seed}`}`;
 }
 
 /** True when the answer is ready to save: a moment chosen and enough words about it. */

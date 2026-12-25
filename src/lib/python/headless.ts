@@ -5,8 +5,8 @@
 import { COURSE_TOOLBOX } from "./course-toolbox";
 import { Recording } from "./recording";
 import { DEFAULT_MAX_TIME, type RunHandle, startRun } from "./runtime";
-import { type ToolboxEntry, resolveToolbox, toolboxImports, toolboxStore, usesToolbox } from "./toolbox";
-import type { CheckSpec, LabNote, LabWorld } from "./types";
+import { type ToolboxEntry, courseVersions, resolveToolbox, toolboxImports, toolboxStore, usesToolbox } from "./toolbox";
+import type { CheckSpec, LabNote, LabWorld, ReportCause } from "./types";
 
 export type HeadlessOptions = {
   code: string;
@@ -22,8 +22,12 @@ export type HeadlessOptions = {
   lesson?: string | null;
   /** The toolbox to run with, instead of working it out from the program's imports and `lesson`. */
   toolbox?: ToolboxEntry[];
+  /** Take every toolbox function from the course, whatever the learner has saved: for a run whose numbers a lesson quotes. */
+  courseToolbox?: boolean;
   /** Things to say about each run, as a code lab's `notes`: they come back in each recording's outcome. */
   notes?: LabNote[];
+  /** Say why each failed run failed, for a report: see `RunOptions.causes`. */
+  causes?: ReportCause[];
   /** Told as each world's run ends, in order, before `done`: for a widget that shows them one by one. */
   each?: (world: number, take: Recording) => void;
 };
@@ -50,9 +54,11 @@ export function computeRuns(options: HeadlessOptions, done: (result: HeadlessRes
     return { stop: () => void (stopped = true) };
   }
   // A program that imports from the toolbox gets what it asks for: the learner's own functions, or the course's.
-  const toolbox = options.toolbox ?? (usesToolbox(options.code) ? resolveToolbox(toolboxImports(options.code), options.lesson ?? null, toolboxStore.get(), COURSE_TOOLBOX).entries : undefined);
+  const names = toolboxImports(options.code);
+  const lesson = options.lesson ?? null;
+  const toolbox = options.toolbox ?? (usesToolbox(options.code) ? (options.courseToolbox ? courseVersions(names, lesson, COURSE_TOOLBOX) : resolveToolbox(names, lesson, toolboxStore.get(), COURSE_TOOLBOX)).entries : undefined);
   return startRun(
-    { code: options.code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks: options.checks ?? [], maxTime: options.maxTime ?? DEFAULT_MAX_TIME, target: "sim", toolbox, notes: options.notes },
+    { code: options.code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks: options.checks ?? [], maxTime: options.maxTime ?? DEFAULT_MAX_TIME, target: "sim", toolbox, notes: options.notes, causes: options.causes },
     {
       onPhase: (now) => phase?.(now),
       onStarted: (world, layout) => takes[world]?.start(layout),

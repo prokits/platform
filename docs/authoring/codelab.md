@@ -86,14 +86,14 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 | `noise` | `RoverNoise` | none | Rover only. `{ range, wheelSlip, wheelBias, gyro, gyroDrift, line }`, all optional, or one of the course's realistic rovers by name: `"realistic-1"`, `"realistic-2"`, `"realistic-3"` (see [Realistic rovers](#realistic-rovers-a-gyro-that-drifts)). Seeded, so every run is the same. |
 | `variants` | `LabVariant[]` | none | Run the program once in each of these cases instead of once in `scene`. See [Variants](#variants-one-program-several-worlds). |
 | `require` | `number` | all of them | How many of the `variants` must pass. A case with `checks: []` is not counted. |
-| `rover` | `Partial<RoverParams> \| "cargo"` | the scene's | Rover labs: this lab's rover, in every case that names none of its own. `"cargo"` is the rover with the crate on: slower to answer, as lessons 5.7 and 5.8 need. |
+| `rover` | `Partial<RoverParams> \| "cargo" \| "arm"` | the scene's | Rover labs: this lab's rover, in every case that names none of its own. `"cargo"` is the rover with the crate on: slower to answer, as lessons 5.7 and 5.8 need. `"arm"` carries chapter 9's arm, in a scene with stations. See [The rover with an arm](#the-rover-with-an-arm-what-chapter-11-adds). |
 | `autopilot` | a built-in behaviour | none | Rover labs: the lesson drives, and the program senses and plots. See [A rover the lesson drives](#a-rover-the-lesson-drives-autopilot). |
 | `log` | `string[]` | none | Keep a run log under the code: one row per run with these variables' values and how the run did. See [The run log](#the-run-log). |
 | `notes` | `LabNote[]` | none | Things to say about a run beyond its checks. See [Notes](#notes-something-to-say-beyond-the-checks). |
 | `project` | `LabProject` | none | A second button that runs the program in many worlds at once, and is what passes the lab. See [Projects](#projects-one-press-many-worlds). |
 | `realism` | `{ label, noise }` | none | Rover labs: a switch in the bar that adds this noise to every case while it is on: `{ label: "Real sensors", noise: { line: 0.03 } }`. |
 | `consoleLines` | `number` | `5` | How many lines of console show without scrolling, from 3 to 30. The Plot tab is the same height. |
-| `hints` | `string[]` | none | Up to three hints, from a nudge to nearly the answer. See [Hints](#hints). |
+| `hints` | `string[]` | none | Up to four hints, from a nudge to nearly the answer. See [Hints](#hints). |
 | `blankChoices` | `string[][]` | none | On a phone, a list to pick from for each `___` in the starter, in order. See [Blanks](#blanks). |
 | `beside` | `"joint-space" \| "speed" \| "effort"` | none | Arm labs on the bench: the square of all poses, or a bar for each joint, in step with the picture. See [Beside the picture](#beside-the-picture-beside). |
 | `recorder` | `Lane[]` | `["wheels"]` for a rover lab | The lanes of the strip under the picture. `[]` hides it. See [Recorder strip](#recorder-strip). |
@@ -104,6 +104,7 @@ code lab per step. `/dev/lesson-lab` shows one inside a lesson.
 | `show` | `{ range?: boolean, heading?: boolean, coverage?: boolean }` | decided by the program and the checks | Rover labs: draw the distance sensor and its Range readout, or the Heading readout, whatever the program does (`true`), or never (`false`). See [The sensor in the picture](#the-sensor-in-the-picture). `coverage` tints the floor the rover has been over and shows the Covered readout; a lab with a `coverage` check has both without asking. See [Coverage](#coverage-getting-stuck-and-floor-that-ends). |
 | `saves` | `string[]` | none | Functions to keep when the lab passes: `saves={["forward", "turn"]}`. See [The toolbox](#the-toolbox-functions-kept-between-labs). |
 | `toolbox` | `string[]` | none | Functions from earlier labs this lab's programs may import: `toolbox={["forward", "turn"]}`. Adds a Toolbox tab beside `main.py`. |
+| `courseToolbox` | `boolean` | `false` | With `toolbox`: the course's own functions for everybody, not the learner's. See [One set of functions for everybody](#one-set-of-functions-for-everybody-coursetoolbox). |
 | `lesson` | `string` | the page's lesson | The lesson the lab belongs to, as `"3.4"`. Inside a lesson it is read from the page; give it only where there is none. It decides which version of a toolbox function the lab gets and where a saved one is filed. |
 | `height` | `number` | `500`, plus the strips | Height in pixels of the editor and the simulation column when they sit side by side. Left out, it is 500 plus the height of the recorder strip and the row of variant chips, so the picture keeps its size. |
 | `readOnly` | `boolean` | `false` | The code can be run but not changed, and nothing is saved. Use it for demonstrations. |
@@ -367,6 +368,7 @@ The escape hatch. `python` is one expression, evaluated after the run in the lea
 | `source` | any | the text of the program that ran, for a note about how it is written |
 | `joints`, `tip`, `holding`, `objects`, `reached` | arm | final joint angles, tip `(x, y)`, what is held (`"red box"`) or `None`, `{id: [x, y]}` (the arm seen from above only), target ids touched |
 | `collisions`, `sorted`, `wrong`, `dropped` | arm on its bench | how many times something was touched; how many fed items ended in the bin of their colour, in another bin, and anywhere else |
+| `delivered`, `parked`, `package` and others | rover with an arm | how the delivery went: [the table in chapter 11's section](#docked-and-the-arms-rules) |
 | `angle`, `speed`, `input` | motor | final values |
 | `height` (the name the scene gives) | motor, in a scene with [`shown`](#a-height-not-an-angle-shown) | the final angle in the scene's unit: `sim.height` is centimetres on the lift. `values("height")` and `trace("height")` are the run in that unit |
 | `checks` | any, in a note only | whether each of the lab's checks passed, `True` or `False`, in the order of `checks` |
@@ -378,7 +380,7 @@ The escape hatch. `python` is one expression, evaluated after the run in the lea
 { type: "expr", python: "'KP' in globals() and KP > 0", label: "Define a positive gain called KP" }
 ```
 
-A true value passes with "Yes.". A false one shows `fail`, or "This was not true when the program ended.". An expression that raises fails with "This could not be checked." and Python's reason.
+A true value passes with "Yes.", or with `pass`, a sentence of your own that is filled in like a note: `pass: "Delivered at {sim.delivered_at:.1f} s."`. A false one shows `fail`, or "This was not true when the program ended.". An expression that raises fails with "This could not be checked." and Python's reason.
 
 ## Variants: one program, several worlds
 
@@ -662,7 +664,8 @@ A project is a second button beside Run. Run practises in the lab's own cases. T
 | `variants` | The worlds, written out as a lab's `variants` are: ten rooms, twenty seeds. Ten to twenty is the intended size. |
 | `tracks` | Instead of `variants`: this many generated tracks, drawn afresh from the pool each time the button is pressed, each with the cargo rover and its own par. |
 | `rooms` | Instead of `variants` or `tracks`: this many generated rooms for the robot vacuum, drawn afresh from the pool each time. See [Rooms for a project](#rooms-for-a-project-rooms). |
-| `seeds` | The seeds `tracks` (or `rooms`) draws from. For tracks it defaults to the course's race pool, `RACE_SEEDS` in `src/lib/python/scenes.ts`: 30 of the 36 generated tracks. On each of them the reference pairs (kp 3 with kd 0.4, kp 4 with kd 0.6) lap three times inside par with at least 0.6 s to spare, and no follower without D does. The six left out are tracks where a P-only follower can just meet par. |
+| `buildings` | Instead of `variants`, `tracks` or `rooms`: this many generated buildings for the rover with an arm. The same ones come back until the learner asks for new ones, and a report takes the place of the chips. See [Buildings for a project](#buildings-for-a-project-buildings). |
+| `seeds` | The seeds `tracks` (or `rooms`, or `buildings`) draws from. For tracks it defaults to the course's race pool, `RACE_SEEDS` in `src/lib/python/scenes.ts`: 30 of the 36 generated tracks. On each of them the reference pairs (kp 3 with kd 0.4, kp 4 with kd 0.6) lap three times inside par with at least 0.6 s to spare, and no follower without D does. The six left out are tracks where a P-only follower can just meet par. |
 | `checks`, `maxTime` | What a world of the project has to do, and its cap. Default to the lab's. |
 | `require` | How many of the worlds have to pass. Defaults to all of them. A check with `always: true` has to hold in every world all the same. |
 
@@ -2189,10 +2192,10 @@ A feed takes about a minute of simulated time and a tenth of a second to work ou
 | `<ClipQuiz replay={{ scene: "sorting-bench", … }}>` | Works. The scene's name says that it is the arm's. Lanes are `["joints", "grip"]` unless you name others, and the ring of `cause` goes round the hand. `rover`, `payload`, `noise` and `autopilot` mean nothing there. |
 | `<FlightRecorder>` | Works for `source={{ lab }}` and a replay link, with `beside`. Lanes are `["joints", "grip"]`, with the states above them when the program plotted any. |
 | `<ExplainMoment lab>` | Works. |
-| Replay links and `/replay` | Work. The page shows the scene's name, "Sorting bench", not the feed's, and plays at 1×. |
+| Replay links and `/replay` | Work. The page shows the scene's name, "Sorting bench", not the feed's. It plays at 1× to 16×, as the lab does. |
 | `ghosts` | Work: the hand's path in earlier runs, in grey. |
 | `machine`, `noise`, `rover`, `realism`, `autopilot`, `pen`, `show`, `hardware` | Rover labs only. |
-| `<BatchRunner>` | Rover only. To run one program on many benches, give the lab `variants` or a `project`. |
+| `<BatchRunner>` | Rover only. To run one program on many benches, give the lab `variants` or a `project`. The rover with an arm has a section of its own: [chapter 11](#the-rover-with-an-arm-what-chapter-11-adds). |
 | `<ArmExplorer replay={{ lab }}>` | Not built. Use `<FlightRecorder source={{ lab }} beside="joint-space">`. |
 
 ### The toolbox in chapter 9
@@ -2231,6 +2234,109 @@ A feed takes about a minute of simulated time and a tenth of a second to work ou
 - **Quote the numbers of [arm-labs.md](./arm-labs.md)**, not the plan's. Moves agree to a hundredth of a second. The sorts differ by up to 4 s.
 - **In code, the lab's `arm` is an interface.** `ArmDriver` in `src/lib/python/arm-driver.ts` is what the `arm` calls go to, and the bench (`BenchModel` in `arm-bench.ts`) is one that implements it. Chapter 11's arm on a rover can be another, without a change to the calls: a program may use `robot` and `arm` together as soon as a run has both.
 - **`node --import ./scripts/ts-hooks.mjs scripts/test-arm-lab.mjs`** (`pnpm test:armlab`) holds what this section says.
+
+## The rover with an arm: what chapter 11 adds
+
+Chapter 9's arm stands on chapter 8's rover, and one program uses both: `robot` drives, `arm` picks up and lets go, `task.map` and `task.stations` say where things are. [delivery-labs.md](./delivery-labs.md) has the chapter's labs as MDX with their numbers, and `/dev/delivery` has them on one page.
+
+```mdx
+<CodeLab
+  id="deliver"
+  kind="rover"
+  rover="arm"
+  scene="delivery-practice"
+  toolbox={["go_to", "pick", "place"]}
+  maxTime={120}
+  recorder={["state", "wheels", "bumper", "est"]}
+  project={{ label: "Run all", noun: "Building", buildings: 20, require: 16 }}
+  checks={[
+    { type: "expr", python: "sim.delivered", label: "The package is on the table", pass: "Delivered at {sim.delivered_at:.1f} s.", fail: "The package isn't on the table." },
+    { type: "no-collisions" },
+  ]}
+  starter={`from toolbox import go_to
+from toolbox import pick, place
+
+SURFACE = -0.10
+REACH = 0.21
+UP = [1.571, 0]
+
+pose = task.start
+plot("state", "to shelf")
+shelf = task.stations["shelf"]
+pose = go_to(shelf[:2], pose)
+
+plot("state", "pick")
+pick(REACH, SURFACE)
+arm.move_joints(UP)
+
+plot("state", "to table")
+table = task.stations["table"]
+pose = go_to(table[:2], pose)
+
+plot("state", "place")
+place(REACH, SURFACE)
+arm.move_joints(UP)
+
+plot("state", "done")
+t = round(clock(), 1)
+print("Done at", t, "s")`}
+/>
+```
+
+| Scene | What is in it |
+| --- | --- |
+| `delivery-practice` | The practice flat: `plan-flat` with the package on its bookshelf and a drop table. The start is `plan-flat`'s, (−0.95, 0.85) facing down the screen. The shelf's dock is (0.85, −0.30, −π/2), the table's (−0.25, −0.85, π). |
+| `building-<number>` | A building from the generator, such as `building-76`: 2.6 to 3.4 m by 2.0 to 2.6 m, two to four rooms. The same number is always the same building. |
+
+Both have the map (`task.map`), the scanner, the realistic rover's noise and the arm already on the rover, so `rover="arm"` is only needed where a lesson wants to say so. `rover="arm"` in a scene with no stations is an error that names these two.
+
+### Docked, and the arm's rules
+
+`task.stations` is `{"shelf": (x, y, theta), "table": (x, y, theta)}`: where to park, and which way to face. The rover is **docked** when its middle is within 5 cm of the spot and its heading within 0.2 rad (11°). The station is then on its right, as the table is on the right of the arm on its bench: its edge 0.175 m across from the shoulder, its surface at y = −0.10, and at the shelf the package's middle 0.21 m across, each a little nearer or further when the rover is not quite on the spot.
+
+- **Away from a dock** every `arm` call that would move or look raises `NotDocked`, except bringing the arm straight up: "The arm can only reach a station when the rover is docked at it. The rover is on the table's dock, but turned 88° from the dock's heading." The second sentence has the run's own numbers.
+- **The wheels are locked while the arm is out**, more than 0.05 rad from straight up. `robot.drive` and `robot.wheels` do nothing, and the console says once "The arm is out: move it back to straight up, [1.571, 0], before driving."
+- **`arm.look()`** at a dock is what stands on the station: `(None, "package", 0.219)`, or `None` when nothing does. The number is the package's real place across, to the millimetre.
+- **The package** is 3 cm wide and weighs 2 N. Held 0.30 m out or further it is more than the shoulder holds. Let go of over the table's edge it falls, and the console says so.
+- Touching anything counts against `no-collisions`, whether the rover's body or the arm did it: "The rover touched the bookshelf." "The arm touched the package."
+
+| On `sim`, in an `expr` check or a note | Value |
+| --- | --- |
+| `delivered`, `delivered_at` | whether the package lies on the drop table with the fingers off it, and since when, s |
+| `package` | where it is: `"shelf"`, `"held"`, `"table"`, `"floor"`, `"rover"`, or `"falling"` |
+| `docked`, `holding`, `joints`, `tip` | how the run ended |
+| `parked` | how the rover stood when the program first used the arm at each station: `sim.parked["shelf"]` has `x` (the package's place across, m), `edge` (the station's), `off` (from the dock spot, m), `turn` (from the dock's heading, rad), `docked` and `t`. A station the arm was never used at is not in it. |
+| `arm_touched`, `rover_touched` | what each touched, in order: `"the package"`, `"the bookshelf"`, `"a wall"` |
+| `wheels_locked` | whether the program tried to drive with the arm out |
+
+In a note with `on: "error"`, `sim.error` is `"NotDocked"` for an arm that refused.
+
+### What the learner sees
+
+The room from above, with floors, rugs and furniture, the route, the violet ghost and the two docks (yellow, green once done with), and beside it the arm from the side: straight up while it drives, with the package in its fingers or not, and the station in front of it when the rover is at one. A line over the side view says which: "Arm up for driving", "Docked at the shelf", "Driving with the package", "At the table, facing 88° off", "Delivered". On a phone it is under the room. The same two pictures are in `<BatchRunner layout="tiles">`, `<FlightRecorder>`, `<ClipQuiz>`, `<ExplainMoment>` and on `/replay`.
+
+### Buildings for a project: `buildings`
+
+`project={{ label: "Run all", noun: "Building", buildings: 20, require: 16 }}` draws twenty buildings from the pool. It differs from `rooms` and `tracks` in three ways:
+
+- **The draw stays.** Run all comes back to the same twenty, so that a difference is the learner's change. "New buildings" under the tiles draws others, none of them from the last draw, and runs at once. The draw is kept in the browser.
+- **The result is there as soon as it is worked out**, not after a playback: twenty deliveries take under a second. The picture shows one of the buildings as it ended. A tile or a cause that is pressed plays from the start at 4×.
+- **A report** stands under the lab in place of the row of cases: how many delivered, the rate and how far it can wander, the pass mark, a tile for each building, the failures sorted by cause, and the rate before the last change to the program. Pressing a tile or a cause plays that building. See [the report](./lesson-authoring.md#what-the-runs-add-up-to-report), which `<BatchRunner>` shares.
+
+| Field | What it does |
+| --- | --- |
+| `buildings` | Instead of `variants`, `tracks` or `rooms`: this many generated buildings. |
+| `seeds` | The numbers to draw from. Defaults to `BUILDING_SEEDS` in `src/lib/python/building-pool.ts`: the 136 of the first 150 in which 11.2's reference delivers five times out of five. |
+| `causes` | Causes of failure to tell apart before the lab's own, tried in order: `[{ when: "sim.parked['shelf']['off'] > 0.04", text: "Parked too far off" }]`, on `sim` as in a note. No numbers in `text`: runs are grouped by it. |
+| `require`, `checks`, `maxTime` | As for any project. A run passes when all its checks do, and the lab when `require` runs have. |
+
+- The report, the draw, the program it was made with and the result before the last change are kept under `setpoint:report:<lab id>`, and are there after a reload. A tile pressed then is worked out again with the program and the toolbox functions as they were.
+- A lab passed this way stays passed when a later draw does worse.
+- `pnpm test:lessons` runs a `buildings` project's solution in the first buildings of the pool, as it does for rooms.
+
+### One set of functions for everybody: `courseToolbox`
+
+A lab whose numbers the lesson quotes cannot run with whatever is in a learner's toolbox. With `courseToolbox` the functions in `toolbox` are the course's own for everyone, and the Toolbox tab says so. A batch or a recorder that borrows the lab's program (`program={{ lab }}`) follows it. Use it for read-only labs; a lab the learner works in should use their functions.
 
 ## Hints
 
@@ -2324,8 +2430,8 @@ The same lanes, with a replay of the world above them, are a widget of their own
 
 Once a run in the simulator has played, the transport has a link button, "Copy a link to this run". The link is an address on this site, `/replay#run=…`, and everything after `#run=` is the run itself, packed: the program, the scene as the lab was given it, the case that was showing, its noise and seed, the pen, the time limit, the text of any toolbox functions the program imported, and how the lab's recorder looked: the states and colours of its `machine` and the limit of its `estimate` check. Nothing is stored on a server and no recording travels with the link: whoever opens it gets the program run again in their own browser, which gives the same run because the simulator is deterministic for a seed.
 
-- `/replay` shows the program, read-only, over a `<FlightRecorder>` of the run: the wheels lane, with the state lane above it when the program plotted its state. A link made by `<ExplainMoment>` also carries a time, and the page opens on that moment.
-- A link from a project's Run all is to the room in the picture and carries the seeds of all its rooms, so `/replay` makes that room again, with its tint when the lab showed coverage and under the name the lab gave it ("Room 3"). Each press of Run all draws its rooms afresh, so the third room of one press is not the third room of the next.
+- `/replay` shows the program, read-only, over a `<FlightRecorder>` of the run: the wheels lane, with the state lane above it when the program plotted its state. It has the buttons 1×, 2×, 4× and 16×. A link made by `<ExplainMoment>` also carries a time, and the page opens on that moment.
+- A link from a project's Run all is to the room in the picture and carries the seeds of all its rooms, so `/replay` makes that room again, with its tint when the lab showed coverage and under the name the lab gave it ("Room 3"). Each press of Run all draws its rooms afresh, so the third room of one press is not the third room of the next. A building goes by its number, which is the same everywhere.
 - `<FlightRecorder source={{ replay: "…" }}>` and `<ClipQuiz>` use the same thing inside a lesson. Paste the whole address or only what follows `#run=`.
 - A link holds the simulator's version (`SIM_VERSION` in `src/lib/python/replay.ts`, now 1). Raise it whenever a change to the simulation would make an old program drive differently. `/replay` then says the link was made with an older version, shows the program, and runs it only when asked ("Run it on this version"). A link that cannot be read gets a plain message in place of the run.
 - A program too long to fit (about 8,000 characters of link) gets no link, and the status line says so: "This program is too long for a link (a link holds about 8,000 characters once packed). Shorten it, or share the code itself."

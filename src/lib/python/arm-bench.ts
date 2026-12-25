@@ -3,13 +3,13 @@
  * the functions above it lay the bench out in a recording's frames and read it back for the picture and the lanes.
  */
 import { type Vec2, lerp } from "@/lib/math/vec";
-import { BENCH_ARM, ITEMS, type Bench, type ItemColour, type ItemKind, type Joints, type Solid, bench as makeBench, effortsFor, gap, handOf, itemShape, solids } from "@/lib/sim/bench-arm";
+import { BENCH_ARM, ITEMS, type Bench, type ItemColour, type Joints, bench as makeBench, effortsFor, itemName } from "@/lib/sim/bench-arm";
 import { type BenchFrame, BenchSim, type ItemState, feedItems } from "@/lib/sim/bench-sim";
 import { type ArmDriver, type Seen } from "./arm-driver";
 import { type BenchScene, type FrameLayout, type RunEvent } from "./types";
 
-/** An item as the console and `arm.holding()` name it: colour then kind. A package is cardboard, with no colour to name. */
-export const itemName = (item: { kind: ItemKind; colour: ItemColour }): string => (item.kind === "package" ? "package" : `${item.colour} ${item.kind}`);
+/** An item as the console and `arm.holding()` name it. */
+export { itemName };
 
 /** The bench a scene describes. */
 export function benchOf(scene: BenchScene): Bench {
@@ -29,7 +29,7 @@ const HEAD = 10;
 const PER_ITEM = 4;
 const STATES: readonly ItemState[] = ["standing", "held", "falling", "rolling", "off", "binned"];
 const COLOURS: readonly ItemColour[] = ["red", "blue", "yellow"];
-/** An item that is still in the feeder. */
+/** An item that is still in the feeder, or that the arm's rover has driven away from. */
 const ABSENT = -1;
 
 /** What an item is doing as one number: its state, and in the tens the bin it is in or falling through. */
@@ -41,6 +41,11 @@ export function benchLayout(scene: BenchScene): BenchLayout {
   const items: BenchLayout["items"] = bench.items.filter((item) => !ITEMS[item.kind].fixed).map(({ kind, colour }) => ({ kind, colour, fed: false }));
   if (bench.holding) items.push({ kind: bench.holding, colour: "red", fed: false });
   if (scene.feed) for (const { kind, colour } of feedItems(scene.feed)) items.push({ kind, colour, fed: true });
+  return benchLayoutOf(items);
+}
+
+/** The same for items already known. */
+export function benchLayoutOf(items: BenchLayout["items"]): BenchLayout {
   return { kind: "bench", stride: HEAD + PER_ITEM * items.length, items };
 }
 
@@ -83,7 +88,7 @@ export function readBench(frames: Float32Array, layout: BenchLayout, o: number, 
 
 /** The bench before anything has moved: what the picture shows while there is no run. */
 export function restingBench(scene: BenchScene): BenchSample {
-  const model = new BenchModel(scene, () => {}, () => {});
+  const model = benchModel(scene, () => {}, () => {});
   const frame = new Float32Array(model.layout.stride);
   model.write(frame, 0);
   return readBench(frame, model.layout, 0, 0);
@@ -103,8 +108,10 @@ export const SPEED_STEPS = 4;
 /** The hand is on the pad within this much, m. */
 export const PAD_REACHED = 0.002;
 
-/** An item resting on something is lowered by this much to see what it meets, m: as `BenchSim` does. */
-const REST = 0.0005;
+/** The bench of a scene, ready to run. */
+export function benchModel(scene: BenchScene, emit: (event: RunEvent) => void, say: (text: string, t: number) => void): BenchModel {
+  return new BenchModel(new BenchSim(benchOf(scene), { feed: scene.feed }), benchLayout(scene), emit, say);
+}
 
 export class BenchModel implements ArmDriver {
   readonly sim: BenchSim;
@@ -115,20 +122,17 @@ export class BenchModel implements ArmDriver {
   readonly reached: { id: string; t: number }[] = [];
   /** Every contact so far. */
   readonly touches: { t: number; what: string }[] = [];
-  private readonly fixed: Solid[];
   /** How many of the simulator's events have been passed on. */
   private told = 0;
   /** Where events and console lines go: the session owns both. */
   private readonly emit: (event: RunEvent) => void;
   private readonly say: (text: string, t: number) => void;
 
-  constructor(scene: BenchScene, emit: (event: RunEvent) => void, say: (text: string, t: number) => void) {
-    this.sim = new BenchSim(benchOf(scene), { feed: scene.feed });
-    this.layout = benchLayout(scene);
+  constructor(sim: BenchSim, layout: BenchLayout, emit: (event: RunEvent) => void, say: (text: string, t: number) => void) {
+    this.sim = sim;
+    this.layout = layout;
     this.emit = emit;
     this.say = say;
-    const { bench } = this.sim;
-    this.fixed = solids({ ...bench, items: bench.items.filter((item) => ITEMS[item.kind].fixed) });
     this.arrive(0);
   }
 
@@ -168,6 +172,11 @@ export class BenchModel implements ArmDriver {
 
   step(dt: number, t: number): void {
     this.sim.step(dt);
+    this.pass(t);
+  }
+
+  /** Pass on what the step just taken brought. Something else may have taken it: a rover steps the arm it carries. */
+  pass(t: number): void {
     this.tell();
     this.arrive(t);
   }
@@ -211,12 +220,8 @@ export class BenchModel implements ArmDriver {
 
   /** What the held item asks of the shoulder and the elbow now, N·m: nothing when it rests on something, or when nothing is held. */
   efforts(): Joints {
-    const { held, q, items } = this.sim;
-    if (!held) return [0, 0];
-    const lowered = itemShape(held.kind, handOf(q).x, held.bottom - REST);
-    const meets = (solid: Solid): boolean => gap(lowered, solid.shape) < -1e-6;
-    const rests = this.fixed.some(meets) || items.some((item) => item.state === "standing" && meets({ name: item.kind, shape: itemShape(item.kind, item.x, item.bottom) }));
-    return rests ? [0, 0] : effortsFor(q, ITEMS[held.kind].weight);
+    const { held, q } = this.sim;
+    return !held || this.sim.resting ? [0, 0] : effortsFor(q, ITEMS[held.kind].weight);
   }
 
   write(out: Float32Array, o: number): void {
@@ -238,7 +243,7 @@ export class BenchModel implements ArmDriver {
       out[c] = item?.x ?? 0;
       out[c + 1] = item?.bottom ?? 0;
       out[c + 2] = item?.spin ?? 0;
-      out[c + 3] = item ? codeOf(item) : ABSENT;
+      out[c + 3] = item && !item.away ? codeOf(item) : ABSENT;
     }
   }
 }

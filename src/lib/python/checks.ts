@@ -6,8 +6,11 @@
  * Both are pure, so they can run anywhere.
  */
 import { type Pose } from "@/lib/sim";
+import type { PackagePlace } from "@/lib/sim/rover-arm";
+import type { StationId } from "@/lib/sim/stations";
 import { angleDiff, deg, dist, fmt } from "@/lib/math/vec";
 import { PAD_REACHED } from "./arm-bench";
+import type { FirstReach } from "./arm-rover";
 import { type Estimate, type EstimateGap, estimatesOf, gapsOf } from "./belief";
 import { type ArmObject, type ArmTarget, type ArmZone, type CheckResult, type CheckSpec, type MotorShown, type ProgramKind, type Scene, isBench, motorShown } from "./types";
 
@@ -64,6 +67,26 @@ export type Facts = {
     touches?: { t: number; what: string }[];
     /** On the bench: items from the feeder in the bin of their colour, in another's, and anywhere else. */
     sorting?: { sorted: number; wrong: number; dropped: number };
+  };
+  /** A rover with an arm: the arm, and how the delivery went. */
+  mounted?: {
+    q: number[];
+    tip: { x: number; y: number };
+    holding: string | null;
+    docked: boolean;
+    /** Where the package is: "shelf", "held", "table", "floor", "rover". */
+    place: PackagePlace;
+    /** When the package came to rest on the drop table, s, if it is still there and let go of. */
+    deliveredAt: number | null;
+    /** What the arm, or the package in it, came against, and what the rover's body ran into. */
+    armTouches: { t: number; what: string }[];
+    roverTouches: { t: number; what: string }[];
+    reaches: Partial<Record<StationId, FirstReach>>;
+    /** How the rover stood when the arm refused, if it did: from the dock spot, m, and from its heading, rad. */
+    refused: { off: number; turn: number } | null;
+    /** When the package first hit the floor, and when the wheels were first told to turn with the arm out, s. */
+    fellAt: number | null;
+    lockedAt: number | null;
   };
   motor?: { angle: number; speed: number; input: number };
   /** A motor scene that says its angle another way (the lift: a height in centimetres). The checks' sentences say it that way too. */
@@ -606,9 +629,9 @@ function evaluate(spec: CheckSpec, facts: Facts): Verdict {
       return ok(`Stopped ${d < 0.005 ? "less than 1" : cm(d)} cm from the centre of ${pad}.`);
     }
     case "no-collisions": {
-      const touches = facts.arm?.touches;
+      const touches = facts.mounted ? [...facts.mounted.armTouches, ...facts.mounted.roverTouches.map(({ t, what }) => ({ t, what: `The rover touched ${what}` }))].sort((a, b) => a.t - b.t) : facts.arm?.touches;
       if (touches) {
-        if (touches.length === 0) return ok("The arm touched nothing.", undefined, { short: "no contact" });
+        if (touches.length === 0) return ok(facts.mounted ? "Nothing was touched." : "The arm touched nothing.", undefined, { short: "no contact" });
         const [first] = touches;
         const others = touches.length > 1 ? `, and there ${touches.length === 2 ? "was 1 more touch" : `were ${touches.length - 1} more touches`} after that` : "";
         const when = `${fmt(first.t, first.t < 10 ? 2 : 1)} s`;
@@ -1018,6 +1041,8 @@ const RATTLE_LEAST = 10;
 export function stateNotes(facts: Facts, checks: readonly { pass: boolean }[]): string[] {
   const runs = facts.states;
   if (!runs || runs.length === 0 || checks.length === 0 || checks.every((check) => check.pass)) return [];
+  // The wheels were locked because the arm was out: that is why it never left the state, and the console says so.
+  if (typeof facts.mounted?.lockedAt === "number") return [];
   const end = facts.programTime;
   const notes: string[] = [];
   const mine = facts.arm && !facts.rover ? "Your arm" : "Your rover";

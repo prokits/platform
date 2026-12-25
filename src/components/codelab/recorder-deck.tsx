@@ -12,9 +12,11 @@ import { IconButton } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
 import { type Recording, type Scene, isBench, roverView } from "@/lib/python";
+import { hasMountedArm } from "@/lib/python/arm-rover";
 import { handOf } from "@/lib/sim/bench-arm";
 import { type Beside, JointBars, JointSpaceView } from "./bench";
 import { useLabFrame } from "./controller";
+import { armAspect } from "./mounted-arm";
 import { type Mark, Player, STEP } from "./playback";
 import { type Lane, RecorderStrip, type StateLook, type TimeFlag } from "./recorder";
 import { useSeen } from "./replay-run";
@@ -173,7 +175,9 @@ export function RecorderDeck({ frame, player, scene, mode, lanes, beside, states
   const square = beside === "joint-space" && isBench(scene);
   const bars = beside === "speed" || beside === "effort" ? beside : null;
   // The square stands at the picture's side, and under it on a phone, where it needs the more height of the two.
-  const aspect = square ? Math.min(2.3, aspectOf(scene) * 1.45) : aspectOf(scene);
+  // So does a rover's arm, seen from the side, stand beside the building it is in.
+  const mounted = scene.kind === "rover" && hasMountedArm(scene) ? armAspect(aspectOf(scene)) : null;
+  const aspect = square ? Math.min(2.3, aspectOf(scene) * 1.45) : (mounted?.wide ?? aspectOf(scene));
   const strip = mode === "full" && lanes.length > 0;
   return (
     <div ref={frame} data-recorder-deck={mode} data-scene-kind={scene.kind}>
@@ -181,7 +185,7 @@ export function RecorderDeck({ frame, player, scene, mode, lanes, beside, states
         title={title ?? scene.title}
         status={status}
         aspect={aspect}
-        aspectMobile={square ? 0.68 : Math.max(1.25, Math.min(aspect, 1.7))}
+        aspectMobile={square ? 0.68 : mounted ? mounted.phone : Math.max(1.25, Math.min(aspect, 1.7))}
         backdrop={scene.kind === "motor" ? "plain" : "scene"}
         caption={caption}
         readouts={

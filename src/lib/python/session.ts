@@ -10,8 +10,10 @@
 import { type Vec2, clamp } from "@/lib/math/vec";
 import { type BehaviourController, Coverage, DEFAULT_MOTOR, LapTimer, MapScanner, Motor, OFF_TAPE, OpenFloor, PAYLOAD, type Pose, type Rng, Rover, type RoverNoise, type RoverParams, type Track, barOffset, clampJoints, coverGrid, createBehaviour, dropAt, firstStuck, insideGoal, streamFor, standing, tipOf, trackPoint, trackProgress } from "@/lib/sim";
 import { handOf } from "@/lib/sim/bench-arm";
-import { BENCH_COLUMN, BenchModel, PAD_REACHED, SPEED_STEPS } from "./arm-bench";
+import { touchedThing } from "@/lib/sim/buildings";
+import { BENCH_COLUMN, type BenchModel, PAD_REACHED, SPEED_STEPS, benchModel } from "./arm-bench";
 import { type ArmDriver, NO_CAMERA, type Seen } from "./arm-driver";
+import { MOUNTED_COLUMNS, RoverArmModel, hasMountedArm } from "./arm-rover";
 import type { Facts, Trace } from "./checks";
 import { lessonMap } from "./lesson-map";
 import {
@@ -48,6 +50,8 @@ export const MAX_TEXT_VALUES = 24;
 const MAX_TEXT_LENGTH = 40;
 /** Longest the rover is given to coast to rest after its program ends, in steps. */
 const SETTLE_STEPS = 80;
+/** A rover that comes back against the same thing within this long, s, has not left it. */
+const SCRAPE_GAP = 1;
 
 export const NO_SLEEP_MESSAGE =
   "Your program made 300,000 robot calls in a row without calling sleep(), so time stood still. " +
@@ -400,7 +404,7 @@ class RoverModel {
     this.lapTimer = this.track ? new LapTimer(this.track) : null;
     this.taped = (scene.world.tapes ?? []).length > 0;
     this.knock = scene.knock && Number.isFinite(scene.knock.t) && Number.isFinite(scene.knock.angle) ? scene.knock : null;
-    this.landings = scene.world.obstacles.flatMap((o) => (o.kind === "rect" && o.appears !== undefined ? [{ at: o.appears, x: o.x, y: o.y, w: o.w, h: o.h }] : [])).sort((a, b) => a.at - b.at);
+    this.landings = scene.world.obstacles.flatMap((o) => (o.kind === "rect" && o.appears !== undefined ? [{ at: o.appears, x: o.x, y: o.y, w: o.w, h: o.h }] : [])).sort((a, b) => a.at - b.at).filter(({ at }) => at > 0);
     if (scene.pickup?.to) this.pickup = { at: scene.pickup.at, to: scene.pickup.to };
     if (scene.autopilot) {
       const own = seed ?? DEFAULT_SEED;
@@ -651,14 +655,21 @@ export class SimSession extends Session {
   readonly scene: Scene;
   readonly layout: FrameLayout;
   private rover: RoverModel | null = null;
-  /** The arm the program's calls go to, whatever it stands on. One of the two below. */
+  /** The arm the program's calls go to, whatever it stands on. One of the three below. */
   private arm: ArmDriver | null = null;
   private topDown: ArmModel | null = null;
   private bench: BenchModel | null = null;
+  /** The arm on the rover, when this rover carries one. The rover is then there too. */
+  private mounted: RoverArmModel | null = null;
   private motor: MotorModel | null = null;
 
   /** The rover's sensors the program has read, by method name. The lab's picture shows a sensor's beam only for a program that looks. */
   readonly used = new Set<string>();
+
+  /** A rover with an arm: what its body has run into, by name. */
+  private readonly touched: { t: number; what: string }[] = [];
+  /** The last thing it was against, and when. */
+  private scraping: { t: number; what: string } | null = null;
 
   private steps = 0;
   /** Sleep that has been asked for but is not yet a whole step. */
@@ -690,10 +701,17 @@ export class SimSession extends Session {
     this.seed = seed;
     this.world = world;
     if (scene.kind === "rover") {
-      this.rover = new RoverModel(scene, noise, seed);
-      this.layout = { kind: "rover", stride: ROVER_COLUMNS + this.rover.lineCount, lineSensors: this.rover.lineCount };
+      const model = new RoverModel(scene, noise, seed);
+      this.rover = model;
+      const own = ROVER_COLUMNS + model.lineCount;
+      this.layout = { kind: "rover", stride: own, lineSensors: model.lineCount };
+      if (hasMountedArm(scene)) {
+        this.mounted = new RoverArmModel(scene, () => model.rover.pose, (event) => this.emit(event), (text, t) => this.out("system", text, t));
+        this.arm = this.mounted;
+        this.layout = { ...this.layout, stride: own + MOUNTED_COLUMNS, arm: own };
+      }
     } else if (isBench(scene)) {
-      this.bench = new BenchModel(scene, (event) => this.emit(event), (text, t) => this.out("system", text, t));
+      this.bench = benchModel(scene, (event) => this.emit(event), (text, t) => this.out("system", text, t));
       this.arm = this.bench;
       this.layout = this.bench.layout;
     } else if (scene.kind === "arm") {
@@ -740,8 +758,10 @@ export class SimSession extends Session {
       this.frames = bigger;
     }
     const o = this.count * stride;
-    if (this.rover) this.rover.write(this.frames, o);
-    else if (this.bench) this.bench.write(this.frames, o);
+    if (this.rover) {
+      this.rover.write(this.frames, o);
+      if (this.mounted && this.layout.kind === "rover") this.mounted.write(this.frames, o + this.layout.arm!);
+    } else if (this.bench) this.bench.write(this.frames, o);
     else if (this.topDown) this.topDown.write(this.frames, o);
     else if (this.motor) this.motor.write(this.frames, o);
     this.count += 1;
@@ -751,8 +771,26 @@ export class SimSession extends Session {
     this.steps += 1;
     const t = this.steps * SIM_DT;
     const emit = (event: RunEvent) => this.emit(event);
-    if (this.rover) this.rover.step(SIM_DT, t, emit);
-    else if (this.bench) this.bench.step(SIM_DT, t);
+    if (this.rover) {
+      const model = this.rover;
+      const { rover } = model;
+      // The interlock: with the arm out, the wheels stand still whatever they were told.
+      if (this.mounted && (rover.cmdLeft !== 0 || rover.cmdRight !== 0) && this.mounted.locks()) rover.stop();
+      const hits = model.hits.length;
+      model.step(SIM_DT, t, emit);
+      if (this.mounted) {
+        this.mounted.step(SIM_DT, t);
+        if (model.hits.length > hits) {
+          const what = touchedThing(rover.world, rover.pose);
+          // Scraping along something is one touch, however often the body comes away from it and back.
+          if (what !== this.scraping?.what || t - this.scraping.t > SCRAPE_GAP) {
+            this.touched.push({ t, what });
+            this.out("system", `The rover touched ${what}.`, t);
+          }
+          this.scraping = { t, what };
+        }
+      }
+    } else if (this.bench) this.bench.step(SIM_DT, t);
     else if (this.topDown) this.topDown.step(SIM_DT, t, emit);
     else if (this.motor) this.motor.step(SIM_DT);
     this.record();
@@ -821,8 +859,10 @@ export class SimSession extends Session {
       this.rover.land();
       this.commandedStop = rover.cmdLeft === 0 && rover.cmdRight === 0;
       rover.stop();
-      // A rover that has fallen is not coasting anywhere: the recording ends where the floor did.
-      for (let i = 0; !this.rover.fell && i < SETTLE_STEPS && (Math.abs(rover.left) > 0.002 || Math.abs(rover.right) > 0.002); i++) this.step();
+      this.mounted?.halt();
+      // A rover that has fallen is not coasting anywhere: the recording ends where the floor did. A package let go with the last line finishes falling.
+      const settling = (): boolean => Math.abs(rover.left) > 0.002 || Math.abs(rover.right) > 0.002 || (this.mounted?.settling ?? false);
+      for (let i = 0; !this.rover.fell && i < SETTLE_STEPS && settling(); i++) this.step();
     } else if (this.bench) {
       // The arm stays where it is. What it has let go of finishes falling, so an item dropped over its bin with the last line lands in it.
       this.bench.halt();
@@ -855,6 +895,7 @@ export class SimSession extends Session {
   wheels(left: number, right: number): void {
     this.touch();
     if (this.rover?.piloted) return;
+    if ((left !== 0 || right !== 0) && this.mounted?.locks()) return;
     this.needRover().rover.setWheels(left, right);
     this.commandedAt = this.clock();
   }
@@ -921,11 +962,11 @@ export class SimSession extends Session {
   }
 
   /** What `task` says that never changes during a run: the map, if the lesson gives one, and the middle of the first goal. */
-  private lesson(): { map: string[] | null; cell: number; topLeft: [number, number]; goal: [number, number] | null } {
+  private lesson(): { map: string[] | null; cell: number; topLeft: [number, number]; goal: [number, number] | null; stations: Record<string, [number, number, number]> | null } {
     if (this.scene.kind !== "rover") throw new Error("Only a rover's room has a map.");
     const map = lessonMap(this.scene);
     const goal = this.scene.world.goals?.[0];
-    return { map: map?.rows ?? null, cell: map?.cell ?? 0, topLeft: [map?.left ?? 0, map?.top ?? 0], goal: goal ? [goal.x, goal.y] : null };
+    return { map: map?.rows ?? null, cell: map?.cell ?? 0, topLeft: [map?.left ?? 0, map?.top ?? 0], goal: goal ? [goal.x, goal.y] : null, stations: this.scene.stations ? Object.fromEntries(this.scene.stations.map(({ id, dock }) => [id, [dock.x, dock.y, dock.theta] as [number, number, number]])) : null };
   }
 
   protected override mapSize(): { rows: number; cols: number } | null {
@@ -977,9 +1018,18 @@ export class SimSession extends Session {
     this.touch();
     return this.needArm().joints();
   }
+  /** An arm on a rover works only at a dock. Reading its joints and what it holds is allowed anywhere. */
+  private reach(q?: readonly number[]): ArmDriver {
+    const arm = this.needArm();
+    const refusal = this.mounted?.refusal(q);
+    if (refusal) throw new HostError("NotDocked", refusal);
+    return arm;
+  }
+
   armSet(q: number[]): void {
     this.touch();
-    this.needArm().setJoints(Array.from(q));
+    const to = Array.from(q);
+    this.reach(to).setJoints(to);
   }
   armArrived(): boolean {
     return this.needArm().arrived();
@@ -991,7 +1041,7 @@ export class SimSession extends Session {
   }
   armGrip(closed: boolean): void {
     this.touch();
-    this.needArm().grip(closed);
+    this.reach().grip(closed);
   }
   armHolding(): string {
     this.touch();
@@ -999,7 +1049,7 @@ export class SimSession extends Session {
   }
   armLook(): Seen | null {
     this.touch();
-    return this.needArm().look();
+    return this.reach().look();
   }
 
   /* ------------------------------- motor API ------------------------------ */
@@ -1068,20 +1118,10 @@ export class SimSession extends Session {
         "left-command": (f, o) => f[o + 7],
         "right-command": (f, o) => f[o + 8],
       };
-      return table[signal] ?? null;
+      if (table[signal]) return table[signal];
+      return this.mounted && this.layout.kind === "rover" ? this.armPicker(signal, this.layout.arm!) : null;
     }
-    if (this.bench) {
-      const column = { q1: BENCH_COLUMN.shoulder, q2: BENCH_COLUMN.elbow, "effort-1": BENCH_COLUMN.shoulderEffort, "effort-2": BENCH_COLUMN.elbowEffort }[signal];
-      if (column !== undefined) return (f, o) => f[o + column];
-      const speed = { "speed-1": BENCH_COLUMN.shoulder, "speed-2": BENCH_COLUMN.elbow }[signal];
-      // How far a joint came over the last few steps, as `Recording.jointSpeeds` has it: before the first frame it stood still.
-      if (speed !== undefined) return (f, o) => (f[o + speed] - f[Math.max(0, o - SPEED_STEPS * this.layout.stride) + speed]) / (SPEED_STEPS * SIM_DT);
-      if (signal === "tip-x" || signal === "tip-y") {
-        const axis = signal === "tip-x" ? "x" : "y";
-        return (f, o) => handOf([f[o + BENCH_COLUMN.shoulder], f[o + BENCH_COLUMN.elbow]])[axis];
-      }
-      return null;
-    }
+    if (this.bench) return this.armPicker(signal, 0);
     if (this.topDown) {
       const links = this.topDown.scene.links;
       const n = links.length;
@@ -1105,6 +1145,20 @@ export class SimSession extends Session {
     const shown = this.shown();
     if (shown && signal === shown.name) return (f, o) => f[o] * shown.scale;
     return table[signal] ?? null;
+  }
+
+  /** The side-view arm's signals, from the columns that start `from` into a frame. */
+  private armPicker(signal: string, from: number): ((f: Float32Array, o: number) => number) | null {
+    const column = { q1: BENCH_COLUMN.shoulder, q2: BENCH_COLUMN.elbow, "effort-1": BENCH_COLUMN.shoulderEffort, "effort-2": BENCH_COLUMN.elbowEffort }[signal];
+    if (column !== undefined) return (f, o) => f[o + from + column];
+    const speed = { "speed-1": BENCH_COLUMN.shoulder, "speed-2": BENCH_COLUMN.elbow }[signal];
+    // How far a joint came over the last few steps, as `Recording.jointSpeeds` has it: before the first frame it stood still.
+    if (speed !== undefined) return (f, o) => (f[o + from + speed] - f[Math.max(0, o - SPEED_STEPS * this.layout.stride) + from + speed]) / (SPEED_STEPS * SIM_DT);
+    if (signal === "tip-x" || signal === "tip-y") {
+      const axis = signal === "tip-x" ? "x" : "y";
+      return (f, o) => handOf([f[o + from + BENCH_COLUMN.shoulder], f[o + from + BENCH_COLUMN.elbow]])[axis];
+    }
+    return null;
   }
 
   /** How a motor scene says its angle (the lift: a height in centimetres), when it says it another way at all. */
@@ -1143,6 +1197,23 @@ export class SimSession extends Session {
       if ((rover.world.tapes ?? []).length > 0) {
         facts.rover.offTape = this.rover.offTape.filter((stretch) => stretch.from <= end + 1e-9).map((stretch) => ({ ...stretch, to: Math.min(stretch.to, end) }));
       }
+    }
+    if (this.mounted) {
+      const { arm, reaches, touches } = this.mounted;
+      facts.mounted = {
+        q: [...arm.sim.q],
+        tip: arm.sim.tip(),
+        holding: arm.sim.holding(),
+        docked: arm.docked,
+        place: arm.place,
+        deliveredAt: arm.delivered ? arm.deliveredAt : null,
+        armTouches: [...touches],
+        roverTouches: this.touched,
+        reaches,
+        refused: this.mounted.refused,
+        fellAt: this.mounted.fellAt,
+        lockedAt: this.mounted.lockedAt,
+      };
     }
     if (this.bench) {
       const { sim, reached, touches } = this.bench;
@@ -1246,6 +1317,25 @@ export class SimSession extends Session {
         ...(a.touches ? { collisions: a.touches.length } : {}),
         // Items from the feeder: in the bin of their colour, in another's, and anywhere else.
         ...a.sorting,
+      });
+    }
+    if (facts.mounted) {
+      const m = facts.mounted;
+      Object.assign(sim, {
+        joints: m.q,
+        tip: [m.tip.x, m.tip.y],
+        holding: m.holding,
+        docked: m.docked,
+        package: m.place,
+        delivered: m.deliveredAt !== null,
+        delivered_at: m.deliveredAt,
+        collisions: m.roverTouches.length + m.armTouches.length,
+        arm_touched: m.armTouches.map((one) => one.what.replace(/^.* touched /, "")),
+        rover_touched: m.roverTouches.map((one) => one.what),
+        // The program told the wheels to turn while the arm was out, and they stayed locked.
+        wheels_locked: m.lockedAt !== null,
+        // How the rover stood at each station when the program first used the arm there.
+        parked: m.reaches,
       });
     }
     if (facts.motor) Object.assign(sim, { angle: facts.motor.angle, speed: facts.motor.speed, input: facts.motor.input });

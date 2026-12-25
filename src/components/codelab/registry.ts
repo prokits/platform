@@ -36,6 +36,8 @@ export type LabSetup = {
   checks: CheckSpec[];
   /** Simulated seconds. */
   maxTime: number;
+  /** The lab runs with the course's toolbox functions, whatever the learner has saved. */
+  courseToolbox?: boolean;
 };
 
 export type SharedLab = {

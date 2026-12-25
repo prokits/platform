@@ -13,6 +13,7 @@ import {
   type LabResult,
   type LabWorld,
   type ProgramKind,
+  type ReportCause,
   type RobotAdapter,
   type RunHandle,
   type RunOutcome,
@@ -21,6 +22,7 @@ import {
   type ToolboxEntry,
   COURSE_TOOLBOX,
   Recording,
+  courseVersions,
   resolveToolbox,
   runtime,
   startRun,
@@ -55,6 +57,8 @@ export type LabConfig = {
   ghosts?: number;
   /** The functions this lab's programs may import from `toolbox`: names, or "name@3.2" for one lesson's version. */
   toolbox?: string[];
+  /** Give the program the course's version of each, whatever the learner has saved. */
+  courseToolbox?: boolean;
   /** Top-level functions whose text comes back in the result, for the toolbox. */
   saves?: string[];
   /** The lesson the lab is in ("3.4"). It decides which version of a toolbox function the lab gets. */
@@ -70,6 +74,8 @@ export type LabConfig = {
   passBy?: "project";
   onResult?: (result: LabResult) => void;
   onPass?: (result: LabResult) => void;
+  /** A run from an earlier visit is on screen again. Nobody is told how it did a second time. */
+  onAgain?: (result: LabResult) => void;
 };
 
 /**
@@ -83,7 +89,21 @@ export type ProjectRun = {
   require?: number;
   /** What one world is called while the run is worked out: "Track" gives "Track 2 of 3". */
   noun: string;
+  /**
+   * The run is one to count, not to watch: its results are out as soon as Python has worked out every world, and nothing
+   * plays until the learner chooses a world. For twenty buildings, where a learner would sit through the first for
+   * half a minute before hearing about any.
+   */
+  counted?: boolean;
+  /** Say why each world that failed did (`outcome.cause`): these causes first, then the lab's own. */
+  causes?: ReportCause[];
 };
+
+/** A project run from an earlier visit, made again so that its worlds can be watched. */
+export type RunAgain = { toolbox?: ToolboxEntry[]; /** The world to put in the picture and play. */ show: number };
+
+/** How fast a counted run's worlds play unless the learner has chosen a speed: each is half a minute long. */
+const COUNTED_SPEED: Speed = 4;
 
 /** Playback speeds. 16× is for runs a minute long: a three-lap race plays in a few seconds. */
 export const SPEEDS = [1, 2, 4, 16] as const;
@@ -144,6 +164,10 @@ export class LabController implements Playback {
 
   protected handle: RunHandle | null = null;
   protected skipping = false;
+  /** Set while the speed is the one a counted run chose: what to go back to for an ordinary run. */
+  private usual: Speed | null = null;
+  /** Set while the run on screen is one from an earlier visit, made again. */
+  again = false;
   private listeners = new Set<() => void>();
 
   constructor(config: LabConfig) {
@@ -249,6 +273,7 @@ export class LabController implements Playback {
   protected clear(): void {
     this.takes = [];
     this.project = null;
+    this.again = false;
     this.ghosts = [];
     this.emphasis = null;
     this.phase = "idle";
@@ -265,7 +290,7 @@ export class LabController implements Playback {
    */
   select(index: number): void {
     if (index < 0 || index >= this.worlds.length || this.target !== "sim") return;
-    if (index === this.shown && this.phase !== "ended") return;
+    if (index === this.shown && this.phase !== "ended" && !this.project?.counted) return;
     this.shown = index;
     if (this.takes.length > 0) {
       this.t = 0;
@@ -310,14 +335,17 @@ export class LabController implements Playback {
   /** The toolbox as the next run will get it: the learner's functions, or the course's where they have none. Null for a lab without one. */
   toolbox(): { entries: ToolboxEntry[]; missing: string[] } | null {
     const names = this.config.toolbox;
-    return names ? resolveToolbox(names, this.config.lesson ?? null, toolboxStore.get(), COURSE_TOOLBOX) : null;
+    if (!names) return null;
+    const lesson = this.config.lesson ?? null;
+    return this.config.courseToolbox ? courseVersions(names, lesson, COURSE_TOOLBOX) : resolveToolbox(names, lesson, toolboxStore.get(), COURSE_TOOLBOX);
   }
 
   /**
    * Run a program: in the lab's own worlds, or with `project` in that run's (a race, a project's rooms).
-   * A project run only happens in the simulator.
+   * A project run only happens in the simulator. `again` makes a run of an earlier visit again, to be watched and not
+   * counted: with the toolbox it had, and straight to the world the learner chose.
    */
-  run(code: string, usedSolution = false, project: ProjectRun | null = null): void {
+  run(code: string, usedSolution = false, project: ProjectRun | null = null, again: RunAgain | null = null): void {
     this.handle?.stop();
     this.handle = null;
 
@@ -328,13 +356,22 @@ export class LabController implements Playback {
     const takes = worlds.map(() => new Recording());
     this.keepGhost(code);
     if (project) this.ghosts = [];
-    if (project !== this.project) this.shown = 0;
+    if (project !== this.project) this.shown = again && project ? again.show : 0;
     this.project = project;
+    this.again = again !== null;
     this.takes = takes;
     this.code = code;
     this.usedSolution = usedSolution;
     this.t = 0;
-    this.playing = true;
+    // A counted run plays nothing by itself, but a world the learner has asked to see again does.
+    this.playing = !project?.counted || again !== null;
+    if (project?.counted && this.speed === 1) {
+      this.usual = this.speed;
+      this.speed = COUNTED_SPEED;
+    } else if (!project && this.usual !== null) {
+      this.speed = this.usual;
+      this.usual = null;
+    }
     this.skipping = false;
     this.result = null;
     this.verdicts = "";
@@ -347,9 +384,9 @@ export class LabController implements Playback {
     const { hardware, saves, log, notes, search } = this.config;
     const checks = project?.checks ?? this.config.checks;
     const maxTime = project?.maxTime ?? this.config.maxTime;
-    const toolbox = this.toolbox()?.entries;
+    const toolbox = again?.toolbox ?? this.toolbox()?.entries;
     this.handle = startRun(
-      { code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks, maxTime, target, hardware: target === "hardware" ? this.observe(hardware ?? null) : null, toolbox, saves, log, notes, search },
+      { code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks, maxTime, target, hardware: target === "hardware" ? this.observe(hardware ?? null) : null, toolbox, saves, log, notes, causes: project?.causes, search },
       {
         onRound: (round) => {
           if (current()) this.searched(round);
@@ -393,8 +430,8 @@ export class LabController implements Playback {
           const recording = this.recording;
           if (recording && !recording.layout) {
             this.t = recording.duration;
-            this.end();
-          }
+            this.end(this.again);
+          } else if (project?.counted) this.end(this.again);
           this.emit();
         },
       },
@@ -480,7 +517,7 @@ export class LabController implements Playback {
       this.t = Math.min(recording.duration, this.t + dt * this.speed);
     }
     if (this.phase === "live" && this.settled && this.t >= recording.duration - 1e-6) {
-      this.end();
+      this.end(this.again);
     } else if (this.phase === "ended" && this.playing && this.t >= recording.duration - 1e-6) {
       this.playing = false;
     } else if (this.t === before) {
@@ -499,9 +536,13 @@ export class LabController implements Playback {
     const recording = this.recording;
     if (!recording || !this.settled || this.phase === "ended") return;
     this.phase = "ended";
-    this.playing = false;
-    this.skipping = false;
-    this.t = recording.duration;
+    // A counted run is over when it has been worked out. A world the learner is watching by then goes on playing.
+    const watched = Boolean(this.project?.counted) && this.playing;
+    if (!watched) {
+      this.playing = false;
+      this.skipping = false;
+      this.t = recording.duration;
+    }
 
     const sim = this.target === "sim";
     const worlds = this.worlds;
@@ -567,7 +608,15 @@ export class LabController implements Playback {
       if (passes.filter(Boolean).length >= needed) result.enough = true;
     }
     this.result = result;
-    if (again) return;
+    // Of a counted run, the picture shows the world the checks under it speak of, as it ended.
+    if (this.project?.counted && !watched) {
+      this.shown = tells;
+      this.t = this.duration;
+    }
+    if (again) {
+      this.config.onAgain?.(result);
+      return;
+    }
     this.config.onResult?.(result);
     if (passed && !practice) this.config.onPass?.(result);
   }
@@ -595,6 +644,7 @@ export class LabController implements Playback {
   setSpeed(speed: Speed): void {
     if (speed === this.speed) return;
     this.speed = speed;
+    this.usual = null;
     this.emit();
   }
 

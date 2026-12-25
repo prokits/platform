@@ -5,8 +5,9 @@
  *
  *   node --import ./scripts/ts-hooks.mjs scripts/test-lessons.mjs [part of a lesson's route]
  *
- * Chapter 9's labs are also run as docs/authoring/arm-labs.md writes them out, so that what a lesson is pasted from works
- * before the lesson is there ("arm-labs" as the part of a route runs only those).
+ * Chapter 9's labs are also run as docs/authoring/arm-labs.md writes them out, and 11.1's and 11.2's as
+ * docs/authoring/delivery-labs.md does, so that what a lesson is pasted from works before the lesson is there ("arm-labs"
+ * or "delivery-labs" as the part of a route runs only those).
  *
  * A reward lab's solution is searched with, and has to pass when the lab has a `pass`. One with no solution is searched
  * with as it stands.
@@ -44,6 +45,7 @@ globalThis.self = {
 const { course } = await import("../content/course.ts");
 const { resolveScene, resolveWorlds, withAutopilot, withRover, RACE_SEEDS, ROOM_SEEDS } = await import("@/lib/python/scenes");
 const { clipWorld } = await import("@/lib/python/replay");
+const { BUILDING_SEEDS } = await import("@/lib/python/building-pool");
 const { COURSE_TOOLBOX } = await import("@/lib/python/course-toolbox");
 const { resolveToolbox, toolboxImports } = await import("@/lib/python/toolbox");
 const { SEARCH } = await import("@/lib/sim/reward-search");
@@ -108,7 +110,9 @@ const labsOf = (file) => labsIn(readFileSync(file, "utf8"), file);
 async function labsIn(source, file) {
   const components = Object.fromEntries([...source.matchAll(/<([A-Z]\w*)/g)].map(([, name]) => [name, stub(name)]));
   const { default: Content } = await evaluate(source, { ...jsxRuntime, baseUrl: pathToFileURL(file).href, remarkPlugins: [remarkGfm, remarkMath, withoutImports] });
-  return collect(Content({ components }), ["CodeLab", "RewardLab", "OrderAndRun", "ClipQuiz"]);
+  return collect(Content({ components }), ["CodeLab", "RewardLab", "OrderAndRun", "ClipQuiz", "FlightRecorder"])
+    // A recorder plays a lab's last run, a link, or a clip: only the clip is a program of the lesson's own.
+    .filter(({ name, props }) => name !== "FlightRecorder" || props.source?.clip);
 }
 
 /* ---- running one ---------------------------------------------------------------------------------------------- */
@@ -148,9 +152,12 @@ async function checkLab(props, lesson) {
 
   if (project) {
     const drawn = (pool, count) => (project.seeds ?? pool).slice(0, count);
-    const cases =
-      project.variants ??
-      (project.tracks ? drawn(RACE_SEEDS, project.tracks).map((seed) => ({ label: `Track ${seed}`, scene: `track-${seed}` })) : drawn(ROOM_SEEDS, project.rooms).map((seed) => ({ label: `Room ${seed}`, scene: `vacuum-room-${seed}` })));
+    const generated = () => {
+      if (project.tracks) return drawn(RACE_SEEDS, project.tracks).map((seed) => ({ label: `Track ${seed}`, scene: `track-${seed}` }));
+      if (project.buildings) return drawn(BUILDING_SEEDS, project.buildings).map((seed) => ({ label: `Building ${seed}`, scene: `building-${seed}`, seed }));
+      return drawn(ROOM_SEEDS, project.rooms).map((seed) => ({ label: `Room ${seed}`, scene: `vacuum-room-${seed}` }));
+    };
+    const cases = project.variants ?? generated();
     const runs = await runIn(dressed(resolveWorlds(kind, base, cases, noise), autopilot), { code, checks: project.checks ?? checks, maxTime: project.maxTime ?? maxTime, lesson, saves, notes });
     const bad = misses(runs);
     if (bad.length > runs.length - (project.require ?? runs.length)) return `its project misses in ${bad.length} of ${runs.length}, and needs ${project.require ?? runs.length}:\n  ${bad.join("\n  ")}`;
@@ -176,11 +183,14 @@ async function checkPuzzle(props, lesson) {
   return missed.length ? `in the right order it misses:\n  ${missed.join("\n  ")}` : null;
 }
 
-async function checkClip({ replay }) {
+async function checkClip({ replay, source }) {
+  replay ??= source.clip;
   // A clip can also be a pasted link: that one is packed, and scripts/test-replay.mjs is about those.
   if (typeof replay === "string") return null;
   const [take] = await runIn([clipWorld(replay)], { code: tidyCode(replay.code), maxTime: replay.duration, lesson: null });
-  return take.outcome.error ? `stops with an error: ${take.outcome.error.title}: ${take.outcome.error.message}` : null;
+  // An arm that refuses because the rover isn't docked is what such a clip is there to show (11.1), not a slip in it.
+  const { error } = take.outcome;
+  return error && error.type !== "NotDocked" ? `stops with an error: ${error.title}: ${error.message}` : null;
 }
 
 /* ---- the tests ------------------------------------------------------------------------------------------------ */
@@ -223,11 +233,11 @@ for (const [c, chapter] of course.chapters.entries()) {
 }
 
 // The labs a document writes out, a section for each lesson: "## Lesson 9.1's labs".
-const written = "docs/authoring/arm-labs.md";
-if (written.includes(only)) {
+for (const [written, lessons] of [["docs/authoring/arm-labs.md", 6], ["docs/authoring/delivery-labs.md", 2]]) {
+  if (!written.includes(only)) continue;
   const file = path.join(root, written);
   const sections = readFileSync(file, "utf8").split(/^## /m).filter((section) => /^Lesson \d+\.\d+/.test(section));
-  test(`${written} has a section for each of its lessons`, () => assert.equal(sections.length, 6));
+  test(`${written} has a section for each of its lessons`, () => assert.equal(sections.length, lessons));
   for (const section of sections) {
     const [, number] = section.match(/^Lesson (\d+\.\d+)/);
     const blocks = [...section.matchAll(/^```mdx\n([\s\S]*?)\n```$/gm)].map(([, block]) => block);

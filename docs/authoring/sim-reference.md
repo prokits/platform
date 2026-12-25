@@ -1,8 +1,8 @@
 # Simulation reference: the larger pieces of `@/lib/sim`
 
 `docs/authoring/lesson-authoring.md` section 6 covers the rover, the world, the arm and the controllers. This page
-covers the rest of the simulation core: ten files of plain TypeScript in `src/lib/sim/`, and the four of chapter 9's
-arm bench (section 10). Check it before you write
+covers the rest of the simulation core: ten files of plain TypeScript in `src/lib/sim/`, the four of chapter 9's
+arm bench (section 10) and the three of chapter 11's rover with an arm (section 12). Check it before you write
 a filter, a planner or a particle filter yourself.
 
 | File | What is in it |
@@ -18,10 +18,11 @@ a filter, a planner or a particle filter yourself.
 | `rooms.ts` | Rooms for a robot vacuum, made from a seed: boxes, stools and the top of a staircase. |
 | `known-map.ts` | What a robot can be told about a room: a pose on open floor drawn at random, and the scan from any pose. |
 | `bench-arm.ts`, `grasp.ts`, `bench-sim.ts`, `bench-programs.ts` | Chapter 9's arm beside a table: its geometry, what holds an item, the bench as it runs, and the chapter's programs. |
+| `stations.ts`, `rover-arm.ts`, `buildings.ts` | Chapter 11's arm on a rover: where it can work, the two running together, and buildings to deliver in, made from a seed. |
 
 Chapter 10's corridors, driver and small network are in a folder of their own, `src/lib/learn/` (section 11).
 
-Import everything from `@/lib/sim`, except the arm bench's four files, which are imported by their own names. Every export has a one-line comment in the source with its units.
+Import everything from `@/lib/sim`, except the arm bench's four files and `rover-arm.ts`, which are imported by their own names. Every export has a one-line comment in the source with its units.
 
 ## Conventions
 
@@ -725,6 +726,45 @@ The `-clockwise` twins are the same rooms with the rover facing the other way.
 - **A network belongs to its examples.** Changing anything that changes an example (the noise, the driver's habits, the
   rounding) changes every count in the lessons: run the study before and after, and correct
   `docs/authoring/learning-labs.md`.
+
+## 12. `stations.ts`, `rover-arm.ts` and `buildings.ts`: the arm on a rover, and buildings to deliver in
+
+What chapter 11's rover with an arm is made of. The arm is the bench's own (`BenchSim`, section 10): its joints, grasp,
+contacts and efforts are the same code, with the table replaced by whatever the rover has parked beside. How the code
+lab uses it is in `codelab.md`, "The rover with an arm".
+
+| File | What to take from it |
+| --- | --- |
+| `stations.ts` | `Station` (`{ id: "shelf" \| "table", dock }`), `DOCKING` (how near counts as docked, and where the station and the package are, seen from the shoulder), `parkedAt(station, pose)` and `nearestDock(stations, pose)` (`{ station, off, turn, edge, docked }`), `dockProblem(parked)` (a sentence, or `null` when docked), `acrossFrom(pose, point)` and `placeAcross(pose, x, along)` (the room as the arm sees it, and back), `packageSpot(shelf)`. |
+| `rover-arm.ts` | `new RoverArm(stations, pose)`, then `step(dt, pose)` after the rover's own step. `sim` is the `BenchSim` to give moves to; `docked`, `out`, `place` (where the package is), `at` (its place in the room), `look()`, `delivered`, `deliveredAt`. |
+| `buildings.ts` | `building(seed)`: `{ world, stations, decor, surprise }`, or `null` for a seed that makes none, which no seed from 1 to 1,000 does. `BUILDING` has the numbers it draws from. `planned(grid, from, to)` is the route the course's own `astar` would take, `joined(grid, places)` whether a planner can get between places, `touchedThing(world, at)` the name of what a rover has run into. |
+
+```ts
+import { Rover, building } from "@/lib/sim";
+import { RoverArm } from "@/lib/sim/rover-arm";
+
+const { world, stations } = building(76)!;
+const rover = new Rover(world);
+const arm = new RoverArm(stations, rover.pose);
+// each step:
+rover.step(dt);
+arm.step(dt, rover.pose);
+if (arm.docked) arm.sim.setJoints([1.0, -1.2]); // reaches out to the rover's right
+```
+
+- **Nothing here stops the wheels or refuses the arm.** `out` and `docked` say what is so; the code lab's session
+  (`RoverArmModel` in `src/lib/python/arm-rover.ts`) turns them into the locked wheels and `NotDocked`.
+- **A building is laid out on the map's 10 cm squares.** Walls run between squares and docks sit in the middle of one, so
+  what a planner sees on `task.map` is what is there, all but the one box that is on no map.
+- **Fair by construction.** Doorways are 0.40 or 0.50 m wide, pieces keep 0.30 m apart, and a building is kept only when a
+  route exists on a map grown by 10 cm from the start to the shelf and on to the table, with the unmapped box and
+  without it.
+- **How a rover comes to a dock is chosen, not left to chance**: always along the shelf's front, and from the side at the
+  table in 32 buildings of 100 (`BUILDING.aside`). The lessons' causes of failure come from this. After a change, run
+  `scripts/study-buildings.mjs --pool`.
+- **Sizes.** A building takes about 3 ms to make.
+
+`scripts/test-delivery.mjs` (`pnpm test:delivery`) holds these, with the chapter's programs run on top of them.
 
 ## Which call for which demo
 

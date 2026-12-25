@@ -599,6 +599,7 @@ the scene a `view` that shows only the part where things happen.
 | `station-loop` | The test loop with a 2 cm stripe across the tape at the start line and at every quarter of a lap: 0, 1.17, 2.34 and 3.51 m round. All four line sensors read dark over a stripe. Standard rover. No goals. |
 | `particle-room` | Lesson 7.5's living room, 2.4 by 2.0 m, with a sofa against the top wall, a cabinet by the left wall and a post, placed so that no two parts of the room look alike to a scanner. The rover starts at (-0.6, -0.6) facing 30° and carries a scanner of 36 readings with 1 cm of noise. No goals. |
 | `plan-flat` | Chapter 8's flat, 2.6 by 2.2 m. A bookshelf runs up from the bottom wall to y = 0.50 and walls off a bay on the right, where the dock is (a pad of radius 0.08 m at (1.00, -0.75)). A cabinet stands by the left wall, a table's four thin legs near the top, and a pillar in the middle of the floor. The rover starts in the top-left corner at (-0.95, 0.85) facing down the screen, the middle of cell (3, 2) of a 10 cm grid, with a scanner of 36 readings and 1 cm of noise. Laid at 10 cm the room is 26 × 22 cells with 80 blocked. |
+| `delivery-practice` | Chapter 11's practice flat: `plan-flat` with the package on the bookshelf, a drop table in the open floor, a dock at each, and chapter 9's arm on the rover. `building-<number>` (`building-76`) is a building from the generator with the same rover in it. For code labs, batches, recorders and clips; the rover's arm is drawn beside the room. See [codelab.md](./codelab.md#the-rover-with-an-arm-what-chapter-11-adds). |
 
 Chapter 6's rooms, the room generator behind lesson 6.5's project, and what each of the chapter's programs does
 in them are in `codelab.md`: "Chapter 6's rooms, and what its programs do in them" and "Coverage, getting stuck,
@@ -785,6 +786,7 @@ Twenty rovers from the same box, each a little different, drawn in one picture:
 | `program` | What every rover runs. A behaviour (`timed`, `wander`, `stop-at`, `follow-line`; a `timed` behaviour is a list of `[left, right, seconds]`), Python the lesson wrote (`{ type: "python", code: "…" }`), or `{ lab: "id" }` for the program of a code lab or an `<OrderAndRun>` on the same page, as it stands when Run is pressed. Add `fallback: "…"` (Python, lines joined with `\n`) when the learner may have skipped that lab: while the lab holds only comments, the rovers run the fallback and the line under the button says so. |
 | `layout` | `"lanes"` (default): up to four small stages, side by side where there is room and stacked on a phone. `"overlay"`: one stage with a thin trail and an end point for every run. `"tiles"`: a small square for every run, and one stage for the run that is pressed ([below](#a-square-for-every-run-layouttiles)). Python programs only. |
 | `checks` | Tiles only. What each run has to do, written as a code lab's [checks](./codelab.md#checks). The checks of the lab in `program` unless given. |
+| `report` | Tiles only. The rate, how far it can wander, and the failures by cause ([below](#what-the-runs-add-up-to-report)). |
 | `variants` | The runs, when they differ by more than chance. Each has a `label` and any of: `scene` (a name, or an override object on top of the batch's scene), `payload: true` (the package on board), `rover`, `noise`, `seed`, `call`. |
 | `count`, `vary` | Instead of `variants`: this many copies (20 in an overlay; 100 at most), each built a little differently. `vary` takes standard deviations: `wheelBias` (a constant mismatch between the wheels; 0.005 is half a percent), `wheelSlip`, `maxWheelSpeed`, `gyroDrift` (each copy's gyro drifts steadily one way or the other; 0.0003 rad/s is about 1° a minute), and `start: [metres, radians]`. No copy is ever more than two of them from the middle, and the same `seed` always gives the same copies. |
 | `show` | `ruler`: a tape printed on the floor along the rover's heading, a tick every 10 cm. `distances`: under each lane, how far its rover has driven. `endpoints` (overlay, on by default): a dot where each run ended, red if it touched something. `spread` (overlay): the smallest circle round every end point, with "End points up to … apart". |
@@ -879,6 +881,37 @@ Say "about eight in ten" in the prose, or let the tiles say it.
   in only for a lab that holds nothing but comments.
 - `show`, `miss`, `measure`, `unit`, `notes`, `title` and `narrow` do nothing in tiles.
 
+#### What the runs add up to: `report`
+
+A count says how many runs passed. A report says what that is worth and what to mend. It goes on tiles, and a code lab's `buildings` [project](./codelab.md#buildings-for-a-project-buildings) has the same one.
+
+```mdx
+<BatchRunner
+  layout="tiles"
+  program={{ lab: "first-delivery" }}
+  variants={[76, 78, 79, 80].map((seed) => ({ label: `Building ${seed}`, scene: `building-${seed}`, seed }))}
+  report
+  gate="ran"
+/>
+```
+
+| `report` | What stands over and under the tiles |
+| --- | --- |
+| `true` | "11 of 20 delivered" and "55%, give or take 11 points", a line from 0 to 100% with the rate and that range on it, and under the tiles the failures by cause. |
+| `"rate"` | The same without the causes, for a step that comes before the one about them. |
+| `{ before: "lab-id" }` | All of it, and the rate of that lab's program on the same runs under the new one: "Before the change: 11 of 20, 55%. 5 won back, none lost." |
+| `{ causes: [{ when, text }] }` | All of it, with causes of the lesson's own tried before the lab's, written as a code lab's `causes`. `before` can stand beside it. |
+
+- **Give or take** is √(p(1 − p) ÷ n), in whole points. When every run passed, or none did, that rule says nothing, and the line reads "no failures in 20 runs".
+- **A cause** is the first thing that went wrong in a failed run, in words other runs share: "A finger landed on the package". For a delivery the lab knows what was touched, what fell, when the arm refused and whether the wheels were locked; for any other lab the cause is the error, or the first check that was missed. Each has a letter and a colour, which its tiles carry beside their cross.
+- **Pressing a cause** plays its first run, with a red mark on the timeline where it went wrong and what happened in a sentence under the picture.
+- **The names and colours last.** With `before`, a cause keeps the letter it had, and one that is gone stays in the list at 0.
+- **Kept in the browser** under `setpoint:report:<lab id>`, by the lab whose program it is: the report is there after a reload and a gate of `"ran"` stays open. A run that is pressed then is worked out again. Inside a `<PredictPanel>` the kept result stays hidden until the learner has predicted and pressed Run.
+- **`answer: "measured"`** in a `<PredictPanel>` round it is the number of runs that passed.
+- In a rover-with-an-arm batch the words are "building" and "delivered", elsewhere "run" and "passed".
+
+[delivery-labs.md](./delivery-labs.md) has all four kinds in use.
+
 A `wander` behaviour in lanes or an overlay can drive as lesson 6.3's program does: `{ type: "wander", speed: 0.3, near: 0.3,
 clear: 0.45, turn: "random", backOff: 0.3 }` turns a random way for a random time and backs up for 0.3 s after a bump. The rover of a lab the
 lesson drives (`autopilot`) is the same driver: [codelab.md](./codelab.md#a-rover-the-lesson-drives-autopilot).
@@ -906,7 +939,7 @@ or one you made yourself and kept as a replay link. A global.
 
 | Prop | What it does |
 | --- | --- |
-| `source` | The run to show. `{ lab: "id" }`: the last run that played to its end in a code lab or an `<OrderAndRun>` on the same page; until there is one the widget says "Run the program in the code lab first. Its run shows up here." `{ replay: "…" }`: a replay link (the whole address or only what follows `#run=`; copy one with the link button in a code lab's transport, see codelab.md), which is simulated again out of sight when the widget comes near the screen. |
+| `source` | The run to show. `{ lab: "id" }`: the last run that played to its end in a code lab or an `<OrderAndRun>` on the same page; until there is one the widget says "Run the program in the code lab first. Its run shows up here." `{ replay: "…" }`: a replay link (the whole address or only what follows `#run=`; copy one with the link button in a code lab's transport, see codelab.md), which is simulated again out of sight when the widget comes near the screen. `{ clip: { scene, code, duration, seed? } }`: a run the lesson writes out, as a `<ClipQuiz>` takes it, with the course's own toolbox functions: 11.1 looks back over a failed building this way, and asks about the same run in a clip. |
 | `mode` | `"full"` (default): the world, the lanes, a timeline, play, and two buttons that step 0.05 s back and forward. It waits at the start of the run for the learner. `"replay"`: the world and a timeline only, no lanes. It plays once by itself the first time it comes on screen (with reduced motion it shows the end of the run instead). |
 | `lanes` | The lanes under the picture, top to bottom, as a code lab's `recorder` takes them: `state`, `wheels`, `speed`, `range`, `line`, `encoders`, `heading`, `bumper`, `plot:<name>`. `["wheels"]` unless told otherwise, with the state lane above it when the program plotted its state (`plot("state", state)`). A run of chapter 9's arm has `joints`, `speed`, `effort` and `grip`, and shows `["joints", "grip"]`. A press or a drag on a lane goes to that moment. |
 | `beside` | For a run of chapter 9's arm: `"joint-space"`, `"speed"` or `"effort"`, as a code lab takes it ([codelab.md](codelab.md#beside-the-picture-beside)). |

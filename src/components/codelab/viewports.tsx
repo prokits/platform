@@ -3,11 +3,13 @@
 import { Bot } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { cn } from "@/lib/cn";
-import { ArmGlyph, Box, Disc, Dot, Label, Path, Plot, type PlotSeries, RoverGlyph, Trail, World, WorldScene, useFrame, useRedraw, useWorld } from "@/components/stage";
+import { ArmGlyph, Box, Disc, Dot, Label, Path, Plot, type PlotSeries, RoverGlyph, Trail, World, useFrame, useRedraw, useWorld } from "@/components/stage";
 import { type Vec2, fmt } from "@/lib/math/vec";
 import { type ArmScene, type MotorScene, type PlotSample, type Recording, type RoverSample, type RoverScene, type Scene, countUntil, isBench, motorShown, roverParams, roverView, trailPieces } from "@/lib/python";
 import { benchOf } from "@/lib/python/arm-bench";
+import { restingMounted } from "@/lib/python/arm-rover";
 import { handOf } from "@/lib/sim/bench-arm";
+import { parkedAt } from "@/lib/sim/stations";
 import { DEFAULT_MOTOR, Rover, compileWorld, forwardKinematics, robotToWorld, softWorld, ultrasonic, worldAt } from "@/lib/sim";
 import { RangeBeam, SoundCone } from "./beams";
 import { BenchView } from "./bench";
@@ -15,6 +17,8 @@ import { BeliefGhost, DrawnClouds, DrawnGrids, DrawnRoutes, PlacedDots } from ".
 import { type Ghost, type LabController, useLab, useLabFrame } from "./controller";
 import { floorCover, shareBy } from "./cover";
 import { BeepMark, Checkpoints, CoverTint, Drops, FallingBoxes, GoalNames, Items, StoolSeats } from "./floor";
+import { ArmTop, DockNames, PackageTop, Room } from "./building";
+import { MountedArmPanel } from "./mounted-arm";
 import type { Playback } from "./playback";
 import { ghostSignal, ghostTake, ghostTrail } from "./ghosts";
 import { LiftPicture } from "./lift";
@@ -165,15 +169,20 @@ function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; 
   const heard = useMemo(() => (sonar ? { solid: compileWorld(world), soft: softWorld(world) } : null), [sonar, world]);
   // The outlines a "trail-near" check compared the line with, known once the program has run.
   const outlines = recording?.outcome?.checks.flatMap((check) => (check.outline ? [check.outline] : [])) ?? [];
+  // Chapter 11's rover: the arm on it, the package wherever it is, and which docks have done their work.
+  const upArm = useMemo(() => restingMounted(scene), [scene]);
+  const arm = recording?.mounted(t) ?? upArm;
+  const docked = arm ? (scene.stations ?? []).filter((station) => parkedAt(station, sample.pose).docked || (station.id === "shelf" ? arm.package.place !== "shelf" : arm.package.place === "table")).map((station) => station.id) : [];
+  const riding = arm !== null && (arm.package.place === "held" || arm.package.place === "rover" || arm.package.place === "falling");
 
-  return (
-    <World view={roverView(scene)} grid={false} scaleBar={false} label={`Top view of the rover in the scene “${scene.title}”.`}>
-      <WorldScene world={world} reached={reached} grid={scene.grid ?? 0.1} />
+  const picture = (
+    <World view={roverView(scene)} grid={false} scaleBar={false} label={`Top view of the rover in ${scene.stations ? `“${scene.title}”` : `the scene “${scene.title}”`}.`}>
+      <Room scene={scene} world={world} reached={reached} grid={scene.grid ?? 0.1} docked={docked} delivered={arm?.package.place === "table"} />
       {tinted && <CoverTint cover={tinted} t={t} />}
       <Drops world={scene.world} />
       <StoolSeats world={scene.world} />
       {recording && <DrawnGrids recording={recording} scene={scene} t={t} />}
-      <Items items={scene.items} />
+      {arm ? !riding && <PackageTop at={arm.package} lost={arm.package.place === "floor"} raised={arm.package.place !== "floor"} /> : <Items items={scene.items} />}
       <Checkpoints goals={faint} reached={reached} />
       {scene.track && <StartLine at={scene.world.start} />}
       {/* Earlier runs, faint, under the one on screen. The one picked out in the row below is drawn boldly. */}
@@ -196,7 +205,7 @@ function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; 
         </g>
       ))}
       {recording && <DrawnRoutes recording={recording} t={t} />}
-      {recording && recording.routes.size > 0 && <GoalNames goals={world.goals ?? []} reached={reached} />}
+      {!arm && recording && recording.routes.size > 0 && <GoalNames goals={world.goals ?? []} reached={reached} />}
       {recording &&
         (scene.pen ? (
           // Pen down: the whole path stays, as a line of ink.
@@ -208,6 +217,7 @@ function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; 
         ) : (
           trails.map((piece, i) => <Trail key={i} points={piece} tone="accent" width={2.5} />)
         ))}
+      {arm && <DockNames scene={scene} world={world} docked={docked} />}
       {scan && <ScanPoints scan={scan} rangeMax={params.rangeMax} />}
       {heard && <SoundCone from={sensor} cone={ultrasonic(heard.solid, { ...sensor, theta: sample.pose.theta }, { maxRange: params.rangeMax }, undefined, heard.soft)} />}
       {beam && !heard && <RangeBeam from={sensor} angle={sample.pose.theta} length={sample.range} spread={params.rangeBeam ?? 0} hit={sees} />}
@@ -219,6 +229,8 @@ function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; 
       <g opacity={solid < 1 ? solid : undefined} data-lab-carried={solid < 1 ? "" : undefined}>
         <RoverGlyph pose={sample.pose} params={params} wheelSpeeds={{ left: sample.left, right: sample.right }} lineSensors={(scene.world.tapes?.length ?? 0) > 0} bumper={sample.bumper} />
         {led && led.r + led.g + led.b > 0 && <Led at={robotToWorld(sample.pose, { x: -params.bodyRadius * 0.42, y: 0 })} color={[led.r, led.g, led.b]} />}
+        {arm && <ArmTop pose={sample.pose} arm={arm} radius={params.bodyRadius} />}
+        {arm && riding && <PackageTop at={arm.package} />}
       </g>
       {/* Again over the rover, faintly: a cloud that has gathered on it tints it and does not hide it. */}
       {recording && <DrawnClouds recording={recording} t={t} faint />}
@@ -233,6 +245,23 @@ function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; 
       )}
       {over}
     </World>
+  );
+  if (!arm) return picture;
+  // The arm beside the building where there is room for both, and under it where there is not.
+  return (
+    <div className="@container/scene absolute inset-0">
+      <div className="flex size-full flex-col @min-[35rem]/scene:flex-row">
+        <div className="relative min-h-0 min-w-0 flex-1">{picture}</div>
+        <MountedArmPanel
+          scene={scene}
+          recording={recording}
+          t={t}
+          arm={arm}
+          sample={sample}
+          className="h-(--arm-panel) shrink-0 border-t border-line @min-[35rem]/scene:h-auto @min-[35rem]/scene:w-[38%] @min-[35rem]/scene:max-w-80 @min-[35rem]/scene:border-l @min-[35rem]/scene:border-t-0"
+        />
+      </div>
+    </div>
   );
 }
 

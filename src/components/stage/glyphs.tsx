@@ -62,7 +62,7 @@ export function RoverGlyph({ pose, params = DEFAULT_ROVER, tone = "accent", ghos
   // and a crescent of its side shows below, the same way the buttons in the interface show their edge.
   // The crescent stays at the bottom of the screen while the robot turns.
   const lift = Math.max(1.5, Math.min(4.5, r * 0.15));
-  const rt = r - lift / 2;
+  const rt = Math.max(0, r - lift / 2);
   const ty = cy - lift / 2;
   const top = `translate(${cx} ${ty}) rotate(${(-pose.theta * 180) / Math.PI})`;
   // Wheels sit in slots near the rim; keep them inside the top face.
@@ -292,6 +292,8 @@ export type WorldSceneProps = {
   noBounds?: boolean;
   /** Spacing of the dots printed on the floor, m, or false for a plain floor. Defaults to 0.1. */
   grid?: number | false;
+  /** Things printed or laid on the floor, drawn over the mat and under its dots, the tape and everything that stands: a room's own colour, a rug, a dock. */
+  floor?: ReactNode;
 };
 
 const clampPx = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
@@ -311,7 +313,7 @@ function isCrate(w: number, h: number): boolean {
  * crates and posts for things in the way, wall panels, dark tape, and target pads printed on the floor.
  * Light comes from above, so everything that stands on the floor casts a short hard shadow down the screen.
  */
-export function WorldScene({ world, reached, noBounds, grid = 0.1 }: WorldSceneProps) {
+export function WorldScene({ world, reached, noBounds, grid = 0.1, floor }: WorldSceneProps) {
   const w = useWorld();
   const id = useId().replace(/:/g, "");
   const done = new Set(reached ?? []);
@@ -472,6 +474,7 @@ export function WorldScene({ world, reached, noBounds, grid = 0.1 }: WorldSceneP
       <rect x={left} y={top} width={width} height={height} rx={corner} fill="var(--mat)" />
 
       <g clipPath={`url(#mat-${id})`}>
+        {floor}
         {step > 0 && <rect x={left} y={top} width={width} height={height} fill={`url(#mat-dot-${id})`} />}
         {step > 0 && every > 1 && <rect x={left} y={top} width={width} height={height} fill={`url(#mat-dot-major-${id})`} />}
 

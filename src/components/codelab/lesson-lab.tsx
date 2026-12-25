@@ -53,7 +53,7 @@ function GatedLab({ hint, ...lab }: CodeLabProps & { hint?: string }) {
   // A lab with a project is passed by the project: its own button, and its own worlds.
   const project = lab.project;
   if (project) {
-    const n = project.tracks ?? project.rooms ?? project.variants?.length ?? 0;
+    const n = project.tracks ?? project.rooms ?? project.buildings ?? project.variants?.length ?? 0;
     const noun = (project.noun?.trim() || "case").toLowerCase();
     const some = project.require !== undefined && project.require < n;
     asked = `Press ${project.label} and pass ${some ? `${project.require} of the ${n} ${noun}s` : n === 1 ? `the ${noun}` : n === 2 ? `both ${noun}s` : `all ${n} ${noun}s`} to continue.`;

@@ -448,19 +448,28 @@ def _task_beams(count):
         _h.task_buffer(_task_out)
 
 
+def _places(told):
+    """(name, numbers) of each place the lesson gives, as Python's own numbers."""
+    return [(name, tuple(map(float, at))) for name, at in told.items()]
+
+
 def _no_change(self, *args, **kwargs):
     raise RobotError("task values are given by the lesson and cannot be changed.")
 
 
-class _Bins(dict):
-    """Each bin by its colour. A dictionary to read."""
+class _Named(dict):
+    """Things in the room by name: the bins, the stations. A dictionary to read."""
+
+    def __init__(self, what, things):
+        super().__init__(things)
+        self.__dict__["_what"] = what
 
     __setitem__ = __delitem__ = __ior__ = clear = pop = popitem = setdefault = update = _no_change
 
     def __missing__(self, key):
         error = KeyError(key)
-        # For _explain, which can say what the bins are called.
-        error.bins = list(self)
+        # For _explain, which can say what there is.
+        error.named = (self._what, list(self))
         raise error
 
 
@@ -530,6 +539,16 @@ class _Task:
                 raise RobotError(_state["no_task"])
             raise RobotError("There are no bins in this scene.")
         return bins
+
+    @property
+    def stations(self):
+        """The dock at each station, by its name: (x, y, theta), where to park and which way to face."""
+        if _state["no_task"]:
+            raise RobotError(_state["no_task"])
+        stations = _state["task"].get("stations")
+        if stations is None:
+            raise RobotError("There are no stations in this scene.")
+        return stations
 
     def scan_at(self, pose):
         """The readings a perfect scanner would give from pose = (x, y, theta), on the lesson's map."""
@@ -744,7 +763,8 @@ def _configure(config):
         # JavaScript has one kind of number, so a 1 would come as an int beside the floats of task.start.
         "top_left": tuple(map(float, told["topLeft"])) if told.get("map") else None,
         "goal": tuple(map(float, told["goal"])) if told.get("goal") else None,
-        "bins": _Bins((name, tuple(map(float, at))) for name, at in told["bins"].items()) if told.get("bins") else None,
+        "bins": _Named("bins", _places(told["bins"])) if told.get("bins") else None,
+        "stations": _Named("stations", _places(told["stations"])) if told.get("stations") else None,
     }
 
 
@@ -1066,9 +1086,11 @@ def _explain(exc, line, raw, full, node=None, around=None, names=None):
         if grid:
             return grid
         return _sentence(raw) + " The position you asked for is past the end. A list of 4 items has positions 0 to 3."
-    if isinstance(exc, KeyError) and getattr(exc, "bins", None):
-        names = [repr(name) for name in exc.bins]
-        return "There is no bin called " + raw + ". " + _code("task.bins") + " is looked up by colour: " + ", ".join(names[:-1]) + " or " + names[-1] + "."
+    if isinstance(exc, KeyError) and getattr(exc, "named", None):
+        what, names = exc.named
+        names = [repr(name) for name in names]
+        by = "colour" if what == "bins" else "name"
+        return "There is no " + what[:-1] + " called " + raw + ". " + _code("task." + what) + " is looked up by " + by + ": " + ", ".join(names[:-1]) + " or " + names[-1] + "."
     if isinstance(exc, KeyError):
         return "There is no entry " + raw + " in that dictionary."
     return _sentence(raw) if raw else type(exc).__name__ + " was raised on " + at + "."
@@ -1342,7 +1364,7 @@ def _install_toolbox(entries, source):
     used = _imported_tools(source)
     borrowed = [
         entry for entry in entries
-        if not entry.get("own", True) and entry["name"] not in _state["tool_problems"] and (used is None or entry["name"] in used)
+        if not entry.get("own", True) and not entry.get("meant") and entry["name"] not in _state["tool_problems"] and (used is None or entry["name"] in used)
     ]
     if borrowed:
         lessons = []
