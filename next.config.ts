@@ -1,8 +1,13 @@
+import { networkInterfaces } from "node:os";
 import path from "node:path";
 import type { NextConfig } from "next";
 import createMDX from "@next/mdx";
 
+// This computer's own addresses, so that a phone on the same network can open the dev server. Only `next dev` reads this.
+const ownAddresses = Object.values(networkInterfaces()).flatMap((list) => (list ?? []).filter((a) => a.family === "IPv4" && !a.internal).map((a) => a.address));
+
 const nextConfig: NextConfig = {
+  allowedDevOrigins: ownAddresses,
   cacheComponents: true,
   partialPrefetching: true,
   pageExtensions: ["ts", "tsx", "md", "mdx"],
