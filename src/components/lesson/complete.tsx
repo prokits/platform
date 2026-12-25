@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 import { type LessonInfo } from "./context";
@@ -36,10 +37,29 @@ function SettlingCurve() {
   );
 }
 
+/** Only the last lesson needs the whole course's outline. */
+const CourseEnd = dynamic(() => import("./course-end").then((m) => m.CourseEnd));
+
 /** A chapter's name can be longer than a phone is wide: there the button takes the full width and its words may wrap. */
 const LONG = "max-sm:h-auto max-sm:min-h-[3.25rem] max-sm:w-full max-sm:whitespace-normal max-sm:px-5 max-sm:py-2.5 max-sm:text-center";
 
 export function LessonComplete({ info, onRestart }: { info: LessonInfo; onRestart: () => void }) {
+  const again = (
+    <button
+      type="button"
+      onClick={onRestart}
+      className="ml-auto rounded-md px-3 py-2 text-sm font-bold text-ink-3 transition-colors duration-150 hover:text-ink"
+    >
+      Restart lesson
+    </button>
+  );
+  if (!info.next) {
+    return (
+      <section id="lesson-complete" className="step-enter mt-20 scroll-mt-24 rounded-2xl bg-sunken px-4 pt-4 pb-10 sm:px-10 sm:pt-10" aria-live="polite">
+        <CourseEnd restart={again} />
+      </section>
+    );
+  }
   return (
     <section id="lesson-complete" className="step-enter mt-20 scroll-mt-24 rounded-2xl bg-sunken px-6 py-10 sm:px-10" aria-live="polite">
       <SettlingCurve />
@@ -48,27 +68,13 @@ export function LessonComplete({ info, onRestart }: { info: LessonInfo; onRestar
         You finished {info.chapterNumber}.{info.lessonNumber}, {info.title}.
       </p>
       <div className="mt-8 flex flex-wrap items-center gap-3">
-        {info.next ? (
-          <Link href={info.next.href} className={buttonClass("primary", "lg", LONG)}>
-            {info.next.newChapter ? `Start chapter: ${info.next.chapterTitle}` : `Next: ${info.next.title}`}
-          </Link>
-        ) : (
-          <Link href={info.backHref} className={buttonClass("primary", "lg")}>
-            Back to the course
-          </Link>
-        )}
-        {info.next && (
-          <Link href={info.backHref} className={buttonClass("secondary", "lg")}>
-            Course overview
-          </Link>
-        )}
-        <button
-          type="button"
-          onClick={onRestart}
-          className="ml-auto rounded-md px-3 py-2 text-sm font-bold text-ink-3 transition-colors duration-150 hover:text-ink"
-        >
-          Restart lesson
-        </button>
+        <Link href={info.next.href} className={buttonClass("primary", "lg", LONG)}>
+          {info.next.newChapter ? `Start chapter: ${info.next.chapterTitle}` : `Next: ${info.next.title}`}
+        </Link>
+        <Link href={info.backHref} className={buttonClass("secondary", "lg")}>
+          Course overview
+        </Link>
+        {again}
       </div>
     </section>
   );
