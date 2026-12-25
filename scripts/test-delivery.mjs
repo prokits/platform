@@ -189,6 +189,13 @@ for (const [name, wanted] of Object.entries(POOL)) {
   });
 }
 
+test("lesson 11.1's picture of draws knows which buildings first-delivery fails in", async () => {
+  const { NOT_DELIVERED, LESSON_BUILDINGS } = await import("../content/fetch-and-deliver/many-rooms/runs.ts");
+  const failed = surveys["first-delivery"].causes.flatMap(([, where]) => where).sort((a, b) => a - b);
+  assert.deepEqual([...NOT_DELIVERED].sort((a, b) => a - b), failed);
+  assert.deepEqual(LESSON_BUILDINGS, [...LESSON_TWENTY]);
+});
+
 test("the pass line: a sound program passes nearly every draw of twenty, a weak one hardly any", () => {
   const chance = (name, need) => chanceOfPassing(surveys[name].ok.length, BUILDING_SEEDS.length, L.DRAW, need);
   assert.equal(L.PASS_LINE, 16);

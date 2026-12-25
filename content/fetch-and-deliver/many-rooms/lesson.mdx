@@ -1,0 +1,438 @@
+import { TenRooms } from "./ten-rooms";
+import { TwentyAgain } from "./twenty-again";
+
+<Lesson>
+
+<Step>
+
+## It delivered
+
+You tested your vacuum in ten rooms and your network from 50 starts. The functions that drive to a shelf and pick up a package have only ever worked in one flat and on one bench.
+
+This chapter takes them further, and adds no new part: the arm rides on the rover, and one program fetches a package and delivers it. First you test such a program in many buildings. Then you build your own, and last you ask what it takes to use a robot near people.
+
+`task.stations` says where to park for the shelf and for the table, as x, y and heading. `shelf[:2]` is the first two of those.
+
+<Try>Press Run code. Watch the rover in the room, and the arm in its own picture.</Try>
+
+<CodeLab
+  id="first-delivery"
+  kind="rover"
+  rover="arm"
+  scene="delivery-practice"
+  toolbox={["go_to", "pick", "place"]}
+  courseToolbox
+  readOnly
+  gate={false}
+  maxTime={120}
+  recorder={["state", "wheels", "bumper", "est"]}
+  checks={[
+    { type: "expr", python: "sim.delivered", label: "The package is on the table", pass: "Delivered at {sim.delivered_at:.1f} s.", fail: "The package isn't on the table." },
+    { type: "no-collisions" },
+  ]}
+  starter={`
+    from toolbox import go_to
+    from toolbox import pick, place
+
+    SURFACE = -0.10
+    REACH = 0.21
+    UP = [1.571, 0]
+
+    pose = task.start
+    plot("state", "to shelf")
+    shelf = task.stations["shelf"]
+    pose = go_to(shelf[:2], pose)
+
+    plot("state", "pick")
+    pick(REACH, SURFACE)
+    arm.move_joints(UP)
+
+    plot("state", "to table")
+    table = task.stations["table"]
+    pose = go_to(table[:2], pose)
+
+    plot("state", "place")
+    place(REACH, SURFACE)
+    arm.move_joints(UP)
+
+    plot("state", "done")
+    t = round(clock(), 1)
+    print("Done at", t, "s")
+  `}
+/>
+
+Every part of this program passed a lab of its own, in lessons 8.5, 9.5 and 9.6. These are the course's copies, so that your numbers match this page.
+
+</Step>
+
+<Step>
+
+## Twenty buildings it has never seen
+
+Here is the same program in twenty other buildings. It gets what it got in the practice flat: a map, its start, and where the two docks are.
+
+<Try>Set your guess and lock it in. Then run all 20.</Try>
+
+<PredictPanel
+  gate="committed"
+  question="In how many of 20 new buildings will it deliver?"
+  guess={{ label: "Buildings", min: 0, max: 20, step: 1, unit: "of 20", answer: "measured", tolerance: 2 }}
+  explain="It delivered in the practice flat, and in 11 of twenty others. One run shows that a robot can do something. Only many runs say how often it does. That is why, in lesson 10.5, the first question to ask of a robot video was how many tries it is one of."
+>
+  <BatchRunner
+    layout="tiles"
+    program={{ lab: "first-delivery" }}
+    variants={[76, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96].map((seed) => ({ label: `Building ${seed}`, scene: `building-${seed}`, seed }))}
+    report="rate"
+    gate="ran"
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## How sure is 55%?
+
+11 of 20 is a <Term def="The share of runs that went well, out of many runs in different places.">success rate</Term> of 55%. Would another twenty buildings say the same? We ran the program in all 136 buildings this course tests in. Here you draw twenty of them at a time.
+
+<Try>Draw another twenty a few times. Then draw ten times at once.</Try>
+
+<TwentyAgain />
+
+A rough rule says how far a rate wanders. In 11 of 20, a share of 0.55 went well and 0.45 did not, over 20 runs:
+
+$$
+\sqrt{0.55 \times 0.45 \div 20} = 0.11
+$$
+
+So it is 55%, give or take 11 points. For any rate $p$ from $n$ runs it is $\sqrt{p \times (1 - p) \div n}$. Dividing by $n$ is why more runs help: four times the runs halves the give-or-take.
+
+<NumericAnswer answer={6} unit="points" tolerance={0.6} hint="p = 43 ÷ 55 = 0.78. So 1 − p is 0.22, and n is 55. Work out the root, then turn 0.01 into 1 point." explain="p = 43 ÷ 55 = 0.78, and √(0.78 × 0.22 ÷ 55) = 0.056. So 78%, give or take about 6 points.">
+
+A vacuum from lesson 6.5 passed 43 of 55 rooms. Give or take how many points?
+
+</NumericAnswer>
+
+<Reveal label="How often is the rule right?">
+
+If you test a program many times over, its true rate lies within the give-or-take about two times in three. Statisticians often double it. That covers the true rate about 95 times in 100, and they call the range a confidence interval. The blue band above holds a few more draws than two in three, because it goes by whole buildings.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A weak program can pass
+
+In lesson 6.5, Run all drew ten rooms. To pass, a vacuum had to clean eight of them and fall in none.
+
+Here are the 55 rooms it draws from, and a vacuum that should not pass: the one that escaped by reversing. It falls down the stairs in the ten marked rooms. In two more it misses too much floor, which the test allows.
+
+<Try>Lock in your prediction. Draw ten rooms once or twice, then go on to 100 draws.</Try>
+
+<PredictPanel
+  question="How often does a draw of ten rooms miss all ten marked ones?"
+  options={[
+    { label: "About half the time", feedback: "Each room drawn has to be a safe one, ten times over, and the odds shrink every time." },
+    { label: "Never", feedback: "For that, there would have to be too few safe rooms to fill a draw. There are 45, so all ten can come from among them." },
+    { label: "About one draw in nine", correct: true },
+  ]}
+  explain="The first room is a safe one 45 times in 55, the next 44 times in 54, and so on for ten rooms. Multiplied together that makes 0.109, about one in nine. So about one press in nine passes a vacuum that falls in 10 rooms of 55. A pass is evidence, and a bigger test is better evidence."
+>
+  <TenRooms />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Failures, sorted
+
+Back to the delivery program and its twenty buildings, now with the reason for each failure. A run counts under the first thing that went wrong in it.
+
+<Try>Press each cause to watch its first building.</Try>
+
+<BatchRunner
+  layout="tiles"
+  program={{ lab: "first-delivery" }}
+  variants={[76, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96].map((seed) => ({ label: `Building ${seed}`, scene: `building-${seed}`, seed }))}
+  report
+  gate="ran"
+/>
+
+Nine failures, but only three causes. Mending one cause can win back every building in its group, so start with the biggest.
+
+</Step>
+
+<Step>
+
+## One failure, five steps
+
+The biggest group is "Not docked: facing the wrong way". Take its first building through the five steps of lesson 6.4.
+
+<Try>Drag along the lanes to the end of the run, and read every lane there.</Try>
+
+<FlightRecorder
+  source={{
+    clip: {
+      scene: "building-76",
+      code: `
+        from toolbox import go_to
+        from toolbox import pick, place
+
+        SURFACE = -0.10
+        REACH = 0.21
+        UP = [1.571, 0]
+
+        pose = task.start
+        plot("state", "to shelf")
+        shelf = task.stations["shelf"]
+        pose = go_to(shelf[:2], pose)
+
+        plot("state", "pick")
+        pick(REACH, SURFACE)
+        arm.move_joints(UP)
+
+        plot("state", "to table")
+        table = task.stations["table"]
+        pose = go_to(table[:2], pose)
+
+        plot("state", "place")
+        place(REACH, SURFACE)
+        arm.move_joints(UP)
+
+        plot("state", "done")
+        t = round(clock(), 1)
+        print("Done at", t, "s")
+      `,
+      seed: 76,
+      duration: 120,
+    },
+  }}
+  lanes={["state", "wheels", "est"]}
+  marks={[
+    { t: 14.4, label: "It leaves the shelf with the package: `to table`." },
+    { t: 20.65, label: "The last change of state, to `place`. The arm refuses, and the program stops." },
+  ]}
+/>
+
+1. **Symptom.** At 20.7 s the arm refuses, and the program stops.
+2. **State.** The last change is at that same moment, from 'to table' to 'place'.
+3. **Senses.** The wheels have stopped. The estimate is 3 cm from the dock spot, and the Off by lane puts it 0.3 cm from the truth. In the picture, the rover points 88° away from the dock's arrow.
+4. **Rule.** That is your question below.
+5. **Test.** That is the next step of this lesson.
+
+<ClipQuiz
+  id="many-rooms-refused"
+  replay={{
+    scene: "building-76",
+    code: `
+      from toolbox import go_to
+      from toolbox import pick, place
+
+      SURFACE = -0.10
+      REACH = 0.21
+      UP = [1.571, 0]
+
+      pose = task.start
+      plot("state", "to shelf")
+      shelf = task.stations["shelf"]
+      pose = go_to(shelf[:2], pose)
+
+      plot("state", "pick")
+      pick(REACH, SURFACE)
+      arm.move_joints(UP)
+
+      plot("state", "to table")
+      table = task.stations["table"]
+      pose = go_to(table[:2], pose)
+
+      plot("state", "place")
+      place(REACH, SURFACE)
+      arm.move_joints(UP)
+
+      plot("state", "done")
+      t = round(clock(), 1)
+      print("Done at", t, "s")
+    `,
+    seed: 76,
+    duration: 120,
+  }}
+  lanes={["state", "wheels", "est"]}
+  speed={4}
+  question="Why did the arm refuse?"
+  options={[
+    { label: "The table was out of reach", feedback: "The rover stood 3 cm from the dock spot, and the arm needs 5 cm or less. It never got as far as trying.", lesson: "awkward-poses" },
+    { label: "The rover stopped on the dock spot facing the wrong way, and nothing turned it to the dock's heading", correct: true, feedback: "`go_to` stops as soon as the spot is near enough, whichever way it came in. The dock asks for a heading too, and no line of the program does.", lesson: "follow-the-plan" },
+    { label: "The estimate was wrong", feedback: "The estimate was never more than about 1 cm from the truth. Look at which way the rover points.", lesson: "drift-and-landmarks" },
+  ]}
+  cause={{ t: 20.65, label: "Stopped on the dock spot, 88° from the dock's heading." }}
+/>
+
+</Step>
+
+<Step>
+
+## The fix, measured
+
+Nothing in the program turned the rover to the dock's heading. So change one thing: after each `go_to`, `face` turns it there on the spot.
+
+<CodeLab
+  id="first-delivery-face"
+  kind="rover"
+  rover="arm"
+  scene="delivery-practice"
+  toolbox={["go_to", "pick", "place"]}
+  courseToolbox
+  readOnly
+  gate={false}
+  maxTime={120}
+  recorder={["state", "wheels", "bumper", "est"]}
+  checks={[
+    { type: "expr", python: "sim.delivered", label: "The package is on the table", pass: "Delivered at {sim.delivered_at:.1f} s.", fail: "The package isn't on the table." },
+    { type: "no-collisions" },
+  ]}
+  starter={`
+    import math
+    from toolbox import go_to
+    from toolbox import pick, place
+
+    SURFACE = -0.10
+    REACH = 0.21
+    UP = [1.571, 0]
+
+    def face(theta):
+        # Turn on the spot to face theta
+        while True:
+            gyro = robot.heading()
+            now = task.start[2] + gyro
+            d = theta - now
+            err = math.atan2(math.sin(d),
+                             math.cos(d))
+            if abs(err) < 0.03:
+                robot.stop()
+                return
+            robot.drive(0, 3 * err)
+            sleep(0.02)
+
+    pose = task.start
+    plot("state", "to shelf")
+    shelf = task.stations["shelf"]
+    pose = go_to(shelf[:2], pose)
+    face(shelf[2])
+
+    plot("state", "pick")
+    pick(REACH, SURFACE)
+    arm.move_joints(UP)
+
+    plot("state", "to table")
+    table = task.stations["table"]
+    pose = go_to(table[:2], pose)
+    face(table[2])
+
+    plot("state", "place")
+    place(REACH, SURFACE)
+    arm.move_joints(UP)
+
+    plot("state", "done")
+    t = round(clock(), 1)
+    print("Done at", t, "s")
+  `}
+/>
+
+In the practice flat that changes nothing. Both routes there already come in along the docks, so this flat could never have shown you the fault.
+
+<Try>Run the changed program in the same twenty buildings.</Try>
+
+<BatchRunner
+  layout="tiles"
+  program={{ lab: "first-delivery-face" }}
+  variants={[76, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96].map((seed) => ({ label: `Building ${seed}`, scene: `building-${seed}`, seed }))}
+  report={{ before: "first-delivery" }}
+  gate="ran"
+/>
+
+The buildings are the same, so the difference is the change. The report still lists two causes: a finger lands on the package, and the rover touches the bookshelf. Turning to the dock can't mend either.
+
+</Step>
+
+<Step>
+
+## Check: 18 of 20
+
+<Quiz>
+
+A program delivers in 18 of 20 buildings. That is 90%, give or take how much?
+
+<Option feedback="20 runs can't pin a rate down that closely. √(0.9 × 0.1 ÷ 20) = 0.067.">About 1 point</Option>
+<Option correct>About 7 points</Option>
+<Option feedback="That is three times too much. √(0.9 × 0.1 ÷ 20) = 0.067.">About 20 points</Option>
+
+<Explain>
+
+√(0.9 × 0.1 ÷ 20) = 0.067, about 7 points. In another twenty buildings, 17 or 19 would be no surprise.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the same 50 starts
+
+<Quiz>
+
+In lesson 10.6 you tested your old network and your new one from the same 50 starts. Why the same ones?
+
+<Option feedback="It never learns from the tests. It learns only from examples.">Because the network remembers the starts</Option>
+<Option feedback="New starts take no longer to run. The same starts make the comparison fair.">To save time</Option>
+<Option correct>So that a difference comes from the change, not from easier or harder starts</Option>
+
+<Explain>
+
+It is why `face` ran in the same twenty buildings. In twenty others, some of the gain could have been luck.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the step before the change
+
+<Quiz>
+
+In the method of lesson 6.4, what comes right before "change one thing, run again and compare"?
+
+<Option correct>Find the rule that fired, or should have, and check it against the readings</Option>
+<Option feedback="That is the first step. The rule comes fourth, after the state and the senses.">Find the symptom and its time</Option>
+<Option feedback="The method starts from the moment that matters, not from the top of the program.">Read the whole program from the top</Option>
+
+<Explain>
+
+Symptom, state, senses, rule, test. A change without a rule behind it is a guess.
+
+This program was ours. The next is yours. In lesson 11.2, Project: fetch and deliver, you build a delivery from the functions in your own toolbox, run it in twenty buildings and mend what still fails. To pass, it has to deliver in 16 of 20.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- One run shows that a robot can do something. A success rate over many places it has never seen says how often.
+- A rate from $n$ runs wanders by about $\sqrt{p \times (1 - p) \div n}$: 11 of 20 is 55%, give or take 11 points. Four times the runs halves that.
+- A small test can pass a weak program. Ten rooms let the falling vacuum through about one time in nine.
+- Sort failures by cause, mend the commonest, and measure again in the same places.
+
+</Recap>
+
+</Step>
+
+</Lesson>

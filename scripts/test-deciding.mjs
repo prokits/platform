@@ -915,6 +915,15 @@ test("the same code, scene and seed give the same run, Python's random numbers i
   assert.deepEqual(await said(undefined), await said(undefined));
 });
 
+test("vacuum: the reversing escape falls in 10 of the pool's 55 rooms and passes in 43, as lesson 11.1 draws them", async () => {
+  const { FALLS } = await import("../content/fetch-and-deliver/many-rooms/runs.ts");
+  const variants = ROOM_SEEDS.map((room) => ({ label: `Room ${room}`, scene: `vacuum-room-${room}` }));
+  const runs = await runLab({ code: P.VACUUM_OLD_ESCAPE, scene: "vacuum-practice", maxTime: 600, checks: CLEAN, variants });
+  const fell = runs.flatMap((run, i) => (run.outcome.status === "fell" || run.outcome.checks.some((c) => !c.pass && /edge|fell|stairs/i.test(c.message)) ? [ROOM_SEEDS[i]] : []));
+  assert.deepEqual(fell.sort((x, y) => x - y), [...FALLS.keys()].sort((x, y) => x - y));
+  assert.equal(runs.filter((run) => run.outcome.checks.every((c) => c.pass)).length, 43);
+});
+
 /* ---- the whole pool (slow: about a minute) --------------------------------------------------------------------- */
 
 test("room pool: the reference vacuum passes in every room, with the lab's own random numbers and with seeds 1 to 4", { skip: POOL ? false : "run with --pool" }, async () => {
