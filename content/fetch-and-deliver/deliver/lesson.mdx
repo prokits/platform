@@ -1,0 +1,579 @@
+import { TheErrand } from "./the-errand";
+
+<Lesson>
+
+<Step>
+
+## The brief
+
+A package waits on a bookshelf. In another room stands an empty table. Build the program that takes the package there.
+
+<TheErrand />
+
+Your program gets the map, the rover's start, and where to park at the shelf and at the table. Nobody tells it which building it will wake up in.
+
+You pass when the package arrives in at least 16 of 20 buildings you have never seen. In each one the rover has 120 s, and it may touch nothing on the way. Then you explain one run from its record.
+
+You have the parts: `go_to` from lesson 8.5, `pick` from 9.5 and `place` from 9.6. This lesson puts them to work.
+
+</Step>
+
+<Step>
+
+## Plan the errand
+
+One rule is new. While the arm is out, the wheels are locked. They won't turn, whatever your program asks. Only with the arm straight up can the rover drive.
+
+<Order
+  lines={[
+    "Drive to the shelf's dock",
+    "Turn to the dock's heading",
+    "Ask the camera where the package is",
+    "Pick it up there",
+    "Bring the arm up",
+    "Drive to the table's dock and turn to its heading",
+    "Let go over the table, within reach",
+  ]}
+  explain="Two of these steps are there because of lesson 11.1: the turn, and the look. The arm comes up before the second drive, because with the arm out the wheels stay locked."
+>
+
+Put the errand in order.
+
+</Order>
+
+</Step>
+
+<Step>
+
+## Build it in the practice flat
+
+`dock` drives to a station and turns to its heading. The two gaps are yours:
+
+1. **The pick.** Look first. The rover never parks exactly on its dock, so the package is never exactly 0.21 m across. `arm.look()` says where it is, as in lesson 9.6.
+2. **The place.** How far across should the fingers let go?
+
+<Try>Run it here until it delivers. Follow the violet ghost, which is where your program believes the rover is. At the shelf, watch the fingers in the side view.</Try>
+
+<CodeLab
+  id="deliver-practice"
+  storageKey="deliver"
+  kind="rover"
+  rover="arm"
+  scene="delivery-practice"
+  toolbox={["go_to", "pick", "place"]}
+  maxTime={120}
+  recorder={["state", "wheels", "bumper", "est"]}
+  hint="Deliver the package here to continue."
+  checks={[
+    { type: "expr", python: "sim.delivered", label: "The package is on the table", pass: "Delivered at {sim.delivered_at:.1f} s.", fail: "The package isn't on the table." },
+    { type: "no-collisions" },
+  ]}
+  notes={[
+    { when: "'the package' in sim.arm_touched", on: "fail", text: "The rover never parks exactly on its dock, so the package was {sim.parked['shelf']['x']:.3f} m across this time. `arm.look()` says where it is: pick at that x." },
+    { when: "sim.package == 'shelf' and not sim.arm_touched and 'table' in sim.parked", on: "fail", text: "The rover left without the package. `arm.look()` says how far across it is: pick at that x." },
+    { when: "sim.package == 'floor' and 'table' in sim.parked", on: "fail", text: "The package fell beside the table. The table began {sim.parked['table']['edge']:.3f} m across this time: let go further in, and no further than 0.30 m." },
+    { when: "sim.error == 'TypeError' and sim.package == 'shelf'", on: "error", text: "If it was `pick` that stopped: it was sent somewhere the arm cannot reach. `arm.look()` says where the package is." },
+    { when: "sim.error == 'TypeError' and sim.holding", on: "error", text: "`place` was sent further than the arm can reach. Let go within 0.30 m." },
+    { when: "sim.wheels_locked", on: "fail", text: "The wheels stay locked while the arm is out. Bring it up before you drive: `arm.move_joints(UP)`." },
+    { when: "sim.error == 'NotDocked' and any(p['off'] > 0.3 for p in sim.parked.values())", on: "error", text: "Drive first: `dock(\"shelf\", pose)` comes before anything the arm does there." },
+    { when: "sim.error == 'NotDocked' and any(0.05 < p['off'] <= 0.3 for p in sim.parked.values())", on: "error", text: "Your `go_to` stopped {max(p['off'] for p in sim.parked.values()) * 100:.0f} cm from the dock spot, and the arm needs 5 cm or less. Open the Toolbox tab and make it stop later: `to_go < 0.03`." },
+  ]}
+  hints={[
+    "The first gap: `arm.look()` hands back a colour, a kind and an x. Pick at that x, as in the sorting arm.",
+    "The second gap: the table begins 0.175 m across when the rover is docked exactly, and up to 5 cm further when it isn't. Past 0.30 m the shoulder gives way.",
+  ]}
+  blankChoices={[["pick(0.21, SURFACE)", "pick(arm.look()[2], SURFACE)", "pick(arm.tip()[0], SURFACE)"], ["0.15", "0.25", "0.35"]]}
+  starter={`
+    import math
+    from toolbox import go_to
+    from toolbox import pick, place
+
+    SURFACE = -0.10
+    UP = [1.571, 0]
+
+    def face(theta):
+        # Turn on the spot to face theta
+        while True:
+            gyro = robot.heading()
+            now = task.start[2] + gyro
+            d = theta - now
+            err = math.atan2(math.sin(d),
+                             math.cos(d))
+            if abs(err) < 0.03:
+                robot.stop()
+                return
+            robot.drive(0, 3 * err)
+            sleep(0.02)
+
+    def dock(name, pose):
+        # Drive to a station's dock spot,
+        # then turn to its heading
+        x, y, theta = task.stations[name]
+        pose = go_to((x, y), pose)
+        face(theta)
+        return (pose[0], pose[1], theta)
+
+    pose = task.start
+    plot("state", "to shelf")
+    pose = dock("shelf", pose)
+
+    plot("state", "pick")
+    # Ask the arm's camera where the
+    # package is, then pick it there
+    ___
+    arm.move_joints(UP)
+
+    plot("state", "to table")
+    pose = dock("table", pose)
+
+    plot("state", "place")
+    # Let go far enough in to land on
+    # the table, and within 0.30 m
+    place(___, SURFACE)
+    arm.move_joints(UP)
+
+    plot("state", "done")
+    t = round(clock(), 1)
+    print("Done at", t, "s")
+  `}
+  solution={`
+    import math
+    from toolbox import go_to
+    from toolbox import pick, place
+
+    SURFACE = -0.10
+    UP = [1.571, 0]
+
+    def face(theta):
+        # Turn on the spot to face theta
+        while True:
+            gyro = robot.heading()
+            now = task.start[2] + gyro
+            d = theta - now
+            err = math.atan2(math.sin(d),
+                             math.cos(d))
+            if abs(err) < 0.03:
+                robot.stop()
+                return
+            robot.drive(0, 3 * err)
+            sleep(0.02)
+
+    def dock(name, pose):
+        # Drive to a station's dock spot,
+        # then turn to its heading
+        x, y, theta = task.stations[name]
+        pose = go_to((x, y), pose)
+        face(theta)
+        return (pose[0], pose[1], theta)
+
+    pose = task.start
+    plot("state", "to shelf")
+    pose = dock("shelf", pose)
+
+    plot("state", "pick")
+    # Ask the arm's camera where the
+    # package is, then pick it there
+    seen = arm.look()
+    colour, kind, x = seen
+    held = pick(x, SURFACE)
+    if held is None:
+        # Missed: look again and retry
+        seen = arm.look()
+        colour, kind, x = seen
+        held = pick(x, SURFACE)
+    arm.move_joints(UP)
+    # Turn away from the shelf: go_to
+    # swings wide as it sets off
+    x, y, theta = task.stations["shelf"]
+    face(theta + math.pi / 2)
+
+    plot("state", "to table")
+    pose = dock("table", pose)
+
+    plot("state", "place")
+    # Let go far enough in to land on
+    # the table, and within 0.30 m
+    place(0.25, SURFACE)
+    arm.move_joints(UP)
+
+    plot("state", "done")
+    t = round(clock(), 1)
+    print("Done at", t, "s")
+  `}
+/>
+
+In our run the arm goes out at 14.4 s, and the package is on the table at 25.6 s.
+
+Both routes here come in along the docks, so `face` has almost nothing to turn. Other buildings will need it.
+
+<Reveal label="The arm says it is too far from the dock">
+
+Then your own `go_to` stops a little too early for this job. The note in the lab says which number to change. On a phone the Toolbox tab can only be read. There, go back to lesson 8.5, change the number in the lab under "Code it: plan again", pass it once more and come back.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Twenty buildings
+
+Your package is on the table. That was one flat.
+
+This lab holds the same program, and it has a second button. **Run all** tries it in twenty buildings neither of you has seen. The shelf, the table and the walls are somewhere else each time. In about one building in three, somebody has left a box that is not on the map.
+
+<Try>Press Run all. Then press a tile to watch its run at 4×.</Try>
+
+<CodeLab
+  id="deliver"
+  kind="rover"
+  rover="arm"
+  scene="delivery-practice"
+  toolbox={["go_to", "pick", "place"]}
+  maxTime={120}
+  recorder={["state", "wheels", "bumper", "est"]}
+  project={{ label: "Run all", noun: "Building", buildings: 20, require: 16 }}
+  checks={[
+    { type: "expr", python: "sim.delivered", label: "The package is on the table", pass: "Delivered at {sim.delivered_at:.1f} s.", fail: "The package isn't on the table." },
+    { type: "no-collisions" },
+  ]}
+  notes={[
+    { when: "'the package' in sim.arm_touched", on: "fail", text: "The rover never parks exactly on its dock, so the package was {sim.parked['shelf']['x']:.3f} m across this time. `arm.look()` says where it is: pick at that x." },
+    { when: "sim.package == 'shelf' and not sim.arm_touched and 'table' in sim.parked", on: "fail", text: "The rover left without the package. `arm.look()` says how far across it is: pick at that x." },
+    { when: "sim.package == 'floor' and 'table' in sim.parked", on: "fail", text: "The package fell beside the table. The table began {sim.parked['table']['edge']:.3f} m across this time: let go further in, and no further than 0.30 m." },
+    { when: "sim.error == 'TypeError' and sim.package == 'shelf'", on: "error", text: "If it was `pick` that stopped: it was sent somewhere the arm cannot reach. `arm.look()` says where the package is." },
+    { when: "sim.error == 'TypeError' and sim.holding", on: "error", text: "`place` was sent further than the arm can reach. Let go within 0.30 m." },
+    { when: "sim.wheels_locked", on: "fail", text: "The wheels stay locked while the arm is out. Bring it up before you drive: `arm.move_joints(UP)`." },
+    { when: "sim.error == 'NotDocked' and any(p['off'] > 0.3 for p in sim.parked.values())", on: "error", text: "Drive first: `dock(\"shelf\", pose)` comes before anything the arm does there." },
+    { when: "sim.error == 'NotDocked' and any(0.05 < p['off'] <= 0.3 for p in sim.parked.values())", on: "error", text: "Your `go_to` stopped {max(p['off'] for p in sim.parked.values()) * 100:.0f} cm from the dock spot, and the arm needs 5 cm or less. Open the Toolbox tab and make it stop later: `to_go < 0.03`." },
+  ]}
+  hints={[
+    "The first gap: `arm.look()` hands back a colour, a kind and an x. Pick at that x, as in the sorting arm.",
+    "The second gap: the table begins 0.175 m across when the rover is docked exactly, and up to 5 cm further when it isn't. Past 0.30 m the shoulder gives way.",
+    "After Run all, start with the cause that has the most tiles. Press it and watch the last few seconds: what was the program doing, and what did the rover do?",
+    "Touching the bookshelf on the way out: `go_to` drives while it turns, so it swings wide as it leaves. Turn away from the shelf with `face` first, or lower `SPEED` in the Toolbox tab.",
+  ]}
+  blankChoices={[["pick(0.21, SURFACE)", "pick(arm.look()[2], SURFACE)", "pick(arm.tip()[0], SURFACE)"], ["0.15", "0.25", "0.35"]]}
+  starter={`
+    import math
+    from toolbox import go_to
+    from toolbox import pick, place
+
+    SURFACE = -0.10
+    UP = [1.571, 0]
+
+    def face(theta):
+        # Turn on the spot to face theta
+        while True:
+            gyro = robot.heading()
+            now = task.start[2] + gyro
+            d = theta - now
+            err = math.atan2(math.sin(d),
+                             math.cos(d))
+            if abs(err) < 0.03:
+                robot.stop()
+                return
+            robot.drive(0, 3 * err)
+            sleep(0.02)
+
+    def dock(name, pose):
+        # Drive to a station's dock spot,
+        # then turn to its heading
+        x, y, theta = task.stations[name]
+        pose = go_to((x, y), pose)
+        face(theta)
+        return (pose[0], pose[1], theta)
+
+    pose = task.start
+    plot("state", "to shelf")
+    pose = dock("shelf", pose)
+
+    plot("state", "pick")
+    # Ask the arm's camera where the
+    # package is, then pick it there
+    ___
+    arm.move_joints(UP)
+
+    plot("state", "to table")
+    pose = dock("table", pose)
+
+    plot("state", "place")
+    # Let go far enough in to land on
+    # the table, and within 0.30 m
+    place(___, SURFACE)
+    arm.move_joints(UP)
+
+    plot("state", "done")
+    t = round(clock(), 1)
+    print("Done at", t, "s")
+  `}
+  solution={`
+    import math
+    from toolbox import go_to
+    from toolbox import pick, place
+
+    SURFACE = -0.10
+    UP = [1.571, 0]
+
+    def face(theta):
+        # Turn on the spot to face theta
+        while True:
+            gyro = robot.heading()
+            now = task.start[2] + gyro
+            d = theta - now
+            err = math.atan2(math.sin(d),
+                             math.cos(d))
+            if abs(err) < 0.03:
+                robot.stop()
+                return
+            robot.drive(0, 3 * err)
+            sleep(0.02)
+
+    def dock(name, pose):
+        # Drive to a station's dock spot,
+        # then turn to its heading
+        x, y, theta = task.stations[name]
+        pose = go_to((x, y), pose)
+        face(theta)
+        return (pose[0], pose[1], theta)
+
+    pose = task.start
+    plot("state", "to shelf")
+    pose = dock("shelf", pose)
+
+    plot("state", "pick")
+    # Ask the arm's camera where the
+    # package is, then pick it there
+    seen = arm.look()
+    colour, kind, x = seen
+    held = pick(x, SURFACE)
+    if held is None:
+        # Missed: look again and retry
+        seen = arm.look()
+        colour, kind, x = seen
+        held = pick(x, SURFACE)
+    arm.move_joints(UP)
+    # Turn away from the shelf: go_to
+    # swings wide as it sets off
+    x, y, theta = task.stations["shelf"]
+    face(theta + math.pi / 2)
+
+    plot("state", "to table")
+    pose = dock("table", pose)
+
+    plot("state", "place")
+    # Let go far enough in to land on
+    # the table, and within 0.30 m
+    place(0.25, SURFACE)
+    arm.move_joints(UP)
+
+    plot("state", "done")
+    t = round(clock(), 1)
+    print("Done at", t, "s")
+  `}
+/>
+
+In a green building everything worked: the route, the docking, the pick, the drive and the place. You need 16 of them.
+
+</Step>
+
+<Step>
+
+## Read a failure
+
+Your rover delivers in buildings neither of you had ever seen.
+
+Now look at one where it didn't. Press a cause in the report. A red mark on the timeline shows where it went wrong. Take that run through the five steps of lesson 6.4:
+
+1. **Symptom.** What went wrong, and when?
+2. **State.** What was the last change of state before it?
+3. **Senses.** What does every lane say at that moment?
+4. **Rule.** Which line of the program fired, or should have?
+5. **Test.** What one change would you try?
+
+No red tile? Press New buildings and look again. If everything stays green, take the closest call you can find: a moment when a rover nearly touched something.
+
+<ExplainMoment
+  lab="deliver"
+  minWords={25}
+  gate="written"
+  prompt="Press a cause in the report, scrub to the moment it went wrong, and explain what happened and why. If every building delivered, choose the moment a rover came nearest to touching something."
+  example="At 11.8 s in Building 93, in 'to table', the rover touched the bookshelf. It had just picked up the package and was setting off. `go_to` drives while it turns, and its first waypoint was behind it, so it swung wide and its side brushed the shelf. I made it turn away from the shelf with `face` before it drives, and in the same 20 buildings it no longer touches."
+/>
+
+</Step>
+
+<Step>
+
+## Fix one thing, measure again
+
+Change one thing and press Run all again. The same twenty buildings come back, so a difference is your change.
+
+Did a finger land on a package? Mend that even if you have passed. Without a look, the pick goes wrong in about one building in eight, and somebody there waits for a package that never comes.
+
+All green? Then find out what `face` is worth. Put a `#` in front of `face(theta)` in `dock` and press Run all. Then take the `#` out again. (On a phone, press Edit here first.)
+
+Then press **New buildings**. You mended your program for the old twenty. Nothing was changed to suit the new ones, so a pass there is better evidence.
+
+<Reveal label="Can it reach 20 of 20?">
+
+Yes. Run all draws from 136 buildings, chosen because our finished program delivers in every one. With only the two gaps filled it delivers in 127. The other nine all fail for the same reason, and one change mends all nine.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Share a delivery
+
+One building fits in a link. Whoever opens it sees your program make that delivery again, in their own browser. The link itself holds the program and the building. Nothing is sent to anyone unless you send it.
+
+<Try>In the lab with the tiles, press a green one. Then press the link button in the playback bar under the picture. On a phone it is at the end of the timeline.</Try>
+
+</Step>
+
+<Step>
+
+## Check: one building more
+
+<Quiz>
+
+Your delivery works in 17 of 20 buildings. A friend's works in 18 of 20, on a different draw. Is your friend's program better?
+
+<Option feedback="One building in twenty is 5 points, and each of these rates can wander by 7 or 8. The two draws were not the same buildings either.">Yes: 18 is more than 17</Option>
+<Option correct>You can't tell from this</Option>
+<Option feedback="Both passing says that both reached 16. It doesn't say that they are equally good.">No: both passed, so they are equally good</Option>
+
+<Explain>
+
+17 of 20 is 85%, give or take √(0.85 × 0.15 ÷ 20) = 0.08, or 8 points. Your friend's 90% is well inside that. To find out, run both programs in the same buildings, and in many more than twenty.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the arm that refused
+
+<Quiz>
+
+In lesson 11.1 the first program failed in nine buildings of twenty. In the commonest failure the arm refused at the table. Why?
+
+<Option correct>The rover stood on the dock spot, facing the wrong way</Option>
+<Option feedback="It had carried the package all the way from the shelf. At 0.21 m the package asks 0.42 N·m of the shoulder, which can give 0.6.">The package was too heavy for the arm</Option>
+<Option feedback="It did call `place`. The arm refused that call, and the program stopped there.">The program never called `place`</Option>
+
+<Explain>
+
+`go_to` stops when the spot is near enough, whichever way the rover came in. In your program `dock` calls `face` after it, and that failure is gone.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: the box nobody mapped
+
+<Quiz>
+
+In lesson 8.5 somebody put down a box on the rover's route, and it was not on the map. What did the rover do once it had `go_to`?
+
+<Option feedback="That was `follow` alone, before `go_to`. It never read the range sensor, so it touched the box and kept pushing.">It pushed into the box</Option>
+<Option feedback="Nothing in the program waits for the way to clear. It stops only to work out a new plan.">It stopped and waited for the box to go</Option>
+<Option correct>It saw the box, marked it on its map and planned a new route</Option>
+
+<Explain>
+
+Your `go_to` still does that. Here is our rover in Building 86, the first one on this page. It has the package on board when it finds the box in its way. It marks the box, plans again and delivers.
+
+<div className="mt-4">
+
+<FlightRecorder
+  source={{
+    clip: {
+      scene: "building-86",
+      code: `
+        import math
+        from toolbox import go_to
+        from toolbox import pick, place
+
+        SURFACE = -0.10
+        UP = [1.571, 0]
+
+        def face(theta):
+            # Turn on the spot to face theta
+            while True:
+                gyro = robot.heading()
+                now = task.start[2] + gyro
+                d = theta - now
+                err = math.atan2(math.sin(d),
+                                 math.cos(d))
+                if abs(err) < 0.03:
+                    robot.stop()
+                    return
+                robot.drive(0, 3 * err)
+                sleep(0.02)
+
+        def dock(name, pose):
+            # Drive to a station's dock spot,
+            # then turn to its heading
+            x, y, theta = task.stations[name]
+            pose = go_to((x, y), pose)
+            face(theta)
+            return (pose[0], pose[1], theta)
+
+        pose = task.start
+        plot("state", "to shelf")
+        pose = dock("shelf", pose)
+
+        plot("state", "pick")
+        colour, kind, x = arm.look()
+        pick(x, SURFACE)
+        arm.move_joints(UP)
+
+        plot("state", "to table")
+        pose = dock("table", pose)
+
+        plot("state", "place")
+        place(0.25, SURFACE)
+        arm.move_joints(UP)
+
+        plot("state", "done")
+      `,
+      seed: 86,
+      duration: 120,
+    },
+  }}
+  lanes={["state", "wheels"]}
+  marks={[
+    { t: 13.2, label: "The box is not on the map. It marks it and plans a new route." },
+    { t: 29.2, label: "Delivered." },
+  ]}
+/>
+
+</div>
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A robot program is parts put together, each tested by itself: plan, drive, turn, look, pick, carry, place.
+- Test in one place, then measure in many. Sort the failures by cause and start with the commonest.
+- Change one thing at a time, and measure again in the same places. Then try places you have not mended for.
+
+</Recap>
+
+Your rover has had these buildings to itself. Real ones have people in them. Lesson 11.3, Safety, people, and what comes next, starts in a corridor where somebody is about to step out.
+
+</Step>
+
+</Lesson>
