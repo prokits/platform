@@ -7,6 +7,7 @@ import { StageBadge, useConst, useFrame } from "@/components/stage";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
+import { copyWhenReady } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
 import {
   BUILDING_SEEDS,
@@ -609,17 +610,19 @@ function Lab({
 
   /** "Copy a link to this run": the address that plays the run on screen again, on the clipboard. False when it could not be put there. */
   const copyReplayLink = useCallback(async () => {
+    const link = replayLink(window.location.href, replayOf(lab.code, lab.shown));
     try {
-      const link = await replayLink(window.location.href, replayOf(lab.code, lab.shown));
-      if (!link) {
-        // Say why nothing was copied: a silent button reads as a broken one.
-        notice.set({ kind: "link", text: `This program is too long for a link (a link holds about ${Math.round(REPLAY_LIMIT / 1000)},000 characters once packed). Shorten it, or share the code itself.` });
-        return false;
-      }
-      await navigator.clipboard.writeText(link);
+      await copyWhenReady(link.then((made) => made ?? Promise.reject(new Error("The program is too long for a link."))));
       return true;
     } catch {
-      notice.set({ kind: "link", text: "The link could not be copied. Your browser did not allow this page to use the clipboard." });
+      // Say why nothing was copied: a silent button reads as a broken one.
+      const tooLong = (await link.catch(() => "")) === null;
+      notice.set({
+        kind: "link",
+        text: tooLong
+          ? `This program is too long for a link (a link holds about ${Math.round(REPLAY_LIMIT / 1000)},000 characters once packed). Shorten it, or share the code itself.`
+          : "The link could not be copied. Your browser did not allow this page to use the clipboard.",
+      });
       return false;
     }
   }, [lab, replayOf, notice]);

@@ -4403,7 +4403,8 @@ const tests = {
     same([result.run, result.passed, result.variants.length, await t.chips()], ["project", true, 3, ["pass", "pass", "pass"]], `the project: ${brief(result)}`);
     same(await t.lab.locator("[data-lab-sorted]").evaluate((node) => [node.dataset.labSorted, node.dataset.labWrong, node.dataset.labDropped]), ["10", "0", "0"], "the counts at the end");
     await t.chip("Feed 2").click();
-    await t.lab.getByRole("button", { name: /link to this run/i }).click();
+    await t.lab.locator("[data-lab-replay-link]").click();
+    await t.until(() => document.querySelector("[data-lab-replay-link]")?.dataset.labReplayLink === "copied", null, 5_000, "the link to be copied");
     const link = await t.page.evaluate(() => navigator.clipboard.readText());
     const replay = await unpackReplay(readReplayLink(new URL(link).hash));
     same([replay.kind, replay.variant.scene], ["arm", { feed: { seed: 2 } }], "the run in the link");
