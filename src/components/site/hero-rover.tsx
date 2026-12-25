@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Dot, Handle, Line, Ray, RoverGlyph, Stage, Trail, World, WorldScene, useConst, useFrame, useRedraw, useReducedMotion } from "@/components/stage";
+import { cn } from "@/lib/cn";
 import { type Vec2, deg, fmt } from "@/lib/math/vec";
 import { ARENA, ARRIVE, GAIN, LOOK, RAYS, createHeroScene } from "./hero-drive";
 
@@ -48,17 +49,19 @@ export function HeroRover() {
       onReset={reset}
       controlColumns={1}
       controls={
-        <div className="scroll-quiet -my-0.5 overflow-x-auto font-mono text-[0.8125rem] leading-[1.9] sm:text-[0.875rem]">
-          <p className="whitespace-nowrap text-ink-2">
+        // On a phone the values sit in a row under the two lines, so that the code fits without scrolling.
+        <div className="-my-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[clamp(0.6875rem,3.15vw,0.8125rem)] leading-[1.9] text-ink-2 sm:grid sm:grid-cols-[max-content_1fr] sm:gap-x-4 sm:text-[0.875rem]">
+          <p className="w-full sm:w-auto">
             <span className="text-ink">error</span> = angle_to(target) - robot.heading()
-            <span className="tabular ml-4 rounded-full bg-violet-soft px-2.5 py-1 font-sans text-xs font-bold text-violet">{fmt(deg(error), 0)}°</span>
           </p>
-          <p className="whitespace-nowrap text-ink-2">
+          <Value className="min-w-[5.25rem] bg-violet-soft text-violet sm:min-w-0">
+            <span className="sm:hidden">error </span>
+            {fmt(deg(error), 0)}°
+          </Value>
+          <p className="w-full sm:w-auto">
             robot.drive(<span className="tabular font-semibold text-orange">{fmt(v, 2)}</span>, {GAIN} * <span className="text-ink">error</span>)
-            <span className="tabular ml-4 rounded-full bg-orange-soft px-2.5 py-1 font-sans text-xs font-bold text-orange">
-              turn {fmt(w, 2)} rad/s
-            </span>
           </p>
+          <Value className="bg-orange-soft text-orange">turn {fmt(w, 2)} rad/s</Value>
         </div>
       }
     >
@@ -93,5 +96,13 @@ export function HeroRover() {
         <Handle at={target} onDrag={(p) => setTarget(p)} label="Target the robot drives to" tone="accent" r={8} hint step={0.05} />
       </World>
     </Stage>
+  );
+}
+
+function Value({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <span className={cn("tabular order-1 mt-2 justify-self-start text-center rounded-full px-2.5 py-1 font-sans text-xs font-bold leading-normal sm:order-none sm:mt-0", className)}>
+      {children}
+    </span>
   );
 }

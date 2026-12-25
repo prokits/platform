@@ -11,13 +11,13 @@ export const metadata: Metadata = {
 export default function ReplayPage() {
   return (
     <SiteShell>
-      <main className="mx-auto w-full max-w-[1120px] px-5 py-10 sm:py-14">
+      <div className="mx-auto w-full max-w-[1120px] px-5 py-10 sm:py-14">
         <h1 className="display text-3xl">Replay of a run</h1>
         <p className="mt-2 mb-8 max-w-[68ch] text-ink-2">
           This run is made again in your browser to show what happened. Nothing was uploaded: the link itself carries what drove the rover and the room it ran in.
         </p>
         <ReplayLab />
-      </main>
+      </div>
     </SiteShell>
   );
 }
