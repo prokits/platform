@@ -312,10 +312,10 @@ test("outliers come as often as asked, the rest are true, and a seed repeats the
   const run = (seed) => {
     const rover = new Rover(world, { rangeRate: 20, rangeOutliers: { short: 0.1, dropout: 0.05 } }, {}, seed);
     const readings = [];
-    let last = null;
     steps(rover, 100, (i) => {
       if (i % 5 === 4) readings.push(rover.range());
-      last = rover.range();
+      // Read between two readings too: it hears the same one again, and nothing else moves on.
+      rover.range();
     });
     return readings;
   };

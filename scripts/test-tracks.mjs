@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { testLoop, raceA, raceB, boxOnLine, layPieces, makeTrack, roundedRectangle, trackProgress, trackPoint, sensorBar, barOffset, LapTimer, followTrack, parOf, trackWorld, CARGO, OFF_TAPE, TRACK_SEEDS, Rover, DEFAULT_ROVER } = await import("@/lib/sim");
+const { testLoop, raceA, raceB, boxOnLine, layPieces, makeTrack, trackProgress, trackPoint, sensorBar, barOffset, LapTimer, followTrack, parOf, trackWorld, CARGO, OFF_TAPE, TRACK_SEEDS, Rover, DEFAULT_ROVER } = await import("@/lib/sim");
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${Number(a).toFixed(4)} is not within ${tol} of ${b}`);
 

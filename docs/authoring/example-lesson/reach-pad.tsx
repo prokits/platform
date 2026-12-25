@@ -14,24 +14,46 @@ const WORLD: SimWorld = {
   start: { x: -0.7, y: -0.32, theta: 0 },
 };
 
+/**
+ * What changes from frame to frame lives in a class of its own, with methods that change it. The lint rules do not let a
+ * component write to a value it got from a hook, and a method keeps everything a reset has to undo in one place.
+ */
+class Drive {
+  readonly rover = new Rover(WORLD, { motorTau: 0.12 });
+  readonly trail: Vec2[] = [];
+
+  step(dt: number, left: number, right: number) {
+    const { rover, trail } = this;
+    rover.setWheels(left, right);
+    rover.step(dt);
+    const last = trail[trail.length - 1];
+    if (last && Math.hypot(last.x - rover.pose.x, last.y - rover.pose.y) <= 0.015) return;
+    trail.push({ x: rover.pose.x, y: rover.pose.y });
+    if (trail.length > 600) trail.shift();
+  }
+
+  restart() {
+    const { rover, trail } = this;
+    rover.pose = { ...WORLD.start };
+    rover.left = 0;
+    rover.right = 0;
+    rover.reached.clear();
+    trail.length = 0;
+  }
+}
+
 /** Steer the rover around a crate and onto the pad using only the two wheel speeds. */
 export function ReachPad() {
   const [left, setLeft] = useState(0);
   const [right, setRight] = useState(0);
-  const rover = useConst(() => new Rover(WORLD, { motorTau: 0.12 }));
-  const trail = useConst<Vec2[]>(() => []);
+  const drive = useConst(() => new Drive());
+  const { rover, trail } = drive;
   const redraw = useRedraw();
   const gate = useGate({ hint: "Drive the rover onto the pad to continue." });
   const reached = rover.reached.has("pad");
 
   useFrame((dt) => {
-    rover.setWheels(left, right);
-    rover.step(dt);
-    const last = trail[trail.length - 1];
-    if (!last || Math.hypot(last.x - rover.pose.x, last.y - rover.pose.y) > 0.015) {
-      trail.push({ x: rover.pose.x, y: rover.pose.y });
-      if (trail.length > 600) trail.shift();
-    }
+    drive.step(dt, left, right);
     redraw();
   });
 
@@ -40,11 +62,7 @@ export function ReachPad() {
   }, [reached, gate]);
 
   const reset = () => {
-    rover.pose = { ...WORLD.start };
-    rover.left = 0;
-    rover.right = 0;
-    rover.reached.clear();
-    trail.length = 0;
+    drive.restart();
     setLeft(0);
     setRight(0);
   };
