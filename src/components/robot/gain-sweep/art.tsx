@@ -245,7 +245,7 @@ export function SweepPlot({ plant, samples, ghosts, picked, y, spec, area, slope
     })();
 
     content = (
-      <svg width={size.width} height={size.height} className="absolute inset-0 block select-none" role="img" aria-label={label}>
+      <svg width={size.width} height={size.height} className="absolute inset-0 block select-none" role={onScrub && samples.length > 0 ? "group" : "img"} aria-label={label}>
         <clipPath id={clip}>
           {/* a little past the right edge, for the dot at the end of a finished run */}
           <rect x={left} y={top - 8} width={right - left + 8} height={bottom - top + 8} />

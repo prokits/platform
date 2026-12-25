@@ -98,7 +98,7 @@ export function Scoreboard({ course, ratios, selected, onSelect, raced, busy, po
                   ratio === selected && "bg-accent-soft",
                   ratio === selected && r === 0 && "rounded-t-md",
                   ratio === selected && r === rows.length - 1 && "rounded-b-md",
-                  !cell && "text-ink-4",
+                  !cell && "text-ink-3",
                   cell?.tone === "red" && "font-bold text-red",
                   cell?.tone === "green" && "font-bold text-green",
                   cell && !cell.tone && "text-ink",

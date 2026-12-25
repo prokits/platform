@@ -9,6 +9,8 @@ function textOf(node: ReactNode): string {
 }
 
 const THEMES = { light: "github-light", dark: "github-dark-default" } as const;
+/** The light theme is made for a white page. On our grey one its red and its comments are a little too pale to read. */
+const DARKER = { "github-light": { "#d73a49": "#c42b3c", "#6a737d": "#5c6570" } };
 
 /**
  * Highlighting is cached: the tokenizer reads the clock to enforce its time limit,
@@ -17,9 +19,9 @@ const THEMES = { light: "github-light", dark: "github-dark-default" } as const;
 async function highlight(code: string, language: string): Promise<string> {
   "use cache";
   try {
-    return await codeToHtml(code, { lang: language, themes: THEMES, defaultColor: false });
+    return await codeToHtml(code, { lang: language, themes: THEMES, colorReplacements: DARKER, defaultColor: false });
   } catch {
-    return await codeToHtml(code, { lang: "text", themes: THEMES, defaultColor: false });
+    return await codeToHtml(code, { lang: "text", themes: THEMES, colorReplacements: DARKER, defaultColor: false });
   }
 }
 

@@ -124,7 +124,7 @@ export function ServoParts() {
         )}
       </p>
 
-      <figcaption className="px-1 text-sm leading-snug text-ink-4">
+      <figcaption className="px-1 text-sm leading-snug text-ink-3">
         Photo: oomlout, CC BY-SA 2.0, cropped. Source:{" "}
         <a href={SOURCE} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-ink-2">
           Wikimedia Commons

@@ -103,7 +103,7 @@ export function LoopRing({ values, lit = BOXES, again }: RingProps) {
                 <span className="text-ink-2">{names[box]}</span>
               </div>
               <div className="tabular mt-1.5 text-[0.9375rem] leading-tight font-bold text-ink sm:text-base">{values[box].value}</div>
-              <div className="mt-0.5 text-xs leading-snug text-ink-3">{values[box].note}</div>
+              <div className="mt-0.5 text-xs leading-snug text-ink-2">{values[box].note}</div>
             </div>
           </div>
         ))}

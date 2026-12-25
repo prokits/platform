@@ -156,6 +156,16 @@ export function World({
     };
   }, [size, x0, x1, y0, y1, padTop, padRight, padBottom, padLeft, layers, svg]);
 
+  // A picture is read out as one thing, and what is inside it is skipped. With a handle in it, it is a group: the handle has to be found.
+  useEffect(() => {
+    if (!svg || !label) return;
+    const sync = () => svg.setAttribute("role", svg.querySelector("[tabindex]") ? "group" : "img");
+    sync();
+    const watch = new MutationObserver(sync);
+    watch.observe(svg, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [svg, label]);
+
   const handle = useCallback(
     (phase: PointerPhase) => (event: ReactPointerEvent<SVGSVGElement>) => {
       if (!onPointer || !api) return;

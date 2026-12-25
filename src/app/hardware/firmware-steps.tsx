@@ -79,7 +79,7 @@ const STEPS: Record<BoardId, ReactNode[]> = {
 
 function Table({ title, head, children }: { title: string; head: string[]; children: ReactNode }) {
   return (
-    <div className="scroll-quiet overflow-x-auto">
+    <div className="scroll-quiet overflow-x-auto" tabIndex={0} role="region" aria-label={title}>
       <table>
         <caption className="pb-1.5 text-left font-display text-[1.25rem] font-bold tracking-[-0.01em] text-ink">{title}</caption>
         <thead>

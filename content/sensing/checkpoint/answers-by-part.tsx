@@ -97,7 +97,7 @@ function StateChip({ state }: { state: State }) {
         "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full border-2",
         state === "named" && "border-green bg-green text-bg",
         state === "missed" && "border-line-strong text-ink-3",
-        state === "open" && "border-dashed border-line-strong text-ink-4",
+        state === "open" && "border-dashed border-line-strong text-ink-3",
       )}
     >
       {state === "named" ? <Check className="size-3.5" strokeWidth={3.25} /> : state === "missed" ? <X className="size-3.5" strokeWidth={2.75} /> : <Minus className="size-3.5" strokeWidth={2.75} />}

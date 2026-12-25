@@ -72,17 +72,18 @@ export function Slider({
   const hi = ((Math.max(from, value) - min) / span) * 100;
 
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1.5", disabled && "opacity-50", className)}>
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      {/* A locked slider fades, but what it is set to can still be read. */}
       {(label !== undefined || text) && (
         <div className="flex items-baseline justify-between gap-3 text-sm">
-          <label id={id} className="min-w-0 truncate font-semibold text-ink-2">
+          <label id={id} className={cn("min-w-0 truncate font-semibold", disabled ? "text-ink-3" : "text-ink-2")}>
             {label}
           </label>
-          <output className="tabular shrink-0 font-bold text-ink">{text}</output>
+          <output className={cn("tabular shrink-0 font-bold", disabled ? "text-ink-3" : "text-ink")}>{text}</output>
         </div>
       )}
       <RSlider.Root
-        className="relative flex h-7 w-full touch-none select-none items-center"
+        className={cn("relative flex h-7 w-full touch-none select-none items-center", disabled && "opacity-50")}
         value={[value]}
         min={min}
         max={max}

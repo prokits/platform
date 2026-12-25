@@ -70,7 +70,7 @@ const FALLBACK: Tokens = {
   cyan: "#00768a",
   orange: "#c03f00",
   yellow: "#f2b600",
-  pink: "#cb2663",
+  pink: "#c62560",
   grid: "rgb(18 21 31 / 0.06)",
   "grid-strong": "rgb(18 21 31 / 0.12)",
   stage: "#e7ebfb",

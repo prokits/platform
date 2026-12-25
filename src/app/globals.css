@@ -36,6 +36,7 @@
   --line-strong: #cdd2de;
 
   --accent: #3457ff;
+  --accent-ink: #3457ff;
   --accent-hover: #4767ff;
   --accent-press: #2a49e6;
   --accent-edge: #2038c4;
@@ -50,7 +51,7 @@
   --cyan: #00768a;
   --orange: #c03f00;
   --yellow: #f2b600;
-  --pink: #cb2663;
+  --pink: #c62560;
 
   --red-edge: #a82832;
   --green-edge: #0b6336;
@@ -62,7 +63,7 @@
   --cyan-soft: rgb(0 118 138 / 0.11);
   --orange-soft: rgb(192 63 0 / 0.11);
   --yellow-soft: rgb(242 182 0 / 0.18);
-  --pink-soft: rgb(203 38 99 / 0.1);
+  --pink-soft: rgb(198 37 96 / 0.1);
   --accent-soft: rgb(52 87 255 / 0.1);
 
   --grid: rgb(18 21 31 / 0.06);
@@ -126,9 +127,11 @@
   --line: #252b37;
   --line-strong: #394152;
 
-  --accent: #4a6bff;
-  --accent-hover: #6180ff;
-  --accent-press: #3d5cf0;
+  /* A blue that carries white text is too dark to be text on a dark page, so writing has a lighter one. */
+  --accent: #4060f5;
+  --accent-ink: #8199ff;
+  --accent-hover: #4666f8;
+  --accent-press: #3956e6;
   --accent-edge: #2a44c9;
   --on-accent: #ffffff;
   --mark: rgb(255 213 46 / 0.3);
@@ -215,6 +218,7 @@
   --color-line-strong: var(--line-strong);
 
   --color-accent: var(--accent);
+  --text-color-accent: var(--accent-ink);
   --color-accent-hover: var(--accent-hover);
   --color-accent-press: var(--accent-press);
   --color-accent-edge: var(--accent-edge);
@@ -672,4 +676,3 @@
   }
 }
 
-/* dev-heal 14 */
