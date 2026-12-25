@@ -8,6 +8,9 @@
  * Chapter 9's labs are also run as docs/authoring/arm-labs.md writes them out, so that what a lesson is pasted from works
  * before the lesson is there ("arm-labs" as the part of a route runs only those).
  *
+ * A reward lab's solution is searched with, and has to pass when the lab has a `pass`. One with no solution is searched
+ * with as it stands.
+ *
  * A lab with no solution, such as a read-only one that shows a failure, only has to run: what it does is up to the lesson.
  * Not looked at: labs inside a lesson's own components (3.6's shape labs), and batches, which run the
  * programs of the labs above them.
@@ -43,6 +46,7 @@ const { resolveScene, resolveWorlds, withAutopilot, withRover, RACE_SEEDS, ROOM_
 const { clipWorld } = await import("@/lib/python/replay");
 const { COURSE_TOOLBOX } = await import("@/lib/python/course-toolbox");
 const { resolveToolbox, toolboxImports } = await import("@/lib/python/toolbox");
+const { SEARCH } = await import("@/lib/sim/reward-search");
 await import("@/lib/python/worker");
 
 await new Promise((resolve, reject) => {
@@ -59,7 +63,7 @@ await new Promise((resolve, reject) => {
 let nextRun = 1;
 
 /** Run a program in some worlds: one `{ label, outcome }` for each. */
-async function runIn(worlds, { code, checks = [], maxTime = 60, lesson, saves, notes }) {
+async function runIn(worlds, { code, checks = [], maxTime = 60, lesson, saves, notes, search }) {
   const { entries } = resolveToolbox(toolboxImports(code), lesson, {}, COURSE_TOOLBOX);
   const runId = nextRun++;
   const out = worlds.map((world) => ({ label: world.label, outcome: null }));
@@ -73,7 +77,7 @@ async function runIn(worlds, { code, checks = [], maxTime = 60, lesson, saves, n
       }
     };
     listeners.add(on);
-    self.onmessage({ data: { type: "run", runId, code, scene: worlds[0].scene, worlds, checks, maxTime, target: "sim", toolbox: entries, notes, saves } });
+    self.onmessage({ data: { type: "run", runId, code, scene: worlds[0].scene, worlds, checks, maxTime, target: "sim", toolbox: entries, notes, saves, search } });
   });
   return out;
 }
@@ -104,7 +108,7 @@ const labsOf = (file) => labsIn(readFileSync(file, "utf8"), file);
 async function labsIn(source, file) {
   const components = Object.fromEntries([...source.matchAll(/<([A-Z]\w*)/g)].map(([, name]) => [name, stub(name)]));
   const { default: Content } = await evaluate(source, { ...jsxRuntime, baseUrl: pathToFileURL(file).href, remarkPlugins: [remarkGfm, remarkMath, withoutImports] });
-  return collect(Content({ components }), ["CodeLab", "OrderAndRun", "ClipQuiz"]);
+  return collect(Content({ components }), ["CodeLab", "RewardLab", "OrderAndRun", "ClipQuiz"]);
 }
 
 /* ---- running one ---------------------------------------------------------------------------------------------- */
@@ -154,6 +158,16 @@ async function checkLab(props, lesson) {
   return null;
 }
 
+/** The search of src/components/codelab/reward-lab.tsx, with its solution or, where it has none, its starter. */
+async function checkReward(props, lesson) {
+  const code = tidyCode(props.solution ?? props.starter ?? "");
+  if (/(^|\W)___(\W|$)/m.test(code)) return null;
+  const search = { ...SEARCH, ...props.search, runTime: props.runTime ?? SEARCH.runTime };
+  const checks = props.pass ? [{ type: "laps", count: props.pass.laps, maxLapTime: props.pass.maxLapTime }, { type: "stays-on-line" }] : [];
+  const missed = misses(await runIn(resolveWorlds("rover", resolveScene("rover", props.scene ?? "test-loop"), undefined, undefined), { code, checks, maxTime: search.runTime, lesson, search }));
+  return missed.length ? `its ${props.solution === undefined ? "starter" : "solution"} misses:\n  ${missed.join("\n  ")}` : null;
+}
+
 async function checkPuzzle(props, lesson) {
   const { kind = "rover", scene, rover, variants, noise, autopilot, checks = [], maxTime = 60, notes } = props;
   const lines = props.lines.map((line) => (typeof line === "string" ? line : line.code)).join("\n");
@@ -176,7 +190,7 @@ function testAll(title, labs, number) {
   test(`${title}: ${labs.length} program${labs.length === 1 ? "" : "s"}`, async () => {
     const wrong = [];
     for (const { name, props } of labs) {
-      const check = name === "CodeLab" ? checkLab : name === "OrderAndRun" ? checkPuzzle : checkClip;
+      const check = name === "CodeLab" ? checkLab : name === "RewardLab" ? checkReward : name === "OrderAndRun" ? checkPuzzle : checkClip;
       let said;
       try {
         said = await check(props, number);

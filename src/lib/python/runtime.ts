@@ -8,8 +8,9 @@
  * - For hardware runs this is where robot commands leave the worker's world and reach the adapter.
  */
 import { KEEPALIVE_MS, type RobotAdapter, TELEMETRY_MS } from "./hardware";
-import type { Batch, CheckSpec, FrameLayout, FromWorker, LabError, LabNote, LabWorld, RunOutcome, RunRequest, RunTarget, Scene, ToWorker } from "./types";
+import type { Batch, CheckSpec, FrameLayout, FromWorker, LabError, LabNote, LabWorld, RunOutcome, RunRequest, RunTarget, Scene, SearchRound, ToWorker } from "./types";
 import type { RoverNoise } from "@/lib/sim";
+import type { SearchPlan } from "@/lib/sim/reward-search";
 import type { ToolboxEntry } from "./toolbox";
 
 /**
@@ -33,6 +34,11 @@ export const MESSAGES = {
     message:
       `Python was busy for ${seconds} seconds without calling sleep(), so the run was stopped. ` +
       "Time only moves forward inside sleep(). If your program has a loop, put sleep(0.02) inside it.",
+  }),
+  search: (seconds: number): LabError => ({
+    type: "Watchdog",
+    title: "Stopped: the search did not get on",
+    message: `Your \`reward(s)\` kept the search busy for ${seconds} s without an answer. Is there a loop in it that never ends?`,
   }),
   numbers: (seconds: number): LabError => ({
     type: "Watchdog",
@@ -241,6 +247,8 @@ export type RunOptions = {
   log?: string[];
   /** Remarks to make about a run when their condition holds: see `LabNote`. */
   notes?: LabNote[];
+  /** The program is a `reward(s)`: search with it, then drive the best settings in `scene`. */
+  search?: SearchPlan;
 };
 
 export type RunCallbacks = {
@@ -256,6 +264,8 @@ export type RunCallbacks = {
    * for every world that had not finished.
    */
   onFinished: (world: number, outcome: RunOutcome, duration: number | undefined) => void;
+  /** One round of a settings search has been scored. They all come before the drive starts. */
+  onRound?: (round: SearchRound) => void;
   /** Every world has reported. `computeMs` is how long Python took for all of them. */
   onDone: (computeMs: number) => void;
 };
@@ -328,6 +338,7 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
       saves: options.saves,
       log: options.log,
       notes: options.notes,
+      search: options.search,
     };
     let robotName: string | undefined;
 
@@ -409,7 +420,7 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
         return;
       }
       runtime.kill(mine);
-      finish({ status: "killed", error: numbers ? MESSAGES.numbers((limit - NUMBERS_GRACE_MS) / 1000) : MESSAGES.watchdog(Math.round(limit / 1000)), checks: [], programTime: 0 });
+      finish({ status: "killed", error: options.search ? MESSAGES.search(Math.round(limit / 1000)) : numbers ? MESSAGES.numbers((limit - NUMBERS_GRACE_MS) / 1000) : MESSAGES.watchdog(Math.round(limit / 1000)), checks: [], programTime: 0 });
     }, 250);
     cleanups.push(() => clearInterval(watchdog));
 
@@ -427,6 +438,7 @@ export function startRun(options: RunOptions, callbacks: RunCallbacks): RunHandl
       if (numbers && message.type === "started") limit = 1000 * (worlds?.[message.world]?.maxTime ?? options.maxTime) + NUMBERS_GRACE_MS;
       if (message.type === "started") callbacks.onStarted(message.world, message.layout, robotName);
       else if (message.type === "batch") callbacks.onBatch(message);
+      else if (message.type === "round") callbacks.onRound?.(message);
       else if (message.type === "finished") {
         reported.add(message.world);
         callbacks.onFinished(message.world, message.outcome, message.duration);

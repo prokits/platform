@@ -4,7 +4,7 @@
 import { useMemo } from "react";
 import { findBlanks } from "@/lib/python";
 import type { Behaviour } from "@/lib/sim";
-import { tidyCode } from "./code-lab";
+import { tidyCode } from "./program";
 import { useDelayed } from "./hooks";
 import { type SharedLab, findLab, useLabCode, useSharedLab } from "./registry";
 

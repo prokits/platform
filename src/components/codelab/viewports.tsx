@@ -237,7 +237,7 @@ function RoverView({ lab, scene, reads, behind, over, cover }: { lab: Playback; 
 }
 
 /** Where laps are counted from: a bar across the tape at the place the rover starts. */
-function StartLine({ at }: { at: { x: number; y: number; theta: number } }) {
+export function StartLine({ at }: { at: { x: number; y: number; theta: number } }) {
   const reach = 0.11;
   const nx = -Math.sin(at.theta);
   const ny = Math.cos(at.theta);

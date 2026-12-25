@@ -229,7 +229,7 @@ for (const { id, dir } of lessonDirs) {
   // The ids of the code labs and line puzzles in this lesson, for the widgets that name one.
   const labIds = new Set();
   walk(lessonNode, (node) => {
-    if (isJsx(node) && (node.name === "CodeLab" || node.name === "OrderAndRun") && typeof attrValue(node, "id") === "string") labIds.add(attrValue(node, "id"));
+    if (isJsx(node) && (node.name === "CodeLab" || node.name === "OrderAndRun" || node.name === "RewardLab") && typeof attrValue(node, "id") === "string") labIds.add(attrValue(node, "id"));
   });
   walk(lessonNode, (node, parents) => {
     if (!isJsx(node) || !node.name) return;
@@ -239,7 +239,7 @@ for (const { id, dir } of lessonDirs) {
     if (/^[A-Z]/.test(name) && !globals.has(name) && !imported.has(name)) {
       error(where, `<${node.name}> is not a built-in lesson component and is not imported`);
     }
-    if (/^[A-Z]/.test(name) && (imported.has(name) || ["DriveRoom", "NumbersOnlyDriver", "WiringBoard", "MotorBench", "FrameExplorer", "RangeProbe", "FilterScope", "ScanView", "LineSensorZoom", "GainSweep", "GainMap", "TraceCompare", "OdometryView", "BeliefBars", "ParticleView", "StateMachineView", "GridSearch", "TeachRecorder", "ArmExplorer", "GripLab", "ArcPad", "DrawPrediction", "CodeLab", "OrderAndRun", "BatchRunner", "FlightRecorder", "ClipQuiz", "ExplainMoment"].includes(name))) interactives++;
+    if (/^[A-Z]/.test(name) && (imported.has(name) || ["DriveRoom", "NumbersOnlyDriver", "WiringBoard", "MotorBench", "FrameExplorer", "RangeProbe", "FilterScope", "ScanView", "LineSensorZoom", "GainSweep", "GainMap", "TraceCompare", "OdometryView", "BeliefBars", "ParticleView", "StateMachineView", "GridSearch", "TeachRecorder", "ArmExplorer", "GripLab", "ArcPad", "DrawPrediction", "CodeLab", "RewardLab", "OrderAndRun", "BatchRunner", "FlightRecorder", "ClipQuiz", "ExplainMoment"].includes(name))) interactives++;
 
     if (node.name === "Quiz") {
       questions++;

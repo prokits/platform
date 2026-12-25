@@ -19,6 +19,7 @@
 import type { PyodideInterface } from "pyodide";
 import { withCall } from "./call";
 import { evaluateCheck, stateNotes } from "./checks";
+import { type RewardCalls, runSearch } from "./search";
 import { HardwareSession, NumbersSession, type Session, SimSession, createHost } from "./session";
 import { SETPOINT_PY } from "./setpoint-py";
 import type { CheckResult, CheckSpec, FromWorker, LabError, LabNote, LabWorld, LoggedValue, RunRequest, ToWorker } from "./types";
@@ -44,6 +45,7 @@ let checkExpression: PyFunction | null = null;
 let readShape: PyFunction | null = null;
 let readValues: PyFunction | null = null;
 let fillText: PyFunction | null = null;
+let rewardCalls: RewardCalls | null = null;
 
 async function init(baseUrl: string): Promise<void> {
   const started = performance.now();
@@ -59,12 +61,18 @@ async function init(baseUrl: string): Promise<void> {
     pyodide.registerJsModule("_setpoint_host", createHost(() => session));
     const sitePackages = String(pyodide.runPython("import site; site.getsitepackages()[0]"));
     pyodide.FS.writeFile(`${sitePackages}/setpoint.py`, SETPOINT_PY);
-    const setpoint = pyodide.pyimport("setpoint") as { _run: PyFunction; _check: PyFunction; _shape: PyFunction; _values: PyFunction; _fill: PyFunction };
+    const setpoint = pyodide.pyimport("setpoint") as { _run: PyFunction; _check: PyFunction; _shape: PyFunction; _values: PyFunction; _fill: PyFunction; _reward_open: PyFunction; _reward_score: PyFunction; _reward_climb: PyFunction; _reward_close: PyFunction };
     runProgram = setpoint._run;
     readShape = setpoint._shape;
     checkExpression = setpoint._check;
     readValues = setpoint._values;
     fillText = setpoint._fill;
+    rewardCalls = {
+      open: (code, config) => String(setpoint._reward_open(code, config)),
+      score: (block, room, count) => setpoint._reward_score(block, room, count) as number | string,
+      climb: (every) => String(setpoint._reward_climb(every)),
+      close: () => String(setpoint._reward_close()),
+    };
     post({
       type: "ready",
       loadMs: Math.round(performance.now() - started),
@@ -184,6 +192,19 @@ async function run(request: RunRequest): Promise<void> {
   let broken = false;
   // What the lab adds to every world's settings: the toolbox to build, and the functions to hand back.
   const extra = { toolbox: request.toolbox, saves: request.saves };
+
+  if (request.search && rewardCalls) {
+    // The program is a reward: nothing is driven until the search has found something to drive.
+    try {
+      runSearch({ ...request, search: request.search }, rewardCalls, post, (current) => (session = current));
+    } catch (error) {
+      post({ type: "finished", runId, world: 0, duration: 0, outcome: { ...crashed(error), checks: [], programTime: 0 } });
+      broken = true;
+    }
+    session = null;
+    post({ type: "done", runId, broken });
+    return;
+  }
 
   if (request.target === "hardware" && request.robot) {
     const hardware = new HardwareSession(runId, request.maxTime, request.robot, post);

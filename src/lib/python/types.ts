@@ -6,6 +6,7 @@ import type { Vec2 } from "@/lib/math/vec";
 import type { Behaviour, MotorParams, Pose, RoverNoise, RoverParams, World } from "@/lib/sim";
 import type { ArmPart, ItemColour, ItemKind } from "@/lib/sim/bench-arm";
 import type { Feed } from "@/lib/sim/bench-sim";
+import type { RunFacts, SearchPlan, Settings } from "@/lib/sim/reward-search";
 import type { ToolboxEntry } from "./toolbox";
 
 /** The robots a lab can be about. */
@@ -472,6 +473,50 @@ export type RunOutcome = {
   logged?: Record<string, LoggedValue>;
   /** True when this world was not judged: it had `checks: []`. */
   unjudged?: boolean;
+  /** A settings search: what it found. Missing when the reward could not be worked out. */
+  found?: SearchFound;
+};
+
+/* -------------------------------------------------------------------------- */
+/*  Settings searches (lesson 10.4)                                           */
+/* -------------------------------------------------------------------------- */
+
+/** How a program's `reward(s)` is written, as far as the lab's remarks on a search need to know. */
+export type RewardShape = {
+  /** A line that can never run, because the `return` on line `after` ends the function before it. */
+  dead: number | null;
+  after: number | null;
+  /** How many `return` lines there are. */
+  returns: number;
+  /** The fields of `s` it reads. */
+  uses: ("on_line" | "speed" | "turn" | "progress" | "error")[];
+  /** The last `return` in it is one with the progress in it. */
+  progress: boolean;
+};
+
+/** The best run of a search. */
+export type SearchFound = {
+  settings: Settings;
+  score: number;
+  /** Which round it came from and which run of it, counting from 0. */
+  round: number;
+  index: number;
+  facts: RunFacts;
+  /** The score as it grew during the run: what it had come to after each half second. */
+  climb: number[];
+  shape: RewardShape | null;
+};
+
+/** One round of a search, as soon as its runs are scored. */
+export type SearchRound = {
+  type: "round";
+  runId: number;
+  round: number;
+  settings: Settings[];
+  scores: number[];
+  facts: RunFacts[];
+  /** Where each rover went: x, y every 0.2 s, and where it ended. */
+  ways: Float32Array[];
 };
 
 /** A logged variable's value: a number, a truth value or text. Anything else is logged as the text Python shows for it. */
@@ -666,6 +711,11 @@ export type RunRequest = {
   log?: string[];
   /** Remarks to make about a run when their condition holds. */
   notes?: LabNote[];
+  /**
+   * The program is a `reward(s)`: search for the settings of a line follower that earn the most by it, then drive the
+   * best ones in `scene`. The laps and the tape are judged by `checks`.
+   */
+  search?: SearchPlan;
   /** Hardware runs only. */
   robot?: { constants: RobotConstants; capabilities: RobotCapabilities; telemetry: RobotTelemetry | null };
 };
@@ -711,6 +761,7 @@ export type FromWorker =
   | { type: "started"; runId: number; world: number; layout: FrameLayout | null }
   | Batch
   | { type: "hw"; runId: number; command: HardwareCommand }
+  | SearchRound
   /** The program has finished in one world. */
   | { type: "finished"; runId: number; world: number; outcome: RunOutcome; duration: number }
   /** Every world is done. `broken` means Python itself crashed and this worker must not be reused. */

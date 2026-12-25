@@ -1,12 +1,10 @@
 "use client";
 
-import { Check, Eye, EyeOff, Flag, Link2, LoaderCircle, Lock, Play, RotateCcw, Square, TextCursorInput, TriangleAlert, Wrench } from "lucide-react";
-import { Popover } from "radix-ui";
+import { Check, Flag, LoaderCircle, Lock, Play, Square, TriangleAlert, Wrench } from "lucide-react";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePredictionLock } from "@/components/robot/prediction";
 import { StageBadge, useConst, useFrame } from "@/components/stage";
-import { Button, IconButton } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
+import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/cn";
@@ -30,13 +28,11 @@ import {
   type Scene,
   SceneError,
   type SceneInput,
-  type SharedLab,
   checkNumbers,
   findBlanks,
   isBench,
   mixNoise,
   motorShown,
-  readShareLink,
   replayLink,
   resolveScene,
   resolveWorlds,
@@ -49,12 +45,14 @@ import {
 } from "@/lib/python";
 import type { Behaviour, RoverParams } from "@/lib/sim";
 import { ChecksPanel } from "./checks-panel";
-import { Cell, LabController, type ProjectRun, TextStore, useLab } from "./controller";
+import { Cell, LabController, type ProjectRun, useLab } from "./controller";
 import { CodeEditor, type EditorError, type EditorHandle } from "./editor";
+import { FileTab, type Notice, NoticeIcon, RestoreButton, RunKeys, SolutionButton, StatusLine, UNLOCK_AFTER } from "./frame";
 import { Hints } from "./hints";
 import { CodeText } from "./inline";
-import { type LogRow, addRow, readRows, restoreValues, rowOf, valuesIn } from "./log";
-import { type Progress, STORAGE_PREFIX, keepPassing, progressIn, readSaved, saveLab, watchSaved } from "./saved";
+import { type LogRow, addRow, restoreValues, rowOf, valuesIn } from "./log";
+import { heightToRead, tidyCode, useProgram } from "./program";
+import { keepPassing } from "./saved";
 import { BenchBadge, type Beside, JointBars, JointSpacePanel, besideHeight, checkBeside } from "./bench";
 import { type LabMachine, MachinePanel, machineHeight } from "./machine";
 import { LOG_HEIGHT, RunLog } from "./run-log";
@@ -238,6 +236,8 @@ export type CodeLabProps = {
   storageKey?: string;
   /** Called when a run passes: it finished without an error and every check passed. */
   onPass?: (result: LabResult) => void;
+  /** Called once the page has loaded, when the learner passed this lab in an earlier visit. */
+  onPassedBefore?: () => void;
   /** Called at the end of every run, once playback has reached the end. */
   onResult?: (result: LabResult) => void;
   /** A real robot to run on. When given, a Simulator / Robot switch appears. Rover labs only. */
@@ -247,20 +247,10 @@ export type CodeLabProps = {
   className?: string;
 };
 
-const UNLOCK_AFTER = 3;
 const DEFAULT_HEIGHT = 500;
 /** A lab with no picture is as tall as its program, between these, px. */
 const NUMBERS_HEIGHT = [320, 500] as const;
 
-/**
- * How tall the code pane has to be to show this program whole, as a CSS length: the pane's 40 px bar, the editor's
- * 24 px of padding, its lines (1.7 × 0.84375 rem each, see the editor's theme) and 10 px for a scrollbar under a
- * line too long for the screen. At least three lines, so a one-line program still looks like a program.
- */
-function heightToRead(code: string): string {
-  const lines = Math.max(3, code.split("\n").length);
-  return `calc(74px + ${lines} * 1.434375rem)`;
-}
 /** The row of variant chips, px. */
 const CHIPS_HEIGHT = 44;
 /**
@@ -270,39 +260,6 @@ const CHIPS_HEIGHT = 44;
  */
 const PICTURE_ROOM = 259;
 
-
-/** Code written inside an MDX template literal arrives indented, with a blank first line. Straighten it. */
-export function tidyCode(text: string): string {
-  const lines = text.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").replace(/^(?:[ ]*\n)+/, "").replace(/\s+$/, "").split("\n");
-  const indents = lines.filter((line) => line.trim() !== "").map((line) => line.length - line.trimStart().length);
-  const cut = indents.length > 0 ? Math.min(...indents) : 0;
-  return lines.map((line) => line.slice(Math.min(cut, line.length - line.trimStart().length)).trimEnd()).join("\n") + "\n";
-}
-
-const never = () => () => {};
-/** True on Apple keyboards, where the run shortcut is Command rather than Control. False on the server. */
-function useIsMac(): boolean {
-  return useSyncExternalStore(
-    never,
-    () => /Mac|iPhone|iPad/.test(navigator.platform),
-    () => false,
-  );
-}
-
-/** A "Send me a link" address this page was opened with, read before anything else can change the address. */
-let arrived: SharedLab | null = typeof window === "undefined" ? null : readShareLink(window.location.hash);
-
-/** The code a link brought for this lab, once. Takes the code out of the address bar, so a reload does not bring it back over later work. */
-function claimShared(id: string): string | null {
-  const live = readShareLink(window.location.hash);
-  const found = live?.lab === id ? live : arrived?.lab === id ? arrived : null;
-  if (!found) return null;
-  arrived = null;
-  if (live?.lab === id) window.history.replaceState(null, "", window.location.pathname + window.location.search);
-  return found.code;
-}
-
-type Notice = { kind: "blank" | "link" | "toolbox" | "problem"; text: string };
 
 /** The lab's own pen, sensor settings and driver go for every world it runs in. */
 function dressed(plain: LabWorld[], pen: boolean | undefined, show: CodeLabProps["show"], autopilot: Behaviour | undefined): LabWorld[] {
@@ -427,6 +384,7 @@ function Lab({
   autoRun = false,
   storageKey,
   onPass,
+  onPassedBefore,
   onResult,
   hardware,
   children,
@@ -448,7 +406,6 @@ function Lab({
   const lanesKey = JSON.stringify(recorder ?? null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const lanes = useMemo<Lane[]>(() => lanesFor(kind, recorder), [kind, lanesKey]);
-  const key = STORAGE_PREFIX + (storageKey ?? id);
   // A real rover has nobody but the program to drive it.
   const robot = kind === "rover" && !origin.autopilot ? (hardware ?? null) : null;
   const saves = useStable(rawSaves);
@@ -469,16 +426,11 @@ function Lab({
   const toolbox = useToolbox(toolboxNames, lesson);
 
   const lab = useConst(() => new LabController({ id, kind, worlds, require, checks, maxTime }));
-  const doc = useConst(() => new TextStore(starter));
   /** What the lab has to say about the last thing the learner did, on the status line until they do something else. */
   const notice = useConst(() => new Cell<Notice | null>(null));
   const root = useRef<HTMLElement>(null);
   const mainEditor = useRef<EditorHandle>(null);
   const phoneCode = useRef<PhoneCodeHandle>(null);
-  /** This lab's own progress, as last read from the browser or made since: a pass, and how many hints are open. */
-  const saved = useRef<Progress>({});
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fromLink = useRef(false);
   /** What the lab shares with the other widgets on the page: see registry.ts. */
   const lastRun = useRef<SharedRun | null>(null);
   const shared = useRef<{ changed: () => void } | null>(null);
@@ -488,6 +440,12 @@ function Lab({
   const [ranFile, setRanFile] = useState<"main" | "solution">("main");
   const [pane, setPane] = useState<"code" | "sim">("code");
   const [editHere, setEditHere] = useState(false);
+  // A screen too narrow for a keyboard gets the program to read and run, not an editor.
+  const narrow = useNarrowScreen();
+  const phone = narrow && !readOnly && !editHere;
+
+  const kept = useProgram({ id, storageKey, starter, readOnly, lab, notice, rootRef: root, editorRef: mainEditor, phone, rows: logged ? rows : null, onPassedBefore });
+  const { doc, persist, changed, replace: replaceDoc } = kept;
 
   const phase = useLab(lab, (l) => l.phase);
   const busy = useLab(lab, (l) => l.busy);
@@ -535,9 +493,6 @@ function Lab({
   // A starter with blanks keeps its fields on a phone after they are filled in, so it stays something to fill in.
   const hasBlanks = useMemo(() => findBlanks(starter).length > 0, [starter]) || blanksLeft;
 
-  // A screen too narrow for a keyboard gets the program to read and run, not an editor.
-  const narrow = useNarrowScreen();
-  const phone = narrow && !readOnly && !editHere;
   const lock = usePredictionLock();
 
   // The world in the picture: the case the learner chose, or the lab's own scene. A real robot has just the one.
@@ -557,39 +512,7 @@ function Lab({
 
   useFrame((dt) => lab.advance(dt), animating);
 
-  /* ---- saving ---------------------------------------------------------- */
-
-  /**
-   * Another lab on this page saved the program this one shares (the same `storageKey`): show it here as it now
-   * stands, and its log. The two labs are two views of one program, so the learner never finds an old copy.
-   */
-  const follow = useCallback(() => {
-    if (readOnly) return;
-    const stored = readSaved(key);
-    const code = typeof stored?.code === "string" ? stored.code : starter;
-    if (code !== doc.value) {
-      mainEditor.current?.setDoc(code, { undoable: false });
-      doc.replace(code);
-      notice.set(null);
-    }
-    if (logged) rows.set(readRows(stored?.log));
-  }, [key, doc, rows, notice, readOnly, starter, logged]);
-
-  const persist = useCallback(() => {
-    if (saveTimer.current !== null) clearTimeout(saveTimer.current);
-    saveTimer.current = null;
-    if (readOnly) return;
-    // The program and the log are the key's; the runs that failed, the hints opened and the pass are this lab's own.
-    saveLab(
-      key,
-      id,
-      { code: doc.value, starter, log: !logged ? "keep" : rows.value.length > 0 ? rows.value : undefined },
-      { failed: lab.failedRuns || undefined, passed: saved.current.passed || undefined, hints: saved.current.hints || undefined },
-      follow,
-    );
-  }, [key, id, lab, doc, rows, readOnly, starter, follow, logged]);
-
-  useEffect(() => watchSaved(key, follow), [key, follow]);
+  /* ---- what is kept, and what is shared --------------------------------- */
 
   /** What it takes to make the run on screen again, in one of its worlds: what a replay link carries. */
   const replayOf = useCallback(
@@ -666,7 +589,7 @@ function Lab({
       onResult: (result) => {
         // In a lab with a project, an ordinary run is practice: it can go well without passing the lab.
         if (result.passed && result.run !== "practice") {
-          saved.current.passed = true;
+          kept.markPassed();
           // For the labs that open with this one's program.
           if (!result.usedSolution && !readOnly) keepPassing(id, result.code);
         }
@@ -706,86 +629,6 @@ function Lab({
     });
   });
 
-  const saveSoon = useCallback(() => {
-    if (saveTimer.current !== null) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(persist, 400);
-  }, [persist]);
-
-  /** Every edit to the program comes through here, from the editor or from a blank's field on a phone. */
-  const changed = useCallback(
-    (text: string) => {
-      doc.set(text);
-      notice.set(null);
-      saveSoon();
-    },
-    [doc, notice, saveSoon],
-  );
-
-  /** Put a whole new program in place: the saved one, the starter, the one a link brought. */
-  const replaceDoc = useCallback(
-    (text: string, undoable = false) => {
-      mainEditor.current?.setDoc(text, { undoable });
-      doc.replace(text);
-      saveSoon();
-    },
-    [doc, saveSoon],
-  );
-
-  // After hydration, bring back what the learner had. The first paint always shows the starter, like the server did.
-  useEffect(() => {
-    if (readOnly) return;
-    const stored = readSaved(key);
-    if (stored) {
-      // The program and the log are shared by every lab under this key. How far the learner got is this lab's own.
-      const mine = progressIn(stored, key, id);
-      saved.current = { ...mine };
-      if (typeof stored.code === "string" && stored.code !== doc.value) replaceDoc(stored.code);
-      if (typeof mine.failed === "number" && mine.failed > 0) lab.restoreFailedRuns(mine.failed);
-      if (mine.passed) lab.restorePassed();
-      if (typeof mine.hints === "number" && mine.hints > 0) lab.showHints(mine.hints);
-      if (logged) rows.set(readRows(stored.log));
-    }
-    // "Send me a link" from a phone: the link's code replaces what this browser had, as an edit that can be undone.
-    const shared = claimShared(id);
-    if (shared !== null) {
-      fromLink.current = true;
-      if (shared !== doc.value) {
-        replaceDoc(shared, true);
-        persist();
-      }
-      notice.set({ kind: "link", text: "This is the code from your link." });
-      root.current?.scrollIntoView({ block: "nearest" });
-    }
-    // Once, on mount: a different key remounts this component.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // The author changed the starter while the learner had not touched it: follow.
-  const lastStarter = useRef(starter);
-  useEffect(() => {
-    if (lastStarter.current === starter) return;
-    const untouched = doc.value === lastStarter.current;
-    lastStarter.current = starter;
-    if (untouched) replaceDoc(starter);
-  }, [starter, doc, replaceDoc]);
-
-  // Coming back from the phone view (the screen was turned, or "Edit here"): the editor starts from the
-  // starter, so give it the program as it stands.
-  useEffect(() => {
-    if (!phone) mainEditor.current?.setDoc(doc.value, { undoable: false });
-  }, [phone, doc]);
-
-  useEffect(() => {
-    const flush = () => {
-      if (saveTimer.current !== null) persist();
-    };
-    window.addEventListener("pagehide", flush);
-    return () => {
-      window.removeEventListener("pagehide", flush);
-      flush();
-    };
-  }, [persist]);
-
   useEffect(() => () => lab.dispose(), [lab]);
 
   // Where the lab runs its program, for a batch that runs it in the same room with other seeds.
@@ -818,9 +661,9 @@ function Lab({
   const openHint = useCallback(() => {
     const next = Math.min(hints.length, open + 1);
     lab.showHints(next);
-    saved.current.hints = next;
+    kept.markHints(next);
     persist();
-  }, [hints, open, lab, persist]);
+  }, [hints, open, lab, persist, kept]);
 
   /** Put a logged run's values back into the program, as an edit that can be undone. */
   const restoreRow = useCallback(
@@ -885,14 +728,14 @@ function Lab({
         notice.set({ kind: "problem", text: made });
         return;
       }
-      if (saveTimer.current !== null) persist();
+      kept.flush();
       notice.set(null);
       setRanFile(fromSolution ? "solution" : "main");
       lock.begin();
       // Only a run of solution.py is a run of the solution. A learner who types the same program into main.py wrote it.
       lab.run(source, fromSolution, made);
     },
-    [lock, file, solution, doc, notice, persist, lab, projectWorlds],
+    [lock, file, solution, doc, notice, kept, lab, projectWorlds],
   );
   const runCode = useCallback(() => run(false), [run]);
 
@@ -927,7 +770,7 @@ function Lab({
           if (!there) return;
           seen?.disconnect();
           // Code that arrived in a link is the learner's to look at before it runs.
-          if (lab.runs === 0 && !fromLink.current) runRef.current();
+          if (lab.runs === 0 && !kept.fromLink()) runRef.current();
         },
         { threshold: [0.02, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3] },
       );
@@ -937,7 +780,7 @@ function Lab({
       near.disconnect();
       seen?.disconnect();
     };
-  }, [autoRun, lab]);
+  }, [autoRun, lab, kept]);
 
   // On a narrow screen the code and the picture share one space: show the picture once there is something to watch.
   const [wasWatching, setWasWatching] = useState(false);
@@ -1266,103 +1109,6 @@ function Lab({
 /*  Pieces of the frame                                                       */
 /* -------------------------------------------------------------------------- */
 
-function FileTab({ active, onSelect, name, children }: { active: boolean; onSelect: () => void; name?: string; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onSelect}
-      data-lab-file={name}
-      className={cn(
-        "whitespace-nowrap rounded-sm px-2 py-1 font-mono text-xs font-medium transition-colors duration-150",
-        active ? "bg-sunken text-ink" : "text-ink-3 hover:text-ink",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-const popoverClass =
-  "z-50 w-[17rem] origin-(--radix-popover-content-transform-origin) rounded-lg bg-raised p-3.5 shadow-pop outline-none data-[state=open]:animate-pop-in motion-reduce:animate-none";
-const quietButton =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[0.8125rem] font-bold text-ink-2 transition-[transform,background-color,color] duration-150 ease-out " +
-  "hover:bg-sunken hover:text-ink active:scale-[0.97] [&_svg]:size-4";
-
-function RestoreButton({ disabled, onRestore }: { disabled: boolean; onRestore: () => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
-        <IconButton label="Restore starter code" size="sm" disabled={disabled}>
-          <RotateCcw strokeWidth={2.25} />
-        </IconButton>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content align="end" sideOffset={6} collisionPadding={12} className={popoverClass}>
-          <div className="text-sm font-bold text-ink">Restore the starter code?</div>
-          <div className="mt-1 text-[0.8125rem] leading-snug text-ink-3">This replaces everything you have written in main.py.</div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="danger"
-              onClick={() => {
-                setOpen(false);
-                onRestore();
-              }}
-            >
-              Restore starter code
-            </Button>
-            <Popover.Close asChild>
-              <Button size="sm" variant="ghost">
-                Keep my code
-              </Button>
-            </Popover.Close>
-          </div>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  );
-}
-
-function SolutionButton({ unlocked, open, failedRuns, onToggle }: { unlocked: boolean; open: boolean; failedRuns: number; onToggle: () => void }) {
-  if (unlocked) {
-    return (
-      <button type="button" className={quietButton} onClick={onToggle} aria-label={open ? "Hide solution" : undefined} data-lab-solution="unlocked">
-        {open ? <EyeOff strokeWidth={2.25} /> : <Eye strokeWidth={2.25} />}
-        {open ? (
-          // With its tab open there is one more name in this row: on a phone the button gives way.
-          <span>
-            Hide<span className="@max-md/lab:hidden"> solution</span>
-          </span>
-        ) : (
-          "Show solution"
-        )}
-      </button>
-    );
-  }
-  const left = Math.max(1, UNLOCK_AFTER - failedRuns);
-  return (
-    <Popover.Root>
-      <Popover.Trigger asChild>
-        <button type="button" className={cn(quietButton, "text-ink-3")} data-lab-solution="locked">
-          <Lock strokeWidth={2.25} />
-          Solution
-        </button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content align="end" sideOffset={6} collisionPadding={12} className={popoverClass}>
-          <div className="text-sm font-bold text-ink">Try it yourself first</div>
-          <div className="mt-1 text-[0.8125rem] leading-snug text-ink-3">
-            The solution unlocks after {UNLOCK_AFTER} runs that do not pass. {failedRuns === 0 ? "Getting it wrong is part of working it out." : `${left} more to go.`}
-          </div>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  );
-}
-
 /** One line that says what the lab is doing right now. */
 function Status({
   lab,
@@ -1403,7 +1149,6 @@ function Status({
   const noun = useLab(lab, (l) => l.project?.noun ?? "Case");
   const total = useLab(lab, (l) => l.takes.length);
   const python = useRuntimeStatus();
-  const mac = useIsMac();
   const kept = passed && result && !result.usedSolution ? (saves ?? []).filter((name) => result.saved?.[name]) : [];
 
   let tone = "text-ink-3";
@@ -1412,16 +1157,7 @@ function Status({
 
   if (notice && phase !== "starting" && phase !== "live") {
     // Something the lab has to say about the last thing the learner did.
-    icon =
-      notice.kind === "blank" ? (
-        <TextCursorInput className="size-4 text-accent" strokeWidth={2.5} />
-      ) : notice.kind === "toolbox" ? (
-        <Wrench className="size-4 text-accent" strokeWidth={2.5} />
-      ) : notice.kind === "problem" ? (
-        <TriangleAlert className="size-4 text-orange" strokeWidth={2.5} />
-      ) : (
-        <Link2 className="size-4 text-accent" strokeWidth={2.5} />
-      );
+    icon = <NoticeIcon kind={notice.kind} />;
     text = <CodeText text={notice.text} />;
     tone = "text-ink";
   } else if (phase === "starting") {
@@ -1516,22 +1252,13 @@ function Status({
     icon = <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" strokeWidth={2.5} />;
     text = "Getting Python ready";
   } else {
-    text = (
-      <span className="inline-flex items-center gap-1.5">
-        <span className="@max-3xl/lab:hidden">
-          <Kbd>{mac ? "⌘" : "Ctrl"}</Kbd> <Kbd>Enter</Kbd>
-        </span>
-        <span className="@max-3xl/lab:hidden">runs the code</span>
-        <span className="@3xl/lab:hidden">Ready to run</span>
-      </span>
-    );
+    text = <RunKeys does="runs the code" ready="Ready to run" />;
   }
 
   return (
-    <div className={cn("flex h-6 min-w-0 items-center gap-1.5 text-[0.8125rem] font-semibold", tone, className)} role="status" data-lab-status data-lab-notice={notice?.kind} data-lab-saved={kept.length > 0 ? kept.join(" ") : undefined}>
-      {icon && <span className="shrink-0">{icon}</span>}
-      <span className="truncate">{text}</span>
-    </div>
+    <StatusLine icon={icon} tone={tone} notice={notice?.kind} saved={kept.length > 0 ? kept.join(" ") : undefined} className={className}>
+      {text}
+    </StatusLine>
   );
 }
 

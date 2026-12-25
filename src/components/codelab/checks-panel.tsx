@@ -34,6 +34,8 @@ function list(names: string[]): string {
   return shown.length === 1 ? shown[0] : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
 }
 
+const RUN_WORDS = { first: "Run your code to see how it does.", again: "Change the code and run it again.", busy: "Checking as it runs." };
+
 /**
  * The lab's checks and how the run did against them. With variants the rows are those of the case in the
  * picture, named by `caseLabel`, and the verdict counts cases.
@@ -51,6 +53,7 @@ export function ChecksPanel({
   practiceFor,
   toCode,
   readOnly = false,
+  words = RUN_WORDS,
 }: {
   lab: LabController;
   /** The checks of the case in the picture. Empty for a case that is played and not judged. */
@@ -64,6 +67,8 @@ export function ChecksPanel({
   toCode?: { label: string; go: () => void };
   /** The code cannot be changed, or the lab is there to be watched: a miss is not followed by advice to change it. */
   readOnly?: boolean;
+  /** What the lab asks for, where that is not running the code. */
+  words?: { first: string; again: string; busy: string };
 }) {
   const states = useLab(lab, (l) => decided(l, checks.length));
   const phase = useLab(lab, (l) => l.phase);
@@ -93,10 +98,10 @@ export function ChecksPanel({
 
   // The button stands in for the advice where the lab is one column wide; side by side, the code is already there.
   const offer = toCode !== undefined && ended && !passed && !robot ? toCode : null;
-  const advice = readOnly ? null : <span className={cn(offer && "@max-3xl/lab:hidden")}> Change the code and run it again.</span>;
-  let verdict: ReactNode = "Run your code to see how it does.";
+  const advice = readOnly ? null : <span className={cn(offer && "@max-3xl/lab:hidden")}> {words.again}</span>;
+  let verdict: ReactNode = words.first;
   if (robot) verdict = "Checks run in the simulator only.";
-  else if (phase === "starting" || phase === "live") verdict = "Checking as it runs.";
+  else if (phase === "starting" || phase === "live") verdict = words.busy;
   else if (ended && outcome.status === "stopped") verdict = "Not checked, because the run was stopped.";
   else if (cases && held && practiceFor !== undefined) verdict = `${total === 1 ? "Passed" : total === 2 ? "Both cases passed" : `All ${total} cases passed`}. This was practice: press ${practiceFor} to pass the lab.`;
   else if (ran && held && practiceFor !== undefined) verdict = `Every check passed. This was practice: press ${practiceFor} to pass the lab.`;

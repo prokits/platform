@@ -18,6 +18,10 @@ In `lesson.mdx`, `<CodeLab>` is a global: no import. It is the same lab wrapped 
 - With `checks`, of its own or in any of its `variants`, it holds the step's Continue button until a run passes them. `hint="..."` changes the line on the
   lesson bar ("Get every check to pass to continue."). Pass `gate={false}` for a lab that is only there to try
   things in. A lab with no checks does not hold the step.
+- A lab that was passed in an earlier visit does not hold the step again: after a reload its Continue button is open,
+  and the learner does not have to run the program a second time. The same goes for `gate="ran"` when the earlier run
+  passed. A run that finished without passing is not kept, and neither is any run of a `readOnly` lab: there the
+  learner runs the program again.
 - `gate="ran"` holds the step until the program has run once: played to its end, with no error and not stopped
   half way. The checks, if there are any, do not have to pass. Use it for a read-only program the learner is
   meant to watch, and for a first try where a miss is the point. The bar says "Run the program to continue."
@@ -1808,7 +1812,7 @@ Each lab as MDX, its measured numbers and what each likely mistake looks like: [
 - **`est_theta` runs past a full turn.** 7.1's and 7.2's headings add up and never wrap, and this wander always turns left, so `est_theta` climbs to 25 rad in 30 s and 136 rad in three minutes. The ghost and the checks do not mind. That is why the three are left off the Plot tab: the "Off by" lane is the picture to look at.
 - **`WANDER = 180` stays.** 7.1's Task 2, its step 8 and 7.2's lab share one program. A learner who goes back to 7.1 after 7.2 finds their 7.2 program there, and three minutes of wandering do not fit 7.1's 60 s: the run is stopped at 60 s, still wandering. "Restore starter code" brings 7.1's back. The step they passed stays passed.
 - **A program's saved functions bring only what they read.** Saving `update_pose` takes `import math` and `TICK` with it and leaves the program's own `pose = task.start` behind, although the function has a parameter of the same name.
-- **A lab for watching needs a check.** A lab with cases and no checks says "Passed in all 3 cases" after any run. 7.1's step 8, 7.2's step 6 and 7.6's step 9 have checks that say what happened, and `gate="ran"`.
+- **A lab for watching needs a check.** A lab with cases and no checks only says that it finished ("Finished in 3.00 s"), whatever happened in the cases. 7.1's step 8, 7.2's step 6 and 7.6's step 9 have checks that say what happened, and `gate="ran"`.
 - **Notes need checks too.** A lab with no `checks` shows no notes.
 - **Counts can differ by one between browsers.** Whether a filter finds the rover is a close thing in some runs, and JavaScript engines round `Math.cos` in their own ways. Node and Chromium gave the same counts here. Write "about", and leave room in `require`.
 - **Try it** on `/dev/where-am-i` (add `?preview=all` to see every step at once). Its labs have "dev-" in front of their names and leave a learner's programs alone, but they do save functions to the toolbox.
@@ -2772,7 +2776,7 @@ These are the exact strings, so that lesson text can refer to them.
 | Inside a PredictPanel, before the prediction | The code runs once you have made your prediction. (The Run button reads "Make your prediction first".) |
 | Finished, some checks failed | Finished in 3.00 s. 1 of 2 checks passed. |
 | A lab with `kind="python"` | Passed / Finished. 1 of 3 checks passed. / Stopped |
-| Finished, a lab with no checks | Finished in 3.00 s ("Finished", when the program took no time) |
+| Finished, a lab with no checks, with cases or without | Finished in 3.00 s ("Finished", when the program took no time) |
 | Cut off at the cap | Stopped at the 60 s time limit |
 | Stop pressed | Stopped at 1.24 s |
 | An error | the error's title, in red |

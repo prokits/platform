@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { type CheckSpec, type LabKind, type LabResult, type LabWorld, type NoiseInput, type Scene, SceneError, type SceneInput, resolveScene, resolveWorlds, roverView, toolboxImports } from "@/lib/python";
 import { ChecksPanel } from "./checks-panel";
-import { tidyCode } from "./code-lab";
+import { tidyCode } from "./program";
 import { LabController, useLab } from "./controller";
 import { useDelayed, useLessonLabel, useRuntimeStatus, useStable, useWarmPython } from "./hooks";
 import { BenchBadge } from "./bench";

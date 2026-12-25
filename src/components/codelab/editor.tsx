@@ -199,7 +199,11 @@ function toCompletion(doc: ApiDoc, boost: number): Completion {
 
 const QUIET_NODES = new Set(["String", "FormatString", "Comment", "ContinuedString"]);
 
-function completionSource(kind: ProgramKind) {
+/** What the program is given under a name of its own: the `s` of the reward lab, and its fields. */
+export type GivenName = { name: string; fields: readonly ApiDoc[] };
+
+function completionSource(kind: ProgramKind, given?: GivenName) {
+  const parts = given?.fields.map((doc) => toCompletion(doc, 1)) ?? [];
   const members: Record<ApiOwner, Completion[]> = {
     robot: membersOf("robot").map((doc) => toCompletion(doc, doc.kind === "constant" ? 0 : 1)),
     arm: membersOf("arm").map((doc) => toCompletion(doc, doc.kind === "constant" ? 0 : 1)),
@@ -216,6 +220,9 @@ function completionSource(kind: ProgramKind) {
   return (context: CompletionContext): CompletionResult | null => {
     const node = syntaxTree(context.state).resolveInner(context.pos, -1);
     if (QUIET_NODES.has(node.name)) return null;
+
+    const part = given ? context.matchBefore(/\b[A-Za-z_]\w*\.\w*$/) : null;
+    if (part && part.text.startsWith(`${given?.name}.`)) return { from: part.from + part.text.indexOf(".") + 1, options: parts, validFor: /^\w*$/ };
 
     const member = context.matchBefore(/\b(?:robot|arm|motor|task)\.\w*$/);
     if (member && kind !== "python") {
@@ -288,7 +295,7 @@ const errorField = StateField.define<ErrorMark>({
   ],
 });
 
-const hoverDocs = hoverTooltip(
+const hoverDocs = (given?: GivenName) => hoverTooltip(
   (view, pos): Tooltip | null => {
     const mark = view.state.field(errorField);
     if (mark && pos >= mark.from && pos <= mark.to) {
@@ -314,7 +321,8 @@ const hoverDocs = hoverTooltip(
       owner = view.state.sliceDoc(before.from, before.to);
       from = before.from;
     }
-    const doc = findApiDoc(owner, name);
+    // A program with a name of its own to read has none of the robot's.
+    const doc = given ? (owner === given.name ? given.fields.find((one) => one.name === name) : undefined) : findApiDoc(owner, name);
     if (!doc) return null;
     const node = syntaxTree(view.state).resolveInner(pos, 1);
     if (QUIET_NODES.has(node.name)) return null;
@@ -342,6 +350,8 @@ export type CodeEditorProps = {
   /** The text the editor starts with. Later changes go through the handle. */
   initialDoc: string;
   kind: ProgramKind;
+  /** Complete and explain the fields of this name instead of the robot's. Read when the editor is made. */
+  given?: GivenName;
   onChange?: (doc: string) => void;
   /** Cmd/Ctrl+Enter. */
   onRun?: () => void;
@@ -380,7 +390,7 @@ function measureOffscreen(view: EditorView): void {
   }
 }
 
-export function CodeEditor({ initialDoc, kind, onChange, onRun, readOnly = false, error = null, label, ref, className }: CodeEditorProps) {
+export function CodeEditor({ initialDoc, kind, given, onChange, onRun, readOnly = false, error = null, label, ref, className }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -430,13 +440,13 @@ export function CodeEditor({ initialDoc, kind, onChange, onRun, readOnly = false
           indentUnit.of("    "),
           python(),
           syntaxHighlighting(highlight),
-          autocompletion({ override: [completionSource(kind)], icons: false }),
+          autocompletion({ override: [completionSource(kind, given)], icons: false }),
           // Escape closes the completion list first (its own keymap runs earlier); pressed again, it lets Tab leave the editor.
           keymap.of([{ key: "Escape", run: temporarilySetTabFocusMode }, ...closeBracketsKeymap, ...historyKeymap, indentWithTab, ...defaultKeymap]),
           errorField,
           blankField,
           blankClicks,
-          hoverDocs,
+          hoverDocs(given),
           // Floating cards mount on <body>: the lab frame clips its overflow.
           tooltips({ parent: document.body }),
           theme,

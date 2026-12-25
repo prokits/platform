@@ -858,6 +858,12 @@ export class SimSession extends Session {
     this.needRover().rover.setWheels(left, right);
     this.commandedAt = this.clock();
   }
+  /** The lab drives by itself, after a settings search: a forward speed and a turn rate, given to the wheels as the search's own runs give them. */
+  twist(v: number, w: number): void {
+    this.touch();
+    this.needRover().rover.setTwist(v, w);
+    this.commandedAt = this.clock();
+  }
   led(r: number, g: number, b: number): void {
     this.touch();
     // A state machine sets its light on every pass. Only a change is worth recording.

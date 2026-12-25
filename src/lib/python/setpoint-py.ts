@@ -13,8 +13,10 @@ export const SETPOINT_PY = String.raw`
 import array as _array
 import ast as _ast
 import builtins as _builtins
+import collections as _collections
 import difflib as _difflib
 import inspect as _inspect
+import itertools as _itertools
 import json as _json
 import math as _math
 import numbers as _numbers
@@ -54,7 +56,7 @@ class _Stuck(BaseException):
         self.value = value
 
 
-_state = {"backend": "sim", "kind": "rover", "caps": {}, "max_time": None, "drove": False, "loops": [], "notes": set(), "tools": {}, "tool_problems": {}, "tool_names": None, "no_task": None, "piloted": False, "task": {}, "arm": False, "armed": False, "patience": 4.0, "beat": 0, "spent": 0.0, "now": 0.0, "half": None}
+_state = {"backend": "sim", "kind": "rover", "caps": {}, "max_time": None, "drove": False, "loops": [], "notes": set(), "tools": {}, "tool_problems": {}, "tool_names": None, "no_task": None, "piloted": False, "task": {}, "arm": False, "armed": False, "patience": 4.0, "beat": 0, "spent": 0.0, "now": 0.0, "half": None, "searching": False}
 _last_namespace = None
 _last_source = ""
 
@@ -123,10 +125,17 @@ def _num(value, call, name):
 _NO_ROBOT = "This lab has no robot: it is about the numbers."
 
 
+def _no_robot():
+    """Why a program without a robot cannot use one. In a settings search there is a rover, and the search has it."""
+    if _state["searching"]:
+        return "The search drives the rover in this lab. Your program only says what a moment of a run is worth, with " + _code("reward(s)") + "."
+    return _NO_ROBOT
+
+
 def _need(kind):
     have = _state["kind"]
     if have == "python":
-        raise RobotError(_NO_ROBOT)
+        raise RobotError(_no_robot())
     # An arm can stand on something else, such as a rover: what counts is whether this run has one.
     if have != kind and not (kind == "arm" and _state["arm"]):
         raise RobotError(
@@ -141,7 +150,7 @@ def _part(cap, missing):
 
 def _unknown(owner, obj, name):
     if _state["kind"] == "python":
-        return RobotError(_NO_ROBOT)
+        return RobotError(_no_robot())
     public = [n for n in dir(type(obj)) if not n.startswith("_")]
     close = _difflib.get_close_matches(name, public, n=1, cutoff=0.6)
     hint = " Did you mean " + owner + "." + close[0] + "?" if close else ""
@@ -556,7 +565,7 @@ def sleep(seconds):
     if seconds < 0:
         raise ValueError("sleep(seconds): seconds cannot be negative.")
     if _state["kind"] == "python":
-        _note("no-sleep", "There is no robot here to wait for, so " + _code("sleep()") + " does nothing in this lab.", _user_line())
+        _note("no-sleep", ("The runs are over when " + _code("reward(s)") + " looks at them, so " if _state["searching"] else "There is no robot here to wait for, so ") + _code("sleep()") + " does nothing in this lab.", _user_line())
     limit = _state["max_time"]
     if limit and seconds > limit:
         _note("long-sleep", _long_sleep(seconds, limit), _user_line())
@@ -580,6 +589,8 @@ def _time_moved():
 
 def clock():
     """Seconds since the program started."""
+    if _state["searching"]:
+        raise RobotError("There is no " + _code("clock()") + " in this lab: a search scores runs that are over. What a moment of a run was like is all in " + _code("s") + ".")
     return _clock()
 
 
@@ -588,6 +599,8 @@ def plot(name, value):
     Show value under the name given: a number as a line over time, text as a band. In the room: (x, y) as a dot, a list
     of (x, y, theta) as a cloud, a list of (x, y) as a line, a list of strings as a grid over the map.
     """
+    if _state["searching"]:
+        raise RobotError(_code("plot()") + " has nowhere to draw in this lab. The chart shows what each run scored.")
     if _state["kind"] == "python":
         raise RobotError("This lab has no robot and no chart: it is about the numbers. Show one with " + _code("print()") + ".")
     if not isinstance(name, str):
@@ -690,6 +703,7 @@ def _configure(config):
     _state["backend"] = config["backend"]
     _state["kind"] = config["kind"]
     _state["caps"] = config.get("caps") or {}
+    _state["searching"] = bool(config.get("searching"))
     _state["max_time"] = config.get("maxTime")
     # Seconds of real time a program may be busy with no time passing in the simulator. With no robot, seconds in all.
     _state["patience"] = float(config.get("patience") or 4.0)
@@ -716,7 +730,7 @@ def _configure(config):
     if config["backend"] != "sim":
         _state["no_task"] = "This lesson's task data is only available in the simulator."
     elif config["kind"] == "python":
-        _state["no_task"] = _NO_ROBOT
+        _state["no_task"] = _no_robot()
     elif config["kind"] != "rover" and told.get("bins"):
         _state["no_task"] = "This lab has no rover. What the lesson tells the arm here is " + _code("task.bins") + "."
     elif config["kind"] != "rover":
@@ -965,6 +979,12 @@ def _explain(exc, line, raw, full, node=None, around=None, names=None):
             found = _re.search(r"name '([^']+)'", raw)
             name = found.group(1) if found else "?"
         start = "Python does not know the name " + repr(name) + "."
+        if _state["searching"]:
+            what = _reward["name"]
+            if name in _FIELDS:
+                return start + " It is one of the fields of " + _code(what) + ": write " + _code(what + "." + name) + "."
+            if name == "line_error":
+                return start + " In this lab it is already worked out: write " + _code(what + ".error") + "."
         if forgot:
             return start + " Add 'import " + forgot.group(1) + "' at the top of your program."
         if suggestion:
@@ -1015,6 +1035,8 @@ def _explain(exc, line, raw, full, node=None, around=None, names=None):
             if "function" in kinds or "method" in kinds or "builtin_function_or_method" in kinds:
                 return said + " A function has to be called to give a value: add brackets after its name."
             return said
+        if raw.endswith("object is not callable") and isinstance(node, _ast.Call) and _state["searching"] and _dotted(node.func) in [_reward["name"] + "." + field for field in _FIELDS]:
+            return _code(_dotted(node.func)) + " is a number, not a function: write it without the brackets."
         if raw.startswith("unhashable type: 'list'"):
             return _explain_lookup(node, names)
         if "indices must be integers or slices, not tuple" in raw:
@@ -1605,6 +1627,9 @@ def _explain_stuck(exc):
         if isinstance(node, _ast.Name) and id(node) not in called and node.id not in names and node.id not in _CODE_WORDS:
             names.append(node.id)
     text += "It repeats while " + shown + ". "
+    if _state["searching"] and names and set(names) == {_reward["name"]}:
+        what = _code(_reward["name"])
+        return text + what + " is one moment of a run that is over, so it never changes. To look at it once, write " + _code("if") + " in place of " + _code("while") + "."
     if len(names) == 1:
         text += "Does " + _code(names[0]) + " change each time round the loop?"
     elif names:
@@ -1673,14 +1698,9 @@ def _afterthoughts():
         _note("no-time", "No time passed after " + _code("arm.set_joints()") + ", so the arm never moved. Time only passes inside " + _code("sleep()") + ".")
 
 
-def _run(source, config_json):
-    """Run a learner program. Returns JSON: {"status": "ok" | "time-limit" | "error", "error": {...}}."""
-    global _last_namespace, _last_source
-    config = _json.loads(config_json)
-    _last_source = source
-    _configure(config)
-    _random.seed(config.get("seed", 1))
-    namespace = {
+def _names():
+    """The names a program starts with."""
+    return {
         "__name__": "__main__",
         "__builtins__": _builtins,
         "robot": robot,
@@ -1694,7 +1714,16 @@ def _run(source, config_json):
         "__setpoint_named__": _named,
         "__setpoint_test__": _tested,
     }
-    _last_namespace = namespace
+
+
+def _run(source, config_json):
+    """Run a learner program. Returns JSON: {"status": "ok" | "time-limit" | "error", "error": {...}}."""
+    global _last_namespace, _last_source
+    config = _json.loads(config_json)
+    _last_source = source
+    _configure(config)
+    _random.seed(config.get("seed", 1))
+    namespace = _last_namespace = _names()
     out = _Stream("stdout")
     err = _Stream("stderr")
     _sys.stdout = out
@@ -1728,6 +1757,242 @@ def _run(source, config_json):
         except Exception:
             pass
     return _json.dumps(result)
+
+
+# --------------------------------------------------------------------------
+#  A settings search: the program's reward(s) says what runs that are over were worth (lesson 10.4)
+# --------------------------------------------------------------------------
+
+_FIELDS = ("on_line", "speed", "turn", "progress", "error")
+# Lines a search shows of what the program prints. A reward runs three hundred thousand times.
+_FEW_LINES = 10
+_COUNT_WORDS = ("no", "one", "two", "three", "four", "five")
+
+_reward = {"name": "s", "call": None, "source": "", "earned": [], "calls": 0, "lines": 0, "more": 0, "out": None, "err": None}
+
+
+class _Moment(_collections.namedtuple("_Moment", _FIELDS)):
+    """What reward(s) is given: one moment of a run. It is over, so it can be read and not changed."""
+
+    __slots__ = ()
+
+    def __getattr__(self, name):
+        what = _reward["name"]
+        raise AttributeError(_code(what) + ' has no field "' + name + '". Its fields are on_line, speed, turn, progress and error.')
+
+    def __setattr__(self, name, value):
+        what = _reward["name"]
+        raise AttributeError(_code(what + "." + name) + " cannot be changed: " + _code(what) + " is what happened in a run that is over. Read it, and return a number.")
+
+    def __getitem__(self, key):
+        what = _reward["name"]
+        raise TypeError(_code(what) + " is not a list or a dictionary. Write a field after a point: " + _code(what + "." + (key if key in _FIELDS else "speed")) + ".")
+
+    def __repr__(self):
+        return _reward["name"] + "(on_line=" + str(self.on_line) + ", speed=" + format(self.speed, ".3f") + ", turn=" + format(self.turn, ".2f") + ", progress=" + format(self.progress, ".5f") + ", error=" + format(self.error, ".2f") + ")"
+
+
+def _say(*values, **how):
+    """print() in a search: the first few lines, and a count of the rest."""
+    if _reward["lines"] < _FEW_LINES or how.get("file") is not None:
+        _reward["lines"] += 1
+        print(*values, **how)
+    else:
+        _reward["more"] += 1
+
+
+def _reward_error(kind, title, message, line=None):
+    error = {"type": kind, "title": title, "message": message}
+    if line:
+        error["line"] = line
+    return _json.dumps({"status": "error", "error": error})
+
+
+def _reward_node(source):
+    """The function called reward, as it is written: the last one of that name, which is the one Python keeps."""
+    found = None
+    try:
+        for node in _ast.parse(source).body:
+            if isinstance(node, _ast.FunctionDef) and node.name == "reward":
+                found = node
+    except SyntaxError:
+        pass
+    return found
+
+
+def _reward_returns(node):
+    """The return lines of a function, without those of a function inside it."""
+    found = []
+    waiting = list(node.body)
+    while waiting:
+        one = waiting.pop(0)
+        if isinstance(one, _ast.Return):
+            found.append(one)
+        elif not isinstance(one, (_ast.FunctionDef, _ast.Lambda, _ast.ClassDef)):
+            waiting.extend(_ast.iter_child_nodes(one))
+    return sorted(found, key=lambda one: one.lineno)
+
+
+def _reward_shape():
+    """What the page wants to know about how the reward is written, for its remarks on a search."""
+    shape = {"dead": None, "after": None, "returns": 0, "uses": [], "progress": False}
+    node = _reward_node(_reward["source"])
+    if node is None:
+        return shape
+    returns = _reward_returns(node)
+    fields = lambda tree: {one.attr for one in _ast.walk(tree) if isinstance(one, _ast.Attribute) and isinstance(one.value, _ast.Name) and one.value.id == _reward["name"]}
+    shape["returns"] = len(returns)
+    shape["uses"] = [name for name in _FIELDS if name in fields(node)]
+    # The last thing written is a return with the progress in it: what somebody adds under a reward that is still there.
+    shape["progress"] = bool(returns) and returns[-1].value is not None and "progress" in fields(returns[-1].value)
+    for parent in _ast.walk(node):
+        for field in ("body", "orelse", "finalbody"):
+            block = getattr(parent, field, None)
+            for one, below in zip(block, block[1:]) if isinstance(block, list) else ():
+                if isinstance(one, _ast.Return) and shape["dead"] is None:
+                    shape["dead"] = below.lineno
+                    shape["after"] = one.lineno
+    return shape
+
+
+def _reward_open(source, config_json):
+    """Run the program once, for the reward function in it. Returns JSON, as _run does."""
+    global _last_namespace, _last_source
+    config = _json.loads(config_json)
+    _reward.update(name="s", call=None, source=source, earned=[], calls=0, lines=0, more=0)
+    _last_source = source
+    _configure(config)
+    _random.seed(config.get("seed", 1))
+    namespace = _last_namespace = _names()
+    namespace["print"] = _say
+    _reward["out"] = _sys.stdout = _Stream("stdout")
+    _reward["err"] = _sys.stderr = _Stream("stderr")
+    try:
+        exec(_prepare(source), namespace)
+    except SystemExit:
+        pass
+    except BaseException as exc:
+        return _json.dumps({"status": "error", "error": _describe(exc, source)})
+    call = namespace.get("reward")
+    node = _reward_node(source)
+    line = node.lineno if node else None
+    if call is None:
+        close = [name for name, value in namespace.items() if callable(value) and "reward" in name.lower()]
+        said = "The search looks for a function called " + _code("reward") + ", and your program has none. "
+        said += "Is it " + _code(close[0]) + "? The name has to match." if close else "Start it with " + _code("def reward(s):") + "."
+        return _reward_error("NoReward", "No reward(s) to search with", said)
+    if not callable(call):
+        return _reward_error("NoReward", "reward is not a function", _code("reward") + " is " + _show_plain(call) + " in your program. It has to be a function: " + _code("def reward(s):") + ".", line)
+    try:
+        given = _inspect.signature(call)
+        try:
+            given.bind(None)
+        except TypeError:
+            return _reward_error("NoReward", "reward takes one thing", "The search calls " + _code("reward") + " with one thing, the moment to score. Write its first line as " + _code("def reward(s):") + ".", line)
+        _reward["name"] = next(iter(given.parameters))
+    except (ValueError, StopIteration):
+        pass
+    _reward["call"] = call
+    return _json.dumps({"status": "ok"})
+
+
+def _show_plain(value):
+    if isinstance(value, _numbers.Real) and not isinstance(value, bool):
+        return "the number " + _plain(value)
+    return str(value) if isinstance(value, bool) else _show(value)
+
+
+def _bad_reward(moments, earned):
+    """Which of the values reward(s) returned cannot be added up, and what to do about it."""
+    node = _reward_node(_reward["source"])
+    line = node.lineno if node else None
+    returns = _reward_returns(node) if node else []
+    called = "reward(" + _reward["name"] + ")"
+    every = " It has to return a number every time"
+    for moment, value in zip(moments, earned):
+        if value is None:
+            bare = [one for one in returns if one.value is None]
+            if node and not returns:
+                return _reward_error("NoReturn", called + " returned None", _code(called) + " returned None." + every + ", and it has no " + _code("return") + " line. End it with " + _code("return") + " and a number.", line)
+            if bare:
+                return _reward_error("NoReturn", called + " returned None", _code(called) + " returned None." + every + ": the " + _code("return") + " on line " + str(bare[0].lineno) + " has nothing after it.", bare[0].lineno)
+            said = _code(called) + " returned None." + every + ": is a " + _code("return") + " missing on one path?"
+            # The path is easy to name when it goes with being on the line or off it.
+            none = {one.on_line for one, given in zip(moments, earned) if given is None}
+            some = {one.on_line for one, given in zip(moments, earned) if given is not None}
+            if len(none) == 1 and some and none.isdisjoint(some):
+                said += " It gave None whenever " + _code(_reward["name"] + ".on_line") + " was " + str(none.pop()) + "."
+            return _reward_error("NoReturn", called + " returned None", said, line)
+        only = returns[0].lineno if len(returns) == 1 else line
+        if isinstance(value, str) or not isinstance(value, _numbers.Real):
+            what = _TYPE_WORDS.get(type(value).__name__) or _show(value)
+            said = _code(called) + " returned " + (_show(value) if isinstance(value, str) else what) + "." + every + "."
+            if isinstance(value, tuple):
+                many = _COUNT_WORDS[len(value)] if len(value) < len(_COUNT_WORDS) else str(len(value))
+                said = _code(called) + " returned " + many + (" value" if len(value) == 1 else " values") + ", because of the comma. " + every.strip() + ": write its decimals after a point, and add two rewards with " + _code("+") + "."
+            elif callable(value):
+                said += " Did you leave out the brackets that call it?"
+            return _reward_error("NotANumber", called + " did not return a number", said, only)
+        number = float(value) if value != value or abs(value) < 1e300 else _math.inf
+        if number != number or number == _math.inf:
+            return _reward_error("NotANumber", called + " did not return an ordinary number", _code(called) + " returned " + ("a number too big to add up" if number == _math.inf else "nan, which is not a number") + ". Check what it divides by, and what it multiplies.", only)
+    return _reward_error("NotANumber", "The rewards do not add up", "The rewards of one run add up to more than a computer number can hold. Make " + _code(called) + " smaller.", line)
+
+
+def _reward_score(block, room, count):
+    """
+    What one run earned: the sum of reward(s) over its moments. The run comes as five columns back to back, each with
+    space for room moments, of which count are used. Returns the number, or JSON when it cannot be worked out.
+    """
+    try:
+        numbers = block.to_py()
+        columns = [numbers[i * room:i * room + count].tolist() for i in range(5)]
+        columns[0] = map(bool, columns[0])
+        moments = list(map(_Moment._make, zip(*columns)))
+        _time_moved()
+        earned = list(map(_reward["call"], moments))
+        _reward["calls"] += count
+    except BaseException as exc:
+        return _json.dumps({"status": "error", "error": _describe(exc, _reward["source"])})
+    try:
+        total = _math.fsum(earned)
+    except (TypeError, ValueError, OverflowError):
+        total = None
+    if total is None or total != total or total in (_math.inf, -_math.inf):
+        return _bad_reward(moments, earned)
+    _reward["earned"] = earned
+    return total
+
+
+def _reward_climb(every):
+    """How the score of the run just added up grew: after each so many moments, and at the end. As JSON."""
+    sums = list(_itertools.accumulate(map(float, _reward["earned"])))
+    climb = sums[every - 1::every]
+    if sums and len(sums) % every:
+        climb.append(sums[-1])
+    return _json.dumps([round(value, 4) for value in climb])
+
+
+def _reward_close():
+    """The search is over. Returns JSON: how the reward is written, for the page's remarks."""
+    if _reward["more"]:
+        _reward["out"].finish()
+        said = "Your program printed " + format(_reward["more"], ",") + (" more line." if _reward["more"] == 1 else " more lines.")
+        if _reward["calls"]:
+            said += " A search calls " + _code("reward()") + " for every moment of every run, " + format(_reward["calls"], ",") + " times here, so only the first " + str(_FEW_LINES) + " are shown."
+        _out("system", said)
+    for name in ("out", "err"):
+        if _reward[name]:
+            _reward[name].finish()
+            _reward[name] = None
+    _sys.stdout = _Quiet()
+    _sys.stderr = _Quiet()
+    try:
+        shape = _reward_shape()
+    except Exception:
+        shape = None
+    _reward.update(call=None, earned=[])
+    return _json.dumps(shape)
 
 
 class _Sim:

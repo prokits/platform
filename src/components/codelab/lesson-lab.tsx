@@ -3,7 +3,7 @@
 import { Wide, useGate } from "@/components/lesson";
 import { CodeLab, type CodeLabProps } from "./code-lab";
 
-export type LessonLabProps = Omit<CodeLabProps, "onPass" | "onResult" | "hardware" | "watched"> & {
+export type LessonLabProps = Omit<CodeLabProps, "onPass" | "onPassedBefore" | "onResult" | "hardware" | "watched"> & {
   /**
    * What holds the lesson's Continue button.
    * - `true`: a run that passes. The default when the lab, or any of its cases, has checks.
@@ -36,6 +36,7 @@ function RanLab({ hint, ...lab }: CodeLabProps & { hint?: string }) {
     <CodeLab
       {...lab}
       watched
+      onPassedBefore={gate.pass}
       onResult={(result) => {
         if (result.run === "practice") return;
         if (result.status === "ok" || result.status === "time-limit") gate.pass();
@@ -58,5 +59,6 @@ function GatedLab({ hint, ...lab }: CodeLabProps & { hint?: string }) {
     asked = `Press ${project.label} and pass ${some ? `${project.require} of the ${n} ${noun}s` : n === 1 ? `the ${noun}` : n === 2 ? `both ${noun}s` : `all ${n} ${noun}s`} to continue.`;
   }
   const gate = useGate({ hint: hint ?? asked });
-  return <CodeLab {...lab} onPass={gate.pass} />;
+  // A lab passed in an earlier visit has done what the step asks, even when the learner left before pressing Continue.
+  return <CodeLab {...lab} onPass={gate.pass} onPassedBefore={gate.pass} />;
 }

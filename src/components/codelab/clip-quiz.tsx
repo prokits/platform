@@ -9,7 +9,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { lessons } from "@/lib/course";
 import { type ClipSpec, SceneError, clipToolbox, clipWorld } from "@/lib/python";
-import { tidyCode } from "./code-lab";
+import { tidyCode } from "./program";
 import { SPEEDS, type Speed } from "./controller";
 import { useDelayed, useStable } from "./hooks";
 import { CodeText } from "./inline";

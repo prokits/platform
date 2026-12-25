@@ -17,6 +17,7 @@ import {
   type RunHandle,
   type RunOutcome,
   type RunTarget,
+  type SearchRound,
   type ToolboxEntry,
   COURSE_TOOLBOX,
   Recording,
@@ -25,6 +26,7 @@ import {
   startRun,
   toolboxStore,
 } from "@/lib/python";
+import type { SearchPlan } from "@/lib/sim/reward-search";
 import type { Playback } from "./playback";
 
 /**
@@ -62,6 +64,8 @@ export type LabConfig = {
   log?: string[];
   /** What the lab says about a run beyond its checks. */
   notes?: LabNote[];
+  /** The program is a `reward(s)`: a run searches with it, then drives the best settings it found. The reward lab's. */
+  search?: SearchPlan;
   /** "project": only a project run passes this lab. An ordinary run is practice: judged and shown, never a pass. */
   passBy?: "project";
   onResult?: (result: LabResult) => void;
@@ -138,8 +142,8 @@ export class LabController implements Playback {
   /** Bumped on every change, including each playback frame. */
   tick = 0;
 
-  private handle: RunHandle | null = null;
-  private skipping = false;
+  protected handle: RunHandle | null = null;
+  protected skipping = false;
   private listeners = new Set<() => void>();
 
   constructor(config: LabConfig) {
@@ -153,7 +157,7 @@ export class LabController implements Playback {
     };
   };
 
-  private emit(): void {
+  protected emit(): void {
     this.tick += 1;
     for (const listener of [...this.listeners]) listener();
   }
@@ -242,7 +246,7 @@ export class LabController implements Playback {
   }
 
   /** Forget the run on screen. */
-  private clear(): void {
+  protected clear(): void {
     this.takes = [];
     this.project = null;
     this.ghosts = [];
@@ -340,13 +344,16 @@ export class LabController implements Playback {
     this.phase = runtime.hasIdle() ? "live" : "starting";
     const current = () => this.takes === takes;
 
-    const { hardware, saves, log, notes } = this.config;
+    const { hardware, saves, log, notes, search } = this.config;
     const checks = project?.checks ?? this.config.checks;
     const maxTime = project?.maxTime ?? this.config.maxTime;
     const toolbox = this.toolbox()?.entries;
     this.handle = startRun(
-      { code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks, maxTime, target, hardware: target === "hardware" ? this.observe(hardware ?? null) : null, toolbox, saves, log, notes },
+      { code, scene: worlds[0].scene, noise: worlds[0].noise, worlds, checks, maxTime, target, hardware: target === "hardware" ? this.observe(hardware ?? null) : null, toolbox, saves, log, notes, search },
       {
+        onRound: (round) => {
+          if (current()) this.searched(round);
+        },
         onPhase: (phase) => {
           if (!current()) return;
           this.phase = phase === "starting" ? "starting" : "live";
@@ -393,6 +400,11 @@ export class LabController implements Playback {
       },
     );
     this.emit();
+  }
+
+  /** One round of a settings search is in. Only a lab that searches hears of any. */
+  protected searched(round: SearchRound): void {
+    void round;
   }
 
   /** Watch what the program tells the robot, so the page can show it. */
@@ -478,11 +490,12 @@ export class LabController implements Playback {
   }
 
   /** True once every world of the run has reported how it ended. */
-  private get settled(): boolean {
+  protected get settled(): boolean {
     return this.takes.length > 0 && this.takes.every((take) => take.done);
   }
 
-  private end(): void {
+  /** Playback has reached the end: judge the run and tell whoever asked. `again` is a run from an earlier visit put back on screen, which nobody is told about twice. */
+  protected end(again = false): void {
     const recording = this.recording;
     if (!recording || !this.settled || this.phase === "ended") return;
     this.phase = "ended";
@@ -494,22 +507,22 @@ export class LabController implements Playback {
     const worlds = this.worlds;
     const outcomes = this.takes.map((take) => take.outcome as RunOutcome);
     const ran = (outcome: RunOutcome) => outcome.status === "ok" || outcome.status === "time-limit";
-    // A world with an empty list of checks of its own is played and not judged: it is no part of the pass.
-    const open = outcomes.map((outcome, i) => outcome.unjudged === true || worlds[i]?.checks?.length === 0);
+    const specsOf = (i: number): CheckSpec[] => worlds[i]?.checks ?? this.project?.checks ?? this.config.checks;
+    // A world with nothing to judge it by, its own empty list or a lab without checks, is played and not judged: it is no part of the pass.
+    const open = outcomes.map((outcome, i) => outcome.unjudged === true || specsOf(i).length === 0);
     const passes = outcomes.map((outcome, i) => sim && !open[i] && ran(outcome) && outcome.checks.every((check) => check.pass));
     // Stopping a run by hand, or failing to start one, says nothing about the code.
     const judged = sim && !outcomes.some((outcome) => outcome.status === "stopped" || outcome.status === "unavailable");
     const counted = open.filter((skip) => !skip).length;
     const needed = Math.max(1, Math.min(counted, Math.round((this.project ? this.project.require : this.config.require) ?? counted)));
     // A check marked `always` is outside the "enough of them" bargain: one case that fails it fails the run.
-    const specsOf = (i: number): CheckSpec[] => worlds[i]?.checks ?? this.project?.checks ?? this.config.checks;
     const broken = outcomes.flatMap((outcome, i) => (!sim || open[i] ? [] : outcome.checks.filter((check) => !check.pass && specsOf(i)[check.index]?.always === true).map((check) => ({ index: i, world: worlds[i]?.label ?? "", type: specsOf(i)[check.index].type, check }))));
     // With nothing to judge, a run passes as a lab without checks does: by finishing.
     const passed = judged && (counted === 0 ? outcomes.every(ran) : passes.filter(Boolean).length >= needed && broken.length === 0);
     this.verdicts = passes.map((pass, i) => (!judged || open[i] ? "-" : pass ? "p" : "f")).join("");
     // In a lab that is passed by its project, an ordinary run is practice: it can go well, and it never passes the lab.
     const practice = this.config.passBy === "project" && !this.project;
-    if (!passed && judged) this.failedRuns += 1;
+    if (!passed && judged && !again) this.failedRuns += 1;
     if (passed && !practice) this.passedBefore = true;
 
     // The world that explains the result: the first that passed when the run passed, otherwise the first that did not.
@@ -554,6 +567,7 @@ export class LabController implements Playback {
       if (passes.filter(Boolean).length >= needed) result.enough = true;
     }
     this.result = result;
+    if (again) return;
     this.config.onResult?.(result);
     if (passed && !practice) this.config.onPass?.(result);
   }
@@ -658,7 +672,7 @@ export class TextStore extends Cell<string> {
 }
 
 /** Read something from a lab's state and re-render when it changes. Keep `select` cheap and return a primitive. */
-export function useLab<T>(lab: LabController, select: (lab: LabController) => T): T {
+export function useLab<T, L extends LabController>(lab: L, select: (lab: L) => T): T {
   return useSyncExternalStore(
     lab.subscribe,
     () => select(lab),

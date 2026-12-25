@@ -41,7 +41,7 @@ export function ErrorCard({ error, onGoToLine }: { error: LabError; onGoToLine?:
   );
 }
 
-function Console({ lab, onGoToLine, shown, timed = true }: { lab: LabController; onGoToLine?: (line: number) => void; shown: boolean; /** Each line has the moment it was printed beside it. */ timed?: boolean }) {
+export function Console({ lab, onGoToLine, shown, timed = true }: { lab: LabController; onGoToLine?: (line: number) => void; shown: boolean; /** Each line has the moment it was printed beside it. */ timed?: boolean }) {
   // Re-render when the number of visible lines changes, not on every frame.
   const count = useLab(lab, (l) => (l.recording ? countUntil(l.recording.console, l.t) : 0));
   // A new run, or another world of the same run: either way a different console.
@@ -196,7 +196,7 @@ function Plots({ lab }: { lab: LabController }) {
   );
 }
 
-const tabClass =
+export const tabClass =
   "relative inline-flex h-9 items-center gap-1.5 px-1 text-[0.8125rem] font-bold text-ink-3 transition-colors duration-150 hover:text-ink " +
   "data-[state=active]:text-ink after:absolute after:inset-x-0 after:bottom-[-1px] after:h-0.5 after:rounded-full data-[state=active]:after:bg-accent";
 

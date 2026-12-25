@@ -4,6 +4,7 @@ import { ConnectButton, DevicePanel, LiveEncoders, LiveLine, LiveRange, Unsuppor
 import { ArcPad, ArmExplorer, BeliefBars, DrawPrediction, DriveRoom, FilterScope, FrameExplorer, GainMap, GainSweep, GridSearch, GripLab, LineSensorZoom, MotorBench, NumbersOnlyDriver, OdometryView, ParticleView, PredictPanel, RangeProbe, ScanView, StateMachineView, TeachRecorder, TraceCompare, WiringBoard } from "@/components/robot";
 import { CodeBlock } from "@/components/lesson/code-block";
 import { LessonLab } from "@/components/codelab/lesson-lab";
+import { RewardLab } from "@/components/codelab/reward-lab";
 import { BatchRunner } from "@/components/codelab/batch-runner";
 import { OrderAndRun } from "@/components/codelab/order-and-run";
 import { FlightRecorder } from "@/components/codelab/flight-recorder";
@@ -52,6 +53,8 @@ const components: MDXComponents = {
   MotorBench,
   // Write Python and run it on the simulated robot. Wide, and holds Continue until its checks pass.
   CodeLab: LessonLab,
+  // Write reward(s) in Python, watch a search try 200 settings of a line follower, and see what the best one does (10.4).
+  RewardLab,
   // Put the lines of a program in order, then run it on the robot. Holds Continue until a run works.
   OrderAndRun,
   // One program on several rovers or in several rooms at once: side by side, or drawn over each other.

@@ -1,5 +1,6 @@
 /** The code lab: write Python, run it against a simulated rover, arm or motor, and see what happens. */
-export { CodeLab, tidyCode } from "./code-lab";
+export { CodeLab } from "./code-lab";
+export { tidyCode } from "./program";
 export type { CodeLabProps, LabProject, Measure } from "./code-lab";
 export type { Beside } from "./bench";
 export type { Lane } from "./recorder";
@@ -20,6 +21,8 @@ export type { ClipOption, Mark, PickMoment, Playback } from "./playback";
 export { findLab, registerLab, useLabCode, useLabRun, useSharedLab } from "./registry";
 export type { LabSetup, SharedLab, SharedRun } from "./registry";
 export { LessonLab } from "./lesson-lab";
+export { RewardLab } from "./reward-lab";
+export type { RewardLabProps } from "./reward-lab";
 export type { LessonLabProps } from "./lesson-lab";
 export { API_DOCS } from "./api-docs";
 export type { ApiDoc } from "./api-docs";

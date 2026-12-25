@@ -2163,6 +2163,134 @@ are called: a result from one step shows in the next.
 
 Try it at `/dev/teach`; `?preview=all` opens every step.
 
+### Write a reward and search with it: `<RewardLab>`
+
+Lesson 10.4's lab. The learner writes `reward(s)` in Python, a search tries 200 settings of a line follower on the test
+loop and keeps the ones that score best, and the best of all drives the loop. The rounds are the show: twenty rovers at
+once, the best five of each round standing out, and a chart that climbs. A global. The steps of 10.4, ready to paste,
+with every number they give, are in [reward-lab.md](./reward-lab.md).
+
+```mdx
+<RewardLab
+  id="rewards"
+  starter={`
+    def reward(s):
+        return ___
+  `}
+  solution={`
+    def reward(s):
+        return s.progress
+  `}
+  hints={["What do you want the rover to do? Say it as a number that grows while it does it."]}
+  blankChoices={[["s.on_line", "s.speed", "s.progress"]]}
+  pass={{ laps: 2, maxLapTime: 13 }}
+>
+  Find a reward whose best run drives two laps, each under 13 s, without losing the tape.
+</RewardLab>
+```
+
+**What `reward(s)` gets.** The search calls it for every 0.02 s of every run, and adds up what it returns. `s` has five
+fields and nothing else; the editor offers them after `s.` and explains each one on hover.
+
+| Field | What it is |
+| --- | --- |
+| `s.on_line` | True while the middle of the sensor bar is within 2 cm of the middle of the tape. Counts as 1 in a sum. |
+| `s.speed` | How fast the rover goes, m/s, as measured. |
+| `s.turn` | The turn rate the follower asks for, rad/s. Positive is left. |
+| `s.progress` | Metres along the tape since the last call. Negative when the rover goes back. |
+| `s.error` | What `line_error()` gives. |
+
+| Prop | Default | What it does |
+| --- | --- | --- |
+| `id` | (required) | The lab's name. The program and the last search are kept in the browser under it, so give every lab its own. |
+| `starter` | (required) | The program: `reward(s)` and nothing else. `___` is a blank. Indent it to match the MDX around it, as for a [code lab](./codelab.md#props). |
+| `solution` | none | A program that passes. "Show solution" unlocks after three searches that do not pass. |
+| `hints` | none | Up to three, from a nudge to nearly the answer. |
+| `blankChoices` | none | On a phone, the choices for each blank, in order. Without them a blank is a field to type in. |
+| `pass` | none | `{ laps, maxLapTime }`: what the best run has to do, without losing the tape for more than 0.5 s. Without it no search passes or fails. |
+| `gate` | `true` with `pass`, otherwise `"ran"` | See below. |
+| `hint` | see below | The line on the lesson bar while the gate is closed. |
+| `prediction` | none | `{ about, otherwise }`, inside a `<PredictPanel>`. `about` lists the outcomes the panel's explanation is true for: `"stood"`, `"crawled"` (under 0.2 m/s, no whole lap), `"drove"`, `"lapped"`, `"wriggled"`, `"left"`. When a search ends another way the explanation stays hidden, the prediction stays open, and the lab says `otherwise` under its result. |
+| `readOnly` | `false` | The program can be searched with, not changed. Nothing is saved but the search. |
+| `searches` | the lesson | Labs with the same name share one list of searches. |
+| `runTime` | 30 | Seconds of a run. |
+| `search` | see [reward-lab.md](./reward-lab.md) | `{ seed, pop, keep, rounds, … }`. Leave it out: every number in the documents is for the usual search. |
+| `scene` | `"test-loop"` | The only one there is. |
+| `height`, `narrow`, `className` | 592 px, `false`, none | As for a code lab. |
+
+| Gate | Passes when |
+| --- | --- |
+| `"ran"` | A search has been shown to its end, whatever it found. "Run the search to continue." |
+| `true` | The best run of a search passes. "Find a reward that passes to continue." |
+| `false` | Nothing is held. |
+
+Both stay open after a reload. A search stopped half way opens neither. In a `<PredictPanel>` the panel's own gate counts
+too: give it `gate="committed"`, so that the step needs a prediction and a search.
+
+**What it says.** One sentence for what the best run did, true of any reward, and at most two remarks where the way the
+reward is written explains the result.
+
+| The best run | The sentence |
+| --- | --- |
+| passed | Passed: two laps, 10.2 s and 10.2 s. |
+| went round | Drove two laps, 14.3 s and 14.3 s: score 1,435. |
+| was slow | Crawled along the tape at 0.10 m/s: 3.1 m in 30 s, score 1,475. |
+| stood | Stood still on the tape: speed 0.00 m/s, score 1,500. (moved a little: "Hardly moved: 0.46 m in 30 s, score 1,500.") |
+| swung left and right | Wriggled along the tape at 0.17 m/s: 5.0 m in 30 s, score 10,269. (or "Wriggled on the spot, left and right: …") |
+| lost the tape | Left the tape after 1.3 s: score −0.12. |
+
+| When | The remark |
+| --- | --- |
+| A `return` stands below one that always runs | Line 5 never runs: the `return` on line 4 ends the function before it. |
+| The reward has `s.progress` in it and an older `return` above | Your search stood still. The first `return` that runs ends the function: is the old one still above the new one? (a second time: "Your search stood still again.") |
+| Every run scored the same | Every run scored the same, so the search had nothing to choose by. It kept the run that drove least. |
+| The score falls as the rover gets along | A reward that falls as the rover goes along the tape makes standing still the best score. |
+| It stood, with a score of 0 | No run scored more than 0, and standing still scores 0. Nothing in this reward pays for getting anywhere. |
+| It left the tape and lost points | This reward takes points away for as long as a run goes on. A run is over soon after the rover leaves the tape, so leaving early lost the least. |
+| It passed on speed alone | Speed works here because a run ends soon after the rover leaves the tape. In a world where it didn't, driving fast anywhere would pay. |
+
+A program that cannot be searched with stops at the first call, with the line marked and the message in the Console tab.
+These are the lab's own; the rest are the [code lab's](./codelab.md).
+
+| Program | Message |
+| --- | --- |
+| no `return`, or none on one path | `reward(s)` returned None. It has to return a number every time: is a `return` missing on one path? It gave None whenever `s.on_line` was False. |
+| `return 0,5` | `reward(s)` returned two values, because of the comma. It has to return a number every time: write its decimals after a point, and add two rewards with `+`. |
+| `s.sped` | `s` has no field "sped". Its fields are on_line, speed, turn, progress and error. Did you mean 'speed'? |
+| `return progress` | Python does not know the name 'progress'. It is one of the fields of `s`: write `s.progress`. |
+| `line_error()` | Python does not know the name 'line_error'. In this lab it is already worked out: write `s.error`. |
+| `s.speed()` | `s.speed` is a number, not a function: write it without the brackets. |
+| `s.speed = 1` | `s.speed` cannot be changed: `s` is what happened in a run that is over. Read it, and return a number. |
+| the function has another name | The search looks for a function called `reward`, and your program has none. Is it `rewards`? The name has to match. |
+| `robot.drive(...)` | The search drives the rover in this lab. Your program only says what a moment of a run is worth, with `reward(s)`. |
+| `while s.on_line:` | Your program was still running after 4 s, going round the loop on line 2. It repeats while `s.on_line`. `s` is one moment of a run that is over, so it never changes. To look at it once, write `if` in place of `while`. |
+| a blank left empty | Fill in the blank on line 3 first. (in the status line) |
+
+**Things to know before writing around it.**
+
+- **The same program finds the same thing every time**, for every learner and in Chrome, Firefox and Safari. Quote the
+  numbers as the lab shows them. How far that goes is in [reward-lab.md](./reward-lab.md#how-to-word-the-numbers).
+- **One lab for one prediction.** A prediction is about one program. Give each step a lab of its own, with its own `id`,
+  rather than one lab the learner edits from step to step; the list "Your searches" carries what they have in common.
+- **A result that is already there does not answer a prediction.** After a reload the last search comes back with its
+  chart and its sentence. In a `<PredictPanel>` it waits until the learner has predicted again, and then shows at once;
+  its row in the list is hidden until then.
+- **The list has six rows**, newest first: what the best run did, its score and the first line of the reward. Searching
+  with the same program again replaces its row. A program cannot be brought back from a row.
+- **A search takes about 15 s to watch.** The first round is on screen for 3 s, the others for half a second each, then
+  the best run drives at 4 times the speed. The skip button goes on to the best run, and then to its result. **Stop** in
+  the rounds ends the search with no result; during the best run's drive it goes to the result, because the search is
+  over by then. With reduced motion the ten rounds are filled in at once, and the best run drives.
+- **A round can be looked at again** by pressing its column in the chart, once the search is over. "Best run" goes back.
+  On a phone that brings the picture to the front, and a program that cannot be searched with brings the code.
+- **`print()` works**, but only the first ten lines are shown: a search calls `reward()` about 300,000 times.
+- **On a phone the program is filled in or chosen, not typed**, as in a code lab, with "Edit here" and "Send me a link".
+- **`pnpm test:lessons` searches with the solution** of every reward lab in a lesson, and it has to pass. A lab with no
+  solution is searched with as it stands.
+- Not built: another track, other settings than kp, kd and the speed, and a search on a real rover.
+
+Try it at `/dev/reward-lab`; `?preview=all` opens every step.
+
 ### Tape tracks: `src/lib/sim/tracks.ts`
 
 The loops of tape for the line-following lessons, with no React. A widget or a scene takes its world from here.
