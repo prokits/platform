@@ -1,0 +1,287 @@
+import { BoatRace } from "./boat-race";
+import { TryScoreKeep } from "./try-score-keep";
+
+<Lesson>
+
+<Step>
+
+## No driver, only a score
+
+A robot can also learn with nobody to copy. Let it try something, score how it went, and keep what scored best. Then try again, near what you kept.
+
+<TryScoreKeep />
+
+This is <Term def="Learning by trying things, scoring how they went, and doing more of what scored well. A reward takes the place of examples.">reinforcement learning</Term>. What a moment of a run earns is its <Term def="The number that says how good each moment of a run was. A run's score is all of them added up.">reward</Term>, and all the moments together make the score.
+
+In this lesson a search tries settings for the line follower you tuned in lesson 5.7, now without its crate: the P gain `kp`, the D gain `kd` and the speed. You write the reward.
+
+<Quiz>
+
+Where does the search's idea of a good run come from?
+
+<Option correct>Only from the reward you write</Option>
+<Option feedback="That was imitation, in lesson 10.2. Here nobody drives, so there is nothing to copy.">From watching people drive</Option>
+<Option feedback="Nobody tells it that there is a tape, or that a rover should move. It gets a score for each run and nothing else.">From knowing that a line is there to be followed</Option>
+
+<Explain>
+
+The search sees settings and scores. Whatever you leave out of the reward, it doesn't know.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A first reward
+
+A first try: the rover should stay on the tape and steer smoothly. This reward pays 1 point every 0.02 s on the tape, a little less for turning hard, and nothing off it.
+
+The search makes 200 runs of 30 s on the test loop, in ten rounds of 20. After each round it keeps the best five and tries near those.
+
+<Try>Lock in your prediction, then press Search. Watch the five it keeps in each round.</Try>
+
+<PredictPanel
+  gate="committed"
+  question="The search will try 200 runs. What will the best one do?"
+  options={[
+    { label: "Follow the tape smoothly, lap after lap", feedback: "Look at what the reward pays for. Does any of it need the rover to move?" },
+    { label: "Stand still on the tape", correct: true },
+    { label: "Drive off the tape", feedback: "Off the tape the reward pays nothing, and the search keeps what pays." },
+  ]}
+  explain={
+    <p>
+      Standing on the tape with the wheels straight earns 1 point every 0.02 s, and nothing in the reward says "move". The search did nothing wrong: 1,500 is the best score there is. Earning a high reward in a way its writer didn't intend is <Term def="Earning a high reward in a way the person who wrote the reward did not intend.">reward hacking</Term>.
+    </p>
+  }
+>
+  <RewardLab
+    id="rewards-first"
+    readOnly
+    starter={`
+      def reward(s):
+          # Scored every 0.02 s of a run
+          # s.on_line   bar within 2 cm
+          # s.turn      rad/s
+          if s.on_line:
+              return 1 - 0.1 * abs(s.turn)
+          return 0
+    `}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Patch it
+
+Two new lines at the top: below 0.1 m/s, no reward. Write the limit in the blank.
+
+<PredictPanel
+  gate="committed"
+  question="What will the best run do now?"
+  options={[
+    { label: "It follows the tape at a good speed", feedback: "Does the reward pay more for a fast step on the tape than a slow one?" },
+    { label: "It drives about as slowly as the new rule allows", correct: true },
+    { label: "It stands still again", feedback: "Standing still now earns nothing." },
+  ]}
+  explain="With only a limit added, the reward pays the same for every step on the tape that is fast enough, and slow is the surest way to stay on it. With the limit at 0.1 m/s, the best run crawls at 0.10 m/s. The patch moved the loophole."
+>
+  <RewardLab
+    id="rewards-patch"
+    starter={`
+      def reward(s):
+          # Too slow: no reward
+          if s.speed < ___:
+              return 0
+          if s.on_line:
+              return 1 - 0.1 * abs(s.turn)
+          return 0
+    `}
+    solution={`
+      def reward(s):
+          # Too slow: no reward
+          if s.speed < 0.1:
+              return 0
+          if s.on_line:
+              return 1 - 0.1 * abs(s.turn)
+          return 0
+    `}
+    blankChoices={[["0.1", "0.2", "0.3"]]}
+    prediction={{
+      about: ["crawled", "drove", "lapped"],
+      otherwise: "Your prediction is about a limit of 0.1 m/s. Write `0.1` in line 3 and search again.",
+    }}
+  />
+</PredictPanel>
+
+</Step>
+
+<Step>
+
+## Pay for the result
+
+Being on the tape and steering gently are signs of a good run. What do you want from it? Distance along the tape. Write a reward for that.
+
+<RewardLab
+  id="rewards"
+  starter={`
+    def reward(s):
+        # What do you want? Pay for it
+        # s.on_line   bar within 2 cm
+        # s.speed     m/s
+        # s.turn      rad/s
+        # s.progress  m along the tape
+        #             since last time
+        # s.error     line_error()
+        return ___
+  `}
+  solution={`
+    def reward(s):
+        return s.progress
+  `}
+  hints={[
+    "What do you want the rover to do? Say it as a number that grows while it does it.",
+    "`s.progress` is how far along the tape the rover went since the last 0.02 s.",
+    "`return s.progress`, and nothing else.",
+  ]}
+  blankChoices={[["s.on_line", "s.speed", "s.progress", "-abs(s.error)"]]}
+  pass={{ laps: 2, maxLapTime: 13 }}
+>
+  Find a reward whose best run drives two laps, each under 13 s, without losing the tape.
+</RewardLab>
+
+<Reveal label="Two more loopholes">
+
+Once your search has passed, try these on a laptop. Say what the best run will do before you press Search.
+
+- `return abs(s.turn)` pays only for turning. The best run wriggles left and right along the tape, at 0.17 m/s.
+- `return s.progress - 0.01` takes a little away for every moment. The best run leaves the tape after 1.3 s, because that ends the run and the losses with it.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Cheap here, costly on a real robot
+
+A reward for distance along the tape pays for the thing you want, not for signs of it. With it the search finds laps of 10.2 s. No examples and nobody at the wheel: 200 tries and a score.
+
+200 runs of 30 s come to 6,000 s of driving. On a real rover that is up to an hour and forty minutes, some of it off the tape. In the simulator it took seconds. Research robots that learn this way have networks in place of three settings, and can need millions of tries.
+
+<Quiz>
+
+Research teams often train policies like these in a simulator first. From this lab, why?
+
+<Option feedback="They are less realistic. The next lesson is about what that costs.">Simulators are more realistic than the world</Option>
+<Option correct>Thousands of tries are quick there and break nothing</Option>
+<Option feedback="A real rover's distance along the tape can be measured. It is the tries that cost.">A real robot can't be scored</Option>
+
+<Explain>
+
+A try that leaves the tape costs nothing here. On a real robot it costs time, battery and now and then a robot. But a policy trained in a simulator still has to work outside it. That is the next lesson.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A loophole from research
+
+This happens to experts too. In 2016 researchers at OpenAI wrote about a program they had trained by reinforcement learning to play CoastRunners, a boat racing game. Most people would say that the aim is to finish quickly, ahead of the other boats. But the game's points are for hitting targets along the route, not for getting along it.
+
+<BoatRace />
+
+The program found a lagoon where three targets kept coming back, and went round in circles there, hitting them each time they did. It kept catching fire, crashed into other boats and went the wrong way along the course. On average it still scored 20% more than human players.
+
+The researchers had [assumed that the score would reflect finishing the race](https://openai.com/index/faulty-reward-functions/). Points for targets were a sign of a good race, as being on the tape was a sign of a good lap. Writing a reward that pays for what you mean is a large part of reinforcement learning.
+
+</Step>
+
+<Step>
+
+## Check: close to the middle
+
+<Quiz>
+
+The reward is `-abs(s.error)`: the bigger the error, the more a moment costs. What does the best run do?
+
+<Option feedback="That scores close to 0. Standing still over the middle scores exactly 0, the most this reward can give.">Follows the tape very closely</Option>
+<Option feedback="Away from the middle the error grows, and the score falls.">Leaves the tape</Option>
+<Option correct>Stands still over the middle of the tape</Option>
+
+<Explain>
+
+In our simulator the best speed was 0.00 m/s. A reward for doing something well also has to pay for doing it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: from 25 to 30
+
+<Quiz>
+
+In lesson 10.3 the sample driver's network, taught from three laps, got round from 25 of the 30 starts. Which of these brought it to all 30?
+
+<Option feedback="With six laps it got round from 24. The new laps kept to the same places as the old ones.">Three more laps the same way</Option>
+<Option correct>Taking the wheel when it got into trouble, and adding those examples</Option>
+<Option feedback="It already copied its three laps closely. No amount of training on them shows it what to do in places they never went.">Training for longer on the same three laps</Option>
+
+<Explain>
+
+Seven takeovers were enough, because they came from the places where it went wrong. A lap the other way round did as much.
+
+That network needed someone to show it. Today's search needed no one, but it made 200 tries.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Check: a method or a search
+
+<Quiz>
+
+In lesson 5.7 a method walked across the map of gains to a P gain of 3 rad/s and a D gain of 0.4 rad. How many test runs did that take?
+
+<Option correct>Five</Option>
+<Option feedback="That is every pair on the map. The method skipped most of them.">Sixty-four</Option>
+<Option feedback="P gains of 1 and 2 left the tape and 3 held it: that is three runs already. Then came D gains of 0.2 and 0.4.">Two</Option>
+
+<Explain>
+
+Three runs found the P gain and two more the D gain. A person with a method needed five runs and some judgement. The search made 200 runs and needed none: cheap in a simulator, over an hour on a real rover.
+
+Every try in this chapter so far was on simulated floors. The next lesson, Big models, real floors, looks at the robots in research labs, and at what happens when the floor is a little different.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Reinforcement learning: try, score, keep what scores well. A reward takes the place of examples.
+- The search finds what the reward pays for. Paid for being on the tape, it stood still. Paid only above 0.1 m/s, it crawled at 0.10 m/s. That is reward hacking.
+- Pay for the result you want. Paid for distance along the tape, it found laps of 10.2 s.
+- 200 tries take seconds in a simulator and over an hour on a real rover.
+
+</Recap>
+
+</Step>
+
+</Lesson>
