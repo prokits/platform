@@ -38,7 +38,12 @@ function SettlingCurve() {
 }
 
 /** Only the last lesson needs the whole course's outline. */
-const CourseEnd = dynamic(() => import("./course-end").then((m) => m.CourseEnd));
+const loadEnd = () => import("./course-end").then((m) => m.CourseEnd);
+/**
+ * `loading` is what keeps the lesson on the page meanwhile: without it Next has no boundary here, the whole page goes
+ * blank until the ending has arrived, and the reader is left at the top. It is as tall as the ending, for the scroll.
+ */
+const CourseEnd = dynamic(loadEnd, { loading: () => <div className="h-[44rem] sm:h-[27rem]" /> });
 
 /** A chapter's name can be longer than a phone is wide: there the button takes the full width and its words may wrap. */
 const LONG = "max-sm:h-auto max-sm:min-h-[3.25rem] max-sm:w-full max-sm:whitespace-normal max-sm:px-5 max-sm:py-2.5 max-sm:text-center";
