@@ -33,7 +33,7 @@ export async function CodeBlock({ children }: { children?: ReactNode }) {
   const html = await highlight(code, language);
   return (
     <div
-      className="scroll-quiet overflow-x-auto rounded-lg bg-sunken px-5 py-4 font-mono text-[0.875rem] leading-[1.7] [&_pre]:!bg-transparent [&_pre]:outline-none"
+      className="scroll-quiet overflow-x-auto rounded-lg bg-sunken px-5 py-4 font-mono text-[0.875rem] leading-[1.7] has-[pre:focus-visible]:outline-[2.5px] has-[pre:focus-visible]:outline-offset-2 has-[pre:focus-visible]:outline-accent [&_pre]:!bg-transparent [&_pre]:outline-none"
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

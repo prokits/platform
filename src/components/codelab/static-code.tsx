@@ -69,7 +69,7 @@ export type StaticCodeProps = {
 
 const fieldClass =
   "mx-0.5 h-11 rounded-md border-2 border-accent bg-accent-soft px-2 font-mono text-[0.9375rem] font-medium text-ink outline-none " +
-  "focus-visible:shadow-[0_0_0_3px_var(--accent-soft)]";
+  "focus-visible:shadow-[0_0_0_2px_var(--surface),0_0_0_4px_var(--accent)]";
 
 /**
  * A program to read, not to edit: the phone's view of a lab. Coloured like the editor, with line numbers.
