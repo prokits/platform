@@ -8,7 +8,7 @@
  *   node scripts/check-content.mjs --strict        treat warnings as errors
  *
  * What it checks:
- *   - the outline in content/course.ts (slugs, required fields, duplicates)
+ *   - the outlines in content/course.ts and content/linux-course.ts (slugs, required fields, duplicates)
  *   - every lesson.mdx compiles as MDX
  *   - the file is one <Lesson> made of <Step>s
  *   - every component used is either global (src/mdx-components.tsx) or imported, and imports resolve
@@ -43,33 +43,37 @@ const warn = (where, text) => findings.push({ level: "warn", where, text });
 // ---------------------------------------------------------------------------------------------------------------------
 // Outline
 
-/** @type {import("../src/lib/course/types").Course} */
-let course;
-try {
-  ({ course } = await import(pathToFileURL(join(CONTENT, "course.ts")).href));
-} catch (e) {
-  console.error(`Could not load content/course.ts: ${e.message}`);
-  process.exit(1);
+/** @type {{ file: string; course: import("../src/lib/course/types").Course }[]} */
+const outlines = [];
+for (const file of ["course.ts", "linux-course.ts"]) {
+  try {
+    outlines.push({ file, course: (await import(pathToFileURL(join(CONTENT, file)).href)).course });
+  } catch (e) {
+    console.error(`Could not load content/${file}: ${e.message}`);
+    process.exit(1);
+  }
 }
 
 const outlineIds = new Set();
 const chapterSlugs = new Set();
-for (const [ci, chapter] of course.chapters.entries()) {
-  const where = `course.ts chapter ${ci + 1}`;
-  if (!SLUG.test(chapter.slug ?? "")) error(where, `slug "${chapter.slug}" must be lower-case words joined by hyphens`);
-  if (chapterSlugs.has(chapter.slug)) error(where, `duplicate chapter slug "${chapter.slug}"`);
-  chapterSlugs.add(chapter.slug);
-  for (const field of ["title", "summary", "outcome"]) if (!chapter[field]?.trim()) error(where, `missing ${field}`);
-  if (!chapter.lessons?.length) error(where, "has no lessons");
-  const seen = new Set();
-  for (const [li, lesson] of (chapter.lessons ?? []).entries()) {
-    const at = `course.ts ${chapter.slug} lesson ${li + 1}`;
-    if (!SLUG.test(lesson.slug ?? "")) error(at, `slug "${lesson.slug}" must be lower-case words joined by hyphens`);
-    if (seen.has(lesson.slug)) error(at, `duplicate lesson slug "${lesson.slug}"`);
-    seen.add(lesson.slug);
-    for (const field of ["title", "summary"]) if (!lesson[field]?.trim()) error(at, `missing ${field}`);
-    if (!(lesson.minutes >= 2 && lesson.minutes <= 60)) error(at, `minutes should be between 2 and 60 (got ${lesson.minutes})`);
-    outlineIds.add(`${chapter.slug}/${lesson.slug}`);
+for (const { file, course } of outlines) {
+  for (const [ci, chapter] of course.chapters.entries()) {
+    const where = `${file} chapter ${ci + 1}`;
+    if (!SLUG.test(chapter.slug ?? "")) error(where, `slug "${chapter.slug}" must be lower-case words joined by hyphens`);
+    if (chapterSlugs.has(chapter.slug)) error(where, `duplicate chapter slug "${chapter.slug}"`);
+    chapterSlugs.add(chapter.slug);
+    for (const field of ["title", "summary", "outcome"]) if (!chapter[field]?.trim()) error(where, `missing ${field}`);
+    if (!chapter.lessons?.length) error(where, "has no lessons");
+    const seen = new Set();
+    for (const [li, lesson] of (chapter.lessons ?? []).entries()) {
+      const at = `${file} ${chapter.slug} lesson ${li + 1}`;
+      if (!SLUG.test(lesson.slug ?? "")) error(at, `slug "${lesson.slug}" must be lower-case words joined by hyphens`);
+      if (seen.has(lesson.slug)) error(at, `duplicate lesson slug "${lesson.slug}"`);
+      seen.add(lesson.slug);
+      for (const field of ["title", "summary"]) if (!lesson[field]?.trim()) error(at, `missing ${field}`);
+      if (!(lesson.minutes >= 2 && lesson.minutes <= 60)) error(at, `minutes should be between 2 and 60 (got ${lesson.minutes})`);
+      outlineIds.add(`${chapter.slug}/${lesson.slug}`);
+    }
   }
 }
 
@@ -179,7 +183,7 @@ for (const { id, dir } of lessonDirs) {
     warn(relative(ROOT, dir), "folder has no lesson.mdx, so the lesson shows as coming soon");
     continue;
   }
-  if (!outlineIds.has(id)) error(rel, `"${id}" is not in content/course.ts, so nothing links to it`);
+  if (!outlineIds.has(id)) error(rel, `"${id}" is in no course outline, so nothing links to it`);
   checked++;
 
   const source = readFileSync(file, "utf8");
@@ -312,7 +316,7 @@ for (const { id, dir } of lessonDirs) {
       if ((opts.match(/feedback:/g) ?? []).length < (opts.match(/\blabel:/g) ?? []).length) warn(where, "a <ClipQuiz> option has no `feedback`. Every option says why it is or is not the cause");
       // A wrong answer sends the learner back to a lesson: the slug has to be one the course has.
       for (const m of opts.matchAll(/\blesson:\s*"([^"]+)"/g)) {
-        if (![...outlineIds].some((id) => id.endsWith(`/${m[1]}`))) error(where, `<ClipQuiz> option points at the lesson "${m[1]}", which is not in content/course.ts`);
+        if (![...outlineIds].some((id) => id.endsWith(`/${m[1]}`))) error(where, `<ClipQuiz> option points at the lesson "${m[1]}", which is in no course outline`);
       }
       const cause = String(attrValue(node, "cause") ?? "");
       if (!/\bt:/.test(cause) || !/\blabel:/.test(cause)) error(where, "<ClipQuiz> needs a `cause` with `t` (seconds) and a `label`");

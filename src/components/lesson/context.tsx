@@ -124,6 +124,8 @@ export type LessonInfo = {
   chapterNumber: number;
   lessonNumber: number;
   hardware: boolean;
+  /** Slug of the course the lesson belongs to. */
+  course: string;
   backHref: string;
   next: { title: string; href: string; chapterTitle: string; newChapter: boolean } | null;
   /** Which step each code lab is in, by lab id, so a link to a lab can open the lesson at its step. */

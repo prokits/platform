@@ -3,7 +3,7 @@ import { site } from "@/lib/site";
 import { Logo } from "./logo";
 
 const LINKS = [
-  { href: "/learn", label: "Course" },
+  { href: "/#courses", label: "Courses" },
   { href: "/playground", label: "Playground" },
   { href: "/glossary", label: "Glossary" },
   { href: "/hardware", label: "Connect a robot" },

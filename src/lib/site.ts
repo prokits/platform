@@ -1,8 +1,7 @@
 /** Product-level constants. Rename the product here and it changes everywhere. */
 export const site = {
   name: "Setpoint",
-  tagline: "Robotics you learn by moving things",
+  tagline: "Learn it with your hands on it",
   description:
-    "An interactive robotics course. Drag, drive and program simulated robots in your browser, then run the same code on real hardware.",
-  courseTitle: "Introduction to Robotics",
+    "Interactive courses that run in your browser. Program a rover and run the same code on real hardware, or learn Linux from the first command to looking after a server.",
 } as const;

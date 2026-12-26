@@ -20,8 +20,8 @@ export default function NotFound() {
           There is nothing at this address. The lesson may have moved, or the link may be mistyped.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
-          <Link href="/learn" className={buttonClass("primary", "lg")}>
-            Go to the course
+          <Link href="/#courses" className={buttonClass("primary", "lg")}>
+            See the courses
           </Link>
           <Link href="/" className={buttonClass("secondary", "lg")}>
             Home

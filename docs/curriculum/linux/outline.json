@@ -1,0 +1,186 @@
+{
+  "title": "Foundations of Linux",
+  "summary": "Look after one small Linux machine, the weather station on an island, from your first command to bringing it back after a storm. Learn the shell, files, text tools, users, services, logs, storage, networking, SSH, security, scripts and backups on a real Linux system in your browser, and the true history behind what you type.",
+  "chapters": [
+    {
+      "slug": "the-prompt",
+      "title": "A prompt and a cursor",
+      "summary": "Arrive at the station's machine with nothing but a prompt. Type your first commands, find out what a terminal really is, meet the three projects whose names are on the machine, and learn to ask it for help.",
+      "outcome": "After this chapter you can run commands and read what comes back, say what the terminal, the shell and the kernel each do, name the kernel, the tools and the distribution of a Linux machine, and find help for a command you have never seen.",
+      "lessons": [
+        { "slug": "first-words", "title": "First words", "summary": "Type your first commands at a real Linux prompt and read what the prompt tells you.", "minutes": 12, "kind": "lesson", "hardware": false },
+        { "slug": "teletype", "title": "A typewriter on a wire", "summary": "Find out why a 2026 computer talks to you like a 1960s teleprinter, and use the keys that still work from those days.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "three-names", "title": "Three names on one machine", "summary": "Ask the machine what it is, and find Unix, GNU and Linux in its answers.", "minutes": 15, "kind": "lesson", "hardware": false },
+        { "slug": "getting-help", "title": "Options, arguments and the manual", "summary": "Take a command apart into its pieces, and find out what any command does without leaving the terminal.", "minutes": 14, "kind": "lab", "hardware": false }
+      ]
+    },
+    {
+      "slug": "files-and-folders",
+      "title": "Finding your way",
+      "summary": "Every file on the machine hangs from one tree. Move around it, learn where Linux keeps its programs, settings, logs and data and why, and make, move, find and delete files.",
+      "outcome": "After this chapter you can move anywhere in the file tree with absolute and relative paths, say where settings, logs, programs and data live and why, and create, copy, move, find and delete files safely.",
+      "lessons": [
+        { "slug": "one-tree", "title": "One tree, no drive letters", "summary": "Walk the station's file tree with pwd, ls and cd, and learn to give any file an address.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "where-things-live", "title": "Where things live", "summary": "Tour the top of the tree, and find out why programs live in a folder called usr.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "make-copy-move", "title": "Make, copy, move, delete", "summary": "Sort the previous keeper's mess into folders with wildcards, without losing a file.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "hidden-and-found", "title": "Hidden files and finding things", "summary": "Find hidden files, a lost note and the biggest files on the machine.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "everything-is-a-file", "title": "Everything is a file", "summary": "Read the wind sensor, the clock and the machine's memory as if they were files.", "minutes": 13, "kind": "lesson", "hardware": false }
+      ]
+    },
+    {
+      "slug": "text-and-pipes",
+      "title": "Text is the interface",
+      "summary": "Answer real questions about weeks of station readings without a spreadsheet. Read long files, find lines, join small commands with pipes, send output into files, and work with columns.",
+      "outcome": "After this chapter you can answer a question about a large text file with a pipeline of small commands, send output and errors where you want them, and explain why Unix tools are built this way.",
+      "lessons": [
+        { "slug": "reading-files", "title": "Reading long files", "summary": "Look inside files of thousands of lines with less, head and tail, and watch readings arrive live.", "minutes": 12, "kind": "lesson", "hardware": false },
+        { "slug": "finding-lines", "title": "Finding lines with grep", "summary": "Pull out the readings you want with grep and simple patterns.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "pipes", "title": "Plumbing with pipes", "summary": "Join small commands into a pipeline, the idea Bell Labs added to Unix in one night in 1973.", "minutes": 15, "kind": "lesson", "hardware": false },
+        { "slug": "redirection", "title": "Into files and out of them", "summary": "Send output into files, keep errors apart, and avoid wiping a file by accident.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "columns", "title": "Columns, sorting and counting", "summary": "Cut readings into columns, sort them by number, and find the strongest gust and when it blew.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "weekly-report", "title": "Project: the weekly report", "summary": "Answer the harbour master's five questions about last week, one pipeline each.", "minutes": 30, "kind": "project", "hardware": false }
+      ]
+    },
+    {
+      "slug": "the-shell",
+      "title": "Editing and the shell",
+      "summary": "Edit files with nano, get out of vi when it opens by surprise, see what the shell does to a line before running it, and make the shell your own.",
+      "outcome": "After this chapter you can edit any text file in nano, survive vi, predict what the shell does with wildcards, quotes and variables, and explain how the shell finds the program a command names.",
+      "lessons": [
+        { "slug": "nano", "title": "Editing a file", "summary": "Fix the station report's header in nano, then save, search and undo.", "minutes": 13, "kind": "lab", "hardware": false },
+        { "slug": "vi", "title": "Surviving vi", "summary": "Get into vi, change one line and get out again, for the day it opens when you least expect it.", "minutes": 12, "kind": "lesson", "hardware": false },
+        { "slug": "expansion", "title": "What the shell does to your line", "summary": "Watch wildcards, variables and quotes rewrite your command before it runs.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "path-and-config", "title": "Where commands come from", "summary": "Follow PATH to the program behind a command, and make settings and shortcuts that last.", "minutes": 14, "kind": "lab", "hardware": false }
+      ]
+    },
+    {
+      "slug": "users-and-permissions",
+      "title": "Who may do what",
+      "summary": "Read who owns a file and who may read, change or run it, change that with chmod and chown, borrow root's power with sudo, and give two volunteers exactly the access they need.",
+      "outcome": "After this chapter you can explain any Permission denied, set ownership and permissions with chmod and chown, give limited sudo rights, and set up accounts and a shared folder for a team.",
+      "lessons": [
+        { "slug": "permission-denied", "title": "Permission denied", "summary": "Read the ten characters that decide who may read, change or run a file.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "chmod", "title": "Changing who may do what", "summary": "Change permissions with chmod in letters and in numbers, and ownership with chown.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "root-and-sudo", "title": "Root, and borrowing it", "summary": "Meet the one account that may do anything, and borrow its power one command at a time with sudo.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "accounts", "title": "Accounts for the volunteers", "summary": "Create accounts and groups for two volunteers, and see where Linux keeps them.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "shared-folder", "title": "A folder a team can share", "summary": "Build a folder a whole group can write to and others can only read, with the special bits that make it work.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "checkpoint", "title": "Checkpoint: why was it denied?", "summary": "Read permissions and accounts and predict who may do what, mixing everything since chapter 2.", "minutes": 12, "kind": "checkpoint", "hardware": false }
+      ]
+    },
+    {
+      "slug": "processes-and-services",
+      "title": "Things that run",
+      "summary": "See every program running on the machine, stop the ones that misbehave, and turn the station's collector into a service that starts at boot and comes back when it crashes.",
+      "outcome": "After this chapter you can list and inspect processes, stop one with the right signal, explain what PID 1 and a daemon are, and run a program as a systemd service that starts at boot and restarts itself.",
+      "lessons": [
+        { "slug": "processes", "title": "What is running?", "summary": "List the programs running on the station and trace each one back to the process that started it.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "signals", "title": "Stopping things", "summary": "Stop a runaway program politely, then firmly, and run jobs in the background.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "daemons", "title": "Daemons and the first process", "summary": "Meet the programs that run with nobody watching, and systemd, which starts and minds them.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "services", "title": "A service that comes back", "summary": "Write a unit file so the collector starts at boot and restarts within seconds when it dies.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "resources", "title": "Slow, full or stuck", "summary": "Read memory, load and CPU use, and tell a busy machine from a stuck one.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "station-runs-itself", "title": "Project: the station runs itself", "summary": "Make the collector and the page builder survive crashes and reboots with nobody at the keyboard.", "minutes": 30, "kind": "project", "hardware": false }
+      ]
+    },
+    {
+      "slug": "logs-and-time",
+      "title": "What happened at 3 a.m.?",
+      "summary": "The collector keeps dying. Find out why from the logs: where Linux writes things down, how to filter the journal, and why the machine's clock matters.",
+      "outcome": "After this chapter you can find the log lines that explain a failure with journalctl and grep, read timestamps across time zones, and check that the clock is right.",
+      "lessons": [
+        { "slug": "the-journal", "title": "Where the machine writes things down", "summary": "Read the journal and the files in /var/log, and filter them by service, time and priority.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "clocks", "title": "Whose time is it?", "summary": "Read timestamps in UTC and local time, and see why every log depends on a correct clock.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "following-a-trail", "title": "Following a trail", "summary": "Trace the collector's crash at 03:12 back to its cause.", "minutes": 15, "kind": "lab", "hardware": false }
+      ]
+    },
+    {
+      "slug": "storage",
+      "title": "Disks, full and new",
+      "summary": "The disk is full. Find what filled it, then add a new disk: partition it, put a filesystem on it, graft it onto the tree and move the readings there without losing one.",
+      "outcome": "After this chapter you can find what is filling a disk, explain disks, partitions, filesystems and mount points, add a disk that comes back after a reboot, and move live data onto it.",
+      "lessons": [
+        { "slug": "disk-full", "title": "No space left on device", "summary": "Find what filled the disk with df and du, and free space without deleting what matters.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "disks-and-filesystems", "title": "Disks, partitions and filesystems", "summary": "See how a disk becomes partitions, a partition becomes a filesystem, and a filesystem joins the tree.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "mounting", "title": "Grafting a disk onto the tree", "summary": "Partition, format and mount a new disk, and make it come back after every reboot.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "moving-the-data", "title": "Moving the readings", "summary": "Move years of readings onto the new disk while the collector is stopped, and prove nothing was lost.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "checkpoint", "title": "Checkpoint: what went wrong?", "summary": "Read short transcripts of things going wrong and name the cause: permissions, processes, logs or disks.", "minutes": 12, "kind": "checkpoint", "hardware": false }
+      ]
+    },
+    {
+      "slug": "software",
+      "title": "Installing and updating",
+      "summary": "Put the station's page on the web. Learn where Linux software comes from, install and remove packages with apt, keep the machine updated, and recognise the same ideas in other distributions.",
+      "outcome": "After this chapter you can find, install, inspect and remove packages with apt, apply updates and read what they will change, and translate apt commands to dnf and other package managers.",
+      "lessons": [
+        { "slug": "packages", "title": "Where software comes from", "summary": "See how packages, repositories and a package manager replace downloading programs by hand.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "web-server", "title": "Installing a web server", "summary": "Install nginx, point it at the station's page, and check that it answers.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "updates", "title": "Updates, and why they matter", "summary": "Update the station safely, read what will change, and see what happens when nobody updates.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "other-families", "title": "Other families", "summary": "Do the same jobs with dnf, apk and pacman, and see what really differs between distributions.", "minutes": 12, "kind": "lesson", "hardware": false }
+      ]
+    },
+    {
+      "slug": "networks-and-ssh",
+      "title": "Reaching the station",
+      "summary": "The page works on the station but not from the mainland. Learn addresses, names and ports, test a connection layer by layer, then go home and look after the station over SSH.",
+      "outcome": "After this chapter you can read a machine's addresses, routes, name servers and listening ports, find where a connection fails, log in with SSH keys, and copy files between machines.",
+      "lessons": [
+        { "slug": "addresses", "title": "Addresses and names", "summary": "Find the station's address, its way out to the world, and how a name becomes an address.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "ports", "title": "Ports and listening", "summary": "See which programs are waiting for connections, and connect to them.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "where-it-breaks", "title": "Where does the connection break?", "summary": "Test a broken connection one layer at a time until you find the fault.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "ssh", "title": "Logging in from the mainland", "summary": "Log in to the station from another machine, and check that you are talking to the right one.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "keys", "title": "Keys, not passwords", "summary": "Make a key pair and log in with it, with no password crossing the network.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "copying-across", "title": "Copying files across", "summary": "Copy readings to the mainland with scp and rsync.", "minutes": 13, "kind": "lab", "hardware": false }
+      ]
+    },
+    {
+      "slug": "security",
+      "title": "Keeping strangers out",
+      "summary": "Strangers try to log in thousands of times a day. Read the attempts, close the doors you do not need, add a firewall without locking yourself out, and harden the station from a checklist.",
+      "outcome": "After this chapter you can read login attempts in the logs, set a firewall that allows only the services you offer, turn off password logins safely, remove needless accounts and services, and audit a machine against a checklist.",
+      "lessons": [
+        { "slug": "strangers", "title": "Strangers at the door", "summary": "Read the failed logins in the station's logs and work out what an attacker can reach.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "firewall", "title": "A firewall that does not lock you out", "summary": "Allow SSH and the web, refuse everything else, and test it from outside.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "closing-passwords", "title": "Closing the password door", "summary": "Turn off password logins and root logins over SSH, safely, with a way back.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "fewer-doors", "title": "Fewer doors, smaller keys", "summary": "Lock the old keeper's account, remove services nobody uses, and run the collector as its own user.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "harden", "title": "Project: harden the station", "summary": "Bring the station up to a hardening checklist and pass an audit.", "minutes": 30, "kind": "project", "hardware": false }
+      ]
+    },
+    {
+      "slug": "automation",
+      "title": "Doing it while you sleep",
+      "summary": "Turn the keeper's nightly chores into scripts. Write bash scripts with arguments, tests and loops, make them fail safely, and run them on a schedule with cron and systemd timers.",
+      "outcome": "After this chapter you can write a bash script that takes arguments, makes decisions, loops over files and stops safely on errors, and run it on a schedule with cron or a systemd timer.",
+      "lessons": [
+        { "slug": "first-script", "title": "Your first script", "summary": "Put commands in a file, make it runnable and give it arguments.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "decisions", "title": "Tests and exit codes", "summary": "Make a script check things and decide, using the number every command returns.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "loops", "title": "Loops over files and lines", "summary": "Repeat a job for every file in a folder or every line in a file.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "safe-scripts", "title": "Scripts that fail safely", "summary": "Stop on the first error, quote every variable, and meet the bugs that bite careless scripts.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "schedules", "title": "Every night at two", "summary": "Run a script on a schedule with cron, then with a systemd timer, and compare them.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "health-check", "title": "Project: a health check every five minutes", "summary": "Write a script that checks the station's disk, services and page, and run it every five minutes.", "minutes": 30, "kind": "project", "hardware": false }
+      ]
+    },
+    {
+      "slug": "backups",
+      "title": "When the disk dies",
+      "summary": "The health check reports disk errors. Back up what matters with tar and rsync, prove you can restore it, and keep thirty nights of backups without filling a disk.",
+      "outcome": "After this chapter you can decide what to back up, make compressed and incremental backups, restore a single file or a whole folder with its owners and permissions, and schedule backups that clean up after themselves.",
+      "lessons": [
+        { "slug": "untested-backups", "title": "A backup you have never restored", "summary": "See why backups fail when they are needed, and decide what the station must keep.", "minutes": 13, "kind": "lesson", "hardware": false },
+        { "slug": "making-backups", "title": "Making a backup", "summary": "Back up the station with tar and rsync, to the second disk and to the mainland.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "restoring", "title": "Getting it back", "summary": "Restore a deleted day of readings and a broken settings file, with their owners and permissions.", "minutes": 14, "kind": "lab", "hardware": false },
+        { "slug": "every-night", "title": "Thirty nights of backups", "summary": "Schedule backups every night and delete those older than thirty days, automatically.", "minutes": 15, "kind": "lab", "hardware": false }
+      ]
+    },
+    {
+      "slug": "keeping-it-running",
+      "title": "The storm",
+      "summary": "A storm takes the station's machine. Learn a method for finding what is wrong, practise it on three broken stations, then rebuild the station from your backups on a new machine and repair what breaks.",
+      "outcome": "After this chapter you can diagnose a broken service with a method instead of guessing, rebuild a service from backups on a new machine, and say where Linux runs today and what to learn next.",
+      "lessons": [
+        { "slug": "method", "title": "A method for when things break", "summary": "Learn six steps for finding what is wrong, from the symptom to the fix and the note you leave.", "minutes": 14, "kind": "lesson", "hardware": false },
+        { "slug": "three-broken-stations", "title": "Three broken stations", "summary": "Use the method on three stations that each fail in a different way.", "minutes": 15, "kind": "lab", "hardware": false },
+        { "slug": "the-storm", "title": "Project: the storm", "summary": "Bring the station back on a new machine from your backups, then repair the faults the storm left.", "minutes": 60, "kind": "project", "hardware": false },
+        { "slug": "what-next", "title": "Where Linux runs, and where you go next", "summary": "From phones to Mars: where the system you learned runs today, and what to learn next.", "minutes": 14, "kind": "lesson", "hardware": false }
+      ]
+    }
+  ]
+}

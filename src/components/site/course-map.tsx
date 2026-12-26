@@ -4,21 +4,23 @@ import { Check, Cpu } from "lucide-react";
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { type LessonRef, course, lessons } from "@/lib/course";
+import { type LessonRef, findCourse, lessonsOf } from "@/lib/course";
 import { chapterTone } from "@/lib/course/tones";
 import { useProgress, useProgressReady } from "@/lib/progress/store";
 import { CourseRoute } from "./course-route";
 
 const KIND_LABEL: Record<string, string> = { lab: "Lab", project: "Project", checkpoint: "Checkpoint" };
 
-/** The whole course on one page: where you are, what comes next, and everything after it. */
-export function CourseMap({ published }: { published: string[] }) {
+/** One whole course on one page: where you are, what comes next, and everything after it. */
+export function CourseMap({ course: slug, published }: { course: string; published: string[] }) {
+  const course = findCourse(slug)!;
+  const lessons = lessonsOf(slug);
   const progress = useProgress();
   const ready = useProgressReady();
   const open = new Set(published);
   const available = lessons.filter((ref) => open.has(ref.id));
   const done = available.filter((ref) => progress.lessons[ref.id]?.done).length;
-  const started = Object.keys(progress.lessons).length > 0;
+  const started = lessons.some((ref) => progress.lessons[ref.id]);
 
   // Next up: the lesson last opened if it is unfinished, otherwise the first unfinished one.
   const last = available.find((ref) => ref.id === progress.last);
@@ -33,57 +35,70 @@ export function CourseMap({ published }: { published: string[] }) {
       </header>
 
       {/* Where you are */}
-      <section className="mt-9 rounded-2xl bg-sunken p-5 sm:p-8" aria-label="Your progress">
-        <div className="flex items-center gap-4">
-          <div
-            className="h-3 min-w-0 flex-1 overflow-hidden rounded-full bg-line"
-            role="progressbar"
-            aria-label="Course progress"
-            aria-valuemin={0}
-            aria-valuemax={available.length}
-            aria-valuenow={done}
-          >
-            <div
-              className="h-full origin-left rounded-full bg-green transition-transform duration-500 ease-(--ease-out)"
-              style={{ transform: `scaleX(${available.length ? done / available.length : 0})` }}
-            />
-          </div>
-          <p className="tabular shrink-0 text-sm font-bold text-ink-2">
-            {ready ? done : 0} of {available.length} lessons
+      {available.length === 0 ? (
+        <section className="mt-9 rounded-2xl bg-orange-soft p-5 sm:p-8" aria-labelledby="in-the-making">
+          <h2 id="in-the-making" className="display-sm text-2xl sm:text-3xl">
+            This course is in the making
+          </h2>
+          <p className="mt-1.5 max-w-2xl text-[1.0625rem] leading-relaxed text-ink-2 text-pretty">
+            Below is the plan: {course.chapters.length} chapters and {lessons.length} lessons. A lesson opens here as soon as it is ready, and the plan can still change.
           </p>
-        </div>
-        {next ? (
-          <div className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="min-w-0">
-              <p className={cn("text-[0.9375rem] font-bold", chapterTone(next.chapterNumber - 1).text)}>
-                {started ? "Next up" : "Start here"}: chapter {next.chapterNumber}, lesson {next.lessonNumber}
-              </p>
-              <h2 className="display-sm mt-1 text-2xl sm:text-3xl">{next.lesson.title}</h2>
-              <p className="mt-1.5 max-w-xl text-[1.0625rem] leading-relaxed text-ink-2">{next.lesson.summary}</p>
+        </section>
+      ) : (
+        <section className="mt-9 rounded-2xl bg-sunken p-5 sm:p-8" aria-label="Your progress">
+          <div className="flex items-center gap-4">
+            <div
+              className="h-3 min-w-0 flex-1 overflow-hidden rounded-full bg-line"
+              role="progressbar"
+              aria-label="Course progress"
+              aria-valuemin={0}
+              aria-valuemax={available.length}
+              aria-valuenow={done}
+            >
+              <div
+                className="h-full origin-left rounded-full bg-green transition-transform duration-500 ease-(--ease-out)"
+                style={{ transform: `scaleX(${available.length ? done / available.length : 0})` }}
+              />
             </div>
-            <Link href={next.href} className={cn(buttonClass("primary", "lg"), "shrink-0")}>
-              {progress.lessons[next.id] ? "Continue lesson" : started ? "Start lesson" : "Start the course"}
-            </Link>
+            <p className="tabular shrink-0 text-sm font-bold text-ink-2">
+              {ready ? done : 0} of {available.length} lessons
+            </p>
           </div>
-        ) : allDone && available.length === lessons.length ? (
-          <div className="mt-6">
-            <CourseRoute done={course.chapters.map(() => true)} />
+          {next ? (
             <div className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="min-w-0">
-                <h2 className="display-sm text-2xl sm:text-3xl">You finished the course</h2>
-                <p className="mt-1.5 max-w-xl text-[1.0625rem] leading-relaxed text-ink-2">Every lesson stays open, with your programs in it.</p>
+                <p className={cn("text-[0.9375rem] font-bold", chapterTone(next.chapterNumber - 1).text)}>
+                  {started ? "Next up" : "Start here"}: chapter {next.chapterNumber}, lesson {next.lessonNumber}
+                </p>
+                <h2 className="display-sm mt-1 text-2xl sm:text-3xl">{next.lesson.title}</h2>
+                <p className="mt-1.5 max-w-xl text-[1.0625rem] leading-relaxed text-ink-2">{next.lesson.summary}</p>
               </div>
-              <Link href="/playground" className={cn(buttonClass("primary", "lg"), "shrink-0")}>
-                Open the playground
+              <Link href={next.href} className={cn(buttonClass("primary", "lg"), "shrink-0")}>
+                {progress.lessons[next.id] ? "Continue lesson" : started ? "Start lesson" : "Start the course"}
               </Link>
             </div>
-          </div>
-        ) : (
-          <p className="mt-5 text-[1.0625rem] font-semibold text-ink-2">
-            {allDone ? "You have finished every lesson that is out so far. More are on the way." : "Lessons are being written. Check back soon."}
-          </p>
-        )}
-      </section>
+          ) : allDone && available.length === lessons.length ? (
+            <div className="mt-6">
+              {slug === "robotics" && <CourseRoute done={course.chapters.map(() => true)} />}
+              <div className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+                <div className="min-w-0">
+                  <h2 className="display-sm text-2xl sm:text-3xl">You finished the course</h2>
+                  <p className="mt-1.5 max-w-xl text-[1.0625rem] leading-relaxed text-ink-2">Every lesson stays open, with your programs in it.</p>
+                </div>
+                {slug === "robotics" && (
+                  <Link href="/playground" className={cn(buttonClass("primary", "lg"), "shrink-0")}>
+                    Open the playground
+                  </Link>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="mt-5 text-[1.0625rem] font-semibold text-ink-2">
+              You have finished every lesson that is out so far. More are on the way.
+            </p>
+          )}
+        </section>
+      )}
 
       {/* Chapters */}
       <div className="mt-14 flex flex-col gap-14">
@@ -102,7 +117,7 @@ export function CourseMap({ published }: { published: string[] }) {
                     {chapter.title}
                   </h2>
                   <p className="mt-1 max-w-2xl text-[1.0625rem] leading-relaxed text-ink-2">{chapter.summary}</p>
-                  {refs.length > 0 && (
+                  {available.length > 0 && (
                     <p className="tabular mt-2 text-sm font-bold text-ink-3">
                       {chapterDone} of {refs.length} done
                     </p>

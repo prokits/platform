@@ -26,6 +26,10 @@ export type ChapterMeta = {
 };
 
 export type Course = {
+  /** URL segment of the course's own page, /courses/<slug>. */
+  slug: string;
+  /** One word for it, for labels: "Robotics". */
+  name: string;
   title: string;
   summary: string;
   chapters: ChapterMeta[];
@@ -34,11 +38,12 @@ export type Course = {
 export type LessonRef = {
   id: string;
   href: string;
+  course: Course;
   chapter: ChapterMeta;
   lesson: LessonMeta;
   /** 1-based positions, for labels like "2.3". */
   chapterNumber: number;
   lessonNumber: number;
-  /** Position in the whole course, 0-based. */
+  /** Position in its course, 0-based. */
   index: number;
 };

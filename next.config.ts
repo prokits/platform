@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   pageExtensions: ["ts", "tsx", "md", "mdx"],
   devIndicators: false,
+  // /learn was the robotics course's page before there was a second course. A browser keeps the #chapter of an old link.
+  redirects: async () => [{ source: "/learn", destination: "/courses/robotics", permanent: false }],
   // The firmware download reads these from disk when asked (src/app/hardware/setpoint-firmware.zip/route.ts).
   outputFileTracingIncludes: {
     "/hardware/setpoint-firmware.zip": ["./firmware/**/*", "./docs/hardware/protocol.md"],

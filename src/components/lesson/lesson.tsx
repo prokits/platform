@@ -208,7 +208,7 @@ export function Lesson({ children, labs }: { children: ReactNode; labs?: Record<
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <LessonTopBar count={count} reached={finished ? count : current} backHref={info?.backHref ?? "/learn"} title={info?.title} />
+      <LessonTopBar count={count} reached={finished ? count : current} backHref={info?.backHref ?? "/#courses"} title={info?.title} />
 
       <main className="mx-auto w-full max-w-[720px] flex-1 px-5 pb-40 pt-10 sm:px-6 sm:pt-14">
         {info && (

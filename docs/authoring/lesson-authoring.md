@@ -24,7 +24,7 @@ public/media/<chapter-slug>/<lesson-slug>/
   *.webp *.svg *.mp4   images and clips the lesson shows
 ```
 
-The outline lives in `content/course.ts`: chapters, lessons, titles, summaries, minutes. A lesson in the outline is
+The outline lives in `content/course.ts` (the Linux course's in `content/linux-course.ts`): chapters, lessons, titles, summaries, minutes. A lesson in the outline is
 shown as "Soon" on the course map until its `lesson.mdx` exists; the moment the file exists it is live at
 `/learn/<chapter-slug>/<lesson-slug>`. The title, summary and chapter line at the top of the page come from the
 outline, so **do not repeat the lesson title as a heading** inside the MDX.
@@ -2706,7 +2706,7 @@ Save screenshots outside the project (a temp folder), not in the repository.
 You own your chapter's folders: `content/<chapter>/**` and `public/media/<chapter>/**`. Several people write
 lessons at the same time, so everything else is shared and read-only for you:
 
-- Do not edit `content/course.ts`, `src/**`, `docs/**`, `scripts/**`, `package.json` or another chapter's folders.
+- Do not edit `content/course.ts`, `content/linux-course.ts`, `src/**`, `docs/**`, `scripts/**`, `package.json` or another chapter's folders.
 - Do not add dependencies. Everything listed in `package.json` is available (`motion`, `lucide-react` icons,
   `radix-ui`, `three` with `@react-three/fiber` and `@react-three/drei`).
 - If the shared kit has a bug or is missing something you need, work around it inside your lesson folder if you

@@ -55,7 +55,7 @@ type Spec = {
 /** Just enough of a lesson for a widget to find out its number. */
 function pretendLesson(label: string): LessonInfo {
   const [chapter, lesson] = label.split(".").map(Number);
-  return { id: "dev", title: "Dev page", summary: "", minutes: 1, chapterTitle: "Dev", chapterNumber: chapter || 0, lessonNumber: lesson || 0, hardware: false, backHref: "/", next: null };
+  return { id: "dev", title: "Dev page", summary: "", minutes: 1, chapterTitle: "Dev", chapterNumber: chapter || 0, lessonNumber: lesson || 0, hardware: false, course: "robotics", backHref: "/", next: null };
 }
 
 /** What the registry says about a lab, as attributes a test can read. */
