@@ -1,0 +1,25 @@
+FROM spike-debian-i386:trixie-slim
+ENV DEBIAN_FRONTEND=noninteractive
+# Keep manual pages: the slim image drops them, and a Linux course needs them.
+RUN rm -f /etc/dpkg/dpkg.cfg.d/docker
+# Debian 13 has no i386 kernel, so the kernel alone comes from Debian 12.
+RUN printf 'deb http://deb.debian.org/debian bookworm main\n' > /etc/apt/sources.list.d/bookworm.list \
+ && printf 'Package: *\nPin: release n=bookworm\nPin-Priority: 100\n' > /etc/apt/preferences.d/bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    linux-image-686 initramfs-tools systemd-sysv dbus locales \
+    sudo passwd login procps psmisc iproute2 iputils-ping netcat-openbsd curl wget ca-certificates \
+    man-db manpages less nano vim-tiny file tree htop bash-completion \
+    openssh-server openssh-client nginx-light cron logrotate rsync nftables \
+    e2fsprogs fdisk parted util-linux lsof git acl ncal
+# Bring back the manual pages of packages that were already in the slim image.
+RUN apt-get install -y --reinstall --no-install-recommends coreutils bash grep sed findutils tar gzip mount apt dpkg
+RUN echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen && locale-gen && echo 'LANG=en_US.UTF-8' > /etc/default/locale
+# A small package source inside the image, so "apt install" works with no network.
+RUN apt-get install -y --no-install-recommends dpkg-dev && mkdir -p /srv/mirror && cd /srv/mirror \
+ && apt-get download cowsay figlet sl ncdu jq && dpkg-scanpackages -m . /dev/null > Packages && gzip -k Packages \
+ && apt-get purge -y dpkg-dev && apt-get autoremove -y
+RUN printf 'deb [trusted=yes] file:/srv/mirror ./\n' > /etc/apt/sources.list.d/course.list && rm -f /etc/apt/sources.list.d/bookworm.list /etc/apt/sources.list.d/debian.sources /etc/apt/preferences.d/bookworm && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+RUN useradd -m -s /bin/bash -G sudo learner && passwd -d learner && passwd -d root && echo 'learner ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/learner
+RUN mkdir -p /etc/systemd/system/serial-getty@ttyS0.service.d && printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin learner --noissue --noclear -s %%I 115200 xterm-256color\n' > /etc/systemd/system/serial-getty@ttyS0.service.d/auto.conf
+RUN systemctl disable apt-daily.timer apt-daily-upgrade.timer || true
+RUN printf 'virtio\nvirtio_ring\nvirtio_pci\nvirtio_net\nne2k_pci\nata_piix\nsd_mod\next4\n' >> /etc/initramfs-tools/modules && sed -i 's/^MODULES=.*/MODULES=list/' /etc/initramfs-tools/initramfs.conf && update-initramfs -u

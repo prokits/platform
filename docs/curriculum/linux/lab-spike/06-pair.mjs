@@ -1,0 +1,13 @@
+import { machine, guard, show, ROOT, join, readFileSync, zstdDecompressSync } from "./lib.mjs";
+const raw = zstdDecompressSync(readFileSync(join(ROOT, "out/deb2.state.zst")));
+const start = async (name, ip) => { const t = Date.now();
+  const m = machine({ hdb: { buffer: new ArrayBuffer(512 << 20) }, initial_state: { buffer: raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length) } });
+  await new Promise((r) => m.vm.add_listener("emulator-ready", r)); m.vm.serial0_send("\n"); await m.waitFor(/\$ /, 60000); console.log(name, "restored and answering after", Date.now() - t, "ms");
+  await m.run(`sudo hostname ${name}; sudo ip link set eth0 up; sudo ip addr add ${ip}/24 dev eth0`); return m; };
+const a = await start("gull", "10.0.0.1"); guard(a); const b = await start("desk", "10.0.0.2");
+await show(a, ["date; ip -br addr"]);
+await show(b, ["ip -br addr", "ping -c 3 10.0.0.1 | tail -3", "ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519; ls ~/.ssh"]);
+await a.run("echo 'learner:pw' | sudo chpasswd");
+b.vm.serial0_send("ssh-copy-id -o StrictHostKeyChecking=accept-new learner@10.0.0.1\n"); const from = b.len(); await b.waitFor(/password: ?$/, 60000, from); b.vm.serial0_send("pw\n"); await b.waitFor(/Number of key|added/, 60000, from); await new Promise((r) => setTimeout(r, 1500));
+await show(b, ["ssh learner@10.0.0.1 hostname", "curl -sI http://10.0.0.1 | head -1", "dd if=/dev/zero bs=1M count=8 2>/dev/null | ssh learner@10.0.0.1 'cat >/dev/null'; echo sent", "rsync -a /etc/apt learner@10.0.0.1:/tmp/ && ssh learner@10.0.0.1 ls /tmp/apt | head -3"]);
+process.exit(0);

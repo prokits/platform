@@ -33,10 +33,10 @@ const COURSES = [
   {
     course: courses[1],
     scene: <LinuxDesk />,
-    pitch: "Go from your first command to running a server: files, permissions, services, networks and backups, with the history that explains why Linux is the way it is.",
+    pitch: "Start at the command line, then run a real Debian server: services, storage, networks, TLS, security and recovery. Then go underneath, to system calls, boot, containers and performance.",
     story: {
-      title: "One computer, in your care",
-      body: "You take over a small Linux machine that people rely on. Each chapter opens with something going wrong on it, or a new request.",
+      title: "From the first command to the kernel",
+      body: "Three levels: Core is the command line and the history behind it, Administration is running a server, and Internals is how the system works underneath.",
     },
   },
 ].map((entry) => ({
@@ -56,7 +56,7 @@ export default function Home() {
         <div className="grid gap-x-14 gap-y-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end">
           <h1 className="display text-[2.75rem] text-balance sm:text-6xl lg:text-[4.25rem]">Learn it with your hands on it</h1>
           <p className="max-w-[34rem] text-lg leading-relaxed text-ink-2 text-pretty sm:text-xl">
-            Program a rover, or take charge of a Linux computer. You learn in short lessons that you do rather than read.
+            Program a rover, or run a Linux server. You learn in short lessons that you do rather than read.
           </p>
         </div>
         <ul className="mt-7 flex flex-col gap-x-8 gap-y-2.5 sm:flex-row sm:flex-wrap">
@@ -148,21 +148,22 @@ export default function Home() {
         </div>
       </section>
 
-      {/* What is in each course, side by side */}
+      {/* What is in each course */}
       <section id="syllabus" className="mx-auto max-w-[1200px] scroll-mt-20 px-4 py-16 sm:px-6 lg:py-24">
         <h2 className="display max-w-2xl text-4xl text-balance sm:text-5xl">What each course covers</h2>
         {/* The course trailer goes back here once the films are redrawn in the arena style (public/media/video/course-trailer.mp4). */}
-        <div className="mt-10 grid gap-x-14 gap-y-14 lg:mt-12 lg:grid-cols-2">
+        <div className="mt-10 flex flex-col gap-16 lg:mt-12 lg:gap-20">
           {COURSES.map(({ course, story }) => (
             <div key={course.slug} className="min-w-0">
               <p className="font-bold text-accent">{course.title}</p>
               <h3 className="display-sm mt-1 text-2xl sm:text-3xl">{story.title}</h3>
-              <p className="mt-2 text-[1.0625rem] leading-relaxed text-ink-2 text-pretty lg:min-h-[3.5rem]">{story.body}</p>
-              <ol className="mt-6 border-t-2 border-line">
+              <p className="mt-2 max-w-2xl text-[1.0625rem] leading-relaxed text-ink-2 text-pretty">{story.body}</p>
+              {/* Read down the first column, then the second. Every row draws the line above it, so both columns start with one. */}
+              <ol className="mt-6 gap-x-14 border-b-2 border-line lg:columns-2 lg:border-b-0">
                 {course.chapters.map((chapter, index) => {
                   const tone = chapterTone(index);
                   return (
-                    <li key={chapter.slug} className="border-b-2 border-line">
+                    <li key={chapter.slug} className="break-inside-avoid border-t-2 border-line">
                       <Link
                         href={courseHref(course.slug, chapter.slug)}
                         className="flex items-center gap-4 py-3 transition-colors duration-150 hover:bg-sunken sm:px-2"
