@@ -32,16 +32,15 @@ Lesson 1.1 ends with a 30-second time-lapse of project 16.4: a blank Debian mach
 Each has a recommendation. The plan is written as if every recommendation is accepted.
 
 1. **Length: 31.6 hours.** This is the honest size of "from zero to a level an administrator respects, and then the internals". **Recommendation: keep it, presented as three levels with a clear stopping point after each** (section 4), and release it level by level (section 10). If it must be shorter, the cleanest cut is to publish Internals as a separate follow-on course, leaving 23.1 hours. Inside the levels, five items can go with nothing depending on them, saving 69 minutes: 1.4 (working fast), 7.6 (here-documents and descriptors), 10.5 (XFS and Btrfs), 12.4 (SSH certificates) and 22.4 (perf).
-2. **Levels on the site.** The outline has no field for a level. **Recommendation: add `level` ("core", "administration", "internals") to each chapter in outline.json**, a one-line change to scripts/build-outline.mjs, so the course page can show the levels and their stopping points. Until then the levels live in this plan.
-3. **What an article page is.** **Recommendation:** an article has no required quiz and never blocks progress. It is complete when the learner reaches the end and presses "Done reading". It may end with two or three unscored "Check yourself" questions and always ends with its sources.
-4. **Where the history chapter goes.** **Recommendation: chapter 2, marked "read any time"**, right after the learner has seen `uname` and `/etc/os-release` name Linux, GNU and Debian in 1.3. Nothing later depends on it, so a learner who wants to keep typing can go straight to chapter 3 and come back. The alternative is to move it to the end as an epilogue, where fewer people would read it.
-5. **Videos: silent with captions, or narrated.** **Recommendation: silent with on-screen captions**, as planned for robotics: they work with the sound off, captions can be translated, and they need no voice recording. The Remotion kit's style was rejected for the robotics demos; the Linux videos follow the coloured, illustrated style in media.md.
-6. **The second machine.** Two machines in one page worked in Node but are not yet tested in a browser, where memory is the worry (lab-environment.md). **Recommendation:** build chapters 11 to 16 for two machines, `gull` and `desk`, and keep a tested fallback: `desk` as a network namespace and container on `gull`. Decide after a browser test on a mid-range laptop.
-7. **Phones.** **Recommendation:** articles and lessons work on a phone, with a key bar for the terminal (Tab, Ctrl, arrows, `|`, `~`, `/`, `-`). Labs and projects show their steps and questions on a phone and say "Continue this lab on a laptop", with progress carried by a link. Labs marked `net2` in section 6 are laptop-only until phones are measured.
-8. **One machine for the whole course, or a fresh one per lesson.** A saved machine restores in 0.3 to 0.5 seconds. **Recommendation: each lab starts from a saved machine in the state that lab expects**, including the reference results of earlier labs, so one broken setting in chapter 5 cannot break chapter 9. The learner's home directory travels with them. Revisit a fully persistent machine after release 2.
-9. **An own-machine flag.** **Recommendation:** add an `ownMachine` field to lessons later; for now `hardware` is `false` everywhere and section 6 marks the own-machine extras.
-10. **Certification.** **Recommendation:** do not shape the course around an exam. 23.4 names the common ones (LPI, LFCS, RHCSA) as possible next steps.
-11. **"Linux" or "GNU/Linux".** **Recommendation:** the course says "Linux" for the whole system, as most people and most distributions do, and 2.3 and 2.5 explain fairly why the Free Software Foundation asks for "GNU/Linux" (F-G07, F-G08).
+2. **What an article page is.** **Recommendation:** an article has no required quiz and never blocks progress. It is complete when the learner reaches the end and presses "Done reading". It may end with two or three unscored "Check yourself" questions and always ends with its sources.
+3. **Where the history chapter goes.** **Recommendation: chapter 2, marked "read any time"**, right after the learner has seen `uname` and `/etc/os-release` name Linux, GNU and Debian in 1.3. Nothing later depends on it, so a learner who wants to keep typing can go straight to chapter 3 and come back. The alternative is to move it to the end as an epilogue, where fewer people would read it.
+4. **Videos: silent with captions, or narrated.** **Recommendation: silent with on-screen captions**, as planned for robotics: they work with the sound off, captions can be translated, and they need no voice recording. The Remotion kit's style was rejected for the robotics demos; the Linux videos follow the coloured, illustrated style in media.md.
+5. **The second machine.** Two machines in one page now work in Chromium, Firefox and WebKit (lab-environment.md). **Recommendation:** build chapters 11 to 16 for two machines, `gull` and `desk`, with a second disk small enough to keep memory under 1 GB, and test on a mid-range laptop before release 4. If memory is too tight there, `desk` becomes a network namespace and container on `gull`.
+6. **Phones.** **Recommendation:** articles and lessons work on a phone, with a key bar for the terminal (Tab, Ctrl, arrows, `|`, `~`, `/`, `-`). Labs and projects show their steps and questions on a phone and say "Continue this lab on a laptop", with progress carried by a link. Labs that use two machines are laptop-only until phones are measured.
+7. **One machine for the whole course, or a fresh one per lesson.** A saved machine restores in 0.3 to 0.5 seconds. **Recommendation: each lab starts from a saved machine in the state that lab expects**, including the reference results of earlier labs, so one broken setting in chapter 5 cannot break chapter 9. The learner's home directory travels with them. Revisit a fully persistent machine after release 2.
+8. **An own-machine flag.** **Recommendation:** add an `ownMachine` field to lessons later; for now `hardware` is `false` everywhere and section 6 marks the own-machine extras.
+9. **Certification.** **Recommendation:** do not shape the course around an exam. 23.4 names the common ones (LPI, LFCS, RHCSA) as possible next steps.
+10. **"Linux" or "GNU/Linux".** **Recommendation:** the course says "Linux" for the whole system, as most people and most distributions do, and 2.3 and 2.5 explain fairly why the Free Software Foundation asks for "GNU/Linux" (F-G07, F-G08).
 
 ---
 
@@ -95,6 +94,8 @@ At any point, from **chapter 2**: tells the history from Multics to the SCO case
 | **Internals** | 17 to 23 | 31 | 8.5 | 23.3, an incident under time pressure | You debug below the surface, work with containers or performance, or want to understand the whole machine. |
 | **Whole course** | 1 to 23 | 120 | 31.6 | | |
 
+The course page shows these levels from the `levels` list in outline.json, with each level's "stop here" line.
+
 **What the hours mean.** They are the sum of the item times in outline.json: reading, interactives and lab work at a steady pace, the same convention as the robotics course. A learner who explores or gets stuck in a lab will take longer.
 
 **Shorter routes.** Chapter 2 (1.6 hours of history) can be read at any time and nothing depends on it, so the hands-on part of Core is 8.9 hours. Each level assumes the levels before it. Inside Internals, chapters 17 and 18 come first; chapters 19 to 22 can then be taken in any order; chapter 23 comes last.
@@ -107,7 +108,7 @@ There is no story. There is one server the learner is responsible for from lesso
 
 **The machine.** `gull` is a Debian 13 server running in the page: Debian 13.8 programs on Debian 12's 32-bit Linux 6.1 kernel, because Debian 13 has no 32-bit kernel (F-C07, lab-environment.md), 256 MB of memory, a 2 GB disk, systemd. The learner's account is `learner`, with sudo; the prompt reads `learner@gull:~$`. From chapter 11 a second machine, `desk`, is the administrator's workstation on the same network.
 
-**The service.** Three programs, written for the course in C so that their system calls are short and readable in strace:
+**The service.** Two programs written for the course in C, so that their system calls are short and readable in strace, and nginx in front of them:
 
 - `station-collect` reads a weather sensor on the serial port `/dev/ttyS1` (fed by the page) and appends a line every 10 seconds to `/var/lib/station/readings/YYYY-MM-DD.csv`: time, wind, gust, direction, temperature, pressure, wave height and a flag. That is 8,640 lines a day. The machine holds the last 30 days as daily files and the year before as monthly compressed archives; one day has a three-hour gap.
 - `station-api` answers HTTP on 127.0.0.1:8080 with the latest reading and daily summaries as JSON.
@@ -122,7 +123,7 @@ Settings are in `/etc/station/station.conf`. The data gives chapters 3 and 4 rea
 | The settings file can be changed only by root, and its units are wrong | 3.5 | 5.3 |
 | The readings belong to `pat`, the previous administrator's account | 5.1 | 5.2 |
 | The collector is started by an `@reboot` line in `pat`'s crontab, runs as `pat`, and stays dead when it crashes | 6.1 | 8.3 |
-| A nightly backup job fills the disk at 03:00 and the collector dies until it frees the space | 8.4 | 10.1 |
+| A nightly backup job fills the disk at 03:00, and the collector cannot write until the job deletes its temporary file | 8.4 | 10.1 |
 | The nginx site file that ships with the station's software, enabled in 9.2, listens only on 127.0.0.1, so `desk` cannot see the page | 11.3 | 11.3 |
 | Password logins over SSH, a weak password on `pat`, no firewall | 14.2 | 14.3 to 14.5 |
 | No backups at all | 15.1 | 15.2 to 15.5 |
@@ -138,8 +139,6 @@ Kinds: **lesson** (one idea, with interactives and a live terminal for short tri
 
 "Needs" names a capability the item depends on that lab-environment.md has **not** yet confirmed. Everything else the labs use was measured working. Each has a fallback in labs.md.
 
-- `serial`: the page feeding the emulator's second serial port as the sensor. Fallback: a program inside the machine writes readings to a pseudo-terminal.
-- `net2`: two machines in one browser page (worked in Node only). Fallback: `desk` as a network namespace and container on `gull`, which was tested.
 - `gcc`: compiling C. The test image could not install `libc6-dev`; this is a build fix, not a limit.
 - `lvm-snapshot`: LVM snapshots. Creating and growing volumes worked.
 - `swap`: a swap file.
@@ -177,7 +176,7 @@ Kinds: **lesson** (one idea, with interactives and a live terminal for short tri
 | 23 | `incidents` | Troubleshooting and incidents | 4 | 88 | Internals | The 75-cent error; the half-second that exposed xz; Linux on Mars (article) |
 | | **Core (chapters 1 to 7)** | | **41** | **630 (10.5 h)** | | |
 | | **Administration (chapters 8 to 16)** | | **48** | **757 (12.6 h)** | | |
-| | **Internals (chapters 17 to 23)** | | **31** | **507 (8.4 h)** | | |
+| | **Internals (chapters 17 to 23)** | | **31** | **507 (8.5 h)** | | |
 | | **Whole course** | | **120** | **1,894 (31.6 h)** | | |
 
 ### Lessons
@@ -197,7 +196,7 @@ Kinds: **lesson** (one idea, with interactives and a live terminal for short tri
 | 3.1 | filesystem | the-tree | The directory tree and where things live | lesson | 15 | yes |  |
 | 3.2 | filesystem | file-operations | Creating, copying, moving and finding files | lab | 15 | yes |  |
 | 3.3 | filesystem | inodes-and-links | Inodes, hard links and symbolic links | lab | 15 | yes |  |
-| 3.4 | filesystem | devices-proc-sys | Devices, /proc and /sys | lesson | 14 | yes | serial |
+| 3.4 | filesystem | devices-proc-sys | Devices, /proc and /sys | lesson | 14 | yes |  |
 | 3.5 | filesystem | editors | Editing files: nano and vim | lab | 15 | yes |  |
 | 4.1 | text-processing | reading-and-searching | Reading and searching text | lab | 14 | no |  |
 | 4.2 | text-processing | streams-and-redirection | Standard streams and redirection | lesson | 15 | yes |  |
@@ -245,34 +244,34 @@ Kinds: **lesson** (one idea, with interactives and a live terminal for short tri
 | 10.6 | storage | lvm | LVM: volumes that can grow | lab | 15 | no | lvm-snapshot |
 | 10.7 | storage | raid | Software RAID with mdadm | lab | 15 | no |  |
 | 11.1 | networking | addresses-and-routes | Interfaces, addresses and routes | lesson | 15 | yes |  |
-| 11.2 | networking | dns | Names and DNS | lab | 14 | yes | net2 |
-| 11.3 | networking | ports-and-sockets | TCP, UDP, ports and sockets | lab | 14 | no | net2 |
-| 11.4 | networking | tcpdump | Watching packets with tcpdump | lab | 15 | no | net2 |
-| 11.5 | networking | network-troubleshooting | Finding where a connection fails | lab | 15 | no | net2 |
-| 12.1 | ssh | ssh-basics | How SSH works | lesson | 14 | yes | net2 |
-| 12.2 | ssh | ssh-keys | Keys, agents and client configuration | lab | 15 | yes | net2 |
-| 12.3 | ssh | ssh-tunnels | Port forwarding and jump hosts | lab | 15 | yes | net2 |
-| 12.4 | ssh | ssh-certificates | SSH certificates | lab | 14 | no | net2 |
-| 12.5 | ssh | file-transfer | Copying files: scp, sftp and rsync | lab | 13 | yes | net2 |
+| 11.2 | networking | dns | Names and DNS | lab | 14 | yes |  |
+| 11.3 | networking | ports-and-sockets | TCP, UDP, ports and sockets | lab | 14 | no |  |
+| 11.4 | networking | tcpdump | Watching packets with tcpdump | lab | 15 | no |  |
+| 11.5 | networking | network-troubleshooting | Finding where a connection fails | lab | 15 | no |  |
+| 12.1 | ssh | ssh-basics | How SSH works | lesson | 14 | yes |  |
+| 12.2 | ssh | ssh-keys | Keys, agents and client configuration | lab | 15 | yes |  |
+| 12.3 | ssh | ssh-tunnels | Port forwarding and jump hosts | lab | 15 | yes |  |
+| 12.4 | ssh | ssh-certificates | SSH certificates | lab | 14 | no |  |
+| 12.5 | ssh | file-transfer | Copying files: scp, sftp and rsync | lab | 13 | yes |  |
 | 13.1 | web-and-tls | http | HTTP by hand | lesson | 14 | yes |  |
 | 13.2 | web-and-tls | nginx | nginx as a web server and reverse proxy | lab | 15 | yes |  |
 | 13.3 | web-and-tls | tls | TLS and certificates | lesson | 15 | yes |  |
-| 13.4 | web-and-tls | https | HTTPS with your own certificate authority | lab | 15 | yes | net2, tls-proxy |
+| 13.4 | web-and-tls | https | HTTPS with your own certificate authority | lab | 15 | yes | tls-proxy |
 | 14.1 | security | morris-worm | The Morris worm and what it taught | article | 13 | no |  |
 | 14.2 | security | reading-attacks | Reading attacks in the logs | lab | 14 | yes |  |
-| 14.3 | security | nftables | Firewalls with nftables | lab | 15 | yes | net2 |
-| 14.4 | security | ssh-hardening | Hardening SSH and accounts | lab | 14 | yes | net2 |
+| 14.3 | security | nftables | Firewalls with nftables | lab | 15 | yes |  |
+| 14.4 | security | ssh-hardening | Hardening SSH and accounts | lab | 14 | yes |  |
 | 14.5 | security | least-privilege | Least privilege: sudo rules and service accounts | lab | 14 | no |  |
-| 14.6 | security | hardening-project | Project: harden and audit the server | project | 30 | yes | net2 |
+| 14.6 | security | hardening-project | Project: harden and audit the server | project | 30 | yes |  |
 | 15.1 | backups | backup-failures | Backups that failed | article | 13 | no |  |
 | 15.2 | backups | tar-and-rsync | Backups with tar and rsync | lab | 15 | yes |  |
-| 15.3 | backups | restic | Encrypted, deduplicated backups with restic | lab | 15 | yes | net2 |
+| 15.3 | backups | restic | Encrypted, deduplicated backups with restic | lab | 15 | yes |  |
 | 15.4 | backups | restore | Restoring files, directories and settings | lab | 15 | no |  |
 | 15.5 | backups | scheduled-backups | Scheduled backups that report failure | lab | 15 | no |  |
 | 16.1 | config-management | ansible-basics | Configuration management and Ansible | lesson | 14 | yes |  |
-| 16.2 | config-management | playbooks | Writing a playbook | lab | 15 | yes | net2, ansible-speed |
-| 16.3 | config-management | templates-and-roles | Templates, handlers and roles | lab | 15 | no | net2, ansible-speed |
-| 16.4 | config-management | rebuild | Project: rebuild the server from nothing | project | 60 | yes | net2, ansible-speed |
+| 16.2 | config-management | playbooks | Writing a playbook | lab | 15 | yes | ansible-speed |
+| 16.3 | config-management | templates-and-roles | Templates, handlers and roles | lab | 15 | no | ansible-speed |
+| 16.4 | config-management | rebuild | Project: rebuild the server from nothing | project | 60 | yes | ansible-speed |
 | 17.1 | syscalls | system-calls | User space, kernel space and system calls | lesson | 15 | yes |  |
 | 17.2 | syscalls | strace | Tracing programs with strace | lab | 15 | yes |  |
 | 17.3 | syscalls | file-descriptors | File descriptors in depth | lab | 15 | no |  |
@@ -284,7 +283,7 @@ Kinds: **lesson** (one idea, with interactives and a live terminal for short tri
 | 19.2 | boot-and-kernel | rescue-modes | The kernel command line and rescue modes | lab | 15 | yes | kexec |
 | 19.3 | boot-and-kernel | initramfs | Inside the initramfs | lab | 13 | no | kexec |
 | 19.4 | boot-and-kernel | modules-sysctl-dmesg | Kernel modules, sysctl and dmesg | lab | 14 | yes |  |
-| 19.5 | boot-and-kernel | udev | Devices and udev | lab | 14 | no | serial |
+| 19.5 | boot-and-kernel | udev | Devices and udev | lab | 14 | no |  |
 | 19.6 | boot-and-kernel | kernel-development | How the kernel is made | article | 15 | yes |  |
 | 20.1 | access-control | capabilities | Capabilities: root in pieces | lab | 14 | no |  |
 | 20.2 | access-control | pam | PAM: how logins are checked | lesson | 14 | no |  |
@@ -374,7 +373,7 @@ Lessons and labs end with three recall questions: one on this item, one on a nea
 
 ### 8.3 The lab machine
 
-Every item with hands-on work has the real machine in the page, restored from a saved state in the condition that item expects. Measured on 26 December 2026: a saved machine is 20.4 MB compressed and restores in 0.29 to 0.51 seconds in Chromium, Firefox and WebKit; the first command answers in 12 to 19 ms; `man ls` takes under 2 seconds and `systemctl restart nginx` about 1 second; installing a package from the local source takes 6 to 9 seconds; a reboot takes 32 seconds. strace, systemd, cgroup limits, a second disk, LVM, RAID 1, XFS, Btrfs, namespaces, a container by hand, nftables, tcpdump, two machines with SSH (in Node), AppArmor, auditd, file capabilities, openssl and Ansible against localhost all worked. bpftrace, perf's hardware counters and anything 64-bit cannot work. The untested items are marked in section 6, each with a fallback in labs.md, which also lists what the build has to do that the test image did not (set the clock after a restore, restore file capabilities, give two machines different identities, fix the C library headers, sign the local package source).
+Every item with hands-on work has the real machine in the page, restored from a saved state in the condition that item expects. Measured on 26 December 2026: a saved machine is 20.4 MB compressed and restores in 0.29 to 0.51 seconds in Chromium, Firefox and WebKit; the first command answers in 12 to 19 ms; `man ls` takes under 2 seconds and `systemctl restart nginx` about 1 second; installing a package from the local source takes 6 to 9 seconds; a reboot takes 32 seconds. strace, systemd, cgroup limits, a second disk, LVM, RAID 1, XFS, Btrfs, namespaces, a container by hand, nftables, tcpdump, two machines with SSH, AppArmor, auditd, file capabilities, openssl and Ansible against localhost all worked. bpftrace, perf's hardware counters and anything 64-bit cannot work. The untested items are marked in section 6, each with a fallback in labs.md, which also lists what the build has to do that the test image did not (set the clock after a restore, restore file capabilities, give two machines different identities, fix the C library headers, sign the local package source).
 
 ### 8.4 The learner's own Linux
 

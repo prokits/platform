@@ -42,6 +42,8 @@ A real learner also waits for the download. Restore times above come from the sa
 - **Isolation:** PID, mount, UTS, network and user namespaces, cgroup v2 with cpu, memory, io and pids. A container by hand (`unshare`, `chroot`, BusyBox) shows its shell as PID 1 under its own hostname.
 - **Network on one machine:** network namespaces, veth pairs, nftables dropping packets with counters, `tcpdump`.
 - **Two machines in one page:** addresses, HTTP, SSH with passwords and keys, `ssh-copy-id`, `rsync`. SSH takes about 1 s to connect; 8 MB over SSH took 2.5 s.
+- **Two machines in one browser page:** both restored and answering in 3.1 s in Chromium, 3.0 s in Firefox and 2.6 s in WebKit. `ping` and HTTP between them worked, and an SSH connection reached the login check. Key login itself was tested in Node.
+- **Extra serial ports:** with `uart1` and `uart2` on, the page fed five sensor lines to `/dev/ttyS1` and read a line back from `/dev/ttyS2` (Node).
 - **Security:** file capabilities, an AppArmor profile that denies a read, `auditd` recording a change to `/etc/passwd`, certificates made with `openssl`.
 - **Performance:** `vmstat`, `iostat`, `perf stat` with software events (`task-clock`, `page-faults`).
 - **Other:** `man`, `sysctl`, loading modules, Ansible against localhost.
@@ -54,8 +56,7 @@ A real learner also waits for the download. Restore times above come from the sa
 
 ## Not tested
 
-- Phones, slower computers, and a real network connection. Memory is the worry: Chromium's page held 1.1 GB with a 512 MB second disk. Use a second disk of 128 MB or less and measure again.
-- Two machines in one real browser page (tested in Node only).
+- Phones, slower computers, and a real network connection. Memory is the worry, and the second disk decides it. Chromium's JavaScript heap with two machines was 2.96 GB with a 512 MB disk held in memory on each, and 0.84 GB with 128 MB on each. A larger disk should be read on demand from a file, as the first disk is; that has not been tried for the second disk.
 - SELinux, `quota`, swap, disk encryption, LVM snapshots, `perf record`, `gdb`, a TLS reverse proxy, building a kernel module. Compiling a whole kernel in the page is not realistic.
 - Any connection to the internet. Labs should not need one.
 

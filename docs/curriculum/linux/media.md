@@ -1,0 +1,362 @@
+# Foundations of Linux: media
+
+Everything the Linux course shows besides text and transcripts: the illustration style, the fourteen videos with their shot lists, photographs with their sources, figures made from documents, and the interactive components. The plan says where each is used (course-plan.md sections 6 and 7.4); this file says what each is.
+
+Read [guidelines.md](guidelines.md) section 10 first. Two rules from it govern everything here:
+
+- **Terminals are text, never pictures.** Output is shown as a `console` transcript copied from the lab machine. No screenshot of a terminal appears in the course.
+- **Every picture has a job.** A figure, video or interactive is there because it shows something the text and the terminal cannot: a mechanism in motion, a structure too big to list, a document as it was. Decoration is cut.
+
+---
+
+## 1. Illustration style: the machine room
+
+The site's design system ([docs/authoring/design-system.md](../../authoring/design-system.md), "Illustration") is the law here too. Pictures are **scenes, not diagrams**: a tinted backdrop, a few solid, friendly objects, one light from the top of the screen, a strip of each object's near side in its edge colour, a short hard shadow, no outlines, no grid paper, no gradients. Earlier robotics drawings in a CAD style were rejected; Linux drawings must not drift into boxes-and-arrows either.
+
+The robotics course has its practice arena. The Linux course has a **machine room**, seen from slightly above, built from these objects. Draw nothing that is not on this list without adding it here first.
+
+| Thing | How it is drawn | Colour |
+|---|---|---|
+| Backdrop | The stage tint, flat | `--stage` |
+| The kernel | A wide navy slab across the lower part of the scene, its near side showing. Everything the kernel does happens on or inside it. Its top edge is the boundary between user space and kernel space | `--wall`, `--wall-edge` |
+| A process | A rounded block standing on the slab, with a name plate showing the command and PID in monospace (`cat 1042`). The process the learner is studying is blue; others are white | `--accent` / `--surface`, edge colours |
+| A system call | A token carried down through a hatch in the slab and back up with a result written on it | orange going down (a request), green or red coming back (result or error) |
+| A file descriptor | A numbered tab on the side of a process (0, 1, 2 always present), with a cord running to what it refers to | ink tabs, cyan cords |
+| A file | A white card with a folded corner, its name on a separate small label (names are not part of the file: 3.3) | `--surface` |
+| An inode | A tag on the card with its number and link count | `--mark` |
+| A directory | A folder holding name labels, each label tied by a cord to a card | `--crate` tones |
+| A pipe | A short tube between two processes, filling with cyan beads as data waits in it | cyan |
+| A disk | A low cylinder (a drive) with its blocks as tiles on top; partitions as coloured bands | `--crate` tones, chapter colour for bands |
+| Memory | A strip of numbered page tiles; a process's view of memory is a violet ghost strip above it, linked to the real tiles | ink tiles, violet for virtual |
+| A machine (`gull`, `desk`, the router) | A small server case with its name on the front, standing on a table | `--surface` with edge |
+| The network | A track on the table between machines; packets are parcels with an address label (IP) and a shipping label (MAC) | cyan parcels |
+| A signal | A small flag thrown at a process | orange |
+| A namespace | A tinted glass box around processes, through which they see a different set of things | cyan glass, as in the design system |
+
+**Colour means what it means in the rest of the site:** blue is the thing you are studying or controlling; cyan is data in motion and sensing; orange is a request or a command (system calls, signals, packets being sent); violet is a view or an estimate (virtual addresses, a container's view); green is success; red is an error or a refusal (`EACCES`, a dropped packet); yellow marks a goal; ink is structure.
+
+**Words in scenes.** Real names (`/etc/hostname`, `read`, `eth0`, PIDs) are set in the site's monospace on their objects. Explanations go in the caption or the text, never floating over the scene. Each scene has a title strip, as stages do.
+
+**Both themes.** Every illustration is checked in light and dark mode. Diagrams with a white background take `plate`.
+
+**Where they live.** `public/media/linux/<chapter>-<item>/<name>.svg`, drawn as SVG with the site's tokens so that dark mode works. Scenes that recur (the slab with processes, the two machines on a table) are built once as React components in `src/components/linux/` and reused by figures, interactives and videos.
+
+---
+
+## 2. Videos
+
+Fourteen explainers, **silent, with captions on screen**, 45 to 90 seconds each, made only where motion explains a mechanism that a still cannot (course-plan.md section 7.4). They are produced in the `video/` project like the robotics videos, in the machine-room style, and rendered to `public/media/video/linux-<slug>.mp4` with a poster at `public/media/video/linux-<slug>.jpg`. Each lesson that has one places it with `<Video src poster caption label />` at the step given below, and keeps a still or an interactive that teaches the same thing without the video.
+
+**Rules for every video.**
+
+- **One idea, start to finish.** The first caption says what the video will show; the last says what to remember.
+- **Captions** are short sentences in the course's voice, at most two lines, on screen for at least 2.5 seconds plus 0.3 seconds a word. They sit in a band at the bottom of the frame, never over the action.
+- **Real names and numbers** only: the commands, paths, PIDs and system call names are those of the lab machine in the item's snapshot. Dates and claims in history videos come from facts.md and carry their ids in the shot list.
+- **Pace.** One movement at a time. Hold the end of each movement for a second before the next begins. Nothing moves that the caption is not talking about.
+- **Reduced motion.** The player shows the poster and a "Play" button instead of autoplaying; looping clips do not loop.
+- **Length** is the target given; a video may run 10 seconds shorter, never longer.
+
+### V1 `keypress`: A keypress, end to end (1.2, step 4, 75 s)
+
+**Why a video.** The echo is the point: the character comes back before the program has read it. Only timing shows that.
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 6 | The browser terminal, the cursor after `learner@gull:~$`. A key goes down: `l`. One byte, `0x6c`, leaves the terminal | "You press l. The terminal sends one byte." |
+| 2 | 6 to 16 | The byte travels down a cable into the kernel slab, to `ttyS0`, then into a box on the slab labelled "line discipline". A copy goes straight back up the cable and `l` appears on screen | "The kernel's line discipline echoes it back. bash has not seen it yet." |
+| 3 | 16 to 26 | `s`, then Backspace: `s` enters the line discipline's buffer and is removed there. bash, a block on the slab, is asleep in `read(0, ...)` | "Until you press Enter, the line waits in the kernel. Backspace edits it there." |
+| 4 | 26 to 36 | `s` again, then Enter: the whole line `ls\n` moves up a hatch to bash, which wakes | "Enter releases the line. bash was asleep in read(); now it has 'ls\n'." |
+| 5 | 36 to 48 | bash starts `ls` (a quick split, pointing ahead to V6). `ls` writes its output to descriptor 1, which leads to the same `ttyS0`; the text travels up the cable and appears | "ls writes to the same terminal device, and its output travels back the same way." |
+| 6 | 48 to 62 | `sleep 100` is running. `Ctrl+C` sends `0x03`; the line discipline does not pass it on but throws an orange flag, `SIGINT`, at `sleep`, which falls over | "Ctrl+C never reaches the program as a character. The line discipline turns it into the signal SIGINT." |
+| 7 | 62 to 75 | Pull back: beside `ttyS0`, a second path through `/dev/pts/0` for an SSH session, joining the same kind of line discipline | "In the lab your terminal is a serial line, ttyS0. Over SSH it is a pseudo-terminal. The kernel's side is the same." |
+
+**Fallback.** `<KeyPath>` (section 5.2), the same path stepped through by the learner, byte by byte.
+
+### V2 `family-tree`: Fifty years of Unix and Linux (2.5, opening, 90 s)
+
+**Why a video.** A family tree is about time: branches appear, merge in ideas, and die. A static tree of this size is unreadable on a phone.
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 8 | A time axis along the bottom, 1969 to 2026. One shoot at 1969: "Unix, PDP-7" | "1969: Unix starts at Bell Labs, on a PDP-7." [F-U03] |
+| 2 | 8 to 20 | The trunk grows: First Edition (1971), rewritten in C (1973), Sixth Edition (1975), Seventh Edition (1979) | "It is rewritten in C in 1973, so it can move to new machines." [F-U15] |
+| 3 | 20 to 34 | A branch leaves for Berkeley: BSD (1978), growing `vi`, `csh` and TCP/IP; AT&T's own branch becomes System V (1983); commercial Unixes sprout from both | "Universities get the source. Berkeley's branch, BSD, adds networking. AT&T sells System V." [F-U22, F-U27, F-U28] |
+| 4 | 34 to 46 | A separate seed, not connected to the trunk: GNU (1983), drawn as a ring of tools around an empty centre. Another: MINIX (1987) | "1983: GNU sets out to write a free Unix from scratch. No Unix code, the same ideas." [F-G01, F-L09] |
+| 5 | 46 to 58 | 1991: Linux appears in the empty centre of the GNU ring. The two together grow a new trunk. 1993: BSD's free branches, FreeBSD and NetBSD | "1991: a kernel, Linux, fills the gap. GNU plus Linux is a complete free system." [F-L01, F-L04, F-U30] |
+| 6 | 58 to 74 | Distributions grow from the Linux trunk: SLS (1992), then Slackware and Debian (1993), Red Hat; Ubuntu from Debian (2004); Android from the Linux kernel (2008). On the BSD branch, Mac OS X (2001), from BSD and NeXTSTEP | "Distributions package it all. Ubuntu grows from Debian. Android runs on the Linux kernel." [F-D01, F-D02, F-D06, F-D07, F-D10, F-L38, F-U31] |
+| 7 | 74 to 90 | The tree dims except one path: Unix's ideas → GNU and Linux → Debian → Debian 13 on Linux 6.1, ending at a small server case labelled `gull` | "The machine in your browser is on this branch: Debian 13 on a Linux kernel." [F-C05] |
+
+**Fallback.** `<FamilyTree>` (section 5.2), the same tree, zoomable, each node a dated card with its fact id. Photograph P17 (the Linux distribution timeline) is linked as further reading.
+
+### V3 `unix-spreads`: How Unix spread (2.2, step 2, 75 s)
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 10 | Bell Labs as a building; a court document stamped 1956 hangs over AT&T's door | "AT&T may not sell computer products: a 1956 court decree says so." [F-U22] |
+| 2 | 10 to 24 | Tapes leave Bell Labs by post for universities; each arrives at a campus with a PDP-11 | "So Bell Labs ships Unix to universities for the cost of the tapes, source code included." [F-U22] |
+| 3 | 24 to 40 | Berkeley's campus: tapes come back out with additions stacked on them: `vi`, the C shell, TCP/IP | "Berkeley adds its own programs and, paid by DARPA, networking. BSD tapes go out too." [F-U27] |
+| 4 | 40 to 52 | The Bell System is broken up; the court document is torn; AT&T puts System V on sale with a price tag | "The antitrust case is settled and the Bell System broken up. AT&T may now sell Unix, and does: System V." [F-U22, F-U28] |
+| 5 | 52 to 66 | Berkeley rewrites files one by one to remove AT&T code; a free tape goes out (1991); a company sells it; a lawsuit lands (1992) | "Berkeley rewrites AT&T's code out of BSD. In 1992 AT&T's Unix company sues." [F-U29] |
+| 6 | 66 to 75 | The lawsuit settles (1994); free BSD resumes. Beside it, a small 1991 seedling labelled Linux has grown in the meantime | "The case settles in 1994. In the meantime, Linux had grown." [F-U29, F-L10] |
+
+**Fallback.** A still of the final frame with the dates as a list, and the timeline cards.
+
+### V4 `inodes`: Names, inodes and blocks (3.3, step 5, 70 s)
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 10 | A directory (folder) holds the label `report.csv`, tied by a cord to a card with an inode tag `131379, links 1`; the card points to block tiles on the disk | "A name is a label in a directory. It points to an inode, which points to the data." |
+| 2 | 10 to 22 | `ln report.csv backup.csv`: a second label appears, tied to the same card; the tag turns to `links 2` | "ln adds a second name for the same inode. Nothing is copied." |
+| 3 | 22 to 32 | `ln -s report.csv latest.csv`: a third label tied to a small card of its own that holds the text `report.csv` | "A symbolic link is a separate small file holding a path." |
+| 4 | 32 to 44 | `rm report.csv`: the first label goes; the tag says `links 1`; `backup.csv` still reaches the data; `latest.csv` now points at nothing and turns red | "rm removes a name. The data stays while another name refers to it. The symbolic link breaks." |
+| 5 | 44 to 58 | A process opens `backup.csv` (a cord from descriptor 3 to the card). `rm backup.csv`: the last label goes, `links 0`, but the card stays, held by the process's cord | "With no names left, a file still lives while a process has it open." |
+| 6 | 58 to 70 | The process closes descriptor 3; the card and its blocks fade back into free space | "The space comes back only when the last name and the last open descriptor are gone. Chapter 10 meets this on a full disk." |
+
+**Fallback.** `<InodeView>` (section 5.2) on the learner's own files.
+
+### V5 `pipeline`: A pipeline running (4.3, step 3, 70 s)
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 10 | The command `grep gale readings.csv \| cut -d, -f1 \| head -n 3` above three process blocks, all appearing at the same moment | "The shell starts every stage at once, connected by pipes." |
+| 2 | 10 to 24 | `grep` reads the file and drops matching lines as cyan beads into the first tube; `cut` takes them out and drops shorter beads into the second | "Each stage reads its standard input and writes its standard output. Data flows while all three run." |
+| 3 | 24 to 38 | A variation: `cut` stalls; the first tube fills to its mark; `grep` stops, asleep, until there is room | "A pipe holds 64 KiB. When it is full, the writer waits." |
+| 4 | 38 to 54 | `head` takes three beads, prints them, and exits; its end of the tube closes | "head has what it needs and exits, closing its end of the pipe." |
+| 5 | 54 to 70 | `cut` writes into a closed tube: an orange flag, `SIGPIPE`, hits it and it stops; then the same reaches `grep` | "Writing to a pipe nobody reads raises SIGPIPE. The whole pipeline stops early, without reading the rest of the file." |
+
+**Fallback.** `<PipelineView>` (section 5.2), which runs the learner's own pipeline with counters on each pipe.
+
+### V6 `fork-exec`: fork and exec (6.1, step 4, 60 s)
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 8 | `bash 812` on the slab, its descriptor tabs 0, 1, 2 corded to the terminal. The learner's command `ls /etc/station` arrives | "You type a command. bash must start a new program without stopping itself." |
+| 2 | 8 to 20 | bash calls `fork` (orange token down the hatch); an identical block appears beside it, `bash 1040`, with the same tabs and cords | "fork makes a copy of bash: same memory, same descriptors, new PID." |
+| 3 | 20 to 34 | The copy calls `execve("/usr/bin/ls", ...)`: its insides are replaced; its name plate changes to `ls 1040`; its tabs and cords stay | "exec replaces the copy's program with ls. Same PID, same open descriptors." |
+| 4 | 34 to 46 | The parent bash is asleep in `wait4`; `ls` writes to descriptor 1 and exits; it becomes a faint outline holding a status card | "ls exits. Until bash collects its status, it is a zombie: a process table entry, nothing more." |
+| 5 | 46 to 60 | bash wakes, takes the status card (`0`), the outline vanishes, the prompt returns | "bash reads the exit status, the entry goes, and you get your prompt back. Every command starts this way." |
+
+**Fallback.** `<ProcessTree>` (section 5.2), live, while the learner runs commands in a second session.
+
+### V7 `desk-to-gull`: A request from `desk` to `gull` (11.1, step 5, 80 s)
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 10 | Two server cases on a table, `desk` 10.20.0.3 and `gull` 10.20.0.2, and the router 10.20.0.1, joined by a track | "desk wants a page from 10.20.0.2." |
+| 2 | 10 to 22 | Inside `desk`, a routing table card: `10.20.0.0/24 dev eth0` is highlighted | "Its routing table says 10.20.0.2 is on the local network, so no router is needed." |
+| 3 | 22 to 36 | `desk` shouts a parcel to every machine: "Who has 10.20.0.2?". Only `gull` answers with its MAC address | "To send on Ethernet it needs gull's hardware address. ARP asks everyone; gull answers." |
+| 4 | 36 to 52 | A parcel with two labels, IP (10.20.0.3 to 10.20.0.2, port 80) and MAC (desk to gull), travels to `gull`; `gull`'s kernel answers SYN with SYN-ACK; `desk` sends ACK | "The TCP handshake: three parcels, and a connection exists." |
+| 5 | 52 to 68 | Second case: `desk` sends to 192.0.2.10, off the network. The parcel's MAC label says "router" while the IP label still says 192.0.2.10; at the router the MAC label is replaced | "For a host elsewhere, the IP address stays the same all the way. The MAC address changes at every hop." |
+| 6 | 68 to 80 | Both labels side by side | "IP says where the packet is going. MAC says which machine carries it next." |
+
+**Fallback.** `<RouteTable>` and `<PacketView>` (section 5.2) on the learner's own capture.
+
+### V8 `public-key-login`: Public-key login (12.2, step 3, 70 s)
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 10 | `desk` holds a key pair: a private key (a key in a locked drawer) and a public key (an open padlock-shaped card). The public card is copied to `gull`'s `~/.ssh/authorized_keys` | "You make a key pair on desk. The public half goes to gull." |
+| 2 | 10 to 22 | An encrypted tunnel forms between the machines first (drawn as a tube); a session number appears on both ends | "SSH first sets up an encrypted channel. Both ends now share a session identifier." |
+| 3 | 22 to 40 | `desk` writes the session identifier and its user name on a card and stamps it with the private key, which never leaves the drawer | "desk signs data that includes the session identifier, with the private key." |
+| 4 | 40 to 56 | The stamped card goes through the tunnel; `gull` checks the stamp against the public card from `authorized_keys`; it matches; the door opens | "gull checks the signature with the public key it already has. It matches: you are in." |
+| 5 | 56 to 70 | A replay: someone copies the stamped card and tries it on a new connection with a different session number; it fails | "The private key never travels. A copied signature is useless, because the next session has a different identifier." |
+
+**Fallback.** A two-panel still and the step's own `<Order>` question on the sequence.
+
+### V9 `tls13`: The TLS 1.3 handshake (13.3, step 4, 90 s)
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 12 | `desk` (curl) and `gull` (nginx) with a track between them. `desk` sends ClientHello carrying a key share (half of a two-part key) | "The client says hello and sends its half of a key exchange." |
+| 2 | 12 to 26 | `gull` answers ServerHello with its own key share. Both compute the same secret from the two halves; from here everything is in a sealed tube | "The server sends its half. Each side combines the halves into the same secret. One round trip." |
+| 3 | 26 to 44 | Inside the tube: the server's certificate (a card with the name `gull.station.internal`, signed by an issuer), then a signature over the handshake so far, then Finished | "Already encrypted: the server's certificate, proof that it holds the matching private key, and a check of everything so far." |
+| 4 | 44 to 64 | `desk` walks the certificate's chain to a root it trusts, held in its trust store; each link's signature lights green | "The client checks that a certificate authority it trusts vouches for that name." |
+| 5 | 64 to 78 | `desk` sends Finished; the HTTP request goes through the tube | "Then the request itself, encrypted." |
+| 6 | 78 to 90 | Contrast strip: the older TLS 1.2 handshake needed two round trips | "TLS 1.3 needs one round trip before data can flow; TLS 1.2 needed two." [F-A30] |
+
+**Fallback.** `<TlsChain>` (section 5.2) on the learner's own certificates.
+
+### V10 `netfilter`: A packet through netfilter (14.3, step 3, 80 s)
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 10 | A parcel from 10.20.0.66 to `gull` port 22 arrives at `eth0` | "A packet arrives for gull, port 22, from an address nobody knows." |
+| 2 | 10 to 22 | It passes a checkpoint labelled `prerouting`, then a routing decision: "for this machine" | "The kernel decides whether the packet is for this machine or passing through." |
+| 3 | 22 to 44 | At the `input` checkpoint, the learner's nftables chain unrolls as a list of rules: `ct state established,related accept`, `iif lo accept`, `ip saddr 10.20.0.3 tcp dport 22 accept`, policy `drop`. The parcel tries each in turn | "Rules are tried in order. The first one that decides wins." |
+| 4 | 44 to 56 | No rule matches; the policy drops it; the parcel turns red and vanishes. No reply is sent | "Nothing matches, so the policy drops it. The sender hears nothing." |
+| 5 | 56 to 70 | A second parcel from `desk` to port 22 matches the third rule and reaches `sshd` | "From desk, the third rule accepts it." |
+| 6 | 70 to 80 | Pull back: the other hooks, `forward`, `output` and `postrouting`, shown faintly | "Forwarded and outgoing packets pass other hooks. Chapter 21 uses forward." |
+
+**Fallback.** `<NetfilterPath>` (section 5.2) on the learner's own ruleset.
+
+### V11 `syscall`: A system call (17.1, step 4, 75 s)
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 10 | `cat 1042` on the slab. Inside it, a line of its code calls `read(3, buf, 131072)` | "cat wants the next bytes of a file. It cannot read the disk itself." |
+| 2 | 10 to 24 | The C library puts the call's number, 3, and the arguments into the processor's registers (small numbered drawers on the block) | "The C library puts the system call's number in a register, and the arguments in others. On this machine, read is 3." [F-C15] |
+| 3 | 24 to 36 | A special instruction: the processor switches to kernel mode; the token drops through the hatch into the slab | "One special instruction switches the processor into kernel mode, at an address only the kernel chooses." |
+| 4 | 36 to 52 | Inside the slab, the kernel looks up row 3 of its system call table, checks descriptor 3, finds the data in the page cache, and copies it into cat's buffer | "The kernel looks the number up in its table, checks the request, and does the work." |
+| 5 | 52 to 64 | The result, 5, is written in a register; the token comes back up through the hatch green; cat carries on | "The result goes back in a register. 5 bytes read." |
+| 6 | 64 to 75 | Replay with a file cat may not open: the token comes back red, `-1`, and the C library writes `EACCES` into `errno` | "On failure the kernel returns an error number. The C library stores it in errno, and the call returns -1." |
+
+**Fallback.** A five-panel still, and strace on `cat` in the same lesson.
+
+### V12 `page-fault`: A page fault, then copy-on-write (18.1, step 5, 80 s)
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 12 | A process with a violet strip of virtual pages above a row of physical page tiles; a page table between them with some lines drawn | "Each process sees its own virtual addresses. A page table maps them to real memory." |
+| 2 | 12 to 28 | The process touches a page with no line: the processor stops it (a red flash); the kernel takes a free tile, zeroes it, draws the line; the process continues | "Touching an unmapped page causes a page fault. The kernel finds memory, maps it, and the process carries on, unaware." |
+| 3 | 28 to 44 | `fork`: a child appears with its own page table, every line pointing at the parent's tiles, now marked read-only | "After fork, parent and child share every page, marked read-only. Nothing is copied yet." |
+| 4 | 44 to 62 | The child writes to one page: fault; the kernel copies that one tile, points the child's line at the copy, and makes both writable | "When one of them writes, the kernel copies that page alone. This is copy-on-write." |
+| 5 | 62 to 80 | Counter: pages shared vs copied, after `execve` all the child's lines are dropped | "Most children call exec soon after fork, so most pages are never copied at all." |
+
+**Fallback.** `<MemoryMap>` (section 5.2) on the learner's own processes.
+
+### V13 `boot`: From power to prompt (19.1, step 2, 90 s)
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 12 | A PC case; power on; firmware (BIOS or UEFI) checks hardware and finds a boot loader on the disk | "Firmware starts first. It finds a boot loader on a disk." |
+| 2 | 12 to 24 | GRUB shows a menu, loads the kernel image and the initramfs into memory, and passes the kernel its command line | "The boot loader loads the kernel and a small initial file system, and passes the kernel its options." |
+| 3 | 24 to 30 | An inset: the lab machine skips both; the page hands the kernel and the initramfs straight to the emulator | "The lab machine skips these two: the page gives the kernel to the emulator directly." |
+| 4 | 30 to 50 | The kernel unpacks itself, starts its own threads, finds devices, and mounts the initramfs as a first root | "The kernel starts, detects hardware, and runs a first program from the initial file system." |
+| 5 | 50 to 64 | In the initramfs, a script loads the disk driver, finds the real root file system and switches to it | "That program finds the real root disk, mounts it, and switches to it." |
+| 6 | 64 to 80 | `systemd`, PID 1, starts units in parallel towards `multi-user.target`: journald, networking, `sshd`, `station-collect`, `getty` | "systemd, process 1, starts everything else, in parallel where it can." |
+| 7 | 80 to 90 | The login prompt on `ttyS0` | "A getty opens the terminal and asks who you are. Lesson 19.2 breaks into this sequence on purpose." |
+
+**Fallback.** `<BootTimeline>` (section 5.2) from `systemd-analyze` on the learner's machine.
+
+### V14 `namespaces`: Namespaces (21.1, step 3, 80 s)
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 10 | One slab, many processes: `systemd 1`, `sshd`, `bash`, `station-api` | "One kernel, one set of processes, one hostname, one network." |
+| 2 | 10 to 26 | `unshare --pid --fork --mount-proc` starts `bash`; a cyan glass box closes over it; inside, its name plate reads `bash 1` | "In a new PID namespace, the process is number 1 and sees no others." |
+| 3 | 26 to 40 | Seen from outside the glass, the same block's plate reads `bash 2210` | "From outside, it is an ordinary process with an ordinary PID." |
+| 4 | 40 to 58 | More glass panes slide in: UTS (its own hostname, `box`), mount (its own root, a BusyBox tree), network (only `lo`, then a `veth` cable out) | "Each namespace hides one kind of thing: process numbers, hostname, mounts, network." |
+| 5 | 58 to 72 | A cgroup fence round the box limits its memory bar | "Cgroups limit what it may use. Namespaces limit what it may see." |
+| 6 | 72 to 80 | Label on the box: "container" | "A container is not a machine. It is processes the kernel shows a different view, under limits. You build one in 21.4." |
+
+**Fallback.** `<NamespaceView>` (section 5.2) on the learner's own processes.
+
+---
+
+## 3. Photographs
+
+All checked on Wikimedia Commons on 26 December 2026: the file exists, and its size, licence and author are as given. Use them with `<Figure credit="...">` pointing at the file page. Licences do not constrain the course for now (course plan), but the credit is always shown.
+
+| # | What | File page | Size | Licence | Author | Used in |
+|---|---|---|---|---|---|---|
+| P1 | Ken Thompson and Dennis Ritchie, 1973 | <https://commons.wikimedia.org/wiki/File:Ken_Thompson_and_Dennis_Ritchie--1973.jpg> | 310 × 201 | Public domain | Unknown | 2.1 (small: use at its own size) |
+| P2 | A PDP-7, Oslo, 2005 | <https://commons.wikimedia.org/wiki/File:Pdp7-oslo-2005.jpeg> | 1201 × 949 | CC SA 1.0 | Toresbe | 2.1 |
+| P3 | Dennis Ritchie, 2011 | <https://commons.wikimedia.org/wiki/File:Dennis_Ritchie_2011.jpg> | 558 × 717 | CC BY 2.0 | Denise Panyik-Dale | 2.1 |
+| P4 | Teletype Model 33 ASR, Computer History Museum | <https://commons.wikimedia.org/wiki/File:ASR-33_at_CHM.agr.jpg> | 3264 × 2448 | CC BY-SA 3.0 | ArnoldReinhold | 1.2 |
+| P5 | DEC VT100 terminal | <https://commons.wikimedia.org/wiki/File:DEC_VT100_terminal.jpg> | 2776 × 2464 | CC BY 2.0 | Jason Scott | 1.2 |
+| P6 | Lear Siegler ADM-3A terminal | <https://commons.wikimedia.org/wiki/File:Adm3aimage.jpg> | 1887 × 1860 | CC BY-SA 3.0 | Chris Jacobs | 3.5 |
+| P7 | ADM-3A keyboard layout (arrows on H, J, K, L; "HOME" on the `~` key) | <https://commons.wikimedia.org/wiki/File:KB_Terminal_ADM3A.svg> | 950 × 320 | CC BY-SA 3.0 | StuartBrady (assumed) | 3.5. Show the keys; do not claim they are why `~` means home (facts.md section 9) |
+| P8 | Bill Joy, 2003 | <https://commons.wikimedia.org/wiki/File:Bill_Joy_at_World_Economic_Forum_(Davos),_2003-01_(cropped).jpg> | 415 × 519 | CC BY 2.0 | via English Wikipedia | 2.2 |
+| P9 | IBM PC 5150 | <https://commons.wikimedia.org/wiki/File:IBM_PC_5150.jpg> | 962 × 708 | CC BY-SA 3.0 | not given | 2.3 or 2.4 (optional) |
+| P10 | Intel 80386DX processor | <https://commons.wikimedia.org/wiki/File:KL_Intel_i386DX.jpg> | 1212 × 1203 | CC BY-SA 3.0 | Konstantin Lanzet | 2.4 (optional) |
+| P11 | Richard Stallman, 2014 | <https://commons.wikimedia.org/wiki/File:Richard_Stallman_-_F%C3%AAte_de_l%27Humanit%C3%A9_2014_-_010.jpg> | 3456 × 5184 | CC BY-SA 3.0 | Thesupermat | 2.3 |
+| P12 | Andrew Tanenbaum | <https://commons.wikimedia.org/wiki/File:AndrewTanenbaum.JPG> | 640 × 480 | CC BY 2.5 | GerardM | 2.4 (optional) |
+| P13 | Linus Torvalds at LinuxCon Europe | <https://commons.wikimedia.org/wiki/File:LinuxCon_Europe_Linus_Torvalds_03_(cropped).jpg> | 975 × 1357 | CC BY-SA 4.0 | Krd | 2.4 (optional), 19.6 |
+| P14 | Patrick Volkerding, LinuxWorld 2000 | <https://commons.wikimedia.org/wiki/File:Patrick_Volkerding_at_Linuxworld_2000_in_New_York_City.jpg> | 640 × 480 | Public domain | not given | 2.5 |
+| P15 | Slackware 1.01 running (a screenshot of an emulated 1993 system) | <https://commons.wikimedia.org/wiki/File:Slackware_1.01_screenshot.png> | 720 × 404 | GPL | Seth Kenlon | 2.5 (the one allowed terminal picture: it is a historical artefact, not a lab transcript) |
+| P16 | Lennart Poettering, 2012 | <https://commons.wikimedia.org/wiki/File:Lennart_Poettering_2012.jpg> | 1200 × 800 | CC BY-SA 3.0 | Harald Hoyer | 8.2 |
+| P17 | Linux distribution timeline | <https://commons.wikimedia.org/wiki/File:Linux_Distribution_Timeline.svg> | 3520 × 12510 | GFDL 1.3 | Andreas Lundqvist and others | 2.5 (link, or a zoomable figure) |
+| P18 | Unix family tree, simplified | <https://commons.wikimedia.org/wiki/File:Unix_history-simple.svg> | 1920 × 1080 | CC BY-SA 3.0 | Eraserhead1 and others | 2.5 (reference for V2 and `<FamilyTree>`) |
+| P19 | The Morris worm's source code on a floppy disk, Boston Museum of Science | <https://commons.wikimedia.org/wiki/File:Morris_Worm.jpg> | 450 × 600 | CC BY-SA 2.0 | Go Card USA | 14.1 |
+| P20 | The Heartbleed logo | <https://commons.wikimedia.org/wiki/File:Heartbleed.svg> | 567 × 678 | CC0 | Leena Kurjenniska, Codenomicon | 9.4 |
+| P21 | Tux | <https://commons.wikimedia.org/wiki/File:Tux.svg> | 512 × 607 | Attribution | Larry Ewing, Simon Budig, Garrett LeSage | 2.5 |
+| P22 | A laptop hard drive, opened | <https://commons.wikimedia.org/wiki/File:Laptop-hard-drive-exposed.jpg> | 4600 × 3520 | CC BY-SA 3.0 | Evan-Amos | 10.2 |
+| P23 | NASA's Ingenuity helicopter on Mars, photographed by Perseverance | <https://commons.wikimedia.org/wiki/File:Mastcam-Z_Gives_Ingenuity_a_Close-up.jpg> | 1604 × 1196 | Public domain | NASA/JPL-Caltech/ASU/MSSS | 23.4 |
+| P24 | Version 5 Unix running in an emulator | <https://commons.wikimedia.org/wiki/File:Version_5_Unix_SIMH_PDP11_Emulation.png> | 652 × 416 | CC0 | Huihermit | 2.1 (a historical artefact, like P15) |
+
+**Still to find** (not yet located with a clear source): a Multics or Honeywell 6180 photograph (2.1); Ian Murdock (2.5); Robert Tappan Morris (14.1); the Bell Labs Unix room (2.1). If none is found, those articles use document figures instead.
+
+---
+
+## 4. Figures from documents
+
+Documents are typeset, not photographed: the text set in the site's monospace on a `surface` card, laid out like the original (headers, indentation, line breaks), with the source in `credit`. This keeps them sharp, searchable and readable in dark mode. Exact text comes from the fact cited; long documents are excerpted with `[...]`.
+
+| Item | Figure | Source fact |
+|---|---|---|
+| 2.4 | The post of 25 August 1991, with headers | F-L01, F-L02 |
+| 2.4 | `kernel/Makefile` lines 1 to 11, Linux 0.01 | F-L03 |
+| 2.4 | The system call table, 0.01 and 2026, side by side | F-L36, F-C15 |
+| 2.4 | One `read`, two designs (an illustration, not a document) | F-L15, F-L16 |
+| 17.1, 17.2 | The First Edition manual page for `write`, 3 November 1971 | F-U26 |
+| 2.1 | Ritchie's account of the PDP-7, excerpt; McIlroy's 1964 memo on "screwing in another segment" when it is needed (pipes) | F-U01 to F-U03, F-U07 |
+| 2.3 | Stallman's announcement of 27 September 1983, excerpt | F-G01 |
+| 2.2, 2.6 | Court documents: the 1956 consent decree's terms (2.2); the 2007 ruling that Novell, not SCO, owned the Unix copyrights, and the 2010 jury verdict that confirmed it (2.6) | F-U22, F-L37 |
+| 8.2 | The Debian technical committee's 2014 resolution on the default init system | F-D11 |
+| 9.4 | The Heartbleed fix in OpenSSL (the missing length check, as a diff); the timeline of the xz backdoor | F-A17, F-A32, F-A19, F-A33 |
+| 13.3 | RFC 8446's handshake diagram beside RFC 5246's, redrawn in the course style | F-A30 |
+| 14.1 | The four ways the Morris worm got in, and what followed: the CERT Coordination Center, and the first indictment under the Computer Fraud and Abuse Act | F-A15, F-A31 |
+
+---
+
+## 5. Interactives
+
+### 5.1 Platform components for the Linux course
+
+Proposed in guidelines.md section 10. They do not exist yet; their props here are the contract the platform builds to. All talk to the lab machine through the machine bridge (labs.md section 2).
+
+| Component | Props | What it does |
+|---|---|---|
+| `<Terminal>` | `snapshot`, `machines` (default `["gull"]`), `collapsed` | The live machine. Restores the snapshot (0.3 to 0.5 s measured) the first time the item opens and keeps the session across steps and page reloads. With two machines, tabs. With `collapsed`, a button that starts the machine only when pressed (articles). Shows the boot progress if a restore is not possible. Has **Reset the machine** and **Show me the reference** in its menu |
+| `<TaskCheck>` | `lab` (the name of a check in the item's `checks.sh`) | Runs the check through the check runner, shows each stage as it passes or fails with its message, and gates the step. Re-runs on request; never runs on its own |
+| `<MachineAnswer>` | `compute` (the name of an answer function in the item's `checks.sh`, run as root on the machine: labs.md section 2.4), `tolerance`, `kind` (`number`, `text`, `path`) | A question whose right answer is computed on the learner's machine when they answer. Shows the function's code after the answer, so the learner can see how it was worked out |
+| `<FileView>` | `path`, `machine`, `annotate` (line numbers to notes), `lines` | A real file from the machine, read when shown, with numbered notes on chosen lines. Falls back to the snapshot's copy if the machine is not running |
+| `<Hints>`, `<Hint>` | none | The three-level hints (guidelines section 7). Each opens only on request; opening one is recorded, never penalised |
+| `<Article>` | none | The root of an article. One scrolling page, quizzes unscored, a "Done reading" button at the end |
+| `<Sources>` | `ids` | The list of sources at the end of an article, generated from facts.md |
+
+### 5.2 Shared Linux interactives
+
+Built once in `src/components/linux/`, used by several items. Each reads the learner's machine where it can, so the widget and the terminal beside it agree; each has a static fallback from the snapshot for when the machine is off. Each is introduced in a step with `<Try>`, which says what to do with it.
+
+| Interactive | Shows | Reads from the machine | Used in | Release |
+|---|---|---|---|---|
+| `<CourseTimeline>` | The dated history cards of the whole course, filterable by item or years; each card cites its fact id | nothing (facts.md) | 2.1 to 2.6, every history note | 1 |
+| `<FamilyTree>` | The Unix and Linux family tree, zoomable, each node a dated card | nothing | 2.2, 2.5 (V2 fallback) | 1 |
+| `<KeyPath>` | A keypress stepped byte by byte through terminal, `ttyS0` or `/dev/pts/N`, line discipline and the reading process, with echo and `Ctrl+C` | `stty -a` for the current settings | 1.2 (V1 fallback) | 1 |
+| `<InodeView>` | Names, inode numbers, link counts and blocks for files the learner picks; updates as they run `ln`, `rm`, `mv` | `stat`, `ls -li`, `/proc/PID/fd` | 3.3, 10.4, 17.3 (V4 fallback) | 1 |
+| `<PipelineView>` | The learner's own pipeline as processes and pipes, with bytes and lines counted through each pipe and `SIGPIPE` shown when it happens | the pipeline, run with counting wrappers | 4.3, 4.5 (V5 fallback) | 1 |
+| `<RegexLab>` | A pattern tried on real lines from the station's readings, with matches highlighted as `grep -E` would and the difference between basic and extended syntax | the readings files | 4.4, 4.6 | 1 |
+| `<FdTable>` | A process's descriptors, the open file descriptions they point to (offset, flags) and the inodes behind them | `/proc/PID/fd`, `/proc/PID/fdinfo` | 4.2, 7.6, 17.3 | 1 |
+| `<PermissionBits>` | A file's mode as letters, numbers and switches; an access test for a chosen user that explains which bits decided it | `stat`, `id USER` | 5.1, 5.2, 5.5, 5.6 | 2 |
+| `<ProcessTree>` | The process tree, live: PID, parent, user, state, command; select one to see its descriptors, cgroup and namespaces | `ps -eo ... --forest`, `/proc` | 6.1, 6.4, 8.1, 21.1, 21.2 (V6 fallback) | 2 |
+| `<UnitGraph>` | A unit's dependencies and ordering, with each unit's state | `systemctl list-dependencies`, `systemctl show` | 8.1, 8.3, 19.1 | 3 |
+| `<DiskMap>` | Disks, partitions, LVM volumes, RAID members, file systems and mount points, as bands on drives | `lsblk --json`, `pvs`, `vgs`, `lvs`, `/proc/mdstat` | 10.2, 10.3, 10.6, 10.7 | 3 |
+| `<RouteTable>` | The routing table; type a destination and see which route matches and why (longest prefix) | `ip -json route` | 11.1, 11.5, 21.3 | 4 |
+| `<PacketView>` | A captured packet layer by layer: Ethernet, IP, TCP or UDP, and the payload | a `tcpdump -w` file on the machine | 11.1, 11.4, 13.1, 14.3 | 4 |
+| `<NetfilterPath>` | The learner's nftables ruleset as chains on netfilter's hooks; send a test packet and watch which rule decides | `nft -j list ruleset` | 14.3, 21.3 (V10 fallback) | 4 |
+| `<TlsChain>` | A certificate chain from the learner's own certificates: names, issuers, dates, the signature on each link | `openssl x509 -text` on the certificates made in 13.4 | 13.3, 13.4 (V9 fallback) | 4 |
+| `<TraceView>` | An strace output file with each line explained (call, arguments, result, error), failures marked, and a filter by call class | a trace file on the machine | 17.2, 17.3, 17.4, 23.2 | 5 |
+| `<MemoryMap>` | A process's 32-bit address space from `/proc/PID/maps`, by region, with resident and shared sizes | `/proc/PID/maps`, `/proc/PID/smaps_rollup` | 17.4, 18.1, 18.2 (V12 fallback) | 5 |
+| `<BootTimeline>` | This boot's stages and the units on the critical chain, to scale | `systemd-analyze`, `systemd-analyze critical-chain` | 19.1, 19.3 (V13 fallback) | 5 |
+| `<CgroupTree>` | The cgroup tree with each group's memory, CPU and process limits and current use | `/sys/fs/cgroup` | 8.5, 18.3, 21.2 | 3 |
+| `<NamespaceView>` | Processes grouped by the namespaces they share, from the namespace links in `/proc` | `/proc/PID/ns/*` | 21.1, 21.4 (V14 fallback) | 5 |
+| `<UseChecklist>` | The USE method as a table of resources (CPU, memory, disk, network) by utilisation, saturation and errors, filled from the machine on request | `vmstat`, `iostat`, `/proc/pressure`, `ip -s link` | 22.1 to 22.3, 23.1 | 5 |
+
+**Lesson-local interactives** are allowed when only one item needs them, built in the item's folder as in the robotics course. The chapter files name them where they are planned.
+
+### 5.3 The machine bridge, briefly
+
+Interactives that read the machine send a named, fixed query to the check runner's helper inside the machine (never an arbitrary command typed by the learner) and receive JSON. Queries are read-only and listed per interactive in labs.md section 2, so a widget cannot change the learner's machine or see more than it shows.
+
+---
+
+## 6. What release 1 needs
+
+Chapters 1 to 4 (course-plan.md section 10) need:
+
+- **Platform:** `<Terminal>`, `<TaskCheck>`, `<MachineAnswer>`, `<FileView>`, `<Hints>`, `<Article>`, `<Sources>`.
+- **Interactives:** `<CourseTimeline>`, `<FamilyTree>`, `<KeyPath>`, `<InodeView>`, `<PipelineView>`, `<RegexLab>`, `<FdTable>`.
+- **Videos:** V1, V2, V3, V4, V5.
+- **Photographs:** P1 to P15, P17, P18, P21, P24.
+- **Figures:** chapter 2's document figures, including the four for 2.4.
