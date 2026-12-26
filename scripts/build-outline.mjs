@@ -20,7 +20,7 @@ const COURSES = [
 ];
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const KINDS = new Set(["lesson", "lab", "project", "checkpoint"]);
+const KINDS = new Set(["lesson", "article", "lab", "project", "checkpoint"]);
 const problems = [];
 const need = (ok, text) => void (ok || problems.push(text));
 

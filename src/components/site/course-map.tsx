@@ -9,7 +9,7 @@ import { chapterTone } from "@/lib/course/tones";
 import { useProgress, useProgressReady } from "@/lib/progress/store";
 import { CourseRoute } from "./course-route";
 
-const KIND_LABEL: Record<string, string> = { lab: "Lab", project: "Project", checkpoint: "Checkpoint" };
+const KIND_LABEL: Record<string, string> = { article: "Article", lab: "Lab", project: "Project", checkpoint: "Checkpoint" };
 
 /** One whole course on one page: where you are, what comes next, and everything after it. */
 export function CourseMap({ course: slug, published }: { course: string; published: string[] }) {

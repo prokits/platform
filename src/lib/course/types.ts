@@ -1,5 +1,5 @@
-/** What a lesson mostly is. Shown as a small tag on the course map. */
-export type LessonKind = "lesson" | "lab" | "project" | "checkpoint";
+/** What a lesson mostly is. Shown as a small tag on the course map. An article is for reading, with no questions or lab. */
+export type LessonKind = "lesson" | "article" | "lab" | "project" | "checkpoint";
 
 export type LessonMeta = {
   /** URL segment, unique within its chapter. Also the folder name under content/<chapter>/. */
