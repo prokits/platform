@@ -12,8 +12,8 @@ export const course: Course = {
   title: "Foundations of Linux",
   summary: "Learn Linux on a real Debian server in your browser: from your first command, through running, securing and repairing services, to the kernel underneath. Three levels: Core, Administration and Internals.",
   levels: [
-    { title: "Core", first: "command-line", summary: "The command line, the history behind it, files, text processing, permissions, processes and bash.", stop: "Stop here if you want to be fluent at the command line and in bash, as a developer, data scientist or robotics engineer." },
-    { title: "Administration", first: "systemd", summary: "Services, packages, storage, networking, SSH, web servers and TLS, security, backups and Ansible.", stop: "Stop here if you run servers, or want a first role in operations, support or DevOps." },
+    { title: "Core", first: "command-line", summary: "The command line, the history behind it, files, text processing, permissions, processes and bash.", stop: "You can stop after this level if you want to be fluent at the command line and in bash, as a developer, data scientist or robotics engineer." },
+    { title: "Administration", first: "systemd", summary: "Services, packages, storage, networking, SSH, web servers and TLS, security, backups and Ansible.", stop: "You can stop after this level if you run servers, or want a first role in operations, support or DevOps." },
     { title: "Internals", first: "syscalls", summary: "System calls, memory, boot and the kernel, access control, containers built by hand, performance and incidents.", stop: "Go this far if you debug below the surface, work with containers, or want to understand the whole machine." },
   ],
   chapters: [
