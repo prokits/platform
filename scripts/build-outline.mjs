@@ -31,6 +31,10 @@ for (const { slug: courseSlug, outline } of plans) {
   need(typeof outline.title === "string" && outline.title.trim(), `${courseSlug}: course has no title`);
   need(typeof outline.summary === "string" && outline.summary.trim(), `${courseSlug}: course has no summary`);
   need(Array.isArray(outline.chapters) && outline.chapters.length > 0, `${courseSlug}: course has no chapters`);
+  for (const level of outline.levels ?? []) {
+    for (const field of ["title", "summary", "stop"]) need(typeof level[field] === "string" && level[field].trim(), `${courseSlug} level "${level.title}": missing ${field}`);
+    need((outline.chapters ?? []).some((chapter) => chapter.slug === level.first), `${courseSlug} level "${level.title}": no chapter "${level.first}"`);
+  }
   for (const [c, chapter] of (outline.chapters ?? []).entries()) {
     const at = `${courseSlug} chapter ${c + 1} (${chapter.slug})`;
     need(SLUG.test(chapter.slug ?? ""), `${at}: bad slug`);
@@ -63,6 +67,9 @@ const lessonLine = (lesson) => {
   return `        { ${parts.join(", ")} },`;
 };
 
+const levelLines = (levels) =>
+  levels ? `\n  levels: [\n${levels.map((l) => `    { title: ${q(l.title)}, first: ${q(l.first)}, summary: ${q(l.summary)}, stop: ${q(l.stop)} },`).join("\n")}\n  ],` : "";
+
 const file = ({ slug, name, from, outline }) => `import type { Course } from "@/lib/course/types";
 
 /**
@@ -75,7 +82,7 @@ export const course: Course = {
   slug: ${q(slug)},
   name: ${q(name)},
   title: ${q(outline.title)},
-  summary: ${q(outline.summary)},
+  summary: ${q(outline.summary)},${levelLines(outline.levels)}
   chapters: [
 ${outline.chapters
   .map(

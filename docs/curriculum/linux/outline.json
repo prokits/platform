@@ -1,6 +1,26 @@
 {
   "title": "Foundations of Linux",
   "summary": "Learn Linux on a real Debian server in your browser: from your first command, through running, securing and repairing services, to the kernel underneath. Three levels: Core, Administration and Internals.",
+  "levels": [
+    {
+      "title": "Core",
+      "first": "command-line",
+      "summary": "The command line, the history behind it, files, text processing, permissions, processes and bash.",
+      "stop": "Stop here if you want to be fluent at the command line and in bash, as a developer, data scientist or robotics engineer."
+    },
+    {
+      "title": "Administration",
+      "first": "systemd",
+      "summary": "Services, packages, storage, networking, SSH, web servers and TLS, security, backups and Ansible.",
+      "stop": "Stop here if you run servers, or want a first role in operations, support or DevOps."
+    },
+    {
+      "title": "Internals",
+      "first": "syscalls",
+      "summary": "System calls, memory, boot and the kernel, access control, containers built by hand, performance and incidents.",
+      "stop": "Go this far if you debug below the surface, work with containers, or want to understand the whole machine."
+    }
+  ],
   "chapters": [
     {
       "slug": "command-line",
@@ -500,9 +520,9 @@
     },
     {
       "slug": "storage",
-      "title": "Disks, filesystems and LVM",
-      "summary": "Find what filled the disk, then add storage the way servers do: partitions, filesystems and mounts, a look inside ext4 and a repair, logical volumes that grow, and a mirrored pair of disks.",
-      "outcome": "After this chapter you can find what is filling a disk, add and mount a disk that survives a reboot, repair an ext4 filesystem, and build and grow LVM volumes and RAID 1 arrays.",
+      "title": "Disks, filesystems, LVM and RAID",
+      "summary": "Find what filled the disk, then add storage the way servers do: partitions, filesystems and mounts, a look inside ext4 and a repair, XFS and Btrfs, logical volumes that grow, and a mirrored pair of disks.",
+      "outcome": "After this chapter you can find what is filling a disk, add and mount a disk that survives a reboot, repair an ext4 filesystem, choose between ext4, XFS and Btrfs, and build and grow LVM volumes and RAID 1 arrays.",
       "lessons": [
         {
           "slug": "disk-space",
@@ -533,6 +553,14 @@
           "title": "Inside ext4: inodes, extents and the journal",
           "summary": "Look inside a filesystem with dumpe2fs and debugfs, then break one on purpose and repair it with e2fsck.",
           "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "xfs-and-btrfs",
+          "title": "XFS and Btrfs",
+          "summary": "Make an XFS filesystem, the Red Hat default, and a Btrfs filesystem with subvolumes and snapshots, and compare them with ext4.",
+          "minutes": 14,
           "kind": "lab",
           "hardware": false
         },
@@ -921,9 +949,9 @@
           "hardware": false
         },
         {
-          "slug": "grub-and-rescue",
-          "title": "GRUB, the kernel command line and rescue modes",
-          "summary": "Change the kernel command line, boot into rescue and emergency modes, and recover a machine that will not boot.",
+          "slug": "rescue-modes",
+          "title": "The kernel command line and rescue modes",
+          "summary": "Boot with a changed kernel command line, use rescue and emergency modes, and recover a machine that will not boot.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false
@@ -985,11 +1013,19 @@
           "hardware": false
         },
         {
-          "slug": "apparmor-and-selinux",
-          "title": "AppArmor and SELinux",
-          "summary": "See mandatory access control refuse what permissions allow, write an AppArmor profile, and read an SELinux denial.",
+          "slug": "apparmor",
+          "title": "AppArmor: confining a program",
+          "summary": "See mandatory access control refuse what permissions allow, and write an AppArmor profile for the station collector.",
           "minutes": 15,
           "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "selinux",
+          "title": "SELinux: labels, types and denials",
+          "summary": "How SELinux labels every file and process on Red Hat systems, how to read a denial, and how to fix one without turning SELinux off.",
+          "minutes": 12,
+          "kind": "article",
           "hardware": false
         },
         {

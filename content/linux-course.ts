@@ -11,6 +11,11 @@ export const course: Course = {
   name: "Linux",
   title: "Foundations of Linux",
   summary: "Learn Linux on a real Debian server in your browser: from your first command, through running, securing and repairing services, to the kernel underneath. Three levels: Core, Administration and Internals.",
+  levels: [
+    { title: "Core", first: "command-line", summary: "The command line, the history behind it, files, text processing, permissions, processes and bash.", stop: "Stop here if you want to be fluent at the command line and in bash, as a developer, data scientist or robotics engineer." },
+    { title: "Administration", first: "systemd", summary: "Services, packages, storage, networking, SSH, web servers and TLS, security, backups and Ansible.", stop: "Stop here if you run servers, or want a first role in operations, support or DevOps." },
+    { title: "Internals", first: "syscalls", summary: "System calls, memory, boot and the kernel, access control, containers built by hand, performance and incidents.", stop: "Go this far if you debug below the surface, work with containers, or want to understand the whole machine." },
+  ],
   chapters: [
     {
       slug: "command-line",
@@ -139,14 +144,15 @@ export const course: Course = {
     },
     {
       slug: "storage",
-      title: "Disks, filesystems and LVM",
-      summary: "Find what filled the disk, then add storage the way servers do: partitions, filesystems and mounts, a look inside ext4 and a repair, logical volumes that grow, and a mirrored pair of disks.",
-      outcome: "After this chapter you can find what is filling a disk, add and mount a disk that survives a reboot, repair an ext4 filesystem, and build and grow LVM volumes and RAID 1 arrays.",
+      title: "Disks, filesystems, LVM and RAID",
+      summary: "Find what filled the disk, then add storage the way servers do: partitions, filesystems and mounts, a look inside ext4 and a repair, XFS and Btrfs, logical volumes that grow, and a mirrored pair of disks.",
+      outcome: "After this chapter you can find what is filling a disk, add and mount a disk that survives a reboot, repair an ext4 filesystem, choose between ext4, XFS and Btrfs, and build and grow LVM volumes and RAID 1 arrays.",
       lessons: [
         { slug: "disk-space", title: "Disk space: df, du and a full disk", summary: "Trace a nightly crash to a full disk, find what filled it, and free space without deleting what matters.", minutes: 15, kind: "lab" },
         { slug: "block-devices", title: "Block devices and partitions", summary: "See how the kernel names disks, what a partition table holds, and why fstab should use UUIDs.", minutes: 14 },
         { slug: "filesystems-and-mounts", title: "Filesystems, mounts and fstab", summary: "Partition and format a new disk, mount it, make it survive a reboot, and move live data onto it.", minutes: 15, kind: "lab" },
         { slug: "ext4-internals", title: "Inside ext4: inodes, extents and the journal", summary: "Look inside a filesystem with dumpe2fs and debugfs, then break one on purpose and repair it with e2fsck.", minutes: 15, kind: "lab" },
+        { slug: "xfs-and-btrfs", title: "XFS and Btrfs", summary: "Make an XFS filesystem, the Red Hat default, and a Btrfs filesystem with subvolumes and snapshots, and compare them with ext4.", minutes: 14, kind: "lab" },
         { slug: "lvm", title: "LVM: volumes that can grow", summary: "Build physical volumes, a volume group and logical volumes, grow a filesystem while it is mounted, and take a snapshot.", minutes: 15, kind: "lab" },
         { slug: "raid", title: "Software RAID with mdadm", summary: "Mirror two disks with mdadm, fail one, rebuild the array, and see why RAID is not a backup.", minutes: 15, kind: "lab" },
       ],
@@ -258,7 +264,7 @@ export const course: Course = {
       outcome: "After this chapter you can explain each stage of boot, recover an unbootable machine, change kernel parameters, manage modules and udev rules, and describe how the kernel is developed and built.",
       lessons: [
         { slug: "boot-process", title: "How Linux boots", summary: "Follow the machine from power to login prompt: firmware, GRUB, the kernel, the initramfs and systemd.", minutes: 15 },
-        { slug: "grub-and-rescue", title: "GRUB, the kernel command line and rescue modes", summary: "Change the kernel command line, boot into rescue and emergency modes, and recover a machine that will not boot.", minutes: 15, kind: "lab" },
+        { slug: "rescue-modes", title: "The kernel command line and rescue modes", summary: "Boot with a changed kernel command line, use rescue and emergency modes, and recover a machine that will not boot.", minutes: 15, kind: "lab" },
         { slug: "initramfs", title: "Inside the initramfs", summary: "Unpack the initramfs, read the script that finds the root filesystem, and rebuild it with a change of your own.", minutes: 13, kind: "lab" },
         { slug: "modules-sysctl-dmesg", title: "Kernel modules, sysctl and dmesg", summary: "Load and inspect kernel modules, read the kernel's messages, and change kernel settings now and at every boot.", minutes: 14, kind: "lab" },
         { slug: "udev", title: "Devices and udev", summary: "Watch devices appear, and write a udev rule that gives the sensor a stable name and the right permissions.", minutes: 14, kind: "lab" },
@@ -273,7 +279,8 @@ export const course: Course = {
       lessons: [
         { slug: "capabilities", title: "Capabilities: root in pieces", summary: "Split root's power into capabilities, let a program bind port 80 without root, and audit what each process holds.", minutes: 14, kind: "lab" },
         { slug: "pam", title: "PAM: how logins are checked", summary: "Read the PAM stacks behind login, ssh and sudo, and add a rule that locks an account after failed passwords.", minutes: 14 },
-        { slug: "apparmor-and-selinux", title: "AppArmor and SELinux", summary: "See mandatory access control refuse what permissions allow, write an AppArmor profile, and read an SELinux denial.", minutes: 15, kind: "lab" },
+        { slug: "apparmor", title: "AppArmor: confining a program", summary: "See mandatory access control refuse what permissions allow, and write an AppArmor profile for the station collector.", minutes: 15, kind: "lab" },
+        { slug: "selinux", title: "SELinux: labels, types and denials", summary: "How SELinux labels every file and process on Red Hat systems, how to read a denial, and how to fix one without turning SELinux off.", minutes: 12, kind: "article" },
         { slug: "auditd", title: "Auditing with auditd", summary: "Record who changed a file and which programs ran, and search the audit log.", minutes: 13, kind: "lab" },
       ],
     },

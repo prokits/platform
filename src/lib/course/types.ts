@@ -25,6 +25,16 @@ export type ChapterMeta = {
   lessons: LessonMeta[];
 };
 
+/** A part of a long course that ends at a sensible place to stop. */
+export type CourseLevel = {
+  title: string;
+  summary: string;
+  /** Who can stop at the end of it. */
+  stop: string;
+  /** Slug of its first chapter. It runs until the next level starts. */
+  first: string;
+};
+
 export type Course = {
   /** URL segment of the course's own page, /courses/<slug>. */
   slug: string;
@@ -32,6 +42,7 @@ export type Course = {
   name: string;
   title: string;
   summary: string;
+  levels?: CourseLevel[];
   chapters: ChapterMeta[];
 };
 
