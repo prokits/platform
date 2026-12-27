@@ -214,3 +214,195 @@ export function Disk({
     </Place>
   );
 }
+
+// A cutaway of one drive. Children share the coordinate system of its top.
+export function OpenDisk({
+  children,
+  ...place
+}: Placement & { children: ReactNode }) {
+  return (
+    <Place {...place}>
+      <Solid
+        face={room.crate}
+        edge={room.crateEdge}
+        depth={83}
+        shadow={17}
+        shape={<rect width={1760} height={290} rx={205} ry={145} />}
+      />
+      <rect
+        x={30}
+        y={15}
+        width={1700}
+        height={260}
+        rx={180}
+        ry={130}
+        fill={room.crateTape}
+      />
+      <Lettering x={880} y={330} style="title" size={56}>
+        Disk
+      </Lettering>
+      {children}
+    </Place>
+  );
+}
+
+// Centre on the binding's contents, leaving the spine or rings to the left.
+export function Ledger({
+  journal = false,
+  committed = 0,
+  ...place
+}: Placement & { journal?: boolean; committed?: number }) {
+  const cover = <rect x={-252} y={-113} width={486} height={259} rx={28} />;
+  return (
+    <Place {...place}>
+      <g transform="translate(0 23)">
+        <Solid face={room.edge} edge={room.edge} shape={cover} depth={7} />
+      </g>
+      <rect x={-239} y={-94} width={465} height={260} rx={24} fill={room.bg} />
+      <rect
+        x={-205}
+        y={158}
+        width={420}
+        height={4}
+        rx={2}
+        fill={room.matEdge}
+      />
+      <Solid
+        face={room.blue}
+        edge={room.edge}
+        shape={cover}
+        depth={7}
+        shadow={0}
+      />
+      {journal ? (
+        [-66, -12, 42, 96].map((y) => (
+          <g key={y} transform={`translate(-228 ${y})`}>
+            <circle r={16} fill={room.edge} />
+            <Solid
+              shape={<rect x={-45} y={-9} width={52} height={16} rx={8} />}
+              face={room.panelInk}
+              edge={room.matEdge}
+              depth={5}
+              shadow={4}
+            />
+          </g>
+        ))
+      ) : (
+        <rect x={-223} y={-113} width={12} height={265} fill={room.edge} />
+      )}
+      <Lettering x={0} y={114} size={55} style="title" colour={room.bg}>
+        {journal ? "Journal" : "Books"}
+      </Lettering>
+      {journal && (
+        <g
+          opacity={committed}
+          transform={`translate(228 ${119 - 18 * (1 - committed)})`}
+        >
+          <Solid
+            face={room.green}
+            edge={room.greenEdge}
+            shape={<circle r={43} />}
+            depth={7}
+          />
+          <path
+            d="M-23 0l16 16L24 -17"
+            stroke={room.bg}
+            strokeWidth={13}
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+    </Place>
+  );
+}
+
+export function JournalEntry({
+  name,
+  bytes,
+  ...place
+}: Placement & { name: string; bytes: number }) {
+  const tag = (
+    <path d="M0 36L32 4Q36 0 44 0H357Q376 0 376 19V53Q376 72 357 72H44Q36 72 32 68Z" />
+  );
+  return (
+    <Place {...place}>
+      <g transform="translate(-188 -44) scale(.86 .78)">
+        <NameLabel x={0} y={0} name={name} size={66} />
+      </g>
+      <g transform="translate(-188 4)">
+        <Solid
+          face={room.bg}
+          edge={room.yellow}
+          depth={7}
+          shadow={6}
+          shape={tag}
+        />
+        <g fill={room.mark}>{tag}</g>
+        <Lettering x={202} y={34} style="title" size={51}>
+          {bytes} bytes
+        </Lettering>
+      </g>
+    </Place>
+  );
+}
+
+// The seats and the travelling batch use the same centres at either end.
+export function FileTiles({
+  layer,
+  ...place
+}: Placement & { layer: "memory" | "disk" | "data" }) {
+  return (
+    <Place {...place}>
+      {[2, 3, 1, 3, 1, 2].map((lines, i) => (
+        <g
+          key={i}
+          transform={`translate(${((i % 3) - 1) * 132} ${i < 3 ? -44 : 44})`}
+        >
+          {layer === "data" ? (
+            <>
+              <Solid
+                face={room.panelCyan}
+                edge={room.cyan}
+                shape={<rect x={-59} y={-39} width={118} height={68} rx={16} />}
+                depth={10}
+                shadow={5}
+              />
+              {Array.from({ length: lines }, (_, j) => (
+                <rect
+                  key={j}
+                  x={-39}
+                  y={-25 + j * 16}
+                  width={j === lines - 1 ? 50 : 78}
+                  height={9}
+                  rx={4}
+                  fill={room.wall}
+                />
+              ))}
+            </>
+          ) : (
+            <>
+              <rect
+                x={-59}
+                y={-31}
+                width={118}
+                height={70}
+                rx={16}
+                fill={layer === "disk" ? room.crateEdge : room.panel}
+              />
+              <rect
+                x={-59}
+                y={-21}
+                width={118}
+                height={60}
+                rx={15}
+                fill={layer === "disk" ? room.crate : room.wallEdge}
+              />
+            </>
+          )}
+        </g>
+      ))}
+    </Place>
+  );
+}

@@ -1,0 +1,93 @@
+[
+  {
+    "text": "What survives a power cut after seq finishes?",
+    "startMs": 0,
+    "endMs": 5000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The kernel accepts 108,894 bytes into memory.\nYour prompt returns.",
+    "startMs": 5000,
+    "endMs": 11000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Two seconds later, new.txt is missing from the disk.",
+    "startMs": 11000,
+    "endMs": 16500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "On gull, ext4 records names and inodes\nin its journal every 5 seconds.",
+    "startMs": 16500,
+    "endMs": 23000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "At 7 seconds, the disk holds an empty file.",
+    "startMs": 23000,
+    "endMs": 28500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Here the bytes take about half a minute.\nThe power fails at 7 seconds.",
+    "startMs": 28500,
+    "endMs": 35500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "At restart, ext4 replays the journal.",
+    "startMs": 35500,
+    "endMs": 40500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The filesystem is consistent. new.txt is empty.",
+    "startMs": 40500,
+    "endMs": 46000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Write the file again, then run sync new.txt.",
+    "startMs": 46000,
+    "endMs": 52000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "sync calls fsync and waits.",
+    "startMs": 52000,
+    "endMs": 57000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "First, the kernel writes the bytes to disk.",
+    "startMs": 57000,
+    "endMs": 62000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Then ext4 commits the journal entry.\nYour prompt returns.",
+    "startMs": 62000,
+    "endMs": 68000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "After another power cut, the whole file survives.\nWait for fsync to succeed.",
+    "startMs": 68000,
+    "endMs": 75000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

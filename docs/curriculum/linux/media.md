@@ -261,17 +261,25 @@ On the course machine the C library implements `fork` with `clone`. The trace sh
 
 ### V15 `power-cut`: What a power cut leaves (10.4, 75 s)
 
-Every number was measured on gull (10-storage.md, 10.4): `seq 20000 > new.txt` writes 108,894 bytes to an ext4 filesystem, and copies of the disk taken 2 seconds, 7 seconds and half a minute later are what a power cut at that moment would leave.
+[Film](../../../public/media/video/linux-power-cut.mp4) | [Poster](../../../public/media/video/linux-power-cut.jpg) | [Captions](../../../video/src/videos/linux-power-cut/captions.json)
+
+On `gull` ([10.4](chapters/10-storage.md)), `seq 20000 > new.txt` writes 108,894 bytes. Copies of the mounted ext4 image show no file after 2 seconds, an empty file after 7 seconds and the whole file after about 35 seconds. A copy taken straight after `sync new.txt` has the whole file. These are observations on this machine, not deadlines. The film stretches the wait in `fsync` and uses the same view of a fresh image for the second run.
 
 | # | Time | Picture | Caption |
 |---|---|---|---|
-| 1 | 0 to 9 | A terminal: `seq 20000 > new.txt`, the prompt is back at once, `ls` says 108894. Below it the kernel slab with a row of memory tiles, and under that a disk with three places on it: books, journal, blocks | "A program writes a file. The prompt is back at once, and ls shows 108,894 bytes." |
-| 2 | 9 to 20 | The bytes fall from the program into memory tiles and stay there. The disk is as it was | "The bytes are in memory. On the disk there is nothing yet." |
-| 3 | 20 to 32 | Five seconds later a card with the name `new.txt` and "0 bytes" goes into the journal, then a commit mark behind it | "Every 5 seconds ext4 notes changes to names and files in its journal. The bytes wait longer, up to about half a minute." |
-| 4 | 32 to 40 | The light goes out. The memory tiles are empty, the disk keeps what it has | "Now the power fails. Memory forgets everything." |
-| 5 | 40 to 52 | The light comes back. The journal's entry is carried into the books. Terminal: `ls -l`: 0 bytes | "At the next start ext4 replays the journal. Names and files fit together, and new.txt is empty." |
-| 6 | 52 to 67 | Again, with `sync new.txt` after the write: the bytes go down to the blocks first, then the card (108,894 bytes) and its commit mark into the journal, then the prompt comes back. The power fails, comes back: the whole file | "With sync, the bytes go first and the journal second, and the program waits for both. Now the power may fail." |
-| 7 | 67 to 75 | The two disks side by side | "The journal keeps the filesystem in one piece. Your data is safe only once it is synced." |
+| 1 | 0 to 5 | Type `seq 20000 > new.txt` at `learner@gull:~$`. Below the kernel slab sit the books, journal and empty blocks of one disk | "What survives a power cut after seq finishes?" |
+| 2 | 5 to 11 | The name, size tag and cyan tiles stop in memory. The `write` token turns green, then the prompt returns | "The kernel accepts 108,894 bytes into memory. Your prompt returns." |
+| 3 | 11 to 16.5 | The clock reads `2 s`. Nothing on the disk has changed | "Two seconds later, new.txt is missing from the disk." |
+| 4 | 16.5 to 23 | At `5 s` the name and a `0 bytes` tag drop into the journal. A green tick marks the commit | "On gull, ext4 records names and inodes in its journal every 5 seconds." |
+| 5 | 23 to 28.5 | At `7 s` compare the two sizes. All six cyan tiles are still in memory | "At 7 seconds, the disk holds an empty file." |
+| 6 | 28.5 to 35.5 | The room darkens. The terminal goes blank and memory empties. The disk keeps the marked entry | "Here the bytes take about half a minute. The power fails at 7 seconds." |
+| 7 | 35.5 to 40.5 | The light returns. The name and size travel from the journal into the books | "At restart, ext4 replays the journal." |
+| 8 | 40.5 to 46 | `wc -c new.txt` prints `0 new.txt`. The block sockets are empty | "The filesystem is consistent. new.txt is empty." |
+| 9 | 46 to 52 | Repeat the write on a fresh image. Type `sync new.txt` with the full file in memory | "Write the file again, then run sync new.txt." |
+| 10 | 52 to 57 | An orange `fsync` token sits on the slab. No new prompt | "sync calls fsync and waits." |
+| 11 | 57 to 62 | A copy of the cyan tiles drops into the block sockets. The journal is still empty | "First, the kernel writes the bytes to disk." |
+| 12 | 62 to 68 | The journal receives `new.txt` and `108894 bytes`, then the tick. Only then do `fsync = 0` and the prompt appear | "Then ext4 commits the journal entry. Your prompt returns." |
+| 13 | 68 to 75 | Blackout and replay in the same places. The blocks stay full. `wc -c new.txt` prints `108894 new.txt` | "After another power cut, the whole file survives. Wait for fsync to succeed." |
 
 **Fallback.** The table of 10.4 and the learner's own copies of a mounted image.
 

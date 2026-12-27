@@ -9,6 +9,9 @@ Use `enter` or `ramp` for 0 to 1 progress. Placed objects rise 18 px as they app
 - `Directory` takes local children. The three name centres in V4 are at y 185, 311 and 437. Each `NameLabel` starts at its left edge and vertical centre. Its socket is 394 px to the right, or 42 px with the `left` prop. Set `size` for a longer file name.
 - `FileCard` takes local children, including `InodeTag`. The tag socket is at (44, 79) or (44, 43) for a compact tag without a number. Change `links` halfway through a `turn`. Keep the path text on a symbolic link's card separate from the name in the directory.
 - `Disk` is centred on its top. Supply nine block heights from 0 to 1 in row order.
+- `OpenDisk` takes local children on a 1760 by 290 px top with an 83 px front edge. In V15 the books, journal and blocks sit at (340, 93), (880, 93) and (1410, 93).
+- Centre a `Ledger` on the spot where an entry lands. Set `journal` for the ring binding and animate `committed` from 0 to 1 for the green seal. `JournalEntry` pairs a `name` label with the inode's size in `bytes`. Move the pair, not the contents, when replaying the journal.
+- `FileTiles` uses `layer="memory"` or `layer="disk"` for empty seats. Place `layer="data"` at the same centre for a full batch. The six tiles represent the file's contents, not a count of pages or blocks. Move a copy to disk during writeback and remove only the memory copy at power loss.
 
 ## Keypress
 
