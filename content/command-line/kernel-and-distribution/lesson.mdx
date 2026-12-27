@@ -1,0 +1,228 @@
+<Lesson machine>
+
+<Step>
+
+What is gull running? Ask it three times.
+
+```console
+learner@gull:~$ uname
+Linux
+learner@gull:~$ ls --version
+ls (GNU coreutils) 9.7
+[...]
+learner@gull:~$ cat /etc/os-release
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+NAME="Debian GNU/Linux"
+VERSION_ID="13"
+[...]
+```
+
+<Try>Run the three commands on your machine.</Try>
+
+<Quiz>
+
+Linux, GNU, Debian. Which answer is right?
+
+<Option feedback="uname names one part of the system: the kernel. ls is not in it.">Linux. The other two are brand names for it</Option>
+<Option feedback="Debian chose the parts and put them together, but it wrote neither the kernel nor ls.">Debian. It made the whole system</Option>
+<Option correct>All three. Each names a different part of the system</Option>
+<Option feedback="Nothing disagrees. The three commands ask about three different things.">None. The machine has been set up inconsistently</Option>
+
+<Explain>
+
+`uname` asks the kernel. `ls --version` asks one of the programs that run on it. `/etc/os-release` is a file written by the people who assembled both into something you can install.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The kernel
+
+The <Term def="The program that starts first, controls the hardware, and shares it between all the other programs. Linux is a kernel.">kernel</Term> is one program. It is loaded when the machine starts and stays in memory until it is switched off. It alone may touch the hardware. Every other program asks it for what it needs: open this file, start that program, send these bytes. On disk it is one compressed file:
+
+```console
+learner@gull:~$ ls -lh /boot/vmlinuz-6.1.0-59-686
+-rw-r--r-- 1 root root 5.5M Mar 14  2025 /boot/vmlinuz-6.1.0-59-686
+```
+
+`uname -r` prints the release of the kernel that is running. Debian writes it like this:
+
+<CommandParts
+  parts={[
+    { text: "6.1", label: "Series", note: "The kernel's version, from Torvalds and the other kernel developers. A new one comes out about every nine weeks, and some are kept up for years. 6.1 is one of those." },
+    { text: ".0-" },
+    { text: "59", label: "Build", note: "Debian's own count of its updates to this kernel." },
+    { text: "-" },
+    { text: "686", label: "Kind", note: "The processors it is built for: here 32-bit x86. On most servers you will see `amd64`, which is 64-bit x86 from AMD or Intel." },
+  ]}
+/>
+
+{/* F-C09: a new mainline kernel every nine weeks in 2026. F-C01: 6.1 is longterm. */}
+
+<MachineAnswer compute="kernel-version" kind="text" hint="Run uname -v and look after the word Debian. The answer has three numbers with dots between them." explain="`uname -v` ends in `Debian 6.1.195-1 (2026-12-16)`. This is the 195th update that the kernel developers made to 6.1, in Debian's first packaging of it. On kernel.org the newest was 6.1.196 in December 2026.">
+
+The `.0` in `6.1.0` never changes, so it hides which 6.1 this really is. `uname -v` tells you. Which one is it?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Everything else: the userland
+
+A kernel gives you no prompt, no `ls` and no editor. Those are ordinary programs that run on it, together called the <Term def="All the programs and libraries that run on a kernel: the shell, ls, the editor, the web server.">userland</Term>. In the notes to his first release, in September 1991, Torvalds wrote:
+
+> Sadly, a kernel by itself gets you nowhere. To get a working system you need a shell, compilers, a library etc. {/* F-L04 */}
+
+Most of what he used came from the GNU project, and most of what you have typed so far is GNU still: `bash`, `ls`, `cat`. Others are not. `man`, `less`, `ssh` and `systemctl` each come from a project of their own.
+
+<Sort
+  buckets={["Kernel", "Userland"]}
+  items={[
+    { text: "Decides which program runs next", bucket: "Kernel" },
+    { text: "Prints the prompt", bucket: "Userland" },
+    { text: "Drives the disk", bucket: "Kernel" },
+    { text: "Refuses to let you open /etc/shadow", bucket: "Kernel" },
+    { text: "Sorts the names that ls prints", bucket: "Userland" },
+    { text: "Shows you a manual page", bucket: "Userland" },
+  ]}
+  explain="The kernel shares out the hardware and guards it. When cat printed Permission denied, the kernel had refused, and cat passed the message on. Anything you could replace with another program of the same kind is userland."
+>
+
+Who does it?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## The distribution
+
+A <Term def="A Linux kernel and a userland, chosen, built, tested and updated together by one team. Debian, Ubuntu, Fedora and Arch are distributions.">distribution</Term> turns hundreds of separate projects into one system. Debian picks a version of each, compiles it, tests them together, and sends out repairs for as long as it promised to. It delivers them as **packages**, and it keeps a record of which package every file came from:
+
+```console
+learner@gull:~$ dpkg -S /usr/bin/ls
+coreutils: /usr/bin/ls
+```
+
+<MachineAnswer compute="package-of-ps" kind="text" hint="Ask dpkg -S about /usr/bin/ps. The name before the colon is the package." explain="`ps`, which lists the running programs, comes from the package `procps`. So do `free`, `top` and `uptime`. A package often has a different name from the programs in it, which is why `dpkg -S` is worth knowing.">
+
+`/usr/bin/ps` is on this machine too. Which package did it come from?
+
+</MachineAnswer>
+
+<Reveal label="Which distributions will you meet?">
+
+| Distribution | Where you meet it | Packages |
+|---|---|---|
+| Debian, Ubuntu | servers, cloud machines, robots, desktops | `.deb`, with `apt` |
+| Red Hat Enterprise Linux, Fedora | companies; Fedora is where new versions appear first | `.rpm`, with `dnf` |
+| Alpine | containers | `.apk`, with `apk` |
+| Arch | desktops of people who want everything new | `pacman` |
+
+The kernel is the same project in all of them, and nearly everything in this course works in all of them. What differs is the versions, the package tools and some file locations. <See item="packages/other-package-managers" start /> compares them.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When the parts come from different places
+
+The kernel and the userland are separate, and gull shows it. Its programs are Debian 13's. Its kernel is not.
+
+Debian 13 no longer has a kernel for 32-bit PCs, and a 32-bit PC is what runs in your browser. {/* F-C07 */} So gull uses the 32-bit kernel of Debian 12, which gets repairs until June 2028. {/* F-C06 */} The two get along because the kernel's side of the bargain hardly ever changes: a program that ran on an old kernel keeps running on a new one. The programs say how old it may be:
+
+```console
+learner@gull:~$ file /usr/bin/ls
+/usr/bin/ls: [...] for GNU/Linux 3.2.0, stripped
+```
+
+Any kernel from 3.2 on will do. Containers depend on the same fact: many userlands, one kernel.
+
+<Quiz>
+
+Suppose you read: "A hole in Linux 6.1 is closed in version 6.1.190." Which command tells you whether the kernel gull is running has the repair?
+
+<Option feedback="That file is about the distribution. It would say Debian 13 with any kernel at all.">`cat /etc/os-release`</Option>
+<Option feedback="It prints 6.1.0-59-686. The 59 is Debian's own count, and nobody outside Debian uses it.">`uname -r`</Option>
+<Option correct>`uname -v`</Option>
+<Option feedback="That is the version of ls, a userland program. It has its own holes and its own repairs.">`ls --version`</Option>
+
+<Explain>
+
+`uname -v` says 6.1.195, which is later than 6.1.190, so the repair is in. It asks the **running** kernel. A newer one may be installed already and waiting for a restart, which is a common reason for a server that is updated and still open to attack.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How long will it be looked after?
+
+A server runs for years, so ask of every distribution: until when does it get repairs? After that date, new holes stay open.
+
+| Release | Out since | Repairs until |
+|---|---|---|
+| Debian 13 | August 2025 | August 2028, then volunteers until June 2030 |
+| Debian 12 | June 2023 | June 2028 |
+| Ubuntu 24.04 LTS | April 2024 | May 2029, longer for a fee |
+| Ubuntu 26.04 LTS | April 2026 | May 2031, longer for a fee |
+
+{/* F-C05, F-C06, F-C02, F-C03 */}
+
+<NumericAnswer answer={2028} tolerance={0} hint="Read the row for Debian 12: that is where this kernel comes from." explain="The kernel comes from Debian 12, whose repairs end in June 2028. The programs are looked after for longer. A system is only as safe as the part that loses its support first.">
+
+`/etc/os-release` says that gull is Debian 13. In which year does its **kernel** stop getting repairs?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+An Android phone runs a Linux kernel. You connect to its shell, and `ls --version` answers `toybox`. What does that tell you?
+
+<Option feedback="The kernel does not care which ls runs on it. uname would still say Linux.">The phone is not really running Linux</Option>
+<Option correct>It has the same kind of kernel and a different userland</Option>
+<Option feedback="toybox is a program with many small commands in it. It is not a kernel, and not a whole system either.">Its kernel is called toybox</Option>
+<Option feedback="The answer came from ls, so ls is there, and it works.">`ls` is missing</Option>
+
+<Explain>
+
+The kernel is Linux. {/* F-L38, F-C16 */} The GNU tools were left out, and a smaller set took their place. This is why some people say **GNU/Linux** for a system like gull's, as `uname -a` and Debian do, and why others say that Linux is enough. {/* F-G07, F-G08 */}
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- **Linux** is the kernel: one program that runs the hardware. `uname -r` and `uname -v` ask the one that is running.
+- The **userland** is every program on top of it. Much of it comes from GNU.
+- A **distribution** builds, tests and repairs both. `/etc/os-release` names it, and `dpkg -S FILE` names the package a file came from.
+- Each part has its own version, and its own last day of repairs.
+
+</Recap>
+
+<Reveal label="Optional: on your own Linux">
+
+Run `uname -r` and `cat /etc/os-release`. Under WSL the kernel's name ends in `microsoft-standard-WSL2`: it is Microsoft's build of Linux, with Ubuntu's or Debian's programs on it. On a Raspberry Pi, `uname -m` says `aarch64`, which is 64-bit ARM.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

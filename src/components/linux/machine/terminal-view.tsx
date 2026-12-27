@@ -100,6 +100,16 @@ export function TerminalView({ className, handle, autoFocus = false }: { classNa
     };
   }, [autoFocus]);
 
+  // On Windows and Linux, browsers keep Ctrl+W for themselves and close the tab. A shell uses it all the time, so ask first.
+  useEffect(() => {
+    if (/Mac|iP/.test(navigator.platform)) return;
+    const ask = (event: BeforeUnloadEvent) => {
+      if (host.current?.contains(document.activeElement)) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, []);
+
   // The machine was restarted: what is on the screen belongs to the old one.
   useEffect(() => {
     screen.current?.reset();
