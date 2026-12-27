@@ -1,0 +1,378 @@
+<Lesson machine>
+
+<Step>
+
+The harbour wants to see the weather station in a browser. Its page has been on gull since the server was set up, in `/var/www/station`. A browser asks port 80, and nobody answers there:
+
+```console
+learner@gull:~$ curl http://127.0.0.1/
+curl: (7) Failed to connect to 127.0.0.1 port 80 after 16 ms: Could not connect to server
+```
+
+That is the work of a web server. Look before you install one. These four change nothing and need no `sudo`. `q` leaves the pager.
+
+| To find out | Ask |
+|---|---|
+| What there is | `apt search web server` |
+| What it is | `apt show nginx` |
+| Which version, from where | `apt policy nginx` |
+| What would happen on gull | `apt install -s nginx` |
+
+`-s` simulates. For nginx two packages would come, and none would go. That is not always so.
+
+<MachineAnswer compute="lost" kind="text" hint="Simulate it, and look below `REMOVING:`." explain="Both set the clock, and there can be only one of them: `apt show chrony` has the line `Conflicts: time-daemon`. An installation can take something away. `apt` says so before it starts.">
+
+Which package would gull lose if you installed `chrony`?
+
+</MachineAnswer>
+
+<Reveal label="And when apt cannot do it?">
+
+`sl` is in gull's source. A library that it needs is not:
+
+```console
+learner@gull:~$ apt install -s sl
+[...]
+Unsatisfied dependencies:
+ sl : Depends: libncurses6 (>= 6) but it is not installable
+Error: Unable to correct problems, you have held broken packages.
+[...]
+```
+
+Go to the line with `Depends:`. It says who needs what. You will meet it with a mirror that is only half copied, with sources of two releases mixed, and with packages from elsewhere. Find the source that has the missing one. `dpkg --force-depends` would install `sl` without its library. It would not start, and `apt` would refuse everything else until you had mended that.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Installed, and then?
+
+<Try>Run `sudo apt install nginx`. `apt` shows its plan again and asks. Enter means yes.</Try>
+
+It takes about half a minute on gull. Read on while it runs:
+
+| It prints | What happens |
+|---|---|
+| `Unpacking nginx` | The files go to their places |
+| `Setting up nginx` | The package's `postinst` runs, as root |
+| `Processing triggers for man-db` | Another package wants to know: the index of the manual is made again |
+
+Two kinds of lines look like faults and are none. `debconf` would like to draw a window for its questions, and does without. `systemd-ssh-generator` looks for a connection that only some virtual machines have.
+
+<Quiz>
+
+The files are in place, and nobody has typed `systemctl`. What is nginx doing?
+
+<Option feedback="So it is on Fedora and Red Hat's systems. Debian's packages do it for you, in their `postinst`.">Nothing. A service waits until somebody starts it</Option>
+<Option feedback="Look for `Created symlink` in the output. That is the link that `systemctl enable` makes.">It runs, but only until gull is switched off</Option>
+<Option correct>It runs, and will after every start of gull</Option>
+
+<Explain>
+
+`systemctl status nginx` and `curl http://127.0.0.1/` say the same: "Welcome to nginx!". On a server in the internet, that page is open to everybody from this moment, with settings that nobody has looked at. If you want to look at them first, run `sudo systemctl mask nginx` before the installation. Afterwards `unmask` it and `enable --now`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What came with it?
+
+```bash
+dpkg -L nginx
+dpkg -L nginx-common | grep etc
+ls -l /etc/nginx/sites-enabled
+```
+
+`nginx` brought the program, `nginx-common` its unit and its settings. A site is a file in `sites-available`. nginx reads what is in `sites-enabled`, and a link there switches a site on. This is Debian's arrangement, not nginx's: `grep include /etc/nginx/nginx.conf` shows the line that sends it there.
+
+The link `default` leads to the site that welcomed you. Whose is it?
+
+```console
+learner@gull:~$ dpkg -S /etc/nginx/sites-enabled/default
+dpkg-query: no path found matching pattern /etc/nginx/sites-enabled/default
+```
+
+<Quiz>
+
+How did the link get there?
+
+<Option correct>A script in the package made it</Option>
+<Option feedback="nginx only reads there. Without the link it would have had no site to start with.">nginx made it when it first started</Option>
+<Option feedback="It finds links too. `dpkg -S /usr/bin/pkill` says `procps`, and that is a link to `pgrep`.">It was in the package, but `dpkg -S` finds no links</Option>
+
+<Explain>
+
+`grep 'ln -s' /var/lib/dpkg/info/nginx-common.postinst` shows the line. `dpkg` writes down what it unpacks. It does not see what a script makes. The welcome page, `/var/www/html/index.nginx-debian.html`, came the same way and is nobody's either.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The settings are yours
+
+`nginx-common` also brought a rule for `logrotate`: keep nginx's logs for 14 days. Make it 60. Then ask whether the package's files are still as they came:
+
+```bash
+sudo sed -i 's/rotate 14/rotate 60/' \
+  /etc/logrotate.d/nginx
+dpkg -V nginx-common
+```
+
+<CommandParts
+  parts={[
+    { text: "??5??????", label: "Checks", note: "Nine places for nine checks. `5` says that the content has another checksum. `?` was not checked." },
+    { text: "c", label: "Conffile", note: "A file with settings." },
+    { text: "/etc/logrotate.d/nginx", label: "File" },
+  ]}
+/>
+
+So you can find out, months later, what somebody has changed. Give `-V` a name. Without one it checks every package, and on gull that takes most of a minute. For a <Term def="A file with settings that a package brings and dpkg watches. If you have changed it, no update overwrites it without asking.">conffile</Term>, `dpkg` also keeps the checksum it had when it came.
+
+<Quiz>
+
+The next `nginx-common` brings the same rule with 30 days. What becomes of your 60?
+
+<Option feedback="So it goes with programs. For a conffile `dpkg` compares the checksums before it writes.">They are gone, because an update replaces files</Option>
+<Option feedback="They would stay without a word if the package's own file were the same as before. This time both sides have changed it.">They stay, and nobody tells you about the 30</Option>
+<Option correct>`dpkg` stops and asks which you want</Option>
+
+<Explain>
+
+`Y` takes the new file, `N` or Enter keeps yours, `D` shows how they differ. If only one side has changed the file, there is nothing to ask.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="What the question looks like">
+
+We made such a package to try it:
+
+```text
+Configuration file '/etc/logrotate.d/nginx'
+ ==> Modified (by you or by a script) since installation.
+ ==> Package distributor has shipped an updated version.
+   What would you like to do about it ?  Your options are:
+    Y or I  : install the package maintainer's version
+    N or O  : keep your currently-installed version
+      D     : show the differences between the versions
+      Z     : start a shell to examine the situation
+ The default action is to keep your current version.
+*** nginx (Y/I/N/O/D/Z) [default=N] ?
+```
+
+After `N` the new one lies beside yours, as `nginx.dpkg-dist`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Take it away again
+
+You will want nginx back in a moment. Remove it once all the same, to see what that leaves. First say what you expect of `sudo apt remove nginx`:
+
+<Sort
+  buckets={["Gone", "Still there"]}
+  items={[
+    { text: "The program /usr/sbin/nginx", bucket: "Gone" },
+    { text: "The package nginx-common", bucket: "Still there" },
+    { text: "Your 60 days", bucket: "Still there" },
+    { text: "The answer on port 80", bucket: "Gone" },
+    { text: "The logs in /var/log/nginx", bucket: "Still there" },
+    { text: "The welcome page in /var/www/html", bucket: "Still there" },
+  ]}
+  explain="You named one package, and it had the program and its manual page. Before they went, a script stopped the service. The settings, the logs and the other package are as they were."
+>
+
+What does `apt remove nginx` take?
+
+</Sort>
+
+Now run it, and look:
+
+```bash
+sudo apt remove nginx
+dpkg -l | grep nginx
+curl http://127.0.0.1/
+ls /etc/nginx /var/www/html
+```
+
+</Step>
+
+<Step>
+
+## Two letters
+
+You asked for `nginx`. `nginx-common` came because `nginx` needed it, and `apt` made a note of that. Now nobody needs it:
+
+```bash
+sudo apt autoremove
+dpkg -l | grep nginx
+```
+
+It is still in the list, with other letters in front. Before, they were `ii`.
+
+<CommandParts
+  parts={[
+    { text: "r", label: "Wanted", note: "What was last asked for: `i` to install, `r` to remove." },
+    { text: "c", label: "Is there", note: "`i` all of it. `c` only the conffiles." },
+    { text: "  nginx-common" },
+  ]}
+/>
+
+| After `apt` | Takes | Settings |
+|---|---|---|
+| `remove nginx` | `nginx` | Stay |
+| `autoremove` | What came for others and is not needed now | Stay |
+| `purge nginx` | `nginx` | Its own go. Here it has none |
+| `autopurge nginx` | Both | Go |
+
+<Quiz>
+
+On another server, nginx no longer starts because of a mistake in `nginx.conf`. Somebody removes both packages with `apt remove` and installs nginx again. What do they have now?
+
+<Option feedback="The old file was never away, and it counts as changed. `dpkg` keeps it, as in an update.">An nginx with the settings of the package</Option>
+<Option correct>An nginx that does not start</Option>
+<Option feedback="`remove` leaves conffiles alone. If you had deleted the file by hand, that would be right: `dpkg` takes that for a wish of yours.">An nginx without an `nginx.conf`</Option>
+
+<Explain>
+
+It takes a purge to be rid of the settings. Look first at what a purge would run:
+
+```console
+learner@gull:~$ grep 'rm -rf' /var/lib/dpkg/info/nginx-common.postrm
+    rm -rf /var/lib/nginx /var/log/nginx /etc/nginx
+```
+
+All of `/etc/nginx` goes, with the sites that you wrote yourself, and the logs go too. The welcome page stays, because no script takes it away.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The station's site
+
+The station's software came with a site file, `/usr/local/share/station/nginx-site.conf`:
+
+```nginx
+# The page of the weather station.
+server {
+    listen 127.0.0.1:80;
+    server_name _;
+    root /var/www/station;
+    index index.html;
+}
+```
+
+`root` names the directory that the files come from. <See item="web-and-tls/nginx" start /> explains the rest. nginx reads its files when it starts. `sudo nginx -t` looks for mistakes in them, and `sudo systemctl restart nginx` puts them to use.
+
+There is also a `cowsay` on gull, though you have only ever unpacked one.
+
+<TaskCheck lab="site">
+
+nginx is installed and starts with gull. It serves the station's page on port 80, and no other site is enabled. The site file is `station` in `sites-available`, as it is above or as you like it better. Keep the name for later lessons. `cowsay` is no longer installed.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Three things have to be right: the packages, what is in `sites-enabled`, and what the nginx that is running has read. Which command shows you each of them?</Hint>
+
+<Hint>`ls -l /etc/nginx/sites-enabled` should show one link, called `station`. If `sudo nginx -t` finds no mistake and `curl http://127.0.0.1/` still gives the wrong page, nginx has not read the files since you changed them.</Hint>
+
+<Hint>`sudo apt install nginx`, half a minute again. Copy the file with `sudo cp /usr/local/share/station/nginx-site.conf /etc/nginx/sites-available/station` and enable it with `sudo ln -s /etc/nginx/sites-available/station /etc/nginx/sites-enabled/`. Write out both paths, because a link is followed from where it lies. Then `sudo rm /etc/nginx/sites-enabled/default`, which takes the link and leaves the file, `sudo nginx -t` and `sudo systemctl restart nginx`. Last, `sudo apt purge cowsay`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## What has happened here?
+
+gull now serves the page to itself. The page says `no data`, because nobody passes its questions on to the API. That comes in <See item="web-and-tls/nginx" />. Whether the harbour can open it has not been tried: we have not left this machine yet.
+
+What did all this change on gull? `apt` has kept a log:
+
+```console
+learner@gull:~$ less /var/log/apt/history.log
+[...]
+Start-Date: 2027-01-05  09:04:47
+Commandline: apt remove nginx
+Requested-By: learner (1000)
+Remove: nginx:i386 (1.26.3-3+deb13u12)
+End-Date: 2027-01-05  09:04:49
+```
+
+<MachineAnswer compute="arrived" kind="text" placeholder="Hours:minutes" hint="An entry begins with `Start-Date:`. Find the one with `cowsay` after `Install:`." explain="Its command was `apt-get install -y cowsay`. If there is no `Requested-By:`, root did it without `sudo`. It was this page, when you opened the lesson.">
+
+Somebody installed `cowsay` before you typed anything. At what time?
+
+</MachineAnswer>
+
+When something worked yesterday and does not work today, look here first.
+
+| In `/var/log` | What it has |
+|---|---|
+| `apt/history.log` | Each command, and the packages it changed |
+| `apt/term.log` | What was printed meanwhile, errors too |
+| `dpkg.log` | Every step of every package, also without `apt` |
+
+</Step>
+
+<Step>
+
+## The same round, for years
+
+Look, install, see what came, change what is yours, remove, read the log. Two cases go another way:
+
+- **In a script**, `apt-get` and `dpkg-query -W` take the place of `apt` and `dpkg -l`. `apt list | cat` warns you itself: `apt does not have a stable CLI interface`. With `DEBIAN_FRONTEND=noninteractive` and `-y` nobody is asked.
+- **With a `.deb` from a web page**, use `sudo apt install ./FILE.deb`. It fetches what the package needs from gull's source. `dpkg -i` does not, and leaves it unpacked and not set up. No signature covers such a file: see <See item="packages/packages-and-repositories" />.
+
+<Quiz>
+
+On an old server, `dpkg -l` has a line that begins with `rc  chrony`. What is there of chrony?
+
+<Option feedback="Whether a service runs is not in this list. An installed one has `ii`, running or not.">The program, but it does not run</Option>
+<Option feedback="After a purge there would be nothing left, and no line either.">Nothing. The line is all there is</Option>
+<Option correct>Its settings</Option>
+<Option feedback="Then its letters are `iF`, for a setup that failed.">The files, but its setup went wrong</Option>
+
+<Explain>
+
+Somebody removed it and did not purge it. If chrony is installed there again, it starts with those settings. `dpkg -l | grep ^rc` lists all such remains.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `apt install -s` says what would come and what would go. Nothing has changed yet.
+- On Debian a service runs as soon as it is installed.
+- `remove` takes the files and leaves the settings, `purge` takes both, `autoremove` takes what nobody needs any more.
+- An update asks before it replaces a conffile that you have changed. `dpkg -V NAME` finds those files.
+
+</Recap>
+
+Eleven packages on gull are still older than those in its source. <See item="packages/updates" start /> brings them up to date.
+
+</Step>
+
+</Lesson>

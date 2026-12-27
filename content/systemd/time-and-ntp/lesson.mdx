@@ -1,0 +1,391 @@
+import { NtpExchange } from "./ntp-exchange";
+
+<Lesson machine>
+
+<Step>
+
+Every night at 00:05 the archive runs. In <See item="systemd/timers-and-cron" /> you set that time without saying whose it is. Ask gull what it goes by:
+
+```console
+learner@gull:~$ timedatectl
+               Local time: Tue 2027-01-05 09:00:26 UTC
+           Universal time: Tue 2027-01-05 09:00:26 UTC
+                 RTC time: Tue 2027-01-05 09:00:25
+                Time zone: Etc/UTC (UTC, +0000)
+System clock synchronized: no
+              NTP service: inactive
+          RTC in local TZ: no
+```
+
+Universal time, UTC, is the same everywhere on Earth. Local time is what the clocks on the wall show. On gull the two are equal, because its time zone is UTC.
+
+<Quiz>
+
+Suppose somebody sets gull's zone to `Asia/Kolkata`, where clocks are 5 hours 30 minutes ahead of UTC. What changes?
+
+<Option feedback="The collector writes UTC, whatever the zone is. That is what the `Z` at the end of each time says.">The times in the readings are 5 hours 30 minutes later from then on</Option>
+<Option correct>The archive starts 5 hours 30 minutes earlier</Option>
+<Option feedback="The clock counts on as before. A zone only says how its time is read.">gull's clock is put forward by 5 hours 30 minutes</Option>
+
+<Explain>
+
+A timer without a zone goes by local time. You can ask without changing gull, because an expression may end in a zone:
+
+```console
+learner@gull:~$ systemd-analyze calendar "00:05 Asia/Kolkata"
+  Original form: 00:05 Asia/Kolkata
+Normalized form: *-*-* 00:05:00 Asia/Kolkata
+    Next elapse: Tue 2027-01-05 18:35:00 UTC
+       From now: 9h left
+```
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What gull counts
+
+The kernel does not count hours or days. It counts seconds since the beginning of 1970 in UTC, as Unix has since 1973. {/* F-U18 */} `date` turns the number into a date. Yours will be a little larger:
+
+```console
+learner@gull:~$ n=$(date +%s); echo $n
+1799139628
+learner@gull:~$ TZ=Asia/Kolkata date -d @$n
+Tue Jan  5 02:30:28 PM IST 2027
+learner@gull:~$ TZ=America/New_York date -d @$n
+Tue Jan  5 04:00:28 AM EST 2027
+```
+
+One moment, printed twice. A <Term def="The rules by which a place turns UTC into local time, with every change it has made to them.">time zone</Term> is a file with rules, and `/etc/localtime` is a link to gull's:
+
+```console
+learner@gull:~$ readlink /etc/localtime
+/usr/share/zoneinfo/Etc/UTC
+```
+
+Governments change these rules. The files come in the package `tzdata`, which needs its updates like any other. Mind the spelling, too: with `TZ=Asia/Calcuta`, `date` prints the time in UTC and reports no error.
+
+<MachineAnswer compute="kathmandu" kind="text" placeholder="Hours:minutes" hint="`date -d @1800000000` prints that second in gull's zone. Put `TZ=Asia/Kathmandu` in front." explain="In UTC it is 08:00. Nepal is 5 hours 45 minutes ahead. An offset need not be a whole number of hours, so leave the sum to the zone file.">
+
+Second 1,800,000,000 comes on 15 January 2027. What time is it then in Kathmandu? The zone is `Asia/Kathmandu`.
+
+</MachineAnswer>
+
+<Reveal label="Does every minute have 60 seconds?">
+
+In UTC, 27 minutes since 1972 have had 61. The last of these leap seconds was 23:59:60 on 31 December 2016. {/* F-A57 */} gull's count has no number for it:
+
+```console
+learner@gull:~$ date -d "2016-12-31 23:59:60"
+date: invalid date ‘2016-12-31 23:59:60’
+```
+
+In October 2026 it was decided that UTC will run on without them from 20 May 2027. {/* F-A57 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The night without 01:30
+
+On the last Sunday in March, clocks in Britain go from 00:59 to 02:00:
+
+```console
+learner@gull:~$ TZ=Europe/London date -d "2026-03-29 01:30"
+date: invalid date ‘2026-03-29 01:30’
+```
+
+<Quiz>
+
+A timer has `OnCalendar=01:30 Europe/London`. What happens to its run on that night?
+
+<Option correct>It is left out</Option>
+<Option feedback="Debian's `cron` does that: a job from the missing hour runs soon after the change. A timer waits for a time that fits its expression.">It starts late, at 02:00</Option>
+<Option feedback="In London that is 02:30, and the expression says 01:30.">It starts at 01:30 UTC</Option>
+
+<Explain>
+
+Ask for the three runs from 28 March on:
+
+```console
+learner@gull:~$ systemd-analyze calendar \
+> --base-time=2026-03-28 --iterations=3 \
+> "01:30 Europe/London" | grep UTC
+    Next elapse: Sat 2026-03-28 01:30:00 UTC
+   Iteration #2: Mon 2026-03-30 00:30:00 UTC
+   Iteration #3: Tue 2026-03-31 00:30:00 UTC
+```
+
+Sunday is missing.
+
+</Explain>
+
+</Quiz>
+
+In October the clocks go back, and 01:30 comes twice:
+
+```console
+learner@gull:~$ TZ=Europe/London date -d @1792888200
+Sun Oct 25 01:30:00 AM BST 2026
+learner@gull:~$ TZ=Europe/London date -d @1792891800
+Sun Oct 25 01:30:00 AM GMT 2026
+```
+
+The timer above starts once, at the first of them. A log that says only 01:30 does not tell you which one it means. UTC has no such nights. That is why servers usually keep it, wherever they stand, and why the station's times end in `Z`.
+
+</Step>
+
+<Step>
+
+## Two clocks
+
+`RTC` in the output of `timedatectl` is the <Term def="A clock on the computer's main board that has a battery and runs while the computer is off. Also called the real-time clock.">hardware clock</Term>. The kernel reads it once, at the start. From then on it counts by itself, and that count is the <Term def="The time that the kernel keeps while the computer runs, and the one that programs get when they ask.">system clock</Term>. Put only the second one wrong:
+
+```console
+learner@gull:~$ sudo date -s "-10 minutes"
+Tue Jan  5 08:50:26 AM UTC 2027
+learner@gull:~$ sudo hwclock --show; date
+2027-01-05 09:00:27.326255+00:00
+Tue Jan  5 08:50:28 AM UTC 2027
+```
+
+<Quiz>
+
+The collector is running, and takes a reading every ten seconds. What does it write in the next minute?
+
+<Option feedback="It asks the kernel for the time, as every program does. The hardware clock is right, but nobody reads it now.">Readings with the right time</Option>
+<Option feedback="It would if you started it again. The one that is running knows when its next reading is due, and that time is ten minutes away.">Readings with times ten minutes back</Option>
+<Option correct>Nothing</Option>
+
+<Explain>
+
+It waits for a time that was a few seconds away and is now ten minutes away. `systemctl status station-collect` still says `active (running)`, since a moment that has yet to come: `9min left`.
+
+</Explain>
+
+</Quiz>
+
+<Try>Start the collector again with `sudo systemctl restart station-collect`. Wait half a minute, then look for times that occur twice. `uniq -w 20 -D` compares the first 20 characters and prints every line that shares them with another.</Try>
+
+```console
+learner@gull:~$ f=/var/lib/station/readings/$(date +%F).csv
+learner@gull:~$ sort $f | uniq -w 20 -D
+2027-01-05T08:51:00Z,17.6,22.5,209,3.9,1014.3,2.0,ok
+2027-01-05T08:51:00Z,18.2,24.7,210,3.9,1014.3,2.0,ok
+[...]
+```
+
+Yours will be from other minutes. Two readings for one moment, and nothing in either line says which is the false one. Correcting the clock will not mend them. Leave it wrong for now.
+
+</Step>
+
+<Step>
+
+## Four times
+
+gull can ask a computer whose clock is right. But the answer has been on its way for some time when it arrives, and gull does not know how long. The <Term def="A protocol with which computers set their clocks by asking others over the network.">Network Time Protocol</Term>, NTP, deals with that. David Mills described it in 1985. {/* F-A56 */}
+
+gull notes when it sends its question, T1, and when the answer arrives, T4. The server puts two times of its own into the answer: when the question came, T2, and when the answer left, T3. The <Term def="How far a clock is from the one it is compared with.">offset</Term> is worked out from these four.
+
+<Try>Make the network slow and see whether the offset is still right. Then find out what makes it wrong.</Try>
+
+<NtpExchange />
+
+<Reveal label="Why half the difference?">
+
+T2 − T1 is the way there plus what gull's clock is behind. T4 − T3 is the way back minus the same amount. In the difference between the two, the amount is there twice, and two ways of equal length cancel out. Half of it is the offset.
+
+If the ways are not equal, half their difference stays in the result. The four times do not show that. NTP has to assume that both ways take equally long.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The right time for gull
+
+gull's own program for this is `systemd-timesyncd`, and so far it is off. One command starts it:
+
+```console
+learner@gull:~$ sudo timedatectl set-ntp true
+learner@gull:~$ timedatectl timesync-status
+       Server: n/a (1.debian.pool.ntp.org)
+Poll interval: 0 (min: 32s; max 34min 8s)
+ Packet count: 0
+```
+
+It asks servers on the internet, and gull has no way there. The network has a time server of its own at `10.20.0.1`.
+
+<TaskCheck lab="clock">
+
+gull asks `10.20.0.1` for the time and corrects its clock by itself. After the next start it does so again, without you. Do not set the clock by hand.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>What does `timedatectl` say about the NTP service? And which server does `timedatectl timesync-status` name?</Hint>
+
+<Hint>`/etc/systemd/timesyncd.conf` shows the settings and the section they belong to. Yours go in a drop-in, as with journald in <See item="systemd/the-journal" />. `sudo journalctl -u systemd-timesyncd -n 5` says whether a server has answered. A service has the settings that it was started with.</Hint>
+
+<Hint>Run `sudo mkdir -p /etc/systemd/timesyncd.conf.d`. With `sudo nano /etc/systemd/timesyncd.conf.d/station.conf` write two lines, `[Time]` and `NTP=10.20.0.1`. `sudo timedatectl set-ntp true` starts the service and enables it for the next start. Then `sudo systemctl restart systemd-timesyncd`, because it reads its files only when it starts.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## A jump, or a little slower
+
+This is how the ten minutes were made up:
+
+```console
+learner@gull:~$ sudo journalctl -u systemd-timesyncd -n 2 -o cat
+Contacted time server 10.20.0.1:123 (10.20.0.1).
+Initial clock synchronization to Tue 2027-01-05 09:02:07.355579 UTC.
+learner@gull:~$ timedatectl timesync-status | grep -E 'Str|Off|Del'
+      Stratum: 2
+       Offset: +9min 59.963625s
+        Delay: 469us
+```
+
+In one jump. If you look later, your offset is that of a later question, and small. If `sudo` asks for your password again, that is the jump as well: what it had noted now seems to be from before gull was started.
+
+`Delay` is both ways together, here less than half a thousandth of a second. The offset can be wrong by half of that at most. <Term def="How many steps a time server is away from a clock such as an atomic clock or a satellite receiver. A server that is connected to one has stratum 1.">Stratum</Term> 2 means that this server asks another one, which has such a clock.
+
+<Quiz>
+
+Now gull's clock is 0.3 seconds fast. What does `timesyncd` do?
+
+<Option feedback="Then those 0.3 seconds would come twice, and of two files the newer could have the older time. It jumps only if the error is large.">It sets the clock back by 0.3 seconds</Option>
+<Option correct>It lets the clock run slower until it is right</Option>
+<Option feedback="It corrects small errors too, but in another way than large ones.">Nothing. The error is too small</Option>
+
+<Explain>
+
+After `sudo date -s "+0.3 seconds"` gull needs about 20 seconds, and no moment comes twice. Bell Labs did the same in the 1980s, when the clocks of its many computers disagreed. Andy Koenig had them follow a radio signal, in Doug McIlroy's words "arranging for individual clocks to adjust to the standard smoothly, without backdating". {/* F-U24 */}
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="The four times on gull">
+
+```console
+learner@gull:~$ timedatectl show-timesync -p NTPMessage | tr , '\n' | grep stamp=
+ OriginateTimestamp=Tue 2027-01-05 08:52:07 UTC
+ ReceiveTimestamp=Tue 2027-01-05 09:02:07 UTC
+ TransmitTimestamp=Tue 2027-01-05 09:02:07 UTC
+ DestinationTimestamp=Tue 2027-01-05 08:52:07 UTC
+```
+
+T1 to T4 of the latest exchange, printed in whole seconds. This was the one that found the ten minutes.
+
+</Reveal>
+
+<Reveal label="timesyncd or chrony?">
+
+`timesyncd` only asks. It uses one server at a time and serves nobody. `chrony`, which `apt` can install in its place, can be a server as well, and it measures how much the computer's clock gains or loses, so that it stays closer between two answers. For one server among many, `timesyncd` is enough. For the machine that the others ask, take `chrony`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The last second
+
+gull has a 32-bit processor. In C a time has the type `time_t`, and here that is four bytes unless a program asks for more. `last-second.c` in your home directory prints the largest number that fits, as a date, and then adds one second:
+
+```console
+learner@gull:~$ gcc -o last last-second.c && ./last
+4 bytes
+Tue Jan 19 03:14:07 2038
+Fri Dec 13 20:45:52 1901
+learner@gull:~$ o="-D_TIME_BITS=64 -D_FILE_OFFSET_BITS=64"
+learner@gull:~$ gcc $o -o last last-second.c && ./last
+8 bytes
+Tue Jan 19 03:14:07 2038
+Tue Jan 19 03:14:08 2038
+```
+
+{/* F-A25 */}
+
+The station is built with these two options: `sed -n 3p /usr/local/src/station/Makefile`. On a copy of gull whose clock was set to that night, the collector went on writing. The journal stopped, `ps` ended with an error, and `sudo` refused the right password.
+
+<Callout tone="warning" title="Not on your gull">
+
+You could not set the clock back. Only a reset of the machine would help.
+
+</Callout>
+
+In Debian 13, `time_t` has eight bytes on every architecture but this one, i386. {/* F-A55 */}
+
+<Quiz>
+
+On a new 64-bit server every program uses eight bytes for a time. Where can 2038 still do harm?
+
+<Option feedback="A program is only one place where a time is kept. What it writes has a size as well.">Nowhere</Option>
+<Option correct>In a file format or a database that has four bytes for a time</Option>
+<Option feedback="That clock keeps a year, a month and a day. It has no count of seconds that could run out.">In the hardware clock</Option>
+
+<Explain>
+
+The size was fixed when the format was made, and a new computer reads the same four bytes. To change it, somebody has to convert the data and every program that reads it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The station now
+
+At the start of this chapter no unit on gull had `station` in its name. Print those of today:
+
+```console
+learner@gull:~$ systemctl list-units --no-legend \
+> 'station-*' | cut -c -47
+  station-api.service     loaded active running
+  station-collect.service loaded active running
+  station-archive.timer   loaded active waiting
+learner@gull:~$ systemd-analyze cat-config \
+> systemd/journald.conf | grep ^System
+SystemMaxUse=64M
+learner@gull:~$ timedatectl show -p NTPSynchronized
+NTPSynchronized=yes
+```
+
+<Try>Run `sudo reboot`, log in when gull is back, and print them again. You start nothing yourself. Only the last line needs up to three minutes, because `timesyncd` starts before the network is up and then waits before it asks again.</Try>
+
+<NumericAnswer answer={9000} unit="lines" hint="How many hours does that day have in London?" explain="25 hours with 360 readings each. On 29 March it was 8,280. The station names its files by UTC, and a full day always has 8,640.">
+
+Another station names its files by the date in London, and writes a reading every ten seconds. How many readings are in its file for 25 October 2026?
+
+</NumericAnswer>
+
+<Recap>
+
+- gull counts seconds in UTC. A time zone only decides how they are printed, and when a timer without a zone starts.
+- In local time, one night a year has a gap and another has an hour twice. Keep servers on UTC.
+- A running program can stand still when the clock is put back, while its unit is `active (running)`.
+- NTP takes both ways for equally long. The offset can be wrong by half the delay at most.
+- A clock that is corrected later leaves wrong times in the files.
+
+</Recap>
+
+What else is on gull, and who made it? <See item="packages/packages-and-repositories" start /> begins with that.
+
+</Step>
+
+</Lesson>
