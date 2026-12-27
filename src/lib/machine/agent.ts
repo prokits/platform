@@ -19,6 +19,8 @@ export class AgentLink {
   private current: { job: Job; id: string; timer: ReturnType<typeof setTimeout> } | null = null;
   private count = 0;
   private closed: Error | null = null;
+  /** The machine is being started again: requests wait until the agent says that it is back. */
+  private held = false;
 
   private header = "";
   private inHeader = false;
@@ -57,8 +59,20 @@ export class AgentLink {
     this.onAck?.();
   }
 
+  /** The machine has been restarted. What it was doing is lost, and what is asked from now on waits for the new agent. */
+  restarted(): void {
+    this.held = true;
+    const job = this.current?.job;
+    if (this.current) clearTimeout(this.current.timer);
+    this.current = null;
+    this.inHeader = false;
+    this.body = null;
+    this.onAck?.();
+    job?.reject(new Error("The machine was restarted."));
+  }
+
   private next(): void {
-    if (this.current || this.queue.length === 0) return;
+    if (this.held || this.current || this.queue.length === 0) return;
     const job = this.queue.shift()!;
     const id = `${this.prefix}${++this.count}`;
     const seconds = job.seconds ?? 15;
@@ -107,6 +121,11 @@ export class AgentLink {
       }
       this.inHeader = false;
       const [id, code, length] = this.header.split(" ");
+      if (id === "ready") {
+        this.held = false;
+        this.next();
+        return;
+      }
       this.stale = !this.current || id !== this.current.id;
       this.code = Number(code);
       this.body = new Uint8Array(Number(length) || 0);

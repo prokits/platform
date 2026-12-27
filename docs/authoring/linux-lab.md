@@ -19,6 +19,19 @@ answers its weather sensor, so the readings keep coming, one every ten seconds.
   monthly `.csv.gz` files, 30 November to 28 December are complete daily files, and the 29th grows.
 - `learner` has the password `gull-lab` and may use `sudo`.
 
+### The network
+
+`gull` is `10.20.0.2`. Its gateway, `gw` (`10.20.0.1`), answers ping and serves DNS and the lab clock over NTP.
+The search domain is `station.internal`. `ntp` points to the gateway and `www` is an alias for `gull`. DNS also
+knows `desk` (`10.20.0.3`), but it does not answer until a second machine is attached.
+
+`traceroute outside.test` shows the gateway and then `192.0.2.10`. That host answers ping and serves a single line
+at `http://outside.test/`. There is no route to the internet or to another tab. Other neighbours do not answer.
+
+For a later firewall check, `await engine.network.probe({ from: "10.20.0.66", to: "10.20.0.2", protocol: "tcp", port: 22 })`
+asks whether the unnamed neighbour can reach SSH. It reports `answered`, `refused` or `silent` (no reply in two
+seconds). It can also send UDP or ICMP. This is a page call, not yet a shell helper.
+
 ## 2. In the lesson
 
 `<Lesson machine>` puts the terminal beside every step. An article has no dock: `<Terminal />` puts a button in the text

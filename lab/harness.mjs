@@ -39,6 +39,11 @@ export function imageDisk(path = join(OUT, "disk/root.img")) {
   return disk;
 }
 
+/** The later machine's second disk, 1 GB with nothing on it. */
+export function emptyDisk(size = 1024 ** 3) {
+  return new CourseDisk({ size, chunk: CHUNK, hasData: () => false, fetchChunk: async () => new Uint8Array(CHUNK) });
+}
+
 /** Wait until `test` gives something, or fail with what the terminal last showed. */
 async function until(test, ms, what) {
   const end = Date.now() + ms;
@@ -53,17 +58,17 @@ async function until(test, ms, what) {
 export const plain = (text) => text.replace(/\x1b\][^\x07]*\x07/g, "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/\x1b[()][A-Z0-9]/g, "").replace(/\r/g, "");
 
 /**
- * @param {{ time: number, state?: ArrayBuffer | Buffer, echo?: boolean }} options `time` is the lab's clock. Without a
- * state the machine boots from its disk.
+ * @param {{ time: number, state?: ArrayBuffer | Buffer, echo?: boolean, disk?: CourseDisk, second?: CourseDisk | null }} options `time` is the lab's clock. Without a
+ * state the machine boots from its disk. `second` is its second disk, if it has one.
  */
-export async function start({ time, state, echo = false }) {
-  const disk = imageDisk();
+export async function start({ time, state, echo = false, disk = imageDisk(), second = null }) {
   const vm = new V86({
     ...HARDWARE,
     wasm_path: join(v86, "v86.wasm"),
     bios: { buffer: file(join(LAB, "bios/seabios.bin")) },
     vga_bios: { buffer: file(join(LAB, "bios/vgabios.bin")) },
     hda: disk,
+    ...(second && { hdb: second }),
     ...(state
       ? { initial_state: { buffer: state instanceof ArrayBuffer ? state : state.buffer.slice(state.byteOffset, state.byteOffset + state.byteLength) } }
       : { bzimage: { buffer: file(join(OUT, "disk/vmlinuz")) }, initrd: { buffer: file(join(OUT, "disk/initrd.img")) }, cmdline: KERNEL_COMMAND_LINE }),
@@ -99,19 +104,33 @@ export async function start({ time, state, echo = false }) {
       return plain(text).slice(from);
     },
     stop: async () => {
-      engine.agent.close();
-      await vm.destroy();
-      disk.closeFile();
+      await engine.destroy();
+      disk.closeFile?.();
     },
   };
   return machine;
 }
 
+/** What a saved machine needs besides its state. */
+const DISKS = {
+  "core-start": () => ({ disk: imageDisk() }),
+  "admin-start": () => ({ disk: imageDisk(join(OUT, "admin/root.img")), second: emptyDisk() }),
+};
+
+/** The small program the emulator's BIOS runs to start a kernel that is already in memory. v86 makes it, once. */
+export async function bootRom() {
+  const m = await start({ time: Date.now() });
+  const [rom] = m.vm.v86.cpu.option_roms;
+  await m.stop();
+  return { name: rom.name, data: rom.data };
+}
+
 /** The machine as every learner first meets it, from the saved state. */
 export async function restore(name = "core-start", options = {}) {
   const info = JSON.parse(readFileSync(join(OUT, "states", `${name}.json`), "utf8"));
-  const m = await start({ time: info.time, state: readFileSync(join(OUT, "states", `${name}.state`)), ...options });
-  await m.engine.setClock(info.time);
+  const m = await start({ time: info.time, state: readFileSync(join(OUT, "states", `${name}.state`)), ...DISKS[name](), ...options });
+  m.engine.allowReboot(async () => ({ kernel: file(join(OUT, "disk/vmlinuz")), initrd: file(join(OUT, "disk/initrd.img")), rom: await bootRom() }));
+  await m.engine.afterRestore(info.time);
   m.engine.send("\f");
   await m.waitFor(/learner@gull:~\$ $/, 20_000);
   return m;

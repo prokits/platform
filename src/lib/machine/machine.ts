@@ -153,12 +153,12 @@ async function power(time: number | null): Promise<Engine> {
   });
   await new Promise<void>((ok) => vm.add_listener("emulator-ready", () => ok()));
   if (mine !== generation) {
-    void vm.destroy();
+    void made.destroy();
     throw new Error("cancelled");
   }
   set({ progress: 0.94 });
   // The machine wakes up believing no time has passed since it was saved. That is true of its first start.
-  await made.setClock(Math.max(time ?? 0, saved.time));
+  await made.afterRestore(Math.max(time ?? 0, saved.time));
   // The pieces of disk the first commands need, a few at a time, without holding anything up.
   void (async () => {
     for (const chunk of disk.warm ?? []) if (mine === generation) await drive.warm(chunk).catch(() => {});
@@ -243,8 +243,7 @@ async function shutdown(): Promise<void> {
   engine = null;
   starting = null;
   if (!old) return;
-  old.agent.close();
-  await old.vm.destroy();
+  await old.destroy();
 }
 
 let saving: Promise<void> | null = null;

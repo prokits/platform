@@ -4,24 +4,43 @@
  * from Node (lab/harness.mjs).
  */
 import { AgentLink, type AgentAnswer } from "./agent";
+import { LabNetwork } from "./network";
 import { STEP_MS, linesByDay, needsRetry, numbers, weather } from "./weather";
 
 /** The part of v86 used here (its own types are loose, and the build loads another copy of it). */
 export type Vm = {
   add_listener: (event: string, listener: (value: never) => void) => void;
+  remove_listener: (event: string, listener: (value: never) => void) => void;
+  bus: { send: (event: string, frame: Uint8Array) => void };
   serial_send_bytes: (port: number, bytes: Uint8Array) => void;
   save_state: () => Promise<ArrayBuffer>;
   destroy: () => Promise<void>;
   run: () => void;
   stop: () => Promise<void>;
   is_running: () => boolean;
+  /** The emulated computer itself. v86 has no public way to set its hardware clock or to give it a kernel later. */
+  v86: { cpu: Cpu };
 };
+
+type Cpu = {
+  devices: { rtc: { rtc_time: number; last_update: number } };
+  reboot_internal: () => void;
+  bzimage: ArrayBuffer | null;
+  initrd: ArrayBuffer | null;
+  cmdline: string;
+  option_roms: { name: string; data: Uint8Array }[];
+};
+
+/** What a machine starts from: there is no boot loader on its disk, so the emulator puts the kernel in its memory. */
+export type Boot = { kernel: ArrayBuffer; initrd: ArrayBuffer; rom: { name: string; data: Uint8Array } };
 
 const encoder = new TextEncoder();
 
 export class Engine {
   readonly vm: Vm;
   readonly agent: AgentLink;
+  readonly network: LabNetwork;
+  private readonly detach: () => void;
   private readonly listeners = new Set<(bytes: Uint8Array) => void>();
   private base = 0;
   private at = 0;
@@ -30,13 +49,27 @@ export class Engine {
   private pending: number[] = [];
   private flushing = false;
 
-  constructor(vm: Vm, options: { time: number; prefix?: string }) {
+  constructor(vm: Vm, options: { time: number; prefix?: string; network?: LabNetwork }) {
     this.vm = vm;
     this.tick(options.time);
+    this.network = options.network ?? new LabNetwork({ now: () => this.now() });
+    this.detach = this.network.attach(vm);
     this.agent = new AgentLink((bytes) => vm.serial_send_bytes(2, bytes), options.prefix);
     vm.add_listener("serial0-output-byte", (byte: never) => this.output(byte));
     vm.add_listener("serial1-output-byte", (byte: never) => this.sensor(byte));
     vm.add_listener("serial2-output-byte", (byte: never) => this.agent.receive(byte));
+  }
+
+  destroy(): Promise<void> {
+    this.detach();
+    this.agent.close();
+    return this.vm.destroy();
+  }
+
+  async afterRestore(time: number): Promise<void> {
+    // The exported image lost ping's file capability. Allow the learner's group to use echo sockets, not raw sockets.
+    await this.run('gid=$(id -g learner) && echo "$gid $gid" > /proc/sys/net/ipv4/ping_group_range');
+    await this.setClock(time);
   }
 
   // The terminal.
@@ -74,6 +107,39 @@ export class Engine {
     this.at = performance.now();
   }
 
+  /** The hardware clock, which the kernel reads once when it starts. The emulator's would give today's real date. */
+  setHardwareClock(time: number): void {
+    const { rtc } = this.vm.v86.cpu.devices;
+    rtc.rtc_time = time;
+    rtc.last_update = Date.now();
+  }
+
+  /**
+   * Let the learner restart the machine. One restored from a saved state has no kernel to start again with, and
+   * fetching it takes a moment, so the emulator stands still until it has arrived. `onUp` is called when the machine
+   * is up again and can be asked things.
+   */
+  allowReboot(load: () => Promise<Boot>, onUp?: () => void): void {
+    const { cpu } = this.vm.v86;
+    const reset = cpu.reboot_internal;
+    cpu.reboot_internal = () => {
+      this.agent.restarted();
+      void (async () => {
+        await this.vm.stop();
+        const { kernel, initrd, rom } = await load();
+        cpu.bzimage = kernel;
+        cpu.initrd = initrd;
+        cpu.cmdline = KERNEL_COMMAND_LINE;
+        cpu.option_roms = [rom];
+        this.setHardwareClock(this.now());
+        reset.call(cpu);
+        this.vm.run();
+        await this.agent.run("true");
+        onUp?.();
+      })().catch((error) => console.error("restart:", error));
+    };
+  }
+
   /**
    * Move the machine's clock to `time`, and write the readings that would have been stored since the last one, so that
    * a machine restored from an hour ago has an hour of readings and no gap.
@@ -96,6 +162,7 @@ for f in $(find . -name '????-??-??.csv' -newermt "@${Math.floor(from / 1000) ||
     // The clock was set somewhere between asking and hearing back; call it the middle.
     this.base = time;
     this.at = (asked + performance.now()) / 2;
+    this.setHardwareClock(this.now());
   }
 
   // The sensor: "R" on a line of its own asks for a reading.
@@ -135,7 +202,7 @@ export const HARDWARE = {
   uart1: true,
   uart2: true,
   uart3: true,
-  net_device: { type: "virtio" as const, relay_url: "inbrowser" },
+  net_device: { type: "virtio" as const },
   disable_speaker: true,
   disable_keyboard: true,
   disable_mouse: true,
