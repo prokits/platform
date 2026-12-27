@@ -1,0 +1,110 @@
+"use client";
+
+import "@xterm/xterm/css/xterm.css";
+import { useEffect, useRef } from "react";
+import { cn } from "@/lib/cn";
+import { machine, useMachine } from "@/lib/machine/machine";
+
+/** The terminal's colours. It is a dark panel in both themes, like the site's other instrument panels. */
+const COLOURS = {
+  // Clear, so the panel's own colour shows through in both themes.
+  background: "#00000000",
+  foreground: "#f2f4ff",
+  cursor: "#52d6ea",
+  cursorAccent: "#111634",
+  selectionBackground: "#3a4584",
+  black: "#1b2149",
+  red: "#ff7a86",
+  green: "#6fdd9b",
+  yellow: "#ffd45c",
+  blue: "#8ea6ff",
+  magenta: "#c9a6ff",
+  cyan: "#52d6ea",
+  white: "#d9def8",
+  brightBlack: "#7d88bd",
+  brightRed: "#ff9aa3",
+  brightGreen: "#94ecb7",
+  brightYellow: "#ffe08a",
+  brightBlue: "#afc0ff",
+  brightMagenta: "#dcc6ff",
+  brightCyan: "#8ce8f5",
+  brightWhite: "#ffffff",
+};
+
+export type TerminalHandle = { focus: () => void };
+
+/** The learner's screen and keyboard. The machine itself lives in lib/machine and goes on without it. */
+export function TerminalView({ className, handle, autoFocus = false }: { className?: string; handle?: React.RefObject<TerminalHandle | null>; autoFocus?: boolean }) {
+  const host = useRef<HTMLDivElement>(null);
+  const screen = useRef<{ reset: () => void } | null>(null);
+  const { run } = useMachine();
+
+  useEffect(() => {
+    const box = host.current;
+    if (!box) return;
+    let gone = false;
+    let undo = () => {};
+    const stopWatching = machine.watch();
+
+    void (async () => {
+      const [{ Terminal }, { FitAddon }] = await Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit")]);
+      const family = getComputedStyle(box).fontFamily;
+      await document.fonts.load(`14px ${family}`).catch(() => {});
+      if (gone) return;
+      const term = new Terminal({
+        fontFamily: family,
+        fontSize: window.innerWidth < 640 ? 12.5 : window.innerWidth < 1400 ? 13.5 : 14.5,
+        lineHeight: 1.25,
+        cursorBlink: true,
+        scrollback: 5000,
+        theme: COLOURS,
+        allowTransparency: true,
+        // A command's output is content: let screen readers have it.
+        screenReaderMode: false,
+        macOptionIsMeta: true,
+      });
+      const fit = new FitAddon();
+      term.loadAddon(fit);
+      term.open(box);
+      const detach = machine.attach((bytes) => term.write(bytes));
+      const typing = term.onData((text) => machine.send(text));
+      const resized = term.onResize(({ cols, rows }) => machine.resize(cols, rows));
+      const measure = () => {
+        if (box.clientWidth < 40 || box.clientHeight < 40) return;
+        fit.fit();
+        machine.resize(term.cols, term.rows);
+      };
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(box);
+      screen.current = term;
+      if (handle) handle.current = { focus: () => term.focus() };
+      if (autoFocus) term.focus();
+      undo = () => {
+        observer.disconnect();
+        detach();
+        typing.dispose();
+        resized.dispose();
+        term.dispose();
+        screen.current = null;
+        if (handle) handle.current = null;
+      };
+      // A terminal that is shown again (another lesson, or the dock reopened) starts from the shell's prompt.
+      if (machine.get().phase === "ready") machine.redraw();
+      void machine.start();
+    })();
+
+    return () => {
+      gone = true;
+      undo();
+      stopWatching();
+    };
+  }, [handle, autoFocus]);
+
+  // The machine was restarted: what is on the screen belongs to the old one.
+  useEffect(() => {
+    screen.current?.reset();
+  }, [run]);
+
+  return <div ref={host} className={cn("font-mono h-full w-full overflow-hidden", className)} />;
+}

@@ -1,0 +1,221 @@
+"use client";
+
+import { ChevronDown, ChevronUp, EllipsisVertical, LoaderCircle } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
+import dynamic from "next/dynamic";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/cn";
+import { LessonInfoContext } from "@/components/lesson/context";
+import { machine, useMachine } from "@/lib/machine/machine";
+import type { TerminalHandle } from "./terminal-view";
+
+const TerminalView = dynamic(() => import("./terminal-view").then((m) => m.TerminalView), { ssr: false });
+
+/** Tell the machine which lesson is open, so its files and checks are in place. */
+export function useLab(): void {
+  const lab = useContext(LessonInfoContext)?.lab;
+  useEffect(() => {
+    if (lab) void machine.open(lab);
+  }, [lab]);
+}
+
+/**
+ * The lab machine beside a lesson. On a wide screen it fills the right-hand half and stays put while the lesson
+ * scrolls; on a narrow one it is a drawer above the lesson's bar.
+ */
+export function MachineDock() {
+  useLab();
+  const [open, setOpen] = useState(false);
+  const terminal = useRef<TerminalHandle | null>(null);
+
+  // A lesson can ask for the terminal ("type this"): bring the drawer up on a phone and put the cursor in it.
+  useEffect(() => {
+    const show = () => {
+      setOpen(true);
+      requestAnimationFrame(() => terminal.current?.focus());
+    };
+    window.addEventListener("setpoint:terminal", show);
+    return () => window.removeEventListener("setpoint:terminal", show);
+  }, []);
+
+  // On a phone the drawer stands on the lesson's bar, which grows when it has something to say.
+  useEffect(() => {
+    const bar = document.querySelector(".lesson-bar");
+    if (!bar) return;
+    const root = document.documentElement;
+    const watch = new ResizeObserver(() => root.style.setProperty("--lesson-bar", `${bar.getBoundingClientRect().height}px`));
+    watch.observe(bar);
+    return () => {
+      watch.disconnect();
+      root.style.removeProperty("--lesson-bar");
+    };
+  }, []);
+
+  return (
+    <aside data-dock data-open={open || undefined} aria-label="Terminal" className="machine-dock bg-panel text-panel-ink">
+      <MachineBar
+        leading={
+          <button
+            type="button"
+            onClick={() => setOpen((was) => !was)}
+            aria-expanded={open}
+            className="dock-toggle -ml-1 inline-flex h-9 items-center gap-2 rounded-md px-2 text-[0.9375rem] font-bold text-panel-ink hover:bg-panel-raised"
+          >
+            {open ? <ChevronDown className="size-5" /> : <ChevronUp className="size-5" />}
+            {open ? "Hide terminal" : "Open terminal"}
+          </button>
+        }
+      />
+      <div className="dock-body relative min-h-0 flex-1">
+        <MachineScreen handle={terminal} />
+      </div>
+      <KeyBar onKey={() => terminal.current?.focus()} />
+    </aside>
+  );
+}
+
+/** The terminal itself, or what is happening instead. */
+export function MachineScreen({ handle, autoFocus }: { handle?: React.RefObject<TerminalHandle | null>; autoFocus?: boolean }) {
+  const { phase, progress, message, busy } = useMachine();
+  return (
+    <>
+      <TerminalView handle={handle} autoFocus={autoFocus} className="px-3 pt-2.5 sm:px-4" />
+      {(phase !== "ready" || busy) && (
+        <div className={cn("absolute inset-0 flex flex-col items-start justify-start gap-3 px-5 pt-5", phase === "ready" ? "bg-panel/80" : "bg-panel")} role="status">
+          {phase === "failed" ? (
+            <>
+              <p className="max-w-[38ch] font-semibold">{message}</p>
+              <button type="button" onClick={() => void machine.start()} className="h-9 rounded-md bg-panel-ink px-4 text-sm font-bold text-panel">
+                Try again
+              </button>
+            </>
+          ) : phase === "ready" ? (
+            <p className="flex items-center gap-2.5 font-semibold">
+              <LoaderCircle className="size-5 animate-spin text-panel-cyan motion-reduce:animate-none" /> Getting the machine ready
+            </p>
+          ) : (
+            <>
+              <p className="font-semibold">Starting gull, a Debian 13 server</p>
+              <div className="h-1.5 w-56 overflow-hidden rounded-full bg-panel-line" role="progressbar" aria-label="Starting the machine" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+                <div className="h-full origin-left rounded-full bg-panel-cyan transition-transform duration-300 ease-out" style={{ transform: `scaleX(${progress})` }} />
+              </div>
+              <p className="max-w-[40ch] text-sm text-panel-ink-2">The whole computer runs in this page. The first start downloads about 25 MB; after that it takes a second or two.</p>
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function MachineBar({ leading, trailing }: { leading?: ReactNode; trailing?: ReactNode }) {
+  const lab = useContext(LessonInfoContext)?.lab;
+  const { phase, busy } = useMachine();
+  const [ask, setAsk] = useState<null | "reset" | "home" | "reference">(null);
+  const off = phase !== "ready" || busy;
+
+  const run = () => {
+    if (ask === "reset") void machine.reset("arrived");
+    if (ask === "home") void machine.reset("fresh");
+    if (ask === "reference") void machine.reference();
+    setAsk(null);
+  };
+
+  return (
+    <div className="shrink-0 border-b border-panel-line">
+      <div className="flex h-12 items-center gap-3 px-3 sm:px-4">
+        {leading}
+        <p className="dock-name flex min-w-0 items-center gap-2.5 text-[0.9375rem] font-bold">
+          <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", phase === "ready" ? "bg-panel-cyan" : phase === "failed" ? "bg-panel-red" : "bg-panel-ink-2")} />
+          <span className="truncate">gull</span>
+          <span className="truncate font-medium text-panel-ink-2 max-sm:hidden">Debian 13, 10.20.0.2</span>
+        </p>
+        <div className="ml-auto flex items-center gap-1">
+          {trailing}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger aria-label="Machine menu" className="inline-flex size-9 items-center justify-center rounded-md text-panel-ink-2 hover:bg-panel-raised hover:text-panel-ink">
+              <EllipsisVertical className="size-5" />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content align="end" sideOffset={6} className="z-50 w-72 rounded-xl border-2 border-line bg-surface p-1.5 text-ink shadow-[var(--shadow-pop)]">
+                <div className="px-3 pt-2 pb-2.5 text-sm leading-relaxed text-ink-2">
+                  You are <code className="font-mono font-semibold text-ink">learner</code>, password <code className="font-mono font-semibold text-ink">gull-lab</code>.
+                </div>
+                <Item disabled={off} onSelect={() => setAsk("reset")} title="Reset the machine" text="Back to the start of this lesson" />
+                <Item disabled={off} onSelect={() => setAsk("home")} title="Reset my home directory" text="As it was on the first day" />
+                {lab?.reference && <Item disabled={off} onSelect={() => setAsk("reference")} title="Show me the reference" text="Do this lab's task for me" />}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        </div>
+      </div>
+      {ask && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-panel-line bg-panel-raised px-4 py-2.5 text-sm" role="alertdialog" aria-label="Are you sure?">
+          <p className="min-w-0 flex-1 basis-60 font-medium">
+            {ask === "reset" && "Everything you changed on the machine in this lesson is undone."}
+            {ask === "home" && "Every file in your home directory is replaced, including work from earlier lessons."}
+            {ask === "reference" && "The task is done for you on this machine. Look at the result, then try the next one yourself."}
+          </p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setAsk(null)} className="h-8 rounded-md px-3 font-bold text-panel-ink-2 hover:text-panel-ink">
+              Cancel
+            </button>
+            <button type="button" autoFocus onClick={run} className="h-8 rounded-md bg-panel-ink px-3 font-bold text-panel">
+              {ask === "reference" ? "Do it for me" : "Reset"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Item({ title, text, disabled, onSelect }: { title: string; text: string; disabled: boolean; onSelect: () => void }) {
+  return (
+    <DropdownMenu.Item
+      disabled={disabled}
+      onSelect={onSelect}
+      className="cursor-default rounded-lg px-3 py-2 outline-none data-disabled:opacity-45 data-highlighted:bg-sunken"
+    >
+      <p className="text-[0.9375rem] font-bold">{title}</p>
+      <p className="text-sm text-ink-3">{text}</p>
+    </DropdownMenu.Item>
+  );
+}
+
+const KEYS: { label: string; name: string; send: string }[] = [
+  { label: "Esc", name: "Escape", send: "\u001b" },
+  { label: "Tab", name: "Tab", send: "\t" },
+  { label: "Ctrl+C", name: "Control C", send: "\u0003" },
+  { label: "Ctrl+D", name: "Control D", send: "\u0004" },
+  { label: "Up", name: "Up arrow", send: "\u001b[A" },
+  { label: "Down", name: "Down arrow", send: "\u001b[B" },
+  { label: "|", name: "Pipe", send: "|" },
+  { label: "~", name: "Tilde", send: "~" },
+  { label: "/", name: "Slash", send: "/" },
+  { label: "-", name: "Hyphen", send: "-" },
+];
+
+/** Keys a phone's keyboard does not have. */
+export function KeyBar({ onKey }: { onKey: () => void }) {
+  return (
+    <div className="key-bar shrink-0 gap-1.5 overflow-x-auto border-t border-panel-line px-3 py-2">
+      {KEYS.map((key) => (
+        <button
+          key={key.label}
+          type="button"
+          aria-label={key.name}
+          // Keep the cursor, and with it the on-screen keyboard, in the terminal.
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => {
+            machine.send(key.send);
+            onKey();
+          }}
+          className="h-9 min-w-10 shrink-0 rounded-md bg-panel-raised px-3 font-mono text-sm font-semibold text-panel-ink active:bg-panel-line"
+        >
+          {key.label}
+        </button>
+      ))}
+    </div>
+  );
+}

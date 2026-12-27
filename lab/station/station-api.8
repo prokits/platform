@@ -1,0 +1,36 @@
+.TH STATION-API 8 "14 March 2025" "station 1.4" "Weather station"
+.SH NAME
+station-api \- answer questions about the weather readings over HTTP
+.SH SYNOPSIS
+.B station-api
+.RB [ \-\-check ]
+.SH DESCRIPTION
+.B station-api
+listens on the address given by
+.I api_listen
+and answers these requests:
+.TP
+.B GET /latest
+The newest reading, as JSON.
+.TP
+.B GET /day/YYYY-MM-DD
+That day's number of readings, highest wind and gust, and number of gales, retries and gaps, as JSON.
+.TP
+.B GET /health
+The word
+.BR ok .
+.PP
+On
+.B SIGHUP
+it reads its settings again.
+.SH OPTIONS
+.TP
+.B \-\-check
+Read the settings, report whether they are correct, and exit.
+.SH FILES
+.TP
+.I /etc/station/station.conf
+Settings; see
+.BR station-collect (8).
+.SH "SEE ALSO"
+.BR station-collect (8)

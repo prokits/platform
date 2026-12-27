@@ -14,6 +14,11 @@ import { Article } from "@/components/lesson/article";
 import { See } from "@/components/lesson/see";
 import { Sources } from "@/components/lesson/sources";
 import { CourseTimeline } from "@/components/linux/history/course-timeline";
+import { CommandParts } from "@/components/linux/command-parts";
+import { Hint, Hints } from "@/components/linux/machine/hints";
+import { MachineAnswer } from "@/components/linux/machine/machine-answer";
+import { TaskCheck } from "@/components/linux/machine/task-check";
+import { Terminal } from "@/components/linux/machine/terminal";
 
 /** Everything a lesson file can use without importing it. */
 const components: MDXComponents = {
@@ -82,6 +87,15 @@ const components: MDXComponents = {
   Article,
   Sources,
   CourseTimeline,
+  // The Linux course's machine. <Lesson machine> keeps its terminal beside every step; <Terminal /> opens it in an article.
+  // A task checked by asking the machine, a question the machine answers, and hints opened one at a time.
+  Terminal,
+  TaskCheck,
+  MachineAnswer,
+  Hints,
+  Hint,
+  // One line from a terminal, taken apart and labelled.
+  CommandParts,
   // Another item of the course by its number: "lesson 3.4".
   See,
   // Real hardware (optional in every lesson): quiet when no robot is connected.

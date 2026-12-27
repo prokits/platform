@@ -1,0 +1,80 @@
+.TH STATION-COLLECT 8 "14 March 2025" "station 1.4" "Weather station"
+.SH NAME
+station-collect \- store readings from the weather sensor
+.SH SYNOPSIS
+.B station-collect
+.RB [ \-\-archive ]
+.SH DESCRIPTION
+.B station-collect
+asks the sensor for a reading every
+.I interval_s
+seconds and appends it as one line to the file for that day (in UTC) in
+.IR data_dir .
+If the sensor does not answer within two seconds it is asked once more; a reading that needed the second request is flagged
+.BR retry .
+If it does not answer the second time,
+.B station-collect
+prints
+.RB \(lq "sensor timeout" \(rq
+and stores nothing.
+.PP
+Messages go to standard error.
+.SH OPTIONS
+.TP
+.B \-\-archive
+Append every daily file older than
+.I keep_days
+to its month's compressed archive, delete it, and exit.
+.SH FILES
+.TP
+.I /etc/station/station.conf
+Settings, one
+.IR "name = value" " a line."
+.RS
+.TP 16
+.B sensor_device
+The serial device of the sensor.
+.TP
+.B sensor_baud
+Its speed. Only 9600 is supported.
+.TP
+.B interval_s
+Seconds between readings.
+.TP
+.B data_dir
+Where the readings are kept.
+.TP
+.B keep_days
+How many daily files to keep before they go into an archive.
+.TP
+.B gale_kn
+The gust, in knots, from which a reading is flagged
+.BR gale .
+.TP
+.B units
+.B metric
+or
+.BR imperial .
+Used by
+.BR station-api (8)
+only: files are always in knots and degrees Celsius.
+.TP
+.B api_listen
+Address and port for
+.BR station-api (8).
+.RE
+.TP
+.I /var/lib/station/readings/YYYY-MM-DD.csv
+One day's readings: a header line, then one line for every reading.
+.TP
+.I /var/lib/station/readings/YYYY-MM.csv.gz
+A month's older readings, compressed.
+.SH "EXIT STATUS"
+.TP
+.B 1
+The settings could not be read, or the sensor's device could not be opened.
+.TP
+.B 2
+The sensor sent a line that could not be understood.
+.SH "SEE ALSO"
+.BR station-api (8)

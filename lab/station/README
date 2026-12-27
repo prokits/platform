@@ -1,0 +1,7 @@
+The weather station's two programs.
+
+station-collect  asks the sensor for a reading every ten seconds and appends it to the day's file
+station-api      answers questions about the readings over HTTP on 127.0.0.1:8080
+
+Both read /etc/station/station.conf. Their manual pages are station-collect(8) and station-api(8).
+Build with "make"; install with "sudo make install".

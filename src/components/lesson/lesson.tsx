@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   Children,
@@ -29,6 +30,11 @@ import {
   type StepUi,
 } from "./context";
 import { LessonComplete } from "./complete";
+
+/** Only the Linux course's lessons load the machine. Its place on the page is held by CSS until it arrives. */
+const MachineDock = dynamic(() => import("@/components/linux/machine/dock").then((m) => m.MachineDock), {
+  loading: () => <aside data-dock className="machine-dock bg-panel" />,
+});
 
 type UiState = Record<number, StepUi>;
 
@@ -84,9 +90,9 @@ function isEditable(target: EventTarget | null): boolean {
 /**
  * The root of every lesson file. Its children are <Step>s; they are revealed one at a time as the learner continues.
  * `labs` is for pages that are not lesson files (the lesson route works it out from the file): which step each code
- * lab is in, by lab id.
+ * lab is in, by lab id. `machine` puts the Linux lab machine beside the lesson.
  */
-export function Lesson({ children, labs }: { children: ReactNode; labs?: Record<string, number> }) {
+export function Lesson({ children, labs, machine = false }: { children: ReactNode; labs?: Record<string, number>; machine?: boolean }) {
   const info = useContext(LessonInfoContext);
   const steps = useMemo(() => Children.toArray(children).filter(isValidElement), [children]);
   const count = steps.length;
@@ -207,10 +213,11 @@ export function Lesson({ children, labs }: { children: ReactNode; labs?: Record<
   const shown = finished || previewAll ? count : current + 1;
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col pr-[var(--dock-right,0px)]">
+      {machine && <MachineDock />}
       <LessonTopBar count={count} reached={finished ? count : current} backHref={info?.backHref ?? "/#courses"} title={info?.title} />
 
-      <main className="mx-auto w-full max-w-[720px] flex-1 px-5 pb-40 pt-10 sm:px-6 sm:pt-14">
+      <main className="mx-auto w-full max-w-[720px] flex-1 px-5 pb-[calc(10rem+var(--dock-bottom,0px))] pt-10 sm:px-6 sm:pt-14">
         {info && (
           <header className="mb-12">
             <p className="text-[0.9375rem] font-bold text-accent">
@@ -378,7 +385,7 @@ function LessonBar({
   const showSkip = !action && blocked;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-line bg-surface">
+    <div className="lesson-bar fixed right-[var(--dock-right,0px)] bottom-0 left-0 z-30 border-t-2 border-line bg-surface">
       <div
         aria-hidden
         className={cn(

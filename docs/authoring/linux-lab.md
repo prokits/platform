@@ -1,0 +1,118 @@
+# The Linux course's machine
+
+How a Linux lesson uses the lab machine, how its checks are written and tested, and what an interactive may ask it.
+Writers read sections 1 to 5, people who build interactives also read 6, and whoever changes the machine itself reads 7.
+`content/command-line/first-commands/` is the model lab.
+
+## 1. What it is
+
+`gull` is a real Debian 13 machine (32-bit, 256 MB, systemd) that runs inside the page in an x86 emulator (v86). Every
+learner starts from the same saved state, taken at 09:00:01 UTC on 29 December 2026, logged in as `learner`. The page
+answers its weather sensor, so the readings keep coming, one every ten seconds.
+
+- **It is one machine for the whole course.** It stays on while the learner goes from lesson to lesson. A reload starts it
+  again from the saved state and puts back two things: the learner's home directory and the time on the lab's clock.
+  Nothing else that was changed outlives a reload, so a lesson must not lean on a change an earlier lesson made outside
+  `/home/learner`. If yours needs one, make it in `setup.sh`.
+- **Readings it missed are written when it wakes up**, and the weather is a fixed function of time
+  (`src/lib/machine/weather.ts`), so every learner has the same files. All of November's and earlier readings are in
+  monthly `.csv.gz` files, 30 November to 28 December are complete daily files, and the 29th grows.
+- `learner` has the password `gull-lab` and may use `sudo`.
+
+## 2. In the lesson
+
+`<Lesson machine>` puts the terminal beside every step. An article has no dock: `<Terminal />` puts a button in the text
+that opens one.
+
+| Component | Use |
+|---|---|
+| `<TaskCheck lab="NAME">` | A task in one or two sentences, checked by `check_NAME`. Holds the step until it passes. |
+| `<MachineAnswer compute="NAME">` | A question whose answer `answer_NAME` works out on the learner's machine. `kind`: `number` (default), `text` or `path`. `tolerance` for numbers that move, `unit`, `exact` when capitals matter (an option, a file name), `hint`, `explain` (backticks work in both). After three misses the answer is shown. |
+| `<Hints>` with three `<Hint>`s | Where to look, what to look for, the step itself. Goes under the task. |
+| `<CommandParts parts caption />` | One line from a terminal taken apart: a command line, a prompt, a line of `ls -l`. Each part is `{ text, label, note }`; leave `label` out for text that needs no name. |
+
+A task goes in a step of its own, with no other question. The terminal is about 80 columns wide at 1280 px and 48 on a
+phone, so keep the lines of files you put on the machine to 72 columns or fewer.
+
+## 3. The lab's scripts
+
+They sit beside the lesson and are put on the machine when it opens:
+
+```
+content/<chapter>/<lesson>/lab/
+  setup.sh        what must be true before the learner starts (only if the machine as saved is not enough)
+  checks.sh       check_NAME and answer_NAME functions
+  reference.sh    does the task, the way a good administrator would
+  mistakes/*.sh   common mistakes, each with the stage it must fail at
+```
+
+All of them run as root under `bash`, after `lab/agent/lib.sh`, which gives `stage`, `fail`, `note`, `as USER COMMAND…`,
+`give PATH [MODE] < content`, `mode`, `owner`, `inode`, `sha`, `unit_state`, `http_code`, `wait_for`, and the names `$L`,
+`$HOME_L` and `$READINGS`. Read it before you write.
+
+- **`setup.sh` runs every time the lesson is opened**, on a machine that may already hold the learner's half-finished work.
+  Use `give` for files in the home directory: it leaves a file alone if it is there. Everything else must be safe to run
+  twice. Keep it under two seconds.
+- **A check is a function made of stages.** It asks questions and changes nothing. It stops at the first `fail`. A message
+  says what is wrong on the machine, never what to type. Accept every correct route: one line or three, any editor,
+  letters or octal.
+- **`$(…)` around a pipeline inside `[ … ]`** hides failures. Work a value out first, then test it.
+- **An answer** prints the right answer. Several lines mean "any of these"; the first is the one that is shown. The learner
+  can read the function afterwards, so write it the way you would do it at the prompt.
+- **`reference.sh`** is run for a learner who asks for it. Do the learner's work with `as learner …`, so the files are theirs.
+  Its comments are for people.
+- **A mistake** starts with `# fails at: THE STAGE'S TITLE`, and `# check: NAME` when the lab has more than one check.
+
+## 4. Real output, always
+
+Every transcript is copied from the machine. This prints a session as a `console` block:
+
+```sh
+node --import ./scripts/ts-hooks.mjs lab/session.mjs --lab=text-processing/pipes 'ls -l' 'wc -l *.csv | tail -n 1'
+```
+
+`--lab` runs the lesson's `setup.sh` first, `--after` also its `reference.sh`, `--cols=80` sets the width, and `--time` says
+how long each command took. A command that starts with `root:` runs unseen, for looking around while you write. One that
+starts with `keys:` is typed as it is (`\n`, `\t`, `\e` and `^C` are understood) and shows the screen a second later, for
+programs that do not come back to a prompt. Commands can also come from a file, one to a line, on standard input.
+
+`rg` is not on the machine, `gcc`, `make`, `strace`, `tmux` and `vim` are. There is no internet. Commands that would take a
+modern computer a tenth of a second take this one about two; if one takes longer than five, choose another.
+
+## 5. Test it
+
+```sh
+node --import ./scripts/ts-hooks.mjs lab/test.mjs text-processing/pipes
+```
+
+It starts a machine, runs `setup.sh`, and requires: each check fails on that starting state, passes after `reference.sh`,
+and fails at the named stage after each mistake; each answer prints something. All of it must pass. Then open the lesson in
+a browser and do it by hand once.
+
+## 6. For interactives
+
+Everything goes through `@/lib/machine/machine` (a client module):
+
+- `useMachine()` gives `{ phase, busy, item, … }`. `phase` is `"ready"` when it can be asked. An interactive must have
+  something worth looking at while it is `"loading"` and when it has `"failed"`: a real example taken from the machine, in
+  the code.
+- `machine.ask(script, { input, seconds })` runs a `bash` script as root, away from the learner's terminal, and gives
+  `{ text, bytes, code }`. It takes 20 to 80 ms. Run what the learner wrote as the learner: `runuser -u learner -- …`, with
+  the text passed on standard input or in a file, never pasted into the script. Use `quote()` rules: a path that came from
+  the page is data.
+- To follow what the learner does in the terminal, ask again on a timer (once a second is plenty, only while the
+  interactive is on the screen and the tab is visible), not on every key.
+- `window.dispatchEvent(new Event("setpoint:terminal"))` brings the terminal up on a phone and puts the cursor in it.
+
+`docs/authoring/design-system.md` still holds: light first, both themes, 390 and 1280 px, keyboard, less motion.
+
+## 7. Changing the machine
+
+`lab/` holds everything: `image/` (the Dockerfile and the files laid over it), `station/` (the weather programs), `agent/`
+(what answers the page), `build-data.mjs` (the stored readings), and `harness.mjs` (the machine in Node). `lab/make.sh` builds the
+image (it needs Docker), starts it once, saves its state, and writes `public/lab/`. That folder is about 500 MB in 5,200
+pieces, of which a learner downloads about 30 MB, and it is not in git. Set `NEXT_PUBLIC_LAB_URL` to serve it from
+somewhere else. `lab/make.sh state` skips the image.
+
+A new image changes inode numbers, sizes and process IDs. After one, run `lab/test.mjs` with no arguments, and check the
+transcripts that show them.

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { LessonInfoProvider, type LessonInfo } from "@/components/lesson";
 import { LessonSkeleton } from "@/components/lesson/skeleton";
 import { courseHref, findLesson, lessonAfter, lessons } from "@/lib/course";
-import { labSteps, lessonIsPublished } from "@/lib/course/server";
+import { labFiles, labSteps, lessonIsPublished, publishedLessonIds } from "@/lib/course/server";
 
 export function generateStaticParams() {
   const published = lessons.filter((ref) => lessonIsPublished(ref.chapter.slug, ref.lesson.slug));
@@ -58,7 +58,9 @@ async function LessonBody({ params }: { params: Params }) {
     next: next
       ? { title: next.lesson.title, href: next.href, chapterTitle: next.chapter.title, newChapter: next.chapter.slug !== ref.chapter.slug }
       : null,
+    published: next ? undefined : publishedLessonIds(ref.course.slug),
     labs: labSteps(chapter, lesson),
+    lab: ref.course.slug === "linux" ? labFiles(chapter, lesson) : undefined,
   };
 
   return (

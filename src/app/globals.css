@@ -727,7 +727,8 @@
 
 @media (width >= 68.75rem) {
   html:has([data-dock]) {
-    --dock-right: clamp(33rem, 47vw, 60rem);
+    /* Eighty columns at 1280 px. */
+    --dock-right: clamp(33rem, 55vw, 60rem);
   }
   .machine-dock {
     inset: 0 0 0 auto;

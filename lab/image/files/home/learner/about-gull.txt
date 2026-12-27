@@ -1,0 +1,12 @@
+gull is a small server at a coastal weather station.
+
+station-collect  asks the sensor on /dev/ttyS1 for a reading every ten
+                 seconds and adds it to today's file in
+                 /var/lib/station/readings
+station-api      answers questions about them on 127.0.0.1:8080
+/etc/station     holds the settings of both
+
+The previous administrator, pat, set the server up in March 2025 and
+has moved on.
+
+You are learner. Your password is gull-lab, and you may use sudo.

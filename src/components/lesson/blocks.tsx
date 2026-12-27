@@ -117,7 +117,7 @@ export function Recap({ title = "What to remember", children }: { title?: string
 
 /** Let one block run wider than the text column: code labs, big stages, wide figures. */
 export function Wide({ children }: { children: ReactNode }) {
-  return <div className="relative left-1/2 w-[min(1120px,100vw-1.5rem)] -translate-x-1/2">{children}</div>;
+  return <div className="relative left-1/2 w-[min(1120px,100vw-var(--dock-right,0px)-1.5rem)] -translate-x-1/2">{children}</div>;
 }
 
 /** Two things side by side on wide screens, stacked on narrow ones. */

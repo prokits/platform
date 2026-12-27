@@ -1,0 +1,6 @@
+#!/bin/sh
+# Nightly backup of the station: readings and settings.
+STAMP=$(date +%F)
+tar -cf /var/tmp/station-backup.tar /var/lib/station /etc/station
+gzip -c /var/tmp/station-backup.tar > "/var/backups/station/station-$STAMP.tar.gz"
+rm -f /var/tmp/station-backup.tar

@@ -1,0 +1,263 @@
+<Lesson machine>
+
+<Step>
+
+The terminal on this page is connected to a real computer: a Debian 13 server called **gull** that collects readings at a coastal weather station. It runs inside this page, so nothing you do there can harm your own machine, and the menu above the terminal resets it.
+
+You are logged in. The last line on the screen is the **prompt**. It is printed by the <Term def="The program that reads your command lines, starts the programs they name, and prints the prompt. On this machine it is bash.">shell</Term> when it is ready for a command.
+
+<CommandParts
+  parts={[
+    { text: "learner", label: "User", note: "Who you are on this machine." },
+    { text: "@" },
+    { text: "gull", label: "Host", note: "Which machine you are on. It matters once you have two terminals open." },
+    { text: ":" },
+    { text: "~", label: "Directory", note: "Where you are in the file system. `~` is short for your home directory, `/home/learner`." },
+    { text: "$", label: "Sign", note: "`$` for an ordinary user. The administrator's shell shows `#`." },
+  ]}
+/>
+
+<Try>Type each command and press Enter. Read what comes back before you type the next one.</Try>
+
+```console
+learner@gull:~$ hostname
+gull
+learner@gull:~$ uptime
+ 09:00:02 up 0 min,  1 user,  load average: 2.65, 0.73, 0.25
+learner@gull:~$ cat about-gull.txt
+```
+
+`cat` prints a file. This one says what the server does and who looked after it before you.
+
+</Step>
+
+<Step>
+
+## The parts of a command line
+
+`ls` lists a directory. On its own it lists the one you are in. Give it a directory to list another, and an option to change how it does it.
+
+<CommandParts
+  parts={[
+    { text: "ls", label: "Command", note: "The program to run. Always the first word." },
+    { text: "-l", label: "Option", note: "Changes how the program works. Starts with a hyphen." },
+    { text: "/etc/station", label: "Argument", note: "What the program works on. Here, a directory." },
+  ]}
+/>
+
+```console
+learner@gull:~$ ls /etc/station
+api.d  station.conf
+learner@gull:~$ ls -l /etc/station
+total 8
+drwxr-xr-x 2 root root 4096 Mar 14  2025 api.d
+-rw-r--r-- 1 root root  292 Mar 14  2025 station.conf
+```
+
+The shell splits the line at the spaces, and spaces are all it needs: one or five between two words makes no difference. With `-l`, each line describes one file. The number before the date is its size in bytes. The rest of the columns get their own lessons, starting with <See item="permissions/permission-bits" />.
+
+<MachineAnswer compute="config-size" unit="bytes" hint="List /etc with -l, and find the line that ends in hostname. The size is the number before the date." explain="`ls -l /etc` shows it in a long list, and `ls -l /etc/hostname` shows that one line. The file holds four letters and the end of the line, so 5 bytes.">
+
+How big is the file `/etc/hostname`?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Short options and long ones
+
+Many options have two spellings. `ls -h` and `ls --human-readable` do the same thing: with `-l`, they write sizes as `4.0K` instead of `4096`.
+
+- A **short** option is one hyphen and one letter. Short options can share a hyphen: `-lh` is `-l -h`.
+- A **long** option is two hyphens and a word. It says what it does, which is why scripts use it. At a prompt, people type the short one.
+
+<Try>Run `ls -lh /etc/station`, then the same with `ls -l --human-readable /etc/station`.</Try>
+
+<Quiz multiple>
+
+`-S` sorts by size. Which of these do the same as `ls -l -h -S /etc/station`? Pick every one that does, and use the terminal if you are not sure.
+
+<Option correct>`ls -lhS /etc/station`</Option>
+<Option correct>`ls -Shl /etc/station`</Option>
+<Option feedback="Two hyphens start one long option, so ls looks for an option named lhS and says: unrecognized option '--lhS'.">`ls --lhS /etc/station`</Option>
+<Option feedback="The space ends the option after the hyphen. Now `-` and `lhS` are two arguments, and ls says it cannot access either of them.">`ls - lhS /etc/station`</Option>
+
+<Explain>
+
+Short options can share one hyphen, in any order. A second hyphen or an extra space changes how the line is read, and the error message shows you what `ls` thought you meant.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Reading an error message
+
+Commands fail all day long, for everybody. The message nearly always has the same shape: **who** is speaking, what it was working on, and what went wrong.
+
+```console
+learner@gull:~$ sl
+-bash: sl: command not found
+learner@gull:~$ ls /etc/staton
+ls: cannot access '/etc/staton': No such file or directory
+learner@gull:~$ cat /etc/shadow
+cat: /etc/shadow: Permission denied
+```
+
+In the first one the shell itself is speaking. (The hyphen in `-bash` marks the shell that logged you in.) It looked for a program called `sl` and found none, so nothing ran. In the other two the program did run, and met a problem of its own.
+
+<Sort
+  buckets={["The program never started", "The program ran and complained"]}
+  items={[
+    { text: "-bash: LS: command not found", bucket: "The program never started" },
+    { text: "ls: invalid option -- 'z'", bucket: "The program ran and complained" },
+    { text: "cat: /etc/station: Is a directory", bucket: "The program ran and complained" },
+    { text: "-bash: hostnme: command not found", bucket: "The program never started" },
+    { text: "ls: cannot access 'about': No such file or directory", bucket: "The program ran and complained" },
+  ]}
+  explain="The name before the first colon tells you who is speaking. If it is bash, check how you spelled the command. Capitals count: Linux has a command ls and none called LS. If it is the program, the command was fine, so check the options and the arguments."
+>
+
+What happened in each case?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## The manual
+
+`ls` has more than fifty options, and nobody knows them all. The manual does. `man ls` opens its page in a program called `less`.
+
+<Columns>
+
+<div>
+
+| Key | What it does |
+|---|---|
+| `Space`, `b` | one screen on, one back |
+| `/word`, Enter | search for *word* |
+| `n`, `N` | next match, previous match |
+| `q` | leave |
+
+</div>
+
+<div>
+
+Under **SYNOPSIS** you will find `ls [OPTION]... [FILE]...`. Square brackets mean "may be left out". Three dots mean "may be repeated".
+
+</div>
+
+</Columns>
+
+<Try>Open `man ls`, type `/extension` and Enter, and press `n` until you find the option. Leave with `q`.</Try>
+
+<MachineAnswer compute="sort-by-extension" kind="text" exact hint="Search again with /extension. The option is at the left edge, above or beside its description. Capitals count." explain="`-X` sorts by the end of the name, so all the `.gz` files come together. `ls --sort=extension` is the long way to say it. `-x`, with a small letter, is a different option: it fills the lines across instead of down.">
+
+Which option makes `ls` sort by the extension of the file names?
+
+</MachineAnswer>
+
+<Reveal label="When you do not know the command's name">
+
+`man -k` searches the one-line descriptions of every page:
+
+```console
+learner@gull:~$ man -k station
+station-api (8)      - answer questions about the weather readings over HTTP
+station-collect (8)  - store readings from the weather sensor
+```
+
+The number is the section of the manual. **1** is commands, **5** is files and their formats, **8** is commands for administrators. Some names are in two sections: `man passwd` is the command that changes a password, and `man 5 passwd` describes the file `/etc/passwd`.
+
+A few commands are part of the shell and have no page of their own. For those, ask the shell: `help cd`. For a quick reminder of a program's options, most answer to `--help`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your turn
+
+The collector writes one file for each day in `/var/lib/station/readings`: `2026-12-28.csv` holds the readings of 28 December. A larger file has more in it, and later you will find out what made some days so large.
+
+You need one new thing. `echo` prints its arguments, and `>` sends what a command prints into a file instead of onto the screen:
+
+```console
+learner@gull:~$ echo first.csv second.csv > ~/example.txt
+learner@gull:~$ cat example.txt
+first.csv second.csv
+```
+
+If the file exists, `>` empties it first. So if you get it wrong, run the line again.
+
+<TaskCheck lab="largest">
+
+Find the three largest **daily** files in `/var/lib/station/readings`. Write their names into `largest.txt` in your home directory, the largest first.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>`ls` can list that directory for you. In what order would the answer be easy to read off?</Hint>
+
+<Hint>`-S` puts the largest first, and `-l` shows the sizes. Look at the names at the top of the list, and what they end in. Are they daily files?</Hint>
+
+<Hint>Run `ls -lS /var/lib/station/readings`. The names ending in `.csv.gz` are whole months, compressed. Go down to the first name ending in `.csv`: that one and the next two are the answer. Then run `echo NAME1 NAME2 NAME3 > ~/largest.txt` with the three names in place of the capitals.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You run `ls -lz /etc/station`, and the machine answers `ls: invalid option -- 'z'`. What do you know?
+
+<Option feedback="A missing directory gives a different message: cannot access, No such file or directory. ls stopped before it looked at the argument.">There is no directory `/etc/station`</Option>
+<Option correct>`ls` started, read its options, and refused one of them</Option>
+<Option feedback="Then the message would begin with -bash, and say: command not found.">The shell could not find the program</Option>
+<Option feedback="ls did accept -l. It names the one it does not know: z.">`-l` and `-z` must be written apart</Option>
+
+<Explain>
+
+`ls` is the speaker, so it was found and started. It reads its options one letter at a time, takes `l`, and stops at `z`, which it does not know.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A command line is a command, then options, then arguments, with spaces between them.
+- `-l -h` and `-lh` are the same. `--human-readable` is the long name of `-h`.
+- The first word of an error message says who is speaking: the shell or the program.
+- `man COMMAND` has the full answer: `/` searches, `n` goes on, `q` leaves. `man -k WORD` finds the command.
+
+</Recap>
+
+<Callout tone="note" title="How this course checks your work">
+
+A small program on gull, `course-agent`, answers this page's questions about the machine. Checks look at what is there, never at what you typed, so any way of getting there counts. Its scripts are in `/usr/local/lib/course`, and you may read them.
+
+</Callout>
+
+<Reveal label="Optional: on your own Linux or Mac">
+
+Everything in this lesson works on any Linux machine. The best place to practise is a virtual machine with Ubuntu Server or Debian; on Windows, WSL gives you one with `wsl --install`.
+
+A Mac has a terminal too, and `ls -lhS` works there. But its `ls` comes from BSD, not GNU, and knows almost none of the long options: `ls --human-readable` fails. Where that difference comes from is the subject of <See item="unix-history/bsd-and-the-unix-wars" />.
+
+</Reveal>
+
+</Step>
+
+</Lesson>
