@@ -10,9 +10,10 @@ Writers read sections 1 to 5, people who build interactives also read 6, and who
 learner starts from the same saved state, taken at 09:00:01 UTC on 29 December 2026, logged in as `learner`. The page
 answers its weather sensor, so the readings keep coming, one every ten seconds.
 
-- **There are three saved states of it.** Chapters 1 to 7 start from the one above (`core-start`). Chapters 8 to 10 start from
+- **There are four saved states of it.** Chapters 1 to 7 start from the one above (`core-start`). Chapters 8 to 10 start from
   `admin-start`, 09:00:01 UTC on 5 January 2027: the same server a week later. Chapters 11 to 16 start from `net-start`, 14:00:01
-  UTC on the same day, with the work of chapters 8 to 10 done. `src/lib/machine/states.ts` says which chapter gets which. A learner who goes from one to the other gets the other machine, with their home directory.
+  UTC on the same day, with the work of chapters 8 to 10 done. The project 16.4 has `blank-start`, 09:00:01 UTC on 6 January
+  2027: gull installed anew. `src/lib/machine/states.ts` says which chapter gets which. A learner who goes from one to the other gets the other machine, with their home directory.
 - **It is one machine for all lessons of a level.** It stays on while the learner goes from lesson to lesson. A reload starts it
   again from the saved state and puts back two things: the learner's home directory and the time on the lab's clock.
   Nothing else that was changed outlives a reload, so a lesson must not lean on a change an earlier lesson made outside
@@ -65,6 +66,17 @@ restart at 13:57. So a lesson of chapters 11 to 16 finds, without a `setup.sh`:
 | Second disk | the volume group `data` on `sdb1` and `sdb2`, the volume `archive` (420 MB) at `/srv/archive` with the monthly archives, by `/etc/fstab` |
 | Not done | the guessed password and pat's stranger key: still there, for chapter 14. No firewall (`nft list ruleset` prints nothing). SSH as Debian installs it |
 | Boots | those of the later machine, 5 January 08:57 to 13:55, and 13:57 |
+
+### gull installed anew
+
+`blank-start` is for the project 16.4 alone. The name, the address, `learner` with their password and `sudo`, the package source with
+nginx and restic, `python3` and `python3-apt` for Ansible, and an empty second disk. New host keys, a new `machine-id`, a journal that
+begins at 08:57, everything up to date. There is no station, no nginx, no account, no data, and the learner's home directory is empty
+too: the page keeps the one of the old gull for the other lessons, and this one for itself. The sensor answers on the serial port,
+so a collector that is put back works at once. What was not collected in between stays missing.
+
+A reload empties it again, but for the home directory. That is no loss there: the playbook is on desk, and running it again is what the
+project is about.
 
 ### The network
 
@@ -235,6 +247,12 @@ minutes), shuts the machine down and writes `lab/out/net/root.img` and `second.i
 The workstation: `desk/image.sh` takes the station and pat off a copy of the first disk, gives it a name, an address and keys of
 its own, and installs `nmap`, `w3m`, `mtr`, `sshpass` and `ansible-core`. It adds 60 MB to what is published. `/dev/two-machines` is a
 page with both computers for trying changes to `src/lib/machine/`.
+
+gull installed anew: `blank/image.sh` takes the station, pat and the readings off a copy of the first disk, makes new host keys and
+copies the package source from the later machine (75 s). `lab/session.mjs --blank` uses it, with `--desk` for both.
+
+An image is 2 GB. `share.mjs IMAGE BASE` makes it a clone of the one it was made from, with only what differs written anew: that
+saved 6 GB. `make.sh` does it. After building an image by hand, do it yourself.
 
 A new image changes inode numbers, sizes and process IDs. After one, run `lab/test.mjs` with no arguments, and check the
 transcripts that show them.

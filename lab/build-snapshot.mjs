@@ -2,14 +2,14 @@
 /**
  * Start a machine from its disk and save it at the moment its part of the course begins: logged in, on the hour.
  *
- *   node --import ./scripts/ts-hooks.mjs lab/build-snapshot.mjs [core-start | admin-start | net-start | desk-start] [--echo]
+ *   node --import ./scripts/ts-hooks.mjs lab/build-snapshot.mjs [core-start | admin-start | net-start | blank-start | desk-start] [--echo]
  *
  * Writes lab/out/states/NAME.state (as the emulator saved it) and NAME.json. `lab/publish.mjs` turns these and the disks
  * into the files the page loads.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ADMIN_START, CORE_START, NET_START } from "../src/lib/machine/weather.ts";
+import { ADMIN_START, BLANK_START, CORE_START, NET_START } from "../src/lib/machine/weather.ts";
 import { hostOf } from "../src/lib/machine/states.ts";
 import { DISKS, OUT, start } from "./harness.mjs";
 
@@ -54,6 +54,18 @@ const MACHINES = {
       "systemctl status nginx --no-pager | head -n 5; systemctl list-units --no-pager | head -n 3; journalctl -b --no-pager | tail -n 3; man ip | head -n 3",
       "ip -br addr; ip route; ip neigh; ping -c 1 10.20.0.1; ss -tlnp; dig +short www.station.internal; getent hosts desk; curl -s http://127.0.0.1/ | head -n 3; tcpdump --version 2>&1 | head -n 1",
       "ls -l /srv/archive /etc/nginx/sites-enabled /etc/ssh; df -h; cat /etc/fstab; nginx -v; ssh -V; w; last -n 3",
+    ],
+  },
+  "blank-start": {
+    time: BLANK_START,
+    empty: "sync; echo 3 > /proc/sys/vm/drop_caches",
+    // Python is what Ansible needs of it.
+    programs: `${LS} systemctl journalctl ip ss ssh sudo python3 apt-get dpkg nft`,
+    tidy: "rm -f /home/learner/.bash_history /home/learner/.lesshst; journalctl --rotate -q; sync",
+    history: "history -c",
+    warm: [
+      "ls -la; df -h; ip -br addr; ss -tl; systemctl --failed --no-pager; systemctl list-units --no-pager | head -n 3; apt-cache policy nginx restic | head -n 3; w",
+      "python3 -c 'import json, tempfile, zipfile, base64, shutil, subprocess, pwd, grp, apt, apt_pkg, platform, ctypes, selectors, uuid, locale'; getent passwd; lsblk; cat /etc/ssh/sshd_config | head -n 1",
     ],
   },
   "desk-start": {
@@ -101,7 +113,7 @@ console.log("clock in the machine:", (await m.ask("date -u +%FT%TZ; uptime")).tr
 // network: they are in the machine's memory when it is saved.
 await m.ask(empty, { seconds: 60 });
 // A line that begins with a space does not go into the learner's history.
-await m.type(" ls -la; cat about-*.txt > /dev/null; man ls | head -n 1; which man less vim nano grep sort > /dev/null");
+await m.type(" ls -la; cat about-*.txt > /dev/null 2>&1; man ls | head -n 1; which man less vim nano grep sort > /dev/null");
 await m.ask(
   `for c in ${programs}; do
      p=$(command -v $c) && [ -f "$p" ] && cat "$p" > /dev/null; done
@@ -117,7 +129,7 @@ if (now > HOUR) throw new Error(`The machine took too long to get ready: its clo
 await m.engine.setClock(HOUR);
 await m.type(` ${history}; clear`);
 await new Promise((ok) => setTimeout(ok, 1500));
-const today = hostOf(name) === "gull" ? "tail -n 2 /var/lib/station/readings/$(date -u +%F).csv; " : "";
+const today = hostOf(name) === "gull" && name !== "blank-start" ? "tail -n 2 /var/lib/station/readings/$(date -u +%F).csv; " : "";
 console.log("at the start:", (await m.ask(`${today}ls /home/learner; id learner; df -m /; ip -br address`)).trim());
 
 const time = Math.round(m.engine.now());

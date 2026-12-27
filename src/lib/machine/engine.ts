@@ -218,19 +218,20 @@ export class Engine {
       return;
     }
     const last = await this.agent.run(`f=$(ls /var/lib/station/readings/????-??-??.csv | tail -n 1); tail -n 1 "$f" | cut -c 1-20`);
-    const from = Date.parse(last.text.trim());
+    const written = Date.parse(last.text.trim());
+    // What a collector that was not running has missed stays missing: only the time the machine was away is filled in.
+    const from = this.now() - written > 5 * 60_000 ? Math.floor(this.now() / STEP_MS) * STEP_MS : written;
     const rows: string[] = [];
-    if (Number.isFinite(from) && time > from) {
+    if (Number.isFinite(written) && time > from) {
       for (const [day, lines] of linesByDay(from + STEP_MS, Math.floor(time / STEP_MS) * STEP_MS)) for (const line of lines) rows.push(`${day}|${line}`);
     }
     // At once, because the network's time server goes by this clock: a machine that keeps its time by that server asks it as
     // soon as its clock is changed, and would put it back.
     this.tick(time);
     const answer = await this.agent.run({
-      script: `cd /var/lib/station/readings || exit 1
-awk -F'|' '{ f = $1 ".csv"; if (!(f in seen)) { seen[f] = 1; if ((getline line < f) <= 0) print "time,wind_kn,gust_kn,dir_deg,temp_c,pressure_hpa,wave_m,flag" >> f; close(f) } print $2 >> f }'
+      script: `cd /var/lib/station/readings 2> /dev/null && awk -F'|' '{ f = $1 ".csv"; if (!(f in seen)) { seen[f] = 1; if ((getline line < f) <= 0) print "time,wind_kn,gust_kn,dir_deg,temp_c,pressure_hpa,wave_m,flag" >> f; close(f) } print $2 >> f }'
 date -u -s "@${(time / 1000).toFixed(3)}" > /dev/null
-for f in $(find . -name '????-??-??.csv' -newermt "@${Math.floor(from / 1000) || 0}"); do chown --reference=. "$f"; touch "$f"; done
+cd /var/lib/station/readings 2> /dev/null && for f in $(find . -name '????-??-??.csv' -newermt "@${Math.floor(from / 1000) || 0}"); do chown --reference=. "$f"; touch "$f"; done
 date +%s.%3N`,
       input: rows.length ? `${rows.join("\n")}\n` : "",
     });

@@ -9,6 +9,7 @@
  * --after=CHAPTER/LESSON run its setup.sh and then its reference.sh first
  * --admin                use the later machine (chapters 8 to 10) without a lesson; with --lab it is chosen by the chapter
  * --net                  the machine of the afternoon (chapters 11 to 16)
+ * --blank                gull installed anew (the project 16.4)
  * --cols=80              the terminal's width (some commands lay their output out to fit it)
  * --time                 say how long each command took
  * --desk                 switch desk on as well (a lesson that uses it has it anyway)
@@ -26,7 +27,8 @@ let commands = process.argv.slice(2).filter((a) => !/^--[a-z]+/.test(a));
 if (commands.length === 0) commands = readFileSync(0, "utf8").split("\n").filter((line) => line.trim() && !line.startsWith("# "));
 
 const lab = flags.after ?? flags.lab;
-const alone = async () => ("desk" in flags ? restorePair() : { gull: await restore("net" in flags ? "net-start" : "admin" in flags ? "admin-start" : "core-start") });
+const chosen = "blank" in flags ? "blank-start" : "net" in flags ? "net-start" : "admin" in flags ? "admin-start" : null;
+const alone = async () => ("desk" in flags ? restorePair(chosen ?? undefined) : { gull: await restore(chosen ?? "core-start") });
 const computers = lab ? await openLesson(lab, { reference: Boolean(flags.after) }) : await alone();
 for (const m of [computers.gull, computers.desk]) {
   if (!m) continue;

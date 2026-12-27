@@ -15,7 +15,7 @@ import { Computer } from "./computer";
 import { type Kept, forget, keep, recall } from "./keep";
 import { LabNetwork, type Probe, type ProbeResult } from "./network";
 import { type LabFiles, type Run, hostsOf, placeLab, runAnswer, runCheck, runScript } from "./scripts";
-import { type Host, type MachineName, machineFor, stopsAtMenu } from "./states";
+import { type Host, type MachineName, homeOf, machineFor, stopsAtMenu } from "./states";
 
 export type { LabFiles } from "./scripts";
 
@@ -55,6 +55,9 @@ let starting: Promise<void> | null = null;
 let name: MachineName = "core-start";
 /** When each machine was last left. desk goes by gull's clock. */
 let times: Kept["times"] = {};
+/** The learner's home directories on gull, as they were last kept. */
+let homes: Pick<Kept, "home" | "blank"> = { home: null };
+const withHome = (home: Uint8Array | null): typeof homes => ({ ...homes, [homeOf(name)]: home });
 let lab: LabFiles | null = null;
 let viewers = 0;
 let away: ReturnType<typeof setTimeout> | null = null;
@@ -108,11 +111,13 @@ async function begin(): Promise<void> {
   try {
     const kept = await recall();
     times = { ...kept?.times, ...times };
+    if (kept) homes = { home: kept.home, blank: kept.blank };
     name = machineFor(lab?.id);
+    const home = homes[homeOf(name)] ?? null;
     const time = times[name] ?? null;
     await Promise.all(
       hosts.map((host, i) =>
-        host === "gull" ? gull.on(name, { time, home: kept?.home ?? null, ...options(i) }) : desk.on("desk-start", { time, home: kept?.desk ?? null, ...options(i) }),
+        host === "gull" ? gull.on(name, { time, home, ...options(i) }) : desk.on("desk-start", { time, home: kept?.desk ?? null, ...options(i) }),
       ),
     );
     if (mine !== generation) return;
@@ -184,7 +189,8 @@ function save(all = false): Promise<void> {
       if (desk.engine && (desk.typed || all)) await desk.pack();
       if (from !== gull.engine) return;
       times[name] = from.now();
-      await keep({ home, desk: desk.home, times });
+      homes = withHome(home);
+      await keep({ ...homes, desk: desk.home, times });
     } catch {
       // The machine was switched off meanwhile, or the browser will not store anything: the work lasts for this visit.
     } finally {
@@ -314,12 +320,13 @@ export const machine = {
     if (gull.engine) times[name] = gull.engine.now();
     set({ busy: true });
     await saving;
-    const homes = { home: fresh ? null : gull.arrived, desk: fresh ? null : desk.engine ? desk.arrived : desk.home };
+    homes = fresh ? { home: null } : withHome(gull.arrived);
+    const others = fresh ? null : desk.engine ? desk.arrived : desk.home;
     await shutdown();
     try {
-      desk.home = homes.desk;
+      desk.home = others;
       if (fresh) await forget();
-      await keep({ ...homes, times });
+      await keep({ ...homes, desk: others, times });
       starting = begin();
       await starting;
     } catch {

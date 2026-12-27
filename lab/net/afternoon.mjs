@@ -10,11 +10,11 @@
  * With --shell it is a trial: nothing is written, and it shows what the command prints at the end.
  * lab/build-snapshot.mjs starts the machine from there.
  */
-import { closeSync, constants, copyFileSync, existsSync, ftruncateSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, ftruncateSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { afterOthers } from "../../src/lib/course/lab-setup.ts";
 import { placeLab, runScript } from "../../src/lib/machine/scripts.ts";
-import { DISKS, LAB, OUT, SECOND_DISK, restore } from "../harness.mjs";
+import { DISKS, LAB, OUT, SECOND_DISK, clone, restore } from "../harness.mjs";
 
 const flags = Object.fromEntries(process.argv.slice(2).map((a) => a.match(/^--([^=]+)=?(.*)$/s).slice(1)));
 const at = (text) => Date.parse(`2027-01-05T${text}Z`);
@@ -113,7 +113,7 @@ await Promise.race([
 ]);
 
 mkdirSync(join(OUT, "net"), { recursive: true });
-copyFileSync(join(OUT, "admin/root.img"), join(OUT, "net/root.img"), constants.COPYFILE_FICLONE);
+clone(join(OUT, "admin/root.img"), join(OUT, "net/root.img"));
 for (const [name, from, flag] of [["root", disk, "r+"], ["second", second, "w"]]) {
   const file = openSync(join(OUT, `net/${name}.img`), flag);
   if (name === "second") ftruncateSync(file, SECOND_DISK);

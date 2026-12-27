@@ -46,6 +46,8 @@ echo "$NAME did it" > /home/learner/reference.txt
   },
   one: { id: "networking/demo-one", setup: `give "$HOME_L/note-one.txt" <<< "one"\n` },
   core: { id: "command-line/demo-core" },
+  // gull installed anew, with a home directory of its own.
+  blank: { id: "config-management/rebuild", setup: "# on: desk\ntrue\n" },
   // A restart stops at the boot menu here.
   boot: {
     id: "boot-and-kernel/demo-boot",

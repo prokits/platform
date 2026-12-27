@@ -2,6 +2,7 @@
  * The course machine in Node: boot it, restore it, type into it, and ask its agent questions.
  * Used by the build, the lab tests and `lab/session.mjs`.
  */
+import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -116,11 +117,18 @@ export async function start({ time, state, echo = false, disk = imageDisk(), sec
   return machine;
 }
 
+/** Copy a disk image. The copy shares its parts with the original until they are changed, where the file system can do that. */
+export function clone(from, to) {
+  // Not copyFile with COPYFILE_FICLONE: on macOS that writes all of it again.
+  execFileSync("cp", [process.platform === "darwin" ? "-c" : "--reflink=auto", from, to]);
+}
+
 /** What each saved machine needs besides its state. */
 export const DISKS = {
   "core-start": () => ({ name: "core-start", disk: imageDisk() }),
   "admin-start": () => ({ name: "admin-start", disk: imageDisk(join(OUT, "admin/root.img")), second: emptyDisk(SECOND_DISK) }),
   "net-start": () => ({ name: "net-start", disk: imageDisk(join(OUT, "net/root.img")), second: imageDisk(join(OUT, "net/second.img")) }),
+  "blank-start": () => ({ name: "blank-start", disk: imageDisk(join(OUT, "blank/root.img")), second: emptyDisk(SECOND_DISK) }),
   "desk-start": () => ({ name: "desk-start", disk: imageDisk(join(OUT, "desk/root.img")) }),
 };
 
