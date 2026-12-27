@@ -286,6 +286,9 @@ export class LabNetwork {
       if (to === stranger) this.response(from, src, ip[9], body);
       return;
     }
+    // The router knows the way to its own segment and to the outside, and none to a network that a learner has made behind
+    // gull (a container's, say). What comes from there gets no answer until gull puts its own address on it.
+    if (from >>> 8 !== gateway >>> 8) return;
 
     const reply = (host: number, protocol: number, data: Bytes) => {
       const response = packet(src, host, from, protocol, data);

@@ -4,5 +4,6 @@ export * from "./process";
 export * from "./memory";
 export * from "./boot";
 export * from "./network";
+export * from "./namespaces";
 export * from "./firewall";
 export * from "./proof";

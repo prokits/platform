@@ -38,7 +38,7 @@ JOB
 # The lesson's check is on the machine if the lesson has been open. Otherwise nobody has had a reason to change the job.
 works() {
   local said checks=/usr/local/lib/course/items/storage/disk-space/checks.sh
-  [[ -x $job ]] && cmp -s $job <(ours) && return 0
+  [[ -x $job ]] && cmp -s <(sed 's~ srv/archive$~~' $job) <(ours) && return 0
   [[ -r $checks ]] || return 1
   said=$(. $checks; try_job)
   [[ $said == *$'\001S'* && $said != *$'\001F'* ]]

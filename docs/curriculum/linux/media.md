@@ -60,7 +60,10 @@ The robotics course has its practice arena. The Linux course has a **machine roo
 | ARP | A question ticket for every neighbour, a single reply ticket with the hardware address | cyan, ink |
 | A parcel | A green IP packet sits in the recess of an orange Ethernet frame. The packet carries the destination IP address and a time to live counter. The frame carries the next machine's MAC address | green and orange as in `<WireView>` |
 | A signal | A small flag thrown at a process | orange |
-| A namespace | A tinted glass box around processes, through which they see a different set of things | cyan glass, as in the design system |
+| A namespace | A table recessed into the kernel with a raised tab. Follow the cord from the process to the table the kernel reads. Two PID tables can have an entry for the same process | violet tab, cyan cord, blue for the same process in both lists |
+| A network interface | A name plate with contacts and a socket. A veth pair has a plate at each end of a cord. A bridge uses the network track | white, crate contacts, cyan cord |
+| A control group | A separate bank of stops on the kernel slab. A stop marks the limit, a short fill the amount in use | yellow stops, cyan fill |
+| A virtual machine | A process on a second kernel slab standing on a row of imitation hardware with chip pins | white process, navy slab, crate pins |
 
 **Colour means what it means in the rest of the site:** blue is the thing you are studying or controlling; cyan is data in motion and sensing; orange is a request or a command (system calls, signals, packets being sent); violet is a view or an estimate (virtual addresses, a container's view); green is success; red is an error or a refusal (`EACCES`, a dropped packet); yellow marks a goal; ink is structure.
 
@@ -388,16 +391,35 @@ The yellow `/` marks the current root. Only the program half of the plate and it
 
 **Fallback.** `<BootTimeline>` (section 5.2) from `systemd-analyze` on the learner's machine.
 
-### V14 `namespaces`: Namespaces (21.1, step 3, 80 s)
+### V14 `namespaces`: One kernel, several views of it (21.1, step 3, 110 s)
+
+[Film](../../../public/media/video/linux-namespaces.mp4) | [Poster](../../../public/media/video/linux-namespaces.jpg) | [Captions](../../../video/src/videos/linux-namespaces/captions.json)
+
+Follow `station-api` on `gull` (Debian 13). Each violet tab stands for one kind of question. The cords show which table the kernel consults for each caller, not a path the process travels. The first three lookups show the processes and network card of interest, not a complete inventory of `gull`.
+
+The blue block keeps its place across runs. `unshare --uts` gives the new run its own hostname, initially `gull`. The PID example starts a child in a new PID namespace with its own `/proc`. A running process cannot change its own PID namespace. The two blue rows are the same process, seen before anyone runs `ps` inside. The mount table is separate, and `pivot_root` makes the existing directory its root. The stops are control group limits, not part of any namespace.
 
 | # | Time | Picture | Caption |
 |---|---|---|---|
-| 1 | 0 to 10 | One slab, many processes: `systemd 1`, `sshd`, `bash`, `station-api` | "One kernel, one set of processes, one hostname, one network." |
-| 2 | 10 to 26 | `unshare --pid --fork --mount-proc` starts `bash`; a cyan glass box closes over it; inside, its name plate reads `bash 1` | "In a new PID namespace, the process is number 1 and sees no others." |
-| 3 | 26 to 40 | Seen from outside the glass, the same block's plate reads `bash 2210` | "From outside, it is an ordinary process with an ordinary PID." |
-| 4 | 40 to 58 | More glass panes slide in: UTS (its own hostname, `box`), mount (its own root, a BusyBox tree), network (only `lo`, then a `veth` cable out) | "Each namespace hides one kind of thing: process numbers, hostname, mounts, network." |
-| 5 | 58 to 72 | A cgroup fence round the box limits its memory bar | "Cgroups limit what it may use. Namespaces limit what it may see." |
-| 6 | 72 to 80 | Label on the box: "container" | "A container is not a machine. It is processes the kernel shows a different view, under limits. You build one in 21.4." |
+| 1 | 0 to 5 | Connect `systemd 1`, `sshd` and `station-api` to one hostname table on the slab | "How can one kernel give different answers?" |
+| 2 | 5 to 10.5 | Three orange name requests. Pick out `gull` in yellow and return three green answers | "What is this computer called? The kernel answers gull." |
+| 3 | 10.5 to 16 | Follow the same requests to the shared process list | "Which processes are running? Everyone sees the whole list." |
+| 4 | 16 to 21.5 | Look up the network card. Return `eth0` to all three | "Which network card? All see eth0. Same tables, same answers." |
+| 5 | 21.5 to 27.5 | `unshare --uts`. Reconnect only the blue block to a second hostname table on the same slab | "Start station-api with its own hostname table: a UTS namespace." |
+| 6 | 27.5 to 32 | `hostname box`. Turn the name in the new table. The old one stays `gull` | "It writes box in its table." |
+| 7 | 32 to 38.5 | Repeat the first lookup. Hold on `gull`, `gull`, `box` above the two tables | "The same kernel checks different tables. Two hear gull. One hears box." |
+| 8 | 38.5 to 44.5 | Open two process lists. The only entry inside is `1 station-api` | "Start it in a new PID namespace too. It's process 1." |
+| 9 | 44.5 to 49.5 | Trace a cord to the matching row outside. Read `NSpid: 865 1` | "On gull, that same process is number 865." |
+| 10 | 49.5 to 55 | Mark the outside list, then the inside one. Only the outside list includes `sshd` and `systemd` | "You can see in from gull. It can't see out." |
+| 11 | 55 to 62 | `pivot_root`. Run a cord from `/` to the label on the existing folder | "With its own mount table, it uses /srv/box as its root. That's 4.6 MB." |
+| 12 | 62 to 67 | `br0` on the left. On the right `lo` has no cable | "Its own network starts with only lo." |
+| 13 | 67 to 72.5 | Seat `box0` on the bridge and run a cable from `eth0` inside to `box0` | "A veth pair connects it to the bridge on gull." |
+| 14 | 72.5 to 78.5 | Keep the three answers visible. The three tracks beside them have no stops | "It could still take all the memory and processor time." |
+| 15 | 78.5 to 84.5 | Set the memory stop, then the process stop. The answers stay put | "A control group sets limits: 16 MB of memory, 20 processes." |
+| 16 | 84.5 to 91 | Set the processor stop one fifth of the way along. Show the small fill against the memory limit | "At most a fifth of the processor. Memory in use: 0.4 MB." |
+| 17 | 91 to 97 | Put a guest kernel beside the container. Fit the imitation hardware under the guest alone | "A virtual machine runs its own kernel on imitation hardware." |
+| 18 | 97 to 102 | Send a name request straight from the blue block to `gull`'s kernel. Return `box` | "The container asks gull's kernel directly." |
+| 19 | 102 to 110 | Hold on the three questions and answers, the separate control group stop and the one shared kernel | "A container is a process like any other. The kernel gives it other answers." |
 
 **Fallback.** `<NamespaceView>` (section 5.2) on the learner's own processes.
 

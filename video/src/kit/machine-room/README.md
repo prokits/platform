@@ -49,6 +49,13 @@ Supply `registers` in `eax`, `ebx`, `ecx`, `edx` order, with a `label`, `value` 
 - Place `UnitPlate` by its top left and allow 104 px plus the edge. Set `code` for a unit name, `started` from 0 to 1 for its green `BootSeal`. A separate `BootSeal` takes `stop` for the red mark at the end of a blocked cord.
 - V13 uses `FileTiles` seats for RAM before the kernel starts, and a `ProcessBlock` with `image` to keep PID 1 fixed through `exec`. The GRUB menu and moving root label are local to the film.
 
+## Namespaces
+
+- Centre `NamespaceTable` horizontally on the top of its violet tab. Its recess extends from y 33 to `height`. Place a single value at y 132 or use children for rows. Cords from several process blocks may land on the same tab.
+- `NetworkCard` is centred on its name plate. Allow 145 px each side and 86 below for the contacts. Pass `socket="left"` or `"right"` to connect a `Cord` at x -145 or 145, y 0. Omit the socket for loopback.
+- `LimitStop` starts at the left end of a track. Set `progress` from 0 to 1 to seat the yellow stop at `limit` (a fraction of the track). Set `used` on the same scale. In V14 memory is measured against the limit, processor time against a whole processor.
+- Centre `VirtualHardware` below a guest `Kernel`. Allow 388 px either side and 88 below the centre for the pins. A container has neither this plate nor a guest slab.
+
 ## Network
 
 - `ServerCase` is centred on its face, 462 px wide. Allow 147 px above the centre for the vents and 130 px below for the shadow. Pass `name` and `address`, `active` for the blue case and `receiving` for the yellow lamp. Omit `address` for a machine with no known address.

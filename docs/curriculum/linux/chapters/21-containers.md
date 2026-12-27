@@ -20,10 +20,8 @@ firewall of 14.3. Print it again on the machine of this chapter (`internals-star
 **The machine must bring** (for whoever builds `internals-start`):
 
 - the packages `crun` (1.21-1, 400 kB) and `libyajl2` (24 kB) from Debian (tried: they install on gull without anything else).
-- **The page's router must not answer to addresses that it does not know.** At the moment `src/lib/machine/network.ts` sends an answer to
-  whoever asked, so a box reaches `outside.test` without NAT, and 21.3 has no point. In `receive`, after the checksum: a packet for the
-  gateway or beyond it whose source is not in 10.20.0.0/24 is heard (`tap`) and dropped. Tried as a patch around `receive`: ping and `curl` from
-  the box are lost without `masquerade` and work with it.
+The page's router (`src/lib/machine/network.ts`) gives no answer to a sender outside 10.20.0.0/24 since 28 December 2026: without NAT a box
+gets nothing back, as on any real network (tried).
 
 **In checks.** A box is found by its namespaces, not by its name: go through `/proc/[0-9]*/ns/pid`, compare with process 1, and look at the last
 number of `NSpid:` in `/proc/PID/status` (1 for the first process of the innermost box). `nsenter -t PID -a` runs a program of the box's own
@@ -50,7 +48,7 @@ so before the command, as [guidelines.md](../guidelines.md) asks.
 - **The smallest one first** (tried): `sudo unshare --uts sh -c 'hostname box; hostname'`, then `hostname` outside: gull. Have it predicted. Two system calls, `unshare` and `sethostname`: show them with `strace -e`.
 - **`<NamespaceView />`** (to be built in `src/components/linux/`, for 21.1 and 21.4): gull's processes in the namespaces they are in, one kind at a time (switch: network, processes, mounts, name); the learner's own appears when they start one; choose a process and see which tables it shares with process 1 and which not. Reads `/proc/PID/ns/*`, `NSpid`, `comm`. A recorded example until the machine runs.
 - **Process numbers** (tried): `sudo unshare --pid --fork --mount-proc bash`, then `ps -ef`: two lines, `bash` is 1. From another terminal the same process has an ordinary number; `grep NSpid /proc/PID/status` has both (tried: `NSpid: 865 1`). Leave out `--mount-proc` and `ps` shows everything (tried): it reads `/proc`, and that is still gull's. **A namespace of its own hides nothing that is still mounted.** Leave out `--fork` and the shell itself stays outside; only its children are in (`man unshare`).
-- **The film** V14, after their own try (see "What V14 needs" below). Fallback: `<NamespaceView>`.
+- **The film** V14, after their own try (`public/media/video/linux-namespaces.mp4`, 110 s). Fallback: `<NamespaceView>`.
 - **Number 1 is special, and this one bites everybody** (tried). In a box of its own `station-api` is process 1. `kill PID`: nothing. `systemctl stop`: 90 seconds of silence, then `State 'stop-sigterm' timed out. Killing.` (tried with 12 s). Why? A signal without a handler reaches a process 1 only as `KILL` or `STOP` from outside (F-L87): the kernel protects every process 1 as it protects systemd. `grep SigCgt /proc/PID/status` shows for which signals there is a handler: `…0001`, only `HUP`. The second duty: it inherits orphans and must collect them (tried: `sleep` as process 1 leaves a `Z`). A `<Quiz>` on it: why does `docker stop` so often take ten seconds?
 - **All kinds in one table,** a line each: mount (2002), name and IPC (2006), processes and network (2008), user (2013), cgroup (2016), time (2020), F-L42, F-L86. They came one by one over eighteen years: nobody designed "the container".
 - **Without root** (tried): `unshare --user --map-root-user bash`: `id` says 0, `CapEff` has all 41, `touch /etc/x`: `Permission denied`, from outside the process belongs to `learner`. `cat /proc/self/uid_map`: `0 1000 1`. Root **of this table**. With the other kinds it can set a host name, mount a `tmpfs` and make network cards (tried). Without `--uts` it cannot: `you must be root to change the host name` (tried), because gull's name belongs to gull's own user namespace. This is what "rootless" means. One sentence that it has opened holes too, and that some distributions restrict it (Debian does not: `kernel.unprivileged_userns_clone = 1`).
@@ -58,8 +56,6 @@ so before the command, as [guidelines.md](../guidelines.md) asks.
 - **Task.** On gull runs a box that `setup.sh` has started for tomas (a small shell script in its own `pid`, `mnt`, `uts` and `net` namespace, which looks from the outside like one `sh` among others). The learner finds it, answers what it is called inside and which port something listens on in there (`ss` on gull does not show it), and stops it so that it goes at once. Then they start one of their own: name `box`, itself number 1, `ps` in it shows only its own, it ends within two seconds when asked. **Check:** the two answers; tomas's box gone and nothing of it left; a process with its own `uts`, `pid` and `mnt`, `box` as name (`nsenter -t PID -u hostname`), a `/proc` of its own, and `TERM` in `SigCgt`. Read only `/proc`, do not send the signal. **Mistakes:** gull itself renamed; no `--fork`; no `--mount-proc`; no handler for `TERM`; `kill -9` on the `unshare` outside, which leaves the inside running (try it: `--kill-child` is there for that).
 - **`man`:** `namespaces`, `unshare`, `nsenter`, `pid_namespaces`.
 - **Ends on:** in there it sees nothing of gull. It can still take all its memory and its processor: 21.2.
-
-**What V14 needs** (values tried on gull; print again): outside `865 root /usr/local/bin/station-api`, inside `1 0 /usr/local/bin/station-api` and `10 0 /bin/ps`; `NSpid: 865 1`; host name `box`; `lo` alone in a new network; the box's limits 16 MB, 20 processes, 20 % of the processor; it uses 0.4 MB.
 
 ## 21.2 Control groups (`cgroups`, lab, 15 min)
 
