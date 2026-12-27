@@ -1,0 +1,377 @@
+<Lesson machine>
+
+<Step>
+
+What happens to a day's readings if the disk fills during compression? Write a command to archive old daily files on gull and remove the originals. Work on `~/maint-practice`, not the station's live files. It starts with 45 days of 100 lines each, plus some other entries.
+
+<Try>Look at the file types and dates. Then plan for a stop between any two commands.</Try>
+
+```bash
+cd ~/maint-practice
+ls -l | head
+```
+
+<Quiz>
+
+You compress a file under a temporary name. An exit trap removes that name. When can you safely remove the original?
+
+<Option feedback="A successful compressor can have read the wrong file. You still need the original for comparison.">When `gzip` returns 0</Option>
+<Option feedback="If the rename fails, the trap removes the only remaining copy.">After comparing the bytes, before the rename</Option>
+<Option correct>After comparing the bytes and renaming the copy</Option>
+
+<Explain>
+
+Until the rename succeeds, the original survives. After it succeeds, the archive survives. A stop before removal leaves two complete copies. The next run must recognise that case.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The contract
+
+```text
+station-maint [-n] [-k DAYS] DIR
+```
+
+Make `~/bin/station-maint` executable from anywhere. Select regular `YYYY-MM-DD.csv` files directly in `DIR`, never links. The named date must exist and fall **before** today minus `DAYS` (UTC, non-negative decimal integer, default 30). Leave other entries untouched.
+
+| Case | Behaviour |
+|---|---|
+| `-n` | Print `would FILE` per selection. Change nothing. |
+| Real run | Use `gzip` via `PATH`. Verify `DIR/archive/FILE.gz` byte for byte, then remove `FILE`. Reuse identical copies. Print `archived FILE`. |
+| Different copy or failure | Preserve the original and any existing copy. Print `failed FILE`, diagnose on stderr and continue. |
+| Bad options, age or argument count | Usage on stderr only, exit 2. |
+| Cannot enter `DIR` | Message on stderr only, exit 1. |
+| Busy | Refuse immediately on stderr only, exit 1. |
+
+Print one line per selection on stdout, bare names in any order. End with `total N failed M` (selected, failed), even for zero. Exit 1 on failure, otherwise 0 with empty stderr. Leave no temporary files, even on TERM. An empty `DIR/.lock` may remain after real runs.
+
+</Step>
+
+<Step>
+
+## Reject bad arguments before writing
+
+Start from <See item="bash/robust-scripts" />. Keep `die`, change `usage` and replace the body of `main`. `--update=none` protects an existing draft.
+
+```bash
+cd ~/bin
+cp --update=none template.sh \
+  station-maint
+nano station-maint
+chmod u+x station-maint
+```
+
+<Reveal label="If you have no template">
+
+Start in `nano station-maint` with these lines. Replace `:` (a command that does nothing) with your own code.
+
+```bash
+#!/bin/bash
+set -euo pipefail
+die() { echo "$*" >&2; exit 1; }
+usage() {
+  echo "usage: $0 [-n] [-k DAYS] DIR" >&2
+  exit 2
+}
+main() {
+  :
+}
+main "$@"
+```
+
+</Reveal>
+
+`getopts` reads one option per iteration. The colon after `k` requires a value, stored in `OPTARG`. The initial colon leaves diagnostics to you. `OPTIND` is the position of the next argument.
+
+```bash
+dry=0; keep=30
+while getopts ':nk:' opt; do
+  case $opt in
+    n) dry=1 ;;
+    k) keep=$OPTARG ;;
+    *) usage ;;
+  esac
+done
+shift "$((OPTIND-1))"
+```
+
+Check `$#` and `[[ $keep =~ ^[0-9]+$ ]]` first. Require `[[ -d $1 ]]` before `cd -- "$1"`. Stop if `cd` fails.
+
+<Try>Run `./station-maint -k -1 . >/dev/null`, then `echo "$?"`. You should see usage and 2.</Try>
+
+</Step>
+
+<Step>
+
+## Which days qualify?
+
+`ls -l` showed when the lab wrote the files. The date you need is in the name. Two dates in this fixed-width form sort in calendar order.
+
+<Try>Work out the first date to keep. Then list the candidates and inspect the link.</Try>
+
+```bash
+cd ~/maint-practice
+date -u -d '43 days ago' +%F
+ls -ld ????-??-??.csv | head
+```
+
+<MachineAnswer compute="cutoff" kind="text" hint="Use the date printed by `date`, including both hyphens." explain="Exactly 43 days old is not older than 43 days. With zero days, the same strict test protects today's file.">
+
+For `-k 43`, which date is exactly on the boundary?
+
+</MachineAnswer>
+
+<Hints>
+
+<Hint>Which entries pass the name test but aren't daily files? Which of them pass a regular file test too?</Hint>
+
+<Hint>`-f` follows a symbolic link. Test `! -L` as well. Check the spelling before asking `date` to reject an impossible date.</Hint>
+
+<Hint>
+
+Inside `main`, after changing directory, compute the boundary once. Start by printing the plan.
+
+```bash
+cutoff=$(date -u -d "$keep days ago" +%F)
+ymd='^[0-9]{4}(-[0-9]{2}){2}$'
+for f in ????-??-??.csv; do
+  [[ -f $f && ! -L $f ]] || continue
+  day=${f%.csv}
+  [[ $day =~ $ymd ]] || continue
+  [[ $day < $cutoff ]] || continue
+  date -u -d "$day" +%F \
+    >/dev/null 2>&1 || continue
+  echo "would $f"
+done
+```
+
+`${f%.csv}` removes the suffix. The strict comparison goes inside `[[ ... ]]`, not `[ ... ]`.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Compare the uncompressed bytes
+
+Stay in the practice directory. Try the comparison without saving or deleting anything. `gzip -c` writes to stdout. `zcat` decompresses. `cmp` compares its first input, here `-` for stdin, with the file.
+
+```bash
+d=$(date -u -d yesterday +%F)
+f=$d.csv
+gzip -c -- "$f" | zcat |
+  cmp - "$f"
+echo "$?"
+gzip -c -- "$f" | zcat |
+  cmp - notes
+echo "$?"
+```
+
+<Try>Compare the statuses. Both streams decompress. Only one comparison succeeds.</Try>
+
+In `nano ~/bin/station-maint`, add a function before `main`. Give it one file. Keep `pipefail` and test every operation explicitly: calling the function in `if` suppresses `-e` inside it.
+
+<Reveal label="One temporary name per call">
+
+Use parentheses instead of braces for the function body. Each call runs in a separate shell. Its `EXIT` trap runs when that call ends, even if the loop continues.
+
+```bash
+archive_one() (
+  f=$1
+  dest=archive/$f.gz
+  mkdir -p archive || return 1
+  # Handle an existing destination here.
+  tmp=$(mktemp archive/.part.XXXXXX) || return 1
+  trap 'rm -f -- "$tmp"' EXIT
+  trap 'exit 1' TERM INT
+  gzip -c -- "$f" > "$tmp" || return 1
+  zcat -- "$tmp" | cmp -s - "$f" || return 1
+  mv -- "$tmp" "$dest" || return 1
+  # Only here can you remove the original.
+)
+```
+
+`-s` keeps `cmp` silent. Before making a temporary file, reject links and non-regular destinations. If a copy exists, compare that instead. Don't overwrite it. Remove the original only on a match.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Keep the dry run read-only
+
+Take the lock after `cd`, before selecting files. You can lock the directory itself. Opening `.` for reading creates nothing.
+
+```bash
+exec 9< .
+flock -n 9 || die 'busy'
+```
+
+Inside the loop, count each selected file. Branch on `(( dry ))` **before** calling `archive_one`. Report failures on both streams: the result on stdout, the reason on stderr. Test the final failure count after printing the summary.
+
+<Try>Run `shellcheck ~/bin/station-maint`. Then compare your dry run on a fresh tree. Your date may differ.</Try>
+
+```console
+learner@gull:~/maint-practice$ ~/bin/station-maint -n -k 43 .
+would 2026-11-15.csv
+total 1 failed 0
+```
+
+<Quiz>
+
+Another run holds the lock. Your script removes the lock file and opens a new one with the same name. Why can both now run?
+
+<Option correct>The new name refers to a different inode</Option>
+<Option feedback="Closing a descriptor in one process does not close another process's descriptor.">Opening the new file closes the first descriptor</Option>
+<Option feedback="The option changes how long the caller waits, not which locks conflict.">`-n` lets the caller override an existing lock</Option>
+
+<Explain>
+
+The first process still holds a lock on the old file. The name alone gives no protection. Locking the directory avoids a separate file altogether.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Run twice
+
+The first command now removes a practice original. Inspect the archive, then repeat. `~/bin/reset-practice` saves the old tree under a new name and makes a fresh one. Run it from home.
+
+```bash
+~/bin/station-maint -k 43 .
+ls -la archive
+~/bin/station-maint -k 43 .
+```
+
+- A plain run compares every byte and tests the 30-day boundary.
+- A second run must leave the files unchanged and return 0.
+- A dry run and `-k 0` face spaces, a line feed, a dash, `*`, impossible dates, a directory and a link.
+- Wrong options, counts, ages and a missing directory test both streams and the exit status.
+
+<TaskCheck lab="runs">
+
+Test your executable on private directories. Neither script check uses `~/maint-practice`. Each group has 20 seconds.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Which names reached the loop? Which of the two dates did you compare: the name or the modification time?</Hint>
+
+<Hint>Run `bash -x ~/bin/station-maint -n -k 43 .`. Look for a directory created before the dry run test, or words split by `$(ls)`.</Hint>
+
+<Hint>
+
+Initialise `total=0` and `failed=0` above the loop. Replace the planning line with:
+
+```bash
+((++total))
+if (( dry )); then
+  echo "would $f"
+elif archive_one "$f"; then
+  echo "archived $f"
+else
+  echo "failed $f"
+  echo "cannot archive $f" >&2
+  ((++failed))
+fi
+```
+
+After `done`, print `echo "total $total failed $failed"`. End `main` with `(( failed == 0 ))`. The comparison returns status 1 if any file failed.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Interrupt a write
+
+- The check fills a small filesystem mounted at `archive/`. Both originals must survive.
+- It supplies one identical copy and one with different contents.
+- It makes `gzip` return success with a valid stream containing the wrong bytes.
+- It pauses `gzip` and starts a second run on the same directory.
+- It sends TERM to the process group during compression, inspects the files and runs the command again.
+
+<TaskCheck lab="faults">
+
+Protect the originals and leave no unfinished copies. Let the next run finish without manual repairs.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>After the first failure, which names still refer to complete copies? Which name can the trap remove?</Hint>
+
+<Hint>`gzip -t` tests the stream, not its source. `gzip FILE` removes the source on success, even if a later move fails. Check the destination before writing anything.</Hint>
+
+<Hint>
+
+Put this after setting `dest`, before creating the temporary file. Here `return` passes back the status of `rm`.
+
+```bash
+[[ ! -L archive && ! -L $dest ]] || return 1
+if [[ -e $dest ]]; then
+  [[ -f $dest ]] || return 1
+  zcat -- "$dest" | cmp -s - "$f" || return 1
+  rm -- "$f"
+  return
+fi
+```
+
+For a new destination, end the function with `rm -- "$f"` after the successful `mv`. Keep the lock descriptor open until the script exits.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## What survives the next failure?
+
+<TaskCheck lab="note">
+
+Write two sentences in `~/maint-note.txt`. Name one test (`full`, `gzip`, `lock` or `TERM`), say how you protected the readings and what you would test next.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Pick a point between two commands where the script could stop.</Hint>
+
+<Hint>Compare the files immediately before and after the rename. What would a second run see?</Hint>
+
+<Hint>Open `nano ~/maint-note.txt`. For example: "After TERM between the rename and removal I compare the two copies again. Next I would test a restore from another disk."</Hint>
+
+</Hints>
+
+<Recap>
+
+- Keep the original until the verified copy has its final name.
+- A lock excludes another writer. An exit trap removes unfinished work.
+- A second run must recognise work already completed.
+
+</Recap>
+
+Nothing runs this command every night yet. See <See item="systemd/timers-and-cron" />. If the disk fails, `archive/` goes with it. Keep another copy elsewhere as in <See item="backups/restic" />.
+
+</Step>
+
+</Lesson>
