@@ -1,0 +1,243 @@
+import { DocumentFile, DocumentPage } from "@/components/linux/history";
+import { CronComparison } from "./cron-comparison";
+import { Forks } from "./forks";
+
+<Article>
+
+{/* F-A39 */}
+
+<div className='my-9 [&_pre]:whitespace-pre-wrap'>
+
+<DocumentFile
+  path="/etc/rc"
+  about="Seventh Edition Unix, 1979"
+  text={`
+PATH=/bin:/usr/bin
+echo "Restricted rights: Use, duplication, or disclosure
+is subject to restrictions stated in your contract with
+Western Electric Company, Inc." >/dev/console
+rm /etc/mtab
+cat /dev/null >/etc/utmp
+/etc/mount /dev/rp3 /usr
+rm -f /usr/spool/lpd/lock
+: /etc/accton /usr/adm/acct
+rm -f /usr/tmp/*
+rm -f /tmp/*
+/etc/update
+date >/dev/console
+/etc/cron
+`}
+  marks={[
+    { text: "/etc/mount /dev/rp3 /usr", note: "Attach a file system at /usr. The next command already needs a file on it." },
+    { text: "/etc/cron", note: "Start the program that runs commands on a schedule. This is the last line of the file." },
+  ]}
+  caption="The whole start-up script."
+  source="https://www.tuhs.org/cgi-bin/utree.pl?file=V7/etc/rc"
+/>
+
+</div>
+
+Three lines for the lawyers and one for `cron`. In between, the shell clears out a few files, mounts `/usr`, empties two temporary directories, starts `update` and prints the date on the console. {/* F-A39 */}
+
+Suppose `cron` dies an hour later. No more scheduled commands run. Suppose instead that you log out. Almost at once somebody else can log in on the same terminal. Both times a process has died. Why does Unix replace one and leave the other dead? {/* F-A39 */}
+
+## The two waits in init
+
+The first process, PID 1, is called *init*. In the Seventh Edition its job includes starting the rest of the system and looking after the terminals. For both jobs it uses the same system call, `wait`, which tells a parent which of its children has died. What differs is what it does with the answer. {/* F-A39 */}
+
+In `runcom()` it forks a child to run the shell on `/etc/rc`. It waits until it gets back the PID of that particular child. Then it goes on to the next job. Here is the other wait, from the same file. {/* F-A39 */}
+
+<div className='my-9 [&_pre]:whitespace-pre-wrap [&_pre]:[tab-size:2]'>
+
+{/* MDX consumes one leading tab inside a multiline attribute. */}
+
+<DocumentFile
+  path="init.c"
+  about="Seventh Edition Unix, 1979"
+  text={`
+multiple()
+{
+		register struct tab *p;
+		register pid;
+		for(EVER) {
+			pid = wait((int *)0);
+			if(pid == -1)
+				return;
+			for(ALL)
+				if(p->pid == pid || p->pid == -1) {
+					rmut(p);
+					dfork(p);
+				}
+		}
+}
+`}
+  marks={[
+    { text: "pid = wait((int *)0);", note: "Wait for any child. Keep its PID. The zero in brackets says to throw away the exit status." },
+    { text: "dfork(p);", note: "Start another process for this terminal. The outer loop goes back to wait." },
+  ]}
+  caption="The function multiple(), in full. Line numbers start at the function."
+  source="https://www.tuhs.org/cgi-bin/utree.pl?file=V7/usr/src/cmd/init.c"
+/>
+
+</div>
+
+`for(ALL)` goes through a table of terminals. If the dead child's number matches one in the table, `init` knows both what has gone and what to put in its place. It can reap an orphaned daemon too. But `cron` has no terminal and no entry in that table. {/* F-A39 */}
+
+This arrangement is older than the C code. In the First Edition of Unix, in 1971, you can read the same loop in assembly language under the comment "wait for process to die". Unix had <Term def="Watching a process and taking action when it exits, for instance starting a replacement.">supervision</Term> from the first year. It had it for logins. {/* F-A39 */}
+
+You have seen the other half of the arrangement on `gull`. In <See item="processes/process-basics" /> you followed the parents of `station-api` back through a shell and `cron` to `systemd`, PID 1. Pat's `@reboot` entry starts the API once. It says nothing about what to do if the API dies. Starting daemons once from a script survived on Linux into the early 2010s. {/* F-A39, F-A40, F-A45 */}
+
+## A directory for each state
+
+In the surviving files of Unix System III, dated June 1980, you can already ask for two different kinds of start-up. The lines of `/etc/inittab`, the table `init` reads, begin with a state. In `/etc/rc` there is a shell `case` on that state. In state 1 it prints "single-user". In state 2 it starts accounting and, a little further down, `cron`. {/* F-A40 */}
+
+System V gave each such state, or <Term def="A numbered state of the system with a set of services to start or stop.">runlevel</Term>, a directory of its own. Each service could have its own script. The names in the directory say what to do on entering that state: `K` to stop a service, `S` to start one, and a number for the order within each set. Most Linux distributions used this scheme, called SysV init, until the early 2010s. {/* F-A40, F-A45 */}
+
+Debian 13 on `gull` has no `/etc/inittab`. It still has `/etc/rc2.d`, the directory for runlevel 2. The links include `S01cron`, `S01ssh` and `K01sysstat`. Notice that both starts have the same number. You cannot read off a rule that `cron` must finish starting before `ssh` can begin. {/* F-A45 */}
+
+There is a lot to like about that directory. You can list it to see what belongs in a runlevel, follow a link and read exactly what the machine will do. If a service has an odd requirement, anybody who can write a shell script can put it there. You need neither a change to `init` nor the agreement of the people who maintain it. {/* F-A40, F-A45 */}
+
+## The same service twice
+
+Debian still supplies the shell script for `cron` on `gull`. It takes 92 lines. In `/usr/lib/systemd/system` you will find `cron.service`, a description of the very same service for systemd. The description, called a *unit file*, takes 15. Pick a job to compare the lines that do it, or open either file in full. {/* F-A45 */}
+
+<CronComparison />
+
+Start at line 68 of the script. There is a helper called `start_daemon`, which the script gets by reading a shared file on line 28. Its arguments include the name of the program, the options to give it and, before either of those, the name of a file in `/var/run`. Why does a command to *start* a program need to know where to find its PID? {/* F-A45 */}
+
+Because you might ask twice. The first shell that ran the script has long since gone. The second has no children and knows nothing of the first. It needs a way to tell whether it ought to start a copy of `cron` at all. The same question comes up at line 86 when you ask for `status`, and with rather more at stake at line 72 when you ask it to send a signal. {/* F-A45 */}
+
+The convention is for the daemon to write its own number into a file, here `/var/run/crond.pid`. Look at the care the script takes over removing it. Line 73 saves the result of `killproc` before another command can change `$?`. Only if the stop succeeded, and the file is still there, does line 74 remove it. {/* F-A45 */}
+
+But a crash need never go through line 74. The file can outlive the process. At first its number may refer to no process at all. Later the kernel can give the number to somebody else. A test that asks only whether that PID exists can now give the wrong answer. The script passes the program name too. Even checking the name cannot distinguish two successive runs of the same program. {/* F-A45 */}
+
+Now read line 8 of the unit. The small difference in the command is `-f`. It tells `cron` to stay in the foreground. The process the manager starts is the one it wants to watch. As with the terminal in 1979, the parent can wait for that child and learn of its death. It need not go looking for it later by number. Cron can still write its PID file. There is no mention of it in the unit. {/* F-A39, F-A45 */}
+
+That accounts for the missing `status` branch. It also explains a difference between the two meanings of *restart*. Lines 78 and 79 of the script run the script itself with `stop` and then `start`. If the stop fails, the shell goes ahead with the start anyway. And somebody has to ask for the restart. The script cannot act on a failure that happens tomorrow. {/* F-A45 */}
+
+You can ask systemd for a restart without writing a line about it in the unit. Line 11, `Restart=on-failure`, asks for something the script never did. If the daemon fails tomorrow, start it again then. The manager is still there to take the decision. It knows the difference between a failed process and one it was told to stop. {/* F-A41, F-A45 */}
+
+It would be unfair to subtract 15 from 92 and call the difference wasted work. The script already shares code with other scripts. Lines 32 to 63 deal largely with the character set for mail from `cron` and the time zone. The unit has no equivalent of that shell function. And the script's `reload` branch reports success without doing anything, for a good reason given on line 82. The two files don't even offer quite the same operations. {/* F-A45 */}
+
+In the script, even the last word on success or failure belongs to the author. Follow `start` past `log_end_msg` to line 92. If the shell gets that far it returns zero, whatever result it has printed. The `status` branch takes care to exit earlier. With a manager, the same code records the exit status for every service. {/* F-A41, F-A45 */}
+
+## Whose process is it?
+
+Suppose a daemon starts by forking. The child starts a new session with `setsid` and forks again. Both earlier processes exit. The grandchild carries on without the original terminal, and the process that started the whole thing has already collected the exit of its own child. This is the *double fork*. {/* F-A41 */}
+
+<Forks />
+
+Look at C's parent after the two exits. PID 1 can adopt an orphan without learning who its grandparents were. If several services leave orphans, all those processes can have the same parent. How do you stop the workers of one service without touching the others? {/* F-A41 */}
+
+Linux can keep a set of processes together independently of who their parents are. The set is a <Term def="A group of processes the kernel keeps track of. A child inherits its parent's membership when it forks.">control group</Term>, or *cgroup*. Put A in a group for the service. B inherits membership from A and C from B. Neither a new session nor the death of B changes C's membership. The kernel can even tell a supervisor when the last member has gone. {/* F-A41 */}
+
+Knowing the membership leaves you a choice. Look back at `KillMode=process` in the unit for `cron`. It tells systemd to signal only the main process on a stop. Consider a scheduled job halfway through writing a backup. Stopping the scheduler and stopping everything it has started are two quite different requests. {/* F-A41, F-A45 */}
+
+## What should start first?
+
+In 2005 Apple shipped Dave Zarzycki's `launchd` with Mac OS X 10.4. One of its ideas, older still in a program called `inetd`, was to open a service's listening socket before starting the service. A socket here is the place another program connects to. The kernel can queue a connection until the service is ready. The service gets the open socket as a file descriptor. {/* F-A41, F-A42 */}
+
+That changes what it means to be ready. If all that a second program needs from the first is somewhere to connect, it can start as soon as the socket exists. And if nobody ever connects, you may get away without starting the first program at all. {/* F-A41 */}
+
+Scott James Remnant at Canonical tried another approach. His Upstart, which Ubuntu adopted in 6.10, late in 2006, started jobs in response to events. A network interface has appeared, for instance, or another job has started. You can write down what a job is waiting for even when you cannot predict when it will happen. {/* F-A42, F-D11 */}
+
+<Columns>
+
+<div>
+
+On 30 April 2010 Lennart Poettering published "Rethinking PID 1". He and Kay Sievers, both at Red Hat, had begun work on systemd. Poettering put his aims in two short lines: {/* F-A06, F-A41, F-A43 */}
+
+> To start less.
+>
+> And to start more in parallel.
+
+</div>
+
+<Figure src="/media/linux/systemd/init-to-systemd/lennart-poettering-2012.webp" width={1200} height={800} maxWidth={360} alt="Lennart Poettering in profile, pointing as he speaks." caption="Lennart Poettering in 2012. Photograph by Harald Hoyer, CC BY-SA 3.0." credit="https://commons.wikimedia.org/wiki/File:Lennart_Poettering_2012.jpg" />
+
+</Columns>
+
+He counted the cost of running all those scripts: "On my system the scripts in /etc/init.d call grep at least 77 times. awk is called 92 times, cut 23 and sed 74." Look at line 45 of the `cron` script. For one value of one variable it runs three programs in a pipeline, inside two loops. Each program has to start before it can do a few characters' worth of work. {/* F-A41, F-A45 */}
+
+For parallel starts he credited `launchd`. For supervision he proposed using the kernel's groups: "cgroup membership is securely inherited by child processes, they cannot escape." The escape he had in mind was the double fork. His objection to Upstart was about which way a dependency points. Here D-Bus carries messages between programs, and NetworkManager needs it: {/* F-A41, F-A42 */}
+
+> Or to put it simpler: the fact that the user just started D-Bus is in no way an indication that NetworkManager should be started too (but this is what Upstart would do). It's right the other way round: when the user asks for NetworkManager, that is definitely an indication that D-Bus should be started too (which is certainly what most users would expect, right?).
+
+Compare lines 4 and 15 of `cron.service`. `After` says which should go first if both are starting. It doesn't ask for either of them. `WantedBy` says where to put a request for `cron` when you enable it. You can want one service without wanting every service that could make use of it. {/* F-A41, F-A45 */}
+
+## What Debian decided
+
+Fedora made systemd the default in May 2011 and Arch Linux in October 2012. On 11 February 2014 Debian's technical committee settled bug number 727708. Its list of decisions gives the result in one sentence. {/* F-D11, F-A43 */}
+
+<DocumentPage
+  title="Debian, bug #727708"
+  about="11 February 2014"
+  body={`
+the default init system for Linux architectures in jessie should be systemd.
+`}
+  marks={[
+    { text: "default", note: "What you get if you make no other choice." },
+    { text: "jessie", note: "Debian 8, released on 25 April 2015." },
+  ]}
+  source="https://www.debian.org/devel/tech-ctte"
+/>
+
+{/* F-D08, F-D11 */}
+
+Why leave a project over a *default*? Because the cost of making the other choice depends on what else has come to rely on the first one. {/* F-A43 */}
+
+Take a desktop. GNOME 3.8 could be built to use `logind`, the part of systemd that looks after logins. In most distributions that made it a dependency of the desktop. You might be perfectly happy to write a different start-up script for each service. That work alone won't give a desktop built that way the login service it expects. {/* F-A43 */}
+
+There was a question of scope too. In April 2012 the source of `udev`, which manages `/dev`, had joined systemd's source tree. That doesn't put the code for managing devices inside PID 1. It does mean that the project responsible for PID 1 also takes responsibility for devices. Patrick Volkerding of Slackware argued that year that the design went against the Unix practice of writing small programs that each do one thing. {/* F-A43 */}
+
+Consider a service that crashes. The manager knows which processes belonged to it and how they died. A log has what they said before they died. An administrator wants to look up both by the same service name. Poettering asked for that connection in 2010. You can want it and still prefer to replace the logger independently. And if the choice is between a binary log and plain text, being able to read the file with `grep` when the usual tools are missing is a good argument for text. {/* F-A41, F-A43 */}
+
+Likewise, if you are writing a supervisor for Linux, it makes sense to use the kernel's answer to the double fork. If you want the same supervisor on another Unix, you have taken on the job of finding an equivalent to Linux control groups. Which cost you would rather pay depends on which machines you look after. {/* F-A41 */}
+
+After the debate Joey Hess, committee members Russ Allbery and Ian Jackson, and systemd package maintainer Tollef Fog Heen resigned from their positions, citing the strain of the disputes. In November 2014 a group of developers forked Debian as Devuan, without systemd. {/* F-D11, F-A43 */}
+
+Ubuntu followed Debian's decision and completed the change in 15.04. Debian 8 shipped with systemd as the default on 25 April 2015. Devuan's first stable release came out on 25 May 2017. {/* F-D11, F-D08 */}
+
+In December 2019 Debian's developers voted on eight alternatives. The winning option was "Systemd but we support exploring alternatives". Its closest contest was against "Focus on systemd", by 207 votes to 185. The winning text was quite precise about who would do the work: {/* F-A43 */}
+
+> Those interested in exploring such alternatives need to provide the necessary development and packaging resources to do that work.
+
+## Linux without systemd
+
+In December 2026 Alpine uses OpenRC. Void says, "We use runit as the init system and service supervisor." Slackware 15.0, released in February 2022, kept SysV init with scripts in `/etc/rc.d`. Void's choice is a useful reminder that you can want supervision as much as Poettering did and choose a different program to do it. {/* F-A44, F-A41 */}
+
+When you build a container in <See item="containers/container-by-hand" />, look again at PID 1. If the only program you want to start is the station's API, do you need a separate init at all?
+
+## At your prompt
+
+Even on `gull` you can still ask for a runlevel by its old name. Follow the links to see which program answers and what became of runlevel 3. {/* F-A45 */}
+
+<Callout tone="tip" title="Try it">
+
+```console
+learner@gull:~$ ls -1 /etc/rc2.d
+K01auditd
+K01sysstat
+K01unattended-upgrades
+S01cron
+S01dbus
+S01rsync
+S01ssh
+S01sudo
+learner@gull:~$ readlink /usr/sbin/telinit
+../bin/systemctl
+learner@gull:~$ readlink /usr/lib/systemd/system/runlevel3.target
+multi-user.target
+```
+
+{/* F-A45. Read on gull with lab/session.mjs --cols=80. */}
+
+<Terminal />
+
+</Callout>
+
+`telinit` leads to `systemctl`. The other link leads to `multi-user.target`, the name on the last line of `cron.service`. In <See item="systemd/units-and-targets" /> you can follow the request from that target to the service. In <See item="systemd/writing-a-service" /> you give the station's collector what `cron` lacked in 1979: somebody to notice if it dies. {/* F-A39, F-A45 */}
+
+<Sources ids={["F-A39", "F-A40", "F-A45", "F-A41", "F-A42", "F-D11", "F-A06", "F-A43", "F-D08", "F-A44"]} />
+
+</Article>
