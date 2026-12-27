@@ -1,0 +1,360 @@
+import { FourFamilies } from "./four-families";
+import { Recorded } from "./recorded";
+
+<Lesson machine>
+
+<Step>
+
+You log in to a server that somebody else has set up, and it has no `apt`. gull shows what that looks like, the other way round:
+
+```console
+learner@gull:~$ dnf
+-bash: dnf: command not found
+learner@gull:~$ apk
+-bash: apk: command not found
+learner@gull:~$ pacman
+-bash: pacman: command not found
+```
+
+`dnf` belongs to Red Hat and Fedora, `apk` to Alpine, `pacman` to Arch. Which one a machine has, `/etc/os-release` tells you: `ID` is its own name, and `ID_LIKE` names its relatives, the closest first. {/* F-D25 */} gull's says `ID=debian` and has no relatives to name.
+
+<Sort
+  buckets={["apt", "dnf", "pacman"]}
+  items={[
+    { text: "rhel centos fedora", bucket: "dnf" },
+    { text: "ubuntu debian", bucket: "apt" },
+    { text: "arch", bucket: "pacman" },
+    { text: "fedora", bucket: "dnf" },
+    { text: "debian", bucket: "apt" },
+  ]}
+  explain="`rhel centos fedora` stands on Rocky Linux, `ubuntu debian` on Linux Mint, `arch` on SteamOS, `fedora` on Red Hat Enterprise Linux and `debian` on Ubuntu. You need not know the names. The family is enough."
+>
+
+Five servers, and what each has as its `ID_LIKE`. Which command installs a program there?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## The same six jobs
+
+The other families work the same way: a source has a list and signatures, a package has a name, and the machine keeps a record of what is installed. Only the commands differ.
+
+Because gull cannot run them, the output below was recorded: on 27 December 2026, in the official images of Fedora 45, Alpine 3.25 and Arch, by root, whose prompt is `#`. Debian's is from gull, and you can type it yourself.
+
+<Try>Find out how each family writes the version of a package. Then answer the four questions under the table.</Try>
+
+<FourFamilies />
+
+**Copy all 24** puts the commands on the clipboard, as text for a file of your own.
+
+</Step>
+
+<Step>
+
+## One thing each
+
+- **`dnf`** numbers every change. `dnf history list` shows them, and `dnf history undo last` takes the last one back.
+- **`apk`** keeps what you have asked for in a text file, `/etc/apk/world`. `apk add jq` writes `jq` into it and makes the system fit. The library that jq needs comes too, and is not in the file.
+- **`pacman`** serves a distribution that has no releases. Debian 13 keeps the versions it came with and only mends them. Arch takes in every new version when it is ready. {/* F-D26 */} That is a <Term def="A distribution without releases: every package moves on to its newest version when that is ready, on all machines.">rolling release</Term>.
+
+In `pacman -Syu`, `S` goes to the source, `y` fetches its list, and `u` brings everything on the machine up to date.
+
+<Quiz>
+
+An Arch machine was last updated two months ago. You need jq and type `pacman -Sy jq`. What do you get?
+
+<Option correct>A jq made for libraries that this machine does not have yet</Option>
+<Option feedback="On Debian it is. There the libraries keep their versions as long as the release lives, so a package of today fits a machine of last autumn.">jq, as with `apt update` and `apt install jq`</Option>
+<Option feedback="`y` has fetched today's list, and the old version is not in it any more.">The jq of two months ago, which fits the rest</Option>
+<Option feedback="That takes the `u`. Without it only jq is installed, with what it names as its needs.">jq, and everything else up to date</Option>
+
+<Explain>
+
+It may not start. Or it brings a newer library along, and programs that were made for the old one stop working. So on Arch it is everything or nothing: `pacman -Syu jq`.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="The undo and the list, recorded">
+
+Here jq was removed, and then the removal undone:
+
+<Recorded name="undo" />
+
+`dnf` keeps a record of the change, and not the files: it fetched both packages again. If the source no longer has that version, there is nothing to fetch. `apt` on gull has a log of its changes and no undo.
+
+This is Alpine's file after `apk add jq`. At that moment 18 packages were installed:
+
+<Recorded name="world" />
+
+Debian keeps the same as a mark on each package: `apt-mark showmanual`.
+
+</Reveal>
+
+<Reveal label="Who signs what?">
+
+All four check a signature before they install anything. <See item="packages/packages-and-repositories" start /> showed how Debian does it.
+
+| Family | What is signed |
+|---|---|
+| Debian | The list, and it has a checksum for each package |
+| Red Hat | Each package. `rpm -K FILE` checks one |
+| Arch | Each package. `pacman -Qi jq` ends with `Validated By`, and there it says `Signature` |
+| Alpine | It trusts the keys in `/etc/apk/keys`. For anything else you would have to say `--allow-untrusted` |
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## If the distribution does not have it
+
+Many programs are in no distribution's source. They reach you by other ways:
+
+| Way | What you get | Who made it |
+|---|---|---|
+| Flatpak, Snap | An application with the libraries it needs | Whoever publishes it there |
+| Container image | A program with a userland of its own (<See item="containers/docker-and-kubernetes" />) | Whoever built the image |
+| `pip`, `npm` | Libraries and programs in Python or JavaScript | Whoever registered the name first |
+
+No maintainer of a distribution stands in between, and libraries come along that `dpkg` knows nothing of.
+
+<Quiz>
+
+OpenSSL has a new hole. You run `apt upgrade` on a server and restart every service that uses the library. Where is the hole still?
+
+<Option feedback="So it is with all that `apt` has installed: one copy of a library, one place to mend it. It does not look further.">Nowhere</Option>
+<Option feedback="Debian's nginx has no OpenSSL in it. It uses the one from the package `libssl3t64`, and since its restart that is the new one.">In nginx, until there is a new nginx as well</Option>
+<Option correct>In a container on that server, built last autumn</Option>
+
+<Explain>
+
+The image has an OpenSSL of its own, from that autumn. Somebody has to build it again. The same goes for a Flatpak, or a Python package that brought the library with it. None of them is in `dpkg -l`, on the day when you are asked whether you have it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## From source
+
+The last way is the oldest. You take the source and build the program yourself. The station's two programs came to gull like that, and nobody has made a package of them. The source belongs to root, so work on a copy:
+
+```bash
+cp -r /usr/local/src/station ~/station
+cd ~/station
+make
+```
+
+It takes about 20 seconds, longer on a slow computer. Meanwhile, two rules from the `Makefile` that `make` works by:
+
+```makefile
+station-api: api.o conf.o
+	$(CC) $(CFLAGS) -o $@ $^
+
+%.o: %.c conf.h
+	$(CC) $(CFLAGS) -c -o $@ $<
+```
+
+Before the colon stands the <Term def="A file that make can make, by a rule in the Makefile.">target</Term>, after it what the target is made from, and below that the command. `$@` is the target, `$^` all it is made from, and `$<` the first of these.
+
+A second `make` says `Nothing to be done for 'all'`.
+
+<Quiz>
+
+`touch conf.h` sets the time of that file to now. Not a letter in it changes. What does the next `make` do?
+
+<Option feedback="It would, if it compared contents. It looks only at the times of the files.">Nothing</Option>
+<Option feedback="Read the second rule again. `%` stands for any name, so every `.o` is made from its own `.c` and from `conf.h`.">It makes `conf.o` again, and the two programs</Option>
+<Option correct>It builds everything again</Option>
+
+<Explain>
+
+`make -n` prints what it would do and does nothing: five commands. A target is made again when something it is made from is newer. After `touch api.c` it would have been two commands.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Where it goes, and what it needs
+
+```console
+learner@gull:~/station$ make -n install
+install -D -m 755 station-collect /usr/local/bin/station-collect
+install -D -m 755 station-api /usr/local/bin/station-api
+[...]
+```
+
+These would go over the station's own programs. `/usr/local` is a variable in the `Makefile`, and you can give it another value: `make -n install PREFIX=$HOME/.local`.
+
+| `PREFIX` | Whose it is |
+|---|---|
+| `/usr` | The packages'. An update writes over what you put there, and does not ask |
+| `/usr/local` | The administrator's, for all users |
+| `$HOME/.local` | Yours. It takes no `sudo` |
+
+<MachineAnswer compute="library" kind="text" hint="One line has a path after `=>`. `/lib` is a link to `/usr/lib`, and `dpkg` knows the file by the path that begins with `/usr`." explain="`dpkg -S /usr/lib/i386-linux-gnu/libc.so.6` says so. The C library is not in your program. The program names it, and it is loaded at every start.">
+
+`ldd station-api` prints what your program is linked with. Which package has the C library, `libc.so.6`?
+
+</MachineAnswer>
+
+<Reveal label="And ./configure?">
+
+Most sources have to fit many systems, and bring a script that finds out about yours. GNU `hello` prints one line, and its source is on gull. `configure` takes two to three minutes here, `make` nearly one:
+
+```bash
+mkdir ~/hello && cd ~/hello
+tar xf /srv/mirror/source/hello_2.10.orig.tar.gz
+cd hello-2.10
+./configure
+make
+sudo make install
+```
+
+`configure` asks 290 questions, and for many of them it compiles a small program and looks whether that works. From the answers it writes a `Makefile` of 3,481 lines. `./configure --prefix=$HOME/.local` sets the prefix.
+
+```console
+learner@gull:~/hello/hello-2.10$ /usr/local/bin/hello
+Hello, world!
+learner@gull:~/hello/hello-2.10$ dpkg -S /usr/local/bin/hello
+dpkg-query: no path found matching pattern /usr/local/bin/hello
+```
+
+`sudo make uninstall` takes it away again. Its authors wrote a rule for that, and you need this directory for it.
+
+</Reveal>
+
+<Reveal label="Is yours the same as the installed one?">
+
+The source is the same and so is the compiler, but not every byte:
+
+```console
+learner@gull:~/station$ cmp station-api /usr/local/bin/station-api
+station-api /usr/local/bin/station-api differ: byte 33, line 1
+learner@gull:~/station$ strings station-api | grep ^/home
+/home/learner/station
+```
+
+With `-g` the compiler writes into the program where it was built, for the debugger. A build ID is worked out from all of it. Without these two there is no difference:
+
+```console
+learner@gull:~/station$ o="-R .note.gnu.build-id"
+learner@gull:~/station$ strip $o -o /tmp/mine station-api
+learner@gull:~/station$ strip $o -o /tmp/theirs /usr/local/bin/station-api
+learner@gull:~/station$ cmp /tmp/mine /tmp/theirs && echo same
+same
+```
+
+So you have shown that the station's program was built from this source. That is what the reproducible builds of <See item="packages/heartbleed-and-xz" /> are for.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A program of your own
+
+`station-api --check` says `configuration OK`, and that comes from line 208 of `api.c`. It does not say which address it would listen on. There is no option for that and no newer package. But you have the source, and in it a line that can do more:
+
+```console
+learner@gull:~/station$ grep -n listening api.c
+222:    fprintf(stderr, "station-api: listening on %s:%d\n", conf.api_address, conf.api_port);
+```
+
+`%s` stands for a text and `%d` for a whole number. The values follow in the same order: the address and the port from the settings. `\n` ends the line.
+
+<TaskCheck lab="own">
+
+You have a `station-api` of your own in `~/.local/bin`, built from your copy. With `--check` it ends its line with the address and the port from the settings: `station-api: configuration OK, 127.0.0.1:8080`. The one in `/usr/local/bin` is as it was, and the station runs on.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Three things in a row: change, build, install. `./station-api --check` runs what you have built, and `~/.local/bin/station-api --check` what you have installed. How far does the change get?</Hint>
+
+<Hint>Line 208 needs the same two signs and the same two values as line 222. If a value does not fit its sign, `make` prints a warning. `make -n install PREFIX=$HOME/.local` shows where the files would go, before one is written.</Hint>
+
+<Hint>`nano +208 api.c` opens the file at that line. Make it `fprintf(stderr, "station-api: configuration OK, %s:%d\n", conf.api_address, conf.api_port);` and save. Then `make install PREFIX=$HOME/.local`: the target `install` is made from `all`, so this builds first. No `sudo`, because all of it goes below your home directory.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## The same jobs, without a package
+
+The service names the full path in its unit, so it keeps the station's program. You get your own by its name after the next login, because `~/.profile` puts `~/.local/bin` in front of the search path.
+
+Now ask about it what you asked about packages:
+
+| Job | Your `station-api` |
+|---|---|
+| Whose file is this? | `dpkg -S` finds nobody |
+| What came with it? | `make -n install` lists it, if you still have the directory |
+| Remove it | `make uninstall` says `No rule to make target 'uninstall'` |
+| Update everything | It is not part of everything |
+
+<Quiz>
+
+In March a hole is found in the C library, and another one in `api.c`. Both get mended. You run `apt upgrade`. What does your program gain?
+
+<Option feedback="`apt` does not touch your file. But think of what `ldd` said about it.">Nothing</Option>
+<Option correct>The mended C library, and still the hole in `api.c`</Option>
+<Option feedback="`apt` installs what is built already. It does not look for your source, or for anybody's.">Both, because `apt` builds it again</Option>
+
+<Explain>
+
+It loads the new library at its next start. For `api.c` you are the maintainer now. Nobody tells you about the hole, and somebody has to fit the repair into the copy that you changed. That work is what a distribution does for its packages, and why a package comes first.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Four questions for a new machine
+
+Everything on a machine came from somewhere. After this chapter you can find out from where, even on one that you have never seen:
+
+| Question | On gull |
+|---|---|
+| Which family is it? | `/etc/os-release` |
+| Which release? | `VERSION_ID` in the same file |
+| Where do its packages come from? | `/etc/apt/sources.list.d` |
+| When was it last updated? | `/var/log/apt/history.log` |
+
+The last two have their counterparts: `dnf repo list` and `dnf history list`, `/etc/apk/repositories`, `/var/log/pacman.log`.
+
+<Recap>
+
+- The jobs are the same in every family: `dnf` and `rpm` for Red Hat, `apk` for Alpine, `pacman` for Arch.
+- On Arch you update everything or nothing.
+- What does not come from the distribution brings its own libraries, and `apt` does not mend them.
+- `make` makes again what is older than what it is made from, and `PREFIX` says where `make install` puts it.
+- Look for a package first. What you build yourself, you look after yourself.
+
+</Recap>
+
+gull still makes a backup every night, and nobody deletes the old ones. <See item="storage/disk-space" start /> is about the day when the disk is full again.
+
+</Step>
+
+</Lesson>
