@@ -16,6 +16,8 @@ export type ConsoleLine =
 const PROMPT = /^([a-z_][\w.-]*@[\w.-]+:)([^$#]*)([$#])(?: (.*))?$/;
 // What a small container's shell prints: "/ # ls", "/etc $ ls". And bash with no settings: "bash-5.2# ls".
 const BARE = /^(\/\S*|(?:ba|da)?sh-[\d.]+)( ?)([$#])(?: (.*))?$/;
+// Fedora and Red Hat put theirs in brackets: "[learner@puffin ~]$ ls".
+const BRACKETS = /^(\[[a-z_][\w.-]*@[\w.-]+ )([^\]]*)(\][$#])(?: (.*))?$/;
 
 /** The word that ends a here-document, when the command opens one: EOF in `cat <<'EOF' > file`. */
 const hereDocument = (text: string): string | undefined => /<<-?\s*(["']?)([A-Za-z_]\w*)\1/.exec(text)?.[2];
@@ -35,7 +37,7 @@ export function readConsole(code: string): ConsoleLine[] {
   // The command being typed so far, while it is not finished.
   let typing: string | null = null;
   for (const line of code.split("\n")) {
-    const prompt = PROMPT.exec(line) ?? BARE.exec(line);
+    const prompt = PROMPT.exec(line) ?? BARE.exec(line) ?? BRACKETS.exec(line);
     if (prompt) {
       const text = prompt[4] ?? "";
       lines.push({ kind: "command", who: prompt[1], path: prompt[2], sign: prompt[3], text });

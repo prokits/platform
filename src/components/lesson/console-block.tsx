@@ -54,7 +54,7 @@ export function ConsoleBlock({ code }: { code: string }) {
                 </span>
               );
             }
-            const root = line.sign === "#";
+            const root = line.sign.endsWith("#");
             return (
               <span key={i}>
                 <span className="select-none">

@@ -98,9 +98,7 @@ No task on the machine; two or three `<MachineAnswer>`s and an interactive.
 
 ## 20.4 SELinux: labels, types and denials (`selinux`, article, 12 min)
 
-Written in the main thread. Real output from Fedora 45's own policy (F-L72): `matchpathcon`, `sesearch`, `seinfo`, `audit2why`; the denial of Dan Walsh's post (F-L71).
-
-Outline: a web page that is there, with mode 644, and `403 Forbidden`; the label it brought along from the home directory with `mv` / the two halves of a label that matter, `httpd_t` and `httpd_sys_content_t` / the policy is a list of what is allowed, and everything else is not: the four rules that `sesearch` prints / where labels come from: the path, once, and then they stay with the inode: `mv` against `cp`, `restorecon`, `semanage fcontext` / a port has one too: 8081 / a boolean / reading a denial from left to right / permissive, enforcing, and `setenforce 0` as a diagnosis and not as a cure / against AppArmor: a table / `runc`, 2019 / Android / history: the NSA, 22 December 2000, Torvalds and LSM (F-L40) / which to learn: the one your distribution has.
+Written (28 December 2026), on a Fedora Cloud 45 that ran for it in an emulator (F-L73). It uses from the other lessons: the 41 capabilities (20.1), AppArmor's paths and `aa-logprof` (20.3), and it hands over to 20.5 with the log. The machine is called `puffin` and has Fedora's prompt, which `console` blocks know. What it leaves for chapter 21: `container_t`, `:Z` and the two numbers of a container.
 
 ## 20.5 Auditing with auditd (`auditd`, lab, 13 min)
 

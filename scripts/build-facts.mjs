@@ -21,6 +21,7 @@ const TO = join(ROOT, "content/linux-facts.ts");
 /** What each source is, and who wrote or published it. */
 const TITLES = {
   // Access control
+  "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/aarch64/images/": ["Fedora Cloud 45", "the image that the trials were made on, by us"],
   "https://github.com/fedora-selinux/selinux-policy": ["The SELinux policy of Fedora", "its source on GitHub; the rules of Fedora 45 were counted by us"],
   "https://man7.org/linux/man-pages/man7/capabilities.7.html": ["capabilities(7)", "Linux man-pages"],
   "https://lwn.net/Articles/486306/": ["CAP_SYS_ADMIN: the new root", "Michael Kerrisk, LWN.net, 14 March 2012"],
