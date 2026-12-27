@@ -27,7 +27,7 @@ Tried on the machine on 27 December 2026 and true there: every behaviour marked 
 - **Deleting** is a change to the directory. A read-only file in your own directory can be removed (`rm` asks first: that is `rm`'s politeness, not the kernel's rule).
 - **When is it checked?** At `open`, once (tried): `exec 3< f; chmod 000 f; cat f; cat <&3`. The descriptor still works. So taking a right away does not stop a program that already has the file open.
 - **Two refusals.** `Permission denied` (EACCES): the bits say no. `Operation not permitted` (EPERM): no bits would help, you are not the owner or not root (tried: `chmod 600 /etc/station/station.conf`). Worth a `MachineAnswer` or a quiz.
-- **Callout, in two sentences:** on Fedora and RHEL a second system, SELinux, can refuse what the bits allow: `<See item="security/selinux" />`.
+- **Callout, in two sentences:** on Fedora and RHEL a second system, SELinux, can refuse what the bits allow: `<See item="access-control/selinux" />`.
 - History: time-sharing put many people on one computer (F-A01). One note at most.
 
 ## 5.2 chmod, chown and umask (`chmod-chown-umask`, lab, 14 min)
@@ -44,7 +44,7 @@ Tried on the machine on 27 December 2026 and true there: every behaviour marked 
 ## 5.3 Root, su and sudo (`root-and-sudo`, lesson, 14 min)
 
 - **Opens on** the change the learner prepared in 3.5: `units = metric` in the real `/etc/station/station.conf`. Refused.
-- **Root** is a number, 0. The kernel skips the bits for it. Not everything, though: a file with no `x` for anyone cannot be run by root, a read-only file system stays read-only, and `chattr +i` stops root until it is taken off (check each on the machine). Root's power is cut into about 40 capabilities: `grep Cap /proc/$$/status`, `sudo grep Cap /proc/self/status`, `capsh --decode=…` (`/usr/sbin/capsh`). Name them, and leave the rest to `security/capabilities`.
+- **Root** is a number, 0. The kernel skips the bits for it. Not everything, though: a file with no `x` for anyone cannot be run by root, a read-only file system stays read-only, and `chattr +i` stops root until it is taken off (check each on the machine). Root's power is cut into about 40 capabilities: `grep Cap /proc/$$/status`, `sudo grep Cap /proc/self/status`, `capsh --decode=…` (`/usr/sbin/capsh`). Name them, and leave the rest to `access-control/capabilities`.
 - **What sudo does,** in order: it starts as root (its own mode says so: 5.5), reads `/etc/sudoers`, asks for **your** password, remembers it for this terminal for a while (`sudo -k` forgets), cleans the environment (`env_reset`, `secure_path`), and runs one command. `sudo -l` prints what you may do. `sudo -u pat id`.
 - **The redirection trap.** Prediction: `sudo echo x >> /etc/station/station.conf`. The learner knows from 4.2 who opens the file. `| sudo tee -a`.
 - **su, sudo -i, sudo -s.** `su - pat` wants pat's password; `su -` fails for everyone here because root's password is locked (`!` in `/etc/shadow`). Why Debian and Ubuntu do it like this: nobody shares a password, and every use is in the log: `journalctl -t sudo` (check that it works on gull and what it shows).
