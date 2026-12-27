@@ -25,6 +25,7 @@ const TITLES = {
   "https://www.nokia.com/bell-labs/about/dennis-m-ritchie/1stEdman.html": ["A note on the first edition Unix manual", "Dennis M. Ritchie"],
   "https://www.nokia.com/bell-labs/about/dennis-m-ritchie/mdmpipe.html": ["The 1964 memo that asked for pipes, with a scan", "Doug McIlroy, kept by Dennis M. Ritchie"],
   "https://www.nokia.com/bell-labs/about/dennis-m-ritchie/chist.html": ["The Development of the C Language", "Dennis M. Ritchie, 1993"],
+  "https://swtch.com/~rsc/regexp/regexp1.html": ["Regular Expression Matching Can Be Simple And Fast", "Russ Cox, January 2007"],
   "https://www.nokia.com/bell-labs/about/dennis-m-ritchie/cacm.html": ["The UNIX Time-Sharing System", "Dennis M. Ritchie and Ken Thompson, CACM, July 1974"],
   "https://9p.io/who/dmr/mdmpipe.pdf": ["The 1964 memo that asked for pipes: the scan", "Doug McIlroy, 11 October 1964"],
   "https://multicians.org/fjcc1.html": ["Introduction and Overview of the Multics System", "F. J. Corbató and V. A. Vyssotsky, 1965"],
@@ -158,6 +159,10 @@ const TITLES = {
   "https://www.rfc-editor.org/rfc/rfc5246.txt": ["RFC 5246: The Transport Layer Security Protocol Version 1.2", "T. Dierks and E. Rescorla, August 2008"],
   "https://github.com/openssl/openssl/commit/96db9023b881d7cd9f379b0c154650d6c108e9a3": ["Add heartbeat extension bounds check", "Stephen Henson, OpenSSL commit, April 2014"],
   "https://www.brendangregg.com/usemethod.html": ["The USE Method", "Brendan Gregg"],
+  "https://www.brendangregg.com/blog/2017-08-08/linux-load-averages.html": ["Linux Load Averages: Solving the Mystery", "Brendan Gregg, August 2017"],
+  "https://github.com/MrMEEE/bumblebee-Old-and-abbandoned/issues/123": ["install script does rm -rf /usr for ubuntu", "Bumblebee, issue 123, May 2011"],
+  "https://github.com/MrMEEE/bumblebee-Old-and-abbandoned/commit/a047be85247755cdbe0acce6f1dafc8beb84f2ac": ["The commit that takes out the space", "Bumblebee, May 2011"],
+  "https://github.com/ValveSoftware/steam-for-linux/issues/3671": ["Moved ~/.local/share/steam. Ran steam. It deleted everything on system owned by user.", "Steam for Linux, issue 3671, January 2015"],
   // Figures of today
   "https://raw.githubusercontent.com/ros-infrastructure/rep/master/rep-2000.rst": ["REP 2000: ROS 2 releases and target platforms", "Open Robotics"],
   "https://web.archive.org/web/20031203013303/http://www.caldera.com/scosource/complaint3.06.03.html": ["SCO v. IBM: the complaint", "Caldera Systems, doing business as The SCO Group, 6 March 2003, a copy"],
