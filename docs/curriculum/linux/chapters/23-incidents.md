@@ -122,6 +122,8 @@ learner arrives twenty minutes after the change that started it all, and every t
 
 ## 23.4 Where Linux runs, and where to go next (`linux-today`, article, 14 min)
 
+**Written** on 28 December 2026 (`content/incidents/linux-today/`). It promises: a `watchman` with four questions in 23.3, a box called `box` in 21.1, two programs on one serial line in 23.2. The notes for it were:
+
 - **Opens on** 19 April 2021 (F-L14): a helicopter of 1.8 kg (only if a fact has it) rises on Mars. On board: Linux, on a chip made for telephones. Photograph P23. "This the first time we'll be flying Linux on Mars." (sic)
 - **Then the other sentence:** "it probably never will support anything other than AT-harddisks, as that's all I have :-(" (F-L02), August 1991. Between the two lie thirty years; chapter 2 told them.
 - **Where it runs,** with figures and one chart (`<Shares>`, in the item's folder), each with the month beside it: the 500 fastest computers, all since November 2017 (F-C11); telephones, Android (F-L38, F-C14); web servers (F-C12), and what W3Techs can and cannot see; the desktop, 6 % (F-C13): honest, small, growing. What the figures count, and what not.

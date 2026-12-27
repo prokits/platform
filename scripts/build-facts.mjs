@@ -20,6 +20,15 @@ const TO = join(ROOT, "content/linux-facts.ts");
 
 /** What each source is, and who wrote or published it. */
 const TITLES = {
+  // Linux today
+  "https://www.chiark.greenend.org.uk/~sgtatham/bugs.html": ["How to Report Bugs Effectively", "Simon Tatham, 1999"],
+  "https://man7.org/linux/man-pages/man2/uname.2.html": ["uname(2)", "Linux manual page"],
+  "https://www.zdnet.com/article/to-the-space-station-and-beyond-with-linux/": ["To the space station and beyond with Linux", "Steven Vaughan-Nichols, ZDNET, 6 May 2013"],
+  "https://man7.org/tlpi/": ["The Linux Programming Interface", "Michael Kerrisk, No Starch Press, 2010"],
+  "https://store.steampowered.com/hwsurvey/": ["Steam Hardware & Software Survey: November 2026", "Valve"],
+  "https://www.redhat.com/en/services/training/ex200-red-hat-certified-system-administrator-rhcsa-exam": ["Red Hat Certified System Administrator exam", "Red Hat"],
+  "https://training.linuxfoundation.org/certification/linux-foundation-certified-sysadmin-lfcs/": ["Linux Foundation Certified System Administrator", "The Linux Foundation"],
+  "https://www.lpi.org/our-certifications/lpic-1-overview/": ["LPIC-1 Linux Administrator", "Linux Professional Institute"],
   // Incidents
   "https://sre.google/sre-book/effective-troubleshooting/": ["Site Reliability Engineering, chapter 12: Effective Troubleshooting", "Google, 2016"],
   "https://sre.google/sre-book/postmortem-culture/": ["Site Reliability Engineering, chapter 15: Postmortem Culture", "Google, 2016"],

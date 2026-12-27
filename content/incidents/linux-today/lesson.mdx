@@ -1,0 +1,128 @@
+import { Shares } from "./shares";
+
+<Article>
+
+On 19 April 2021 something weighing 1.8 kilograms rose from the ground, hung in the air for a while, and came down again. It was the first flight on another planet. {/* F-L14 */}
+
+<Figure src="/media/linux/incidents/linux-today/ingenuity.webp" alt="A small helicopter with four thin legs, two pairs of rotor blades and a solar panel on top stands on reddish ground strewn with stones. Its shadow falls to the left." caption="Ingenuity on Mars, photographed by the rover that had brought it. NASA/JPL-Caltech/ASU/MSSS." credit="https://commons.wikimedia.org/wiki/File:Mastcam-Z_Gives_Ingenuity_a_Close-up.jpg" width={1600} height={1193} maxWidth={620} />
+
+Its computer had to correct the rotors 500 times a second and look at the ground at the same time. It was a Snapdragon 801, a chip for telephones, and it still had something like a hundred times the computing power of the rover's. On it ran Linux. {/* F-L14 */}
+
+> It's kind of an open-source victory, because we're flying an open-source operating system and an open-source flight software framework and flying commercial parts that you can buy off the shelf if you wanted to do this yourself someday.
+
+That was Tim Canham, who led the work on the helicopter's software at NASA's Jet Propulsion Laboratory. Ingenuity was meant to fly five times. It flew 72 times, and what ended it was a broken rotor. {/* F-L14 */}
+
+Thirty years earlier a student in Helsinki had written about the same system that it would "probably never" run with disks other than his own, "as that's all I have :-(". {/* F-L02 */} How far has it come since then?
+
+## Everywhere, and hardly anywhere
+
+It depends on what you count.
+
+{/* F-C11, F-C12, F-C13, F-C14, F-C19, F-C21 */}
+<Shares />
+
+Choose **With Linux's kernel** and look at the third bar. Most of the devices that open web pages are telephones, and most telephones run Android. Its kernel is Linux. Nearly everything above the kernel is not what you know: no bash that you would see, no `apt`, no systemd. Is that Linux? You met the question in <See item="command-line/kernel-and-distribution" />, and now it is worth 45 percent. {/* F-C14, F-L38 */}
+
+The first bar needs no such question. Of the 500 fastest computers in the world, one ran Linux in June 1998. Since November 2017 it has been all of them, on every list. {/* F-C11 */} Whoever builds such a machine wants to change the kernel to suit it, and here they may.
+
+With web servers nobody knows exactly. From outside you see only what a server says about itself. Another 27 percent are some kind of Unix, and most of these are probably Linux too. {/* F-C12 */}
+
+And the desktop? Six percent. {/* F-C13 */} It has been going to be "the year of Linux on the desktop" for as long as there have been desktops with Linux. Do not wait for it. You have learned the system where it already is.
+
+## Why they took it
+
+In 2013 the laptops on the International Space Station were changed over from Windows to Debian. Keith Chuvala, who was in charge of it, gave the reason: {/* F-L111 */}
+
+> We migrated key functions from Windows to Linux because we needed an operating system that was stable and reliable -- one that would give us in-house control. So if we needed to patch, adjust, or adapt, we could.
+
+It does not say that Linux was free of charge. It does not say that it was better in every way. It says: we can look inside, and we can change it. That is what the argument was about in <See item="unix-history/gnu-and-free-software" />, and it is why you could take gull apart down to its system calls. In this course nobody ever had to tell you "it just does that".
+
+## Four letters
+
+The first thing you typed in this course was `hostname`, and the answer was `gull`. What happened in between?
+
+You could have said: the computer told me its name. Now read this. It is the same command under `strace`, with everything left out that you can do without: {/* F-L112 */}
+
+```text
+clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|...|SIGCHLD) = 810
+[pid 809] wait4(-1,  <unfinished ...>
+[pid 810] execve("/usr/bin/hostname", ["hostname"], ...) = 0
+[pid 810] openat(AT_FDCWD, "/lib/i386-linux-gnu/libc.so.6", ...) = 3
+[pid 810] uname({sysname="Linux", nodename="gull", ...}) = 0
+[pid 810] write(1, "gull\n", 5) = 5
+[pid 810] exit_group(0) = ?
+<... wait4 resumed> ... = 810
+```
+
+Go through it slowly. There is a lesson behind every line.
+
+1. Your keys went to a **terminal**, a program that behaves as if it still had paper in it (<See item="command-line/terminals-and-shells" />).
+2. **bash** read the line, found no variables and no stars in it, and looked for the word in the directories of `PATH` (<See item="bash/expansion-and-quoting" />).
+3. It made a **copy of itself**, and the copy turned into another program (<See item="processes/process-basics" />).
+4. The kernel found that program through a directory, an **inode** and its extents, on a disk that `/etc/fstab` names (<See item="storage/ext4-internals" />).
+5. It looked at the **permission bits**: may this user run it? (<See item="permissions/permission-bits" />)
+6. The **loader** fetched the C library (<See item="syscalls/executables-and-libraries" />). It was in memory already, because every other program uses it too (<See item="memory/virtual-memory" />).
+7. One **system call** asked for the name. The answer comes from the namespace the process is in; in your box it would have been `box` (<See item="containers/namespaces" />).
+8. Five bytes went to **descriptor 1**. The program did not know that it was a screen, so it would have worked in a pipe as well (<See item="text-processing/streams-and-redirection" />).
+9. It ended with **0**. bash collected it, so that no zombie was left (<See item="processes/process-states" />), and printed the prompt.
+
+And the name itself? Somebody had to put it there. **systemd** read it from `/etc/hostname` at the start, a file with five bytes. You counted them in your first lesson.
+
+It took about a hundredth of a second. You know what happened in it. That is what you have learned: there is no step in this list that is magic, and if one of them fails, you know where to look.
+
+<Callout tone="tip" title="Look for yourself">
+
+```bash
+strace -f bash -c 'hostname; true' 2>&1 | less
+```
+
+It is 261 lines long. {/* F-L112 */} You will not know every one of them. You will know how to find out: `man 2` and the name before the bracket.
+
+<Terminal />
+
+</Callout>
+
+## What was left out
+
+A good deal. These are the things you will meet first, and how each begins.
+
+- **Monitoring**, for example with Prometheus. In the last project a `watchman` asked gull four questions. With a hundred servers you need graphs, and a history to compare with. Start with its `node_exporter`: it publishes mostly what is in `/proc`.
+- **Logs in one place.** An intruder deletes the log of the server they are on, but not the one on another. `rsyslog` can send them there, and so can the journal.
+- **Databases.** They do for your data what ext4 does with its journal. Install PostgreSQL, then restore a backup of it. The second half is the lesson.
+- **IPv6.** The same rules with more room: 128 bits in place of 32. gull has had such an address all along: `ip -6 addr`.
+- **Encrypted disks**, against the thief who takes the whole computer. `cryptsetup`, on a volume of LVM.
+- **Kubernetes and the clouds:** many machines, most of them somebody else's. <See item="containers/docker-and-kubernetes" start /> says when you need that.
+- **`bpftrace`:** what `strace` does for a program, for the inside of the kernel, and on a server that is hard at work. For this you need a 64-bit machine.
+
+## Where to go from here
+
+**A server that somebody needs.** This is the best next step, whichever way you go afterwards. Put Debian on an old computer or into a virtual machine; this time you will be the one who answers the installer's questions. Then give it a job that would annoy somebody if it stopped: the family's photographs, the club's page. gull waited for you when you went to lunch. A real one does not, and the most useful things you will ever learn begin with a message that says "is it just me, or".
+
+**A job as an administrator.** If an employer asks for a certificate: Red Hat's RHCSA and the Linux Foundation's LFCS sit you down at a real machine and look at whether it works afterwards. LPIC-1 is made of questions, 60 in each of two exams. {/* F-C20 */} There is a sentence in the rules of the RHCSA that will sound familiar: "configurations must persist after reboot without intervention." {/* F-C20 */} The checks on this site have been asking for that since <See item="systemd/writing-a-service" />.
+
+**Programs close to the system.** Read *The Linux Programming Interface* by Michael Kerrisk, who looked after the manual pages for seventeen years. It has 1,552 pages, {/* F-A113 */} and you have the machine to try them on. Write a small shell: `fork`, `execve`, `wait`, then a pipe. It takes a weekend, and nothing shows better whether you have understood the list above.
+
+**Robots.** ROS 2, which a great many robots run on, has Ubuntu as its first platform. {/* F-C10 */} A robot is a Linux computer with services that must not stop, serial lines on which two programs can get in each other's way, permissions on `/dev/ttyUSB0`, and a network. You have repaired each of these. The course [Robotics](/courses/robotics) on this site is about everything else in it.
+
+**The kernel.** <See item="boot-and-kernel/kernel-development" start /> shows the way a change takes. The first one of nearly everybody corrects a comment or a driver for a device they own.
+
+## How to ask
+
+One day you will not get any further, and you will write to somebody who knows more. Simon Tatham, who wrote PuTTY, has put down how it is done, and the most important sentence is this: {/* F-A114 */}
+
+> State what you saw, and also state what you expected to see.
+
+What you typed, word for word. What came back, all of it, as text and not as a picture. Which version. It is the first step of <See item="incidents/troubleshooting-method" />, and when you have written it down properly you often need not send it any more.
+
+Before that there is the manual. `man`, `/usr/share/doc`, the documentation of your distribution. In the first lesson it was a wall. Open `man bash` once more, anywhere, and see how much of it you can read.
+
+Then somebody will ask you. Take the time. Nearly everything you have used in this course was written by people who then gave it away, with the source and a manual. That is the only reason why there was anything here to take apart.
+
+```console
+learner@gull:~$ exit
+logout
+```
+
+<Sources ids={["F-L14", "F-L02", "F-C11", "F-C12", "F-C13", "F-C14", "F-C19", "F-C21", "F-L38", "F-L111", "F-L112", "F-C20", "F-A113", "F-C10", "F-A114"]} />
+
+</Article>
