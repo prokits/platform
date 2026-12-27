@@ -20,6 +20,14 @@ const TO = join(ROOT, "content/linux-facts.ts");
 
 /** What each source is, and who wrote or published it. */
 const TITLES = {
+  // Time
+  "https://www.debian.org/releases/trixie/release-notes/whats-new.en.html": ["What's new in Debian 13", "Debian release notes"],
+  "https://www.rfc-editor.org/rfc/rfc958.txt": ["RFC 958: Network Time Protocol (NTP)", "D. L. Mills, September 1985"],
+  "https://www.rfc-editor.org/rfc/rfc5905.txt": ["RFC 5905: Network Time Protocol Version 4", "D. Mills and others, June 2010"],
+  "https://en.wikipedia.org/wiki/David_L._Mills": ["David L. Mills", "Wikipedia"],
+  "https://www.bipm.org/en/cgpm-2022/resolution-4": ["Resolution 4: On the use and future development of UTC", "General Conference on Weights and Measures, 2022"],
+  "https://www.bipm.org/en/cgpm-2026/resolution-5": ["Resolution 5: On the technical actions needed to ensure the continuity of UTC", "General Conference on Weights and Measures, 2026"],
+  "https://en.wikipedia.org/wiki/Leap_second": ["Leap second", "Wikipedia"],
   // Unix
   "https://www.nokia.com/bell-labs/about/dennis-m-ritchie/hist.html": ["The Evolution of the Unix Time-sharing System", "Dennis M. Ritchie, 1979"],
   "https://www.nokia.com/bell-labs/about/dennis-m-ritchie/1stEdman.html": ["A note on the first edition Unix manual", "Dennis M. Ritchie"],
