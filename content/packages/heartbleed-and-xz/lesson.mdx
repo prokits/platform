@@ -1,0 +1,267 @@
+import { DocumentFile, DocumentPage, UsenetPost } from "@/components/linux/history";
+import { Dependencies } from "./dependencies";
+import { Heartbeat } from "./heartbeat";
+
+<Article>
+
+At 22:59:57 UTC on 31 December 2011, these lines went into OpenSSL. They answer a small request called a *heartbeat*. One end of a connection sends the other some bytes and asks for the same bytes back. Here the server is answering. {/* F-A46 */}
+
+There are two places in memory to keep an eye on. The request is in one. The program makes room for the reply in the other. Read the last line and see if you can spot what's missing. {/* F-A46 */}
+
+<div className='[&_pre_code]:min-w-0 [&_pre_code]:whitespace-pre-wrap'>
+<DocumentFile
+  path="OpenSSL, 4817504"
+  about="31 December 2011"
+  text={`
++ buffer = OPENSSL_malloc(1 + 2 + payload + padding);
++ bp = buffer;
++
++ /* Enter response type, length and copy payload */
++ *bp++ = TLS1_HB_RESPONSE;
++ s2n(payload, bp);
++ memcpy(bp, pl, payload);
+`}
+  marks={[
+    { text: "OPENSSL_malloc", note: "Set aside space for the reply. The sum in brackets gives its size in bytes." },
+    { text: "s2n(payload, bp)", note: "Write the length into the reply. Despite its name, payload is a number supplied by the other end of the connection." },
+    { text: "memcpy(bp, pl, payload)", note: "Copy that many bytes to bp, in the reply, from pl, in the request." },
+  ]}
+  caption="Part of the change submitted by Robin Seggelmann and reviewed by Stephen Henson. A plus sign marks a new line."
+  source="https://github.com/openssl/openssl/commit/4817504d069b4c5082161b02a22116ad75f822b1"
+/>
+</div>
+
+There is room to *write* every byte. Even if `payload` is 65,535, the first line sets aside space for all 65,535 bytes, with room to spare for the type of message, the length and some padding. But where did the program establish that it had 65,535 bytes to *read*? {/* F-A46, F-A32 */}
+
+It didn't. Suppose the data consists of one letter, `Q`, and the length says 65,535. The copy starts at `Q`. It continues through the padding at the end of the request and on into whatever happens to be next in the server's memory. The server sends the copy back. This is Heartbleed. {/* F-A46, F-A32, F-A17 */}
+
+<Try>Move the length up one stop at a time. When do you first see something from outside the request? Leave the length there and switch on the fix.</Try>
+
+{/* F-A46, F-A32 */}
+<Heartbeat />
+
+Notice what you didn't change. Neither the letter nor the amount of memory the server received from the other end has grown. There are two lengths here, and the one in the request is a claim. The server has a separate count of the bytes that actually arrived. {/* F-A32 */}
+
+## The rule in the specification
+
+On 6 April 2014, two years and three months after the first change, Henson put in the following checks. Read `s->s3->rrec.length` as the size of the record that arrived. A record is the whole message here, including the parts on either side of the data. {/* F-A32, F-A46 */}
+
+<div className='[&_pre_code]:min-w-0 [&_pre_code]:whitespace-pre-wrap'>
+<DocumentFile
+  path="OpenSSL, 96db902"
+  about="6 April 2014"
+  text={`
++ /* Read type and payload length first */
++ if (1 + 2 + 16 > s->s3->rrec.length)
++     return 0; /* silently discard */
++ hbtype = *p++;
++ n2s(p, payload);
++ if (1 + 2 + payload + 16 > s->s3->rrec.length)
++     return 0; /* silently discard per RFC 6520 sec. 4 */
++ pl = p;
+`}
+  marks={[
+    { text: "1 + 2 + 16", note: "Even with no data, there must be a byte for the type, two for the length and at least sixteen for padding." },
+    { text: "n2s(p, payload)", note: "Now it is safe to read the two bytes that give the claimed length." },
+    { text: "1 + 2 + payload + 16", note: "Is there room for that much data as well? If the sum is too big, stop here. There is no reply." },
+  ]}
+  caption="The new lines in Stephen Henson's change, Add heartbeat extension bounds check."
+  source="https://github.com/openssl/openssl/commit/96db9023b881d7cd9f379b0c154650d6c108e9a3"
+/>
+</div>
+
+The order matters. It would be a curious repair to start by reading a length from a message too short to contain one. And a check that the data alone would fit would still let it run into the padding. The second sum accounts for every part of the message. {/* F-A32 */}
+
+The comment on the second `return` gives a document and a section. Here is the sentence in section 4 of RFC 6520, the specification for heartbeats, published in February 2012: {/* F-A46, F-A32 */}
+
+> If the payload_length of a received HeartbeatMessage is too large, the received HeartbeatMessage MUST be discarded silently.
+
+Robin Seggelmann was one of its authors. He said that he had missed the length check in the code and denied doing so deliberately. The person who wrote the code knew the rule well enough to put it in the specification. The person who reviewed the code was the one who later committed the fix. Both had missed it. {/* F-A46, F-A47, F-A32 */}
+
+## Who had time to look?
+
+The code went out in OpenSSL 1.0.1 on 14 March 2012. The public announcement of the bug, CVE-2014-0160, and a corrected release came on 7 April 2014. At the time, about half a million web servers were thought to be vulnerable. That was about 17 per cent of the web servers with certificates from trusted authorities. {/* F-A17, F-A47 */}
+
+Henson's change thanks Neel Mehta of Google Security for the discovery and Adam Langley and Bodo Moeller for preparing the fix. A firm in Finland, Codenomicon, found the bug independently and gave it the name Heartbleed, a logo and a website. The Canada Revenue Agency reported that in six hours on 8 April somebody took the social insurance numbers of 900 people. {/* F-A32, F-A47 */}
+
+Who was being paid to look after OpenSSL? On 12 April Steve Marquess, who raised money for the project, wrote that its foundation "typically receives about US\$2000 a year in outright donations". He was quite specific about the sort of time he wanted to buy: {/* F-A48 */}
+
+> There should be at least a half dozen full time OpenSSL team members, not just one, able to concentrate on the care and feeding of OpenSSL without having to hustle commercial work.
+
+Consider what a review of the first piece of code costs. You can check the arithmetic in the allocation without leaving those seven lines. To check the read, you have to go back to where `payload` comes from, find out what checks have already been made there, and compare them with what the specification requires. Every reader can do it. Who has that job on Monday morning? {/* F-A46, F-A32 */}
+
+Marquess put the question the other way round: {/* F-A48 */}
+
+> So the mystery is not that a few overworked volunteers missed this bug; the mystery is why it hasn’t happened more often.
+
+On 24 April the Linux Foundation announced the Core Infrastructure Initiative, to pay for work on projects of this kind. {/* F-A47 */}
+
+## Half a second on a login
+
+Ten years later, a login by SSH took 0.807 seconds instead of 0.299. That's the elapsed time, the one `time` calls `real`. How long would `ssh localhost` have to keep you waiting before you went looking for a fault? Andres Freund followed up a difference of a little over half a second. Here is what he sent to a security mailing list. {/* F-A19, F-A50 */}
+
+<UsenetPost
+  headers={[
+    ["Date", "Fri, 29 Mar 2024 08:51:26 -0700"],
+    ["From", "Andres Freund"],
+    ["To", "oss-security@...ts.openwall.com"],
+    ["Subject", "backdoor in upstream xz/liblzma leading to ssh server compromise"],
+  ]}
+  body={`
+Hi,
+After observing a few odd symptoms around liblzma (part of the xz package) on
+Debian sid installations over the last weeks (logins with ssh taking a lot of
+CPU, valgrind errors) I figured out the answer:
+The upstream xz repository and the xz tarballs have been backdoored.
+At first I thought this was a compromise of debian's package, but it turns out
+to be upstream.
+`}
+  marks={[
+    { text: "valgrind", note: "A tool for finding mistakes in the way a program uses memory. Remember the name." },
+    { text: "upstream", note: "The project that produced the software Debian packaged. Here it was XZ Utils." },
+  ]}
+  caption="The beginning of Freund's report, 29 March 2024."
+  source="https://www.openwall.com/lists/oss-security/2024/03/29/4"
+/>
+
+Further down he writes, "I am *not* a security researcher, nor a reverse engineer." He takes care to distinguish what he has observed from what he thinks it means. Look at the change of mind in the last sentence. There are at least two places to look for a fault in a Debian package: in the work Debian did to make the package, and in what Debian received. {/* F-A50 */}
+
+This time someone had deliberately put in a way to gain access, a <Term def="A way into a system deliberately built to bypass its usual checks.">backdoor</Term>. In the affected systems it let the holder of a particular private key run commands. The two releases of xz at issue were 5.6.0 and 5.6.1. The backdoor has the identifier CVE-2024-3094. {/* F-A19, F-A33 */}
+
+Why would a program for compressing files have anything to do with SSH? And how did somebody get permission to change it? The second question takes us back to 2021. {/* F-A33, F-A50 */}
+
+## An unpaid hobby project
+
+That year somebody using the name Jia Tan began more than two years of work on getting control of XZ Utils. Part of the effort was a campaign of pressure on its maintainer, Lasse Collin, through other accounts. Here are two consecutive days on the project's mailing list in June 2022. Read the first message as a judgement of how much work Collin was doing, then read his account of the work. {/* F-A33, F-A49 */}
+
+<UsenetPost
+  headers={[["From", "Jigar Kumar"], ["To", "xz-devel"], ["Date", "7 June 2022"]]}
+  body={`
+Progress will not happen until there is new maintainer. XZ for C has
+sparse commit log too. Dennis you are better off waiting until new
+maintainer happens or fork yourself. Submitting patches here has no
+purpose these days. The current maintainer lost interest or doesn't
+care to maintain anymore. It is sad to see for a repo like this.
+`}
+  caption="The message as quoted in Collin's reply."
+  source="https://www.mail-archive.com/xz-devel@tukaani.org/msg00567.html"
+/>
+
+<UsenetPost
+  headers={[["From", "Lasse Collin"], ["To", "xz-devel"], ["Date", "8 June 2022"]]}
+  body={`
+I haven't lost interest but my ability to care has been fairly limited
+mostly due to longterm mental health issues but also due to some other
+things. Recently I've worked off-list a bit with Jia Tan on XZ Utils and
+perhaps he will have a bigger role in the future, we'll see.
+It's also good to keep in mind that this is an unpaid hobby project.
+`}
+  caption="Part of Collin's answer the next day."
+  source="https://www.mail-archive.com/xz-devel@tukaani.org/msg00567.html"
+/>
+
+One piece of work that a count of changes to the code won't show is the time spent working privately with a possible new maintainer. Collin was doing precisely what a user worried about the future of the project might have hoped he would do. He was finding help. {/* F-A49 */}
+
+Jia Tan got the right to maintain the project. The backdoor was added in February 2024. Nobody has established who Jia Tan was, or who was behind the name Jigar Kumar. {/* F-A33, F-A49 */}
+
+## Two copies of the source
+
+Suppose you want to read the code Debian is about to build. You could look at the project's history in Git. Or you could unpack the archive of source files the project distributes for a release, its *tarball*. Which would you choose? In this case the difference between the two was part of the backdoor. {/* F-A50 */}
+
+Freund found most of it in two compressed files in the Git repository. They were among the files for testing the software. A compression program has good reason to keep samples of compressed data, including damaged samples. What was odd was that no test in 5.6.0 used these two files. {/* F-A50 */}
+
+The other part was a change to a line in `build-to-host.m4`, among the instructions for building the software. That change was in the release archives alone. A reader of the Git history could see the two files but not the change that put them to use. {/* F-A50 */}
+
+Even building from the archive needn't have shown anything wrong. The change took effect only on x86-64 Linux and only during a Debian or RPM package build. Freund thought the restriction was probably meant to make the problem harder to reproduce. Consider the difficulty for someone investigating a report from Debian: a build of the very same release outside the packaging process could appear to clear the release. {/* F-A50 */}
+
+## Why a compression library was in sshd
+
+The SSH server, `sshd`, has no direct use for the compression library `liblzma`. Debian and several other distributions had changed OpenSSH so it could tell systemd when it was ready. For that it used `libsystemd`. That library in turn needed `liblzma`. So a change to xz could change what happened when you logged in. {/* F-A50 */}
+
+<Dependencies />
+
+Debian later changed the way OpenSSH reported readiness and handled socket activation. The changelog for `1:9.7p1-4` gives the reason for the difference you'll see on `gull`: "Rework systemd readiness notification and socket activation patches to not link against libsystemd (the former via an upstream patch)." {/* F-A51 */}
+
+<Callout tone="tip" title="Try it on gull">
+
+`ldd /usr/sbin/sshd` lists the libraries the installed SSH server needs. Look for `libsystemd` and `liblzma`. Neither is there. That tells you something about this copy of `sshd`. It doesn't tell you whether xz is installed. {/* F-A51 */}
+
+<Terminal />
+
+</Callout>
+
+## A newer package of an older release
+
+Here are two entries in the record Debian keeps of changes to a package. Read from the bottom up. The older entry is for 27 March 2024, the newer one for 28 March. Both are for Debian unstable. {/* F-A51 */}
+
+<DocumentPage
+  title="Debian, xz-utils"
+  about="28 and 27 March 2024"
+  body={`
+xz-utils (5.6.1+really5.4.5-1) unstable; urgency=critical
+
+  * Non-maintainer upload by the Security Team.
+  * Revert back to the 5.4.5-0.2 version
+
+...
+
+xz-utils (5.6.1-1) unstable; urgency=medium
+
+  * Non-maintainer upload.
+  * Import 5.6.1 (Closes: #1067708).
+`}
+  marks={[
+    { text: "5.6.1+really5.4.5-1", note: "The Security Team puts the older software in a package that sorts after the one below." },
+    { text: "5.6.1-1", note: "Debian's first package of the upstream release 5.6.1." },
+  ]}
+  caption="Excerpts in the order they appear in the changelog."
+  source="https://metadata.ftp-master.debian.org/changelogs//main/x/xz-utils/xz-utils_5.8.1-1+deb13u2_changelog"
+/>
+
+Why go to the trouble of calling it `5.6.1+really5.4.5-1`? Think of a machine that took the update on the 27th. Offer it `5.4.5` the next day and it already has something newer. An ordinary upgrade will leave it alone. The `+really` version lets the same upgrade put the old code back. You can read the number as two answers: which package comes later, and which software is in it? {/* F-A51 */}
+
+Neither affected version reached Debian stable. Most of the distributions that had taken them had them in test or pre-release versions. That's a reason to choose stable for a server. It buys time for somebody else to notice a problem. There was luck in it too. In this case somebody noticed half a second. {/* F-A19, F-A50, F-A51 */}
+
+## The change Debian made
+
+Go back to the first suspicion in Freund's report. What if the trouble *had* been in Debian's changes? On 4 May 2006 a Debian maintainer recorded this change to OpenSSL: {/* F-A50, F-A52 */}
+
+> Don't add uninitialised data to the random number generator.  This stop valgrind from giving error messages in unrelated code.
+
+There's Valgrind again. Imagine trying to find a mistake in your own program and getting complaints about memory used by a library instead. There was good reason to want those messages gone. The difficulty was that the change also removed the call that mixed in the other sources of randomness. OpenSSL needed that randomness to make keys. {/* F-A52 */}
+
+Two years later, in the entry for `0.9.8g-9`, the correction takes one line: {/* F-A52 */}
+
+> ssleay_rand_add() really needs to call MD_Update() for buf.
+
+In between, the number of possible keys OpenSSL could make on Debian, Ubuntu and their relatives was down to 32,768. The problem was announced on 13 May 2008 as CVE-2008-0166. Here is the uncomfortable part if you look after a server. You can replace the library tonight. What has that done to a key you made last week? {/* F-A52 */}
+
+Nothing. The file still contains a key chosen from the same small set. To put that right you have to find the key and replace it. You also need to know where else you used it. {/* F-A52 */}
+
+## What the signature proves
+
+When you type `apt install`, the signed index and the checks on the files described in <See item="packages/packages-and-repositories" /> establish that you got the file the distribution published. Think how well that could work in all three cases. You could get exactly the OpenSSL the authors wrote, exactly the xz the new maintainer released, or exactly the OpenSSL that Debian changed. Which of those files would you want? {/* F-A46, F-A33, F-A50, F-A52 */}
+
+The signature tells you neither whether the source was good nor whether the binary was built from that source. You can test the second point. Given the source the distribution says it used, can somebody else produce the same binary? The Reproducible Builds project says exactly what counts as the same: {/* F-A53 */}
+
+> A build is reproducible if given the same source code, build environment and build instructions, any party can recreate bit-by-bit identical copies of all specified artifacts.
+
+Debian is tested continuously for this. An independent build that matches gives you evidence connecting the binary to the source and instructions. Remember the two copies of xz. Repeating a build from the same bad archive with the same instructions can reproduce the same bad result, byte for byte. Somebody still has to judge the contents of the archive and who gets to publish it. {/* F-A53, F-A50 */}
+
+On 15 April 2024 the Open Source Security Foundation and the OpenJS Foundation reported that OpenJS had intercepted a similar attempt to take over a project. One of the signs they asked people to look for is something you won't find by comparing files: {/* F-A54 */}
+
+> Friendly yet aggressive and persistent pursuit of maintainer or their hosted entity (foundation or company) by relatively unknown members of the community.
+
+## On one server
+
+Start with the distribution's stable release. Be conservative about taking a new version for its features and quick about taking a security update. Those are different decisions. Debian's response to xz even let you do both in the same upgrade. <See item="packages/updates" start /> covers applying the update and finding services that still have the old library in memory. {/* F-A51 */}
+
+Keep the list of programs that listen for connections short enough that you can say why you need each one. Know how to answer two questions when an advisory arrives: do we have this package, and does this service use the library? `dpkg -l xz-utils` or `apt list --installed xz-utils` answers the first for the utilities. If the list opens in a pager, press `q` to leave it. `ldd /usr/sbin/sshd` answers the second for the SSH server. You needed both questions to make sense of Freund's report. {/* F-A19, F-A50, F-A51 */}
+
+Keep a record of the keys the server uses, when you made them and where you'd have to replace them. The Debian OpenSSL mistake gives you a reason to care about the date even on a machine whose packages are all up to date. {/* F-A52 */}
+
+And if your work depends on a project with one tired volunteer, find out what help that person wants. Time to review a change, or to work with a second maintainer, is work your server depends on too. {/* F-A48, F-A49 */}
+
+<Sources ids={["F-A46", "F-A32", "F-A17", "F-A47", "F-A48", "F-A19", "F-A50", "F-A33", "F-A49", "F-A51", "F-A52", "F-A53", "F-A54"]} />
+
+</Article>
