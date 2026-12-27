@@ -60,5 +60,8 @@ RUN mv /tmp/files/README.course /usr/local/lib/course/README && cp -r /tmp/files
 RUN systemctl enable course-agent serial-getty@ttyS0 \
  && systemctl disable apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer man-db.timer auditd mdmonitor lvm2-monitor sysstat unattended-upgrades e2scrub_all.timer fstrim.timer ; \
     systemctl mask getty@tty1 systemd-timesyncd ; true
+# The later machine has two disks. The controller finds both at once, and the first one that its driver takes is called sda:
+# with the driver there before the controller it is always the same one.
+RUN printf '# The controller finds both disks at once, and the driver for them has to be there first: then sda is always sda.\nsoftdep ata_piix pre: sd_mod\n' > /etc/modprobe.d/disks.conf
 RUN printf 'virtio\nvirtio_ring\nvirtio_pci\nvirtio_net\nata_piix\nsd_mod\next4\n' >> /etc/initramfs-tools/modules && sed -i 's/^MODULES=.*/MODULES=list/' /etc/initramfs-tools/initramfs.conf && update-initramfs -u
 RUN mandb -c >/dev/null 2>&1; man -w station-collect && man -k '^inode$' | head -2
