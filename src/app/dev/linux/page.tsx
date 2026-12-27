@@ -12,6 +12,7 @@ import { DiskMap } from "@/components/linux/disk-map";
 import { RouteTable } from "@/components/linux/route-table";
 import { UseChecklist } from "@/components/linux/use-checklist";
 import { FlameGraph } from "@/components/linux/flame-graph";
+import { NamespaceView } from "@/components/linux/namespace-view";
 import { TraceView } from "@/components/linux/trace-view";
 import { WireView } from "@/components/linux/wire-view";
 import { ExpansionView } from "@/components/linux/expansion-view";
@@ -50,6 +51,7 @@ export default function Page(props: Props) {
         <UseChecklist gate />
         <FlameGraph />
         <FlameGraph file="~/gusts.data" recording="gusts" gate />
+        <NamespaceView gate />
         <TraceView gate />
         <TraceView path="~/dns.trace" recording="dns" />
         <TraceView path="~/request.trace" recording="request" />
