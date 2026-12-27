@@ -11,6 +11,8 @@
  *
  * The parts run one after the other, each on its machine. What one part `tell`s, the later ones have as a variable. A
  * lesson with a part for desk in any of its scripts has both machines switched on.
+ *
+ * A line `# restart` in a reference or a mistake restarts gull there, for work that only shows after a start (chapter 19).
  */
 import type { AgentAnswer } from "./agent";
 import { type CheckResult, functionName, readCheck } from "./checks";
@@ -20,7 +22,7 @@ import type { Host } from "./states";
 /** The scripts of one lesson, read from its lab/ folder, and the helpers they share (lab/agent/lib.sh). */
 export type LabFiles = { id: string; lib: string; setup?: string; checks?: string; reference?: string };
 export type Run = (on: Host, script: string, options?: { input?: string; seconds?: number }) => Promise<AgentAnswer>;
-export type Part = { on: Host; text: string };
+export type Part = { on: Host; text: string; restart?: true };
 
 export const ADDRESS: Record<Host, string> = { gull: "10.20.0.2", desk: "10.20.0.3" };
 const FOLDER = "/usr/local/lib/course";
@@ -37,13 +39,14 @@ export function parts(script: string): Part[] {
     lines = [];
   };
   for (const line of script.split("\n")) {
-    const mark = /^# on: (gull|desk)\s*$/.exec(line);
+    const mark = /^# (?:on: (gull|desk)|restart)\s*$/.exec(line);
     if (!mark) {
       lines.push(line);
       continue;
     }
     end();
-    on = mark[1] as Host;
+    if (mark[1]) on = mark[1] as Host;
+    else found.push({ on: "gull", text: "", restart: true });
   }
   end();
   return found;
@@ -68,11 +71,28 @@ class Told {
   }
 }
 
+/** Restart gull in good order, and wait until it answers again. */
+async function restart(run: Run): Promise<void> {
+  const boot = async () => (await run("gull", "cat /proc/sys/kernel/random/boot_id")).text;
+  const before = await boot();
+  const end = Date.now() + 240_000;
+  // The reply may be lost with the machine.
+  await run("gull", "systemctl reboot").catch(() => {});
+  while ((await boot().catch(() => before)) === before) {
+    if (Date.now() > end) throw new Error("gull did not come back from its restart.");
+    await new Promise((ok) => setTimeout(ok, 300));
+  }
+}
+
 /** Run a script with its parts in order. It stops at the first part that fails. */
 export async function runScript(script: string, run: Run, seconds = 90): Promise<{ code: number; text: string }> {
   const told = new Told();
   let text = "";
   for (const part of parts(script)) {
+    if (part.restart) {
+      await restart(run);
+      continue;
+    }
     const answer = await run(part.on, `${HELPERS}; cd ${HOME}\n${told.script}cat > /run/part.sh; . /run/part.sh`, { input: part.text, seconds });
     text += answer.text;
     if (answer.code !== 0) return { code: answer.code, text };

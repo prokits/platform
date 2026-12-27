@@ -127,6 +127,8 @@ All of them run as root under `bash`, after `lab/agent/lib.sh`, which gives `sta
 - **`$(…)` around a pipeline inside `[ … ]`** hides failures. Work a value out first, then test it.
 - **An answer** prints the right answer. Several lines mean "any of these"; the first is the one that is shown. The learner
   can read the function afterwards, so write it the way you would do it at the prompt.
+- **A restart in the middle.** A line `# restart` in `reference.sh`, `leaves.sh` or a mistake restarts gull in good order at that
+  point (about 40 s) and goes on when it is back. For work that only shows after a start.
 - **Two computers (chapters 11 onwards).** A line `# on: desk` in any of the scripts begins a part that runs on desk, and gives
   the lesson both machines and a tab for each in its terminal; `# on: gull` goes back. What comes before the first such line runs
   on gull. The parts of a script run in order, each on its machine. `tell NAME "$VALUE"` hands a value to the parts after it, as

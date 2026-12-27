@@ -70,6 +70,7 @@ const TITLES = {
   "https://btrfs.readthedocs.io/en/latest/Status.html": ["Status", "Btrfs documentation"],
   "https://www.cs.cmu.edu/~garth/RAIDpaper/Patterson88.pdf": ["A Case for Redundant Arrays of Inexpensive Disks (RAID)", "D. A. Patterson, G. Gibson and R. H. Katz, SIGMOD 1988"],
   "https://lwn.net/Articles/322823/": ["ext4 and data loss", "Jonathan Corbet, LWN.net, 11 March 2009"],
+  "https://docs.kernel.org/filesystems/ramfs-rootfs-initramfs.html": ["Ramfs, rootfs and initramfs", "The Linux kernel documentation"],
   "https://docs.kernel.org/filesystems/ext4/journal.html": ["Journal (jbd2)", "The Linux kernel documentation"],
   "https://www.backblaze.com/cloud-storage/resources/hard-drive-test-data": ["Hard drive data and stats", "Backblaze"],
   // Time
