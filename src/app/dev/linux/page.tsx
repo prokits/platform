@@ -3,6 +3,8 @@ import { InodeView } from "@/components/linux/inode-view";
 import { FdTable } from "@/components/linux/fd-table";
 import { RegexLab } from "@/components/linux/regex-lab";
 import { PipelineView } from "@/components/linux/pipeline-view";
+import { PermissionBits } from "@/components/linux/permission-bits";
+import { ProcessTree } from "@/components/linux/process-tree";
 import { MachineDock } from "@/components/linux/machine/dock";
 
 export default function Page() {
@@ -15,6 +17,15 @@ export default function Page() {
         <FdTable start={["> out.txt"]} />
         <FdTable pid="shell" />
         <RegexLab goal="$3 >= 34" />
+        <PermissionBits
+          file={{ name: "readings.csv", owner: "amara", group: "devs", mode: "640" }}
+          people={[{ name: "amara", groups: ["devs"] }, { name: "tomas", groups: ["devs"] }, { name: "pat", groups: ["dialout"] }, { name: "root", groups: ["root"] }]}
+          question={{ who: "tomas", what: "write" }}
+        />
+        <PermissionBits path="/tmp" special />
+        <PermissionBits path="/home/learner/.bashrc" people={["learner", "pat", "root"]} />
+        <ProcessTree />
+        <ProcessTree root="shell" />
       </div>
       <MachineDock />
     </main>

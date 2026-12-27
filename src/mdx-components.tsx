@@ -20,6 +20,8 @@ import { InodeView } from "@/components/linux/inode-view";
 import { FdTable } from "@/components/linux/fd-table";
 import { RegexLab } from "@/components/linux/regex-lab";
 import { PipelineView } from "@/components/linux/pipeline-view";
+import { PermissionBits } from "@/components/linux/permission-bits";
+import { ProcessTree } from "@/components/linux/process-tree";
 import { CommandParts } from "@/components/linux/command-parts";
 import { Hint, Hints } from "@/components/linux/machine/hints";
 import { MachineAnswer } from "@/components/linux/machine/machine-answer";
@@ -112,6 +114,10 @@ const components: MDXComponents = {
   FdTable,
   // Try GNU grep on sample lines and count matches in the station’s daily files.
   RegexLab,
+  // Edit a mode and see which three bits decide access for a user.
+  PermissionBits,
+  // Follow parentage and inspect a process on the learner's machine.
+  ProcessTree,
   // Another item of the course by its number: "lesson 3.4".
   See,
   // Real hardware (optional in every lesson): quiet when no robot is connected.
