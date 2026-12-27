@@ -1,0 +1,256 @@
+<Lesson machine>
+
+<Step>
+
+The collector should add a reading every ten seconds. Compare the time at the start of the last line in today's file with gull's clock. Both use UTC.
+
+<Try>Run these commands. Wait at least ten seconds, then repeat the last two.</Try>
+
+```console
+learner@gull:~$ f=/var/lib/station/readings/$(date +%F).csv
+learner@gull:~$ tail -n 1 "$f"
+2026-12-29T09:00:00Z,9.0,11.8,236,4.2,1008.9,1.0,ok
+learner@gull:~$ date -u
+Tue Dec 29 09:00:15 AM UTC 2026
+```
+
+Here the clock advances but the reading stays put. `pgrep` searches the names of running processes. `-a` prints their command lines too.
+
+```console
+learner@gull:~$ pgrep -a station
+477 /usr/local/bin/station-api
+```
+
+The API is there. `station-collect` is gone. Nothing on gull records why it ended. Your times and process numbers may differ. If you've since started a replacement collector, you'll see it too.
+
+</Step>
+
+<Step>
+
+## Two shells and one variable
+
+A program is a file. One run of it is a <Term def="A running instance of a program, with its own entry in the kernel's process table.">process</Term>. You can run another copy of bash from the one at your prompt.
+
+`export` puts `n` in the environment that new programs receive. The second bash runs the quoted assignment and exits. The first one prints `n`.
+
+```bash
+n=1; export n
+bash -c 'n=2'
+echo "$n"
+```
+
+<Quiz>
+
+What do you expect the first shell to print?
+
+<Option feedback="Both shells start with the same value. Exporting a variable does not give them shared storage.">`2`, because you exported `n`</Option>
+<Option feedback="The second shell's variables disappear when it exits. The first shell still has its own `n`.">An empty line, because the second shell has ended</Option>
+<Option correct>`1`, the value you gave it first</Option>
+
+<Explain>
+
+Run the three lines. The child changes its own copy. That's also why `bash -c 'cd /tmp'; pwd` leaves you where you started, and why `cd` belongs inside the shell in <See item="filesystem/the-tree" />.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Find both children
+
+In its process table the kernel records a number for each process, its **process ID** or **PID**. The number of its parent is its **PPID**. Following those links gives you a tree.
+
+<Try>Wait for Live. Run `sleep 60 &` to get your prompt back while `sleep` waits. Then run `bash`. Select each new row and compare the parents.</Try>
+
+<ProcessTree root="shell" gate />
+
+Run `ps -o pid,ppid,cmd` inside the second shell. `sleep` and the second bash have the same parent. The `ps` you ran has a different one. Type `exit` once to leave the second shell.
+
+</Step>
+
+<Step>
+
+## Read the kernel's entry
+
+`$$` is your shell's PID. Look up that number under `/proc`. The `status` file gives you the two IDs, the owner's user IDs and the size of the process's virtual memory.
+
+```bash
+grep -E \
+  '^(Pid|PPid|Uid|VmSize):' \
+  /proc/$$/status
+readlink /proc/$$/cwd
+ls -l /proc/$$/fd
+```
+
+`cwd` points to the current directory. The numbered links in `fd` show the open file descriptors.
+
+<Try>Compare `ps` with `ps -ef` and `ps aux`. Which listings include `pat`'s API?</Try>
+
+Here `ps` alone selects your processes on this terminal. Both longer forms list all processes, with different columns. `-ef` uses Unix options with a dash, `aux` uses BSD options without one. {/* F-U60 */}
+
+</Step>
+
+<Step>
+
+## Which row is the API?
+
+Use `-e` for everyone and `-o` to choose the columns. After the IDs and owner come the state, elapsed time since the process started and command. `--forest` indents children under parents.
+
+```bash
+ps -eo \
+  pid,ppid,user,stat,etime,cmd \
+  --forest
+```
+
+<Try>Compare `ps -ef | grep station`, `pgrep -af station` and `pgrep -a station`.</Try>
+
+The pipeline can find `grep station` itself. With `-f`, `pgrep` searches whole command lines, including the shell command that started the API. Without `-f` it matches only process names. `pidof station-api` prints the number alone.
+
+<MachineAnswer compute="parent" hint="Find the row whose PID matches `pidof station-api`. Read the second column, PPID." explain="That number belongs to the shell running the command for `pat`. Find its own row by looking for the number in the PID column.">
+
+What is the PID of the API's immediate parent on gull?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## How bash runs a command
+
+How does bash run `ls` and still have a shell to come back to? Follow PID 709 in the film. Your numbers will differ.
+
+<Video src="/media/video/linux-fork-exec.mp4" poster="/media/video/linux-fork-exec.jpg" caption="Bash runs ls and waits for its exit status. Silent, 60 seconds." label="Bash, PID 526, forks a child, PID 709. The child becomes ls, writes to descriptor 1 and exits. The parent gets status 0 and prints another prompt." />
+
+<Try>Trace a shell that still has one command, `true`, to run after `ls`. `-f` follows the child. `-e` selects the four system calls to show.</Try>
+
+```bash
+strace -f -e \
+  clone,execve,wait4,exit_group \
+  bash -c 'ls /srv; true'
+```
+
+1. After the first `execve` loads bash, look for `clone`. That's how the C library implements `fork()` here. The child starts as a copy of bash with a new PID.
+2. The child's `execve` replaces its program and memory with `ls`. Descriptor 1 still points at your terminal.
+3. `exit_group(0)` ends `ls`. The parent's `wait4` returns the child's PID and supplies its exit status.
+
+<Reveal label="One call, two return values">
+
+In an empty directory, save this as `child.c`. Run `gcc child.c -o child && ./child`.
+
+```c
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/wait.h>
+int main(void) {
+    int n = fork();
+    printf("fork gave me %d\n", n);
+    if (n == 0)
+        execlp("ls", "ls",
+               "/srv", NULL);
+    if (n > 0) wait(NULL);
+    return n < 1;
+}
+```
+
+Both processes reach the same `printf`. The child gets zero and runs `ls`. The parent gets the child's PID and waits. On the PDP-7, the Unix kernel's `fork` took 27 lines of assembly code. {/* F-U17 F-U37 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A new program with the old PID
+
+`exec` tells bash to replace itself. Here the inner bash prints its PID and then becomes `ps`. `-p` asks `ps` to list that same PID.
+
+```console
+learner@gull:~$ bash -c 'echo $$; exec ps -o pid,cmd -p $$'
+687
+  PID CMD
+  687 ps -o pid,cmd -p 687
+```
+
+<Try>Run it. Compare the first number with the one under `PID`.</Try>
+
+<Reveal label="Leave off the last command in the trace">
+
+```bash
+strace -f -e \
+  clone,execve,wait4,exit_group \
+  bash -c 'ls /srv'
+```
+
+This time there's no `clone` between the two `execve` calls. With nothing left to do after `ls`, this bash replaces itself even without an explicit `exec`.
+
+</Reveal>
+
+Starting another program costs time. Fifty runs of `/bin/true` took 0.682 s here, against 0.005 s for the shell's built-in `true`. Compare the `real` times on yours:
+
+```bash
+time for i in {1..50}; do
+  /bin/true
+done
+time for i in {1..50}; do
+  true
+done
+```
+
+</Step>
+
+<Step>
+
+## Who started the station?
+
+`pstree -s` follows the API's parents back to the root of the tree. `-p` adds the numbers.
+
+```console
+learner@gull:~$ pstree -sp $(pidof station-api)
+systemd(1)───cron(444)───cron(455)───sh(475)───station-api(477)
+```
+
+`cron` runs commands on a schedule. You need `sudo` to list another user's schedule. If asked, enter `gull-lab`.
+
+```bash
+sudo crontab -u pat -l
+```
+
+Look for the two `@reboot` lines. Each starts a program once at boot. The separate `--archive` command handles old readings.
+
+<Quiz>
+
+The API still answers after the collector ends. Which explanation fits the schedule and the tree?
+
+<Option correct>Each has its own start command and lifetime.</Option>
+<Option feedback="Follow the API's parents. Its immediate parent is a shell, not the collector.">The API is a child of the collector.</Option>
+<Option feedback="An `exec` would replace the collector and keep its PID. The schedule starts the two programs separately.">The collector became the API with `exec`.</Option>
+
+<Explain>
+
+You can still ask the API for the last line of a file that nobody is writing to.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Match a PPID to a PID to find the parent.
+- `fork` creates a process. `exec` changes the program in one.
+- `@reboot` starts the collector once. Nothing here waits to start it again.
+
+</Recap>
+
+<Reveal label="Optional: on your own Linux">
+
+Run `ps -o pid,ppid,cmd` and `pstree -sp $$` in a terminal. A desktop terminal and a remote login can have different ancestors. Find the first parent above your shell.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

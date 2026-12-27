@@ -1,0 +1,277 @@
+<Lesson machine>
+
+<Step>
+
+Gull is slow. Which program is using the processor?
+
+<Try>Run `top`. Let the display refresh twice. Read `PID`, `USER` and `%CPU` for `map.py` near the top. Press `q` to leave. If the columns don't fit, run `ps -u pat -o pid,user,pcpu,comm`.</Try>
+
+`pat` owns the map. Run `pgrep -a -u pat` to see what else belongs to that account. Find `watch.py` too. Save both numbers. `-x` matches the whole name and `\.` matches a literal dot.
+
+```console
+learner@gull:~$ m=$(pgrep -x 'map\.py')
+learner@gull:~$ w=$(pgrep -x 'watch\.py')
+learner@gull:~$ kill "$m"
+-bash: kill: (688) - Operation not permitted
+```
+
+Your numbers may differ. The kernel refuses the request because you're `learner`, not `pat`. As in <See item="permissions/root-and-sudo" />, you can use `sudo` to act for another user.
+
+</Step>
+
+<Step>
+
+## What did you try to send?
+
+`kill` asks the kernel to deliver a number to a process. That notification is a <Term def="A numbered notification that can interrupt a process, for example when you press Ctrl+C.">signal</Term>. Without an option, `kill` sends TERM, number 15.
+
+<Try>Run `kill -l`. Find `SIGTERM` and `SIGKILL`. You can leave off `SIG` in `kill -TERM`.</Try>
+
+The kernel has a default action for each signal. For most, a program can instead ignore it or supply a function to run, a **handler**.
+
+| Signal on gull | Default | Catch? |
+|---|---|---|
+| HUP 1, hangup | End | Yes |
+| INT 2, `Ctrl+C` | End | Yes |
+| KILL 9 | End | No |
+| SEGV 11, invalid memory access | End, dump core if enabled | Yes |
+| PIPE 13, no reader | End | Yes |
+| TERM 15, request to exit | End | Yes |
+| CHLD 17, child changed state | Ignore | Yes |
+| CONT 18 | Resume | Yes |
+| STOP 19 | Pause | No |
+| TSTP 20, `Ctrl+Z` | Pause | Yes |
+
+You met PIPE in <See item="text-processing/pipes" />. CONT resumes a paused process even if it has a handler.
+
+</Step>
+
+<Step>
+
+## Who gets to clean up?
+
+<Try>Run `ls /srv/pressure-map` and `cat /srv/pressure-map/map.py`. Find the two names in `finish` and the signal that calls it.</Try>
+
+The map writes unfinished work to `map.part`. It creates `map.lock` to keep a second copy from starting. Its TERM handler removes both files.
+
+```bash
+ps -o \
+  pid,stat,ignored,caught,cmd \
+  -p "$m,$w"
+grep -E 'SigIgn|SigCgt' \
+  "/proc/$w/status"
+```
+
+`IGNORED` and `CAUGHT` show the same sets of signals as `SigIgn` and `SigCgt` in `/proc`. Compare the two PIDs.
+
+<Reveal label="Read the hexadecimal numbers">
+
+Count bits from the right, starting at one. Signal 15 has value two to the power 14, hexadecimal `4000`. Look at the fourth digit from the right. The map has `4002` at the end of `CAUGHT`. The watcher has `5002` at the end of `IGNORED`: `4000` plus `1000` plus `2`. Both include the bit for TERM, in different columns.
+
+</Reveal>
+
+<Quiz>
+
+Suppose you send `sudo kill -9 "$m"` instead of TERM. What happens on the next attempt to start the map?
+
+<Option correct>It refuses to start because the lock remains.</Option>
+<Option feedback="KILL cannot run a handler. Even if the program tried to register `finish` for KILL, the kernel would refuse.">It starts because `finish` runs on exit.</Option>
+<Option feedback="The kernel closes open descriptors. Closing a file does not unlink its name from the directory.">It starts because the kernel removes the lock.</Option>
+
+<Explain>
+
+`-9` means `-KILL`. The kernel ends the process without giving the program a chance to run any more code. This lock is an ordinary file.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Pause, resume, then ask for an exit
+
+<Try>Pause the map. If `sudo` asks for your password, enter `gull-lab`. Compare the state before and after CONT.</Try>
+
+```bash
+sudo kill -STOP "$m"
+ps -o stat,comm -p "$m"
+sudo kill -CONT "$m"
+ps -o stat,comm -p "$m"
+```
+
+`T` means stopped. The PID and the files survive the pause. Now send TERM and check the directory again.
+
+```console
+learner@gull:~$ sudo kill "$m"
+learner@gull:~$ ls /srv/pressure-map
+map.py  watch.py
+```
+
+The two scripts remain. The lock and unfinished map are gone.
+
+</Step>
+
+<Step>
+
+## Try a forced exit on gull
+
+Start another map as `pat`. `setsid -f` starts it separately so you get your prompt back. Repeat `ls` until `map.part` appears. Save the **new** PID and compare it with the listing.
+
+```bash
+sudo -u pat setsid -f \
+  /srv/pressure-map/map.py
+ls /srv/pressure-map
+pgrep -a -u pat
+m=$(pgrep -x 'map\.py')
+echo "$m"
+```
+
+This time leave the unfinished files behind. Try starting the map again.
+
+```console
+learner@gull:~$ sudo kill -KILL "$m"
+learner@gull:~$ ls /srv/pressure-map
+map.lock  map.part  map.py  watch.py
+learner@gull:~$ sudo -u pat /srv/pressure-map/map.py
+map.lock exists: refusing to start
+```
+
+<Try>Confirm with `pgrep -a -u pat` that no map remains. Only then remove these two leftover files on gull. The braces expand to the two names.</Try>
+
+```bash
+cd /srv/pressure-map &&
+  sudo -u pat rm map.{lock,part}
+```
+
+</Step>
+
+<Step>
+
+## Did the watcher stop?
+
+Run `cat /srv/pressure-map/watch.py`. `SIG_IGN` tells the kernel to ignore TERM and INT. Give the watcher five seconds after TERM, then see if it is still there.
+
+```bash
+sudo kill "$w"
+sleep 5
+sudo kill -0 "$w" && ps -p "$w"
+```
+
+`kill -0` tests whether the PID exists and you have permission to signal it. It sends nothing. `&&` runs `ps` only on success. Check the name again because PIDs can be reused. If it's still `watch.py`, send `sudo kill -KILL "$w"`.
+
+<Reveal label="A common shortcut and its risk">
+
+For a process you own, you may see:
+
+```bash
+kill PID; sleep 5
+kill -0 PID && kill -9 PID
+```
+
+The test can't tell you whether the original process still owns that number. Nor does five seconds suit every program. Allow enough time for the work it has to finish.
+
+</Reveal>
+
+<Reveal label="How bash reports a signal">
+
+Run `sleep 60`, press `Ctrl+C`, then run `echo $?` before anything else. Bash reports 130. When a signal ends a command, bash reports 128 plus the signal number: 130 for INT, 143 for TERM, 137 for KILL. A program that handles TERM and exits normally chooses its own status.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Change units without a restart
+
+The file says `metric`, but the API still gives wind in miles per hour. Read the second field of its reply and record its start time.
+
+```bash
+grep '^units' \
+  /etc/station/station.conf
+curl -s localhost:8080/latest |
+  cut -d, -f2
+api=$(pidof station-api)
+ps -o pid,lstart -p "$api"
+man 8 station-api | grep -i hup
+```
+
+HUP once signalled a dropped serial line, often a modem hangup. Some servers use it to reread settings. {/* F-A05 */} The default is to exit. Check the manual before sending it.
+
+<Try>Send HUP to the API alone. Compare the PID, start time and wind field.</Try>
+
+```bash
+sudo kill -HUP "$api"
+ps -o pid,lstart \
+  -p "$(pidof station-api)"
+curl -s localhost:8080/latest |
+  cut -d, -f2
+```
+
+`wind_mph` changes to `wind_kn` at once. The same process answers in knots.
+
+<Reveal label="What would a name match?">
+
+`killall` selects by program name. `pkill` takes a pattern like `pgrep`. Preview the same pattern and options with `pgrep` first.
+
+Run `pgrep -af station`. A command as broad as `pkill -f station` would also target the shell running the API if you had permission. With the original collector running, the pattern matches it and its shell too.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Leave the API running
+
+<TaskCheck lab="signals">
+
+End `pat`'s `map.py` and `watch.py`, giving the map time to remove its lock and unfinished file. Make the original `station-api` answer `/latest` in metric units without restarting it.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Compare the programs that still belong to `pat` with the files left in the map directory. Does the API agree with its settings file?</Hint>
+
+<Hint>Use `pgrep -a -u pat` for the current PIDs. Look for `map.lock` and `map.part` with `ls /srv/pressure-map`. In `curl -s localhost:8080/latest`, check the name of the wind field.</Hint>
+
+<Hint>For each script still running, use `sudo kill PID` with its own number. Wait, check again and use `sudo kill -KILL PID` only for the surviving watcher. If a forced exit left files, verify no map is running before removing them as in the forced exit step. Use `sudo kill -HUP "$(pidof station-api)"` to reread the settings. If you replaced the API, reset the machine to try again.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+`sudo kill PID` returns success. A moment later the same process is still running. What did success tell you?
+
+<Option feedback="A handler might still be working. A successful send tells you nothing about the progress of cleanup.">The program has finished cleaning up.</Option>
+<Option correct>The kernel accepted the signal request.</Option>
+<Option feedback="The watcher ignored TERM, yet the sender got no error. A handler is not required.">The program has a TERM handler.</Option>
+
+<Explain>
+
+The sender doesn't wait for the process to exit. Check the process and the work you expected it to finish.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- STOP pauses a process. CONT lets it run again.
+- Send TERM first. Wait and check the target before KILL, which allows no cleanup.
+- Use HUP for a reload only when the program documents it. Check the reply and the start time.
+
+</Recap>
+
+The API can change units without a new reading. <See item="processes/jobs-and-sessions" start /> brings the collector back.
+
+</Step>
+
+</Lesson>
