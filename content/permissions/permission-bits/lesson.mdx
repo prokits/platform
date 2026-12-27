@@ -1,0 +1,260 @@
+<Lesson machine>
+
+<Step>
+
+The sensor, pat's home and the station's settings directory all give you the same error. Which permission do you lack in each case?
+
+<Try>Try to read the sensor, list the directory and create a file.</Try>
+
+```console
+learner@gull:~$ cat /dev/ttyS1
+cat: /dev/ttyS1: Permission denied
+learner@gull:~$ ls /home/pat
+ls: cannot open directory '/home/pat': Permission denied
+learner@gull:~$ touch /etc/station/new
+touch: cannot touch '/etc/station/new': Permission denied
+```
+
+Inspect the three inodes. Ask `stat` for the type and permissions in letters, the permissions in numbers, the owner and group, then the name:
+
+```bash
+stat -c '%A %a %U:%G %n' \
+  /dev/ttyS1 /home/pat \
+  /etc/station
+```
+
+The first character gives the type: `c` for a character device, `d` for a directory, `-` for a regular file. Keep the three lines for comparison.
+
+</Step>
+
+<Step>
+
+## A file you own
+
+Make a scratch file. `chmod` changes the permission bits in its <Term def="The bits in an inode that record a file's type and permissions.">mode</Term>. Here `077` gives the owner no permissions and everyone else all three.
+
+```bash
+mkdir -p ~/bits
+cd ~/bits
+echo gust > f
+chmod 077 f
+ls -l f
+```
+
+Read `----rwxrwx` as `-` then `---`, `rwx`, `rwx`. Each triple has places for **read**, **write** and **execute** (run). A dash means the bit is off. The triples belong to the owner, the file's group and others, in that order. Run `id`. You also belong to the file's group.
+
+<Quiz>
+
+Will `cat f` print `gust`?
+
+<Option feedback="Ownership lets you change the mode. It does not grant read access.">Yes, because you own it</Option>
+<Option feedback="The group does have read access, but the kernel has already found a match.">Yes, through the group</Option>
+<Option correct>No, the owner lacks `r`</Option>
+
+<Explain>
+
+The kernel chooses one triple before it looks for `r`. Yours is `---`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The first match decides
+
+```console
+learner@gull:~/bits$ cat f
+cat: f: Permission denied
+```
+
+<Try>Run `cat f`. Then test read access for `pat` and switch back to `learner`. Leave the bits alone.</Try>
+
+<PermissionBits
+  file={{ name: "f", owner: "learner", group: "learner", mode: "077" }}
+  people={[{ name: "learner", groups: ["learner", "sudo"] }, { name: "pat", groups: ["pat", "dialout"] }]}
+  question={{ who: "learner", what: "read" }}
+  gate
+/>
+
+For an ordinary process checking these nine bits:
+
+1. Does its user ID match the owner? Use the first triple.
+2. Otherwise, does any of its group IDs match the file's group? Use the middle triple.
+3. Otherwise use the last triple.
+
+**A missing bit ends the check.** Even if you belong to ten groups, the kernel never tries another triple. Here the file's mode admits pat, but the path to it is another matter.
+
+</Step>
+
+<Step>
+
+## The numbers being compared
+
+<Try>Compare your shell's IDs with the numbers in both inodes. Run `id pat` to put names to the sensor's group and pat's groups.</Try>
+
+```bash
+grep -E '^(Uid|Gid|Groups)' \
+  /proc/$$/status
+stat -c '%u:%g %n' f /dev/ttyS1
+id pat
+```
+
+`$$` is your shell's process ID. The user and group rows each show four IDs: real, effective, saved and filesystem. For file access Linux uses the filesystem IDs, normally identical to the **effective** IDs in column two. `Groups` lists supplementary groups.
+
+Your user ID matches `f`. On the device you match neither `root` nor group 20, so `crw-rw----` gives you `---`. That explains `cat`'s missing `r`.
+
+<MachineAnswer compute="device-group" kind="text" exact hint="Compare group 20 in `id pat` with `stat -c %G /dev/ttyS1`." explain="Pat's process can match the middle `rw-` through this supplementary group.">
+
+Which group gives pat read access to the sensor?
+
+</MachineAnswer>
+
+<Reveal label="Why put an identity on each process?">
+
+In November 1961 MIT demonstrated its Compatible Time-Sharing System. Several people could use one computer at once, each from their own terminal. {/* F-A01 */} On gull the collector can read the sensor while your `cat` fails. The kernel needs to know which user made each request, even when the requests arrive at the same device.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Read the names or look one up?
+
+On a directory, `r` lets you list names. The right to look up a name, called **search**, is `x`. Try each on its own.
+
+<Try>Make `d/a`. Give everyone read alone on `d` with `444`, then search alone with `111`. Leave the file unchanged.</Try>
+
+```console
+learner@gull:~/bits$ mkdir d; echo gale > d/a
+learner@gull:~/bits$ chmod 444 d
+learner@gull:~/bits$ ls -l d
+ls: cannot access 'd/a': Permission denied
+total 0
+-????????? ? ? ? ?            ? a
+learner@gull:~/bits$ chmod 111 d
+learner@gull:~/bits$ ls d
+ls: cannot open directory 'd': Permission denied
+learner@gull:~/bits$ cat d/a
+gale
+```
+
+With `r` alone, `ls` reads the name `a` but cannot reach its inode for the details. With `x` alone, `cat` supplies the name itself. It needs `r` on **the file** to read `gale`.
+
+</Step>
+
+<Step>
+
+## Where the path stops
+
+<Try>Run `namei -l` to see the permissions at each component of a path. Then try `ls -ld ~` on your own home.</Try>
+
+```console
+learner@gull:~/bits$ namei -l /home/pat/.bash_history
+f: /home/pat/.bash_history
+drwxr-xr-x root root /
+drwxr-xr-x root root home
+drwx------ pat  pat  pat
+                      .bash_history - Permission denied
+```
+
+You need `x` on **every directory** along the path. At `pat` you count as others. No `x`, so you cannot even tell whether `.bash_history` exists. No `r` either, which explains the earlier refusal to list `/home/pat`.
+
+Your own home also ends in `---`. Pat cannot reach `~/bits/f` through it, whatever the mode of `f`.
+
+<Callout tone="note" title="On Fedora and RHEL">
+
+When SELinux is enforcing its rules, it can refuse access that the mode allows. See <See item="access-control/selinux" /> for how to recognise that refusal. {/* F-L40 */}
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Can you remove a read-only file?
+
+Restore full owner access to `d`. Make `a` read-only and inspect it before removing it.
+
+```bash
+chmod 755 d
+chmod 444 d/a
+ls -l d/a
+rm d/a
+```
+
+<Try>Answer `y` to the question about the write-protected file. Run `ls d` again.</Try>
+
+`rm` asks because the file is read-only. The kernel lets you remove the name because you have both `w` and `x` on **the directory**. You need that pair to create, remove or rename entries there.
+
+Run `ls -ld /etc/station`. As others you have `r-x`: you can find a name but cannot add one. That's why `touch /etc/station/new` failed.
+
+</Step>
+
+<Step>
+
+## When does the kernel check?
+
+Give yourself read and write with `600`. Open `f` on descriptor 3 in the shell, then take every permission away with `000`.
+
+<Try>Compare the two reads. Close descriptor 3 at the end.</Try>
+
+```console
+learner@gull:~/bits$ chmod 600 f
+learner@gull:~/bits$ exec 3< f
+learner@gull:~/bits$ chmod 000 f
+learner@gull:~/bits$ cat f
+cat: f: Permission denied
+learner@gull:~/bits$ cat <&3
+gust
+learner@gull:~/bits$ exec 3<&-
+```
+
+`cat f` needs a new `open`. The kernel checks the mode and refuses. In `cat <&3`, bash copies the open descriptor onto standard input, as in <See item="text-processing/streams-and-redirection" />. The kernel checked the mode when bash opened `f`. Taking away `r` does not revoke that descriptor.
+
+Run `chmod 600 f` to restore your access.
+
+</Step>
+
+<Step>
+
+## Two different refusals
+
+<Try>In the lab, run `chmod 600 /etc/station/station.conf` as yourself. Compare the last three words with the message from `cat f`.</Try>
+
+<Quiz>
+
+The settings file belongs to root. Why does `chmod` report `Operation not permitted`?
+
+<Option correct>Changing the mode requires ownership or privilege</Option>
+<Option feedback="You changed the mode of `f` even at `000`. File write permission controls changes to the contents.">You lack write access to the file</Option>
+<Option feedback="No directory entry changes when you set permission bits on an existing inode.">You lack write access to `/etc/station`</Option>
+
+<Explain>
+
+`Permission denied` (`EACCES`) was a failed access check. Here `Operation not permitted` (`EPERM`) means that even write access would not authorise this change.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Match owner, then group, then others. Stop at the first match, even on refusal.
+- On directories `r` lists names, `x` looks them up, and `w` with `x` lets you change entries.
+- A change of mode affects new opens. An existing descriptor keeps its access.
+
+</Recap>
+
+<Reveal label="Optional: on your own Linux">
+
+Run `id` and `ls -ld ~`. Which triple would apply to another member of your home directory's group? Check the directories above it with `namei -l ~` if installed. Your groups and home permissions may differ from gull's.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

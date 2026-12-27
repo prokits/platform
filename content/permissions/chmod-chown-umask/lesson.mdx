@@ -1,0 +1,290 @@
+<Lesson machine>
+
+<Step>
+
+An archive has unpacked into `~/release` with the wrong permissions. You own the documentation directory. Can you enter it?
+
+<Try>Try `cd`, then inspect the directory from its parent.</Try>
+
+```console
+learner@gull:~$ cd ~/release/docs
+-bash: cd: /home/learner/release/docs: Permission denied
+learner@gull:~$ cd ~/release
+learner@gull:~/release$ stat -c '%A %a %U:%G %n' . docs
+drwxr-xr-x 755 learner:learner .
+drw-r--r-- 644 learner:learner docs
+```
+
+In a `chmod` change, `u` selects the owner, `g` the group and `o` others. `+` adds a permission.
+
+<Quiz>
+
+You run `chmod u+x docs`. Who gains permission to enter?
+
+<Option feedback="A read bit is enough to list names, not to search the directory. `u+x` leaves both `r--` triples alone.">Everyone who can list it</Option>
+<Option correct>Only the owner</Option>
+<Option feedback="On a directory, execute means search. The shell needs that bit to enter it.">No one, because a directory cannot run</Option>
+
+<Explain>
+
+`u+x` changes `rw-` to `rwx` in the first triple. Both other triples stay `r--`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Change one bit
+
+<Try>Make the change, enter `docs` and come back. Read `first.sh` before running it. Watch its owner bits as you grant yourself execute permission.</Try>
+
+```bash
+chmod u+x docs
+cd docs; ls; cd ..
+cat first.sh
+chmod u+x first.sh
+./first.sh
+```
+
+<PermissionBits path="/home/learner/release/first.sh" people={["learner","pat"]} question={{ who: "learner", what: "execute" }} />
+
+The script prints the first sample reading. Check what else needs attention:
+
+```bash
+stat -c '%a %n' * docs/* keys/*
+```
+
+`README.txt` is writable by all three classes. Run `chmod go-w README.txt` to remove write from group and others. `=` replaces a triple: `chmod o= last.sh` clears all rights for others. Try it and repeat `stat`. Letters leave the classes you didn't name alone.
+
+</Step>
+
+<Step>
+
+## Set all nine bits
+
+Each digit of an <Term def="A number written with digits 0 to 7. Each digit represents three bits.">octal</Term> mode is a sum. Add `4` for read, `2` for write and `1` for execute. For `755`:
+
+| Owner | Group | Others |
+|---|---|---|
+| `rwx` | `r-x` | `r-x` |
+| 4 + 2 + 1 | 4 + 1 | 4 + 1 |
+
+<Try>Give everyone search on `docs` but keep write for yourself. Remove the stray execute bits from its text file.</Try>
+
+```bash
+chmod 755 docs
+chmod 644 docs/sample.txt
+stat -c '%a %n' docs docs/*
+stat -c %a ~
+```
+
+Use a number when you know the entire result. `644` means `rw-r--r--`, whatever was set before.
+
+<MachineAnswer compute="home-mode" hint="The last command inspects your home, not the current directory." explain="The path to the release matters. The check later starts inside `release` so you need not open your home to anyone.">
+
+What octal mode does your home directory have?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Directories and files in one pass
+
+`chmod --recursive`, or `-R`, visits the whole tree. Try it on `docs` alone. Capital `X` grants execute on directories and on files with at least one execute bit already set.
+
+<Try>Compare the two listings. Does `X` undo the damage after `755`?</Try>
+
+```bash
+chmod -R u=rwX,go=rX docs
+stat -c '%a %n' docs docs/*
+chmod -R 755 docs
+chmod -R u=rwX,go=rX docs
+stat -c '%a %n' docs docs/*
+```
+
+The first pass leaves `sample.txt` at `644`. The blanket `755` marks it executable, so the next `X` keeps it executable. It cannot tell a text file from a script.
+
+To change directories alone, try `find docs -type d -exec chmod 755 {} +`. `find` supplies batches of directory names in place of `{}`.
+
+<Reveal label="What if chmod itself loses execute permission?">
+
+Try this on a **copy** in your home, never the installed command.
+
+```bash
+mkdir -p ~/modes
+cd ~/modes
+cp /usr/bin/chmod mychmod
+chmod -x mychmod
+./mychmod +x mychmod
+/lib/ld-linux.so.2 \
+  ./mychmod +x mychmod
+ls -l mychmod
+cd ~/release
+```
+
+Direct execution fails with `Permission denied`. On this 32-bit machine `/lib/ld-linux.so.2` is the program that loads dynamically linked executables. You run the loader and give it the readable copy as an argument. The copy restores its own execute bits.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A program that refuses a readable file
+
+`777` lets anyone who can reach a file overwrite its contents. Even `644` is too open for an SSH private key. `keys/example` is a public course example, never for a real login.
+
+<Try>Ask `ssh-keygen` to print the public half (`-y`) of the key in this file (`-f`).</Try>
+
+```bash
+ssh-keygen -y -f keys/example
+```
+
+Look for `UNPROTECTED PRIVATE KEY FILE!` and `This private key will be ignored.` The kernel lets you read it. The program refuses because the mode also grants others read access.
+
+```bash
+chmod go= keys
+chmod 600 keys/example
+ssh-keygen -y -f keys/example
+```
+
+Now you get a line starting with `ssh-ed25519`. The directory and the key each need their own protection.
+
+</Step>
+
+<Step>
+
+## Who may change the owner?
+
+<Try>Use a scratch file outside the release. Try to give it to pat, then change its group to one of yours.</Try>
+
+```console
+learner@gull:~/release$ cd; mkdir -p modes; cd modes
+learner@gull:~/modes$ touch f
+learner@gull:~/modes$ chown pat f
+chown: changing ownership of 'f': Operation not permitted
+learner@gull:~/modes$ chgrp sudo f
+learner@gull:~/modes$ stat -c '%U:%G' f
+learner:sudo
+```
+
+You can assign your file to a group you belong to. Giving it to another user requires privilege. Otherwise you could charge your files against someone else's disk quota.
+
+Run `sudo chown pat:pat f` as root to change both fields. If prompted, enter your own lab password, `gull-lab`. Wait for the shell prompt, check the new owner and group, then restore both.
+
+```bash
+stat -c '%U:%G' f
+sudo chown learner:learner f
+```
+
+</Step>
+
+<Step>
+
+## Where does 664 come from?
+
+<Try>In `~/modes`, trace the creation of `g`. Look for the mode immediately before the closing parenthesis.</Try>
+
+```bash
+umask
+strace -e trace=openat \
+  touch g 2>&1 | grep O_CREAT
+stat -c %a g
+```
+
+`touch` asks for `0666`. The process's <Term def="A set of permission bits to clear when creating a file or directory.">umask</Term> of `0002` clears write for others. That leaves `664`. On gull you have a group to yourself, so group write admits no extra users. Root's shell uses `0022`, leaving `644` for the same request. Check with `sudo sh -c umask`.
+
+```bash
+(
+  umask 027
+  touch h
+  mkdir private
+)
+stat -c '%a %n' g h private
+umask
+```
+
+Children inherit the mask. Parentheses confine `027` to a subshell. It clears group write and all bits for others. `h` gets `640`, **not** `637`: removing an absent execute bit changes nothing. `mkdir` requests `777` and gets `750`. The existing `g` stays unchanged.
+
+</Step>
+
+<Step>
+
+## Repair the release
+
+<TaskCheck lab="release">
+
+In `~/release`, let everyone enter `release` and `docs`, set both `.txt` files to `644` and make both scripts runnable by you. Use ordinary bits, grant nobody else write access, and reserve `keys` and its readable, non-executable key for yourself alone.
+
+</TaskCheck>
+
+The check starts inside `release` as `nobody` to test both texts and the private directory. Leave your home permissions alone.
+
+<Hints>
+
+<Hint>Which files still have an unwanted permission? Which script have you not run yet?</Hint>
+
+<Hint>From `~/release`, run `stat -c '%A %a %n' . * docs/* keys/*`. Check each directory before its contents. A script needs both read and execute.</Hint>
+
+<Hint>
+
+Restore directory access first. Set the text and script modes separately because `X` keeps any stray execute bits.
+
+```bash
+cd ~
+chmod 755 release
+cd release
+chmod 755 docs
+chmod 700 keys
+chmod 600 keys/example
+chmod 644 README.txt
+chmod 644 docs/sample.txt
+chmod 755 first.sh last.sh
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+With `umask 077`, you run `chmod u+x` on an existing file at `644`. What mode does it have afterwards?
+
+<Option correct>`744`</Option>
+<Option feedback="The mask restricts creation. It does not strip the existing group and other read bits.">`700`</Option>
+<Option feedback="That would add execute for every class. The `u` selects only the owner.">`755`</Option>
+
+<Explain>
+
+The owner goes from `rw-` to `rwx`. The two `r--` triples stay as they were. A mask cannot make an existing file private.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Use letters for a change and octal for a complete mode. `X` preserves the distinction between runnable and other files only if it was right to start with.
+- `chown` changes ownership. As owner you can use `chgrp` to choose one of your groups.
+- At creation the umask clears bits from the requested mode.
+
+</Recap>
+
+<Reveal label="Optional: on your own Linux">
+
+Compare `umask`, `id` and `ls -ld ~` with gull. If your primary group includes other people, consider who could edit a new file at `664` in a directory they can enter.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

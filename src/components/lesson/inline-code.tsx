@@ -1,11 +1,16 @@
 import type { ReactNode } from "react";
 
-/** Code within a sentence. A line may break between its words but never inside an option: `stty -echo` is not `stty -` and `echo`. */
+/**
+ * Code within a sentence. A line may break between its words but not at a hyphen inside one: `stty -echo` is not `stty -` and
+ * `echo`, and `rw-r--r--` is one thing. A word of more than 24 characters may break, since it may not fit on a phone.
+ */
 export function InlineCode({ children, className }: { children?: ReactNode; className?: string }) {
-  if (typeof children !== "string" || !/(^|\s)-/.test(children)) return <code className={className}>{children}</code>;
+  if (typeof children !== "string" || !children.includes("-")) return <code className={className}>{children}</code>;
   return (
     <code className={className}>
-      {children.split(/((?:^|(?<=\s))-\S{1,24}(?!\S))/).map((part, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{part}</span> : part))}
+      {children.split(/(\S+)/).map((word, i) =>
+        word.includes("-") && word.length <= 24 ? <span key={i} className="whitespace-nowrap">{word}</span> : word,
+      )}
     </code>
   );
 }
