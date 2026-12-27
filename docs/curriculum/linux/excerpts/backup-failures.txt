@@ -60,3 +60,34 @@ it was discovered that the backups had not been functioning for approximately a 
 
 # https://restic.readthedocs.io/en/stable/100_references.html
 The restic backup program is not designed to protect against attackers deleting files at the storage location.
+
+# https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/ (more)
+An ideal environment is one in which you can make mistakes but easily and
+quickly recover from them with minimal to no impact.
+...
+we will redact names in future cases as other engineers may not be comfortable with
+their name being published.
+...
+Assign an owner for data durability
+
+# https://about.gitlab.com/blog/2017/02/01/gitlab-dot-com-database-incident/
+At this point frustration begins to kick in. Earlier this night team-member-1 explicitly mentioned he was going to sign off as it was getting late (23:00 or so local time), but didn’t due to the replication problems popping up all of a sudden.
+...
+After a second or two he notices he ran it on db1.cluster.gitlab.com, instead of db2.cluster.gitlab.com.
+At 2017/01/31 11:27pm UTC, team-member-1 - terminates the removal, but it’s too late. Of around 300 GB only about 4.5 GB is left.
+...
+According to team-member-2 these don’t appear to be working, producing files only a few bytes in size.
+...
+So in other words, out of five backup/replication techniques deployed none are working reliably or set up in the first place. We ended up restoring a six-hour-old backup.
+
+# https://thenextweb.com/news/how-pixars-toy-story-2-was-deleted-twice-once-by-technology-and-again-for-its-own-good
+the maximum size of the file was met. The error log, which would have told the system administrators about the full drive, was also located on the full volume, and was zero bytes in size.
+...
+“All possible directions to move are broken and, maybe worse. We don’t quite understand how they’re broken. If only 10 percent of the show is not on the tape, which 10 percent? I don’t know.”
+...
+“I have a machine back at my house.”
+...
+“There was no attempt to hide it,”
+
+# https://www.blocksandfiles.com/data-protection/2023/03/23/ovhcloud-must-pay-damages-for-lost-backup-data/1594496
+In fact the OVH backup contract stated that the “back-up option is physically isolated from the infrastructure in which the VPS server is set up.” That was not the case as both systems were in the same building.
