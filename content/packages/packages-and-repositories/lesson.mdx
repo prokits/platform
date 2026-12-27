@@ -1,0 +1,366 @@
+import { TrustChain } from "./trust-chain";
+
+<Lesson machine>
+
+<Step>
+
+gull has a program called `jq`, which reads JSON. Who put it there? `dpkg` keeps the books of this machine, so ask it. Then ask about the station's API.
+
+```console
+learner@gull:~$ dpkg -S /usr/bin/jq
+jq: /usr/bin/jq
+learner@gull:~$ dpkg -S /usr/local/bin/station-api
+dpkg-query: no path found matching pattern /usr/local/bin/station-api
+```
+
+The first came in a package of the same name. The second was put there by hand, and nobody wrote that down.
+
+<Try>`dpkg -L jq` lists everything the package brought. `dpkg -s jq` shows its record, with the version.</Try>
+
+<Quiz>
+
+How does `dpkg` know whose file `/usr/bin/jq` is?
+
+<Option feedback="A program file carries no such label. `strings /usr/bin/jq | grep -i debian` finds nothing.">It reads the name of the package in the file itself</Option>
+<Option correct>It looks in lists that it wrote when it installed the packages</Option>
+<Option feedback="`dpkg` knows nothing of any source, near or far. That is the business of `apt`.">It asks the place that the package came from</Option>
+
+<Explain>
+
+They are text files. `grep -lx /usr/bin/jq /var/lib/dpkg/info/*.list` finds the one that has the path as a line: `jq.list`. All that `dpkg` knows is under `/var/lib/dpkg`: in `info/` what each package brought, in `status` the record of each.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A package, opened by hand
+
+gull gets its packages from `/srv/mirror`, a directory on its own disk, because it has no way to the internet. The files in it are Debian's. One is `cowsay`, which has a cow say what you type.
+
+<Try>Take it apart. A `.deb` is an `ar` archive.</Try>
+
+```bash
+mkdir -p ~/cow && cd ~/cow
+cp /srv/mirror/pool/cowsay_*.deb .
+ar t *.deb
+ar x *.deb
+tar xf control.tar.xz
+tar xf data.tar.xz
+cat control
+COWPATH=./usr/share/cowsay/cows usr/games/cowsay moo
+```
+
+The cow speaks, and nothing has been installed. In `data` are the files, with their paths from `/`. In `control` is the record that `dpkg -s` would show. `dpkg-deb -c` and `dpkg-deb -I` show the two halves in one step.
+
+The control half also brought `md5sums`, with a <Term def="A short value worked out from all the bytes of a file. Change one byte and it is a different value.">checksum</Term> for each file. `md5sum -c md5sums` works them out again and says `OK` to all.
+
+<Quiz>
+
+What have you shown with that?
+
+<Option feedback="You would have, if the list had come from Debian by another way. It lay in the same archive as the files.">That these are the files Debian built</Option>
+<Option feedback="MD5 is weak, and SHA-256 would be no better here. Whoever changes a file can write its new sum into the list.">Little, because MD5 can be forged</Option>
+<Option correct>That the files fit the list, and no more</Option>
+
+<Explain>
+
+A checksum says that two things fit together. To say where they come from, it has to reach you by a way that a forger cannot use. Most of this lesson is about that way.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The part that runs as root
+
+cowsay's control half has two files. The SSH server's has nine, and `dpkg` keeps most of them:
+
+```bash
+ls /var/lib/dpkg/info/openssh-server.*
+less /var/lib/dpkg/info/openssh-server.postinst
+```
+
+`preinst`, `postinst`, `prerm` and `postrm` are scripts. `dpkg` runs them before and after it puts files in place or takes them away. This one has 273 lines. It makes the server's keys and starts the service.
+
+<Quiz>
+
+You are given a `.deb` with a small game in it. `dpkg-deb -c` shows two files: the program and its manual page. What can installing it change on gull?
+
+<Option feedback="That is all the `data` half will change. The other half can hold scripts. `dpkg-deb -I` marks them with a star.">Those two files</Option>
+<Option correct>Anything</Option>
+<Option feedback="Debian asks that of its packages. `dpkg` does not enforce it, and a script can go anywhere in any case.">Other files as well, but only below `/usr`</Option>
+
+<Explain>
+
+`dpkg` runs as root, and so do the scripts of every package. Whoever makes a package owns the machine it is installed on. So before you ask what is in it, ask who made it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Two layers, and which is newer
+
+`dpkg` installs the file you give it. If a library is missing, it can say so and no more. `apt` knows the source. It works out what else is needed, fetches it, checks it and hands it to `dpkg`. {/* F-D05 */}
+
+Most of what else is needed is libraries. There is one copy of each, and one place to mend it. `apt-cache rdepends --installed libssl3t64` lists who uses OpenSSL's: `openssh-server`, `sudo`, `systemd`, even `coreutils`, where `ls` comes from.
+
+To offer an update, `apt` must know which of two versions is newer. This is the SSH server on gull: {/* F-D30 */}
+
+<CommandParts
+  parts={[
+    { text: "1:", label: "Epoch", note: "Compared before all the rest. For the rare case that a project's numbers start again lower. Without one it is 0." },
+    { text: "10.0p1", label: "Upstream", note: "The version of the program, as its authors number it." },
+    { text: "-7", label: "Revision", note: "Debian's own count of its packages of that version." },
+    { text: "+deb13u2", label: "Update", note: "The second update of it for Debian 13." },
+  ]}
+/>
+
+<Order
+  code
+  lines={[
+    "10.2p1-1",
+    "1:9.2p1-2+deb12u3",
+    "1:10.0p1-7",
+    "1:10.0p1-7+deb13u2",
+    "1:10.0p1-7+deb13u10",
+  ]}
+  explain="The first has no epoch, so every other one is newer. After that 9 comes before 10 and 2 before 10, because numbers are compared as numbers."
+>
+
+Sort these versions, the oldest first.
+
+</Order>
+
+<Reveal label="And a ~ in a version?">
+
+It sorts before everything, even before nothing. The new OpenSSL in `/srv/mirror` is `3.5.10-1~deb13u1`, which is older than `3.5.10-1`. So a machine that moves on to the next Debian gets the package that was made for it. To compare any two: `dpkg --compare-versions A lt B && echo older`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## From the package up to the key
+
+```console
+learner@gull:~/cow$ cat /etc/apt/sources.list.d/course.sources
+Types: deb deb-src
+URIs: file:/srv/mirror
+Suites: ./
+Signed-By: /usr/share/keyrings/course-archive.pgp
+```
+
+On most servers a web address stands there. The source holds the packages in `pool`, a list of them called `Packages`, and `InRelease`.
+
+<Try>Work out the sum of the package and look for its first eight characters. Then do the same with the file you found it in.</Try>
+
+```console
+learner@gull:~/cow$ cd /srv/mirror
+learner@gull:/srv/mirror$ sha256sum pool/cowsay_*.deb
+5b16f90ff97871aa0f442087abc1878940d00e310f74190ba854a097545204bf  pool/cowsay_3.03+dfsg2-8_all.deb
+learner@gull:/srv/mirror$ grep 5b16f90f Packages InRelease
+Packages:SHA256: 5b16f90ff97871aa0f442087abc1878940d00e310f74190ba854a097545204bf
+learner@gull:/srv/mirror$ sha256sum Packages
+470bc7cdc1d9fe8b840286a2a12500851f2583cef769f2774a941f707bf00af1  Packages
+learner@gull:/srv/mirror$ grep 470bc7cd Packages InRelease
+InRelease: 470bc7cdc1d9fe8b840286a2a12500851f2583cef769f2774a941f707bf00af1            37834 Packages
+```
+
+`InRelease` ends in a <Term def="A value worked out from a text with a private key. Whoever has the public key can check whose key it was, and that the text has not changed since.">signature</Term>. The public key for it is on gull, in the file that `Signed-By:` names.
+
+{/* F-D28 */}
+
+<MachineAnswer compute="covered" hint="`Packages` has one record for each file, and each record begins with `Package:`. Count those lines." explain="One signature, and every package hangs from it by two checksums. Debian's own source works the same way, with nearly 70,000 packages.">
+
+How many `.deb` files does this one signature vouch for?
+
+</MachineAnswer>
+
+<Reveal label="Check the signature by hand too">
+
+`apt` leaves that to `sqv`, and so can you. `Release` is the same list as `InRelease`, with its signature in a file of its own.
+
+```console
+learner@gull:/srv/mirror$ sqv --keyring /usr/share/keyrings/course-archive.pgp --signature-file Release.gpg Release
+53D61C8B94EF6BF6598A74122B1C5DCF6052FD36
+```
+
+It prints the fingerprint of the key that made the signature. Without a good one it prints an error.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Break it
+
+Suppose somebody between you and the source wants another cowsay on gull. We made one, with other eyes for the cow, and let `apt` find it. Each time `apt` stops them, they change one thing more.
+
+<Try>Compare the numbers and say what stops `apt`. A signature is good for the text it was made for, and for no other.</Try>
+
+<TrustChain />
+
+Each check rests on the one above it, and the first rests on a key. So nobody has to trust the way that the files come by. The computer they are copied from may belong to a stranger.
+
+</Step>
+
+<Step>
+
+## Break it for real
+
+`apt-copy` in your home directory is `apt` with a copy of the source and lists of its own, all in `/tmp/copy`. Nothing you break there is gull's. Read it with `cat ~/apt-copy`, then fetch the lists and change a word in the copy of `Packages`:
+
+```bash
+cd ~
+./apt-copy update
+sed -i 's/talking cow/talking dog/' \
+  /tmp/copy/mirror/Packages
+```
+
+<Quiz>
+
+`Packages` no longer has the sum that stands in `InRelease`. What does `./apt-copy update` say now?
+
+<Option feedback="It would, if it read the file again. Think of what has changed in the source, and what has not.">`Hash Sum mismatch`</Option>
+<Option feedback="That is the answer when the signed text has changed. `InRelease` is as it was.">`Message has been manipulated`</Option>
+<Option correct>Nothing out of the ordinary</Option>
+
+<Explain>
+
+Try it. `InRelease` is the same as last time, so `apt` keeps the list it has already checked, and does not look at the new one. Take that list away and it has to:
+
+```bash
+rm -r /tmp/copy/lists
+./apt-copy update
+```
+
+There is the mismatch, with both sums. gull's own lists are in `/var/lib/apt/lists`.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Break the other two links">
+
+`rm -r /tmp/copy` gives you a fresh copy the next time. First one byte of the package, then one word of the signed list:
+
+```bash
+rm -r /tmp/copy
+./apt-copy update
+printf X | dd of=$(echo /tmp/copy/mirror/pool/cowsay*) \
+  bs=1 seek=9000 conv=notrunc
+./apt-copy download cowsay
+sed -i 's/Suite: course/Suite: coarse/' \
+  /tmp/copy/mirror/InRelease
+./apt-copy update
+```
+
+After the last one `apt` warns that it goes on with the lists it had.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Lines from a web page
+
+The chain proves that a package is the one the owner of the key published. Whether the program is any good is another question, and <See item="packages/heartbleed-and-xz" /> is about it. So whose keys do you let in? Many projects have a source of their own, and their pages tell you what to type. This one is invented:
+
+```bash
+curl -fsSL https://gustmap.example/key.asc |
+  sudo tee /etc/apt/trusted.gpg.d/gustmap.asc
+echo 'deb https://apt.gustmap.example stable main' |
+  sudo tee /etc/apt/sources.list.d/gustmap.list
+sudo apt update
+sudo apt install gustmap
+```
+
+<Quiz>
+
+You have run them on a server. Which packages on it can the people of gustmap replace from now on?
+
+<Option feedback="The key file has that name, but `apt` does not read it as a limit. Nothing in these lines says which packages the key is for.">`gustmap`, because the key and the source are for that</Option>
+<Option correct>Any of them, `openssh-server` too</Option>
+<Option feedback="You need not name a package again. The next `apt upgrade` takes the newest version of everything, from whatever source has it.">None, until you install something of theirs again</Option>
+
+<Explain>
+
+| Part | What it gives them |
+|---|---|
+| The key in `trusted.gpg.d` | It is good for every source that has no `Signed-By:`, whoever runs it |
+| The source | It may offer any name. An `openssh-server` with a higher version is an update |
+| `apt install` | Its scripts run as root, today and at every update |
+
+`Signed-By:` with a key in `/etc/apt/keyrings` mends the first of these and not the other two. Some pages offer `curl … | sudo bash` in place of all this. Then whoever controls the page that day is root, and there is no signature, no sum and no record in `dpkg`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What apt can choose from
+
+`apt-cache policy` shows what `apt` knows about a package, and from where:
+
+```console
+learner@gull:~$ apt-cache policy openssh-server
+openssh-server:
+  Installed: 1:10.0p1-7+deb13u2
+  Candidate: 1:10.0p1-7+deb13u4
+  Version table:
+     1:10.0p1-7+deb13u4 500
+        500 file:/srv/mirror ./ Packages
+ *** 1:10.0p1-7+deb13u2 100
+        100 /var/lib/dpkg/status
+```
+
+A source counts 500, what is installed 100. Among equals the newest wins.
+
+<Quiz>
+
+Many servers fetch Debian's packages from a mirror, a copy run by somebody else. What can the people who run it do to such a server?
+
+<Option feedback="Its sum would not be in `Packages`, or that list's sum not in `InRelease`. And to sign a new `InRelease` they would need Debian's private key.">Slip in a `sudo` of their own</Option>
+<Option correct>Keep today's security update from it</Option>
+<Option feedback="The scripts are inside the packages, so the same sums cover them.">Run commands on it, because packages contain scripts</Option>
+<Option feedback="Last week's list has a good signature too. It says who made the list, and not that there is no newer one.">Nothing, because everything is signed</Option>
+
+<Explain>
+
+They can go on serving an old list. A source can set an end to that: a line `Valid-Until:` in `InRelease`, after which `apt` refuses it. gull's has none. With `https` nobody on the way sees what you fetch or gives you old lists. The mirror itself still can.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A `.deb` is an `ar` archive with files to unpack and a record. Its scripts run as root.
+- `dpkg` installs one file and writes down what it did in `/var/lib/dpkg`. `apt` knows the sources and calls `dpkg`.
+- The key vouches for `InRelease`, `InRelease` for `Packages`, and `Packages` for every `.deb`.
+- The signature says who published a package. It does not say that the program is good, or that there is no newer one.
+
+</Recap>
+
+`apt list --upgradable` names eleven packages that are older on gull than in the source. If the list opens in a pager, `q` leaves it. They wait for <See item="packages/updates" />. <See item="packages/apt" start /> installs something first.
+
+</Step>
+
+</Lesson>

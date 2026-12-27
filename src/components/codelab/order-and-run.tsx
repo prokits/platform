@@ -13,6 +13,7 @@ import { type CheckSpec, type LabKind, type LabResult, type LabWorld, type Noise
 import { ChecksPanel } from "./checks-panel";
 import { tidyCode } from "./program";
 import { LabController, useLab } from "./controller";
+import { CodeText } from "./inline";
 import { useDelayed, useLessonLabel, useRuntimeStatus, useStable, useWarmPython } from "./hooks";
 import { BenchBadge } from "./bench";
 import { ErrorCard, OutputPanel } from "./output";
@@ -391,7 +392,7 @@ function Puzzle({
         )}
       </div>
 
-      {solved && explain != null && <Explanation>{explain}</Explanation>}
+      {solved && explain != null && <Explanation>{typeof explain === "string" ? <CodeText text={explain} /> : explain}</Explanation>}
     </section>
   );
 }

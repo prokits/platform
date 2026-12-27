@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useId, useRef, useState } from "react";
+import { CodeText } from "@/components/codelab/inline";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { useGate, useStepAction, useStepFeedback, useStepStatus } from "./context";
@@ -119,7 +120,7 @@ export function NumericAnswer({ children, answer, tolerance, unit, explain, hint
         )}
       </div>
       {solved && explain && (
-        <Explanation>{explain}</Explanation>
+        <Explanation>{typeof explain === "string" ? <CodeText text={explain} /> : explain}</Explanation>
       )}
     </div>
   );
