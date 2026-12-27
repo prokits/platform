@@ -1,7 +1,7 @@
 "use client";
 
 import "@xterm/xterm/css/xterm.css";
-import { useEffect, useRef } from "react";
+import { useEffect, useImperativeHandle, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { machine, useMachine } from "@/lib/machine/machine";
 
@@ -36,8 +36,9 @@ export type TerminalHandle = { focus: () => void };
 /** The learner's screen and keyboard. The machine itself lives in lib/machine and goes on without it. */
 export function TerminalView({ className, handle, autoFocus = false }: { className?: string; handle?: React.RefObject<TerminalHandle | null>; autoFocus?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
-  const screen = useRef<{ reset: () => void } | null>(null);
+  const screen = useRef<{ reset: () => void; focus: () => void } | null>(null);
   const { run } = useMachine();
+  useImperativeHandle(handle, () => ({ focus: () => screen.current?.focus() }), []);
 
   useEffect(() => {
     const box = host.current;
@@ -60,7 +61,7 @@ export function TerminalView({ className, handle, autoFocus = false }: { classNa
         theme: COLOURS,
         allowTransparency: true,
         // A command's output is content: let screen readers have it.
-        screenReaderMode: false,
+        screenReaderMode: true,
         macOptionIsMeta: true,
       });
       const fit = new FitAddon();
@@ -78,7 +79,6 @@ export function TerminalView({ className, handle, autoFocus = false }: { classNa
       const observer = new ResizeObserver(measure);
       observer.observe(box);
       screen.current = term;
-      if (handle) handle.current = { focus: () => term.focus() };
       if (autoFocus) term.focus();
       undo = () => {
         observer.disconnect();
@@ -87,7 +87,6 @@ export function TerminalView({ className, handle, autoFocus = false }: { classNa
         resized.dispose();
         term.dispose();
         screen.current = null;
-        if (handle) handle.current = null;
       };
       // A terminal that is shown again (another lesson, or the dock reopened) starts from the shell's prompt.
       if (machine.get().phase === "ready") machine.redraw();
@@ -99,7 +98,7 @@ export function TerminalView({ className, handle, autoFocus = false }: { classNa
       undo();
       stopWatching();
     };
-  }, [handle, autoFocus]);
+  }, [autoFocus]);
 
   // The machine was restarted: what is on the screen belongs to the old one.
   useEffect(() => {

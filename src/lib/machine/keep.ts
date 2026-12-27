@@ -15,7 +15,7 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
-async function use<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function withStore<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open();
   try {
     return await new Promise<T>((resolve, reject) => {
@@ -28,9 +28,9 @@ async function use<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
   }
 }
 
-export const keep = (kept: Kept): Promise<unknown> => use("readwrite", (store) => store.put(kept, KEY));
+export const keep = (kept: Kept): Promise<unknown> => withStore("readwrite", (store) => store.put(kept, KEY));
 
 /** What was kept, or null. A browser that stores nothing (a private window, say) is no reason to fail. */
-export const recall = (): Promise<Kept | null> => use<Kept | undefined>("readonly", (store) => store.get(KEY)).then((kept) => kept ?? null, () => null);
+export const recall = (): Promise<Kept | null> => withStore<Kept | undefined>("readonly", (store) => store.get(KEY)).then((kept) => kept ?? null, () => null);
 
-export const forget = (): Promise<unknown> => use("readwrite", (store) => store.delete(KEY));
+export const forget = (): Promise<unknown> => withStore("readwrite", (store) => store.delete(KEY));
