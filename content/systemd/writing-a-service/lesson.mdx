@@ -1,0 +1,359 @@
+<Lesson machine>
+
+<Step>
+
+Two lines in pat's crontab start the weather station. `cron` runs them once, when gull starts, and does not look back. If the collector dies, it stays dead.
+
+```console
+learner@gull:~$ sudo crontab -u pat -l
+@reboot /usr/local/bin/station-collect
+@reboot /usr/local/bin/station-api
+5 0 * * * /usr/local/bin/station-collect --archive
+```
+
+How do you get systemd to look after the two programs? First they have to leave `cron`. A second collector beside the first would store every reading twice.
+
+<Try>Run `sudo crontab -u pat -e` and choose `nano`. Put the cursor on each `@reboot` line and press `Ctrl+K` to cut it. Keep the third line. Save with `Ctrl+O`, Enter, `Ctrl+X`.</Try>
+
+That changes the next start. The copies from the last one are still running:
+
+```bash
+sudo pkill -u pat station-
+pgrep -a station-
+```
+
+`pgrep` prints nothing. Until the collector is back, gull stores no readings.
+
+</Step>
+
+<Step>
+
+## The shortest unit that works
+
+<Try>Run `sudo nano /etc/systemd/system/station-collect.service` and type this in.</Try>
+
+```ini
+[Unit]
+Description=Weather station collector
+
+[Service]
+ExecStart=/usr/local/bin/station-collect
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Start it and ask for its status. `-l` keeps long log lines whole, and `--no-pager` prints them without opening `less`.
+
+```console
+learner@gull:~$ sudo systemctl start station-collect
+learner@gull:~$ sudo systemctl status -l --no-pager station-collect
+● station-collect.service - Weather station collector
+[...]
+     Active: active (running) since Tue 2027-01-05 09:00:10 UTC; 722ms ago
+[...]
+Jan 05 09:00:10 gull station-collect[695]: station-collect: started, device /dev/ttyS1, every 10 s
+```
+
+The collector writes its messages to standard error. For a service, systemd puts them in the log.
+
+<Quiz>
+
+Which user does the collector run as now?
+
+<Option feedback="systemd does not look at who owns the files a program will use. Nothing in the unit mentions pat.">`pat`, who owns the readings</Option>
+<Option correct>`root`</Option>
+<Option feedback="Your `systemctl` only sent a request to PID 1. The collector is a child of PID 1 and takes nothing from your shell.">`learner`, who started it with `sudo`</Option>
+
+<Explain>
+
+PID 1 runs as root, and so does what it starts, unless the unit names somebody else. See for yourself: `ps -o user,pid,cmd -C station-collect`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## An account of its own
+
+The collector needs one serial port and one directory. While it runs as root, a fault in it can reach everything on gull. Make it a system account, as in <See item="permissions/users-and-groups" />, that nobody can log in to:
+
+```bash
+sudo useradd --system \
+  --shell /usr/sbin/nologin station
+id station
+```
+
+<Try>Open the unit in `nano` again. Under `ExecStart=` add the line `User=station`. Then restart the service and look at who runs it.</Try>
+
+```console
+learner@gull:~$ sudo systemctl restart station-collect
+Warning: The unit file, source configuration file or drop-ins of station-collect.service changed on disk. Run 'systemctl daemon-reload' to reload units.
+```
+
+```console
+learner@gull:~$ ps -o user,pid,cmd -C station-collect
+USER       PID CMD
+root       718 /usr/local/bin/station-collect
+```
+
+The PID is new and the user is still root. systemd reads unit files into memory and works from there. It saw that the file on disk is newer, said so, and used the old version. `daemon-reload` makes it read all of them again. It does not touch what is running.
+
+</Step>
+
+<Step>
+
+## The first start as `station`
+
+<Try>Reload, restart and ask for the status. Reloading takes a few seconds here. The message from `systemd-ssh-generator` is not about your unit.</Try>
+
+```console
+learner@gull:~$ sudo systemctl daemon-reload
+learner@gull:~$ sudo systemctl restart station-collect
+learner@gull:~$ sudo systemctl status -l --no-pager station-collect
+× station-collect.service - Weather station collector
+[...]
+     Active: failed (Result: exit-code) since Tue 2027-01-05 09:00:16 UTC; 123ms ago
+[...]
+   Main PID: 749 (code=exited, status=1/FAILURE)
+[...]
+Jan 05 09:00:16 gull station-collect[749]: station-collect: open /dev/ttyS1: Permission denied
+```
+
+`restart` reported nothing. The status does: the program ended with 1, and its own message says why. `ls -l /dev/ttyS1` shows that the port is open to root and the group `dialout`. pat is in that group and `station` is not. Add a line to the unit, under `User=`:
+
+```ini
+SupplementaryGroups=dialout
+```
+
+Do not restart yet. The readings still belong to pat, and only pat may write there.
+
+<Quiz>
+
+The collector now gets its port, but it cannot store a reading. What will `status` say after half a minute?
+
+<Option feedback="That needs a program that ends. This one prints a message and goes on to the next reading.">`failed`, with the exit status 1 again</Option>
+<Option feedback="systemd says that while it waits to start a program again. This unit does not ask for that, and the program has not ended.">`activating (auto-restart)`</Option>
+<Option correct>`active (running)`</Option>
+
+<Explain>
+
+systemd knows whether the process is there and how it ended. It does not know what the process is for.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Running is not working
+
+<Try>Reload and restart. Wait half a minute, then ask for the status. Read the `Active:` line first and the log after it.</Try>
+
+```console
+● station-collect.service - Weather station collector
+[...]
+     Active: active (running) since Tue 2027-01-05 09:00:19 UTC; 21s ago
+[...]
+Jan 05 09:00:19 gull station-collect[790]: station-collect: started, device /dev/ttyS1, every 10 s
+Jan 05 09:00:20 gull station-collect[790]: station-collect: cannot write /var/lib/station/readings/2027-01-05.csv: Permission denied
+Jan 05 09:00:30 gull station-collect[790]: station-collect: cannot write /var/lib/station/readings/2027-01-05.csv: Permission denied
+```
+
+A green dot, nothing in `systemctl --failed`, and every reading is lost. To know that a service works, look at what it is there to produce:
+
+```bash
+cd /var/lib/station/readings
+tail -n 1 $(date +%F).csv
+```
+
+The last reading is from when the collector still ran as root. Give the directory and its files to the new account, and look again after ten seconds:
+
+```bash
+sudo chown -R station:station \
+  /var/lib/station/readings
+```
+
+This needs no restart. The collector opens the file anew for each reading.
+
+<MachineAnswer compute="lost" hint="Every reading it could not store left one line with `cannot write`. Pipe `sudo journalctl -u station-collect` into `grep -c`." explain="One for every ten seconds between the restart and `chown`. On a server where nobody looks, this number grows for weeks.">
+
+How many readings did the collector lose while it was `active (running)`?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## When it dies
+
+`systemctl kill` sends a signal to a service, so you need no PID.
+
+<Try>Run `sudo systemctl kill -s KILL station-collect` and ask for the status.</Try>
+
+`failed (Result: signal)`, and it stays that way. Add two lines under `[Service]`:
+
+```ini
+Restart=always
+RestartSec=2
+```
+
+Reload, restart, and kill it again. Two seconds later it is back:
+
+```console
+Jan 05 09:00:58 gull systemd[1]: station-collect.service: Scheduled restart job, restart counter is at 1.
+Jan 05 09:00:58 gull systemd[1]: Started station-collect.service - Weather station collector.
+```
+
+`ssh` and `cron` have `Restart=on-failure` instead. The two differ in one row:
+
+| What ends it | `on-failure` | `always` |
+|---|---|---|
+| KILL, or a crash | Back | Back |
+| An exit status other than 0 | Back | Back |
+| Exit status 0, or TERM | Stays down | Back |
+| `systemctl stop` | Stays down | Stays down |
+
+`on-failure` takes a plain `kill` for an orderly end. The collector should end only when systemd is told to stop it: `always`.
+
+<Reveal label="When it can never work">
+
+Without `RestartSec=` systemd waits a tenth of a second. A collector that cannot open its port then fails five times in a moment, and systemd gives up:
+
+```console
+Jan 05 09:00:46 gull systemd[1]: station-collect.service: Start request repeated too quickly.
+Jan 05 09:00:46 gull systemd[1]: station-collect.service: Failed with result 'exit-code'.
+```
+
+The limit is five starts in ten seconds. `sudo systemctl reset-failed station-collect` clears the count. With two seconds in between the limit is never reached, and systemd goes on trying. For a sensor that somebody may plug in again, that is what you want.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Before you write the second unit
+
+The API needs a unit of the same shape, without the serial port. It can have one line more:
+
+```ini
+ExecReload=/bin/kill -HUP $MAINPID
+```
+
+HUP makes the API read its settings again, as in <See item="processes/signals" />. With this line `sudo systemctl reload station-api` sends it, and nobody has to look for the PID.
+
+systemd runs `ExecStart=` itself, without a shell. `>`, `|`, `*` and `~` reach the program as plain text. It also skips a line it does not know. Here `Restart` is misspelt:
+
+```console
+learner@gull:~$ systemd-analyze verify /etc/systemd/system/station-api.service
+/etc/systemd/system/station-api.service:3: Unknown key 'Restrat' in section [Service], ignoring.
+```
+
+Without `verify` you would find out after the first crash.
+
+<Try>Check your collector's unit with `systemd-analyze verify`. No output means no complaint.</Try>
+
+<Reveal label="What does started mean?">
+
+`Type=` in `[Service]` says when a unit counts as started.
+
+| `Type=` | Started when | On gull |
+|---|---|---|
+| `simple`, the default | The process has been made | `cron`, your units |
+| `notify` | The program reports that it is ready | `ssh` |
+| `oneshot` | The program has finished | `logrotate` |
+| `forking` | The first process has ended and left a child behind | `auditd` |
+
+That is why `restart` reported nothing when the port was closed to the collector: the process had been made. In one run here, systemd logged the API as started at 09:00:50, and the API was listening at 09:00:52.
+
+</Reveal>
+
+<Reveal label="Does it need After=network.target?">
+
+You will see that line in many units. It puts a service after the network's own services at the start, and stops it before them when the machine shuts down. It does not promise that the network works. The API listens on 127.0.0.1 and the collector reads a serial port, so neither needs it.
+
+</Reveal>
+
+<Reveal label="Changing a unit that a package brought">
+
+An update would overwrite your changes in `/usr/lib/systemd/system`. `sudo systemctl edit cron` opens a file for the lines that differ, with the unit as it is now below them as a comment. It is saved under `/etc/systemd/system`, as `cron.service.d/override.conf`. This is a <Term def="A small file in a directory named after a unit, whose lines are added to the unit's own.">drop-in</Term>. `systemctl cat cron` shows both files, and `sudo systemctl revert cron` removes yours.
+
+For a whole unit of your own there is `sudo systemctl edit --full --force NAME`. Both forms do the `daemon-reload` for you. The restart is still yours to do.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Both programs as services
+
+<TaskCheck lab="service">
+
+Make `station-collect.service` and `station-api.service` run now and after every start of gull, as `station`, and come back after a crash. Readings arrive, and `cron` starts neither program. The check kills the collector once and waits up to ten seconds for it to come back.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>You have one unit of the two. What do the `Loaded:` and `Active:` lines say about each? How old is the last reading?</Hint>
+
+<Hint>`disabled` in the `Loaded:` line means that nothing starts the unit with the machine. `ps -o user,pid,cmd -C station-collect,station-api` shows who runs what. If `status` says `failed`, or readings are missing, the program's own last line in the log names the file or the port.</Hint>
+
+<Hint>Copy the collector's unit to `/etc/systemd/system/station-api.service`. Change the description and `ExecStart=`, and take out `SupplementaryGroups=`. Then `sudo systemctl enable --now station-collect station-api` makes both links and starts both. If you change a unit after that, run `sudo systemctl daemon-reload` and `sudo systemctl restart` with its name.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Start gull again
+
+<Try>Run `sudo reboot`. After about a minute you are logged in again. Ask for both, and look at the end of today's readings.</Try>
+
+```console
+learner@gull:~$ systemctl is-active station-collect station-api
+active
+active
+```
+
+The gap in the readings is as long as the restart. Nobody had to log in to end it.
+
+One line is left in pat's crontab. At 00:05 it runs the archive as pat, who can no longer change the readings, so tonight it will fail. <See item="systemd/timers-and-cron" start /> gives that job a unit as well.
+
+<Quiz>
+
+A service with `Restart=always` says `active (running)`, since three days ago. What do you know?
+
+<Option correct>Its process has been there for three days</Option>
+<Option feedback="The collector was `active (running)` too while it lost every reading. Look at what the service produces.">It has done its work for three days</Option>
+<Option feedback="After a crash systemd starts a new process, and the time starts again with it. This line does not say what came before.">It has never crashed</Option>
+
+<Explain>
+
+`systemctl show -p NRestarts station-collect` prints how often systemd has brought it back since somebody last started it. Whether it does its work, only its results can tell.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A service unit needs `ExecStart=`, and `WantedBy=` if it is to start with the machine. Without `User=` it runs as root.
+- After a change to a unit file: `daemon-reload`, then `restart`.
+- `active (running)` means that the process exists. Read the log and look at the results.
+- `Restart=always` brings a program back however it ended, unless you ended it with `systemctl stop`.
+
+</Recap>
+
+</Step>
+
+</Lesson>
