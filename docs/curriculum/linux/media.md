@@ -524,7 +524,7 @@ Built once in `src/components/linux/`, used by several items. Each reads the lea
 | `<TlsChain>` (built) | A certificate chain, recorded from www.debian.org or read from gull: names, issuers, dates, the signature on each link, and what fails when the name, the date, the middle or the root is wrong | `openssl s_client`, `openssl x509`, `openssl verify` on `desk` | 13.3, 13.4 (V9 fallback) | 4 |
 | `<TraceView>` | An strace output file with each line explained (call, arguments, result, error), failures marked, and a filter by call class | a trace file on the machine | 17.2, 17.3, 17.4, 23.2 | 5 |
 | `<MemoryMap>` | A process's 32-bit address space from `/proc/PID/maps`, by region, with resident and shared sizes | `/proc/PID/maps`, `/proc/PID/smaps_rollup` | 17.4, 18.1, 18.2 (V12 fallback) | 5 |
-| `<BootTimeline>` | This boot's stages and the units on the critical chain, to scale | `systemd-analyze`, `systemd-analyze critical-chain` | 19.1, 19.3 (V13 fallback) | 5 |
+| `<BootTimeline>` | Built. This start's stages to scale, the units a target had to wait for, and the ten that took longest | the times and `After=` lines systemd keeps, `systemctl show` | 19.1, 19.3 (V13 fallback) | 5 |
 | `<CgroupTree>` | The cgroup tree with each group's memory, CPU and process limits and current use | `/sys/fs/cgroup` | 8.5, 18.3, 21.2 | 3 |
 | `<NamespaceView>` | Processes grouped by the namespaces they share, from the namespace links in `/proc` | `/proc/PID/ns/*` | 21.1, 21.4 (V14 fallback) | 5 |
 | `<UseChecklist>` | The USE method as a table of resources (CPU, memory, disk, network) by utilisation, saturation and errors, filled from the machine on request | `vmstat`, `iostat`, `/proc/pressure`, `ip -s link` | 22.1 to 22.3, 23.1 | 5 |

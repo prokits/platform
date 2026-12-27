@@ -5,6 +5,7 @@ import { type LessonInfo, LessonInfoProvider } from "@/components/lesson/context
 import { MachineAnswer } from "@/components/linux/machine/machine-answer";
 import { MachineDock } from "@/components/linux/machine/dock";
 import { TaskCheck } from "@/components/linux/machine/task-check";
+import { BootTimeline } from "@/components/linux/boot-timeline";
 import { DeskBrowser } from "@/components/linux/desk-browser";
 import { NetfilterPath } from "@/components/linux/netfilter-path";
 import { RouteTable } from "@/components/linux/route-table";
@@ -74,6 +75,7 @@ export function Demo({ lib }: { lib: string }) {
             ))}
           </div>
           <output data-state className="font-mono text-sm">{`${state.phase} ${state.item} ${state.hosts.join("+")} ${state.busy ? "busy" : "idle"}`}</output>
+          {which === "boot" && <BootTimeline gate />}
           <DeskBrowser gate="reading" />
           <TlsChain gate="breaks" />
           <TlsChain source="gull" gate="trusted" />
