@@ -85,7 +85,9 @@ for (const id of labs) {
     const stage = /^# fails at: (.+)$/m.exec(script)?.[1];
     const name = /^# check: (.+)$/m.exec(script)?.[1] ?? checks[0];
     m = await openLesson(id);
-    await runScript(script, m.run);
+    // A mistake that a busy host did not let finish is no mistake of the check.
+    const { code } = await runScript(script, m.run);
+    if (code === 124) console.log(`       ${basename(file, ".sh")} ran out of time before it was done, so ask again when the host is idle`);
     const result = await check(m, name.replace(/-/g, "_"));
     const at = result.stages.find((s) => !s.ok);
     say(at !== undefined && at.title.replace(/`/g, "") === stage?.replace(/`/g, ""), `${basename(file, ".sh")} fails at "${at?.title ?? result.error ?? "nothing: it passed"}": ${at?.message ?? ""}`);

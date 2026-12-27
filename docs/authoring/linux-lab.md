@@ -26,7 +26,8 @@ answers its weather sensor, so the readings keep coming, one every ten seconds.
   `update-initramfs` (about 40 s) is the one that starts.
 - **There is no boot loader on the disk; the page plays GRUB.** In chapter 19 (`stopsAtMenu` in `states.ts`) a restart
   stops at its menu, drawn in the terminal with GRUB's keys: arrows, Enter, `e`, Ctrl+X or F10, Esc. The edited `linux`
-  line is what the kernel gets, so `init=/bin/bash`, `systemd.unit=rescue.target`, `ro`, a wrong `root=` (the `(initramfs)`
+  line is what the kernel gets (`root=UUID=…`: in about one start of fifty the second disk answers first and is `sda`),
+  so `init=/bin/bash`, `systemd.unit=rescue.target`, `ro`, a wrong `root=` (the `(initramfs)`
   shell) and a missing file (`error: file … not found.`) all do what they do on a real machine. Entries come from
   `/boot/grub/grub.cfg` if there is one. In those lessons the terminal's menu can also restart gull or cut its power; after
   a power cut ext4 replays its journal, and what was not synced is gone. While nobody in gull answers (at the menu, in a

@@ -168,7 +168,7 @@ export class Engine {
         await this.vm.stop();
         const files = await Ext4.open(disk);
         const written = await files.file("/boot/grub/grub.cfg");
-        const config = parseConfig(written ? new TextDecoder().decode(written) : debianConfig(KERNEL, KERNEL_PARAMETERS));
+        const config = parseConfig(written ? new TextDecoder().decode(written) : debianConfig(KERNEL, files.uuid, KERNEL_PARAMETERS));
         const grub = new Grub({ config, disk: files, write: (text) => this.show(encoder.encode(text)), size: () => this.size, wait: menu?.() ?? false });
         this.grub = grub;
         const { kernel, initrd, cmdline } = await grub.choose();

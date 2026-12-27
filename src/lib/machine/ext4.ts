@@ -14,22 +14,29 @@ export class Ext4 {
   private readonly read: ReadAt;
   private readonly shape: { block: number; first: number; perGroup: number; inode: number; descriptor: number };
 
-  private constructor(read: ReadAt, shape: Ext4["shape"]) {
+  /** What `root=UUID=` in the kernel's command line and `UUID=` in fstab name it by. */
+  readonly uuid: string;
+
+  private constructor(read: ReadAt, shape: Ext4["shape"], uuid: string) {
     this.read = read;
     this.shape = shape;
+    this.uuid = uuid;
   }
 
   static async open(read: ReadAt): Promise<Ext4> {
-    const s = view(await read(1024, 1024));
+    const superblock = await read(1024, 1024);
+    const s = view(superblock);
     if (s.getUint16(0x38, true) !== 0xef53) throw new Error("unknown filesystem");
     const wide = (s.getUint32(0x60, true) & 0x80) !== 0;
-    return new Ext4(read, {
+    const id = Array.from(superblock.subarray(0x68, 0x78), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const shape = {
       block: 1024 << s.getUint32(0x18, true),
       first: s.getUint32(0x14, true),
       perGroup: s.getUint32(0x28, true),
       inode: s.getUint16(0x58, true),
       descriptor: wide ? s.getUint16(0xfe, true) : 32,
-    });
+    };
+    return new Ext4(read, shape, id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5"));
   }
 
   private async inode(number: number): Promise<Inode> {

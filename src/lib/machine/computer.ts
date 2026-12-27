@@ -227,9 +227,10 @@ export class Computer {
     if (!from) return this.home;
     this.typed = false;
     // tar says 1 when a file changed while it was read, which is no reason to lose the rest.
+    // -S keeps the holes of a sparse file. Without it, a practice disk of 3 TB in here never comes to an end.
     const answer = await from.run(
       `[ "$(du -sm ${HOME} | cut -f 1)" -le 20 ] || exit 3
-tar -C ${HOME} --exclude=./.cache --exclude=./.sudo_as_admin_successful --warning=no-file-changed -czf - . 2>/dev/null; [ $? -le 1 ]`,
+tar -C ${HOME} --exclude=./.cache --exclude=./.sudo_as_admin_successful --warning=no-file-changed -Sczf - . 2>/dev/null; [ $? -le 1 ]`,
       { seconds: 30 },
     );
     const home = answer.code === 0 && answer.bytes.length > 0 ? answer.bytes : null;

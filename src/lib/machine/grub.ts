@@ -38,15 +38,18 @@ export function parseConfig(text: string): Config {
   return config;
 }
 
-/** What Debian's grub.cfg would say on gull. */
-export function debianConfig(version: string, line: string): string {
+/**
+ * What Debian's grub.cfg would say on gull. The disk is named by the identifier of its filesystem, there as here. Linux
+ * asks its disks side by side, and once in fifty starts of gull the second one answers first and is /dev/sda.
+ */
+export function debianConfig(version: string, uuid: string, line: string): string {
   const entry = (title: string, more = "") => `menuentry '${title}' {
 	load_video
 	insmod gzio
 	insmod ext2
 	set root='hd0'
 	echo	'Loading Linux ${version} ...'
-	linux	/boot/vmlinuz-${version} root=/dev/sda ro ${more}${line}
+	linux	/boot/vmlinuz-${version} root=UUID=${uuid} ro ${more}${line}
 	echo	'Loading initial ramdisk ...'
 	initrd	/boot/initrd.img-${version}
 }
