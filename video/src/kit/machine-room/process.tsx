@@ -348,3 +348,187 @@ export function CallToken({
     </Place>
   );
 }
+
+type Register = { label: string; value: string; loaded?: number };
+
+// The case stays fixed. The drawers show which side can use the registers.
+export function RegisterGate({
+  travel,
+  open,
+  registers,
+  result,
+  selected = false,
+  children,
+  ...place
+}: Placement & {
+  travel: number;
+  open: number;
+  registers?: [Register, Register, Register, Register];
+  result?: number;
+  selected?: boolean;
+  children?: ReactNode;
+}) {
+  const kernel = travel >= 0.5;
+  return (
+    <Place {...place}>
+      {[-1, 1].map((side) => (
+        <g key={side} transform={`scale(${side} 1)`}>
+          <rect
+            x={501}
+            y={-302}
+            width={28}
+            height={586}
+            rx={14}
+            fill={room.wallEdge}
+          />
+          <rect
+            x={509}
+            y={-302}
+            width={12}
+            height={586}
+            rx={6}
+            fill={room.matEdge}
+          />
+          <Solid
+            face={room.yellow}
+            edge={room.crateEdge}
+            depth={6}
+            shape={
+              <rect
+                x={open * 496}
+                y={-17}
+                width={516 - open * 496}
+                height={34}
+                rx={9}
+              />
+            }
+          />
+          <Solid
+            face={room.wall}
+            edge={room.wallEdge}
+            depth={6}
+            shape={<rect x={490} y={-36} width={54} height={72} rx={12} />}
+          />
+          <circle cx={517} r={10} fill={room.matEdge} />
+        </g>
+      ))}
+      <Solid
+        face={room.bg}
+        edge={room.matEdge}
+        depth={7}
+        shape={<rect x={-535} y={-326} width={1070} height={79} rx={28} />}
+      />
+      <Lettering x={-486} y={-288} size={51} style="title" align="start">
+        Processor
+      </Lettering>
+      <rect
+        x={103}
+        y={-319}
+        width={420}
+        height={65}
+        rx={32}
+        fill={kernel ? room.wall : room.blue}
+      />
+      <circle cx={kernel ? 488 : 138} cy={-287} r={22} fill={room.bg} />
+      <Lettering
+        x={kernel ? 287 : 337}
+        y={-288}
+        style="title"
+        size={47}
+        colour={room.bg}
+      >
+        {kernel ? "Kernel mode" : "User mode"}
+      </Lettering>
+      {registers && (
+        <>
+          <rect
+            x={-490}
+            y={44}
+            width={980}
+            height={260}
+            rx={24}
+            fill={room.wallEdge}
+          />
+          <path
+            d="M-478 251H-281L-263 228H-213L-195 251H478V302H-478Z"
+            fill={selected ? room.yellow : room.matEdge}
+          />
+          <Lettering x={0} y={276} size={45} style="title">
+            Kernel entry
+          </Lettering>
+        </>
+      )}
+      {children}
+      {registers && (
+        <g transform={`translate(0 ${-227 + 270 * travel})`}>
+          <Solid
+            face={room.bg}
+            edge={room.matEdge}
+            depth={8}
+            shadow={6}
+            shape={
+              <path d="M-459 0H459Q485 0 485 26V168Q485 194 459 194H-190L-210 170H-266L-286 194H-459Q-485 194 -485 168V26Q-485 0 -459 0Z" />
+            }
+          />
+          {registers.map(({ label, value, loaded = 1 }, i) => {
+            const returned = i === 0 && result !== undefined;
+            const text = returned ? String(result) : value;
+            return (
+              <g key={i} transform={`translate(${(i - 1.5) * 238} 0)`}>
+                <Lettering x={0} y={27} size={48}>
+                  {["eax", "ebx", "ecx", "edx"][i]}
+                </Lettering>
+                <rect
+                  x={-110}
+                  y={58}
+                  width={220}
+                  height={80}
+                  rx={18}
+                  fill={room.stage}
+                />
+                <g
+                  opacity={loaded}
+                  transform={`translate(0 ${-14 * (1 - loaded)})`}
+                >
+                  {i === 0 ? (
+                    <g transform="translate(0 54) scale(1.1 .91)">
+                      <CallToken
+                        x={-Math.max(58, 12 * text.length + 32)}
+                        y={0}
+                        text={text}
+                        state={
+                          returned
+                            ? result < 0
+                              ? "error"
+                              : "success"
+                            : "request"
+                        }
+                      />
+                    </g>
+                  ) : (
+                    <>
+                      <rect
+                        x={-110}
+                        y={58}
+                        width={220}
+                        height={80}
+                        rx={18}
+                        fill={i === 2 ? room.violet : room.panel}
+                      />
+                      <Lettering x={0} y={96} size={51} colour={room.bg}>
+                        {text}
+                      </Lettering>
+                    </>
+                  )}
+                </g>
+                <Lettering x={0} y={165} size={42} style="title">
+                  {returned ? "Result" : label}
+                </Lettering>
+              </g>
+            );
+          })}
+        </g>
+      )}
+    </Place>
+  );
+}

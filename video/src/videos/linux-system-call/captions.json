@@ -1,0 +1,121 @@
+[
+  {
+    "text": "How does cat read a file on gull?",
+    "startMs": 0,
+    "endMs": 5000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "In user mode, the processor blocks direct disk access.\ncat must ask the kernel.",
+    "startMs": 5000,
+    "endMs": 12000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "cat calls read. Descriptor 3 is already open.",
+    "startMs": 12000,
+    "endMs": 17000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The C library fills the processor's registers.\nCall number 3 means read.",
+    "startMs": 17000,
+    "endMs": 23500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The arguments give the descriptor, buffer address\nand space in bytes.",
+    "startMs": 23500,
+    "endMs": 29500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "One special instruction switches the processor\nto kernel mode.",
+    "startMs": 29500,
+    "endMs": 35000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The kernel chooses the entry address.\nSame processor, same process.",
+    "startMs": 35000,
+    "endMs": 41000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Entry 3 in the system call table selects read.",
+    "startMs": 41000,
+    "endMs": 46500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Can cat read from descriptor 3?\nCan the kernel write to its buffer?",
+    "startMs": 46500,
+    "endMs": 53000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The kernel copies five bytes from the page cache.\nNo disk access.",
+    "startMs": 53000,
+    "endMs": 59500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The processor returns to user mode with 5 in eax.",
+    "startMs": 59500,
+    "endMs": 65000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "read returns 5. cat runs the next instruction.",
+    "startMs": 65000,
+    "endMs": 70000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Now learner tries cat on /etc/shadow.\nThe call is openat.",
+    "startMs": 70000,
+    "endMs": 76000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The kernel checks owner and mode.\nNo access for learner.",
+    "startMs": 76000,
+    "endMs": 81500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The kernel returns -13 in eax.",
+    "startMs": 81500,
+    "endMs": 86500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The C library returns -1\nand sets errno to 13 (EACCES).",
+    "startMs": 86500,
+    "endMs": 92500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "System calls let programs reach beyond their own memory.",
+    "startMs": 92500,
+    "endMs": 98000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

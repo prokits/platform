@@ -23,6 +23,9 @@ The robotics course has its practice arena. The Linux course has a **machine roo
 | A replaceable program | A sliding name and a matching strip of memory tiles above the block. The PID sits on the fixed half of the plate. A sleeping process turns white and shows a pause mark | Violet for the memory view, ink for the plate |
 | A zombie | A recessed process table entry in the slab. The PID stays with the entry until the parent takes the exit status token | `--wall-edge`, green for status 0 |
 | A system call | A token carried down through a hatch in the slab and back up with a result written on it | orange going down (a request), green or red coming back (result or error) |
+| The processor at a system call | A fixed mode switch above a shutter in the slab. Four register drawers slide together through it. The call token fits the first drawer. A keyed seat marks the entry chosen by the kernel | blue for user mode, ink for kernel mode, yellow for the shutter |
+| The system call table | Numbered rows recessed into the slab. A yellow strip picks out the call by number | ink, yellow |
+| A buffer and the page cache | A violet strip on the process and a matching recess in the slab. Each cyan tile carries one byte. A copy moves between the two strips, clear of the registers | violet, ink, cyan |
 | A file descriptor | A numbered tab on the side of a process (0, 1, 2 always present), with a cord running to what it refers to | ink tabs, cyan cords |
 | A file | A white card with a folded corner, its name on a separate small label (names are not part of the file: 3.3) | `--surface` |
 | An inode | A tag on the card with its number and link count | `--mark` |
@@ -285,16 +288,33 @@ The `sshd` block marks its listening socket. The kernel answers the SYN, not the
 
 **Fallback.** `<NetfilterPath>` (section 5.2) on the learner's own ruleset.
 
-### V11 `syscall`: A system call (17.1, step 4, 75 s)
+### V11 `system-call`: A system call (17.1, step 4, 98 s)
+
+[Film](../../../public/media/video/linux-system-call.mp4) | [Poster](../../../public/media/video/linux-system-call.jpg) | [Captions](../../../video/src/videos/linux-system-call/captions.json)
+
+On `gull` (Debian 13, 32-bit x86), the trace reads `read(3, "gull\n", 262144) = 5`. The last argument is the room available, not the file size. The film follows a cache hit. The cyan tiles show the first five bytes of the buffer, including one for the newline. Only the numbers and addresses in the drawers pass through the gate. The processor changes mode, not process.
+
+Replay the same scene with a different pathname. `openat` is call 295, not the older `open` at 5. The drawers show `AT_FDCWD` (-100), the address of the path and `O_RDONLY | O_LARGEFILE` (32768). The owner is `root`, the group is `shadow` and the mode is `0640`. The kernel returns `-13`; only the C library turns that into a return value of `-1` and `errno` 13.
 
 | # | Time | Picture | Caption |
 |---|---|---|---|
-| 1 | 0 to 10 | `cat 1042` on the slab. Inside it, a line of its code calls `read(3, buf, 131072)` | "cat wants the next bytes of a file. It cannot read the disk itself." |
-| 2 | 10 to 24 | The C library puts the call's number, 3, and the arguments into the processor's registers (small numbered drawers on the block) | "The C library puts the system call's number in a register, and the arguments in others. On this machine, read is 3." [F-C15] |
-| 3 | 24 to 36 | A special instruction: the processor switches to kernel mode; the token drops through the hatch into the slab | "One special instruction switches the processor into kernel mode, at an address only the kernel chooses." |
-| 4 | 36 to 52 | Inside the slab, the kernel looks up row 3 of its system call table, checks descriptor 3, finds the data in the page cache, and copies it into cat's buffer | "The kernel looks the number up in its table, checks the request, and does the work." |
-| 5 | 52 to 64 | The result, 5, is written in a register; the token comes back up through the hatch green; cat carries on | "The result goes back in a register. 5 bytes read." |
-| 6 | 64 to 75 | Replay with a file cat may not open: the token comes back red, `-1`, and the C library writes `EACCES` into `errno` | "On failure the kernel returns an error number. The C library stores it in errno, and the call returns -1." |
+| 1 | 0 to 5 | `learner@gull:~$ cat /etc/hostname`. Follow tab 3 on `cat 1042` to the open file | "How does cat read a file on gull?" |
+| 2 | 5 to 12 | Direct access stops at the shutter above the disk. The processor stays in user mode | "In user mode, the processor blocks direct disk access. cat must ask the kernel." |
+| 3 | 12 to 17 | Show `read(3, buf, 262144)` and the empty violet buffer | "cat calls read. Descriptor 3 is already open." |
+| 4 | 17 to 23.5 | Put an orange 3 in `eax`. The three argument drawers are empty | "The C library fills the processor's registers. Call number 3 means read." [F-C15] |
+| 5 | 23.5 to 29.5 | Match `ebx` to tab 3, `ecx` to `buf` and `edx` to 262144, one at a time | "The arguments give the descriptor, buffer address and space in bytes." |
+| 6 | 29.5 to 35 | Open the shutter, lower the register drawers together and switch modes | "One special instruction switches the processor to kernel mode." |
+| 7 | 35 to 41 | Pick out the fixed seat that fits the drawers. The PID stays put | "The kernel chooses the entry address. Same processor, same process." |
+| 8 | 41 to 46.5 | Highlight `3 read` among `1 exit`, `2 fork`, `4 write`, `5 open` and `6 close` | "Entry 3 in the system call table selects read." [F-C15] |
+| 9 | 46.5 to 53 | Tick the open file first, then the buffer on `cat` | "Can cat read from descriptor 3? Can the kernel write to its buffer?" |
+| 10 | 53 to 59.5 | A copy of `gull\n` rises into the buffer beside the gate. The original stays in memory | "The kernel copies five bytes from the page cache. No disk access." |
+| 11 | 59.5 to 65 | Replace the orange 3 in `eax` with a green 5. Raise the drawers | "The processor returns to user mode with 5 in eax." |
+| 12 | 65 to 70 | Complete the function call with `= 5` and resume on the user side | "read returns 5. cat runs the next instruction." |
+| 13 | 70 to 76 | `cat /etc/shadow`. Take `openat`, number 295, through the same shutter | "Now learner tries cat on /etc/shadow. The call is openat." |
+| 14 | 76 to 81.5 | Show `root shadow 0640`. Mark the last zero and refuse access | "The kernel checks owner and mode. No access for learner." |
+| 15 | 81.5 to 86.5 | The first drawer returns with a red `-13` | "The kernel returns -13 in eax." |
+| 16 | 86.5 to 92.5 | Separate the two values in user space. `cat` prints `cat: /etc/shadow: Permission denied` | "The C library returns -1 and sets errno to 13 (EACCES)." |
+| 17 | 92.5 to 98 | One hatch above `read`, `connect`, `fork` and `nanosleep` | "System calls let programs reach beyond their own memory." |
 
 **Fallback.** A five-panel still, and strace on `cat` in the same lesson.
 

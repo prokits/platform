@@ -29,6 +29,12 @@ Pass `image={{}}` to `ProcessBlock` for a split plate and a violet memory strip 
 
 Place `ZombieEntry` on the kernel slab after the process closes its descriptors. Its recess is 560 × 234. Centre a separate `CallToken` at (280, 151) locally so the parent can take the status before the entry disappears.
 
+## System calls
+
+Centre `RegisterGate` on the top edge of `Kernel`. Allow 544 px either side, 326 above and 304 below. Set `open` from 0 to 1 before moving `travel` from 0 (user mode) to 1 (kernel mode). Close the shutter after the drawers pass. Set `selected` to pick out the fixed entry. Children sit behind the drawers.
+
+Supply `registers` in `eax`, `ebx`, `ecx`, `edx` order, with a `label`, `value` and optional `loaded` fraction for each. Set `result` before reversing the movement. The first drawer holds a `CallToken`. The others hold arguments, never file contents. V11 keeps the six-row table and byte strips local. The descriptor check uses `ProcessBlock` tab 3 and its `Cord` to the open `FileCard`. Each cyan tile in the page cache has a matching seat in the violet buffer.
+
 ## Network
 
 - `ServerCase` is centred on its face, 462 px wide. Allow 147 px above the centre for the vents and 130 px below for the shadow. Pass `name` and `address`, `active` for the blue case and `receiving` for the yellow lamp. Omit `address` for a machine with no known address.

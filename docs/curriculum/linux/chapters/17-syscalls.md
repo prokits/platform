@@ -13,9 +13,41 @@ The first Internals chapter goes underneath every command the learner has typed.
 | 17.3 | File descriptors in depth | lab | Follows descriptors through `/proc/PID/fd` to open files and inodes, shares an offset across `fork`, finds a leak with `lsof` |
 | 17.4 | Executables, shared libraries and the loader | lesson | Reads an ELF header, watches the loader find `libc`, uses `ldd` and `LD_LIBRARY_PATH` |
 
-## Status of this file
+## How to read this file
 
-Only **17.2** is written, at full depth, as the model for every lab in the course. The plans for 17.1, 17.3 and 17.4 will be added after the owner has reviewed the course plan. 17.1 must cover the stable numbering of system calls (17.2 relies on it) and define `errno`, `EACCES` and `ENOENT`.
+Read with [linux-item.md](../../../authoring/linux-item.md) and [linux-lab.md](../../../authoring/linux-lab.md). **17.2** was written first, at full
+depth, as the model for the labs of the course; where it and the two guides differ (snapshot names, `[capture]` marks), the guides are right.
+17.1, 17.3 and 17.4 are briefs in the form of chapters 8 to 16: they say what each item must contain, and what was tried.
+
+**What the learner has.** Two levels: a server that they built, broke and rebuilt. They have used `strace` never, descriptors as numbers in
+redirections (4.1, 7.6), `/proc/PID/fd` in passing (6.x, 10.1), and `gcc` once (9.5). They cannot program in C, and need not. Every
+program here is ready on the machine, short enough to be read aloud, and explained line by line where it matters.
+
+**The thread.** One gate between a program and everything else. 17.1 finds the gate and counts through it. 17.2 watches what passes. 17.3
+looks at what the kernel keeps on its side for each open file. 17.4 asks how the program got into memory in the first place.
+
+**The machine.** 32-bit x86. The number of a call goes into `eax`, the arguments into `ebx`, `ecx`, `edx`, `esi`, `edi`, `ebp`, and `int $0x80`
+opens the gate. Say once that a 64-bit machine has other registers, another instruction (`syscall`) and other numbers, and that nothing else
+in this chapter changes. `man 2 syscall` has the table.
+
+Everything marked (tried) was tried on 27 December 2026. Print it again for the lesson.
+
+---
+
+## 17.1 User space, kernel space and system calls (`system-calls`, lesson, 15 min)
+
+- **`setup.sh`** puts four programs of ten lines each into `~/gate` with their sources: `halt.s`, `hi.s`, `shadow.s`, `port.s` (as below), built. Assembler, on purpose: nothing stands between the reader and the kernel. `as` and `ld` take a tenth of a second.
+- **Opens on** a program of one instruction. `hlt` stops the processor; every kernel uses it when there is nothing to do. What if a user's program does it? (tried): `Segmentation fault`, and `sudo dmesg | tail -n 1` says `traps: halt[694] general protection fault ip:8049000`. The machine runs on. Who prevented it? Not the kernel, which was not running at that moment: the processor. As root the same (tried, with `in` from the serial port): root is a rule of the kernel's, and this is not one of the kernel's rules.
+- **Two modes.** The processor runs in user mode or in kernel mode. In user mode it refuses some instructions and some addresses, and when it refuses, it jumps to a place in the kernel. So a program can compute, and read and write its own memory. For everything else it asks.
+- **How it asks:** `hi.s` (tried): `mov $4, %eax`, `mov $1, %ebx`, address, length, `int $0x80`. Prints `hi`; `echo $?` says 3, because the program ends with what `write` returned. Predict that 3. Film V11 here (`linux-system-call`).
+- **The numbers.** `/usr/include/i386-linux-gnu/asm/unistd_32.h` (tried): `exit` 1, `fork` 2, `read` 3, `write` 4, `open` 5, `close` 6, `waitpid` 7, `creat` 8, `link` 9, `unlink` 10, `execve` 11, `chdir` 12, `time` 13. The First Edition's manual of 1971 says `write = 4` (F-U26), Linux 0.01 had the same table (F-L36), and 61 of its 67 calls keep their number to this day (F-C15). Why does nobody ever tidy up? Because the number is in every program that was ever compiled. This is the one promise of the kernel: a program from then runs now. 450 calls today (tried: `grep -c __NR_`).
+- **Saying no:** `shadow.s` opens `/etc/shadow` and ends with minus the result (tried): 13. `grep 13 /usr/include/asm-generic/errno-base.h`: `EACCES`, `Permission denied`. The kernel gives back -13; the C library makes -1 of it and puts 13 into `errno`; the program looks the words up. So the texts that the learner has read for months are a list of about 130, and the first ones are worth knowing: `EPERM` 1, `ENOENT` 2, `EIO` 5, `EBADF` 9, `EAGAIN` 11, `ENOMEM` 12, `EACCES` 13, `EEXIST` 17, `ENOSPC` 28. A `<Quiz>`: `EPERM` or `EACCES`? (13: the file's mode says no. 1: only root may, whatever the mode; `chown` by a user.) Try both.
+- **Look at one:** `strace echo hi` (tried): some thirty lines, one of them is the work. A line has call, arguments, result. 17.2 is about reading them. Here only find `write(1, "hi\n", 3) = 3`, and the last one.
+- **What it costs** (tried): `dd if=/dev/zero of=/dev/null bs=1 count=200000` 0.86 s, of which 0.66 `sys`; the same bytes with `bs=4096` 0.01 s. 200,000 trips against 50. This is why programs collect before they write, and why the output of a program in a pipe comes in lumps (4.x). `time` tells `user` from `sys`: now the learner knows what the two are.
+- **In a `<Reveal>`:** `strace date` shows no call for the time (tried). The kernel puts a page of its own into every program, `[vdso]` in `/proc/self/maps`, from which the C library reads the clock without going through the gate.
+- **Interactive in the item's folder**, or a figure if time is short: the four registers and the result for `read`, `write`, `open`, `kill`, with a wrong value in one of them; which error comes back? (`EBADF`, `EFAULT`, `ENOENT`, `ESRCH`.)
+- **No task.** `<MachineAnswer>`: the number of the call `mkdir` (39), found on the machine.
+- **Ends on** 8.5: a unit with `SystemCallFilter=` closes parts of the gate. And on the question 17.2 begins with.
 
 ---
 
@@ -434,3 +466,34 @@ Read a failing trace from the bottom. The program wrote its message to descripto
 ````
 
 The live machine is declared once, in step 1, as `<Terminal snapshot="17.2-start" machines={["gull"]} />`, and stays docked beside every later step. The text after `<TaskCheck>` is shown once the check passes, so the explanation never gives the answer away before the learner has found it.
+
+---
+
+## 17.3 File descriptors in depth (`file-descriptors`, lab, 15 min)
+
+- **Opens on** a loss without an error (tried): a log of 2 GB is emptied with `: > readings.log`, its program goes on writing, and `ls -l` shows the old size again after the next line. `od -c` shows why: zeros up to the old position, then the new line. Build it small in the first step: `exec 3> w; echo abc >&3; : > w; echo def >&3; od -c w`: `\0 \0 \0 \0 d e f \n`. Who remembers the position? Not the file.
+- **Three tables.** The number in the process; the *open file* in the kernel, with position, mode and flags; the inode. 3.3 and 4.1 had the outer two. Everything in this lesson is about the middle one. `<FdTable>` shows numbers only; here the item's own **interactive**: a process with its numbers, the open files, the inodes, and buttons for `open`, `dup` (`exec 5<&3`), `fork`, `read 4 bytes`, `close`. The learner watches which lines move together.
+- **See it:** `ls -l /proc/$$/fd`, `cat /proc/$$/fdinfo/3`: `pos`, `flags` (octal: 0100000 is `O_LARGEFILE`, 02000 `O_APPEND`), `ino`. For the station's own: `sudo ls -l /proc/PID/fd` of `station-api` and `sudo lsof -p PID`: files, a socket, a pipe to the journal, `anon_inode:[eventpoll]`. What `lsof` reads, the learner can read.
+- **Two opens or one?** (tried) `exec 3<f 4<f`: both read `one`. `exec 5<&3`: 5 goes on where 3 stopped; `fdinfo` shows the same `pos` for 3 and 5, another for 4. Predict before each.
+- **Across `fork`** (tried): `( read a; ( read b; echo "child: $b" ); read c; echo "parent: $c" ) < f`: the child has read `two`, and the parent goes on with `three`. This is why `{ head -n 1; sort; } < file` works, and why `while read … ; do ssh …; done < list` ends after one line (7.7, 12.3): ssh reads the rest of the list. `ssh -n`.
+- **Append is a promise of the kernel** (tried): the opening case with `3>>`: `def` is at the start, no zeros. With `O_APPEND` the kernel goes to the end for each write, in one step. So logs are opened with `>>`, two writers do not overwrite one another, and 8.4's `copytruncate` is safe only then.
+- **A leak.** `setup.sh` starts `tide-feed.service`, a loop in bash that opens its log for every line with `exec {log}>> …` and never closes it, with `LimitNOFILE=64` (tried with 40): after some seconds `Too many open files` for every line, and the program still runs. `ls /proc/PID/fd | wc -l` grows; `lsof -p PID` shows sixty times the same file. `EMFILE` is 24; the limit is the process's own (`/proc/PID/limits`, `ulimit -n`: 1024, tried), not the machine's (`/proc/sys/fs/file-nr`).
+- **What people do:** raise the limit. Then it takes longer. Restart every night: the same. The mend is one line.
+- **Closed is not gone:** a deleted file that somebody holds (10.1), now with its reason: the inode lives as long as a name or an open file points to it. `cat /proc/PID/fd/6` gives the content of a deleted file (tried): a rescue worth knowing. In a `<Reveal>`.
+- **Task.** `tide-feed` runs for as long as one likes with a handful of descriptors, writes every line, and its limit is not raised. **Check:** the service runs and is enabled as before; `LimitNOFILE` 64 or less; the number of descriptors is the same at two moments 3 s apart and under 15; lines are added in between, in append mode (`fdinfo` or a truncation test on a copy: announced); no line of the old log is lost. Correct routes: close each time, open once before the loop, or `date >> file` in the loop. **Mistakes:** the limit raised; the service restarted by a timer; the log opened once with `>`, which empties the old one; `exec {log}>&-` in the wrong place, so that only the first is closed.
+- **Recall:** two shells append to one log with `>`: what is lost, and why not with `>>`?
+
+## 17.4 Executables, shared libraries and the loader (`executables-and-libraries`, lesson, 15 min)
+
+- **`setup.sh`:** `~/loader` with `wind` (needs `libunits.so`, which is not found), its two sources of a few lines each, `libunits.so` in a folder `lib/`, `lost` (a program whose interpreter is `/lib/ld-linux.so.9`), `report.sh` with Windows line ends, `other` (the first bytes of a program for another processor). Built by `gcc` when the disk of the lesson is made, not while the learner waits: a small program takes 2 s here (tried).
+- **Opens on** a lie (tried): `ls -l lost` shows a program with `x` for everyone; `./lost` says `cannot execute: required file not found`. An older bash says `No such file or directory`, about a file that is plainly there. Which file is missing?
+- **What is in the file:** `file`, `od -A d -t x1z -N 32 /bin/true` (tried): `7f 45 4c 46`, "ELF", then 32 bits, little end first. `readelf -h` puts names to the same bytes. A text with `#!` and one with `\x7fELF`: the kernel looks at the first bytes and decides (6.1's `execve`, F-U… for `#!` if there is one).
+- **`readelf -l`:** what is to be put where in memory, with which rights: a part `R E` (instructions), one `RW` (data), one `R`. And `INTERP`: `[Requesting program interpreter: /lib/ld-linux.so.2]`. So a program with libraries has an interpreter as a script has: `#!/bin/bash` and `INTERP` are the same idea. The kernel loads the interpreter and starts *it*. Now the opening is solved (`readelf -l lost | grep interp`), and `report.sh` with it: its interpreter is called `/bin/bash\r` (tried: the same message). `other` (tried): `Exec format error`, 126 and not 127.
+- **What the loader does:** `strace ./wind` or, shorter, `LD_DEBUG=libs ./wind` (tried): reads what is `NEEDED`, looks in `LD_LIBRARY_PATH`, then in the program's `RUNPATH`, then in `/etc/ld.so.cache`, then in `/lib` and `/usr/lib`; maps each; then jumps to the program. `ldd` (tried): `libunits.so => not found`. **Interactive in the item's folder:** the search, stop by stop, with switches for the variable, the `RUNPATH`, `ldconfig`: where is it found, and which wins?
+- **Three ways to mend `wind`** (all tried): `LD_LIBRARY_PATH=lib ./wind` for one run; the library in `/usr/local/lib` and `ldconfig` (before `ldconfig` it is still not found: the cache); `-Wl,-rpath,'$ORIGIN/lib'` when it is built. Which for what? The first in a profile for everybody is a well-known way to break other programs.
+- **Why at all?** One copy of `libc` in memory for all (`/proc/*/maps`, 18.1), and one mend for all: Heartbleed was mended by one package and a restart of everything that used it. `sudo lsof | grep DEL.*lib` after an upgrade, `needrestart` (9.3). The price: static against dynamic (tried): 726 kB against 15 kB, 19 system calls against 35. Go programs are static for that reason.
+- **`LD_PRELOAD`** (try again with `unsigned int getuid(void)`): a library of two lines in front of all others, and `whoami` says root. Is it? `cat /etc/shadow`: `Permission denied`. The program believes it, the kernel does not. And `su` ignores the variable without a word (tried): for setuid programs the loader drops it. Why? The learner can say.
+- **`ldd` runs things:** its manual page advises against using it on a program one does not trust; `objdump -p FILE | grep NEEDED` only reads.
+- **`<MemoryMap>`** at the end on `wind` or on the learner's shell: program, libraries, heap, stack, the picture with which chapter 18 begins.
+- **No task;** two `<MachineAnswer>`s: which package brings the loader (`dpkg -S`: libc6; mind `/lib` as a link to `usr/lib`, tried: `/lib/i386-linux-gnu/libc.so.6` is not found by dpkg, `/usr/lib/…` is), and how many libraries `nginx` needs.
+- **Recall:** 127 and `not found` in four cases: a missing command, a missing interpreter, a missing library, a missing file as an argument. Who says it each time?
