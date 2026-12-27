@@ -18,6 +18,7 @@ import {
 import { cn } from "@/lib/cn";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { CodeText } from "@/components/codelab/inline";
 import { progress, useLessonProgress, useProgressReady } from "@/lib/progress/store";
 import {
   EMPTY_STEP_UI,
@@ -402,7 +403,7 @@ function LessonBar({
               <span className={cn("-mt-px inline-flex size-7 shrink-0 items-center justify-center rounded-full text-bg", feedback.tone === "correct" ? "bg-green" : "bg-red")}>
                 {feedback.tone === "correct" ? <Check className="size-4" strokeWidth={3.25} /> : <X className="size-4" strokeWidth={3.25} />}
               </span>
-              <span className="min-w-0">{feedback.text}</span>
+              <span className="min-w-0">{typeof feedback.text === "string" ? <CodeText text={feedback.text} inherit /> : feedback.text}</span>
             </p>
           ) : disabled ? (
             <p className="text-[0.9375rem] font-medium text-ink-3">{hint ?? "Finish the activity above to continue."}</p>
