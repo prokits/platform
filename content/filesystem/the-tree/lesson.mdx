@@ -1,0 +1,266 @@
+import { TreeMap } from "./tree-map";
+
+<Lesson machine>
+
+<Step>
+
+The station's data is in `/var/lib/station`. `cat` cannot print it:
+
+```console
+learner@gull:~$ cat /var/lib/station
+cat: /var/lib/station: Is a directory
+```
+
+A <Term def="A file whose contents are the names of other files and directories.">directory</Term> holds names. You list it with `ls`, or you go there with `cd`, and then the prompt shows where you are. `pwd` prints the same in full.
+
+<Try>Go there, look round, and come home. Use Tab for the names.</Try>
+
+```console
+learner@gull:~$ cd /var/lib/station
+learner@gull:/var/lib/station$ ls
+readings
+learner@gull:/var/lib/station$ cd readings
+learner@gull:/var/lib/station/readings$ cd ..
+learner@gull:/var/lib/station$ cd ../../log
+learner@gull:/var/log$ cd -
+/var/lib/station
+learner@gull:/var/lib/station$ cd
+learner@gull:~$ pwd
+/home/learner
+```
+
+| You write | It means |
+|---|---|
+| `.` | the directory you are in |
+| `..` | the one above it |
+| `~` | your home directory; `~pat` is pat's |
+| `cd` alone | go home |
+| `cd -` | go back to where you were before |
+
+</Step>
+
+<Step>
+
+## Absolute and relative paths
+
+A path is a list of names with slashes between them. The first character decides where it starts.
+
+- An <Term def="A path that starts with a slash. It is read from the root of the tree, so it means the same wherever you are.">absolute path</Term> starts with `/`, the root of the tree. It means the same file wherever you are.
+- A <Term def="A path that does not start with a slash. It is read from the current directory.">relative path</Term> starts with anything else, and is read from the directory you are in.
+
+`..` is a name like any other, so it can stand anywhere in a path: `/var/log/../lib` is `/var/lib`.
+
+<Quiz multiple>
+
+You are in `/var/lib/station`. The file `/etc/hostname` holds the machine's name. Which of these print it? Try them.
+
+<Option feedback="No slash at the start, so it is read from where you are: /var/lib/station/etc/hostname. There is no such file.">`cat etc/hostname`</Option>
+<Option correct>`cat ~/../../etc/hostname`</Option>
+<Option correct>`cat ../../../etc/hostname`</Option>
+<Option feedback="One .. goes up one level, to /var/lib. The root is three levels up from here.">`cat ../etc/hostname`</Option>
+
+<Explain>
+
+From `/var/lib/station` it is three levels up to the root, and from `/home/learner` two. One `..` too many does no harm: above the root there is only the root again.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The current directory belongs to a process
+
+The kernel keeps one current directory for every running process, and looks up each relative path from there. It shows you which: `/proc/PID/cwd` leads to the current directory of process PID, and the shell replaces `$$` with its own process ID.
+
+```console
+learner@gull:~$ cd /var/log
+learner@gull:/var/log$ readlink /proc/$$/cwd
+/var/log
+learner@gull:/var/log$ type cd
+cd is a shell builtin
+```
+
+`type` says what a command's name stands for. `station-collect` is a program in a file. `cd` is not: it is part of bash.
+
+<Quiz>
+
+You are in `/var/log`. The line `bash -c 'cd /tmp; pwd'` starts a second bash, which runs the two commands and ends. It prints `/tmp`. Where is your own shell now?
+
+<Option feedback="The second bash is a process of its own. It changed its own current directory, and then it ended.">In `/tmp`</Option>
+<Option correct>Still in `/var/log`</Option>
+<Option feedback="Only cd without an argument goes home, and your shell ran no cd at all.">In your home directory</Option>
+
+<Explain>
+
+A process can change its own current directory, and nobody else's. If `cd` were a program, it would start, move itself, and end, and your shell would not have moved. So `cd` has to be done by the shell itself. The first Unix that started programs this way got it wrong: <See item="unix-history/multics-to-unix" /> tells how. {/* F-U38 */}
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## One tree, several filesystems
+
+Linux has no drive letters. A <Term def="A set of files and directories with its own storage and its own rules: on a disk, in memory, or made up by the kernel.">filesystem</Term> is attached at a directory, which is called <Term def="To attach a filesystem at a directory. From then on, that directory shows what the filesystem holds.">mounting</Term> it, and from then on its files are part of the tree. `df` says which filesystem a path is on:
+
+```console
+learner@gull:~$ df -h / /proc /run /dev
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda        1.9G  1.4G  528M  73% /
+proc               0     0     0    - /proc
+tmpfs            23M  240K   22M   2% /run
+udev            103M     0  103M   0% /dev
+```
+
+Only the first of these is on the disk, `/dev/sda`. `/run` and `/dev` are kept in memory. `/proc` takes no room anywhere: the kernel makes up its files as you read them. A second disk would turn up in the same way, as a directory. <See item="storage/filesystems-and-mounts" start /> adds one.
+
+<MachineAnswer compute="tmp-type" kind="text" hint="findmnt takes a directory and shows what is mounted there. Read the column FSTYPE." explain="`findmnt /tmp` says `tmpfs`: a filesystem that keeps its files in memory. So `/tmp` is empty again after a restart, and a large file there uses up some of gull's 256 MB of memory.">
+
+`findmnt` shows one mount in more detail, with the type of the filesystem. Which type is mounted at `/tmp`?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## What lives where
+
+The top level looks much the same on every distribution. The rules are written down in the <Term def="The document that says what each directory at the top of a Linux system is for. Most distributions follow it.">Filesystem Hierarchy Standard</Term>, {/* F-D09 */} and `man hier` is a short version. Three questions explain nearly all of it: who writes there, does it survive a restart, and does it belong in a backup?
+
+<Try>Run `cd /var/log`, then `cd /run`, and watch the map follow your shell. Select a directory to see what it is for.</Try>
+
+<TreeMap />
+
+<Sort
+  buckets={["Back it up", "Install it again", "Gone after a restart"]}
+  items={[
+    { text: "The settings in /etc/station", bucket: "Back it up" },
+    { text: "strace, which came in a package", bucket: "Install it again" },
+    { text: "A lock file in /run", bucket: "Gone after a restart" },
+    { text: "The readings in /var/lib", bucket: "Back it up" },
+    { text: "The collector, in /usr/local/bin", bucket: "Back it up" },
+    { text: "Your notes in /tmp", bucket: "Gone after a restart" },
+  ]}
+  explain="Settings and data exist once, so they need a copy. Everything a package brought can be installed again. A program in /usr/local came from no package: dpkg -S finds no owner for it. So it needs a copy too, and it is easy to forget: gull's own nightly backup leaves it out."
+>
+
+You are deciding what gull's backup has to hold. Sort these.
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## One directory with two names
+
+```console
+learner@gull:~$ cd /
+learner@gull:/$ ls -ld bin lib
+lrwxrwxrwx 1 root root 7 Nov  8 20:20 bin -> usr/bin
+lrwxrwxrwx 1 root root 7 Nov  8 20:20 lib -> usr/lib
+```
+
+The `l` at the start says link. `/bin` holds no files: it is a name that leads to `/usr/bin`. Your shell remembers the name you used, and the kernel knows only the directory:
+
+```console
+learner@gull:/$ cd /bin
+learner@gull:/bin$ pwd
+/bin
+learner@gull:/bin$ readlink /proc/$$/cwd
+/usr/bin
+```
+
+<Quiz>
+
+One script starts with `#!/bin/bash`, another with `#!/usr/bin/bash`: each names the program that is to run it. What is the difference on gull?
+
+<Option feedback="The link is followed whenever the path is used, by any program.">The first one fails, because `/bin` is a link and not a directory</Option>
+<Option feedback="There is one file. Run realpath /bin/bash: it follows every link and prints where you end up.">There are two copies of bash, and an update replaces both</Option>
+<Option correct>None. Both paths lead to the same file</Option>
+
+<Explain>
+
+Older scripts say `/bin/bash`, and the link keeps them working. On a system that has not merged the two, only one of the paths may exist, which is one reason for a script that runs on one machine and not on another.
+
+</Explain>
+
+</Quiz>
+
+<Callout tone="note" title="Why there were two">
+
+Around 1973, `/bin` outgrew the small, fast disk that Unix ran from: 256 KB. The programs that no longer fitted went onto the second disk, which was mounted at `/usr` and held the users' own files. {/* F-U14 */} That is why a directory named after users is full of programs. The disk is long gone. Both names are still in use.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Your turn
+
+You find an unfamiliar program on a server. Before you can look after it, you need three places: the program, its settings and its data.
+
+`type NAME` says which file a command runs. Its manual page, if it has one, names its files.
+
+<TaskCheck lab="paths">
+
+Find where the collector, `station-collect`, keeps its program, its settings and its data. Write the three absolute paths, one to a line, into `~/paths.txt`.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Guess from the map first: a program installed by hand, settings, data that a program writes. Then look whether you are right.</Hint>
+
+<Hint>`type station-collect` finds the program. In `man station-collect`, the part called FILES has the other two.</Hint>
+
+<Hint>`echo /usr/local/bin/station-collect > ~/paths.txt` writes the first line, and `>>` adds to the end: `echo /etc/station/station.conf >> ~/paths.txt`, then `echo /var/lib/station/readings >> ~/paths.txt`. Look at the result with `cat ~/paths.txt`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+A script contains the line `cat stations.txt`. It works when you run it in `~/reports`. When the scheduler, cron, runs it at night, it says `cat: stations.txt: No such file or directory`. Why?
+
+<Option feedback="Then cat would say Permission denied. The kernel looked for the name and did not find it.">cron may not read the file</Option>
+<Option correct>cron starts it in another directory, and the path is relative</Option>
+<Option feedback="It is cat that speaks, so the script was found and started, and cat too.">cron cannot find the script</Option>
+
+<Explain>
+
+A new process starts in the current directory of the one that started it. For you that was `~/reports`, and cron starts your jobs in your home directory. A relative path is right in one directory only, so scripts and settings files use absolute paths.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A path that starts with `/` is read from the root. Any other is read from the current directory, which the kernel keeps for each process.
+- There is one tree. Disks, memory and the kernel's own files are mounted at directories in it.
+- `/etc` holds settings, `/var` what programs write, `/usr` what packages installed, `/usr/local` what was installed by hand.
+- Ask of any file: who writes it, does it survive a restart, does it need a backup?
+
+</Recap>
+
+<Reveal label="Optional: on your own Linux">
+
+Run `df -h` and `ls -ld /bin /tmp`. You will probably find more filesystems, among them one for `/boot/efi`, and `/tmp` may be on the disk. Under WSL your Windows drives are mounted at `/mnt/c` and so on: the drive letter has become a directory.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

@@ -1,0 +1,301 @@
+<Lesson machine>
+
+<Step>
+
+`~/incoming` holds exports from the station: an hour or two of readings each, saved as `.csv`. Before you sort them out, practise in a directory of your own. `mkdir` makes one. With `-p` it also makes any missing directory on the way, and does not complain about one that exists.
+
+<Try>Copy `about-gull.txt` twice, once with `-p`, and compare the dates.</Try>
+
+```console
+learner@gull:~$ mkdir -p ~/try
+learner@gull:~$ cd ~/try
+learner@gull:~/try$ cp ~/about-gull.txt a
+learner@gull:~/try$ cp -p ~/about-gull.txt b
+learner@gull:~/try$ ls -l
+total 8
+-rw-r--r-- 1 learner learner 483 Dec 29 09:00 a
+-rw-r--r-- 1 learner learner 483 Mar 14  2025 b
+```
+
+The contents are the same. `a` is a new file, so it has the time at which it was made. `-p` (`--preserve`) also copies the time and the permissions. That matters for data: the time is often the only record of when a file was made, and backup programs compare times to find what has changed.
+
+`cp` refuses a directory unless you add `-r`, which copies everything in it as well. `-a` (`--archive`) is `-r` and `-p` together, and keeps links as links.
+
+</Step>
+
+<Step>
+
+## Moving and renaming
+
+`mv` moves a file, and renaming is the same thing: the file gets another path. Which of the two happens depends on the last argument.
+
+- If it is a directory that exists, the files go **into** it, under their own names.
+- If not, it is the **new name**, and only one file can have it.
+
+```console
+learner@gull:~/try$ touch one two
+learner@gull:~/try$ mv one two old
+mv: target 'old': No such file or directory
+learner@gull:~/try$ mv one old
+learner@gull:~/try$ ls
+a  b  old  two
+```
+
+`touch` makes empty files. (On a file that exists, it sets the time to now.) There was no directory `old`, so the second `mv` renamed `one`. Write `old/`, with a slash, and `mv` stops instead: the slash says that you mean a directory.
+
+`cp` follows the same rule. Both replace a file that is in the way without a word. `-i` makes them ask first.
+
+<Quiz>
+
+`~/backup` does not exist. You run `cp -r ~/incoming ~/backup`, and a minute later you run it again. What does the second run do?
+
+<Option feedback="It would, if the target were the new name again. But now a directory called backup exists.">It copies the same files over the first copies</Option>
+<Option feedback="An existing directory is not in the way. It is a place to put things.">It stops, because `~/backup` exists</Option>
+<Option correct>It makes a second copy, `~/backup/incoming`</Option>
+
+<Explain>
+
+The first time, `backup` is the new name for the copy. The second time it is a directory that exists, so `incoming` goes into it. A script that is run twice falls into this. `cp -r ~/incoming/. ~/backup`, with the directory made beforehand, does the same thing each time.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Wildcards belong to the shell
+
+A <Term def="A pattern in a command line that the shell replaces with the names of the files that match it. Also called a glob.">wildcard</Term> stands for file names. `*` matches any characters, `?` exactly one, and `[5-7]` one from the list. The shell replaces the pattern with the matching names **before** it starts the command. `echo` only prints its arguments, so it shows what a command would get. `printf` can put each in brackets:
+
+```console
+learner@gull:~/try$ cd ~/incoming
+learner@gull:~/incoming$ echo *gale.csv
+gull 2026-12-08 gale.csv gull 2026-12-20 gale.csv
+learner@gull:~/incoming$ printf '<%s>\n' *gale.csv
+<gull 2026-12-08 gale.csv>
+<gull 2026-12-20 gale.csv>
+learner@gull:~/incoming$ cat *.bak
+cat: '*.bak': No such file or directory
+```
+
+Each match arrives as one argument, spaces and all. When nothing matches, bash leaves the pattern as it is, and `cat` looks for a file whose name is `*.bak`.
+
+<Quiz>
+
+A directory holds two files, `feb.csv` and `jan.csv`. You type `cp *.csv`, press Enter, and notice that you forgot to say where to. What has happened?
+
+<Option feedback="cp says that when it gets one argument. How many did it get?">Nothing. `cp` says that the destination is missing</Option>
+<Option correct>`jan.csv` now has the contents of `feb.csv`</Option>
+<Option feedback="cp never saw the pattern. It saw two names, and the last one is the destination.">Both files were copied onto themselves</Option>
+<Option feedback="The pattern had matches, so it was replaced by them.">There is a new file called `*.csv`</Option>
+
+<Explain>
+
+The shell sorts the names and runs `cp feb.csv jan.csv`. `cp` cannot know that you typed a pattern. Nearly everything odd about wildcards comes from this: ask what the command received, and put `echo` in front of the line to find out.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Names that get in the way
+
+A file name may hold any character except a slash and the null byte. Two kinds cause trouble. First, spaces, because the shell splits the line at them:
+
+```console
+learner@gull:~/incoming$ cp *08*.csv ~/try
+learner@gull:~/incoming$ cd ~/try
+learner@gull:~/try$ cat gull 2026-12-08 gale.csv
+cat: gull: No such file or directory
+cat: 2026-12-08: No such file or directory
+cat: gale.csv: No such file or directory
+learner@gull:~/try$ rm "gull 2026-12-08 gale.csv"
+```
+
+The wildcard passed the name on whole. Typed by hand it becomes three, unless quotes hold it together, as in the last line. Tab puts in what is needed for you.
+
+Second, names that start with a hyphen, because the program takes them for options. Here is a file called `-l`:
+
+```console
+learner@gull:~/try$ touch ./-l
+learner@gull:~/try$ ls *
+-rw-r--r-- 1 learner learner 483 Dec 29 09:00 a
+-rw-r--r-- 1 learner learner 483 Mar 14  2025 b
+-rw-rw-r-- 1 learner learner   0 Dec 29 09:00 old
+-rw-rw-r-- 1 learner learner   0 Dec 29 09:00 two
+```
+
+`ls` got `-l` among its arguments, and obeyed. Two things stop that: `./-l`, which no longer starts with a hyphen, and `--`, which tells most programs that no more options follow.
+
+<Quiz multiple>
+
+`touch ./-rf` makes a file called `-rf`. Which of these delete it, and nothing else? Try them in `~/try`.
+
+<Option feedback="No file is named here, only the options -r and -f. And -f keeps rm from complaining, so it looks as if it had worked.">`rm -rf`</Option>
+<Option correct>`rm ./-rf`</Option>
+<Option feedback="The shell removes the quotes before it starts rm, which still gets -rf and still reads two options.">`rm "-rf"`</Option>
+<Option correct>`rm -- -rf`</Option>
+
+<Explain>
+
+Quotes protect a word from the shell. They cannot protect it from the program. In scripts, write `--` before names that come from somewhere else: `rm -- "$file"`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Deleting, and what `*` leaves out
+
+`rm` deletes files, `rmdir` an empty directory, and `rm -r` a directory with everything in it. There is no bin to fetch things back from. So:
+
+- **Look first.** Run `ls` or `echo` with the same pattern, then bring the line back with Up and change the command.
+- **Ask.** `rm -i` wants a `y` for each file.
+- **Move instead.** `mv` into a directory called `bad`, and delete that next month.
+
+`ls` leaves out names that start with a dot, and so does `*`. These are <Term def="A file whose name starts with a dot. ls leaves it out unless you add -a or -A. Nothing else about it is special.">hidden files</Term>. `ls -A` shows them. Hiding is a habit of these programs and not a protection: anybody who may read the directory can list them.
+
+<Quiz>
+
+In `~/incoming` you want to delete the unfinished exports, and type `rm * .tmp`, with a space too many. What is left there?
+
+<Option feedback="That was the plan. But the space makes two arguments: * on its own, and .tmp.">Everything except the `.tmp` files</Option>
+<Option feedback="* leaves something out, and rm refuses something too.">Nothing</Option>
+<Option correct>The hidden files and the directories</Option>
+<Option feedback="rm deletes what it can, and complains about the rest.">Everything. `rm` stops at the error</Option>
+
+<Explain>
+
+`*` becomes every name without a dot in front. `rm` deletes the files, refuses the directory `older`, and at the end says that there is no file called `.tmp`. With `-r`, the directory would have gone too.
+
+</Explain>
+
+</Quiz>
+
+<Callout tone="note" title="Hidden by accident">
+
+According to Rob Pike, who joined Bell Labs later, either Ken Thompson or Dennis Ritchie wanted `ls` to leave out `.` and `..`, and tested only whether a name starts with a dot. "I'm pretty sure the concept of a hidden file was an unintended consequence," he wrote. {/* F-U16 */}
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Finding files
+
+`find` starts at a directory, goes through everything below it, hidden or not, and prints each path that passes the tests.
+
+| Test | True for |
+|---|---|
+| `-name '*.conf'` | names that match a pattern |
+| `-type f`, `-type d` | files, directories |
+| `-size +10M` | more than 10 MiB (`k` is KiB) |
+| `-mtime -7`, `-mmin -5` | changed in the last 7 days, 5 minutes |
+| `-newer FILE` | changed after FILE was |
+
+**Quote the pattern.** It is meant for `find`. Without quotes the shell gets to it first:
+
+```console
+learner@gull:~/try$ cd ~/incoming/older
+learner@gull:~/incoming/older$ find ~ -name *-0*
+/home/learner/incoming/older/gull-2026-12-01.csv
+learner@gull:~/incoming/older$ find ~ -name '*-0*'
+/home/learner/incoming/gull 2026-12-08 gale.csv
+/home/learner/incoming/older/gull-2026-12-01.csv
+```
+
+The first line missed a file and gave no error. One name here matched, so `find` was asked for exactly that name.
+
+<MachineAnswer compute="large-files" hint="Start at /var/lib/station, and use two tests: -type f and -size +1500k. Then count the lines." explain="`find /var/lib/station -type f -size +1500k` prints three paths, all of them compressed months. Tests stand side by side, and a file has to pass them all.">
+
+How many files under `/var/lib/station` are larger than 1500 KiB?
+
+</MachineAnswer>
+
+<Reveal label="Limits, errors, and running a command on what was found">
+
+`-maxdepth 1` stays in the first directory. It comes before the tests.
+
+As an ordinary user you may not look everywhere, and `find /etc -name 'station*'` complains about each directory it cannot open. `2>/dev/null` at the end throws the error messages away. <See item="text-processing/streams-and-redirection" start /> explains how.
+
+`-exec COMMAND {} +` runs a command with the paths in place of `{}`, as many at once as fit. Spaces in the names do no harm, because no shell reads them:
+
+```sh
+find ~/incoming -name '*.tmp' -exec ls -l {} +
+```
+
+`-delete` deletes what was found. Run the same line without it first.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your turn
+
+`~/incoming` holds eleven exports ending in `.csv`, two of them in the directory `older`, and three ending in `.tmp` that broke off before they were finished. The previous administrator, pat, also left you a note.
+
+<TaskCheck lab="archive">
+
+1. Copy all eleven exports into `~/archive`, with their times. The originals stay where they are.
+2. Move the three `.tmp` files into `~/incoming/bad`.
+3. Find the note. Its name has `handover` in it, and it is somewhere in your home directory. Write its absolute path into `~/found.txt`.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>None of the directories exists yet. And which files does `*.csv` match when you are in `~/incoming`?</Hint>
+
+<Hint>`*.csv` does not look into `older`, so name that pattern as well, or let `find` do it. For the note, remember that `find` prints paths that begin the way its starting point does.</Hint>
+
+<Hint>In `~/incoming`, run `mkdir -p ~/archive bad`, then `cp -p *.csv older/*.csv ~/archive` and `mv *.tmp bad/`. For the note: `find ~ -name '*handover*' > ~/found.txt`. The shell turns `~` into `/home/learner`, so the path is absolute.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+Read the note with `cat`. It says where the backup script is and what starts the station's programs. You will need both.
+
+<Quiz>
+
+cron runs a script that lies in `/usr/local/sbin`. Its only line is `rm *.tmp`. In which directory are files deleted?
+
+<Option feedback="A script is only a file that bash reads. Where it lies has no effect on where it runs.">In `/usr/local/sbin`, where the script is</Option>
+<Option feedback="A pattern without a slash is matched in one directory. Only find goes down the tree.">Everywhere below `/`</Option>
+<Option correct>In the current directory of the process that runs it</Option>
+<Option feedback="The shell that runs the script replaces patterns as yours does.">Nowhere. Wildcards work only at a prompt</Option>
+
+<Explain>
+
+`*.tmp` is a relative path, and as in <See item="filesystem/the-tree" /> it is read from the current directory of the process: for a job of cron's, the user's home directory. A script that deletes should say where: `rm /var/tmp/station/*.tmp`.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `cp -p` keeps the time, and `cp -a` copies a whole directory with everything about it.
+- For `cp` and `mv`, a last argument that is an existing directory means "into it". Anything else is a new name.
+- The shell replaces wildcards before the command starts. `echo` shows what the command will get.
+- Quote names with spaces, and put `./` or `--` before names that start with a hyphen.
+- `rm` cannot be undone. `find` searches a whole tree, and its patterns need quotes.
+
+</Recap>
+
+</Step>
+
+</Lesson>

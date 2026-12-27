@@ -28,7 +28,8 @@ adult reader, real questions about a real machine, the mechanism underneath, no 
 - Every transcript is copied from the machine with `lab/session.mjs`. Never write output from memory. Before you claim that a tool does something, run it there. If the brief says something the machine does not do, the machine is right: follow it and say so in your report.
 - Numbers that differ from learner to learner (PIDs, inode numbers, times) are fine in a transcript when the text says that theirs will differ.
 - Historical and current claims come from `docs/curriculum/linux/facts.md` alone, cited as `{/* F-… */}`. If a fact is missing, leave the claim out and list it in your report. Do not edit that file.
-- Lines of code and output under about 55 characters where you can, since the column beside the terminal is narrow. Files you put on the machine: 72 columns or fewer.
+- Lines of code and output of 52 characters or fewer where you can: that is what fits beside the terminal at 1280 px (a phone shows 31). Files you put on the machine: 72 columns or fewer.
+- `lab/session.mjs` waits for ever at a question (a password, `rm -i`). Send what is typed there with `keys:`.
 
 ## Style
 

@@ -22,11 +22,12 @@ Tried on the machine on 27 December 2026 and true there: everything marked (trie
 
 ## 7.1 How bash reads a command line (`expansion-and-quoting`, lesson, 15 min)
 
-- **Opens on** a directory with three files, one of them named `-rf`. Prediction: what does `rm *` do? (tried: it removes the other two, asks nothing, and leaves `-rf`). `rm` never sees a `*`. bash replaces it by the names, and one of the names looks like an option. `rm -- *` or `rm ./*`.
+- **What 3.2 has done:** wildcards are replaced by the shell before the command starts, `echo` and `printf '<%s>\n'` show the arguments, names with spaces typed by hand, names that start with a hyphen, `--`, `cp *.csv`. Do not teach these again. New here: a name that comes **out of a variable**, and the order of all the steps.
+- **Opens on** `f="gust log.csv"`, a file with that name, and `wc -l $f`, which looks for two files (tried), although the quotes were there when the variable was set. Prediction first.
 - **The order,** and it explains everything that follows: the line is cut into words and operators; braces; then tilde, variables, `$((…))` and `$(…)` from left to right; then **the results of these are split** at the characters in `IFS`; then `*`, `?` and `[…]` become names; then the quotes go. After that bash looks for the program. The program gets a list of strings and does not know how you typed them.
 - **`<ExpansionView gate />`**, the interactive below: the learner's own line, stage by stage.
 - **Look for yourself:** `set -x` prints the result (tried), and `printf '<%s>\n' …` shows where the words end. Use the second from here on.
-- **Splitting.** `f="gust log.csv"; wc -l $f` looks for two files (tried). `"$f"` is one word, always. Rule: quote every expansion, unless you want it split and can say why.
+- **Splitting.** It happens after the variable has been replaced, and it knows nothing of the quotes in the assignment. `"$f"` is one word, always. Rule: quote every expansion, unless you want it split and can say why.
 - **The three kinds of quoting.** `'…'` nothing happens inside; `"…"` variables and `$(…)` happen, splitting and names do not; `\` for one character. A table of `echo $v`, `"$v"`, `'$v'` with `v="*"`.
 - **Order makes surprises** (tried): `n=3; echo {1..$n}` prints `{1..3}`, because braces come first. `echo *.nothing` prints `*.nothing`: with no match the pattern stays. `"~"` is a tilde. Take one as a prediction and put the others in a `<Reveal>`.
 - **What one space costs:** the installer line of 2011 (F-A36), exactly as it stood. Ask which argument does the damage.
