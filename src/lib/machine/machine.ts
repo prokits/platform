@@ -121,6 +121,8 @@ async function begin(): Promise<void> {
       ),
     );
     if (mine !== generation) return;
+    // desk was saved in the morning. It goes by gull's clock from the first second.
+    if (desk.engine && gull.engine && gull.engine.now() > desk.engine.now()) await desk.engine.setClock(gull.engine.now());
     desk.home ??= kept?.desk ?? null;
     set({ progress: 0.97 });
     await openLab(lab);

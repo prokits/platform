@@ -153,7 +153,9 @@ All of them run as root under `bash`, after `lab/agent/lib.sh`, which gives `sta
   `leaves.sh`: it looks whether that work is there and in order, leaves it alone if it is, and otherwise does it, quietly and
   in a few seconds. A lesson that relies on it names it in a line of its own `setup.sh`:
   `# after: systemd/writing-a-service systemd/the-journal`. Those scripts then run first, in that order
-  (`src/lib/course/lab-setup.ts`). Name every lesson it needs; a `# after:` is not followed further back. The test runs
+  (`src/lib/course/lab-setup.ts`). Name every lesson it needs; a `# after:` is not followed further back. In chapters 11 to 16 every
+  lesson after 11.2 begins that line with `networking/dns`: 11.2 gives desk a wrong address for gull, and its `leaves.sh`
+  takes it away again if the task was skipped. The test runs
   `leaves.sh` twice and requires every check of its own lesson to pass afterwards. If some of the work takes too long for that
   and no later lesson needs it, leave it out and say so in a line `# only a part: without the upgrade`: the test then does not
   ask the check.

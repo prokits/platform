@@ -80,9 +80,14 @@ function reduce(state: UiState, event: UiEvent): UiState {
   }
 }
 
-function isEditable(target: EventTarget | null): boolean {
+/**
+ * Whether Enter belongs to what has the focus. A control marked `data-enter-passthrough` leaves it to the lesson. So do those
+ * inside a marked interactive, but only when they were just clicked: somebody who came with the keyboard wants to press them.
+ */
+function takesEnter(target: EventTarget | null, clicked: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  if (target.closest("[data-enter-passthrough]")) return false;
+  const marked = target.closest("[data-enter-passthrough]");
+  if (marked && (marked === target || (clicked instanceof Node && target.contains(clicked)))) return false;
   if (target.isContentEditable) return true;
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "A" || target.closest(".cm-editor") !== null;
@@ -107,6 +112,8 @@ export function Lesson({ children, labs, machine = false }: { children: ReactNod
   const [ui, dispatch] = useReducer(reduce, {});
   const stepRefs = useRef<(HTMLElement | null)[]>([]);
   const justAdvanced = useRef(false);
+  /** What was clicked, if no key has been pressed since. */
+  const clicked = useRef<EventTarget | null>(null);
   const [revealed, setRevealed] = useState(-1);
   // Author preview: /learn/<chapter>/<lesson>?preview=all lays out every step at once, with no gating and no
   // progress saved. It exists so a whole lesson can be read and screenshotted in one pass.
@@ -195,13 +202,19 @@ export function Lesson({ children, labs, machine = false }: { children: ReactNod
   // Enter runs the primary action, unless the learner is typing or has focus on another control.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Enter") clicked.current = null;
       if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      if (previewAll || event.defaultPrevented || isEditable(event.target)) return;
+      if (previewAll || event.defaultPrevented || takesEnter(event.target, clicked.current)) return;
       event.preventDefault();
       primary();
     };
+    const onPointer = (event: PointerEvent) => void (clicked.current = event.target);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer);
+    };
   }, [primary, previewAll]);
 
   const restart = () => {
