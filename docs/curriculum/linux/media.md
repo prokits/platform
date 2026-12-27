@@ -167,7 +167,7 @@ On the course machine the C library implements `fork` with `clone`. The trace sh
 | 5 | 52 to 68 | Second case: `desk` sends to 192.0.2.10, off the network. The parcel's MAC label says "router" while the IP label still says 192.0.2.10; at the router the MAC label is replaced | "For a host elsewhere, the IP address stays the same all the way. The MAC address changes at every hop." |
 | 6 | 68 to 80 | Both labels side by side | "IP says where the packet is going. MAC says which machine carries it next." |
 
-**Fallback.** `<RouteTable>` and `<PacketView>` (section 5.2) on the learner's own capture.
+**Fallback.** `<RouteTable>` and `<WireView>` (section 5.2) on the learner's own capture.
 
 ### V8 `public-key-login`: Public-key login (12.2, step 3, 70 s)
 
@@ -375,8 +375,8 @@ Built once in `src/components/linux/`, used by several items. Each reads the lea
 | `<ProcessTree>` | The process tree, live: PID, parent, user, state, command; select one to see its descriptors, cgroup and namespaces | `ps -eo ... --forest`, `/proc` | 6.1 (V6 `fork-exec` fallback), 6.4, 8.1, 21.1, 21.2 | 2 |
 | `<UnitGraph>` | A unit's dependencies and ordering, with each unit's state | `systemctl list-dependencies`, `systemctl show` | 8.1, 8.3, 19.1 | 3 |
 | `<DiskMap>` | Disks, partitions, LVM volumes, RAID members, file systems and mount points, as bands on drives | `lsblk --json`, `pvs`, `vgs`, `lvs`, `/proc/mdstat` | 10.2, 10.3, 10.6, 10.7 | 3 |
-| `<RouteTable>` | The routing table; type a destination and see which route matches and why (longest prefix) | `ip -json route` | 11.1, 11.5, 21.3 | 4 |
-| `<PacketView>` | A captured packet layer by layer: Ethernet, IP, TCP or UDP, and the payload | a `tcpdump -w` file on the machine | 11.1, 11.4, 13.1, 14.3 | 4 |
+| `<RouteTable>` | Built. The routing table of `desk` or `gull`, longest prefix first; type a destination and see bit by bit which routes fit and which decides | `ip -json addr`, `ip -json route` | 11.1, 11.5, 21.3 | 4 |
+| `<WireView>` | Built. Every frame on the lab's network as it passes, as a ladder between the computers; one opened shows Ethernet, IP, TCP or UDP and the payload inside each other, with the bytes. With `file`, the same for a capture that `tcpdump -w` made | the page's own network, or a capture file on the machine | 11.1 to 11.5, 12.1, 13.1, 13.3, 14.3 | 4 |
 | `<NetfilterPath>` | The learner's nftables ruleset as chains on netfilter's hooks; send a test packet and watch which rule decides | `nft -j list ruleset` | 14.3, 21.3 (V10 fallback) | 4 |
 | `<TlsChain>` | A certificate chain from the learner's own certificates: names, issuers, dates, the signature on each link | `openssl x509 -text` on the certificates made in 13.4 | 13.3, 13.4 (V9 fallback) | 4 |
 | `<TraceView>` | An strace output file with each line explained (call, arguments, result, error), failures marked, and a filter by call class | a trace file on the machine | 17.2, 17.3, 17.4, 23.2 | 5 |

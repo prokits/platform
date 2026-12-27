@@ -1,11 +1,12 @@
 "use client";
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Stage } from "@/components/stage";
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Stage, type StageStatus } from "@/components/stage";
 import { cn } from "@/lib/cn";
 import { machine, useMachine } from "@/lib/machine/machine";
-import { type Kind, type Layer, type Row, type Sight, type Station, Wire, layers } from "./room/frames";
-import { Gate, labControls, machineFailed } from "./room/shared";
+import type { Host } from "@/lib/machine/states";
+import { type Kind, type Layer, type Row, type Sight, type Station, Wire, layers, readCapture } from "./room/frames";
+import { Gate, labControls, machineFailed, useReading } from "./room/shared";
 import { recordedWire } from "./room/wire-recording";
 
 export type WireViewProps = {
@@ -13,6 +14,9 @@ export type WireViewProps = {
   gate?: Sight;
   /** Kinds that are switched off to begin with. */
   hide?: Kind[];
+  /** Show a file that tcpdump wrote instead of what passes now: "~/web.pcap". `on` is the computer it is on. */
+  file?: string;
+  on?: Host;
 };
 
 const hints: Record<string, string> = {
@@ -61,7 +65,7 @@ let recorded: Row[] | undefined;
 function example(): Row[] {
   if (!recorded) {
     const wire = new Wire();
-    for (const [at, frame] of recordedWire) wire.add(Uint8Array.from(atob(frame), (c) => c.charCodeAt(0)), at);
+    for (const [at, frame] of recordedWire) wire.add(unpack(frame), at);
     recorded = wire.rows;
   }
   return recorded;
@@ -214,37 +218,79 @@ function Details({ row }: { row: Row }) {
   );
 }
 
-export function WireView({ gate, hide = ["ntp"] }: WireViewProps) {
+const nothing: ReadonlySet<string> = new Set();
+const unpack = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+export function WireView({ file, on, ...props }: WireViewProps) {
+  return file ? <CapturedWire file={file} on={on} {...props} /> : <LiveWire {...props} />;
+}
+
+function LiveWire(props: WireViewProps) {
+  const live = useMachine().phase === "ready";
+  const { rows, seen, clear } = useWire(live);
+  return (
+    <Ladder {...props} rows={live ? rows : example()} seen={live ? seen : nothing} follows={live} clear={live && rows.length ? clear : undefined}
+      status={live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Recorded example" }}
+      empty="Nothing has passed yet. Run a command in the terminal and its packets appear here." />
+  );
+}
+
+const PATH = 'read -r f; f=${f/#\\~/\\/home\\/learner}; ';
+/** Look every other second whether the file has changed, and fetch it only then. */
+const stampQuery = `${PATH}stat -c '%Y %s' -- "$f" 2> /dev/null || echo none`;
+const fileQuery = `${PATH}head -c 98304 -- "$f" 2> /dev/null | base64 -w 0`;
+
+function CapturedWire({ file, on = "gull", ...props }: WireViewProps & { file: string }) {
+  const { ref, text: stamp } = useReading(stampQuery, `${file}\n`, "poll", 2000, on);
+  const there = stamp !== undefined && stamp.trim() !== "none";
+  const { ref: inner, text } = useReading(fileQuery, there ? `${file}\n${stamp}` : "\n", "search", 0, on);
+  const { rows, seen, strange } = useMemo(() => {
+    const frames = there && text && /^[\w+/=\s]+$/.test(text) ? readCapture(unpack(text)) : [];
+    const wire = new Wire(1000);
+    for (const [ms, frame] of frames ?? []) wire.add(frame, ms);
+    return { rows: wire.rows, seen: wire.seen, strange: frames === null };
+  }, [text, there]);
+  return (
+    <div ref={ref}>
+      <div ref={inner}>
+        <Ladder {...props} captured rows={stamp === undefined ? example() : rows} seen={seen}
+          status={stamp === undefined ? { tone: "ink", text: "Recorded example" } : { tone: there ? "accent" : "ink", text: <span className="font-mono">{file}</span> }}
+          empty={strange ? "This file does not hold Ethernet frames. Capture on eth0." : there ? "There is no packet in this file yet. tcpdump may keep them back until it stops." : `There is no file ${file} on ${on} yet.`} />
+      </div>
+    </div>
+  );
+}
+
+type LadderProps = Pick<WireViewProps, "gate" | "hide"> & { rows: Row[]; seen: ReadonlySet<string>; captured?: boolean; follows?: boolean; clear?: () => void; status: StageStatus; empty: ReactNode };
+
+function Ladder({ gate, hide = ["ntp"], rows: all, seen, captured = false, follows = false, clear, status, empty }: LadderProps) {
   const { phase, hosts } = useMachine();
-  const live = phase === "ready";
-  const { rows: heard, seen, clear } = useWire(live);
   const [hidden, setHidden] = useState<Kind[]>(hide);
   const [picked, setPicked] = useState<number>();
   const box = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
 
-  const all = live ? heard : example();
   const rows = all.filter((row) => !hidden.includes(row.kind));
   const row = picked === undefined ? undefined : rows.find((r) => r.id === picked);
-  const present = order.filter((s) => (s === "desk" ? !live || hosts.includes("desk") : s !== "stranger") || all.some((r) => r.from === s || r.to === s));
+  const present = order.filter((s) => (s === "desk" ? hosts.includes("desk") : s !== "stranger") || all.some((r) => r.from === s || r.to === s));
   const places = new Map(present.map((s, i) => [s, ((i + 0.5) / present.length) * 100]));
   const last = rows[rows.length - 1];
 
   // Stay at the newest packet, unless the learner has scrolled up to an older one.
   useLayoutEffect(() => {
     const el = box.current;
-    if (el && live && follow.current) el.scrollTop = el.scrollHeight;
-  }, [last, live]);
+    if (el && follows && follow.current) el.scrollTop = el.scrollHeight;
+  }, [last, follows]);
 
   return (
     <div className="min-w-0" data-enter-passthrough>
-      {gate && <Gate done={live && seen.has(gate)} hint={hints[gate.split(":")[0]]} />}
+      {gate && <Gate done={seen.has(gate)} hint={hints[gate.split(":")[0]]} />}
       <Stage title="On the wire" aspect="auto" backdrop="plain" className={labControls} controlColumns={1}
-        status={live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Recorded example" }}
-        onReset={live && heard.length ? () => { clear(); setPicked(undefined); follow.current = true; } : undefined}
+        status={status}
+        onReset={clear && (() => { clear(); setPicked(undefined); follow.current = true; })}
         caption={<>
           {phase === "failed" && `${machineFailed} `}
-          Every packet on the lab&apos;s network, with the milliseconds since the first of its group. A thick line carries data. Select a packet to open it.
+          Every packet {captured ? "in the file" : <>on the lab&apos;s network</>}, with the milliseconds since the first of its group. A thick line carries data. Select a packet to open it.
         </>}
         controls={
           <div role="group" aria-label="Kinds of packet shown" className="flex flex-wrap gap-1.5">
@@ -286,7 +332,7 @@ export function WireView({ gate, hide = ["ntp"] }: WireViewProps) {
             </div>
             {!rows.length && (
               <p className="absolute inset-x-6 top-1/3 mx-auto max-w-xs bg-surface p-3 text-center text-sm text-ink-2">
-                {all.length ? "Every kind that has passed is switched off below." : "Nothing has passed yet. Run a command in the terminal and its packets appear here."}
+                {all.length ? "Every kind that has passed is switched off below." : empty}
               </p>
             )}
           </div>

@@ -9,6 +9,7 @@ import { ProcessTree } from "@/components/linux/process-tree";
 import { UnitGraph } from "@/components/linux/unit-graph";
 import { CgroupTree } from "@/components/linux/cgroup-tree";
 import { DiskMap } from "@/components/linux/disk-map";
+import { RouteTable } from "@/components/linux/route-table";
 import { WireView } from "@/components/linux/wire-view";
 import { ExpansionView } from "@/components/linux/expansion-view";
 import { MachineDock } from "@/components/linux/machine/dock";
@@ -41,6 +42,7 @@ export default function Page(props: Props) {
         <UnitGraph unit="ssh.service" gate />
         <CgroupTree gate />
         <DiskMap />
+        <RouteTable gate />
         <WireView />
         <ExpansionView gate />
         <ExpansionView

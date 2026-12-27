@@ -190,8 +190,6 @@ type Flow = {
   open: boolean;
 };
 
-/** How many rows are kept. Older ones go. */
-const KEEP = 160;
 
 /** Turns frames into rows, and remembers what has been seen. */
 export class Wire {
@@ -200,6 +198,12 @@ export class Wire {
   private readonly flows = new Map<string, Flow>();
   private readonly asked = new Set<string>();
   private next = 0;
+  private readonly keep: number;
+
+  /** `keep` is how many rows stay. Older ones go. */
+  constructor(keep = 160) {
+    this.keep = keep;
+  }
 
   add(frame: Uint8Array, at: number): void {
     const row = this.read(frame);
@@ -212,7 +216,7 @@ export class Wire {
       const third = this.rows[this.rows.length - 1];
       this.rows[this.rows.length - 1] = this.more(third, made);
     } else this.rows.push(made);
-    if (this.rows.length > KEEP) this.rows = this.rows.slice(-KEEP);
+    if (this.rows.length > this.keep) this.rows = this.rows.slice(-this.keep);
   }
 
   private more(a: Row, b: Row): Row {
@@ -312,6 +316,27 @@ export class Wire {
     if (sight) this.seen.add(sight);
     return { ...base, label: flags & FIN ? `${label}, FIN` : label, loaded: true, dull: dull && !(flags & FIN) };
   }
+}
+
+/** The frames of a file that `tcpdump -w` wrote, with the milliseconds since the first, or null if they are not Ethernet frames. */
+export function readCapture(file: Uint8Array): [ms: number, frame: Uint8Array][] | null {
+  if (file.length < 24) return [];
+  const view = new DataView(file.buffer, file.byteOffset, file.length);
+  const little = view.getUint8(0) !== 0xa1;
+  const fine = view.getUint32(0, little) === 0xa1b23c4d ? 1e6 : 1e3;
+  if (view.getUint32(20, little) !== 1) return null;
+  const out: [number, Uint8Array][] = [];
+  let start: number | undefined;
+  // The last frame may not be complete: tcpdump writes when its buffer is full.
+  for (let i = 24; i + 16 <= file.length;) {
+    const ms = view.getUint32(i, little) * 1000 + view.getUint32(i + 4, little) / fine;
+    const length = view.getUint32(i + 8, little);
+    if (i + 16 + length > file.length) break;
+    start ??= ms;
+    out.push([ms - start, file.subarray(i + 16, i + 16 + length)]);
+    i += 16 + length;
+  }
+  return out;
 }
 
 const optionNames: Record<number, (b: Uint8Array, i: number) => string> = {
