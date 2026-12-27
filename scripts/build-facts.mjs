@@ -20,6 +20,15 @@ const TO = join(ROOT, "content/linux-facts.ts");
 
 /** What each source is, and who wrote or published it. */
 const TITLES = {
+  // Networking
+  "https://www.rfc-editor.org/rfc/rfc826.txt": ["RFC 826: An Ethernet Address Resolution Protocol", "David C. Plummer, November 1982"],
+  "https://www.rfc-editor.org/rfc/rfc801.txt": ["RFC 801: NCP/TCP Transition Plan", "J. Postel, November 1981"],
+  "https://www.rfc-editor.org/rfc/rfc793.txt": ["RFC 793: Transmission Control Protocol", "September 1981"],
+  "https://www.rfc-editor.org/rfc/rfc1918.txt": ["RFC 1918: Address Allocation for Private Internets", "February 1996"],
+  "https://www.rfc-editor.org/rfc/rfc5737.txt": ["RFC 5737: IPv4 Address Blocks Reserved for Documentation", "January 2010"],
+  "https://www.nro.net/ipv4-free-pool-depleted/": ["Free Pool of IPv4 Address Space Depleted", "Number Resource Organization, 3 February 2011"],
+  "https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/": ["More details about the October 4 outage", "Santosh Janardhan, Engineering at Meta, 5 October 2021"],
+  "https://www.iana.org/domains/root/servers": ["Root Servers", "IANA"],
   // Storage
   "https://btrfs.readthedocs.io/en/latest/Status.html": ["Status", "Btrfs documentation"],
   "https://www.cs.cmu.edu/~garth/RAIDpaper/Patterson88.pdf": ["A Case for Redundant Arrays of Inexpensive Disks (RAID)", "D. A. Patterson, G. Gibson and R. H. Katz, SIGMOD 1988"],
