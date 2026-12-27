@@ -1,0 +1,304 @@
+<Lesson machine>
+
+<Step>
+
+The station's logs belong to `pat:pat`. Keep them that way. `tomas` needs to read the logs, `amara` needs to edit them, and no other ordinary user should see them.
+
+<Try>Look at the directory and the file inside. You need `sudo` to list pat's private directory. If asked, enter your lab password, `gull-lab`.</Try>
+
+```bash
+d=/var/log/station
+ls -ld "$d"
+sudo ls -l "$d"
+id -nG tomas
+id -nG amara
+```
+
+Both users count as others. Even changing the group to `devs` would give them the same rights. Try a change on a scratch file first.
+
+```bash
+f=/srv/notice
+stat -c '%a %U:%G' "$f"
+cat "$f"
+```
+
+<MachineAnswer compute="notice-group" kind="text" exact hint="Look after the colon in the output of `stat`. This is the scratch file, not the logs." explain="At 640, members of this group can read the notice. You are neither the owner nor a member, so `cat` reports `Permission denied`.">
+
+Which group owns `/srv/notice`?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Add one reader and writer
+
+A file can carry a list of permissions with entries for particular users and groups. That's an <Term def="A list attached to a file or directory that specifies access for its owner, named users, groups and others.">access control list</Term> (ACL). `getfacl` reads it. `-c` omits the header and `-p` keeps absolute paths.
+
+```console
+learner@gull:~$ getfacl -cp "$f"
+user::rw-
+group::r--
+other::---
+```
+
+An empty name in `user::` means the owner. In `group::` it means the file's group. `setfacl --modify` (`-m`) adds or changes an entry. Use `sudo` because pat owns the notice.
+
+<Try>Give `learner` read and write. Compare the middle three letters in `ls` with the old group entry. Your time may differ.</Try>
+
+```console
+learner@gull:~$ sudo setfacl -m u:learner:rw "$f"
+learner@gull:~$ ls -l "$f"
+-rw-rw----+ 1 pat devs 14 Dec 29 09:00 /srv/notice
+```
+
+<Quiz>
+
+Can `amara`, a member of `devs`, now write the notice?
+
+<Option feedback="That reading worked before the `+` appeared. Check the actual `group::` entry again.">Yes, the middle triple says `rw-`</Option>
+<Option correct>No, the entry for `devs` still says `r--`</Option>
+<Option feedback="The new entry names you. It does not remove the file's group entry.">No, only named users have any access now</Option>
+
+<Explain>
+
+The `+` warns you that the nine letters no longer tell the whole story. Test what the kernel allows before changing anything else.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Two different answers for write
+
+`test -w` asks whether the process may write. `echo $?` prints its exit status: zero for yes, one for no.
+
+<Try>Run the test as `amara`, then repeat it as yourself with `test -w "$f"; echo $?`. Look for both lines containing `rw-` below the owner's entry.</Try>
+
+```console
+learner@gull:~$ sudo -u amara test -w "$f"; echo $?
+1
+learner@gull:~$ getfacl -cp "$f"
+user::rw-
+user:learner:rw-
+group::r--
+mask::rw-
+other::---
+```
+
+You get `0`. The middle triple in `ls` matches `mask::`, not `group::`.
+
+<Quiz>
+
+Predict what `sudo chmod 600 "$f"` will do to your named entry and your next `cat`.
+
+<Option feedback="The command changes the middle bits. It does not remove a user from the list.">Delete the entry and refuse the read</Option>
+<Option feedback="Your name still matches, but the entry alone no longer tells you which rights you can use.">Keep the entry and allow the read</Option>
+<Option correct>Keep the entry and refuse the read</Option>
+
+<Explain>
+
+The named entry will still say `rw-`. Look for the new comment beside it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The mask limits a grant
+
+<Try>Make the change. Read across from your name to `#effective`, then try the file.</Try>
+
+```console
+learner@gull:~$ sudo chmod 600 "$f"
+learner@gull:~$ getfacl -cp "$f"
+user::rw-
+user:learner:rw-		#effective:---
+group::r--			#effective:---
+mask::---
+other::---
+
+learner@gull:~$ cat "$f"
+cat: /srv/notice: Permission denied
+```
+
+The <Term def="The maximum permissions available to named users, the owning group and named groups.">ACL mask</Term> limits every named user and every group. A right must appear in **both** the entry and the mask. The owner and others are outside this test.
+
+| Entry | Mask `rw-` | Mask `---` |
+|---|---|---|
+| `learner` gets `rw-` | `rw-` | `---` |
+| `devs` gets `r--` | `r--` | `---` |
+| `pat` owns the file | `rw-` | `rw-` |
+
+Run `sudo chmod 660 "$f"` and `cat "$f"`. With a mask present, changing the group bits changes the mask. Your read returns without another `setfacl`.
+
+</Step>
+
+<Step>
+
+## Which entry wins?
+
+Give `tomas` a named entry with no permissions. He still belongs to `devs`.
+
+```console
+learner@gull:~$ sudo setfacl -m u:tomas:--- "$f"
+learner@gull:~$ sudo -u tomas cat "$f"
+cat: /srv/notice: Permission denied
+learner@gull:~$ sudo -u amara cat "$f"
+Wind in knots
+```
+
+The first match still decides, as in <See item="permissions/permission-bits" />. For a read, stop at the first matching row:
+
+| Match | Test | Here |
+|---|---|---|
+| Owner | Owner entry | `pat` reads |
+| Named user | Entry and mask | `tomas` fails |
+| One or more groups | Any matching entry and mask | `amara` reads |
+| None | Other entry | `nobody` fails |
+
+<Try>Remove only the entry for `tomas` with `sudo setfacl -x u:tomas "$f"`. Repeat his `cat`. Which row decides now?</Try>
+
+`-x` removes one entry. Return the scratch file to its three original entries with `sudo setfacl -b "$f"`. Check with `getfacl`.
+
+</Step>
+
+<Step>
+
+## The directory and the old log
+
+Start with `tomas`. On a directory he needs `r` to list names and `x` to look them up. Set the entry on the directory alone.
+
+```console
+learner@gull:~$ d=/var/log/station
+learner@gull:~$ sudo setfacl -m u:tomas:rx "$d"
+learner@gull:~$ sudo -u tomas ls "$d"
+old.log
+learner@gull:~$ sudo -u tomas cat "$d/old.log"
+cat: /var/log/station/old.log: Permission denied
+```
+
+The name is visible. The file has its own list. Use `--recursive` (`-R`) to visit both. Capital `X` grants search on directories without making a plain log executable.
+
+<Try>Read the old log as `tomas`. Inspect its entry with `sudo getfacl -cp "$d/old.log"`.</Try>
+
+```console
+learner@gull:~$ sudo setfacl -R -m u:tomas:rX "$d"
+learner@gull:~$ sudo -u tomas cat "$d/old.log"
+collector started
+```
+
+This pass cannot reach tomorrow's log.
+
+</Step>
+
+<Step>
+
+## What pat creates tomorrow
+
+A directory can hold a second list, its <Term def="The ACL that a directory supplies to newly created files and subdirectories.">default ACL</Term>. `--default` (`-d`) changes that list. It replaces the umask in the creation rule, but cannot grant more than the program requested.
+
+<Try>Set a default for `tomas`. Have pat create a file with a restrictive umask. Keep typing at the `>` prompt until you close the quote. Compare the stored `r-x` with the effective rights.</Try>
+
+```bash
+sudo setfacl -d -m \
+  u:tomas:rx "$d"
+sudo -u pat sh -c 'umask 077
+touch /var/log/station/new'
+sudo getfacl -cp "$d/new"
+```
+
+`touch` asks for `666`. The mask limits `tomas` to `r--`. A request for `600` would give him nothing. A file moved here on the same filesystem keeps its inode and ACL.
+
+`setfacl -m` normally recalculates the mask. Before adding `amara`, run `sudo setfacl -m u:tomas:r "$d/new"` to remove the stored `x`. Otherwise it can become effective again.
+
+<Reveal label="Which copies keep the list?">
+
+On gull these are the results for a file with a named user entry. The destination name is new and the destination directory has no default ACL.
+
+| Operation | Keeps the entry? |
+|---|---|
+| `mv` within the filesystem | Yes |
+| `cp` | No |
+| `cp -a` | Yes |
+| `tar` | Only with `--acls` when packing and unpacking |
+| `rsync -a` | No. Add `-A` for ACLs |
+
+Always check the destination. The mode can look the same even when the list is gone.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Give amara write access too
+
+<TaskCheck lab="logs">
+
+Keep `/var/log/station` and `old.log` owned by `pat:pat`. Give `tomas` read access and `amara` read and write access to the directory, its logs and new logs pat creates, without granting access to groups or other users.
+
+</TaskCheck>
+
+Keep pat's own access. The check tries `old.log` and a fresh file it creates as pat, then removes the test file. A reload resets the station directory.
+
+<Hints>
+
+<Hint>Which list governs a name that already exists? Which list will supply the next log's permissions?</Hint>
+
+<Hint>Compare `sudo getfacl -p "$d"` with `sudo getfacl -p "$d/old.log"`. Check both masks on the directory. `tomas` needs search but no write there.</Hint>
+
+<Hint>
+
+Use `X` for the existing tree. Give the default entries `x` for new subdirectories. The requested mode limits new log files.
+
+```bash
+d=/var/log/station
+sudo setfacl -R -m \
+  u:tomas:rX,u:amara:rwX "$d"
+sudo setfacl -d -m \
+  u:tomas:rx,u:amara:rwx "$d"
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+Pat runs `chmod 640` on one log. Its entry for `amara` still says `rw-`. She closes it and opens it again. What can she do?
+
+<Option correct>Read but not write</Option>
+<Option feedback="Her entry survived. The middle digit still permits read, and the named entry matches before others.">Neither, because others have `---`</Option>
+<Option feedback="The default applied at creation. It does not reapply on every open.">Both, through the directory's default</Option>
+
+<Explain>
+
+The middle digit `4` sets the mask to `r--`. Amara's `rw-` and the mask have only `r` in common.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Prefer a group for a shared role. Use an ACL for exceptions.
+- Check the path, then match owner, named user, groups or others. A refusal ends the search.
+- Read the mask as a limit, not a grant. Check access lists for existing files and defaults for future ones.
+
+</Recap>
+
+</Step>
+
+</Lesson>
