@@ -1,6 +1,6 @@
 # Foundations of Linux: media
 
-Everything the Linux course shows besides text and transcripts: the illustration style, the fourteen videos with their shot lists, photographs with their sources, figures made from documents, and the interactive components. The plan says where each is used (course-plan.md sections 6 and 7.4); this file says what each is.
+Everything the Linux course shows besides text and transcripts: the illustration style, the fifteen videos with their shot lists, photographs with their sources, figures made from documents, and the interactive components. The plan says where each is used (course-plan.md sections 6 and 7.4); this file says what each is.
 
 Read [guidelines.md](guidelines.md) section 10 first. Two rules from it govern everything here:
 
@@ -47,7 +47,7 @@ The robotics course has its practice arena. The Linux course has a **machine roo
 
 ## 2. Videos
 
-Fourteen explainers, **silent, with captions on screen**, 45 to 90 seconds each, made only where motion explains a mechanism that a still cannot (course-plan.md section 7.4). They are produced in the `video/` project like the robotics videos, in the machine-room style, and rendered to `public/media/video/linux-<slug>.mp4` with a poster at `public/media/video/linux-<slug>.jpg`. Each lesson that has one places it with `<Video src poster caption label />` at the step given below, and keeps a still or an interactive that teaches the same thing without the video.
+Fifteen explainers, **silent, with captions on screen**, 45 to 90 seconds each, made only where motion explains a mechanism that a still cannot (course-plan.md section 7.4). They are produced in the `video/` project like the robotics videos, in the machine-room style, and rendered to `public/media/video/linux-<slug>.mp4` with a poster at `public/media/video/linux-<slug>.jpg`. Each lesson that has one places it with `<Video src poster caption label />` at the step given below, and keeps a still or an interactive that teaches the same thing without the video.
 
 **Rules for every video.**
 
@@ -255,6 +255,22 @@ On the course machine the C library implements `fork` with `clone`. The trace sh
 | 6 | 72 to 80 | Label on the box: "container" | "A container is not a machine. It is processes the kernel shows a different view, under limits. You build one in 21.4." |
 
 **Fallback.** `<NamespaceView>` (section 5.2) on the learner's own processes.
+
+### V15 `power-cut`: What a power cut leaves (10.4, 75 s)
+
+Every number was measured on gull (10-storage.md, 10.4): `seq 20000 > new.txt` writes 108,894 bytes to an ext4 filesystem, and copies of the disk taken 2 seconds, 7 seconds and half a minute later are what a power cut at that moment would leave.
+
+| # | Time | Picture | Caption |
+|---|---|---|---|
+| 1 | 0 to 9 | A terminal: `seq 20000 > new.txt`, the prompt is back at once, `ls` says 108894. Below it the kernel slab with a row of memory tiles, and under that a disk with three places on it: books, journal, blocks | "A program writes a file. The prompt is back at once, and ls shows 108,894 bytes." |
+| 2 | 9 to 20 | The bytes fall from the program into memory tiles and stay there. The disk is as it was | "The bytes are in memory. On the disk there is nothing yet." |
+| 3 | 20 to 32 | Five seconds later a card with the name `new.txt` and "0 bytes" goes into the journal, then a commit mark behind it | "Every 5 seconds ext4 notes changes to names and files in its journal. The bytes wait longer, up to about half a minute." |
+| 4 | 32 to 40 | The light goes out. The memory tiles are empty, the disk keeps what it has | "Now the power fails. Memory forgets everything." |
+| 5 | 40 to 52 | The light comes back. The journal's entry is carried into the books. Terminal: `ls -l`: 0 bytes | "At the next start ext4 replays the journal. Names and files fit together, and new.txt is empty." |
+| 6 | 52 to 67 | Again, with `sync new.txt` after the write: the bytes go down to the blocks first, then the card (108,894 bytes) and its commit mark into the journal, then the prompt comes back. The power fails, comes back: the whole file | "With sync, the bytes go first and the journal second, and the program waits for both. Now the power may fail." |
+| 7 | 67 to 75 | The two disks side by side | "The journal keeps the filesystem in one piece. Your data is safe only once it is synced." |
+
+**Fallback.** The table of 10.4 and the learner's own copies of a mounted image.
 
 ---
 

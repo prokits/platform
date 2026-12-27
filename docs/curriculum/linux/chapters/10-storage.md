@@ -100,9 +100,12 @@ Everything on image files of 32 MB in `/var/tmp`. Root is needed only to mount t
 
   | Copy made | In the copy |
   |---|---|
-  | at once | the new file is not there |
+  | after 2 seconds | the new file is not there |
   | after 7 seconds | the file is there, **with 0 bytes** |
-  | after `sync FILE`, or some 35 seconds | the file, whole |
+  | after some 35 seconds | the file, whole |
+  | at once, but after `sync FILE` | the file, whole |
+
+  Write it with a program or `cat … > FILE` (tried: `seq 20000 > new.txt`, 108,894 bytes). A file made with `cp` is whole after 7 seconds already (tried twice; why was not looked into), so do not use it here. **Film:** V15 of media.md, `linux-power-cut`, shows the same run; put it after the learner's own try, once `public/media/video/linux-power-cut.mp4` is there.
 
   Predict the second row. The names are written every 5 seconds, the content up to 30 seconds later (`vm.dirty_expire_centisecs`, tried: 3000). That is what users of the new ext4 met in March 2009 (F-A63), and why programs write to a new name, call `fsync` and rename; editors do. ext4 has treated `mv` over an old file with care since then (tried: after 7 seconds the new content is there). In the copy: `needs_recovery` among the features, `debugfs -R 'logdump -a'` with descriptor and commit blocks, and at the next mount `EXT4-fs: recovery complete` (tried). `data=ordered` in a sentence, `journal` and `writeback` in a table. What the journal does **not** promise: that your last data are there. Only that the filesystem fits together.
 - **Repair.** Never the only copy: `cp card.img work.img`. `e2fsck -n` looks only. `mkfs.ext4 -n` says where the copies of the superblock are, without writing (tried). `e2fsck -b 8193`. Then `Root inode is not a directory. Clear?`, and in the end everything that had lost its name lies in `lost+found` as `#13` (tried): the content knows what it is, `head` and the checksum say so. **Never on a mounted filesystem.** `e2fsck -p` says `clean` and looks at nothing if the superblock says so (tried): `-f`. Exit status 1: mended, 4: not mended (tried).
