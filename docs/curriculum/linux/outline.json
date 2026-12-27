@@ -255,7 +255,7 @@
         {
           "slug": "root-and-sudo",
           "title": "Root, su and sudo",
-          "summary": "Meet the account with no limits, borrow its power with sudo, and read and write sudo's rules safely.",
+          "summary": "See what root may do and what stops even root, run single commands with sudo, and read and write its rules safely.",
           "minutes": 14,
           "kind": "lesson",
           "hardware": false

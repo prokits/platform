@@ -1,0 +1,296 @@
+<Lesson machine>
+
+<Step>
+
+The station still reports imperial units. In <See item="filesystem/editors" /> you could edit a copy. Try opening the real settings for writing. The `:` command does nothing, so even if the file opens, you add no text.
+
+```console
+learner@gull:~$ f=/etc/station/station.conf
+learner@gull:~$ grep '^units' "$f"
+units = imperial
+learner@gull:~$ stat -c '%U:%G %a' "$f"
+root:root 644
+learner@gull:~$ : >> "$f"
+-bash: /etc/station/station.conf: Permission denied
+```
+
+Only the owner has `w`. You can ask `sudo` to run a command as that owner.
+
+<Quiz>
+
+You run `sudo id -u` to see which user number the command gets. Whose password does `sudo` want?
+
+<Option feedback="Root is the target. Sharing root's password would let you log in without consulting the sudo rules.">Root's</Option>
+<Option correct>Your own</Option>
+<Option feedback="Group membership tells sudo which rules apply. It still asks you to prove who you are.">None, because you belong to the sudo group</Option>
+
+<Explain>
+
+The prompt names `learner`. If you used `sudo` recently, you may not see a prompt at all.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Which process gets UID 0?
+
+<Try>Run `id -u`, then `sudo -k` to forget the last authentication. Run `sudo id -u` and wait for the password prompt. Type `gull-lab` and press Enter. Nothing echoes. Now compare these two commands.</Try>
+
+```console
+learner@gull:~$ sudo id -u
+0
+learner@gull:~$ id -u
+1000
+```
+
+The administrator account, <Term def="The account with user ID zero, also called the superuser.">root</Term>, has UID 0. Its processes normally have permission to bypass the owner, group and other bits. Your shell still has UID 1000.
+
+`sudo --user pat id`, or `sudo -u pat id`, chooses a different target.
+
+<MachineAnswer compute="pat" hint="Run `sudo -u pat id`. Look for `uid=`, not `groups=`." explain="The first `-u` in `sudo -u pat id -u` belongs to sudo. The last belongs to id and asks it to print only the effective UID.">
+
+What UID does `id` report when you run it as `pat`?
+
+</MachineAnswer>
+
+<Reveal label="What can even root not do?">
+
+Go home with `cd`. Make a copy of a program and remove every permission. Root can read a byte but cannot execute the file directly without at least one `x`. Here `env` attempts the execution.
+
+```console
+learner@gull:~$ cp /bin/true no-x
+learner@gull:~$ chmod 000 no-x
+learner@gull:~$ sudo head -c1 no-x | wc -c
+1
+learner@gull:~$ sudo env ./no-x
+env: ‘./no-x’: Permission denied
+```
+
+A read-only filesystem refuses writes even from root. On this filesystem `sudo chattr +i no-x` marks the file immutable. Even `sudo touch no-x` then gets `Operation not permitted`. Undo that flag with `sudo chattr -i no-x`.
+
+Linux divides these rights into <Term def="One privilege the kernel can grant to a process independently of the others.">capabilities</Term>. Compare `grep CapEff /proc/$$/status` with `sudo grep CapEff /proc/self/status`. Decode the second mask with `/usr/sbin/capsh --decode=000001ffffffffff`. Among gull's 41 capabilities, `cap_dac_override` lets a process bypass ordinary file permissions. See <See item="access-control/capabilities" />.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What sudo checks
+
+<Try>Run `sudo -l`. Find `env_reset`, `secure_path` and the last line.</Try>
+
+```console
+learner@gull:~$ sudo -l | tail -2
+User learner may run the following commands on gull:
+    (ALL : ALL) ALL
+```
+
+1. `sudo` starts with root privileges. Its own mode explains how in <See item="permissions/special-bits" />.
+2. It reads `/etc/sudoers` to check who may run what.
+3. It checks your password when required. It remembers a successful check for this terminal for a while, not your password.
+4. It filters the environment (`env_reset`), sets a search path (`secure_path`) and runs the authorised command.
+
+<Try>Run `sudo journalctl -t sudo -n 8 --no-pager`. Find your name, the target after `USER=` and the command after `COMMAND=`.</Try>
+
+`su - pat` starts a login shell as `pat` and asks you for **pat's** password. Cancel with `Ctrl+C`. With no name, `su -` asks for root's password. `sudo passwd -S root` shows `L`: that password is locked on gull.
+
+<Reveal label="Two ways to start a root shell">
+
+`sudo -s` gives you a shell here. `sudo -i` starts a login shell in root's home. Compare `sudo -s pwd` and `sudo -i pwd`. If you start either shell without a command, every command until `exit` runs as root. The sudo log records the shell, not each line you type in it.
+
+</Reveal>
+
+<Reveal label="Where is the lecture?">
+
+Bob Coggeshall and Cliff Spencer first wrote sudo around 1980 at SUNY Buffalo. {/* F-A03 */} Its first-use lecture includes "Think before you type." {/* F-A04 */} Gull goes straight to the password prompt. To see why, run `sudo sudo -V | grep -o -- --without-lecture`. The outer `sudo` runs the inner one as root, so it prints its build options.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Who opens the file?
+
+<Quiz>
+
+Predict what happens when you run `sudo echo x >> /etc/station/station.conf`.
+
+<Option feedback="Root could open the file. The shell has to open it before the command starts.">Root appends `x`</Option>
+<Option feedback="Bash handles `>>` itself. Neither the operator nor the path reaches echo as an argument.">`echo` prints the line and the path</Option>
+<Option correct>Bash refuses before `sudo` runs</Option>
+
+<Explain>
+
+```console
+learner@gull:~$ sudo echo x >> /etc/station/station.conf
+-bash: /etc/station/station.conf: Permission denied
+```
+
+As in <See item="text-processing/streams-and-redirection" />, bash tries to open the file for descriptor 1. It still runs as you. Give the path to the program that runs as root instead.
+
+</Explain>
+
+</Quiz>
+
+<Try>Test the alternative on a root-owned scratch file. Check the file as well as the output.</Try>
+
+```console
+learner@gull:~$ echo x | sudo tee -a /run/station-trial
+x
+learner@gull:~$ tail -1 /run/station-trial
+x
+```
+
+`tee --append` (`-a`) opens the file and adds a line. Without `-a` it replaces the contents. Neither operation edits a setting in place.
+
+</Step>
+
+<Step>
+
+## Read one sudo rule
+
+<Try>Run `sudo grep '^%sudo' /etc/sudoers`. Read the line from left to right. Which part would you change to restrict the command?</Try>
+
+<CommandParts
+  parts={[
+    { text: "%sudo", label: "Who", note: "The percent sign means a group. Run `id -nG` to find yours." },
+    { text: "ALL", label: "Hosts", note: "On any host that uses this rule." },
+    { text: "=" },
+    { text: "(ALL:ALL)", label: "Run as", note: "Any user and any group. The default user is root." },
+    { text: "ALL", label: "Commands", note: "Any command, with any arguments." },
+  ]}
+/>
+
+The last line of `sudo -l` gives you the target and command parts. Use `-U` with a capital `U` to list somebody else's rights, rather than run something as them.
+
+```console
+learner@gull:~$ sudo -l -U pat
+User pat is not allowed to run sudo on gull.
+```
+
+</Step>
+
+<Step>
+
+## Allow one restart
+
+Give `pat` permission to restart `cron`, the job scheduler. On a server keep a second administrator session open until you have checked the rule. Here you can reload if you lose access.
+
+<Try>Run `sudo visudo -f /etc/sudoers.d/pat-cron`. In nano type this rule on one line, then save with `Ctrl+O`, Enter, `Ctrl+X`.</Try>
+
+`pat ALL=(root) /usr/bin/systemctl restart cron`
+
+`visudo` checks the syntax. If it asks `What now?`, press `e` to edit again. On gull this new file starts at `640`. The full check expects `440`.
+
+```console
+learner@gull:~$ sudo chmod 440 /etc/sudoers.d/pat-cron
+learner@gull:~$ sudo visudo -c
+/etc/sudoers: parsed OK
+/etc/sudoers.d/README: parsed OK
+/etc/sudoers.d/pat-cron: parsed OK
+learner@gull:~$ sudo -l -U pat | tail -2
+User pat may run the following commands on gull:
+    (root) /usr/bin/systemctl restart cron
+```
+
+The arguments must match too. You have checked the rule without restarting anything.
+
+<Reveal label="The syntax passes but pat has no rights">
+
+The line `@includedir /etc/sudoers.d` tells sudo to read additional rules. It skips names containing a dot. A file called `pat.conf` gets no error and no `parsed OK` line either. Check the file name as well as the rule.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When one command gives everything away
+
+Suppose pat may run only `less` on one file as root. That looks like permission to read it.
+
+<Try>Run `sudo less /etc/station/station.conf`. Inside `less`, type `!id` and press Enter. Then press Enter again and leave with `q`.</Try>
+
+```console
+uid=0(root) gid=0(root) groups=0(root)
+!done  (press RETURN)
+```
+
+`!` in `less` runs a command, and the command inherits root from the pager. `!bash` would be a root shell. Editors, `find`, `awk` and `tar` can start programs too, so a rule that names one of them gives away the whole account. The log shows only `less`.
+
+To let somebody edit a file, use `sudoedit`. Run `SUDO_EDITOR=nano sudoedit /etc/station/station.conf`, read the path at the top of nano, and leave with `Ctrl+X`. The name under `/var/tmp` belongs to a temporary copy. `sudoedit` runs the editor **as you**. When you save and quit, it copies the changed contents back with the rights needed to write the original.
+
+</Step>
+
+<Step>
+
+## Change the station's units
+
+Keep a backup first. `-n` leaves an existing backup alone.
+
+```bash
+f=/etc/station/station.conf
+sudo cp -n "$f" "$f.bak"
+```
+
+<TaskCheck lab="units">
+
+Change `/etc/station/station.conf` to say `units = metric`. Keep every other line, the owner and group `root:root` and mode `644`.
+
+</TaskCheck>
+
+Reloading the page keeps only your home directory, so the system file goes back to imperial. The running API keeps its old settings until it reads the file again in <See item="processes/signals" />.
+
+<Hints>
+
+<Hint>Which file did you change? A draft in your home directory has no effect on the station.</Hint>
+
+<Hint>Compare `diff -u "$f.bak" "$f"` with the change you intended. If you have `~/station.conf.new`, compare that with the backup too. `stat -c '%U:%G %a' "$f"` shows the owner, group and mode.</Hint>
+
+<Hint>Run `SUDO_EDITOR=nano sudoedit /etc/station/station.conf`. Replace `imperial` with `metric` on the existing line. Save with `Ctrl+O`, Enter, `Ctrl+X`. If you moved your draft over the original, `sudo chown root:root "$f"` and `sudo chmod 644 "$f"` restore the ownership and mode.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You want to append the output of `id` to a root-owned file while recording **your own** groups. Which line does that?
+
+<Option correct>`id | sudo tee -a /run/station-trial`</Option>
+<Option feedback="Only id runs as root. It reports root's groups and tee still lacks write access.">`sudo id | tee -a /run/station-trial`</Option>
+<Option feedback="Both programs run as root. The write succeeds but the record describes root.">`sudo id | sudo tee -a /run/station-trial`</Option>
+
+<Explain>
+
+The two sides of the pipe have different jobs. Only the side that opens the file needs root.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `sudo` checks your rights and runs one command as the target user. Your shell keeps its UID.
+- Bash opens redirections. `tee` opens its own file. `sudoedit` lets you edit a copy as yourself.
+- Check syntax with `visudo -c` and the resulting permissions with `sudo -l -U USER`.
+
+</Recap>
+
+<Reveal label="Optional: on your own Linux">
+
+On a machine you administer, run `sudo -l`. Compare the target users and commands with gull's. Leave the rules unchanged.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

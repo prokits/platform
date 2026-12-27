@@ -1,0 +1,329 @@
+<Lesson machine>
+
+<Step>
+
+Who owns the station's readings? The long listing shows a different answer depending on one option.
+
+<Try>Run `ls -ln /var/lib/station/readings | head -3`. Repeat with `-l` instead of `-ln`. Compare the two columns after the link count.</Try>
+
+With `--numeric-uid-gid` (`-n`), the owner and group read `1001 1001`. Without it you see `pat pat`.
+
+<Quiz>
+
+Suppose you rename the account but leave its user number alone. What must change in those files for `ls -l` to show the new owner name?
+
+<Option feedback="The inode holds 1001. It has no field for the spelling of the account name.">The owner name in every inode</Option>
+<Option correct>Nothing in the files</Option>
+<Option feedback="A directory pairs file names with inode numbers. It does not translate user numbers.">The entries in the readings directory</Option>
+
+<Explain>
+
+`ls` looks up the number when it prints the listing. The same lookup serves every file owned by 1001.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Where pat comes from
+
+`getent` asks the system's name service for an entry. Try the number, then `getent passwd pat`. Both find the same seven fields in `/etc/passwd`.
+
+```console
+learner@gull:~$ getent passwd 1001
+pat:x:1001:1001:Pat:/home/pat:/bin/bash
+```
+
+<CommandParts
+  parts={[
+    { text: "pat", label: "Login" }, { text: ":" },
+    { text: "x", label: "Password", note: "The password record lives in `/etc/shadow`." }, { text: ":" },
+    { text: "1001", label: "UID", note: "The user number recorded in the inode." }, { text: ":" },
+    { text: "1001", label: "GID", note: "The primary group number. It need not equal the UID." }, { text: ":" },
+    { text: "Pat", label: "Comment" }, { text: ":" },
+    { text: "/home/pat", label: "Home" }, { text: ":" },
+    { text: "/bin/bash", label: "Shell" },
+  ]}
+/>
+
+`/etc/group` lists a name, a password placeholder, a group number and members. A user's <Term def="The group recorded in the account's fourth field.">primary group</Term> need not list that user again.
+
+```console
+learner@gull:~$ getent group dialout
+dialout:x:20:pat
+```
+
+<MachineAnswer compute="primary" kind="text" exact hint="Look up the fourth field with `getent group 1001`. Check with `id -gn pat`." explain="The last field of `pat:x:1001:` is empty. The passwd entry already puts pat in that group. `dialout` is an extra group.">
+
+What is the **name** of pat's primary group?
+
+</MachineAnswer>
+
+<Reveal label="Does getent always read these files?">
+
+Run `grep -E '^(passwd|group):' /etc/nsswitch.conf`. Both lines say `files`, which selects the local files on gull. A machine that gets accounts from a directory server can list another source here. `getent` follows that configuration. Searching `/etc/passwd` yourself misses accounts supplied elsewhere.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Make an account with a home
+
+Two new accounts, `amara` and `tomas`, need a shared group called `devs`. Start with `amara`. Only an administrator can write these account files. If `sudo` prompts, your lab password is `gull-lab`.
+
+<Try>Run `sudo groupadd devs` first. Then create the account. Compare the new entry with pat's and look for the extra group.</Try>
+
+```bash
+sudo useradd -m -s /bin/bash \
+  -c Amara -G devs amara
+getent passwd amara
+id -nG amara
+```
+
+`-m` makes the home and copies the starting files from `/etc/skel`. `-s` sets the shell, `-c` the comment and `-G` the supplementary groups.
+
+Run `sudo useradd -D`. Without `-s` you get `/bin/sh` here. Without `-m` you get a home **path** but no directory.
+
+<Reveal label="Other kinds of account">
+
+Debian's `sudo adduser tomas` asks questions, including a password, and makes a home. If you take that route, you still need to add `tomas` to `devs` and require a password change.
+
+Some accounts exist to run a service. Look at the shells in these entries:
+
+```console
+learner@gull:~$ awk -F: '$3<1000 {print $1,$7}' /etc/passwd | head -4
+root /bin/bash
+daemon /usr/sbin/nologin
+bin /usr/sbin/nologin
+sys /usr/sbin/nologin
+```
+
+`useradd --system` allocates a system account. A low UID alone does not prevent login, as root shows. `/usr/sbin/nologin` refuses to start an interactive shell. A service can still run as that user. The collector runs as `pat` until <See item="systemd/writing-a-service" />.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Add a group without losing one
+
+```console
+learner@gull:~$ id -nG amara
+amara devs
+```
+
+<Quiz>
+
+You want `amara` in `users` too. Predict the result of `sudo usermod -G users amara` followed by `id -nG amara`.
+
+<Option feedback="That would append a membership. With `-G` alone you supply the whole new supplementary list.">`amara users devs`</Option>
+<Option feedback="The primary group lives in the passwd entry. Capital `-G` leaves it alone.">`users`</Option>
+<Option correct>`amara users`</Option>
+
+<Explain>
+
+`devs` is missing from the new list, so the account loses it. On your own account you could lose `sudo` this way.
+
+<Try>Try the replacement on `amara` only. Then append `devs` with `--append` (`-a`) and compare.</Try>
+
+```console
+learner@gull:~$ sudo usermod -G users amara
+learner@gull:~$ id -nG amara
+amara users
+learner@gull:~$ sudo usermod -aG devs amara
+learner@gull:~$ id -nG amara
+amara users devs
+```
+
+</Explain>
+
+</Quiz>
+
+Login sets a process's groups. An existing shell keeps its old list, even after the account changes.
+
+<Reveal label="Why does my shell still have the old groups?">
+
+On a fresh gull, compare your account with the running process. If you already belong to `dialout`, skip this experiment.
+
+Run `sudo usermod -aG dialout learner`, then compare `id -nG learner` with `id -nG`.
+
+Only the first listing gains `dialout`. With a name, `id` asks the name service. Without one, it reports its own process, which inherited the shell's groups at launch.
+
+A new login gets the new groups. Try `newgrp dialout` for a shell with `dialout` as its primary group. Run `id -nG`, then `exit` to leave that shell. Undo the temporary membership with `sudo gpasswd -d learner dialout`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Set a temporary password
+
+<Try>Run `sudo passwd amara`. At `New password:` enter a password made up for this lab only. Type it again when asked. Keep it for the login test.</Try>
+
+`stat -c '%a %U:%G' /etc/shadow` gives `640 root:shadow`. Root and the `shadow` group can read it. Ordinary users can read `/etc/passwd` but see only `x` there.
+
+Inspect the method and its parameters without printing the rest of the record:
+
+```console
+learner@gull:~$ sudo getent shadow amara | cut -d'$' -f2,3
+y$j9T
+```
+
+`$y$` means yescrypt. After the parameters come a random <Term def="A value stored alongside a password hash so equal passwords need not give equal results.">salt</Term> and the <Term def="A result computed from the password, parameters and salt that the login program can recompute and compare.">hash</Term>.
+
+<Reveal label="The same password twice">
+
+These examples use the throwaway text `ice-34`, not an account password. `openssl passwd -6` uses a different method, SHA-512 crypt. Read the salt between the second and third dollar signs. Only the first 30 characters are shown.
+
+```console
+learner@gull:~$ openssl passwd -6 ice-34 | cut -c1-30
+$6$DwNobCaQqKGPOLrs$8dfcWk77I3
+learner@gull:~$ openssl passwd -6 ice-34 | cut -c1-30
+$6$OLNRyjdtacnhrZB/$WXDjri3xmw
+```
+
+Your salts and results will differ. In a study published in 1979, Robert Morris and Ken Thompson found that 2,831 of 3,289 passwords could be guessed. A dictionary search alone accounted for about a third. Their design added a random salt so one table of results would not serve every account. A salt does not make a predictable password hard to guess. {/* F-U20 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Test the login, then require a change
+
+<Try>Run `su - amara`. Give amara's temporary password, not yours. Run `pwd` and `id -nG` in the new shell. Type `exit` to return to `learner`.</Try>
+
+Now inspect the ageing fields, skipping the login and hash. `chage` changes these fields.
+
+```bash
+sudo getent shadow amara |
+  cut -d: -f3-
+sudo chage -d 0 amara
+sudo getent shadow amara |
+  cut -d: -f3-
+sudo chage -l amara
+```
+
+The first number counts days since 1 January 1970 at the last password change. Setting it to `0` means **change at next login**. Check for `password must be changed`. If you complete that change now, you clear the requirement.
+
+<Reveal label="Read the rest of the line">
+
+After `chage -d 0` the fields from the third onwards read:
+
+```text
+0:0:99999:7:::
+```
+
+After the last change come the minimum and maximum password ages in days, then the warning period. The empty fields are the inactivity period after password expiry, the account expiry date and a reserved field. Compare them with the labels in `sudo chage -l amara`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Retire an account without losing the owner
+
+`erik` no longer needs access. Inspect `ls -l /srv/erik`. Those files must keep their owner.
+
+<Try>Run `sudo usermod -L erik`, then `sudo passwd -S erik` and `sudo chage -l erik`. Compare `L` with `Account expires`.</Try>
+
+`-L` prefixes the password hash with `!`. That locks the **password**. The account still has no expiry date, so another method such as an SSH key could still work.
+
+Expire the **account** with `sudo chage -E 0 erik`. Check the date again. On gull it reads `Jan 01, 1970`. The login check now rejects the account regardless of the method. Existing processes keep running.
+
+<Reveal label="What if you delete erik instead?">
+
+Leave `erik` in place. In a separate run, `userdel -r erik` removed the account and its home. The files outside the home survived:
+
+```console
+learner@gull:~$ ls -l /srv/erik
+total 8
+-rw-r--r-- 1 1002 1002 28 Dec 29 09:00 notes
+-rw-r--r-- 1 1002 1002 20 Dec 29 09:00 sensor
+```
+
+The time and numbers can differ. `find /srv -xdev -nouser` finds files whose UID has no account. You can start at `/` to check the whole root filesystem. `-xdev` stops at other filesystems.
+
+In that run, assigning UID 1002 to `tomas` changed `stat -c '%U %u' /srv/erik/notes` from `UNKNOWN 1002` to `tomas 1002`. No file changed. Check for files before deleting an account and avoid reusing its UID.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Finish the account changes
+
+<TaskCheck lab="accounts">
+
+Give `amara` and `tomas` their own home directories, bash, membership of `devs` and temporary passwords that must change at next login. Expire `erik`'s account, keeping both files in `/srv/erik` unchanged and owned by `erik`.
+
+</TaskCheck>
+
+A reload keeps only your home directory. The lab supplies `erik` again, but you need to repeat the account and group changes.
+
+<Hints>
+
+<Hint>Compare the two new accounts. Which details belong to the account, which to the group and which to the password record?</Hint>
+
+<Hint>Check `getent passwd tomas`, `id -nG tomas` and `sudo chage -l tomas`. Compare the last password change with the account expiry date. For `erik` it is the account date that matters.</Hint>
+
+<Hint>
+
+If you followed the steps, only `tomas` remains. Run each command separately and give `passwd` a new lab-only password twice.
+
+```bash
+sudo useradd -m -s /bin/bash \
+  -G devs tomas
+sudo passwd tomas
+sudo chage -d 0 tomas
+```
+
+If the account exists, skip `useradd`. `sudo usermod -aG devs tomas` restores a missing membership. Repeat the password steps for `amara` if needed. `sudo chage -E 0 erik` expires the account without deleting its files.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You add `tomas` to `devs` while a shell is running as `tomas`. `id -nG tomas` lists `devs`. A file is `640 amara:devs`. Why might `cat` in that shell still get `Permission denied`?
+
+<Option feedback="The group bits are 4. They allow reading. The kernel can use a supplementary group for that match.">Only the primary group counts</Option>
+<Option correct>The shell still has its old groups</Option>
+<Option feedback="The file records a group number. It does not store a list of the people in that group.">The file predates the new membership</Option>
+
+<Explain>
+
+Run `id -nG` without a name in the old shell. A new login picks up the membership and passes it to `cat`.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Files store numbers. `getent` looks up the names and account details.
+- `usermod -aG` adds to the supplementary groups. `-G` alone replaces them.
+- `chage -d 0` requires a new password. `chage -E 0` expires the account and keeps the UID assigned.
+
+</Recap>
+
+The two accounts share a group. In <See item="permissions/special-bits" /> you make a directory where their new files share it too.
+
+</Step>
+
+</Lesson>

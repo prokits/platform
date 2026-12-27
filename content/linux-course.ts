@@ -79,7 +79,7 @@ export const course: Course = {
       lessons: [
         { slug: "permission-bits", title: "Ownership and permission bits", summary: "Read the mode string, and learn exactly how the kernel decides whether a user may read, write or run a file.", minutes: 15 },
         { slug: "chmod-chown-umask", title: "chmod, chown and umask", summary: "Change modes in letters and numbers, change owners and groups, and set the defaults new files get.", minutes: 14, kind: "lab" },
-        { slug: "root-and-sudo", title: "Root, su and sudo", summary: "Meet the account with no limits, borrow its power with sudo, and read and write sudo's rules safely.", minutes: 14 },
+        { slug: "root-and-sudo", title: "Root, su and sudo", summary: "See what root may do and what stops even root, run single commands with sudo, and read and write its rules safely.", minutes: 14 },
         { slug: "users-and-groups", title: "Managing users and groups", summary: "Create accounts and groups, read /etc/passwd, /etc/shadow and /etc/group, and lock and remove accounts.", minutes: 15, kind: "lab" },
         { slug: "special-bits", title: "setuid, setgid and the sticky bit", summary: "Use setgid directories for shared folders and the sticky bit for /tmp, and find every setuid program on the machine.", minutes: 15, kind: "lab" },
         { slug: "acls", title: "Access control lists", summary: "Give one more user or group access without changing ownership, with ACLs and default ACLs.", minutes: 13, kind: "lab" },
