@@ -194,6 +194,8 @@ programs that do not come back to a prompt. With `--desk`, or in a lesson that h
 typed there (`desk:root:ss -tln` runs unseen). Commands can also come from a file, one to a line, on standard input.
 
 Long lines in a `console` block wrap by themselves, and output set in columns scrolls. Do not wrap the block in anything.
+A block with the prompts of two computers has no copy button, because one paste goes to one terminal: where the learner should copy,
+use a block for each computer.
 
 `rg` is not on the machine, `gcc`, `make`, `strace`, `tmux` and `vim` are. There is no internet. Commands that would take a
 modern computer a tenth of a second take this one about two; if one takes longer than five, choose another.

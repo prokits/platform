@@ -1,4 +1,5 @@
 /** Routing the way the kernel does it: the longest prefix that fits decides. */
+import type { Host } from "@/lib/machine/states";
 
 /** Addresses, an empty line, then the main table. */
 export const routeQuery = "ip -json -4 addr; echo; ip -json -4 route";
@@ -53,7 +54,8 @@ export function readRoutes(text: string): Route[] {
 
 export const choose = (routes: Route[], to: number): Route | undefined => routes.find((r) => fits(r, to));
 
-// gull as it is.
-export const recordedRoutes = `[{"ifname":"lo","flags":["LOOPBACK","UP"],"addr_info":[{"local":"127.0.0.1","prefixlen":8}]},{"ifname":"eth0","flags":["UP"],"addr_info":[{"local":"10.20.0.2","prefixlen":24}]}]
+/** The two computers as they are. */
+export const recordedRoutes = (host: Host): string => (host === "desk" ? GULL.replaceAll("10.20.0.2", "10.20.0.3") : GULL);
+const GULL = `[{"ifname":"lo","flags":["LOOPBACK","UP"],"addr_info":[{"local":"127.0.0.1","prefixlen":8}]},{"ifname":"eth0","flags":["UP"],"addr_info":[{"local":"10.20.0.2","prefixlen":24}]}]
 
 [{"dst":"default","gateway":"10.20.0.1","dev":"eth0","flags":["onlink"]},{"dst":"10.20.0.0/24","dev":"eth0","protocol":"kernel","scope":"link","prefsrc":"10.20.0.2","flags":[]}]`;

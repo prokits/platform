@@ -1,0 +1,355 @@
+import { Subnet } from "./subnet";
+
+<Lesson machine>
+
+<Step>
+
+From here on you have two computers. The second one is `desk`, your own workstation. It runs the same Debian, in the station's office, on the same network as gull.
+
+The terminal has a tab for each of them, **gull** and **desk**. On a phone, open the terminal first. The prompt says where you are. You are `learner` on both, and on desk the password for `sudo` is `desk-lab`.
+
+Choose **desk**, and see whether gull is there:
+
+```console
+learner@desk:~$ ping -c 1 gull
+PING gull.station.internal (10.20.0.2) 56(84) bytes of data.
+64 bytes from gull.station.internal (10.20.0.2): icmp_seq=1 ttl=64 time=3.64 ms
+[...]
+```
+
+One packet went there, and one came back. What did desk have to know before the first one could leave? Which address gull has, which way leads there, and which card is to take the packet. A name server supplied the address, and <See item="networking/dns" /> is about that. This one is about the way and the card.
+
+<Quiz>
+
+Ethernet connects desk and gull. It knows nothing of 10.20.0.2: it delivers to network cards, and each card has a number of its own. How does desk get the number of gull's card?
+
+<Option feedback="The two have nothing to do with each other. gull could get another IP address in a minute, and the card would keep its number.">It works it out from 10.20.0.2</Option>
+<Option feedback="A name server knows names and IP addresses. Most of them stand in other networks, where nobody can see gull's card.">The name server sends it along with the address</Option>
+<Option correct>It asks every computer on the network</Option>
+<Option feedback="For computers farther away the router has a part in it. gull is on the same network, and the packet goes there directly.">It does without. The router delivers the packet</Option>
+
+<Explain>
+
+desk asks all of them, and gull answers. You will see both messages in this lesson. First comes what desk knows without asking: its card, its address and its routes.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A card and its two addresses
+
+The kernel sends packets through an <Term def="What the kernel sends packets through and receives them from: a network card, or lo, which leads back into the same machine.">interface</Term>. `ip -br address` lists them in short: `lo`, which leads back into the same machine, and `eth0`, the network card. Without `-br` there is more:
+
+```console
+learner@desk:~$ ip address show eth0
+2: eth0: <[...],UP,LOWER_UP> mtu 1500 [...]
+    link/ether 00:22:15:39:3a:1d [...]
+    [...]
+    inet 10.20.0.3/24 [...]
+    [...]
+```
+
+- **`UP`**: somebody has switched the interface on. **`LOWER_UP`**: the card has a signal from the other side. Pull out the cable, and this word goes.
+- **`mtu 1500`**: the longest packet it takes, in bytes.
+- **`link/ether`**: the number of the card, called its <Term def="The number of a network card, 48 bits long. Ethernet delivers by it. Also called MAC address.">hardware address</Term> or MAC address.
+- **`inet`**: the IP address. An administrator chose it.
+
+<MachineAnswer compute="gulls_card" kind="text" hint="Both computers have an eth0. The prompt must say learner@gull, and the address stands after link/ether." explain="Remember how it ends. In a few minutes desk will find it out by itself.">
+
+Go to **gull**. What is the hardware address of its `eth0`?
+
+</MachineAnswer>
+
+<Reveal label="Other names in guides and on other machines">
+
+- **`ifconfig`** is the predecessor of `ip`. Since Debian 9, of June 2017, it is no longer installed by default. {/* F-A20 */}
+- **`enp0s10`** or **`wlp2s0`** is what a card may be called on your own computer: Ethernet on bus 0 in slot 10, wireless on bus 2 in slot 0. gull knows such names for its card too, after `altname`.
+
+</Reveal>
+
+<Reveal label="The address that begins with fe80">
+
+That is IPv6, with 128 bits. The kernel has made this one itself, out of the hardware address, and it is good on this network only. A computer that uses IPv6 has further addresses, and finds the cards of its neighbours with a protocol called neighbour discovery. The lab's network carries only IPv4, so this chapter stays with that.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Who is a neighbour
+
+An IP address has 32 bits, written as four numbers of 8 bits each. The `/24` is the <Term def="How many bits of an address, from the left, name the network. The remaining bits name the host in it.">prefix length</Term>: the first 24 bits name the network, the other 8 the host, which is one computer in it. Two computers whose network bits are the same are neighbours, and send packets to each other directly. Any other packet goes to a router.
+
+Is 10.20.1.9 a neighbour of desk? Both begin with 10.20. Decide, and then choose it below.
+
+<Try>After that choose 10.20.77.9, and find the longest prefix at which it would be a neighbour of desk.</Try>
+
+<Subnet />
+
+One bit less makes the network twice as large. Its first address stands for the network itself and its last for everybody in it, so no computer gets those two.
+
+No packet says which prefix is right: each computer has it in its own settings. One that has /16 here by mistake takes 10.20.1.9 for a neighbour, and does not send its packets to the router.
+
+<Reveal label="Where these addresses come from">
+
+10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16 are set aside for private networks, and are never used on the internet. Anybody can take them, as this station did. 192.0.2.0/24 is set aside for examples in documents. You will meet it in the next step. {/* F-A69 */}
+
+32 bits make about 4 billion addresses. The last free ones were handed out on 3 February 2011. {/* F-A70 */} So most homes and offices use private addresses inside and share a public one. The router puts it in place of the sender's address on every packet that goes out, and puts the old one back on the answers. This is called NAT.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Which way
+
+What the kernel does with each address stands in its <Term def="The kernel's list of networks, with the interface or the router that leads to each.">routing table</Term>:
+
+```console
+learner@desk:~$ ip route
+default via 10.20.0.1 dev eth0 onlink
+10.20.0.0/24 dev eth0 proto kernel scope link src 10.20.0.3
+```
+
+The second line is for the neighbours: straight out through `eth0`. The kernel added it when the card got its address. The first line is for everybody else, and leads to 10.20.0.1, the router. `default` stands for a prefix of length 0. No bit has to be the same, so it fits every address.
+
+For gull both lines fit. Then the longest prefix decides.
+
+<Try>Choose an address that is reached directly, and one that goes by the router.</Try>
+
+<RouteTable on="desk" examples={["10.20.0.2", "10.20.1.9", "192.0.2.10", "127.0.0.1"]} gate />
+
+Two more lines are in it: desk's own addresses, which the kernel keeps in a table apart. And you can ask the kernel for its choice. That sends nothing:
+
+```console
+learner@desk:~$ ip route get 192.0.2.10
+192.0.2.10 via 10.20.0.1 dev eth0 [...]
+```
+
+</Step>
+
+<Step>
+
+## Which card
+
+desk knows the way now: gull is a neighbour, on `eth0`. It still needs the number of gull's card. The kernel keeps such numbers in a table. Empty it, send one packet, and look:
+
+```console
+learner@desk:~$ sudo ip neigh flush all
+learner@desk:~$ ping -c 1 10.20.0.2
+[...]
+learner@desk:~$ ip neigh
+10.20.0.2 dev eth0 lladdr 00:22:15:6e:7a:d4 REACHABLE
+```
+
+This is the number you read on gull. desk has asked everybody on the network who has 10.20.0.2, and gull has answered. The protocol for it is <Term def="Address Resolution Protocol: a computer asks its whole network who has an IP address, and the owner answers with its hardware address.">ARP</Term>, from November 1982. {/* F-A65 */}
+
+<Quiz>
+
+Now to `outside.test`, 192.0.2.10. It is behind the router. You empty the table on desk and run `ping -c 1 192.0.2.10`. What will `ip neigh` list after that?
+
+<Option feedback="desk could only ask for it on its own network. 192.0.2.10 is not there and would never hear the question.">192.0.2.10, with the number of its own card</Option>
+<Option feedback="The number is right. But the table is about neighbours, and 192.0.2.10 is none. desk asks for the address that stands in the route.">192.0.2.10, with the number of the router's card</Option>
+<Option feedback="It would need both if it had to talk to both cards. The one of outside.test is on another network, and desk never learns its number.">10.20.0.1 and 192.0.2.10, each with its own card</Option>
+<Option correct>10.20.0.1, with the number of the router's card</Option>
+
+<Explain>
+
+The route says `via 10.20.0.1`, so that is the neighbour desk asks for. Then what is written on the packet? The next step opens it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Two addresses, two destinations
+
+<Try>On desk, run `sudo ip neigh flush all; ping -c 1 192.0.2.10`. Then select the row `echo request 1`. It has `To` in it twice: whose address is it each time?</Try>
+
+<WireView gate="arp" />
+
+The outer part is the Ethernet <Term def="What Ethernet carries from one card to another: two hardware addresses, and usually a packet inside.">frame</Term>. It is addressed to the router's card. Inside it is the IP packet, and that is addressed to 192.0.2.10. The router's own address, 10.20.0.1, is on neither of them. desk needed it only for the question before.
+
+With gull both would lead to the same computer. Try it: `ping -c 1 10.20.0.2`.
+
+<Reveal label="The longest packet, tried">
+
+`mtu 1500` counts the whole IP packet. 20 bytes of it are the IP header and 8 the header of the ping, which leaves 1,472:
+
+```console
+learner@desk:~$ ping -M do -c 1 -s 1472 gull
+[...]
+1480 bytes from gull.station.internal (10.20.0.2): icmp_seq=1 ttl=64 time=1.82 ms
+[...]
+learner@desk:~$ ping -M do -c 1 -s 1473 gull
+[...]
+ping: sendmsg: Message too long
+```
+
+`-M do` forbids cutting the packet up. Without it, 1,473 bytes arrive too, in two pieces.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A new frame for every hop
+
+The film shows both ways, with `curl` in place of `ping`. Follow the green packet, and the orange frame around it.
+
+<Video src="/media/video/linux-desk-to-gull.mp4" poster="/media/video/linux-desk-to-gull.jpg" caption="A packet to gull, and one to outside.test. Silent, 80 seconds." label="desk looks into its routing table and finds that gull is reached directly. It asks by ARP for 10.20.0.2, and gull answers with its hardware address. The frame and the packet in it are both addressed to gull. For outside.test the default route picks the router. desk asks for the router's hardware address and sends it a frame with a packet for 192.0.2.10. The router removes the frame, lowers the time to live from 64 to 63, and sends the packet on in a new frame." />
+
+The counter on the packet is its <Term def="A number in every IP packet. Each router lowers it by one, and the router at which it reaches 0 drops the packet and tells the sender.">time to live</Term>, TTL. The router at which it reaches 0 drops the packet and tells the sender. `traceroute` uses that. It sends packets with 1, then with 2, and so on, and lists who reports:
+
+```console
+learner@desk:~$ traceroute outside.test
+[...]
+ 1  gw.station.internal (10.20.0.1)  0.454 ms [...]
+ 2  outside.test (192.0.2.10)  8.446 ms [...]
+```
+
+`ping -c 1 -t 1 outside.test` does the first round by hand. And an answer from `outside.test` arrives with `ttl=63`, one from gull with `ttl=64`: one router between, and none.
+
+<MachineAnswer compute="sender_card" kind="text" hint="outside.test put it on a frame of its own, and that ended at the router. Who sent the last frame? ip neigh on desk has the number." explain="The packet still says that it comes from 192.0.2.10. The frame comes from the router, the last one to pass it on.">
+
+`outside.test` answers, and the answer reaches desk in a frame. Which hardware address does the frame come from?
+
+</MachineAnswer>
+
+<Reveal label="Since when">
+
+On 1 January 1983 the ARPANET, from which the internet grew, changed over to IP. {/* F-A66 */} In December of that year Mike Muuss wrote `ping`, and named it after the sound of a sonar. {/* F-A71 */} `traceroute` is by Van Jacobson, from 1987. {/* F-A72 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Who says no
+
+If no answer comes, the wording says where to look. Try all three on desk:
+
+```console
+learner@desk:~$ ping -c 1 10.20.0.9
+[...]
+From 10.20.0.3 icmp_seq=1 Destination Host Unreachable
+[...]
+learner@desk:~$ ping -c 1 203.0.113.5
+[...]
+From 10.20.0.1 icmp_seq=1 Destination Net Unreachable
+[...]
+learner@desk:~$ sudo ip route del default
+learner@desk:~$ ping -c 1 203.0.113.5
+ping: connect: Network is unreachable
+learner@desk:~$ sudo systemctl restart networking
+```
+
+The last line brings the route back. Three messages, and a fourth case that has none:
+
+- **Host Unreachable, from 10.20.0.3.** That is desk itself. It asked three times for 10.20.0.9, and nobody answered.
+- **Net Unreachable, from 10.20.0.1.** The packet came as far as the router, and the router has no route.
+- **Network is unreachable.** desk has no route. Nothing was sent.
+- **Only `100% packet loss`.** The packet or its answer was lost, and nobody says where.
+
+<Sort
+  buckets={["Host Unreachable", "Net Unreachable", "Network is unreachable", "Only packet loss"]}
+  items={[
+    { text: "You type 10.20.0.20, which nobody has", bucket: "Host Unreachable" },
+    { text: "A firewall on the far computer drops pings", bucket: "Only packet loss" },
+    { text: "The router has lost its own default route", bucket: "Net Unreachable" },
+    { text: "desk has no default route, and you ping 192.0.2.10", bucket: "Network is unreachable" },
+    { text: "gull has been switched off for an hour", bucket: "Host Unreachable" },
+    { text: "The answer from far away is lost on its way back", bucket: "Only packet loss" },
+  ]}
+  explain="An address that nobody has and a computer that is off look the same from desk: nobody answers its question. For the router's trouble the message comes from the router. Where something is dropped on purpose or by accident, there is no message at all, and that is the hardest of the four to find."
+>
+
+What does `ping` on desk print in each case?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Until the next restart
+
+`ip` changes the kernel's memory and no file. Give gull a second address, and ask for it from desk:
+
+```console
+learner@gull:~$ sudo ip address add 10.20.0.77/24 dev eth0
+```
+
+```console
+learner@desk:~$ ping -c 1 10.20.0.77
+[...]
+64 bytes from 10.20.0.77: icmp_seq=1 ttl=64 time=7.86 ms
+[...]
+```
+
+What is to last stands in `/etc/network/interfaces`:
+
+```ini
+auto eth0
+iface eth0 inet static
+    address 10.20.0.2/24
+    gateway 10.20.0.1
+```
+
+Leave `ping -i 0.2 10.20.0.2` running on desk, five questions a second, and have gull read this file again with `sudo systemctl restart networking`. Some numbers will be missing in `icmp_seq`: for a moment gull had no address. `Ctrl+C` ends the ping.
+
+<Callout tone="warning" title="Over SSH">
+
+You sit at gull's own terminal, so a mistake in this file costs you the network and not the machine. An SSH connection survives that moment. It does not survive a wrong address in the file: the restart would have been your last command.
+
+</Callout>
+
+<Quiz>
+
+10.20.0.77 is gone from gull. Run `ping -c 1 -W 2 10.20.0.77` on desk at once: only packet loss. Why not `Destination Host Unreachable`?
+
+<Option feedback="It answers for 10.20.0.2 as before. Try it.">Since the restart gull answers no pings</Option>
+<Option correct>desk still has gull's card in its table and sends the packet there</Option>
+<Option feedback="Then desk would say so, as it did for 10.20.0.9. Look at `ip neigh`: it has not asked at all.">Nobody has answered desk's question for 10.20.0.77</Option>
+<Option feedback="By its address 10.20.0.77 is a neighbour, so the router never sees the packet.">The router has dropped the packet</Option>
+
+<Explain>
+
+The frame reaches gull's card. The packet in it is for an address that gull no longer has, and gull drops it without a word. Wait half a minute, and run `ping -c 1 10.20.0.77` twice. The first is silent too, but makes desk ask again. Nobody answers, and the second prints the message you expected.
+
+</Explain>
+
+</Quiz>
+
+<Callout tone="note" title="On Ubuntu and Fedora">
+
+`ip` shows the same everywhere, but the settings that last are elsewhere. Ubuntu's servers have them in `/etc/netplan/*.yaml`, and `sudo netplan try` takes a change back by itself if you do not confirm it. Fedora and most desktops use NetworkManager, with the command `nmcli`.
+
+</Callout>
+
+<Recap>
+
+- The prefix length says who is a neighbour. Neighbours get their packets directly, all others by a router. If several routes fit, the longest prefix decides.
+- ARP finds the hardware address of the next card: the neighbour's, or the router's.
+- The packet is addressed to the far computer all the way. The frame around it only goes to the next card.
+- The message that says no, and who sent it, tell you where to look.
+- What you change with `ip` lasts until the next restart.
+
+</Recap>
+
+All of this began with an address. But what you typed was a name. Who told desk that gull is 10.20.0.2? <See item="networking/dns" start /> asks.
+
+</Step>
+
+</Lesson>

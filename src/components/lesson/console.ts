@@ -57,7 +57,12 @@ export function readConsole(code: string): ConsoleLine[] {
   return lines;
 }
 
-/** What the copy button puts on the clipboard: the commands, without prompts and without output. */
+/**
+ * What the copy button puts on the clipboard: the commands, without prompts and without output. Nothing for a session on
+ * two computers, because one paste goes to one of them.
+ */
 export function commandsOf(lines: ConsoleLine[]): string {
+  const hosts = new Set(lines.flatMap((line) => (line.kind === "command" ? (/@([\w-]+)/.exec(line.who)?.[1] ?? []) : [])));
+  if (hosts.size > 1) return "";
   return lines.flatMap((line) => (line.kind === "output" || (line.kind === "command" && line.text === "") ? [] : [line.text])).join("\n");
 }

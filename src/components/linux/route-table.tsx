@@ -67,12 +67,13 @@ function verdict(route: Route | undefined, to: string): ReactNode {
 export function RouteTable({ on = "gull", examples = DEFAULTS, gate = false }: RouteTableProps) {
   const { phase, hosts } = useMachine();
   const [picked, setPicked] = useState<Host>(on);
-  const host = hosts.includes(picked) ? picked : "gull";
+  // Before the machines are on, `hosts` does not say whether desk will be there.
+  const host = phase === "off" || hosts.includes(picked) ? picked : "gull";
   const { ref, text } = useReading(routeQuery, "", "poll", 1500, host);
   const [typed, setTyped] = useState(examples[0]);
   const [met, setMet] = useState<ReadonlySet<Route["kind"]>>(new Set());
   const live = text !== undefined;
-  const routes = readRoutes(text ?? recordedRoutes);
+  const routes = readRoutes(text ?? recordedRoutes(host));
   const to = number(typed);
   const route = to === undefined ? undefined : choose(routes, to);
 
