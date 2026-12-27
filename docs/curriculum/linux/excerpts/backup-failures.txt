@@ -1,0 +1,62 @@
+# https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/
+Specifically, we lost modifications to database data such as projects, comments, user accounts, issues and snippets, that took place between 17:20 and 00:00 UTC on January 31. Our best estimate is that it affected roughly 5,000 projects, 5,000 comments and 700 new user accounts
+...
+17:20 UTC: prior to starting this work, our engineer took an LVM snapshot
+of the production database and loaded this into the staging environment
+...
+Trying to restore the replication process, an engineer proceeds to wipe the
+PostgreSQL database directory, errantly thinking they were doing so on the
+secondary. Unfortunately this process was executed on the primary instead. The
+engineer terminated the process a second or two after noticing their mistake,
+but at this point around 300 GB of data had already been removed.
+
+Hoping they could restore the database the engineers involved went to look for
+the database backups, and asked for help on Slack. Unfortunately the process of
+both finding and using backups failed completely.
+...
+The S3 bucket was empty, and there was no recent backup to be found anywhere.
+...
+While notifications are enabled for any cronjobs that error, these notifications
+are sent by email. For GitLab.com we use DMARC.
+Unfortunately DMARC was not enabled for the cronjob emails, resulting in them
+being rejected by the receiver. This means we were never aware of the backups
+failing, until it was too late.
+...
+While enabled for the NFS servers, these snapshots were not enabled for any of
+the database servers as we assumed that our other backup procedures were
+sufficient enough.
+...
+A snapshot created manually by one of the engineers roughly 6 hours before
+the outage.
+...
+Copying the data from the staging to the production host took around 18 hours. These disks are network disks and are throttled to a really low number (around 60Mbps), there is no way to move from cheap storage to premium, so this was the performance we would get out of it. There was no network or processor bottleneck, the bottleneck was in the drives.
+...
+there was no ownership, as a result nobody was responsible for testing this
+procedure
+
+# https://www.cisa.gov/sites/default/files/publications/data_backup_options.pdf
+To increase your chances of recovering lost or corrupted data, follow the 3-2-1 rule:
+3 - Keep 3 copies of any important file: 1 primary and 2 backups.
+2 - Keep the files on 2 different media types to protect against different types of hazards.
+1 - Store 1 copy offsite (e.g., outside your home or business facility).
+(footnote 1) Krogh, Peter. The DAM Book: Digital Asset Management for Photographers, 2nd Edition, p. 207. O'Reilly Media, 2009.
+
+# https://www.infoworld.com/article/2608076/murder-in-the-amazon-cloud.html
+It had been going for seven years, and it had no shortage of customers. But it’s all over now — the company was essentially murdered by an attacker.
+...
+an attacker gained access to the company’s AWS control panel and demanded money in exchange for releasing control back to Code Spaces. When Code Spaces didn’t comply and tried to take back control over its own services, the attacker began deleting resources. As the message on the website reads: “We finally managed to get our panel access back but not before he had removed all EBS snapshots, S3 buckets, all AMIs, some EBS instances, and several machine instances.
+...
+The attack has effectively destroyed Code Spaces.
+...
+Code Spaces had replicated services and backups, but those were all apparently controllable from the same panel and, thus, were summarily destroyed.
+
+# https://en.wikipedia.org/wiki/OVHcloud
+In March 2021, OVH suffered a large fire at its datacenter in Strasbourg, France.
+...
+All customer data and backups stored in SBG2 were lost.
+
+# https://en.wikipedia.org/wiki/Toy_Story_2
+it was discovered that the backups had not been functioning for approximately a month
+
+# https://restic.readthedocs.io/en/stable/100_references.html
+The restic backup program is not designed to protect against attackers deleting files at the storage location.

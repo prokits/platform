@@ -97,6 +97,41 @@ export function NetworkTrack({
   );
 }
 
+export function TlsMessage({
+  name,
+  bytes,
+  ...place
+}: Placement & { name: string; bytes?: number }) {
+  const handshake = bytes !== undefined;
+  const width = Math.max(handshake ? 378 : 276, name.length * 31 + 62);
+  return (
+    <Place {...place}>
+      <Solid
+        face={handshake ? room.bg : room.orange}
+        edge={handshake ? room.matEdge : room.wallEdge}
+        depth={7}
+        shadow={6}
+        shape={
+          <rect x={-width / 2} y={-74} width={width} height={148} rx={24} />
+        }
+      />
+      <Lettering
+        x={0}
+        y={handshake ? -31 : 0}
+        size={handshake ? 51 : 64}
+        colour={handshake ? room.ink : room.bg}
+      >
+        {name}
+      </Lettering>
+      {handshake && (
+        <Lettering x={0} y={33} size={51} style="title" colour={room.cyan}>
+          {bytes} bytes
+        </Lettering>
+      )}
+    </Place>
+  );
+}
+
 // The two parts share an origin so a film can exchange the frame independently.
 export function EthernetFrame({
   name,

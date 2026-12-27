@@ -1,0 +1,318 @@
+# https://www.rfc-editor.org/rfc/rfc1135.txt
+This memo takes a look back at the helminthiasis (infestation with,
+   or disease caused by parasitic worms) of the Internet that was
+   unleashed the evening of 2 November 1988.
+...
+A "worm" is a program that can run independently, will consume the
+      resources of its host from within in order to maintain itself, and
+      can propagate a complete working version of itself on to other
+      machines.
+
+      A "virus" is a piece of code that inserts itself into a host,
+      including operating systems, to propagate.  It cannot run
+      independently.  It requires that its host program be run to
+      activate it.
+...
+Sendmail is a program that implements the Internet's electronic
+      mail services (routing and delivery) interacting with remote sites
+      [1, 2].  The feature in sendmail that was violated was a non-
+      standard "debug" command.  The worm propagated itself via the
+      debug command into remote hosts.  As the worm installed itself in
+      a new host the new instance began self-replicating.
+
+      Fingerd is a utility program that is intended to help remote
+      Internet users by supplying public information about other
+      Internet users.  This can be in the form of identification of the
+      full name of, or login name of any local user, whether or not they
+      are logged in at the time (see the Finger Protocol [3]).
+
+      Using fingerd, the worm initiated a memory overflow situation by
+      sending too many characters for fingerd to accommodate (in the
+      gets library routine).  Upon overflowing the storage space, the
+      worm was able to execute a small arbitrary program.  Only 4.3BSD
+      VAX machines suffered from this attack.
+
+      Another of the worm's methods was to exploit the "trusted host
+      features" often used in local networks to propagate (using rexec
+      and rsh).
+
+      It also infected machines in /etc/hosts.equiv, machines in
+      /.rhosts, machines in cracked accounts' .forward files, machines
+      cracked accounts' .rhosts files, machines listed as network
+      gateways in routing tables, machines at the far end of point-to-
+
+      point interfaces, and other machines at randomly guessed addresses
+      on networks of first hop gateways.
+
+      The Internet worm was also able to infect systems using guessed
+      passwords, typically spreading itself within local networks by
+      this method.  It tried to guess passwords, and upon gaining
+      access, the worm was able to pose as a legitimate user.
+...
+The worm festered by going into a password cracking phase,
+      attempting to access accounts with obvious passwords
+...
+The Internet worm was eliminated from most computers within 48-72
+      hours after it had appeared
+...
+Access to and
+      use of the Internet is a privilege and should be treated as such
+      by all users of this system.
+
+      The IAB strongly endorses the view of the Division Advisory Panel
+      of the National Science Foundation Division of Network,
+      Communications Research and Infrastructure which, in paraphrase,
+      characterized as unethical and unacceptable any activity which
+      purposely:
+
+         (a) seeks to gain unauthorized access to the resources of the
+             Internet,
+
+         (b) disrupts the intended use of the Internet,
+
+         (c) wastes resources (people, capacity, computer) through such
+             actions,
+
+         (d) destroys the integrity of computer-based information, and/or
+
+         (e) compromises the privacy of users.
+
+      The Internet exists in the general research milieu.  Portions of
+      it continue to be used to support research and experimentation on
+      networking.  Because experimentation on the Internet has the
+      potential to affect all of its components and users, researchers
+      have the responsibility to exercise great caution in the conduct
+      of their work.  Negligence in the conduct of Internet-wide
+      experiments is both irresponsible and unacceptable.
+...
+- mkdir /usr/tmp/sh (a simple way to keep the virus
+           from propagating)
+...
+- defining pleasequit (did not stop the virus)
+...
+If security considerations had not been so widely ignored in the
+   Internet, this memo would not have been possible.
+
+# https://www.mit.edu/~eichin/virus/chronology.html
+Gene Myers[ncsc] of
+the NCSC analyzed the Cornell mailer logs. He found
+that testing of the sendmail attack first occurred on 19 October
+1988 and continued through 28 October 1988. On 29 October 1988, there
+was an increased level of testing; Gene believes the virus author was
+attempting to send the binaries over the SMTP connections, an attempt
+which was bound to fail since the SMTP is only defined for 7 bit ASCII
+data transfers[smtp]. The author appeared to go back to the
+drawing board, returning with the ``grappling hook'' program (see
+section [hook]) on Wednesday 2 November 1988. The virus was
+tested or launched at 5:01:59pm. The logs show it infecting a second
+Cornell machine at 5:04pm.
+...
+Paul Flaherty of Stanford reported to the
+tcp-group@ucsd.edu mailing list on Friday that Stanford was infected at 9:00pm
+and that it got to ``most of the campus UNIX machines (cf. ~2500
+boxes).
+...
+Pascal Chesnais of the MIT Media Lab was one of the first people at
+MIT to spot the virus, after 10:00pm Wednesday, but assumed it was
+just ``a local runaway program
+...
+A Virus has been detected on media-lab, we suspect that whole internet is
+infected by now. The virus is spread via mail of all things... So Mail
+outside of media-lab will NOT be accepted. Mail addressed to foreign
+hosts will NOT be delivered. This situation will continue until someone
+figures out a way of killing the virus and telling everyone how to 
+do it without using email...
+...
+At 3:34am Andy Sudduth from Harvard made his
+anonymous posting
+to tcp-ip@sri-nic.arpa
+The posting said that a virus might be loose
+on the Internet and that there were three steps to take to prevent
+further transmission. These included not running fingerd or
+fixing it not to overwrite the stack when reading its arguments from
+the net, being sure
+sendmail was compiled without the debug command, and not running
+rexecd.
+...
+Received: by ATHENA.MIT.EDU (5.45/4.7) id AA29119; Sat, 5 Nov 88 05:59:13 EST
+Received: from RELAY.CS.NET by SRI-NIC.ARPA with TCP; Fri, 4 Nov 88 23:23:24 PST
+...
+It was ironic that this posting did almost no good. 
+Figure [smtptrace] shows the path it took to get to Athena.
+There was a 20 hour delay before the message escaped
+from relay.cs.net and got to
+sri-nic.arpa. Another 6 hours went by before the message was
+received by athena.mit.edu.
+...
+In a message to the same mailing list on
+Saturday 5 November 1988, he acknowledged being the author of the
+Thursday morning message and stated he had posted the message
+anonymously because ``at the time I didn't want to answer questions
+about how I knew.
+...
+This was a level of detail that only the originator
+of the virus could have known at that time. To our knowledge nobody
+had yet identified the finger bug, since it only affected certain
+VAX hosts, and certainly nobody had discovered its mechanism.
+...
+At 5:58am Thursday morning Keith Bostic of Berkeley made the first bug fix
+posting. The message went to the tcp-ip@sri-nic.arpa
+mailing list and the newsgroups comp.bugs.4bsd.ucb-fixes,
+news.announce, and news.sysadmin. It
+supplied the ``compile without the debug command'' fix to
+sendmail (or patch the debug command to a garbage
+string), as well as the very wise suggestion to rename the
+UNIX C compiler and loader (cc and ld),
+which was effective
+since the virus needed to compile and link itself, and which would be
+effective at protecting against non-sendmail attacks, whatever
+those might have turned out to be.
+...
+Phil Lapsley reported at the NCSC meeting
+that Ed Wang of Berkeley discovered the fingerd mechanism around
+8:00am and sent mail to Mike Karels, but this mail went unread until
+after the crisis had passed.
+...
+They had been trying for some time prior to call Dan to
+eradicate the virus, but the continual reinfection among their local hosts had
+proved insurmountably baffling.
+...
+At about 6:00pm on Thursday, Ron Hoffmann, of the MIT Telecommunications
+Network Group, observed the virus attempting to log into a standalone
+router using the Berkeley remote login protocol; the remote login
+attempt originated from a machine previously believed
+immune since it was running a mailer with the debug command turned off. The
+virus was running under the user name of nobody
+...
+Bill Sommerfeld of Apollo Computer and MIT Project Athena
+guessed that this bug might involve overwriting the
+saved program counter in the stack frame; when he looked at the source
+for fingerd, he found that the buffer it was using was located on the
+stack; in addition, the program used the C library gets function,
+which assumes that the buffer it is given is long enough for the line
+it is about to read. To verify that this was a viable attack, he then
+went on to write a program which exploited this hole in a benign
+way. The test virus sent the string ``Bozo!'' back out the
+network connection.
+...
+At 10:18pm Keith Bostic made his third bug fix posting. It included new
+source code for fingerd which used fgets instead
+of gets and did an exit instead of
+return. He also included a more general sendmail
+patch which disabled the debug command completely.
+...
+They were both were interviewed and
+stated that there were 60,000 Internet hosts, along with an estimate of 10%
+infection rate for the 2,000 hosts at MIT. The infection rate was a
+pure guess, but seemed reasonable at the time. These numbers were to
+stick in a way we never anticipated. Some of the press reports were
+careful to explain the derivation of the numbers they quoted,
+including how one could extrapolate that as many as 6,000 computers
+were infected, but many reports were not that good and simply stated
+things like ``at least 6,000 machines had been hit.
+...
+By 3:40am John
+Kohl had the virus running on our "virus net" and we learned a lot by
+watching what it did.
+...
+At 4:22am, upon hearing of the virus going after yet another host in
+a ``new'' manner, Jon Rochlis remarked ``This really feels like the movie Aliens.
+So where is Sigourney Weaver?'' Seeing the virus reach out to infect
+other machines seemed quite scary and beyond our control.
+...
+At 5:45am we called the folks at Berkeley and finally exchanged code. A
+number of people in Berkeley had punted to get some sleep, and we had
+a bit of difficulty convincing the person who answered Keith Bostic's
+phone that we weren't the bad guy trying to fool them. We gave him a
+number at MIT that showed up in the NIC's whois database, but he never
+bothered to call back.
+
+# https://www.mit.edu/~eichin/virus/program.html
+It then tries to check if there is already a copy of the virus running
+on this machine. Errors in this code contributed to the large amounts
+of computer time taken up by the virus. Specifically:
+
+ On a one-in-seven chance, it won't even try to test for another
+virus.
+
+ The first copy of the virus to run is the only one which
+listens for others; if multiple infections occur ``simultaneously''
+they will not ``hear'' each other, and all but one will fail to listen
+
+# https://www.mit.edu/~eichin/virus/strategies.html
+The virus exploited the ``debug'' function of sendmail, which enables
+debugging mode for the duration of the current connection. Debugging
+mode has many features, including the ability to send a mail message
+with a program as the recipient (i.e. the program would run, with all
+of its input coming from the body of the message)
+...
+The virus hit the finger daemon (fingerd)
+by overflowing a buffer which was
+allocated on the stack. The overflow was possible because fingerd used
+a library
+function which did not do range checking. Since the buffer
+was on the stack, the overflow allowed a fake stack frame to be
+created, which caused a small piece of code to be executed when the
+procedure returned.
+
+# https://www.mit.edu/~eichin/virus/dict.html
+banana ... batman ... beethoven ... coffee ... computer ... einstein ... gnu ... password ... secret ... snoopy ... wizard ... wombat
+
+# https://www.mit.edu/~eichin/virus/conclusion.html
+Connectivity was important. Sites which disconnected from the network at
+the first sign of trouble hurt themselves and the community. Not only
+could they not report their experiences and findings, but they
+couldn't get timely bug fixes. Furthermore, other sites using them as
+mail relays were crippled, thus delaying delivery of important mail,
+such as Andy Sudduth's Thursday morning posting, until after the
+crisis had passed. Sites like MIT and Berkeley were able to
+collaborate in a meaningful manner because they never took themselves
+off the network.
+...
+Late night authentication is an interesting problem. How did you know
+that it really is MIT on the phone? How did you know that Keith Bostic's
+patch to sendmail is really a fix and isn't introducing
+a new problem? Did Keith really send the fix or was it his evil twin,
+Skippy?
+...
+Least Privilege. This basic security principle is frequently ignored 
+and this can result in disaster.
+...
+Diversity is good. Though the virus picked on the most widespread
+operating system used on the Internet and on the two most popular
+machine types, most of the machines on the network were never in
+danger. A wider variety of implementations is probably good, not bad.
+There is a direct analogy with biological genetic diversity to be
+made.
+...
+Defenses must be at the host level, not the network level. Mike
+Muuss and Cliff Stoll have made this point quite eloquently[ncsc]. The
+network performed its function perfectly and should not be faulted;
+the tragic flaws were in several application programs. Attempts to
+fix the network are misguided. 
+Jeff Schiller likes to use an analogy
+with the highway system: 
+anybody can drive up to your house and
+probably break into your home, but that does not mean we should
+close down the roads or put armed guards on the exit ramps.
+...
+A central security fix repository may be a good idea. Vendors must
+participate. End users, who likely only want to get their work
+done, must be educated about the importance of installing security fixes.
+
+# https://www.gao.gov/assets/imtec-89-57.pdf
+(copied by hand from the scan, page 17)
+The virus caused no lasting damage; its primary impact was lost processing time on infected computers and lost staff time in
+putting the computers back on line. The virus did not destroy or alter files, intercept private mail, reveal data or passwords,
+or corrupt data bases.
+No official estimates have been made of how many computers the virus infected, in part because no one organization is responsible
+for obtaining such information. According to press accounts, about 6,000 computers were infected. This estimate was reportedly
+based on an MIT estimate that 10 percent of its machines had been infected, a figure then extrapolated to estimate the total
+number of infected machines. However, not all sites have the same proportion of vulnerable machines as MIT. A Harvard University
+researcher who queried users over the Internet contends that a more accurate estimate would be between 1,000 and 3,000 computers
+infected.
+...
+The Harvard University researcher mentioned earlier estimated dollar losses to be between $100,000 and $10 million.
+
+# https://en.wikipedia.org/wiki/Morris_worm
+I was there when this statistic was cooked up

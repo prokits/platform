@@ -37,6 +37,11 @@ The robotics course has its practice arena. The Linux course has a **machine roo
 | The network | A track on the table with a socket for each machine. A router has a separate socket for each network | ink track, cyan sockets |
 | An encrypted connection | A cutaway sleeve closes over the track, with a collar at each end. We can see the messages inside | cyan |
 | A key pair | Matching bars on a fixed private plate and a portable public card. A host key has a different pattern | ink and cyan |
+| A TLS key share | A short cyan plate named for its sender. Each end keeps its own dark private part. Matching secret plates appear locally, never on the track | cyan, ink |
+| A TLS message | A ticket with the message name and byte count. The two hellos ride on the bare track. Later tickets travel inside the sleeve, opaque from outside | white, cyan, ink |
+| A certificate | A folded card with the name, public plate, expiry date, issuer and issuer's stamp. Check it against a key already filed on the client | white, cyan, orange stamp |
+| A handshake transcript | A yellow tag listing the messages so far. The signature ticket fits its tabs at both ends | yellow, orange stamp |
+| Round trips | A strip of paired outward and return runs. The request ticket sits just after the last return | ink, cyan, orange |
 | A signature | A ticket bearing the signer's stamped pattern. Its notches fit the tabs on the data it signs, not those of a different session | white, orange stamp, yellow session tag |
 | Login | Two shutters on the server open onto the account name only after the signature passes | ink, green for entry, red for refusal |
 | A routing table | Two lines recessed into the kernel slab. A yellow strip picks out the matching route | `--wall`, `--mark` |
@@ -215,16 +220,34 @@ The two short identifiers are invented. The tabs and the number on the stamp sho
 
 **Fallback.** A two-panel still and the step's own `<Order>` question on the sequence.
 
-### V9 `tls13`: The TLS 1.3 handshake (13.3, step 4, 90 s)
+### V9 `tls13`: The TLS 1.3 handshake (13.3, step 4, 104 s)
+
+[Film](../../../public/media/video/linux-tls-handshake.mp4) | [Poster](../../../public/media/video/linux-tls-handshake.jpg) | [Captions](../../../video/src/videos/linux-tls-handshake/captions.json)
+
+This is a first visit, with TCP already open. The two hellos are readable in this capture. The shared secret never travels. The handshake keys derived from it protect the rest of the server's reply, including the certificate. The signing key on `gull` proves identity, not secrecy. Station CA is not on the network path: `desk` already trusts its public key.
+
+The counts are handshake message lengths from the lab, not packet sizes. The film slows down one server reply to show its parts. The tabs stand for this particular handshake transcript. `CertificateVerify` signs a context string and the transcript hash, not a list of message names. The two `Finished` messages authenticate the transcript up to their respective positions. The opaque blocks show differences in length and timing, not a packet trace.
 
 | # | Time | Picture | Caption |
 |---|---|---|---|
-| 1 | 0 to 12 | `desk` (curl) and `gull` (nginx) with a track between them. `desk` sends ClientHello carrying a key share (half of a two-part key) | "The client says hello and sends its half of a key exchange." |
-| 2 | 12 to 26 | `gull` answers ServerHello with its own key share. Both compute the same secret from the two halves; from here everything is in a sealed tube | "The server sends its half. Each side combines the halves into the same secret. One round trip." |
-| 3 | 26 to 44 | Inside the tube: the server's certificate (a card with the name `gull.station.internal`, signed by an issuer), then a signature over the handshake so far, then Finished | "Already encrypted: the server's certificate, proof that it holds the matching private key, and a check of everything so far." |
-| 4 | 44 to 64 | `desk` walks the certificate's chain to a root it trusts, held in its trust store; each link's signature lights green | "The client checks that a certificate authority it trusts vouches for that name." |
-| 5 | 64 to 78 | `desk` sends Finished; the HTTP request goes through the tube | "Then the request itself, encrypted." |
-| 6 | 78 to 90 | Contrast strip: the older TLS 1.2 handshake needed two round trips | "TLS 1.3 needs one round trip before data can flow; TLS 1.2 needed two." [F-A30] |
+| 1 | 0 to 5 | Type `curl https://gull.station.internal/` on `desk` (`10.20.0.3`). The track reaches `gull` (`10.20.0.2`) on port 443. Station CA's key is already in `/etc/ssl/certs` | "How does curl know it's talking to gull?" |
+| 2 | 5 to 11 | `ClientHello` (1524 bytes) crosses the bare track in view of `stranger`. The name and share travel, the private plate stays | "Anyone listening can read the name and desk's key share." |
+| 3 | 11 to 16 | `ServerHello` (1206 bytes) carries the other share back. The exchange is `X25519MLKEM768` | "gull replies with its own public key share." |
+| 4 | 16 to 23 | Lay out the public shares at all three cases. Matching secret plates appear under `desk` and `gull`, one at a time | "Each side uses its private part and both shares to compute the same secret." |
+| 5 | 23 to 28.5 | Under `stranger` there is no private part and no secret plate | "A listener can't compute the secret from both shares." |
+| 6 | 28.5 to 33.5 | Close the sleeve between the two ends. Show `TLS_AES_256_GCM_SHA384` | "TLS now encrypts every message." |
+| 7 | 33.5 to 40 | Inside the sleeve, `EncryptedExtensions` (2 bytes) and `Certificate` (431 bytes) travel to `desk` | "In the same reply, gull sends extensions, then its certificate." |
+| 8 | 40 to 46.5 | Pick out the ECDSA P-256 public key on the card. Fit the ticket to the four messages so far and stamp it with the matching private plate | "gull signs the handshake so far with the private key matching its certificate." |
+| 9 | 46.5 to 51.5 | The notched `CertificateVerify` ticket (75 bytes) travels to `desk`, followed by `Finished` (48 bytes) | "gull sends the signature, then Finished." |
+| 10 | 51.5 to 58 | Compare the issuer's stamp with the ECDSA P-256 plate in `/etc/ssl/certs` on `desk`. A green tick appears | "desk checks the certificate's signature with the Station CA key it already trusts." |
+| 11 | 58 to 63 | Compare `gull.station.internal` in the address with the highlighted name on the card | "Does the name match the address curl used?" |
+| 12 | 63 to 67.5 | Compare the lab date, 5 January 2027, with the expiry date, 5 April 2027 | "Is the certificate still valid?" |
+| 13 | 67.5 to 74 | On `desk`, fit the ticket to the same four messages. Check the stamp against the public key on the certificate | "desk uses the public key on the card to check gull's handshake signature." |
+| 14 | 74 to 81 | A second card slides out, complete with the CA stamp. Compare the copy with the separate private plate and signed transcript on `gull` | "Anyone can copy the certificate. Only the private key holder can sign this handshake." |
+| 15 | 81 to 86.5 | `Finished` (48 bytes) leads `GET /` through the sleeve to `gull` | "desk sends Finished, then the request." |
+| 16 | 86.5 to 92.5 | From `stranger`, see the addresses and the name from `ClientHello`. Opaque blocks of different lengths pass at intervals | "A listener sees both addresses, the name, message sizes and times." |
+| 17 | 92.5 to 97 | Hold on the outside of the sleeve. There is no cutaway here | "The certificate and page stay hidden." |
+| 18 | 97 to 104 | Trace two returns for TLS 1.2 and one for TLS 1.3. Compare the positions of `GET /` | "Before the first request, TLS 1.2 needed two round trips. TLS 1.3 needs one." [F-A30] |
 
 **Fallback.** `<TlsChain>` (section 5.2) on the learner's own certificates.
 
