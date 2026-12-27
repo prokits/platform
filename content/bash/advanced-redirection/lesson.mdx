@@ -1,0 +1,370 @@
+<Lesson machine>
+
+<Step>
+
+Which hours did the station miss on 12 December? Compare it with 8 December. `seen` skips the header and prints the hour from each timestamp once per run of identical hours.
+
+```bash
+cd
+r=/var/lib/station/readings
+a=2026-12-08; b=2026-12-12
+seen() {
+  tail -n +2 "$r/$1.csv" |
+    cut -c12-13 | uniq
+}
+```
+
+```console
+learner@gull:~$ diff <(seen "$a") <(seen "$b")
+14,16d13
+< 13
+< 14
+< 15
+```
+
+Those three lines occur only in the first list. `diff` normally takes two file names. You haven't saved either list.
+
+<Quiz>
+
+What arguments did bash give `diff`?
+
+<Option feedback="That would be command substitution, `$(...)`. `diff` would try to open files with the hours in their names.">Two strings containing all the hours</Option>
+<Option feedback="For `diff`, the argument `-` means standard input. There is only one descriptor 0.">Two copies of `-`, one per input</Option>
+<Option correct>Two paths, each referring to a pipe</Option>
+
+<Explain>
+
+The two calls to `seen` write to separate pipes. Bash gives `diff` a name for the read end of each.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Inspect the path
+
+<Try>Use `echo` to print the argument, `ls` to inspect the link and `cat` to read the data.</Try>
+
+```console
+learner@gull:~$ echo <(true)
+/dev/fd/63
+learner@gull:~$ ls -l <(echo hi)
+lr-x------ 1 learner learner 64 Dec 29 09:00 /dev/fd/63 -> 'pipe:[16492]'
+learner@gull:~$ cat <(echo hi)
+hi
+```
+
+Your numbers and time may differ. Each command gets a fresh pipe. Bash starts the producer and substitutes a path to an open descriptor. This is <Term def="Running a command and substituting a file name through which another command can read its output or write its input.">process substitution</Term>. Keep `<` against `(`.
+
+Read the bytes once, in order. You cannot seek back to the beginning of a pipe. In `done < <(seen "$a")` the separate `<` opens that path on descriptor 0. The loop stays in your shell, as in <See item="bash/loops-functions-arrays" />.
+
+</Step>
+
+<Step>
+
+## Put help text in the script
+
+The command you are building, `compare-days`, needs several lines of help. Try feeding text directly to `cat`. Type the closing `EOF` on its own. Bash supplies the `>` prompts.
+
+```console
+learner@gull:~$ cd ~/redirect
+learner@gull:~/redirect$ cat <<EOF
+> $HOME
+> EOF
+/home/learner
+learner@gull:~/redirect$ cat <<'EOF'
+> $HOME
+> EOF
+$HOME
+```
+
+Bash sends this <Term def="A block of lines in a shell command, ending at a chosen delimiter and supplied as input.">here-document</Term> to descriptor 0. Quoting the opening delimiter stops expansion throughout the text. `<<-` strips leading tabs, not spaces. For one string, `cat <<< "$HOME"` supplies the expanded value and a newline.
+
+<Try>Start `nano ~/bin/compare-days` with these lines. Save it and run `bash ~/bin/compare-days --help`.</Try>
+
+```bash
+#!/bin/bash
+usage() {
+  cat <<'EOF'
+Usage: compare-days DAY1 DAY2
+Use YYYY-MM-DD.
+Each row gives the UTC hour
+and two mean winds in knots.
+A dash means no readings.
+EOF
+}
+if [[ $# == 1 &&
+      $1 == --help ]]; then
+  usage
+  exit 0
+fi
+```
+
+<Reveal label="Who needs permission to open the file?">
+
+For a new configuration file in `/etc`, `sudo tee FILE <<'EOF'` lets `tee` open the destination as root. Your shell supplies the text. In `sudo cat > FILE` your own shell would have to open the file first. See <See item="permissions/root-and-sudo" />. Both forms can overwrite a file, so leave this as an example.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Keep a descriptor open
+
+Without a program name, `exec` changes the shell's own descriptors. Stay in `~/redirect`.
+
+<Try>Run the first pair. Find descriptor 3 in the live table. Then close it and watch the row disappear.</Try>
+
+```bash
+exec 3> log
+echo start >&3
+```
+
+<FdTable pid="shell" gate />
+
+```bash
+exec 3>&-
+cat log
+```
+
+`>&3` copies 3 onto standard output for one command. The file contains `start`. To avoid choosing a number already in use, ask bash to allocate one. It stores the number in `fd`. Yours may differ.
+
+```console
+learner@gull:~/redirect$ exec {fd}< log
+learner@gull:~/redirect$ echo "$fd"
+10
+learner@gull:~/redirect$ exec {fd}<&-
+```
+
+<Reveal label="Log both streams of a script">
+
+Inside a script, after setting `log`, use `exec > >(tee -a "$log") 2>&1`. The first `>` redirects standard output. `>(...)` supplies the write end of a pipe into `tee`. Standard error copies that destination, as in <See item="text-processing/streams-and-redirection" />. The script can finish before `tee` finishes appending. An immediate reader may miss the last lines.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Who else reads the list?
+
+A command inside a loop can inherit the loop's standard input. `ssh` can do this. Reproduce it locally with `cat`:
+
+```bash
+printf '%s\n' 08 12 19 > list
+while read -r d; do
+  echo "$d"
+  cat >/dev/null
+done < list
+```
+
+<MachineAnswer compute="list" hint="Count the dates printed by `echo`. Redirecting `cat`'s output does not change its input." explain="After `read` takes the first line, `cat` drains the rest of descriptor 0. The next `read` gets end of file.">
+
+How many times does the body run?
+
+</MachineAnswer>
+
+Give `read` the list on descriptor 3 with `-u 3`. Leave `cat` an empty input on 0. Run this version and compare:
+
+```bash
+while read -r -u 3 d; do
+  echo "$d"
+  cat >/dev/null
+done 3< list </dev/null
+```
+
+<Reveal label="Read two files in parallel">
+
+```bash
+while read -r a <&3 && read -r b <&4; do
+  echo "$a $b"
+done 3< list 4< log
+```
+
+This prints `08 start` and stops when the shorter file runs out. It pairs lines by position. The station files need a different pairing.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The first wrong pair
+
+At the prompt, adapt the daily mean from <See item="text-processing/sed-and-awk" />. Use the two hour digits as the key. Keep them as text so `sort` puts `09` before `10`.
+
+```bash
+r=/var/lib/station/readings
+a=2026-12-08; b=2026-12-12
+hours() {
+  awk -F, 'FNR>1 {
+    h=substr($1,12,2)
+    s[h]+=$2
+    n[h]++
+  }
+  END {
+    for (h in n) {
+      mean=s[h]/n[h]
+      printf "%s,%.1f\n",h,mean
+    }
+  }' "$r/$1.csv" | sort
+}
+```
+
+<Try>Run `hours "$b"` first. Find where the hour jumps. Now compare lines 13 and 14 of the two outputs side by side.</Try>
+
+```bash
+paste <(hours "$a") \
+      <(hours "$b") |
+  sed -n '13,14p'
+```
+
+```text
+12,22.2	12,9.9
+13,26.1	16,9.2
+```
+
+`paste` pairs line 14 with line 14. The mean of 9.2 knots belongs to 16:00 UTC, three hours later than its partner.
+
+</Step>
+
+<Step>
+
+## Match the hour instead
+
+`join` compares the first field of two **sorted** inputs. Run this, then swap `"$a"` and `"$b"`.
+
+```bash
+join -t, -a1 -a2 -e - \
+  -o 0,1.2,2.2 \
+  <(hours "$a") \
+  <(hours "$b") |
+  tr , ' ' | sed -n '13,17p'
+```
+
+```text
+12 22.2 9.9
+13 26.1 -
+14 30.8 -
+15 34.6 -
+16 39.7 9.2
+```
+
+| Option | Effect |
+|---|---|
+| `-t,` | Use a comma between fields |
+| `-a1 -a2` | Keep unmatched rows from either input |
+| `-o 0,1.2,2.2` | Print the key, then field 2 from each input |
+| `-e -` | Print a dash for a missing value |
+
+`tr` changes commas to spaces. Leave out `sed` for the full report. Check the files **before** starting `join`: a failed producer can look like an empty day. Its status is not part of the `join` pipeline.
+
+<Reveal label="What if both days lack the same hour?">
+
+Compare 12 December with itself. Neither input supplies `13`. Use `seq -w 0 23` as a complete, zero-padded list of keys. Join that list to the paired values, keeping every key from the list. Or loop over all the hours in `awk` when printing the means.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Finish `compare-days`
+
+<TaskCheck lab="compare">
+
+Make `~/bin/compare-days DAY1 DAY2` print 24 rows, `HH MEAN1 MEAN2`, in UTC order from `00` to `23`. Give mean wind in knots to one decimal place, in argument order, with `-` for an hour with no readings.
+
+</TaskCheck>
+
+Use `YYYY-MM-DD` dates and the exit statuses from <See item="bash/first-scripts" />:
+
+| Request | Stream and status |
+|---|---|
+| Two daily files, or `--help` alone | Report or help on stdout, 0 |
+| Missing daily file | Message on stderr, 1 |
+| Wrong argument count or invalid date | Usage on stderr, 2 |
+
+The check pairs 12 December with another day in both orders. Leave no new files in `/tmp`.
+
+<Hints>
+
+<Hint>Look at the hour where the two lists first differ. Does each column still belong to the date in that position?</Hint>
+
+<Hint>Use `hours` on each date separately. Check `join` with the shorter list first and then second. Run the script from a different directory. Try `--help > help` and inspect both the file and the exit status.</Hint>
+
+<Hint>
+
+After the help branch, validate both dates before checking for files. Copy `hours` from the earlier step into the script after this block:
+
+```bash
+r=/var/lib/station/readings
+(( $# == 2 )) || { usage >&2; exit 2; }
+for d in "$@"; do
+  if ! [[ $d =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
+     ! date -d "$d" +%F >/dev/null 2>&1; then
+    usage >&2
+    exit 2
+  fi
+done
+for d in "$@"; do
+  if [[ ! -r $r/$d.csv ]]; then
+    echo "No file for $d" >&2
+    exit 1
+  fi
+done
+```
+
+Keep commas until the second join. That join supplies hours absent from both days.
+
+```bash
+pair() {
+  join -t, -a1 -a2 -o 0,1.2,2.2 -e - \
+    <(hours "$1") <(hours "$2")
+}
+join -t, -a1 -o 0,2.2,2.3 -e - \
+  <(seq -w 0 23) <(pair "$@") | tr , ' '
+```
+
+Save, then run `chmod +x ~/bin/compare-days` and `~/bin/compare-days 2026-12-08 2026-12-12`.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You want `n` to survive a loop that counts the hours returned by `hours "$a"`. After `n=0`, which form changes `n` in this shell and feeds the lines to `read`?
+
+<Option feedback="On gull the loop on the right of a pipeline runs in another process. Its copy of `n` changes.">`hours "$a" | while read -r row; do ((n+=1)); done`</Option>
+<Option correct>`while read -r row; do ((n+=1)); done < <(hours "$a")`</Option>
+<Option feedback="A here-string supplies its argument as text. This would count one line containing a path such as `/dev/fd/63`.">`while read -r row; do ((n+=1)); done <<< <(hours "$a")`</Option>
+
+<Explain>
+
+The first `<` changes the loop's input. The second starts the process substitution. Only the producer needs to run separately.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `<(command)` supplies a path to a pipe. `$(command)` supplies text.
+- Quote the delimiter in `<<'EOF'` to keep the input literal.
+- Use another descriptor when a child also needs standard input. Close it when you finish.
+- Match measurements by hour. Line numbers stop agreeing at the first gap.
+
+</Recap>
+
+</Step>
+
+</Lesson>

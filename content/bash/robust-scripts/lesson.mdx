@@ -1,0 +1,272 @@
+<Lesson machine>
+
+<Step>
+
+In January 2015 a Steam for Linux user moved a directory, started Steam and lost files even on a mounted backup disk. These are two lines from the start script, with **`echo` added** to the second. Keep it there. Otherwise `rm` could delete files throughout the system. {/* F-A37 */}
+
+```bash
+STEAMROOT="$(cd "${0%/*}" && echo $PWD)"
+echo rm -rf "$STEAMROOT/"*
+```
+
+`${0%/*}` removes the last slash and what follows from the script path. For `app/start` that leaves `app`.
+
+<Quiz>
+
+What would make the pattern `/*` before bash looks for matching names?
+
+<Option feedback="Splitting the unquoted directory name could change its spacing. It would not remove the entire path.">The directory name contains a space</Option>
+<Option correct>`cd` fails and the substitution produces no output</Option>
+<Option feedback="When `cd` succeeds, `echo` prints the directory name even if the directory has no entries.">The directory exists but is empty</Option>
+
+<Explain>
+
+`&&` skips `echo $PWD`. The error goes to standard error, so the assignment captures nothing. The slash survives inside the quotes. The star lies outside them.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Set, but empty
+
+<Try>Move the directory. Give a fresh bash the old path as `$0` after the quoted commands. Leave `echo` in front of `rm`.</Try>
+
+```bash
+cd ~/failures
+mkdir app; mv app moved
+bash -uc '
+STEAMROOT="$(cd "${0%/*}" && echo $PWD)"
+echo rm -rf "$STEAMROOT/"*
+' app/start
+```
+
+`cd` reports `No such file or directory`. The first paths are `/bin`, `/boot` and `/dev`. Bash expands the pattern **before** calling the command, as in <See item="bash/expansion-and-quoting" />.
+
+```console
+learner@gull:~/failures$ bash -uc 'unset x; echo "$x"'
+bash: line 1: x: unbound variable
+learner@gull:~/failures$ bash -uc 'STEAMROOT=; echo "${STEAMROOT:?}"'
+bash: line 1: STEAMROOT: parameter null or not set
+```
+
+`set -u` would not have helped. It rejects an unset variable. The assignment **sets** `STEAMROOT` to an empty string. `${STEAMROOT:?}` rejects either case and stops this non-interactive shell before it runs the command.
+
+</Step>
+
+<Step>
+
+## Which status reaches bash?
+
+Run each test in a child so that a failure cannot end your login. `-e` tells bash to exit on an unhandled failure.
+
+```console
+learner@gull:~/failures$ bash -ec 'cd app; echo ready'
+bash: line 1: cd: app: No such file or directory
+learner@gull:~/failures$ bash -ec 'false | sort; echo ready'
+ready
+learner@gull:~/failures$ bash -euo pipefail -c 'false | sort; echo ready'
+learner@gull:~/failures$ echo $?
+1
+```
+
+`sort` succeeds on empty input. Normally its status decides the pipeline's. `-o pipefail` uses the rightmost non-zero status if any command fails. Inside a script, combine the options with `set -euo pipefail`.
+
+<MachineAnswer compute="pipe" hint="Run `bash -o pipefail -c 'yes | head -1'` and then `echo $?` at the next prompt." explain="`head` gets its line and closes the pipe. The next write kills `yes` with SIGPIPE, signal 13. Bash reports 128 plus 13.">
+
+`head` only wants one line. What status does `bash -o pipefail -c 'yes | head -1'` return?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## A function in a test
+
+You have already seen `cd app` stop a shell with `-e`. Stay in `~/failures`. Read this before running it.
+
+```bash
+bash -ec '
+f() { cd app; echo ready; }
+if f; then echo yes; fi
+'
+```
+
+<Quiz>
+
+What follows the error from `cd`?
+
+<Option feedback="The caller is testing the status of `f`. Bash suppresses `-e` throughout that call, including inside the function.">Nothing. Bash exits at `cd`</Option>
+<Option feedback="A function normally returns the status of its last command, not the first failure.">`ready`, but the failed `cd` keeps `yes` from printing</Option>
+<Option correct>`ready` and then `yes`</Option>
+
+<Explain>
+
+Run it. `echo ready` succeeds, so `if` takes the success branch. Change `cd app;` to `cd app || return;` and run it again. Now `return` passes the failed status straight back to `if`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Where `-e` does not exit
+
+<Try>Find `end` in all three runs. Then compare the two declarations.</Try>
+
+```bash
+bash -ec 'while false; do :; done; echo end'
+bash -ec 'false && echo yes; echo end'
+bash -ec 'false || echo no; echo end'
+```
+
+Like `if`, `while` uses failure to decide what to do. In an `&&` or `||` list, `-e` skips all but the final command. That exception extends through functions called in those positions.
+
+```console
+learner@gull:~/failures$ bash -ec 'f(){ local x=$(false); echo OK; }; f'
+OK
+learner@gull:~/failures$ bash -ec 'f(){ local x; x=$(false); echo OK; }; f'
+learner@gull:~/failures$ echo $?
+1
+```
+
+`local` succeeded. A separate assignment returns the substitution's status.
+
+The reverse happens too. Try `bash -ec 'i=0; ((i++)); echo "$i"'`. The increment works but evaluates to the **old** value, zero. Arithmetic commands return failure for zero. Try `((++i))` instead.
+
+</Step>
+
+<Step>
+
+## Read a ShellCheck warning
+
+`draft` counts lines in daily files. Inspect it without running it:
+
+```bash
+cat -n draft
+shellcheck draft
+```
+
+Find `SC2086` on line 7. Bash could split a file name at a space and match patterns a second time. `wc -l "$file"` keeps it together. `SC2155` on line 4 flags the `local` problem you tested.
+
+<MachineAnswer compute="cd" kind="text" exact hint="Look beside the underline on line 3. Include the two capital letters." explain="`cd` can fail and leave you counting files in the caller's directory. `return` stops this function. `exit` stops the whole script. ShellCheck cannot choose for you.">
+
+Which warning code concerns the directory where the count runs?
+
+</MachineAnswer>
+
+<Reveal label="When to change languages">
+
+For a few commands joined by pipes, bash gives you the operations directly. When the script grows past a page or spends most of its time parsing structured data, consider Python. For example, a CSV reader can handle a quoted field containing a comma or a newline.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Leave the old report intact
+
+Copy `frame` for <See item="bash/maintenance-script" />. `--update=none` preserves an existing copy. Read it from `main "$@"` back to the function.
+
+```bash
+cp --update=none frame ~/bin/template.sh
+cat ~/bin/template.sh
+shellcheck ~/bin/template.sh
+```
+
+`mktemp part.XXXXXX` creates a unique file here. A <Term def="A command bash registers to run on a signal or an event such as shell exit.">trap</Term> runs `rm -f -- "$tmp"` on `EXIT`. The single quotes defer expansion until then. Keep `tmp` available after `main` returns.
+
+```console
+learner@gull:~/failures$ echo calm | ~/bin/template.sh wind
+learner@gull:~/failures$ ~/bin/template.sh wind </dev/null
+no input
+learner@gull:~/failures$ cat report; ls
+wind: calm
+draft  frame  lock  moved  report
+```
+
+`read` fails on empty input. `die` exits and the trap removes the temporary file. Run `~/bin/template.sh wind` again. Press `Ctrl+C` while it waits, then check `ls` again.
+
+<Reveal label="Why put the temporary file beside report?">
+
+`mktemp` alone normally uses `/tmp`. Here the completed file and its destination share a directory, so `mv` can rename it. Anyone opening `report` gets the old file or the new one, never a partial write. After a successful rename, `-f` lets cleanup ignore the missing temporary name. See <See item="filesystem/inodes-and-links" />.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Can two copies run?
+
+A scheduled run can start before the previous one finishes. `exec 9> lock` opens descriptor 9 in bash itself. `flock -n 9` requests an exclusive lock without waiting.
+
+<Try>Start one copy in the background. Wait until `jobs` says `Stopped`: it tried to read the terminal. Check `ls` for a `part.` file. Then start a second copy.</Try>
+
+```bash
+~/bin/template.sh wind &
+holder=$!
+jobs
+ls
+```
+
+```console
+learner@gull:~/failures$ ~/bin/template.sh wind </dev/null
+already running
+```
+
+Stop the holder permanently with SIGKILL. Compare the files with the result of requesting the lock again.
+
+```bash
+kill -9 "$holder"
+ls
+flock -n lock echo free
+```
+
+`free` prints. The kernel released the lock when the last descriptor for that open file closed. Both names remain. SIGKILL gives bash no chance to run its trap.
+
+<Reveal label="Why leave the lock file?">
+
+Checking for a file called `lock` would now refuse every run. With `flock`, all copies open the same file and ask the kernel for the lock. Removing the name while a copy holds the lock could let another copy create and lock a different inode. A child that inherits descriptor 9 can also keep the original lock alive.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+A script sets `-e`. It calls `publish || exit 1`. Inside `publish`, a copy fails and `echo done` succeeds. What status does the caller see?
+
+<Option correct>Zero, so it skips `exit 1`</Option>
+<Option feedback="The function call precedes `||`. Bash will not stop the function at the first failure in this context.">The failed copy's status, so it runs `exit 1`</Option>
+<Option feedback="`||` runs its right side only when the left side returns a non-zero status. It does not inspect earlier commands inside the function.">One, because `exit 1` always runs after `publish`</Option>
+
+<Explain>
+
+Test the copy itself with `|| return` before reporting success. The caller sees only the status the function returns.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `${name:?}` rejects both unset and empty values. Quoting alone allows an empty string.
+- Write beside the destination and rename on success. `EXIT` can clean up after an error or `Ctrl+C`, but not SIGKILL.
+- Lock the open file with `flock`. A surviving file name tells you nothing about the lock.
+- Test the operations that must succeed before you continue. `set -e` is a net, not a plan.
+
+</Recap>
+
+</Step>
+
+</Lesson>
