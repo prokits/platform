@@ -183,7 +183,7 @@ function proseWords(node) {
   let words = 0;
   walk(node, (n, parents) => {
     if (n.type !== "text") return;
-    if (parents.some((p) => isJsx(p) && ["Quiz", "NumericAnswer", "Order", "Sort", "PredictPanel", "Recap", "Reveal"].includes(p.name))) return;
+    if (parents.some((p) => isJsx(p) && ["Quiz", "NumericAnswer", "Order", "Sort", "PredictPanel", "Recap", "Reveal", "Hints", "MachineAnswer"].includes(p.name))) return;
     words += n.value.split(/\s+/).filter(Boolean).length;
   });
   return words;

@@ -54,11 +54,11 @@ learner@gull:~$ echo hello > /dev/ttyS0
 hello
 ```
 
-`ttyS0` is the machine's first serial port, and this page holds the other end of the line. The last command wrote to it as if it were a file, and the text came out on your screen. All programs print that way.
+`ttyS0` is the machine's first serial port, and this page holds the other end of the line. The last command wrote to it as if it were a file. All programs print that way.
 
 <Callout tone="note" title="Why it is called tty">
 
-The name is short for Teletype. The Teletype Model 33 of 1963 was a keyboard and a printer in one, on the end of a line: ten characters a second, on paper. {/* F-T01, F-T02 */} Unix called the terminal's file `tty` from its first machine on. {/* F-T03 */} Screens replaced the paper, and windows replaced the screens. The name and the protocol stayed.
+The name is short for Teletype. The Teletype Model 33 of 1963 was a keyboard and a printer in one, on the end of a line: ten characters a second, on paper. {/* F-T01, F-T02 */} Unix called the terminal's file `tty` from its first machine on. {/* F-T03 */} The paper is gone. The name stayed.
 
 </Callout>
 
