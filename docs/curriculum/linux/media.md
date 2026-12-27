@@ -20,6 +20,8 @@ The robotics course has its practice arena. The Linux course has a **machine roo
 | Backdrop | The stage tint, flat | `--stage` |
 | The kernel | A wide navy slab across the lower part of the scene, its near side showing. Everything the kernel does happens on or inside it. Its top edge is the boundary between user space and kernel space | `--wall`, `--wall-edge` |
 | A process | A rounded block standing on the slab, with a name plate showing the command and PID in monospace (`cat 1042`). The process the learner is studying is blue; others are white | `--accent` / `--surface`, edge colours |
+| A replaceable program | A sliding name and a matching strip of memory tiles above the block. The PID sits on the fixed half of the plate. A sleeping process turns white and shows a pause mark | Violet for the memory view, ink for the plate |
+| A zombie | A recessed process table entry in the slab. The PID stays with the entry until the parent takes the exit status token | `--wall-edge`, green for status 0 |
 | A system call | A token carried down through a hatch in the slab and back up with a result written on it | orange going down (a request), green or red coming back (result or error) |
 | A file descriptor | A numbered tab on the side of a process (0, 1, 2 always present), with a cord running to what it refers to | ink tabs, cyan cords |
 | A file | A white card with a folded corner, its name on a separate small label (names are not part of the file: 3.3) | `--surface` |
@@ -131,13 +133,23 @@ Fourteen explainers, **silent, with captions on screen**, 45 to 90 seconds each,
 
 ### V6 `fork-exec`: fork and exec (6.1, step 4, 60 s)
 
+[Film](../../../public/media/video/linux-fork-exec.mp4) | [Poster](../../../public/media/video/linux-fork-exec.jpg) | [Captions](../../../video/src/videos/linux-fork-exec/captions.json)
+
+On the course machine the C library implements `fork` with `clone`. The trace shows `wait4` starting before `execve("/usr/bin/ls", ...)` and returning 709 after `exit_group(0)`. The film calls them `fork`, `wait` and `exec` and stretches the brief interval before the parent collects the status.
+
 | # | Time | Picture | Caption |
 |---|---|---|---|
-| 1 | 0 to 8 | `bash 812` on the slab, its descriptor tabs 0, 1, 2 corded to the terminal. The learner's command `ls /etc/station` arrives | "You type a command. bash must start a new program without stopping itself." |
-| 2 | 8 to 20 | bash calls `fork` (orange token down the hatch); an identical block appears beside it, `bash 1040`, with the same tabs and cords | "fork makes a copy of bash: same memory, same descriptors, new PID." |
-| 3 | 20 to 34 | The copy calls `execve("/usr/bin/ls", ...)`: its insides are replaced; its name plate changes to `ls 1040`; its tabs and cords stay | "exec replaces the copy's program with ls. Same PID, same open descriptors." |
-| 4 | 34 to 46 | The parent bash is asleep in `wait4`; `ls` writes to descriptor 1 and exits; it becomes a faint outline holding a status card | "ls exits. Until bash collects its status, it is a zombie: a process table entry, nothing more." |
-| 5 | 46 to 60 | bash wakes, takes the status card (`0`), the outline vanishes, the prompt returns | "bash reads the exit status, the entry goes, and you get your prompt back. Every command starts this way." |
+| 1 | 0 to 6 | Type `ls /etc/station` at the prompt. `bash 526` has descriptors 0, 1 and 2 connected to `/dev/ttyS0` | "How can bash run ls without replacing itself?" |
+| 2 | 6 to 11 | An orange `fork` token drops into the kernel. `bash 709` slides out from behind `bash 526` | "fork copies bash. The child gets PID 709." |
+| 3 | 11 to 17 | The two violet memory strips match. Three cords run from the child's tabs to the same terminal | "The child starts with the same memory and open file descriptors." |
+| 4 | 17 to 23 | Green results sit under the two blocks: `fork = 709` on the left, `fork = 0` on the right | "fork returns 709 to the parent and 0 to the child." |
+| 5 | 23 to 28 | The parent sends down `wait`, turns white and shows a pause mark and `Sleeping` | "The parent sleeps in wait." |
+| 6 | 28 to 34 | The child sends down `exec`. Its memory tiles and the program half of its plate roll together to reveal `ls` | "In the child, exec replaces bash with ls." |
+| 7 | 34 to 39 | Hold on the fixed 709 and the three connected tabs | "The PID and open descriptors stay the same." |
+| 8 | 39 to 44 | A cyan pulse travels along cord 1. The terminal prints `api.d  station.conf` | "ls writes to the terminal through descriptor 1." |
+| 9 | 44 to 49 | The child's cords retract. Its block sinks into the slab, leaving a green `status 0` token | "ls exits with status 0." |
+| 10 | 49 to 54 | The recess around the token identifies the remaining entry as `Zombie 709` | "The remaining process table entry is a zombie." |
+| 11 | 54 to 60 | The parent wakes and takes the token. The empty entry disappears, then the prompt and cursor return | "bash collects the status. The entry disappears. Your prompt returns." |
 
 **Fallback.** `<ProcessTree>` (section 5.2), live, while the learner runs commands in a second session.
 
@@ -333,7 +345,7 @@ Built once in `src/components/linux/`, used by several items. Each reads the lea
 | `<RegexLab>` | A pattern tried on real lines from the station's readings, with matches highlighted as `grep -E` would and the difference between basic and extended syntax | the readings files | 4.4, 4.6 | 1 |
 | `<FdTable>` | A process's descriptors, the open file descriptions they point to (offset, flags) and the inodes behind them | `/proc/PID/fd`, `/proc/PID/fdinfo` | 4.2, 7.6, 17.3 | 1 |
 | `<PermissionBits>` | A file's mode as letters, numbers and switches; an access test for a chosen user that explains which bits decided it | `stat`, `id USER` | 5.1, 5.2, 5.5, 5.6 | 2 |
-| `<ProcessTree>` | The process tree, live: PID, parent, user, state, command; select one to see its descriptors, cgroup and namespaces | `ps -eo ... --forest`, `/proc` | 6.1, 6.4, 8.1, 21.1, 21.2 (V6 fallback) | 2 |
+| `<ProcessTree>` | The process tree, live: PID, parent, user, state, command; select one to see its descriptors, cgroup and namespaces | `ps -eo ... --forest`, `/proc` | 6.1 (V6 `fork-exec` fallback), 6.4, 8.1, 21.1, 21.2 | 2 |
 | `<UnitGraph>` | A unit's dependencies and ordering, with each unit's state | `systemctl list-dependencies`, `systemctl show` | 8.1, 8.3, 19.1 | 3 |
 | `<DiskMap>` | Disks, partitions, LVM volumes, RAID members, file systems and mount points, as bands on drives | `lsblk --json`, `pvs`, `vgs`, `lvs`, `/proc/mdstat` | 10.2, 10.3, 10.6, 10.7 | 3 |
 | `<RouteTable>` | The routing table; type a destination and see which route matches and why (longest prefix) | `ip -json route` | 11.1, 11.5, 21.3 | 4 |

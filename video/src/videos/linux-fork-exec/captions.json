@@ -1,0 +1,79 @@
+[
+  {
+    "text": "How can bash run ls without replacing itself?",
+    "startMs": 0,
+    "endMs": 6000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "fork copies bash. The child gets PID 709.",
+    "startMs": 6000,
+    "endMs": 11000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The child starts with the same memory\nand open file descriptors.",
+    "startMs": 11000,
+    "endMs": 17000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "fork returns 709 to the parent\nand 0 to the child.",
+    "startMs": 17000,
+    "endMs": 23000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The parent sleeps in wait.",
+    "startMs": 23000,
+    "endMs": 28000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "In the child, exec replaces bash with ls.",
+    "startMs": 28000,
+    "endMs": 34000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The PID and open descriptors stay the same.",
+    "startMs": 34000,
+    "endMs": 39000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "ls writes to the terminal through descriptor 1.",
+    "startMs": 39000,
+    "endMs": 44000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "ls exits with status 0.",
+    "startMs": 44000,
+    "endMs": 49000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The remaining process table entry is a zombie.",
+    "startMs": 49000,
+    "endMs": 54000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "bash collects the status. The entry disappears.\nYour prompt returns.",
+    "startMs": 54000,
+    "endMs": 60000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

@@ -40,9 +40,97 @@ export function tabPoint(
   return { x: x + (side === "left" ? -33 : width + 33), y: y + 28 + row * 59 };
 }
 
+type ImageChange = { replaceWith?: string; progress?: number };
+
+// Two windows on the same drum. Neither the PID nor the tabs turn with it.
+function ProcessImage({
+  name,
+  pid,
+  width,
+  size,
+  image: { replaceWith, progress = 0 },
+}: {
+  name: string;
+  pid: number;
+  width: number;
+  size: number;
+  image: ImageChange;
+}) {
+  const split = width * 0.56;
+  const programs = replaceWith ? [name, replaceWith] : [name];
+  const tile = (width - 212) / 4;
+  return (
+    <>
+      <rect x={split} y={45} width={4} height={62} rx={2} fill={room.wall} />
+      <Lettering
+        x={(width + split - 16) / 2}
+        y={75}
+        size={size}
+        colour={room.panelInk}
+      >
+        {pid}
+      </Lettering>
+      <svg x={19} y={35} width={split - 19} height={82} overflow="hidden">
+        {programs.map((program, i) => (
+          <Lettering
+            key={i}
+            x={(split - 19) / 2}
+            y={40 + (progress - i) * 82}
+            size={size}
+            colour={i ? room.panelCyan : room.panelInk}
+          >
+            {program}
+          </Lettering>
+        ))}
+      </svg>
+      <g transform="translate(12 -62)">
+        <Solid
+          face={room.violet}
+          edge={room.wall}
+          depth={6}
+          shadow={0}
+          shape={<rect width={156} height={48} rx={11} />}
+        />
+        <Lettering x={78} y={22} size={34} style="title" colour={room.bg}>
+          Memory
+        </Lettering>
+      </g>
+      <svg x={176} y={-62} width={width - 188} height={62} overflow="hidden">
+        {programs.map((_, i) => (
+          <g key={i} transform={`translate(0 ${(progress - i) * 62})`}>
+            {(i ? [3, 2, 1, 1] : [1, 3, 2, 3]).map((bars, j) => (
+              <g key={j} transform={`translate(${j * (tile + 8)} 0)`}>
+                <Solid
+                  face={room.violet}
+                  edge={room.wall}
+                  depth={6}
+                  shadow={0}
+                  shape={<rect width={tile} height={48} rx={11} />}
+                />
+                {Array.from({ length: bars }, (_, k) => (
+                  <rect
+                    key={k}
+                    x={10}
+                    y={10 + k * 11}
+                    width={tile - 20}
+                    height={6}
+                    rx={3}
+                    fill={room.bg}
+                  />
+                ))}
+              </g>
+            ))}
+          </g>
+        ))}
+      </svg>
+    </>
+  );
+}
+
 export function ProcessBlock({
   name,
   pid,
+  image,
   active = true,
   width = 310,
   tabs = standard,
@@ -52,6 +140,7 @@ export function ProcessBlock({
 }: Placement & {
   name: string;
   pid: number;
+  image?: ImageChange;
   active?: boolean;
   width?: number;
   tabs?: Descriptor[];
@@ -103,14 +192,46 @@ export function ProcessBlock({
       <Solid
         face={room.panel}
         edge={room.wall}
-        shape={<rect x={19} y={44} width={width - 38} height={84} rx={19} />}
+        shape={
+          <rect
+            x={19}
+            y={image ? 34 : 44}
+            width={width - 38}
+            height={84}
+            rx={19}
+          />
+        }
         depth={6}
         shadow={4}
       />
-      <Lettering x={width / 2} y={85} size={size} colour={room.panelInk}>
-        {name} {pid}
-      </Lettering>
+      {image ? (
+        <ProcessImage
+          name={name}
+          pid={pid}
+          width={width}
+          size={size}
+          image={image}
+        />
+      ) : (
+        <Lettering x={width / 2} y={85} size={size} colour={room.panelInk}>
+          {name} {pid}
+        </Lettering>
+      )}
       {children}
+    </Place>
+  );
+}
+
+export function ZombieEntry({ pid, ...place }: Placement & { pid: number }) {
+  return (
+    <Place {...place}>
+      <rect width={560} height={234} rx={34} fill={room.wallEdge} />
+      <Lettering x={154} y={53} size={55} style="title" colour={room.panelInk}>
+        Zombie
+      </Lettering>
+      <Lettering x={402} y={53} size={55} colour={room.panelInk}>
+        {pid}
+      </Lettering>
     </Place>
   );
 }

@@ -19,3 +19,9 @@ For a slow byte, move a group along `cordPoint` and reverse t for the echo. Move
 ## Pipeline
 
 The default block is 310 × 176 before its edge. Increase width for a longer name plate. Tabs 0, 1 and 2 appear automatically. Pass `tabs={[{fd: 0, side: "left", row: 1}]}` to move standard input opposite standard output. Use `tabPoint` for the digit centre and land cables 33 px further out. Place a `Pipe` with its y 31 px above the tab centre. Use `beadWidth` to distinguish the input rows from the shorter results. Beads represent batches of data. Set bead positions individually from 0 to 1, hold them when full and raise `closed` to 1 when the reader exits. Use `SignalFlag` for SIGPIPE. The film controls queue timing and process exits.
+
+## Fork and exec
+
+Pass `image={{}}` to `ProcessBlock` for a split plate and a violet memory strip extending 62 px above it. The tiles show matching contents, not physical copies of pages. Set `image={{ replaceWith: "ls", progress }}` to roll the name and memory together from 0 to 1 without moving the PID or tabs. V6 uses width 400, size 52 and the space below the plate for a role or sleep indicator.
+
+Place `ZombieEntry` on the kernel slab after the process closes its descriptors. Its recess is 560 × 234. Centre a separate `CallToken` at (280, 151) locally so the parent can take the status before the entry disappears.
