@@ -1,0 +1,363 @@
+<Lesson machine>
+
+<Step>
+
+<See item="packages/apt" start /> gave the station's page to nginx, so that the harbour can open it in a browser. Nobody has tried that from another computer yet. On gull the page is there:
+
+```console
+learner@gull:~$ curl -s http://127.0.0.1/ | grep title
+<title>Weather station gull</title>
+```
+
+On desk it is not:
+
+```console
+learner@desk:~$ curl http://gull/
+curl: (7) Failed to connect to gull port 80 after 45 ms: Could not connect to server
+learner@desk:~$ ping -c 1 gull
+[...]
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+[...]
+```
+
+The name is right, the way is right, and nginx runs. Now ask gull which programs wait for a connection, and where:
+
+```console
+learner@gull:~$ sudo ss -tlnp
+```
+
+<Quiz>
+
+Compare the lines, above all the column `Local Address:Port`. Why does desk not get the page?
+
+<Option feedback="They are nginx's main process and its worker, and they share one socket. That is how it should be.">Two processes hold port 80 and are in each other's way</Option>
+<Option feedback="Nothing filters port 80. And the list explains it without a firewall: compare nginx's line with the one of `sshd`.">A firewall on gull turns other computers away</Option>
+<Option correct>nginx is there for 127.0.0.1 only</Option>
+<Option feedback="`http://` without a number means port 80, and that is where nginx is.">desk asks at the wrong port</Option>
+
+<Explain>
+
+On every computer 127.0.0.1 leads back into the computer itself. So only gull gets to nginx. desk's packet was addressed to 10.20.0.2, port 80. No program had asked for that, and gull said so at once.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## An address and a port
+
+An address leads to a computer. To lead to one of its programs, a packet also carries a <Term def="A number from 1 to 65,535 beside the address in a packet. It says which program on the computer is meant.">port</Term>. A program that wants to be reached asks the kernel for a port **at an address**, and gets a <Term def="An address and a port at which a program takes connections. The kernel hands the program every connection that arrives there.">listening socket</Term>. This is the one of `sshd`:
+
+<CommandParts
+  parts={[
+    { text: "LISTEN", label: "State", note: "It takes connections." },
+    { text: " " },
+    { text: "0 128", label: "Queue", note: "How many connections wait for the program, and how many may." },
+    { text: " " },
+    { text: "0.0.0.0", label: "Address", note: "Every IPv4 address that gull has." },
+    { text: ":" },
+    { text: "22", label: "Port" },
+    { text: " " },
+    { text: "0.0.0.0:*", label: "Other end", note: "Anybody, from any port." },
+    { text: " " },
+    { text: 'users:(("sshd",pid=520,fd=6))', label: "Program", note: "Its name, its process, and the socket's file descriptor." },
+  ]}
+/>
+
+`[::]` means the same for IPv6. The API has 127.0.0.1 on purpose: it is there for programs on gull.
+
+In `ss -tlnp`, `-l` shows sockets that listen, `-t` those for TCP (next step), `-n` numbers in place of names, and `-p` the programs, which takes `sudo`.
+
+<MachineAnswer compute="reachable" hint="desk's packets are addressed to 10.20.0.2. In which line does the address before the colon take that in?" explain="`0.0.0.0` takes in 10.20.0.2. On desk, `nc -zv gull 22` tries it: `-z` connects, sends nothing and hangs up.">
+
+Which port of gull can desk connect to at the moment?
+
+</MachineAnswer>
+
+<Reveal label="How a program asks for a port">
+
+`nc -l 7000` waits for a connection at port 7000. `strace` shows how it gets there. `Ctrl+C` ends it.
+
+```console
+learner@gull:~$ strace -e trace=network nc -l 7000
+socket(AF_INET, SOCK_STREAM, IPPROTO_TCP) = 3
+[...]
+bind(3, {sa_family=AF_INET, sin_port=htons(7000), sin_addr=inet_addr("0.0.0.0")}, 16) = 0
+listen(3, 1)                            = 0
+accept4(3,
+```
+
+`socket` gives it a descriptor, `bind` asks for address and port, `listen` opens the door, and `accept4` waits for the next connection. nginx, `sshd` and the API make the same calls. They come from the Unix of Berkeley, from 1983. {/* F-A68 */}
+
+</Reveal>
+
+<Reveal label="Why nc may not have port 81">
+
+```console
+learner@gull:~$ nc -l 81
+nc: Permission denied
+learner@gull:~$ sudo sysctl net.ipv4.ip_unprivileged_port_start
+net.ipv4.ip_unprivileged_port_start = 1024
+```
+
+The ports below 1024 are for root, or for a program that has been given the capability `CAP_NET_BIND_SERVICE`. So whatever answers at port 22 was started by an administrator, and not by any user. `/etc/services` lists which port is usually for what.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A connection by hand
+
+A DNS question is one packet, and so is the answer. That is <Term def="User Datagram Protocol: single packets with a port at each end. Nobody confirms that they arrive.">UDP</Term>. A page has to arrive whole and in order. For that there is <Term def="Transmission Control Protocol: a connection between two programs. Both sides count the bytes and confirm them, and send again what was lost.">TCP</Term>: both sides open a connection, count the bytes, and confirm what they get.
+
+`nc` opens such a connection and sends what you type. First have it wait on gull, then connect from desk:
+
+```console
+learner@gull:~$ nc -l 7000
+```
+
+```console
+learner@desk:~$ nc gull 7000
+```
+
+<Try>Type a question on desk, and answer it on gull. Then look at the first three TCP packets, before your question. Who sends them?</Try>
+
+<WireView gate="handshake:7000" />
+
+These three are the <Term def="The three packets that open a TCP connection: SYN, SYN and ACK, ACK. Each side names the number from which it counts its bytes, and the other confirms it.">handshake</Term>. With `SYN`, desk names the number from which it counts its bytes. gull confirms it with `ACK`, and names its own with a `SYN` in the same packet. desk confirms that one.
+
+Why the third? The standard of 1981 says: "to prevent old duplicate connection initiations from causing confusion". {/* F-A67 */} If a `SYN` was held up somewhere and arrives a minute late, gull answers it. But desk does not confirm, and there is no connection.
+
+</Step>
+
+<Step>
+
+## Four numbers
+
+Leave the connection open, and press `Ctrl+Z` on both computers. The two programs stand still now. Ask the kernels about it. `awk` picks out the state and the two ends:
+
+```console
+learner@desk:~$ ss -tn | awk '/7000/ { print $1, $4, $5 }'
+ESTAB 10.20.0.3:59734 10.20.0.2:7000
+```
+
+```console
+learner@gull:~$ ss -tn | awk '/7000/ { print $1, $4, $5 }'
+ESTAB 10.20.0.2:7000 10.20.0.3:59734
+```
+
+`ESTAB` is short for established. The connection does not need the programs: the kernels hold it. Each has its own end on the left and the other one on the right.
+
+Two addresses and two ports: these four numbers *are* the connection. You chose 7000. desk's kernel chose 59734, a free port from the range in `/proc/sys/net/ipv4/ip_local_port_range`. Yours is another one.
+
+<Quiz>
+
+A hundred browsers are connected to port 80 of a server. A packet arrives. How does the server's kernel know which connection it belongs to?
+
+<Option feedback="Look at gull's line. nc has a connection, and its end is still 7000. All connections to a server have the server's port at that end.">Each connection got a port of its own on the server</Option>
+<Option feedback="Then one computer could have only one connection at a time. Try two of them: each has another port on desk.">By the address of the sender</Option>
+<Option correct>By the address and the port of the sender</Option>
+<Option feedback="Packets of many connections arrive mixed, and none of them says when its connection was opened.">By the order in which they were opened</Option>
+
+<Explain>
+
+The server's own address and port are the same in all hundred. What differs is the other end, and every packet has both ends written on it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Who closes first
+
+End `nc` on desk, and look at both ends. Do it within a minute:
+
+```console
+learner@desk:~$ kill %1
+[1]+  Terminated              nc gull 7000
+learner@desk:~$ ss -tan | awk '/7000/ { print $1, $4, $5 }'
+FIN-WAIT-2 10.20.0.3:59734 10.20.0.2:7000
+```
+
+```console
+learner@gull:~$ ss -tan | awk '/7000/ { print $1, $4, $5 }'
+LISTEN 0.0.0.0:7000 0.0.0.0:*
+CLOSE-WAIT 10.20.0.2:7000 10.20.0.3:59734
+```
+
+`-a` shows every state. desk has closed its end and waits for gull to do the same. gull's kernel knows. But closing is up to the program, and that one stands still.
+
+Now `fg` on gull: `nc` goes on, sees that desk has gone, and closes. Then look on desk again. For another minute it says `TIME-WAIT`: a late packet of this connection must not get into a new one with the same four numbers.
+
+<Order
+  lines={[
+    "SYN-SENT: it has asked, and has no answer yet",
+    "ESTAB: both sides can send",
+    "FIN-WAIT: it has closed, and the other side has not",
+    "TIME-WAIT: both have closed, and it waits a minute",
+  ]}
+  explain="CLOSE-WAIT is not among them: it stands at the other end, where the program has not closed yet. If a server has many of those, and more every hour, its program forgets to close. Each one costs it a file descriptor."
+>
+
+desk opens a connection and is the first to close it. Which states does its end go through?
+
+</Order>
+
+</Step>
+
+<Step>
+
+## Three ways to fail
+
+For the next comparison, this page has given gull a filter rule: its kernel throws away whatever comes to port 7001. <See item="security/nftables" start /> explains such rules. Try these three on desk, and notice how long each takes:
+
+```console
+learner@desk:~$ nc -zv gull 81
+nc: connect to gull (10.20.0.2) port 81 (tcp) failed: Connection refused
+learner@desk:~$ nc -zv -w 5 gull 7001
+nc: connect to gull (10.20.0.2) port 7001 (tcp) timed out: Operation now in progress
+learner@desk:~$ nc -zv -w 5 10.20.0.9 80
+nc: connect to 10.20.0.9 port 80 (tcp) failed: No route to host
+```
+
+`-w 5` gives up after 5 seconds. Nobody has the address 10.20.0.9, as in <See item="networking/addresses-and-routes" />.
+
+<Sort
+  buckets={["gull's kernel", "desk itself", "Nobody"]}
+  items={[
+    { text: "Connection refused, at once", bucket: "gull's kernel" },
+    { text: "No route to host, after 3 seconds", bucket: "desk itself" },
+    { text: "Timed out, after 5 seconds", bucket: "Nobody" },
+    { text: "gull is up, but nginx has crashed", bucket: "gull's kernel" },
+    { text: "A firewall drops the packet", bucket: "Nobody" },
+    { text: "gull has been switched off for an hour", bucket: "desk itself" },
+  ]}
+  explain="`Connection refused` is good news: gull is up, and the way there and back is right. Only a program is missing, or it listens on another address. `No route to host` means that desk asked by ARP and nobody answered, so look at the address and at the cable. Silence says the least: a filter, or a packet lost on the way there or back."
+>
+
+Three messages and three causes. Who gave desk the answer?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## A question without an answer
+
+<Try>On desk, run `nc -zv gull 81; nc -zv -w 5 gull 7001`. What does gull send the first time? How often does desk ask the second time?</Try>
+
+<WireView gate="silent:7001" />
+
+To the first `SYN` gull's kernel answers `RST`, reset: nobody listens here. No program on gull heard of it.
+
+To the second nothing comes back. The packet may have been lost, so desk's kernel sends it again after 1 second, then after 2 more, and waits twice as long each time. Without `-w` it gives up after more than two minutes. So a page behind a firewall loads and loads, and one without a server fails at once.
+
+<Reveal label="And with UDP?">
+
+There is no handshake, so there is nothing to refuse. But gull's kernel can send an ICMP message, `port unreachable`. Ask gull for a name, though it is no name server:
+
+```console
+learner@desk:~$ dig @10.20.0.2 desk.station.internal
+;; communications error to 10.20.0.2#53: connection refused
+[...]
+```
+
+`dig` has understood the message. Many programs do not look at it: `echo hello | nc -u -w 1 gull 9000` says nothing, though nobody was there. `ss -uln` lists who takes UDP. On gull nobody does.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Open the page
+
+The address stands in the site file, `/etc/nginx/sites-available/station`, and `sudo nginx -t` looks for mistakes in it. In <See item="packages/apt" /> you restarted nginx to have it read its files. `sudo systemctl reload nginx` does that without cutting off anybody who is connected.
+
+<TaskCheck lab="open">
+
+On desk, `http://gull/` opens the station's page, and still does when nginx has been restarted. The API stays on 127.0.0.1 alone.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Begin with what gull does now, and not with what the file says: `sudo ss -tlnp`. On which address does nginx listen?</Hint>
+
+<Hint>The line with `listen` in the site file says where nginx should listen. If the file is right and `ss` still shows the old address, nginx has not taken the file over. `systemctl` does not say why. nginx does, at the end of `/var/log/nginx/error.log`.</Hint>
+
+<Hint>Open the file with `sudoedit /etc/nginx/sites-available/station`. `listen 80;` means every address, `listen 10.20.0.2:80;` that one. Then `sudo nginx -t` and `sudo systemctl restart nginx`. A reload is not enough for the first: nginx asks for the new address while it still holds the old one, and the two are in each other's way.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## A success that was none
+
+Whoever writes `listen 80;` and reloads gets no error from `nginx -t` and none from `systemctl`, and desk is still refused. The reason is in nginx's own log:
+
+```console
+learner@gull:~$ sudo tail -n 2 /var/log/nginx/error.log
+2027/01/05 14:00:23 [emerg] 516#516: bind() to 0.0.0.0:80 failed (98: Address already in use)
+2027/01/05 14:00:23 [emerg] 516#516: still could not bind()
+```
+
+nginx takes a new address before it lets go of the old one. `0.0.0.0:80` takes in `127.0.0.1:80`, and that was in use, by nginx itself. So it went on with its old settings. `systemctl` had only passed on the request.
+
+<Quiz>
+
+With `listen 10.20.0.2:80;` a reload would have been enough. Why?
+
+<Option feedback="The order is the same for every address: first the new one, then the old one goes.">If an address is named, nginx lets go of the old one first</Option>
+<Option correct>10.20.0.2:80 and 127.0.0.1:80 can both be in use at once</Option>
+<Option feedback="It read `listen 80;` as well, and tried to do what it says. The log shows it.">A reload reads only lines that name an address</Option>
+<Option feedback="Port 80 is below 1024 at every address. nginx may have it because its main process runs as root.">For a single address nginx does not need to be root</Option>
+
+<Explain>
+
+They have the port in common and not the address, so nginx can hold both for a moment. Afterwards `curl http://127.0.0.1/` on gull is refused. That matters as soon as something on gull itself is to check whether the page is up.
+
+</Explain>
+
+</Quiz>
+
+One more look from outside. `nmap` tries a thousand ports:
+
+```console
+learner@desk:~$ nmap gull
+[...]
+Not shown: 997 closed tcp ports (conn-refused)
+PORT     STATE    SERVICE
+22/tcp   open     ssh
+80/tcp   open     http
+7001/tcp filtered afs3-callback
+[...]
+```
+
+`closed` is refused, `filtered` is silent. Two doors are open, and everybody who can reach gull sees the same two. <See item="security/nftables" start /> comes back to that list.
+
+<Recap>
+
+- A program listens on an address and a port. 127.0.0.1 is for the computer itself, 0.0.0.0 for all its addresses.
+- Two addresses and two ports are a TCP connection. The kernels hold it, and the side that closes first remembers it for a minute.
+- Refused: the other kernel has answered. No route to host: your own has. Silence: nobody.
+- `ss` says what is, a file only what should be. If they differ, read the program's log.
+
+</Recap>
+
+So far you have seen the conversation as a drawing. <See item="networking/tcpdump" start /> reads it off the wire itself, with a tool that you can use on any server.
+
+</Step>
+
+</Lesson>
