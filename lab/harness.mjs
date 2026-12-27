@@ -149,6 +149,8 @@ export async function restorePair(name = machineFor("networking/")) {
   const network = new LabNetwork({ now: () => gull?.engine.now() ?? 0 });
   gull = await restore(name, { network });
   const desk = await restore("desk-start", { network });
+  // desk was saved in the morning, whatever the hour on gull. In the page too it goes by gull's clock.
+  if (gull.engine.now() > desk.engine.now()) await desk.engine.setClock(gull.engine.now());
   return { gull, desk };
 }
 

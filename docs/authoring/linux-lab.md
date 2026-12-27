@@ -10,9 +10,9 @@ Writers read sections 1 to 5, people who build interactives also read 6, and who
 learner starts from the same saved state, taken at 09:00:01 UTC on 29 December 2026, logged in as `learner`. The page
 answers its weather sensor, so the readings keep coming, one every ten seconds.
 
-- **There are two saved states of it.** Chapters 1 to 7 start from the one above (`core-start`). Chapters 8 to 16 start from
-  `admin-start`, 09:00:01 UTC on 5 January 2027: the same server a week later. `src/lib/machine/states.ts` says which chapter
-  gets which. A learner who goes from one to the other gets the other machine, with their home directory.
+- **There are three saved states of it.** Chapters 1 to 7 start from the one above (`core-start`). Chapters 8 to 10 start from
+  `admin-start`, 09:00:01 UTC on 5 January 2027: the same server a week later. Chapters 11 to 16 start from `net-start`, 14:00:01
+  UTC on the same day, with the work of chapters 8 to 10 done. `src/lib/machine/states.ts` says which chapter gets which. A learner who goes from one to the other gets the other machine, with their home directory.
 - **It is one machine for all lessons of a level.** It stays on while the learner goes from lesson to lesson. A reload starts it
   again from the saved state and puts back two things: the learner's home directory and the time on the lab's clock.
   Nothing else that was changed outlives a reload, so a lesson must not lean on a change an earlier lesson made outside
@@ -50,6 +50,21 @@ All of it really happened to the machine while it was built, one night after the
 | Second disk | `/dev/sdb`, 1 GB, empty. A reload empties it again |
 
 The journal takes 32 MB. A size limit under that deletes the oldest part at once, and with it December.
+
+### What the morning left on the machine of the afternoon
+
+`net-start` is `admin-start` after the `leaves.sh` of ten lessons, each at an hour when it could have been done, and one more
+restart at 13:57. So a lesson of chapters 11 to 16 finds, without a `setup.sh`:
+
+| | |
+|---|---|
+| Services | `station-collect`, `station-api` (127.0.0.1:8080) and `station-archive.timer` under systemd, sandboxed; the journal with a size limit that still has December; `systemd-timesyncd` on |
+| Web | nginx with the site `station` on 127.0.0.1:80, installed by the learner. From another computer nothing answers on port 80 yet |
+| Packages | everything up to date, both apt timers on |
+| Disk | `/` is 81 % full, 380 MB free. `/var/tmp/disktest` is gone, `/usr/local/sbin/station-backup` keeps seven good backups (six of December, one of this morning) |
+| Second disk | the volume group `data` on `sdb1` and `sdb2`, the volume `archive` (420 MB) at `/srv/archive` with the monthly archives, by `/etc/fstab` |
+| Not done | the guessed password and pat's stranger key: still there, for chapter 14. No firewall (`nft list ruleset` prints nothing). SSH as Debian installs it |
+| Boots | those of the later machine, 5 January 08:57 to 13:55, and 13:57 |
 
 ### The network
 
@@ -158,7 +173,7 @@ Every transcript is copied from the machine. This prints a session as a `console
 node --import ./scripts/ts-hooks.mjs lab/session.mjs --lab=text-processing/pipes 'ls -l' 'wc -l *.csv | tail -n 1'
 ```
 
-`--admin` uses the later machine without a lesson; with `--lab` or `--after` the chapter decides. `--lab` runs the lesson's
+`--admin` uses the later machine without a lesson, `--net` that of the afternoon; with `--lab` or `--after` the chapter decides. `--lab` runs the lesson's
 `setup.sh` first, `--after` also its `reference.sh`, `--cols=80` sets the width, and `--time` says
 how long each command took. A command that starts with `root:` runs unseen, for looking around while you write. One that
 starts with `keys:` is typed as it is (`\n`, `\t`, `\e` and `^C` are understood) and shows the screen a second later, for
@@ -204,13 +219,17 @@ Everything goes through `@/lib/machine/machine` (a client module):
 `lab/` holds everything: `image/` (the Dockerfile and the files laid over it), `station/` (the weather programs), `agent/`
 (what answers the page), `build-data.mjs` (the stored readings), `admin/` (the later machine), `desk/` (the workstation of chapters 11 onwards), and `harness.mjs` (the machine in
 Node). `lab/make.sh` builds the image (it needs Docker), makes the later one from it, starts both, saves their states, and
-writes `public/lab/`. That folder is about 900 MB in 7,200 pieces, of which a learner downloads about 30 MB for each machine,
+writes `public/lab/`. That folder is about 1 GB in 8,700 pieces, of which a learner downloads about 30 MB for each machine,
 and it is not in git. Set `NEXT_PUBLIC_LAB_URL` to serve it from somewhere else. `lab/make.sh state` skips the images.
 
 The later machine: `admin/image.sh` puts older packages, the package source and the December backups on a copy of the first
 disk. `admin/history.mjs` then lives through three weeks on it, from 15 December to 5 January, with the clock running about a
 thousand times too fast (25 minutes). `--from=2027-01-03T04:05 --until=2027-01-03T04:15 --shell='…'` tries a piece of it, runs
 commands as root and writes nothing. `admin/tidy.sh` takes the traces of the build away.
+
+The machine of the afternoon: `net/afternoon.mjs` starts `admin-start`, runs the `leaves.sh` of the lessons at their hours (three
+minutes), shuts the machine down and writes `lab/out/net/root.img` and `second.img`. `--shell='…'` is a trial that writes nothing. When a
+`leaves.sh` of chapters 8 to 10 changes, run it, `build-snapshot.mjs net-start` and `publish.mjs` again.
 
 The workstation: `desk/image.sh` takes the station and pat off a copy of the first disk, gives it a name, an address and keys of
 its own, and installs `nmap`, `w3m`, `mtr`, `sshpass` and `ansible-core`. It adds 60 MB to what is published. `/dev/two-machines` is a

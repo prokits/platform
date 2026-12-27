@@ -1,8 +1,8 @@
-/** Run against the saved Debian machine with node --import ./scripts/ts-hooks.mjs lab/test-network.mjs. */
+/** Run against a saved machine with node --import ./scripts/ts-hooks.mjs lab/test-network.mjs [net-start]. */
 import assert from "node:assert/strict";
 import { restore } from "./harness.mjs";
 
-const m = await restore();
+const m = await restore(process.argv[2]);
 const pass = (what) => console.log(`ok  ${what}`);
 
 async function check(command, patterns, code = 0) {
@@ -78,7 +78,7 @@ async function run() {
     await check(`traceroute -n ${mode}192.0.2.10`, [/^ 1 .*10\.20\.0\.1\s+[\d.]+ ms/m, /^ 2 .*192\.0\.2\.10\s+[\d.]+ ms/m]);
   }
   await check("curl -fsS http://outside.test/", [/^Hello from outside\.test!\n$/]);
-  await check("curl -sSI http://outside.test/", [/HTTP\/1\.1 200 OK/, /Date: Tue, 29 Dec 2026/, /Content-Length: 25/, /Connection: close\r\n\r\n$/]);
+  await check("curl -sSI http://outside.test/", [/HTTP\/1\.1 200 OK/, new RegExp(`Date: ${new Date(m.engine.now()).toUTCString().slice(0, 16)}`), /Content-Length: 25/, /Connection: close\r\n\r\n$/]);
   await check("curl -sS -i http://outside.test/missing", [/HTTP\/1\.1 404 Not Found/]);
   await check("curl -sS --max-time 5 http://outside.test:81/", [/Failed to connect/], 7);
   await check("curl -fsS 'http://outside.test/?bytes=204800' | wc -c", [/^204800\n$/]);
