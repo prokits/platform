@@ -37,7 +37,7 @@ export type TerminalHandle = { focus: () => void };
 /** The learner's screen and keyboard on one computer. The machine itself lives in lib/machine and goes on without it. */
 export function TerminalView({ on = "gull", className, handle, autoFocus = false }: { on?: Host; className?: string; handle?: React.RefObject<TerminalHandle | null>; autoFocus?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
-  const screen = useRef<{ reset: () => void; focus: () => void } | null>(null);
+  const screen = useRef<{ reset: () => void; focus: () => void; write: (text: string) => void } | null>(null);
   const { run } = useMachine();
   useImperativeHandle(handle, () => ({ focus: () => screen.current?.focus() }), []);
 
@@ -116,7 +116,8 @@ export function TerminalView({ on = "gull", className, handle, autoFocus = false
   // The machine was restarted: what is on the screen belongs to the old one.
   useEffect(() => {
     screen.current?.reset();
-  }, [run]);
+    screen.current?.write(machine.pasting(on));
+  }, [run, on]);
 
   // The padding is on a box of its own: xterm's fit counts its parent's padding as room for text.
   return (

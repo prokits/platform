@@ -12,6 +12,8 @@ import { type Host, type MachineName, memoryOf } from "./states";
 /** Where the machines' files are served from (lab/publish.mjs writes them to public/lab). */
 const LAB = process.env.NEXT_PUBLIC_LAB_URL ?? "/lab";
 const HOME = "/home/learner";
+const encoder = new TextEncoder();
+const latin = new TextDecoder("latin1");
 
 type Index = {
   version: string;
@@ -95,6 +97,9 @@ export class Computer {
   /** Output from before a terminal was listening. */
   private backlog: Uint8Array[] = [];
   private readonly outputs = new Set<(bytes: Uint8Array) => void>();
+  /** Whether the shell takes several pasted lines in one go. It says so at each prompt, and a new terminal has not heard it. */
+  private wholePaste = true;
+  private lately = "";
   /** Counts the times it was switched on or off, so that a start that is no longer wanted can stop. */
   private generation = 0;
 
@@ -111,6 +116,8 @@ export class Computer {
     };
     this.backlog = [];
     this.sized = "";
+    this.wholePaste = true;
+    this.lately = "";
     const { states, v86, disk: first } = await contents();
     const saved = states[name];
     const disk = saved.disk ?? first;
@@ -140,6 +147,7 @@ export class Computer {
     });
     const engine = new Engine(vm, { time: saved.time, prefix: `p${Date.now().toString(36)}x`, network: this.network, station: this.host === "gull" });
     engine.onOutput((out) => {
+      this.listen(out);
       if (this.outputs.size === 0) this.backlog.push(out);
       for (const send of this.outputs) send(out);
     });
@@ -169,6 +177,7 @@ export class Computer {
     this.arrived = options.home;
     this.typed = false;
     this.engine = engine;
+    for (const send of this.outputs) send(encoder.encode(this.pasting()));
     // The pieces of disk the first commands need, a few at a time, without holding anything up.
     void (async () => {
       for (const chunk of disk.warm ?? []) if (mine === this.generation) await drive.warm(chunk).catch(() => {});
@@ -188,7 +197,21 @@ export class Computer {
   attach(listener: (bytes: Uint8Array) => void): () => void {
     this.outputs.add(listener);
     for (const bytes of this.backlog.splice(0)) listener(bytes);
+    listener(encoder.encode(this.pasting()));
     return () => this.outputs.delete(listener);
+  }
+
+  /** What a terminal has to be told that was not listening from the beginning: how to hand over a paste. */
+  pasting(): string {
+    return `\x1b[?2004${this.wholePaste ? "h" : "l"}`;
+  }
+
+  private listen(out: Uint8Array): void {
+    const text = this.lately + latin.decode(out);
+    const on = text.lastIndexOf("\x1b[?2004h");
+    const off = text.lastIndexOf("\x1b[?2004l");
+    if (on !== off) this.wholePaste = on > off;
+    this.lately = text.slice(-7);
   }
 
   send(text: string): void {

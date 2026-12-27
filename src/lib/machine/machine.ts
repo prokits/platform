@@ -270,6 +270,8 @@ export const machine = {
   tap: (listener: (frame: Uint8Array) => void): (() => void) => network.tap(listener),
 
   redraw: (host: Host = "gull"): void => computers[host].redraw(),
+  /** What a terminal that has just been emptied needs to hear. */
+  pasting: (host: Host = "gull"): string => computers[host].pasting(),
 
   resize: (cols: number, rows: number, host: Host = "gull"): void => computers[host].resize(cols, rows, state.phase === "ready"),
 
