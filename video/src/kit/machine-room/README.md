@@ -42,6 +42,13 @@ Supply `registers` in `eax`, `ebx`, `ecx`, `edx` order, with a `label`, `value` 
 - `PageFrame` is 360 by 58 px, centred on its case. Omit `data` for a free frame. Use an empty string for a reserved seat while a `FrameData` tile travels into it at local (55, 0). The tile is a sample of the contents. A `Cord` runs from the frame end of the entry to the case, not to the data tile.
 - Use `RegisterGate` without drawers for a fault. Leave the paused instruction above the shutter and pass the fault through it. `ProcessorMode` is the same 420 by 65 px switch, positioned by its top left for the wider view. V12 keeps the write, pause mark and memory counters local.
 
+## Boot
+
+- Centre `FirmwareChip` on the board. Allow 270 px either side and 175 above and below for the pins. Set `active` while the processor runs the firmware. Use `compact` for the small BIOS chip in the closing line.
+- `DriverTile` has a raised key. Use `empty` for its matching seat in the kernel. Allow 180 px either side, 72 above and 66 below. Move a copy from the unpacked files in memory, not from the inaccessible disk.
+- Place `UnitPlate` by its top left and allow 104 px plus the edge. Set `code` for a unit name, `started` from 0 to 1 for its green `BootSeal`. A separate `BootSeal` takes `stop` for the red mark at the end of a blocked cord.
+- V13 uses `FileTiles` seats for RAM before the kernel starts, and a `ProcessBlock` with `image` to keep PID 1 fixed through `exec`. The GRUB menu and moving root label are local to the film.
+
 ## Network
 
 - `ServerCase` is centred on its face, 462 px wide. Allow 147 px above the centre for the vents and 130 px below for the shadow. Pass `name` and `address`, `active` for the blue case and `receiving` for the yellow lamp. Omit `address` for a machine with no known address.

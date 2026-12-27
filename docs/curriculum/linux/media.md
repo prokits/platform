@@ -40,6 +40,9 @@ The robotics course has its practice arena. The Linux course has a **machine roo
 | A page frame | A numbered case in RAM. The number stays put when the kernel copies the contents into a free case | ink case, cyan contents, green for the completed write |
 | The processor at a page fault | The same switch and shutter as at a system call. A pause mark holds the write above the shutter while the fault passes through. The same instruction runs again after repair | yellow for a fault, green for a retry, red only for an error |
 | A machine (`gull`, `desk`, the router) | A vented server case with a name plate, address and receive lamp | `--surface` with edge, blue for the sender |
+| Firmware | A notched chip with two rows of pins. Its face lights up when the processor runs it | ink, crate pins, blue plate |
+| A disk driver | A keyed tile that fits a recess in the kernel slab. The disk and the initramfs hold identical copies | cyan, ink recess |
+| Boot units | Name plates in parallel rows beside process 1. Each plate gets a tick when the unit starts | white, green for success |
 | The network | A track on the table with a socket for each machine. A router has a separate socket for each network | ink track, cyan sockets |
 | An encrypted connection | A cutaway sleeve closes over the track, with a collar at each end. We can see the messages inside | cyan |
 | A key pair | Matching bars on a fixed private plate and a portable public card. A host key has a different pattern | ink and cyan |
@@ -352,17 +355,36 @@ The four pages stand for part of the new private, writable region. The frame num
 
 **Fallback.** `<MemoryMap>` (section 5.2) on the learner's own processes.
 
-### V13 `boot`: From power to prompt (19.1, step 2, 90 s)
+### V13 `boot`: From power to prompt (19.1, step 2, 115 s)
+
+[Film](../../../public/media/video/linux-boot.mp4) | [Poster](../../../public/media/video/linux-boot.jpg) | [Captions](../../../video/src/videos/linux-boot/captions.json)
+
+Follow an ordinary PC boot with GRUB, using the files and log of `gull` (Debian 13, 32-bit x86). The times are cuts in the film, not measurements of a boot. The driver here is a module, not built into the kernel. The empty seat shows why the kernel needs a second copy, not a failed mount in the log.
+
+The yellow `/` marks the current root. Only the program half of the plate and its memory turn during `exec`. The units are a selection, not a complete ordering: the cord shows that `ssh` starts after network setup, not that the network is reachable.
 
 | # | Time | Picture | Caption |
 |---|---|---|---|
-| 1 | 0 to 12 | A PC case; power on; firmware (BIOS or UEFI) checks hardware and finds a boot loader on the disk | "Firmware starts first. It finds a boot loader on a disk." |
-| 2 | 12 to 24 | GRUB shows a menu, loads the kernel image and the initramfs into memory, and passes the kernel its command line | "The boot loader loads the kernel and a small initial file system, and passes the kernel its options." |
-| 3 | 24 to 30 | An inset: the lab machine skips both; the page hands the kernel and the initramfs straight to the emulator | "The lab machine skips these two: the page gives the kernel to the emulator directly." |
-| 4 | 30 to 50 | The kernel unpacks itself, starts its own threads, finds devices, and mounts the initramfs as a first root | "The kernel starts, detects hardware, and runs a first program from the initial file system." |
-| 5 | 50 to 64 | In the initramfs, a script loads the disk driver, finds the real root file system and switches to it | "That program finds the real root disk, mounts it, and switches to it." |
-| 6 | 64 to 80 | `systemd`, PID 1, starts units in parallel towards `multi-user.target`: journald, networking, `sshd`, `station-collect`, `getty` | "systemd, process 1, starts everything else, in parallel where it can." |
-| 7 | 80 to 90 | The login prompt on `ttyS0` | "A getty opens the terminal and asks who you are. Lesson 19.2 breaks into this sequence on purpose." |
+| 1 | 0 to 5.5 | Switch on the blue case beside empty memory and a disk with blocks in use | "How does gull get from power to login?" |
+| 2 | 5.5 to 11 | The plate on the BIOS or UEFI chip and the processor window light up together | "The processor runs firmware from a chip on the board." |
+| 3 | 11 to 17 | Check memory, then disk. A copy of GRUB rises from the disk into memory | "Firmware checks the hardware, then loads a boot loader from disk." |
+| 4 | 17 to 22 | GRUB takes the processor. Pick out `Debian GNU/Linux` in yellow | "The boot loader, GRUB, offers a menu." |
+| 5 | 22 to 27.5 | Copy the tiles of `vmlinuz-6.1.0-59-686` (5.7 MB) into the first seat | "GRUB copies the kernel from /boot into memory." |
+| 6 | 27.5 to 33 | Copy `initrd.img-6.1.0-59-686` (16 MB) into the second seat. Both files stay on disk | "It copies a second file, the initramfs." |
+| 7 | 33 to 39 | `root=/dev/sda ro quiet` rises from GRUB. The processor window changes to Kernel | "GRUB passes the command line and jumps into the kernel." |
+| 8 | 39 to 44 | The kernel slab appears. Tick memory, then the processor in kernel mode | "The kernel sets up memory and the processor." |
+| 9 | 44 to 49.5 | The lead from the empty driver seat stops short of the disk | "To mount its root filesystem, Linux needs a disk driver." |
+| 10 | 49.5 to 55 | Show the matching tile on a folded file card beyond the red stop | "But the driver is a file on that very disk." |
+| 11 | 55 to 60.5 | Open the archive in RAM. Among 532 files are a matching driver and `/init` | "The kernel unpacks a small filesystem in memory: the initramfs." |
+| 12 | 60.5 to 65.5 | Follow `/init` out of memory to the first blue process block. The log says `Run /init as init process` | "It runs the /init script as process 1." |
+| 13 | 65.5 to 71 | Seat the copy from memory in the kernel. Complete the lead to `sda` | "/init loads the driver. The disk appears as sda." |
+| 14 | 71 to 76.5 | The ext4 filesystem reveals `/sbin/init`. Move `/` from memory to the disk | "/init mounts /dev/sda and makes it the new root." |
+| 15 | 76.5 to 82 | Read `/sbin/init` from disk. Roll the name and memory to `systemd` under the same PID | "/init uses exec to run /sbin/init from disk. That's systemd." |
+| 16 | 82 to 87.5 | Take away the initramfs. The loaded driver and the kernel remain | "No fork. PID 1 stays. The temporary files go." |
+| 17 | 87.5 to 93 | Tick filesystems, journal and devices together. Reach `sysinit.target`, then start the network | "systemd starts independent units side by side." |
+| 18 | 93 to 99 | Trace the network lead to `ssh`. Start `ssh`, `station-collect` and `station-api` together. Reach `multi-user.target` | "Others wait for what they need, like ssh for the network." |
+| 19 | 99 to 104.5 | Connect the getty to `ttyS0`. Hold on `gull login:` | "A getty opens the terminal. Who are you?" |
+| 20 | 104.5 to 115 | One row from firmware to login. Check the boot device, GRUB menu, kernel output, root, failed units and prompt | "If boot stops, which stage ran last? What did it need next?" |
 
 **Fallback.** `<BootTimeline>` (section 5.2) from `systemd-analyze` on the learner's machine.
 
