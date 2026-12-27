@@ -1,0 +1,282 @@
+<Lesson machine>
+
+<Step>
+
+Which hours of the day have the most gale readings? Look at 8, 19 and 20 December. Each station reading starts with the time in UTC and ends with a flag.
+
+<Try>Find the first two gale readings. Look for the hour after the `T`.</Try>
+
+```console
+learner@gull:~$ cd /var/lib/station/readings
+learner@gull:/var/lib/station/readings$ grep -h gale *08.csv *19.csv *20.csv | head -2
+2026-12-08T12:58:50Z,24.9,34.1,184,9.0,1006.9,2.8,gale
+2026-12-08T13:00:20Z,24.8,34.0,187,9.0,1006.8,2.8,gale
+```
+
+`-h` keeps file names out of the timestamps. Press Up and replace `head -2` with `cut -c12-13 | head -3`. `cut --characters`, or `-c`, keeps those positions, counting from 1. You should see `12`, `13`, `13`.
+
+<Quiz>
+
+Suppose the hours on three lines are `12`, `13`, `12`. What does `uniq --count` (`uniq -c`) report?
+
+<Option feedback="That would be the total for each hour. Try it with the two twelves apart, then together.">Two twelves and one thirteen</Option>
+<Option feedback="The count includes the first occurrence. Even an hour that occurs once gets a line.">Only the repeated hour, `12`</Option>
+<Option correct>Three counts of one</Option>
+
+<Explain>
+
+`uniq` compares neighbours. As soon as the hour changes, it prints the count and starts again.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Put equal hours together
+
+<Try>Run these two tests. `printf` puts each hour on a line of its own.</Try>
+
+```console
+learner@gull:/var/lib/station/readings$ printf '%s\n' 12 13 12 | uniq -c
+      1 12
+      1 13
+      1 12
+learner@gull:/var/lib/station/readings$ printf '%s\n' 12 13 12 | sort | uniq -c
+      2 12
+      1 13
+```
+
+Back on the readings, put `sort` before `head -3`. The first three hours now all read `00`. Put `uniq -c` between them:
+
+```console
+learner@gull:/var/lib/station/readings$ grep -h gale *08.csv *19.csv *20.csv | cut -c12-13 | sort | uniq -c | head -3
+    278 00
+    360 01
+    360 02
+```
+
+The left column counts readings. The right column still decides the order. If you only need the hours present, `sort --unique` (`sort -u`) gives one line per hour without the counts.
+
+</Step>
+
+<Step>
+
+## Rank the counts
+
+Replace `head -3` with a second `sort`. This time compare the number at the start of each line (`--numeric-sort`, `-n`) and reverse the order (`--reverse`, `-r`).
+
+```bash
+grep -h gale *08.csv *19.csv *20.csv |
+  cut -c12-13 | sort |
+  uniq -c | sort -nr
+```
+
+Bash waits for the next command when you end a line with `|`. Read down the first column until the count drops.
+
+<MachineAnswer compute="ties" hint="Count the rows with the same number on the left as the top row. The hour on the right can change." explain="There are 360 ten-second intervals in an hour. The hours from 14 through 20 tie with 01 and 02. Reporting only the first row would hide the tie.">
+
+How many hours share the highest count?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Why skipping the first sort seems to work
+
+<Try>Run the pipeline and drag the replay to the end. Compare the line counts on either side of `uniq`.</Try>
+
+<PipelineView
+  command="grep -h gale *08.csv *19.csv *20.csv | cut -c12-13 | sort | uniq -c | sort -nr"
+  examples={[
+    "grep -h gale *08.csv *19.csv *20.csv | cut -c12-13 | uniq -c | sort -nr",
+    "grep -h gale *08.csv *19.csv *20.csv | cut -c15-16 | uniq -c | sort -nr",
+    "grep -h gale *08.csv *19.csv *20.csv | cut -c15-16 | sort | uniq -c | sort -nr"
+  ]}
+/>
+
+Choose the second pipeline in **Examples**. It omits `sort` before `uniq`. Run it and you still get 16 rows. The two storms happen to cover different hours of the day.
+
+The other two examples take the **minute** instead. Minute `58` comes round every hour. Without the first sort you count each run separately. With it you get 79 readings at minute `58`. Sorting the counts afterwards cannot combine separate runs.
+
+</Step>
+
+<Step>
+
+## When 9.8 comes after 12.1
+
+To find the strongest gust you need to compare decimals. Try a pair:
+
+```console
+learner@gull:/var/lib/station/readings$ printf '%s\n' 9.8 12.1 | sort
+12.1
+9.8
+learner@gull:/var/lib/station/readings$ printf '%s\n' 9.8 12.1 | sort -n
+9.8
+12.1
+```
+
+As text, `1` comes before `9`. As numbers, the whole parts decide this pair. But a heading has no leading number. `sort -n` treats it as zero. Try a column with a temperature below freezing:
+
+```console
+learner@gull:/var/lib/station/readings$ printf '%s\n' -1 temp_c 6.7 | sort -n
+-1
+temp_c
+6.7
+```
+
+<Reveal label="Which text order?">
+
+The <Term def="Settings that govern text order, number formats and other language conventions.">locale</Term> on gull sorts these words alphabetically. `LC_ALL=C` selects byte order for this command. That puts capital letters before lower-case letters.
+
+```console
+learner@gull:/var/lib/station/readings$ printf '%s\n' gale OK retry | sort
+gale
+OK
+retry
+learner@gull:/var/lib/station/readings$ printf '%s\n' gale OK retry | LC_ALL=C sort
+OK
+gale
+retry
+```
+
+For numbered files, `printf '%s\n' log10 log2 | sort -V` uses version order. It compares the digits within the names and puts `log2` first.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Keep the time with the gust
+
+`cut --delimiter=, --fields=1,3` keeps the first and third comma-separated fields. Here it is in short form:
+
+```console
+learner@gull:/var/lib/station/readings$ cut -d, -f1,3 *08.csv | head -2
+time,gust_kn
+2026-12-08T00:00:00Z,25.0
+```
+
+To rank the original rows, give `sort` a <Term def="The part of a line that sort compares to decide its position.">sort key</Term>. `-t,` separates fields at commas. `-k3,3` starts and ends in field 3. Attach `nr` to compare that field numerically, highest first.
+
+```console
+learner@gull:/var/lib/station/readings$ sort -t, -k3,3nr *08.csv | head -1
+2026-12-08T16:54:00Z,42.6,59.4,223,8.9,993.1,4.8,gale
+```
+
+<Try>Compare how many rows survive `-u` with each key.</Try>
+
+```bash
+printf '%s\n' a,b,3,x b,a,3,y |
+  sort -t, -u -k3
+printf '%s\n' a,b,3,x b,a,3,y |
+  sort -t, -u -k3,3
+```
+
+`-k3` compares through the end of the line. `3,x` and `3,y` differ. With `-k3,3` both keys are `3`.
+
+<Reveal label="Compare two sets of readings">
+
+`tr , ' '` translates each comma to a space. Try it, then replace `tr , ' '` with `column -t -s,` to align the fields.
+
+```console
+learner@gull:/var/lib/station/readings$ head -2 *08.csv | cut -d, -f1,3 | tr , ' '
+time gust_kn
+2026-12-08T00:00:00Z 25.0
+```
+
+`paste` puts corresponding lines side by side, so a missing reading puts the rest out of step. With two sorted lists of timestamps, `comm` shows times unique to each list and times in both. `join -t,` pairs rows by a common first field, such as a timestamp, when both files are sorted on it.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## One maximum per day
+
+Sort by date first, then by gust within each date. `-k1,1` would compare the entire timestamp. Two different times would never tie, so the gust would never decide their order.
+
+`-k1.1,1.10` compares characters 1 to 10 of field 1. `LC_ALL=C` puts dates in byte order. `uniq --check-chars=10` (`-w10`) compares only the date and keeps the **first** row of each run.
+
+<Try>Run this on two days. Check which row survives for 8 December.</Try>
+
+```console
+learner@gull:/var/lib/station/readings$ LC_ALL=C sort -t, -k1.1,1.10 -k3,3nr *08.csv *19.csv | uniq -w10 | cut -d, -f1,3
+2026-12-08T16:54:00Z,59.4
+2026-12-19T23:55:40Z,36.2
+time,gust_kn
+```
+
+The headers formed a run too. Keep lines starting with `2`. The comma after `Z` is character 21, so `cut -c1-10,21-` keeps the date and everything from that comma onwards.
+
+</Step>
+
+<Step>
+
+## Your daily maxima
+
+<TaskCheck lab="gusts">
+
+Write `~/daily-max-gust.csv` with one `YYYY-MM-DD,gust` row per daily file, earliest first, using the strongest gust in knots. You may include a header and the day still in progress.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Compare two rows from the same date. Which part has to tie before you compare gusts?</Hint>
+
+<Hint>Look at the output before `uniq -w10`. The strongest gust has to come first for each date. Keep the comma when you remove the time.</Hint>
+
+<Hint>
+
+In `/var/lib/station/readings`, use both keys before discarding any rows. The last two cuts keep the time and gust, then drop the clock part.
+
+```bash
+LC_ALL=C sort -t, -k1.1,1.10 -k3,3nr *.csv |
+  uniq -w10 | grep '^2' | cut -d, -f1,3 |
+  cut -c1-10,21- > ~/daily-max-gust.csv
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You need the **weakest** gust each day, still in date order. Which pair of keys do you use before `uniq -w10`?
+
+<Option correct>`-k1.1,1.10 -k3,3n`</Option>
+<Option feedback="The whole timestamp orders the readings by time. You get the first reading of the day.">`-k1,1 -k3,3n`</Option>
+<Option feedback="Gusts now decide the order across all dates. Readings from one day can fall into separate runs.">`-k3,3n -k1.1,1.10`</Option>
+
+<Explain>
+
+Keep the dates together. Remove `r` from the numeric key so the smallest gust leads each run.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `cut -c` selects positions. `cut -d, -f` selects fields between commas.
+- `sort` compares keys in order. Give each key an end as well as a start.
+- `uniq` keeps the first line of each run. `-c` counts the run. `-w10` compares the first ten characters of each line.
+
+</Recap>
+
+<See item="text-processing/sed-and-awk" start /> adds the mean wind to each day's maximum.
+
+</Step>
+
+</Lesson>
