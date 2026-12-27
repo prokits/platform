@@ -1,0 +1,20 @@
+#!/bin/bash
+# How cron runs while the history is being made (lab/admin/history.mjs), in a private view of the file system that
+# nothing else on the machine sees.
+#
+# The stored readings run to 29 December, so on earlier days what the collector writes goes into memory and is lost.
+if [[ $(date -u +%F) < 2026-12-29 ]]; then
+  R=/var/lib/station/readings
+  mkdir -p /run/past && mount -t tmpfs past /run/past && mkdir /run/past/{up,work} && chown 1001:1001 /run/past/up
+  mount -t overlay overlay -o lowerdir=$R,upperdir=/run/past/up,workdir=/run/past/work $R
+fi
+# The backups up to 25 December are on the disk already, so the job only reports them. From then on it is the real job,
+# except that its five minutes of waiting end when the clock has been moved.
+JOB=/usr/local/sbin/station-backup
+sed -e '2i\
+if [ "$(date +%Y%m%d)" -lt 20261226 ]; then\
+    sleep 1; FILE=/var/backups/station/station-$(date +%F).tar.gz\
+    logger -t station-backup "finished: $(basename $FILE), $(stat -c %s $FILE) bytes"; exit\
+fi' -e 's|^\( *\)sleep 300$|\1touch /run/backup-waits; while [ -e /run/backup-waits ]; do sleep 0.2; done|' $JOB > /usr/local/lib/course/station-backup
+chmod 755 /usr/local/lib/course/station-backup && mount --bind /usr/local/lib/course/station-backup $JOB
+exec /usr/sbin/cron -f

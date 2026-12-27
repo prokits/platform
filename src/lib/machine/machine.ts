@@ -6,13 +6,15 @@
  * switched off a while after the last terminal has gone.
  *
  * A reload starts again from the saved machine every learner begins with, then puts back the learner's home directory
- * and moves the clock on to where it was.
+ * and moves the clock on to where it was. The later chapters begin with another machine (states.ts): going there from an
+ * earlier one, or back, switches machines and takes the home directory along.
  */
 import { useSyncExternalStore } from "react";
 import { type CheckResult, functionName, readCheck } from "./checks";
-import { CourseDisk, type DiskManifest, usedChunks } from "./disk";
-import { Engine, HARDWARE, type Vm } from "./engine";
+import { type DiskManifest, emptyDisk, servedDisk } from "./disk";
+import { type Boot, Engine, HARDWARE, type Vm } from "./engine";
 import { type Kept, forget, keep, recall } from "./keep";
+import { type MachineName, machineFor } from "./states";
 
 /** Where the machine's files are served from (lab/publish.mjs writes them to public/lab). */
 const LAB = process.env.NEXT_PUBLIC_LAB_URL ?? "/lab";
@@ -20,8 +22,11 @@ const LAB = process.env.NEXT_PUBLIC_LAB_URL ?? "/lab";
 type Index = {
   version: string;
   v86: string;
-  disk: DiskManifest & { path: string };
-  states: Record<string, { file: string; bytes: number; time: number }>;
+  disk: DiskManifest;
+  /** A machine with a disk of its own names it; `second` is the size of its empty second disk. */
+  states: Record<string, { file: string; bytes: number; time: number; disk?: DiskManifest; second?: number }>;
+  /** What a restart needs: files, and the small program that starts the kernel, in base64. */
+  boot?: { kernel: string; initrd: string; rom: { name: string; data: string } };
 };
 
 /** The scripts of one lesson, read from its lab/ folder, and the helpers they share (lab/agent/lib.sh). */
@@ -42,7 +47,6 @@ export type MachineState = {
 };
 
 const OFF: MachineState = { phase: "off", progress: 0, message: "", item: null, busy: false, run: 0 };
-const SNAPSHOT = "core-start";
 const ITEMS = "/usr/local/lib/course/items";
 const HOME = "/home/learner";
 /** A machine nobody is looking at stops after this long, and is thrown away after the second. */
@@ -54,7 +58,11 @@ const listeners = new Set<() => void>();
 let engine: Engine | null = null;
 let starting: Promise<void> | null = null;
 let index: Index | null = null;
-let image: ArrayBuffer | null = null;
+/** The machine that is on, or was last, and its saved state as it was downloaded. */
+let name: MachineName = "core-start";
+let image: { of: MachineName; bytes: ArrayBuffer } | null = null;
+/** When each machine was last left. */
+let times: Kept["times"] = {};
 let size = { cols: 80, rows: 24 };
 let sized = "";
 let lab: LabFiles | null = null;
@@ -120,22 +128,18 @@ type V86Class = new (options: Record<string, unknown>) => Vm;
 async function power(time: number | null): Promise<Engine> {
   const mine = generation;
   index ??= (await (await get("index.json", { cache: "no-cache" })).json()) as Index;
-  const { disk, states, v86 } = index;
-  const saved = states[SNAPSHOT];
+  const { states, v86 } = index;
+  const of = name;
+  const saved = states[of];
+  const disk = saved.disk ?? index.disk;
   const [{ V86 }, bytes] = await Promise.all([
     import(/* webpackIgnore: true */ /* turbopackIgnore: true */ new URL(url(`${v86}/libv86.mjs`), window.location.href).href) as Promise<{ V86: V86Class }>,
-    image ?? download(saved.file, saved.bytes, (part) => mine === generation && set({ progress: 0.9 * part })),
+    image?.of === of ? image.bytes : download(saved.file, saved.bytes, (part) => mine === generation && set({ progress: 0.9 * part })),
   ]);
-  image = bytes;
+  image = { of, bytes };
   if (mine !== generation) throw new Error("cancelled");
 
-  const has = usedChunks(disk);
-  const drive = new CourseDisk({
-    size: disk.size,
-    chunk: disk.chunk,
-    hasData: has,
-    fetchChunk: async (i) => unzip(await get(`${disk.path}/${i}.gz`)),
-  });
+  const drive = servedDisk(disk, async (path) => unzip(await get(path)));
   drive.onerror = () => mine === generation && set({ message: "A part of the machine's disk could not be loaded. Check your connection." });
 
   const vm = new V86({
@@ -144,6 +148,7 @@ async function power(time: number | null): Promise<Engine> {
     bios: { url: url(`${v86}/seabios.bin`) },
     vga_bios: { url: url(`${v86}/vgabios.bin`) },
     hda: drive,
+    ...(saved.second && { hdb: emptyDisk(saved.second) }),
     initial_state: { buffer: bytes },
   });
   const made = new Engine(vm, { time: saved.time, prefix: `p${Date.now().toString(36)}x` });
@@ -157,6 +162,11 @@ async function power(time: number | null): Promise<Engine> {
     throw new Error("cancelled");
   }
   set({ progress: 0.94 });
+  // The learner's `sudo reboot`. The terminal's size is forgotten by the machine that comes back.
+  made.allowReboot(loadBoot, () => {
+    sized = "";
+    if (made === engine) void applySize().catch(() => {});
+  });
   // The machine wakes up believing no time has passed since it was saved. That is true of its first start.
   await made.afterRestore(Math.max(time ?? 0, saved.time));
   // The pieces of disk the first commands need, a few at a time, without holding anything up.
@@ -164,6 +174,12 @@ async function power(time: number | null): Promise<Engine> {
     for (const chunk of disk.warm ?? []) if (mine === generation) await drive.warm(chunk).catch(() => {});
   })();
   return made;
+}
+
+async function loadBoot(): Promise<Boot> {
+  const { kernel, initrd, rom } = index!.boot!;
+  const [k, i] = await Promise.all([get(kernel), get(initrd)].map(async (file) => (await file).arrayBuffer()));
+  return { kernel: k, initrd: i, rom: { name: rom.name, data: Uint8Array.from(atob(rom.data), (c) => c.charCodeAt(0)) } };
 }
 
 const pack = `tar -C ${HOME} --exclude=./.cache --exclude=./.sudo_as_admin_successful --warning=no-file-changed -czf - .`;
@@ -217,7 +233,9 @@ async function begin(): Promise<void> {
   sized = "";
   try {
     const kept = await recall();
-    const made = await power(kept?.time ?? null);
+    times = { ...kept?.times, ...times };
+    name = machineFor(lab?.id);
+    const made = await power(times[name] ?? null);
     engine = made;
     if (kept?.home) await unpackHome(made, kept.home);
     set({ progress: 0.97 });
@@ -246,6 +264,21 @@ async function shutdown(): Promise<void> {
   await old.destroy();
 }
 
+/** Switch to the machine of the open lesson, with the learner's files. */
+async function change(): Promise<void> {
+  await saving;
+  // Nothing typed from here on would arrive at the other machine.
+  const saved = save();
+  set({ busy: true });
+  await saved;
+  await shutdown();
+  set({ busy: false });
+  starting = begin().catch(() => {
+    starting = null;
+  });
+  await starting;
+}
+
 let saving: Promise<void> | null = null;
 let soon: ReturnType<typeof setTimeout> | null = null;
 /** Keep the learner's home directory and the lab's clock in this browser. */
@@ -257,7 +290,9 @@ function save(): Promise<void> {
   saving = (async () => {
     try {
       const home = await packHome(from);
-      if (from === engine) await keep({ home, time: from.now() } satisfies Kept);
+      if (from !== engine) return;
+      times[name] = from.now();
+      await keep({ home, times });
     } catch {
       // The machine was switched off meanwhile, or the browser will not store anything: the work lasts for this visit.
     } finally {
@@ -294,6 +329,7 @@ export const machine = {
     await starting;
     const on = engine;
     if (!on || state.phase !== "ready" || lab !== files) return;
+    if (machineFor(files.id) !== name) return change();
     set({ busy: true });
     try {
       arrived = await packHome(on);
@@ -365,13 +401,13 @@ export const machine = {
   async reset(home: "arrived" | "fresh" = "arrived"): Promise<void> {
     if (state.busy) return;
     const files = home === "arrived" ? arrived : null;
-    const time = engine?.now() ?? null;
+    if (engine) times[name] = engine.now();
     set({ busy: true });
     await saving;
     await shutdown();
     try {
       if (home === "fresh") await forget();
-      await keep({ home: files, time: time ?? 0 });
+      await keep({ home: files, times });
       starting = begin();
       await starting;
     } catch {

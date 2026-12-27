@@ -10,7 +10,10 @@ Writers read sections 1 to 5, people who build interactives also read 6, and who
 learner starts from the same saved state, taken at 09:00:01 UTC on 29 December 2026, logged in as `learner`. The page
 answers its weather sensor, so the readings keep coming, one every ten seconds.
 
-- **It is one machine for the whole course.** It stays on while the learner goes from lesson to lesson. A reload starts it
+- **There are two saved states of it.** Chapters 1 to 7 start from the one above (`core-start`). Chapters 8 to 16 start from
+  `admin-start`, 09:00:01 UTC on 5 January 2027: the same server a week later. `src/lib/machine/states.ts` says which chapter
+  gets which. A learner who goes from one to the other gets the other machine, with their home directory.
+- **It is one machine for all lessons of a level.** It stays on while the learner goes from lesson to lesson. A reload starts it
   again from the saved state and puts back two things: the learner's home directory and the time on the lab's clock.
   Nothing else that was changed outlives a reload, so a lesson must not lean on a change an earlier lesson made outside
   `/home/learner`. If yours needs one, make it in `setup.sh`.
@@ -18,6 +21,25 @@ answers its weather sensor, so the readings keep coming, one every ten seconds.
   (`src/lib/machine/weather.ts`), so every learner has the same files. All of November's and earlier readings are in
   monthly `.csv.gz` files, 30 November to 28 December are complete daily files, and the 29th grows.
 - `learner` has the password `gull-lab` and may use `sudo`.
+- **`sudo reboot` works.** It takes about half a minute, the disk keeps what was written, and the clock goes on.
+
+### What a week left on the later machine
+
+All of it really happened to the machine while it was built, one night after the other, so journal, files and times agree.
+
+| | |
+|---|---|
+| Boots | 15 December 10:12, 29 December 08:57, 2 January 18:03 (after the power went off at 17:41: the journal before it ends without a goodbye), 5 January 08:57 |
+| Backups | `/var/backups/station`: 11 to 25 December good, about 19 MB each; from the 26th every one is 0 bytes. `journalctl -t station-backup` has all five tries of each night, 03:00 to 03:20 |
+| Why | the disk is full: about 8 MB are free. A forgotten file of pat's, `/var/tmp/disktest` (217 MB, March 2025), and backups that nobody deletes |
+| Damage at 03:00 | readings missing from 03:00 to 03:20 each night, and `logrotate.service` failed on 5 January |
+| Guesses | from 27 December, three or four times a day, `10.20.0.66` tries names and passwords over SSH. On 3 January at 04:12:48 it guesses pat's password, looks around and leaves a key in `/home/pat/.ssh/authorized_keys`. On 4 January at 04:09:52 it comes back with the key. Nobody has noticed. Chapter 14 is about this: other lessons do not give it away |
+| From level one | the accounts `amara` and `tomas`, the group `devs`, `/srv/team`, `units = metric` |
+| Packages | `/srv/mirror`, a signed source on the machine itself; eleven installed packages are older than those in it (`09-packages.md`) |
+| Off until used | `systemd-timesyncd`; `ntp.station.internal` answers |
+| Second disk | `/dev/sdb`, 1 GB, empty. A reload empties it again |
+
+The journal takes 32 MB. A size limit under that deletes the oldest part at once, and with it December.
 
 ### The network
 
@@ -66,6 +88,7 @@ content/<chapter>/<lesson>/lab/
   setup.sh        what must be true before the learner starts (only if the machine as saved is not enough)
   checks.sh       check_NAME and answer_NAME functions
   reference.sh    does the task, the way a good administrator would
+  leaves.sh       what the finished lesson leaves behind on the server, for the lessons after it (chapters 8 onwards)
   mistakes/*.sh   common mistakes, each with the stage it must fail at
 ```
 
@@ -76,6 +99,13 @@ All of them run as root under `bash`, after `lab/agent/lib.sh`, which gives `sta
 - **`setup.sh` runs every time the lesson is opened**, on a machine that may already hold the learner's half-finished work.
   Use `give` for files in the home directory: it leaves a file alone if it is there. Everything else must be safe to run
   twice. Keep it under two seconds.
+- **Lessons that build on each other (chapters 8 onwards).** A reload brings back the saved machine and `/home/learner`, so
+  the units made in 8.3 are gone when the learner opens 8.5 the next day. A lesson whose work others rely on has a
+  `leaves.sh`: it looks whether that work is there and in order, leaves it alone if it is, and otherwise does it, quietly and
+  in a few seconds. A lesson that relies on it names it in a line of its own `setup.sh`:
+  `# after: systemd/writing-a-service systemd/the-journal`. Those scripts then run first, in that order
+  (`src/lib/course/lab-setup.ts`). Name every lesson it needs; a `# after:` is not followed further back. The test runs
+  `leaves.sh` twice and requires every check of its own lesson to pass afterwards.
 - **A check is a function made of stages.** It asks questions and changes nothing. It stops at the first `fail`. A message
   says what is wrong on the machine, never what to type. Accept every correct route: one line or three, any editor,
   letters or octal.
@@ -94,7 +124,8 @@ Every transcript is copied from the machine. This prints a session as a `console
 node --import ./scripts/ts-hooks.mjs lab/session.mjs --lab=text-processing/pipes 'ls -l' 'wc -l *.csv | tail -n 1'
 ```
 
-`--lab` runs the lesson's `setup.sh` first, `--after` also its `reference.sh`, `--cols=80` sets the width, and `--time` says
+`--admin` uses the later machine without a lesson; with `--lab` or `--after` the chapter decides. `--lab` runs the lesson's
+`setup.sh` first, `--after` also its `reference.sh`, `--cols=80` sets the width, and `--time` says
 how long each command took. A command that starts with `root:` runs unseen, for looking around while you write. One that
 starts with `keys:` is typed as it is (`\n`, `\t`, `\e` and `^C` are understood) and shows the screen a second later, for
 programs that do not come back to a prompt. Commands can also come from a file, one to a line, on standard input.
@@ -134,10 +165,15 @@ Everything goes through `@/lib/machine/machine` (a client module):
 ## 7. Changing the machine
 
 `lab/` holds everything: `image/` (the Dockerfile and the files laid over it), `station/` (the weather programs), `agent/`
-(what answers the page), `build-data.mjs` (the stored readings), and `harness.mjs` (the machine in Node). `lab/make.sh` builds the
-image (it needs Docker), starts it once, saves its state, and writes `public/lab/`. That folder is about 500 MB in 5,200
-pieces, of which a learner downloads about 30 MB, and it is not in git. Set `NEXT_PUBLIC_LAB_URL` to serve it from
-somewhere else. `lab/make.sh state` skips the image.
+(what answers the page), `build-data.mjs` (the stored readings), `admin/` (the later machine), and `harness.mjs` (the machine in
+Node). `lab/make.sh` builds the image (it needs Docker), makes the later one from it, starts both, saves their states, and
+writes `public/lab/`. That folder is about 900 MB in 7,200 pieces, of which a learner downloads about 30 MB for each machine,
+and it is not in git. Set `NEXT_PUBLIC_LAB_URL` to serve it from somewhere else. `lab/make.sh state` skips the images.
+
+The later machine: `admin/image.sh` puts older packages, the package source and the December backups on a copy of the first
+disk. `admin/history.mjs` then lives through three weeks on it, from 15 December to 5 January, with the clock running about a
+thousand times too fast (25 minutes). `--from=2027-01-03T04:05 --until=2027-01-03T04:15 --shell='…'` tries a piece of it, runs
+commands as root and writes nothing. `admin/tidy.sh` takes the traces of the build away.
 
 A new image changes inode numbers, sizes and process IDs. After one, run `lab/test.mjs` with no arguments, and check the
 transcripts that show them.

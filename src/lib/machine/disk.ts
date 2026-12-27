@@ -9,6 +9,11 @@
 const PAGE = 4096;
 
 export type DiskManifest = {
+  /** The folder its chunks are in. */
+  path: string;
+  /** A disk that is mostly the same as another keeps only the chunks that differ, marked in `own` as in `used`. */
+  base?: string;
+  own?: string;
   size: number;
   chunk: number;
   /** One bit for each chunk, base64: 1 where the chunk holds something. The rest are all zeros and never fetched. */
@@ -163,8 +168,23 @@ export class CourseDisk {
   }
 }
 
-/** Read the manifest's bitmap. */
-export function usedChunks(manifest: DiskManifest): (index: number) => boolean {
-  const bits = Uint8Array.from(atob(manifest.used), (c) => c.charCodeAt(0));
+/** Read a bitmap of the manifest. */
+function chunks(bitmap: string): (index: number) => boolean {
+  const bits = Uint8Array.from(atob(bitmap), (c) => c.charCodeAt(0));
   return (index) => ((bits[index >> 3] >> (index & 7)) & 1) === 1;
 }
+
+/** A disk as lab/publish.mjs writes it: `load` fetches one file of it and unpacks it. */
+export function servedDisk(manifest: DiskManifest, load: (path: string) => Promise<Uint8Array>): CourseDisk {
+  const own = manifest.base && manifest.own ? chunks(manifest.own) : () => true;
+  return new CourseDisk({
+    size: manifest.size,
+    chunk: manifest.chunk,
+    hasData: chunks(manifest.used),
+    fetchChunk: (i) => load(`${own(i) ? manifest.path : manifest.base}/${i}.gz`),
+  });
+}
+
+/** A disk with nothing on it. */
+export const emptyDisk = (size: number, chunk = 256 * 1024): CourseDisk =>
+  new CourseDisk({ size, chunk, hasData: () => false, fetchChunk: async () => new Uint8Array(chunk) });

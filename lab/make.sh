@@ -1,10 +1,16 @@
 #!/bin/sh
-# Build the whole lab: the disk image, the saved machine, and the files the site serves.
-#   lab/make.sh            everything (needs Docker, about 15 minutes)
-#   lab/make.sh state      only the saved machine and the published files, from the image already in lab/out/disk
+# Build the whole lab: the disk images, the saved machines, and the files the site serves.
+#   lab/make.sh            everything (needs Docker and the internet, about an hour and a half)
+#   lab/make.sh state      only the saved machines and the published files, from the images already in lab/out
 set -e
 cd "$(dirname "$0")/.."
-if [ "$1" != state ]; then (cd lab && ./build-image.sh); fi
-node --import ./scripts/ts-hooks.mjs lab/build-snapshot.mjs
-rm -rf public/lab
-node --import ./scripts/ts-hooks.mjs lab/publish.mjs
+run() { node --import ./scripts/ts-hooks.mjs "$@"; }
+if [ "$1" != state ]; then
+  (cd lab && ./build-image.sh)
+  lab/admin/image.sh
+  run lab/admin/history.mjs
+  lab/admin/tidy.sh
+fi
+run lab/build-snapshot.mjs core-start
+run lab/build-snapshot.mjs admin-start
+run lab/publish.mjs

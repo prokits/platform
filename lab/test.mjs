@@ -12,6 +12,7 @@
 import { existsSync, globSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { readCheck } from "../src/lib/machine/checks.ts";
+import { machineFor } from "../src/lib/machine/states.ts";
 import { LAB, openLab, restore, runScript } from "./harness.mjs";
 
 const content = join(LAB, "../content");
@@ -29,7 +30,7 @@ const say = (ok, text) => {
 
 /** A machine as the learner finds it, with this lesson's files in place. */
 async function fresh(id) {
-  const m = await restore();
+  const m = await restore(machineFor(id));
   await openLab(m, id);
   return m;
 }
@@ -68,6 +69,21 @@ for (const id of labs) {
     }
   }
   await m.stop();
+
+  // What later lessons get in place of the learner's own work must be work that passes, and must be safe to run again.
+  if (existsSync(join(folder, "leaves.sh"))) {
+    m = await fresh(id);
+    for (const time of ["once", "twice"]) {
+      const begun = Date.now();
+      const { code, text: out } = await m.engine.run(". /usr/local/lib/course/lib.sh; cat > /run/leaves.sh; . /run/leaves.sh", { input: readFileSync(join(folder, "leaves.sh"), "utf8"), seconds: 90 });
+      say(code === 0, `leaves.sh runs ${time}, ${((Date.now() - begun) / 1000).toFixed(1)} s${code === 0 ? "" : ` (exit ${code}: ${out.trim().slice(-300)})`}`);
+    }
+    for (const name of checks) {
+      const end = await check(m, id, name);
+      say(end.ok, `check ${name} passes after leaves.sh${end.ok ? "" : `: ${end.error ?? end.stages.at(-1)?.message}`}`);
+    }
+    await m.stop();
+  }
 
   const mistakes = existsSync(join(folder, "mistakes")) ? readdirSync(join(folder, "mistakes")).filter((f) => f.endsWith(".sh")) : [];
   for (const file of mistakes) {

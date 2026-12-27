@@ -7,6 +7,7 @@
  *
  * --lab=CHAPTER/LESSON   run that lesson's lab/setup.sh first
  * --after=CHAPTER/LESSON run its setup.sh and then its reference.sh first
+ * --admin                use the later machine (chapters 8 to 16) without a lesson; with --lab it is chosen by the chapter
  * --cols=80              the terminal's width (some commands lay their output out to fit it)
  * --time                 say how long each command took
  *
@@ -15,14 +16,15 @@
  * printed: for programs that do not come back to a prompt.
  */
 import { readFileSync } from "node:fs";
+import { machineFor } from "../src/lib/machine/states.ts";
 import { openLab, restore } from "./harness.mjs";
 
 const flags = Object.fromEntries(process.argv.slice(2).filter((a) => /^--[a-z]+/.test(a)).map((a) => a.slice(2).split("=")));
 let commands = process.argv.slice(2).filter((a) => !/^--[a-z]+/.test(a));
 if (commands.length === 0) commands = readFileSync(0, "utf8").split("\n").filter((line) => line.trim() && !line.startsWith("# "));
 
-const m = await restore();
 const lab = flags.after ?? flags.lab;
+const m = await restore("admin" in flags ? "admin-start" : machineFor(lab));
 if (lab) await openLab(m, lab, { reference: Boolean(flags.after) });
 await m.engine.resize(Number(flags.cols ?? 80), 40);
 await m.type("clear");

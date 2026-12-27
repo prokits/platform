@@ -23,7 +23,7 @@ export type Vm = {
 };
 
 type Cpu = {
-  devices: { rtc: { rtc_time: number; last_update: number } };
+  devices: { rtc: { rtc_time: number; last_update: number } } & Record<"uart0" | "uart1" | "uart2", { input: number[] }>;
   reboot_internal: () => void;
   bzimage: ArrayBuffer | null;
   initrd: ArrayBuffer | null;
@@ -124,6 +124,9 @@ export class Engine {
     const reset = cpu.reboot_internal;
     cpu.reboot_internal = () => {
       this.agent.restarted();
+      // At once, though there is nothing yet to start: the emulator only stops at the end of its turn, and by then Linux
+      // would have tried its next way to restart, a triple fault, which v86 does not survive.
+      reset.call(cpu);
       void (async () => {
         await this.vm.stop();
         const { kernel, initrd, rom } = await load();
@@ -133,6 +136,9 @@ export class Engine {
         cpu.option_roms = [rom];
         this.setHardwareClock(this.now());
         reset.call(cpu);
+        // A reset leaves what the old system had not read yet in the serial ports. The new agent would take half a
+        // request for a whole one, and wait for the rest for ever.
+        for (const port of ["uart0", "uart1", "uart2"] as const) cpu.devices[port].input.length = 0;
         this.vm.run();
         await this.agent.run("true");
         onUp?.();

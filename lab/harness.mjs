@@ -6,7 +6,8 @@ import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CourseDisk } from "../src/lib/machine/disk.ts";
+import { setupScript } from "../src/lib/course/lab-setup.ts";
+import { CourseDisk, emptyDisk } from "../src/lib/machine/disk.ts";
 import { Engine, HARDWARE, KERNEL_COMMAND_LINE } from "../src/lib/machine/engine.ts";
 
 export const LAB = dirname(fileURLToPath(import.meta.url));
@@ -39,10 +40,8 @@ export function imageDisk(path = join(OUT, "disk/root.img")) {
   return disk;
 }
 
-/** The later machine's second disk, 1 GB with nothing on it. */
-export function emptyDisk(size = 1024 ** 3) {
-  return new CourseDisk({ size, chunk: CHUNK, hasData: () => false, fetchChunk: async () => new Uint8Array(CHUNK) });
-}
+/** The later machine's second disk has 1 GB and nothing on it. */
+export const SECOND_DISK = 1024 ** 3;
 
 /** Wait until `test` gives something, or fail with what the terminal last showed. */
 async function until(test, ms, what) {
@@ -111,18 +110,18 @@ export async function start({ time, state, echo = false, disk = imageDisk(), sec
   return machine;
 }
 
-/** What a saved machine needs besides its state. */
-const DISKS = {
+/** What each saved machine needs besides its state. */
+export const DISKS = {
   "core-start": () => ({ disk: imageDisk() }),
-  "admin-start": () => ({ disk: imageDisk(join(OUT, "admin/root.img")), second: emptyDisk() }),
+  "admin-start": () => ({ disk: imageDisk(join(OUT, "admin/root.img")), second: emptyDisk(SECOND_DISK) }),
 };
 
 /** The small program the emulator's BIOS runs to start a kernel that is already in memory. v86 makes it, once. */
 export async function bootRom() {
   const m = await start({ time: Date.now() });
-  const [rom] = m.vm.v86.cpu.option_roms;
+  const [{ name, data }] = m.vm.v86.cpu.option_roms;
   await m.stop();
-  return { name: rom.name, data: rom.data };
+  return { name, data };
 }
 
 /** The machine as every learner first meets it, from the saved state. */
@@ -147,7 +146,8 @@ export async function openLab(m, id, { reference = false } = {}) {
   };
   const folder = `/usr/local/lib/course/items/${id}`;
   await m.ask(`cat > /usr/local/lib/course/lib.sh; mkdir -p ${folder}`, { input: readFileSync(join(LAB, "agent/lib.sh"), "utf8") });
-  const [setup, checks, solution] = ["setup.sh", "checks.sh", "reference.sh"].map(read);
+  const setup = setupScript(join(LAB, "../content"), id);
+  const [checks, solution] = ["checks.sh", "reference.sh"].map(read);
   if (checks) await m.ask(`cat > ${folder}/checks.sh`, { input: checks });
   if (setup) {
     await m.ask(`cat > ${folder}/setup.sh`, { input: setup });

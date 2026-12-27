@@ -1,20 +1,53 @@
 #!/usr/bin/env node
 /**
- * Boot the disk image once and save the machine at the moment the course begins: logged in, 09:00 on 29 December 2026.
+ * Start a machine from its disk and save it at the moment its part of the course begins: logged in, nine in the morning.
  *
- *   node --import ./scripts/ts-hooks.mjs lab/build-snapshot.mjs [--echo]
+ *   node --import ./scripts/ts-hooks.mjs lab/build-snapshot.mjs [core-start | admin-start] [--echo]
  *
- * Writes lab/out/states/core-start.state (as the emulator saved it) and core-start.json. `lab/publish.mjs` turns these and
- * the disk into the files the page loads.
+ * Writes lab/out/states/NAME.state (as the emulator saved it) and NAME.json. `lab/publish.mjs` turns these and the disks
+ * into the files the page loads.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CORE_START } from "../src/lib/machine/weather.ts";
-import { OUT, start } from "./harness.mjs";
+import { ADMIN_START, CORE_START } from "../src/lib/machine/weather.ts";
+import { DISKS, OUT, start } from "./harness.mjs";
 
 const echo = process.argv.includes("--echo");
-/** The server was started this long before the course begins, so its log and `uptime` agree. */
-const BOOT = CORE_START - 3 * 60_000;
+const name = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? "core-start";
+const LS = "ls cat less man head tail wc grep sort uniq cut tr sed awk find stat file mkdir cp mv rm ln touch date whoami hostname uname tty stty ps top echo printf history tree nano vim";
+const MACHINES = {
+  "core-start": {
+    time: CORE_START,
+    empty: "sync; echo 3 > /proc/sys/vm/drop_caches",
+    programs: LS,
+    tidy: "rm -f /home/learner/.bash_history /home/learner/.lesshst; journalctl --rotate -q; sync",
+    history: "history -c",
+    warm: [
+      "ls -l /var/lib/station/readings | tail -n 3; cat about-gull.txt; uptime; date; whoami; hostname; uname -a",
+      "man ls | head -n 3; man -k reading | head -n 3; ls --help | head -n 2; apropos sort | head -n 2",
+      "less -F /etc/os-release; tree -L 1 /; stat /etc/passwd; file /bin/ls; df -h; ps aux | tail -n 3; tty; stty -a",
+      "find /etc -name '*.conf' 2>/dev/null | wc -l; grep -c gale /var/lib/station/readings/2026-12-08.csv; top -b -n 1 | head -n 3",
+      "vim --version | head -n 1; nano --version | head -n 1; awk 'END { print NR }' /etc/passwd; sed -n 1p /etc/passwd; history | tail -n 1",
+    ],
+  },
+  "admin-start": {
+    time: ADMIN_START,
+    // The kernel writes a line in the log when it is told to drop its caches. This way it does not, and this log is read.
+    empty: "sync; for g in /sys/fs/cgroup/*/memory.reclaim; do echo 200M > $g; done 2> /dev/null; true",
+    programs: `${LS} systemctl journalctl systemd-analyze systemd-cgls df du sudo`,
+    tidy: "rm -f /home/learner/.lesshst; journalctl --sync; sync",
+    history: "history -c; history -r",
+    warm: [
+      "systemctl status --no-pager | head -n 5; systemctl list-units --no-pager | head -n 3; systemctl cat ssh.service | head -n 3; systemctl list-timers --no-pager",
+      "journalctl --list-boots --no-pager; journalctl -b -p warning --no-pager | tail -n 3; systemd-analyze blame --no-pager | head -n 3; man systemd.service | head -n 3",
+      "df -h; du -sh /var/log 2> /dev/null; systemd-cgls --no-pager | head -n 5; timedatectl; crontab -l; apt-cache policy nginx | head -n 3",
+    ],
+  },
+};
+const { time: NINE, empty, programs, tidy, history, warm } = MACHINES[name];
+
+/** The server was started this long before, so its log and `uptime` agree. */
+const BOOT = NINE - 3 * 60_000;
 
 // The emulated hardware clock asks JavaScript for the time, so for this process it is the morning of the lab's day.
 const realNow = Date.now;
@@ -23,7 +56,7 @@ Date.now = () => realNow() + shift;
 
 const began = performance.now();
 const took = () => `${((performance.now() - began) / 1000).toFixed(1)} s`;
-const m = await start({ time: BOOT, echo });
+const m = await start({ time: BOOT, echo, ...DISKS[name]() });
 await m.waitFor(/learner@gull:~\$ $/, 240_000);
 console.log("prompt", took());
 await m.ask("systemctl is-system-running --wait; systemctl --failed --no-legend", { ok: false, seconds: 120 }).then((t) => console.log("state:", t.trim()));
@@ -31,44 +64,37 @@ console.log("clock in the machine:", (await m.ask("date -u +%FT%TZ; uptime")).tr
 
 // The files a new account has never opened are read once here, so the first commands of the course do not wait for the
 // network: they are in the machine's memory when it is saved.
-await m.ask("sync; echo 3 > /proc/sys/vm/drop_caches", { seconds: 60 });
+await m.ask(empty, { seconds: 60 });
 await m.type("ls -la; cat about-gull.txt > /dev/null; man ls | head -n 1; which man less vim nano grep sort > /dev/null");
 await m.ask(
-  `for c in ls cat less man head tail wc grep sort uniq cut tr sed awk find stat file mkdir cp mv rm ln touch date whoami hostname uname tty stty ps top echo printf history tree nano vim; do
+  `for c in ${programs}; do
      p=$(command -v $c) && [ -f "$p" ] && cat "$p" > /dev/null; done
    cat /usr/lib/i386-linux-gnu/libreadline.so.8 /etc/bash.bashrc /usr/share/bash-completion/bash_completion > /dev/null
    sync`,
   { seconds: 60 },
 );
-await m.ask("rm -f /home/learner/.bash_history /home/learner/.lesshst; journalctl --rotate -q; sync", { seconds: 60 });
+await m.ask(tidy, { seconds: 60 });
 
 // Set the clock to nine exactly and give the learner a clean screen.
 const now = m.engine.now();
-if (now > CORE_START) throw new Error(`The machine took too long to get ready: its clock says ${new Date(now).toISOString()}`);
-await m.engine.setClock(CORE_START);
-await m.type("history -c; clear");
+if (now > NINE) throw new Error(`The machine took too long to get ready: its clock says ${new Date(now).toISOString()}`);
+await m.engine.setClock(NINE);
+await m.type(`${history}; clear`);
 await new Promise((ok) => setTimeout(ok, 1500));
-console.log("tail of today's file:", (await m.ask("tail -n 2 /var/lib/station/readings/$(date -u +%F).csv; ls /home/learner; id learner")).trim());
+console.log("tail of today's file:", (await m.ask("tail -n 2 /var/lib/station/readings/$(date -u +%F).csv; ls /home/learner; id learner; df -m /")).trim());
 
 const time = Math.round(m.engine.now());
 const state = Buffer.from(await m.vm.save_state());
 mkdirSync(join(OUT, "states"), { recursive: true });
-writeFileSync(join(OUT, "states/core-start.state"), state);
+writeFileSync(join(OUT, `states/${name}.state`), state);
 console.log(`saved ${(state.length / 1e6).toFixed(0)} MB, lab clock ${new Date(time).toISOString()}`, took());
 await m.stop();
 
-// Which pieces of the disk the course's early commands need, so the page can fetch them before they are asked for.
-const again = await start({ time, state });
+// Which pieces of the disk the first commands need, so the page can fetch them before they are asked for.
+const again = await start({ time, state, ...DISKS[name]() });
 await again.engine.setClock(time);
-for (const line of [
-  "ls -l /var/lib/station/readings | tail -n 3; cat about-gull.txt; uptime; date; whoami; hostname; uname -a",
-  "man ls | head -n 3; man -k reading | head -n 3; ls --help | head -n 2; apropos sort | head -n 2",
-  "less -F /etc/os-release; tree -L 1 /; stat /etc/passwd; file /bin/ls; df -h; ps aux | tail -n 3; tty; stty -a",
-  "find /etc -name '*.conf' 2>/dev/null | wc -l; grep -c gale /var/lib/station/readings/2026-12-08.csv; top -b -n 1 | head -n 3",
-  "vim --version | head -n 1; nano --version | head -n 1; awk 'END { print NR }' /etc/passwd; sed -n 1p /etc/passwd; history | tail -n 1",
-])
-  await again.type(line);
-writeFileSync(join(OUT, "states/core-start.json"), `${JSON.stringify({ name: "core-start", time, warm: [...again.disk.touched] })}\n`);
+for (const line of warm) await again.type(line, 120_000);
+writeFileSync(join(OUT, `states/${name}.json`), `${JSON.stringify({ name, time, warm: [...again.disk.touched] })}\n`);
 console.log(`${again.disk.touched.size} pieces of disk to fetch ahead`, took());
 await again.stop();
 process.exit(0);

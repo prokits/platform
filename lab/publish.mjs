@@ -4,8 +4,10 @@
  *
  *   index.json           what there is, and the version
  *   v86-VERSION/         the emulator and its BIOS files, from node_modules and lab/bios
- *   core-start-HASH.zst  the saved machine
- *   disk-HASH/N.gz       the disk in pieces of 256 KiB; pieces of zeros are left out
+ *   NAME-HASH.zst        a saved machine
+ *   disk-HASH/N.gz       its disk in pieces of 256 KiB; pieces of zeros are left out, and so are pieces of the later
+ *                        machine's disk that are the same as in the first one's
+ *   vmlinuz-HASH, initrd-HASH   for a machine that is restarted
  *
  *   node --import ./scripts/ts-hooks.mjs lab/publish.mjs
  *
@@ -18,7 +20,7 @@ import { availableParallelism } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { constants, gzip, zstdCompressSync } from "node:zlib";
-import { CHUNK, LAB, OUT } from "./harness.mjs";
+import { CHUNK, LAB, OUT, SECOND_DISK, bootRom } from "./harness.mjs";
 
 const zip = promisify(gzip);
 const target = resolve(LAB, "../public/lab");
@@ -36,63 +38,89 @@ for (const name of ["libv86.mjs", "v86.wasm"]) copyFileSync(join(build, name), j
 for (const name of ["seabios.bin", "vgabios.bin"]) copyFileSync(join(LAB, "bios", name), join(target, v86, name));
 keepNames.add(v86);
 
+// The disks. A piece of the later one that is the same as in the first is served from there.
+const zeros = Buffer.alloc(CHUNK);
+const workers = Array.from({ length: availableParallelism() });
+
+async function publishDisk(image, base) {
+  const { size } = statSync(image);
+  const fd = openSync(image, "r");
+  const below = base && openSync(base.image, "r");
+  const read = (from, i) => {
+    const data = Buffer.alloc(CHUNK);
+    readSync(from, data, 0, CHUNK, i * CHUNK);
+    return data;
+  };
+  const count = Math.ceil(size / CHUNK);
+  const used = new Uint8Array(Math.ceil(count / 8));
+  const own = new Uint8Array(used.length);
+  const hash = createHash("sha256");
+  for (let i = 0; i < count; i++) {
+    const data = read(fd, i);
+    hash.update(data);
+    if (data.equals(zeros)) continue;
+    used[i >> 3] |= 1 << (i & 7);
+    if (!below || !data.equals(read(below, i))) own[i >> 3] |= 1 << (i & 7);
+  }
+  const path = `disk-${short(hash)}`;
+  keepNames.add(path);
+  mkdirSync(join(target, path), { recursive: true });
+  let next = 0;
+  let bytes = 0;
+  let files = 0;
+  const have = new Set(readdirSync(join(target, path)));
+  await Promise.all(
+    workers.map(async () => {
+      while (next < count) {
+        const i = next++;
+        if (!((own[i >> 3] >> (i & 7)) & 1)) continue;
+        files++;
+        const file = join(target, path, `${i}.gz`);
+        if (have.has(`${i}.gz`)) {
+          bytes += statSync(file).size;
+          continue;
+        }
+        const packed = await zip(read(fd, i), { level: 9 });
+        bytes += packed.length;
+        writeFileSync(file, packed);
+      }
+    }),
+  );
+  closeSync(fd);
+  if (below) closeSync(below);
+  console.log(`${path}: ${files} pieces, ${(bytes / 1e6).toFixed(0)} MB`);
+  const text = (bits) => Buffer.from(bits).toString("base64");
+  return { image, manifest: { path, size, chunk: CHUNK, used: text(used), ...(base && { base: base.manifest.path, own: text(own) }) } };
+}
+
+const core = await publishDisk(join(OUT, "disk/root.img"));
+const DISK = { "core-start": () => core, "admin-start": () => publishDisk(join(OUT, "admin/root.img"), core) };
+
 // The saved machines.
 const states = {};
-let warm = [];
-for (const name of readdirSync(join(OUT, "states")).filter((f) => f.endsWith(".json"))) {
+for (const name of readdirSync(join(OUT, "states")).filter((f) => f.endsWith("-start.json"))) {
   const info = JSON.parse(readFileSync(join(OUT, "states", name), "utf8"));
   const raw = readFileSync(join(OUT, "states", `${info.name}.state`));
   const packed = zstdCompressSync(raw, { params: { [constants.ZSTD_c_compressionLevel]: 17, [constants.ZSTD_c_nbWorkers]: availableParallelism(), [constants.ZSTD_c_contentSizeFlag]: 1 }, pledgedSrcSize: raw.length });
   const file = `${info.name}-${short(createHash("sha256").update(packed))}.zst`;
   writeFileSync(join(target, file), packed);
   keepNames.add(file);
-  states[info.name] = { file, bytes: packed.length, time: info.time };
+  const { manifest } = await DISK[info.name]();
+  states[info.name] = { file, bytes: packed.length, time: info.time, disk: { ...manifest, warm: info.warm }, ...(info.name !== "core-start" && { second: SECOND_DISK }) };
   console.log(`${file}: ${(packed.length / 1e6).toFixed(1)} MB from ${(raw.length / 1e6).toFixed(0)} MB`);
-  if (info.name === "core-start") warm = info.warm ?? [];
 }
 
-// The disk.
-const image = join(OUT, "disk/root.img");
-const { size } = statSync(image);
-const fd = openSync(image, "r");
-const count = Math.ceil(size / CHUNK);
-const used = new Uint8Array(Math.ceil(count / 8));
-const zeros = Buffer.alloc(CHUNK);
-const hash = createHash("sha256");
-for (let i = 0; i < count; i++) {
-  const data = Buffer.alloc(CHUNK);
-  readSync(fd, data, 0, CHUNK, i * CHUNK);
-  hash.update(data);
-  if (!data.equals(zeros)) used[i >> 3] |= 1 << (i & 7);
+// What a restart needs.
+const boot = {};
+for (const [key, name] of [["kernel", "vmlinuz"], ["initrd", "initrd.img"]]) {
+  const data = readFileSync(join(OUT, "disk", name));
+  boot[key] = `${name.split(".")[0]}-${short(createHash("sha256").update(data))}`;
+  writeFileSync(join(target, boot[key]), data);
+  keepNames.add(boot[key]);
 }
-const path = `disk-${short(hash)}`;
-keepNames.add(path);
-mkdirSync(join(target, path), { recursive: true });
-let next = 0;
-let bytes = 0;
-let files = 0;
-const have = new Set(readdirSync(join(target, path)));
-await Promise.all(
-  Array.from({ length: availableParallelism() }, async () => {
-    while (next < count) {
-      const i = next++;
-      if (!((used[i >> 3] >> (i & 7)) & 1)) continue;
-      files++;
-      const file = join(target, path, `${i}.gz`);
-      if (have.has(`${i}.gz`)) {
-        bytes += statSync(file).size;
-        continue;
-      }
-      const data = Buffer.alloc(CHUNK);
-      readSync(fd, data, 0, CHUNK, i * CHUNK);
-      const packed = await zip(data, { level: 9 });
-      bytes += packed.length;
-      writeFileSync(file, packed);
-    }
-  }),
-);
-closeSync(fd);
-console.log(`${path}: ${files} pieces, ${(bytes / 1e6).toFixed(0)} MB`);
+const rom = await bootRom();
+boot.rom = { name: rom.name, data: Buffer.from(rom.data).toString("base64") };
 
-writeFileSync(join(target, "index.json"), `${JSON.stringify({ version: path, v86, disk: { path, size, chunk: CHUNK, used: Buffer.from(used).toString("base64"), warm }, states })}\n`);
+writeFileSync(join(target, "index.json"), `${JSON.stringify({ version: core.manifest.path, v86, disk: states["core-start"].disk, boot, states })}\n`);
 for (const name of readdirSync(target)) if (!keepNames.has(name)) rmSync(join(target, name), { recursive: true, force: true });
+process.exit(0);
