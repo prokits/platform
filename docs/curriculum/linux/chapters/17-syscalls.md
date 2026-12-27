@@ -181,7 +181,7 @@ learner@gull:~$ tail -n 6 ~/api-fail.trace
 
 Read a failing trace from the bottom. The program wrote its message to descriptor 2, standard error, and exited with status 1. The call immediately before the message is the last one that failed: the kernel refused to open `/etc/station/api.d/40-alerts.conf` for `station`, with `EACCES`. The manual never mentioned `api.d`; the trace shows the program reading every `.conf` file in it, in name order, after `station.conf`.
 
-`<TraceView path="/home/learner/api-fail.trace" />` shows the learner's own file with each line explained and the failing line marked.
+`<TraceView path="/home/learner/api-fail.trace" />` (built, see `docs/authoring/linux-lab.md`) shows the learner's own file with each line explained and the failing line marked.
 
 **Check** (`<TaskCheck lab="strace-diagnose">`): stages A1 and A2 below. Gates step 5.
 
