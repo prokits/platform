@@ -11,6 +11,7 @@ import { CgroupTree } from "@/components/linux/cgroup-tree";
 import { DiskMap } from "@/components/linux/disk-map";
 import { RouteTable } from "@/components/linux/route-table";
 import { UseChecklist } from "@/components/linux/use-checklist";
+import { FlameGraph } from "@/components/linux/flame-graph";
 import { WireView } from "@/components/linux/wire-view";
 import { ExpansionView } from "@/components/linux/expansion-view";
 import { MachineDock } from "@/components/linux/machine/dock";
@@ -46,6 +47,8 @@ export default function Page(props: Props) {
         <RouteTable gate />
         <WireView />
         <UseChecklist gate />
+        <FlameGraph />
+        <FlameGraph file="~/gusts.data" recording="gusts" gate />
         <ExpansionView gate />
         <ExpansionView
           line="rm *"
