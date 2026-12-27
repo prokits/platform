@@ -1,0 +1,233 @@
+<Lesson machine>
+
+<Step>
+
+What is in the station's settings directory? Save the listing so you can check it later.
+
+<Try>Go home with `cd`. Run this line with both spellings. Look at the terminal before you open the file.</Try>
+
+```console
+learner@gull:~$ ls /etc/station /etc/staton > out.txt
+ls: cannot access '/etc/staton': No such file or directory
+learner@gull:~$ cat out.txt
+/etc/station:
+api.d
+station.conf
+```
+
+The second name lacks an `i`. Why did the message reach the screen when you sent the output to a file?
+
+`ls` writes to two separate streams. The listing goes to **standard output** (`stdout`), the diagnostic to **standard error** (`stderr`). `>` changes only the first.
+
+</Step>
+
+<Step>
+
+## Three numbers in the kernel
+
+Each process has a table of open files. A <Term def="A number a process uses to refer to an entry in its table of open files.">file descriptor</Term> is an index into that table. The first three have agreed jobs:
+
+| Number | Stream | Use |
+|---|---|---|
+| 0 | Standard input (`stdin`) | Read data |
+| 1 | Standard output | Write results |
+| 2 | Standard error | Report problems |
+
+<Try>Ask `ls` to list its own table. Find the name at the end of the line for 1.</Try>
+
+```bash
+ls -l /proc/self/fd > ~/fds.txt
+cat ~/fds.txt
+```
+
+`self` means the process looking in `/proc`, here `ls`. Descriptor 1 points at `/home/learner/fds.txt`, the very file you are reading. Both 0 and 2 still refer to your terminal, `/dev/ttyS0`. The extra entry, 3, is the directory `ls` opened to make the listing.
+
+</Step>
+
+<Step>
+
+## A file name the program never sees
+
+<Try>Count the lines twice. Which time does `wc` know the file's name?</Try>
+
+```console
+learner@gull:~$ wc -l out.txt
+3 out.txt
+learner@gull:~$ wc -l < out.txt
+3
+```
+
+In the first command `wc` opens `out.txt` itself. In the second, bash opens it on descriptor 0. `wc` gets only `-l` and reads standard input.
+
+That change is a <Term def="A change the shell makes to a command's file descriptors before running it.">redirection</Term>. Write the number against the operator, without a space. `>` means `1>`. Try `2>`:
+
+```console
+learner@gull:~$ ls /etc/station /etc/staton 2> err.txt
+/etc/station:
+api.d  station.conf
+learner@gull:~$ cat err.txt
+ls: cannot access '/etc/staton': No such file or directory
+```
+
+<Callout tone="note" title="Why give diagnostics a file of their own?">
+
+Early Unix programs wrote diagnostics to standard output. Doug McIlroy recalls that mixing them into a file was troublesome, but sending them to another program was worse. Dennis Ritchie introduced standard error around 1975 to 1976. {/* F-U13 */} You can see the problem here. If the diagnostic went into `out.txt`, `wc` would count it as another line of the listing.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Which way round?
+
+`2>&1` tells bash to copy descriptor 1 onto descriptor 2. You want a single record of the listing and the error. Compare two endings for `ls /etc/station /etc/staton`:
+
+1. `> out.txt 2>&1`
+2. `2>&1 > out.txt`
+
+<Quiz>
+
+Which ending puts both streams in `out.txt`?
+
+<Option feedback="That would work if 2 kept following 1. A copy records the destination at one instant.">Both. In each case 2 follows 1</Option>
+<Option correct>Only the first</Option>
+<Option feedback="In the second command, 1 still refers to the terminal when bash copies it. The last redirection changes only 1.">Only the second, because the file comes last</Option>
+<Option feedback="Two descriptors can refer to the same open file. Writes through either one advance the same file position.">Neither. One stream overwrites the other</Option>
+
+<Explain>
+
+bash works from left to right. In the first line, 1 already refers to the file when bash copies it. In the second, 2 gets a copy of the terminal descriptor and keeps it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Follow descriptor 2
+
+<Try>Add `2>&1` and press Run. Clear the pieces, add the same two in reverse order and run again. Use Back and Next to find the instant when 2 gets its destination.</Try>
+
+<FdTable start={["> out.txt"]} pieces={["> out.txt", "2>&1", "2> err.txt", ">> out.txt"]} gate />
+
+In bash, `&> out.txt` is short for `> out.txt 2>&1`. To keep an earlier run, try `>> out.txt` followed by `2>&1`. `>>` opens the file for appending. Each write goes to the end.
+
+</Step>
+
+<Step>
+
+## Who opens the file?
+
+`strace` shows requests a program makes to the kernel. Ask it to follow child processes (`-f`) and show three kinds of request (`-e trace=...`). The backslash continues the command on the next line. `bash -c` runs the quoted command. Save the trace from standard error.
+
+```bash
+strace -f \
+  -e trace=openat,dup2,execve \
+  bash -c 'ls > /tmp/x' 2> trace
+grep -e /tmp/x -e dup2 -e /ls trace
+```
+
+`grep` looks for any of the three strings. Read the last three matches in order:
+
+1. `openat` opens `/tmp/x`. `O_TRUNC` empties it. The call returns 3 here.
+2. `dup2(3, 1)` makes 1 a copy of 3.
+3. `execve` starts `ls`. Its argument list is `["ls"]`.
+
+<Reveal label="Why sudo does not help with a redirection">
+
+```console
+learner@gull:~$ sudo echo x > /etc/f
+-bash: /etc/f: Permission denied
+```
+
+The message comes from bash. You cannot create a file in `/etc`, so bash stops before it even starts `sudo`. When a file really needs root privileges, `echo x | sudo tee FILE` runs the program that opens it as root. `tee` replaces the contents, so leave this as an example. <See item="text-processing/pipes" start /> shows how to use it on your own files.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Sorting a file into itself
+
+<Try>Use a scratch file called `sample`. The second sort will destroy its contents.</Try>
+
+```console
+learner@gull:~$ echo gust > sample
+learner@gull:~$ echo gale >> sample
+learner@gull:~$ sort < sample
+gale
+gust
+learner@gull:~$ sort sample > sample
+learner@gull:~$ wc -l < sample
+0
+```
+
+By the time `sort` opens its argument, bash has already shortened the file to zero bytes. Even `sort < sample > sample` loses the data. Opening a file for reading does not make a copy of its contents.
+
+Write to a different file, check it, then replace the original if you mean to.
+
+</Step>
+
+<Step>
+
+## Keep a record of a partial count
+
+Go to `/var/lib/station/readings`. Try counting two daily files:
+
+```bash
+wc -l 2026-12-12.csv 2026-11-29.csv
+```
+
+Only one is there. The total still prints, so a file of counts alone gives no warning that a day is missing.
+
+<TaskCheck lab="streams">
+
+Save this command's standard output in `~/counts` and standard error in `~/errors`. Run it again and save both in `~/audit`, in the order `wc` writes them.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Which lines are counts? Where among them does the message appear?</Hint>
+
+<Hint>Inspect each file with `cat`. The message comes before the total, so joining the two files afterwards gives the wrong order.</Hint>
+
+<Hint>Add `> ~/counts 2> ~/errors` to the command. Bring it back with Up and replace that ending with `> ~/audit 2>&1` so descriptor 2 copies the open file.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You refill `sample` and make a hard link to it called `copy`. What does `sort sample > copy` leave?
+
+<Option feedback="A hard link is another name for the same inode. There is no second set of contents to sort into.">The original in `sample`, sorted lines in `copy`</Option>
+<Option feedback="Both names do share the data. But bash empties the file before sort can read a line.">Sorted lines under both names</Option>
+<Option correct>Both names still exist, and both read as empty</Option>
+
+<Explain>
+
+Opening `copy` with `O_TRUNC` changes the size of the shared file. Neither directory entry changes. <See item="filesystem/inodes-and-links" start /> shows how both names refer to one inode.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A command reads standard input on 0, writes results on 1 and reports errors on 2.
+- bash sets up `<`, `>` and `2>` before the program starts. `>` empties an existing file. `>>` appends.
+- `2>&1` copies the destination of 1 **at that point**. Put `> FILE` first to send both streams there.
+
+</Recap>
+
+</Step>
+
+</Lesson>

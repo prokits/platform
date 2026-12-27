@@ -1,0 +1,258 @@
+<Lesson machine>
+
+<Step>
+
+When did the station first report gale conditions on 8 December? Get the first three times so you can see how far apart the readings were.
+
+<Try>Run the first two lines. Bring the second back with Up and add `| cut -d, -f1`.</Try>
+
+```bash
+cd /var/lib/station/readings
+grep gale 2026-12-08.csv | head -n 3
+```
+
+`grep` selects the rows, `head` takes three and `cut` keeps the first comma-separated field. The times are 12:58:50, 13:00:20 and 13:01:50 UTC. Each gap is 90 seconds.
+
+<Quiz>
+
+`sleep 3` waits three seconds. What do you see with `sleep 3 | echo now`?
+
+<Option correct>`now` at once, the prompt three seconds later</Option>
+<Option feedback="That would happen if bash ran the commands in sequence. It starts echo without waiting for sleep to finish.">Three seconds of silence, then `now` and the prompt</Option>
+<Option feedback="sleep writes nothing, but echo takes its text from its arguments. It never reads the pipe.">No `now`, because `sleep` produces no output</Option>
+<Option feedback="echo finishes at once. For a foreground pipeline bash waits for all the commands, including sleep.">Both `now` and the prompt at once</Option>
+
+<Explain>
+
+Try it. The commands run concurrently. `echo` needs no data from `sleep`, but bash waits for both commands before it gives you another prompt.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How much work does each process do?
+
+The commands joined by `|` form a <Term def="A sequence of commands in which each command's standard output feeds the next command's standard input.">pipeline</Term>. This time `head` comes last. It still prints three times.
+
+<Try>Press Run. Follow the replay to the end, then drag the slider back. Compare the line count above `head` with the number it prints. Change `3` to `5` and run it again.</Try>
+
+<PipelineView gate />
+
+`cut` can write a whole block of times before `head` gets to run. The counters show what each writer sent, including bytes its reader never uses.
+
+<Reveal label="Why the commands had to change too">
+
+In 1964 Doug McIlroy called for ways of "coupling programs like garden hose". {/* F-U08 */} Around 1973, by his account, Ken Thompson added pipes to the kernel and the shell in one night. He also changed several programs to work as filters. {/* F-U09 */} A program that can only open a named file cannot take the place of `cut` here. It needs to read standard input.
+
+<See item="unix-history/multics-to-unix" start /> shows the first notation.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Measure a pipe
+
+The kernel's `pipe()` call gives bash two descriptors. bash connects the write end to 1 on the left and the read end to 0 on the right.
+
+<Try>Go home with `cd`. Inspect descriptor 1 of `readlink`, then measure a fresh pipe. `true` writes nothing.</Try>
+
+```console
+learner@gull:~$ readlink /proc/self/fd/1 | cat
+pipe:[16485]
+learner@gull:~$ true | pipesz --get
+fd 0	65536	0
+```
+
+The pipe number varies. `pipesz` shows the descriptor, capacity and unread bytes. On gull a pipe holds 65,536 bytes (64 KiB). A writer waits when it fills. If bash waited for that writer to finish before starting the reader, neither could proceed.
+
+An empty pipe makes a reader wait until data arrives or all writers close. Then a read of zero bytes means end of input.
+
+<Reveal label="Why the shell can show you the wrong table">
+
+Compare the two entries for 1:
+
+```bash
+ls -l /proc/$$/fd | cat
+bash -c 'ls -l /proc/$$/fd' | cat
+```
+
+`$$` is the shell's process ID. Your login shell expands it in the first command. Its output still goes to the terminal. In the second, the quotes leave `$$` for the new bash on the left of the pipe. Its descriptor 1 points at `pipe:[...]`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When the reader stops
+
+<Video src="/media/video/linux-pipeline.mp4" poster="/media/video/linux-pipeline.jpg" caption="Three processes and two pipes. Silent, 70 seconds." label="grep writes rows into the first pipe. When cut pauses, the pipe fills and grep waits. cut resumes and sends times to head. After three times head exits. The next write by cut triggers SIGPIPE, then the same happens to grep." />
+
+`yes` prints `y` repeatedly. It has no limit. Why does this finish?
+
+```console
+learner@gull:~$ yes | head -n 1
+y
+learner@gull:~$ echo "${PIPESTATUS[@]}"
+141 0
+learner@gull:~$ kill -l PIPE
+13
+```
+
+`head` takes one line and exits successfully (0). When `yes` writes again, no reader remains. The kernel sends <Term def="The signal a process gets when it writes to a pipe with no readers. Its default action is to terminate the process.">SIGPIPE</Term>. `kill -l` looks up its number, 13. bash reports death by signal as 128 plus that number: 141.
+
+`PIPESTATUS` lists each stage's status from left to right. Read it immediately. The next command replaces it.
+
+</Step>
+
+<Step>
+
+## A failed search with status zero
+
+Give `grep` two inputs: `-` for standard input and a file that does not exist.
+
+```console
+learner@gull:~$ echo gale | grep gale - lost.csv | wc -l
+grep: lost.csv: No such file or directory
+1
+learner@gull:~$ echo "$?" "${PIPESTATUS[@]}"
+0 0 2 0
+```
+
+The first zero, `$?`, is the status of the whole pipeline. By default bash takes it from the last command. `wc` counted one line successfully. Only the middle stage reports trouble (2).
+
+<Try>Put `2>&1` immediately before the second `|`. Run it again.</Try>
+
+Now `wc` counts two lines. bash connects the pipe first, so `2>&1` sends the diagnostic down it too. Without that copy, standard error goes to the terminal.
+
+<See item="bash/robust-scripts" start /> covers `set -o pipefail`.
+
+</Step>
+
+<Step>
+
+## A live search that prints nothing
+
+`tee` copies its input to a file and to standard output. Keep the rows going into `wc`. After `|`, bash waits for the rest of the pipeline.
+
+```bash
+cd /var/lib/station/readings
+grep gale 2026-12-08.csv |
+  tee ~/gale8 | wc -l
+cd
+```
+
+`gale8` now holds 3,192 matches. `tail -f` sends the last ten at once, then waits for more.
+
+<Try>Run this, wait a moment and stop it with Ctrl+C. Repeat with `grep --line-buffered gale`. Stop that run too.</Try>
+
+```bash
+tail -f gale8 |
+  grep gale | cut -d, -f1
+```
+
+The first run prints nothing. `grep` collects 4 KiB at a time when writing to this pipe. Ten rows do not fill its buffer and `tail` keeps the input open. `--line-buffered` makes `grep` send each complete line at once.
+
+<Reveal label="Measure the writes">
+
+Run the search over the saved file with `strace`. Save the trace separately so `wc` counts only the matches.
+
+```console
+learner@gull:~$ strace -s 10 -e write grep gale gale8 2> writes | wc -l
+3192
+learner@gull:~$ head -n 2 writes
+write(1, "2026-12-08"..., 4096)         = 4096
+write(1, "34.4,194,9"..., 4096)         = 4096
+```
+
+`-s 10` shows the first ten bytes of each write. The second starts partway through a row. These 4,096-byte blocks come from `grep`, well before the kernel's 64 KiB pipe fills.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When a command wants arguments
+
+`find` can print the path of the daily file for 12 December. But `ls -l` expects paths as arguments. It never reads a list of them from standard input.
+
+<Try>Run this in the readings directory. Check the size and owner of the file it finds.</Try>
+
+```bash
+cd /var/lib/station/readings
+find . -name '*-12.csv' -print0 |
+  xargs -0r ls -l --
+```
+
+`xargs` reads the paths and runs `ls` with them after `--`. `-print0` ends each path with a null byte. `-0` splits there, so spaces and even newlines survive inside a name. `-r` skips `ls` if nothing matches. Otherwise `ls` with no arguments would list the current directory.
+
+</Step>
+
+<Step>
+
+## Find the last gale readings
+
+The last gale reading need not be the last row of the day. Make the search work for any day without editing it.
+
+<TaskCheck lab="pipeline">
+
+Save a one-line pipeline in `~/last-gales` that reads a daily file on standard input and prints the full timestamps of the last three `gale` readings, earliest first, one per line. The check runs it with bash on 8 and 20 December.
+
+</TaskCheck>
+
+Write the line with `nano ~/last-gales`. In the readings directory, test one day like this:
+
+```bash
+bash ~/last-gales < 2026-12-08.csv
+```
+
+<Hints>
+
+<Hint>Which rows must still be present when you choose the last three? Which column tells you whether to keep a row?</Hint>
+
+<Hint>Use `grep` without a file name. Take the last three matches with `tail`, then keep the field before the first comma.</Hint>
+
+<Hint>Run `echo 'grep gale | tail -n 3 | cut -d, -f1' > ~/last-gales`. The quotes save the pipeline itself. Without them bash would run the pipes now.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You run `grep gale 2026-12-08.csv > ~/matches | wc -l` in the readings directory. Where do the 3,192 lines go?
+
+<Option feedback="A redirection replaces the destination of descriptor 1. To write two copies you need a program such as tee.">Both to `~/matches` and to `wc`</Option>
+<Option feedback="The pipe is set up before the redirection, even though the vertical bar comes later on the line.">To `wc` only, leaving an empty file</Option>
+<Option correct>To `~/matches` only. `wc` prints 0</Option>
+<Option feedback="No process keeps the write end open. Once the last writer closes, an empty pipe gives end of input.">To `~/matches`, with `wc` left waiting</Option>
+
+<Explain>
+
+bash connects descriptor 1 to the pipe, then replaces it with the file. `wc` reaches end of input without receiving a single byte.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `|` connects 1 to 0. The processes run concurrently. A full pipe makes a writer wait.
+- With no readers, the next write triggers SIGPIPE. Check `PIPESTATUS` before another command replaces it.
+- Standard error stays separate unless you redirect it. The last stage can succeed even when an earlier one fails.
+- `tee` saves a copy. `xargs` turns input into arguments. For a live search, `grep --line-buffered` sends each match promptly.
+
+</Recap>
+
+</Step>
+
+</Lesson>
