@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * Start a machine from its disk and save it at the moment its part of the course begins: logged in, nine in the morning.
+ * Start a machine from its disk and save it at the moment its part of the course begins: logged in, on the hour.
  *
- *   node --import ./scripts/ts-hooks.mjs lab/build-snapshot.mjs [core-start | admin-start | desk-start] [--echo]
+ *   node --import ./scripts/ts-hooks.mjs lab/build-snapshot.mjs [core-start | admin-start | net-start | desk-start] [--echo]
  *
  * Writes lab/out/states/NAME.state (as the emulator saved it) and NAME.json. `lab/publish.mjs` turns these and the disks
  * into the files the page loads.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ADMIN_START, CORE_START } from "../src/lib/machine/weather.ts";
+import { ADMIN_START, CORE_START, NET_START } from "../src/lib/machine/weather.ts";
 import { hostOf } from "../src/lib/machine/states.ts";
 import { DISKS, OUT, start } from "./harness.mjs";
 
@@ -44,6 +44,18 @@ const MACHINES = {
       "df -h; du -sh /var/log 2> /dev/null; systemd-cgls --no-pager | head -n 5; timedatectl; crontab -l; apt-cache policy nginx | head -n 3",
     ],
   },
+  "net-start": {
+    time: NET_START,
+    empty: "sync; for g in /sys/fs/cgroup/*/memory.reclaim; do echo 200M > $g; done 2> /dev/null; true",
+    programs: `${LS} systemctl journalctl ip ss dig ping curl tcpdump nginx ssh sudo`,
+    tidy: "rm -f /home/learner/.lesshst; journalctl --sync; sync",
+    history: "history -c; history -r",
+    warm: [
+      "systemctl status nginx --no-pager | head -n 5; systemctl list-units --no-pager | head -n 3; journalctl -b --no-pager | tail -n 3; man ip | head -n 3",
+      "ip -br addr; ip route; ip neigh; ping -c 1 10.20.0.1; ss -tlnp; dig +short www.station.internal; getent hosts desk; curl -s http://127.0.0.1/ | head -n 3; tcpdump --version 2>&1 | head -n 1",
+      "ls -l /srv/archive /etc/nginx/sites-enabled /etc/ssh; df -h; cat /etc/fstab; nginx -v; ssh -V; w; last -n 3",
+    ],
+  },
   "desk-start": {
     time: ADMIN_START,
     empty: "sync; echo 3 > /proc/sys/vm/drop_caches",
@@ -57,12 +69,12 @@ const MACHINES = {
     ],
   },
 };
-const { time: NINE, empty, programs, tidy, history, warm } = MACHINES[name];
+const { time: HOUR, empty, programs, tidy, history, warm } = MACHINES[name];
 
 /** The server was started this long before, so its log and `uptime` agree. */
-const BOOT = NINE - 3 * 60_000;
+const BOOT = HOUR - 3 * 60_000;
 
-// The emulated hardware clock asks JavaScript for the time, so for this process it is the morning of the lab's day.
+// The emulated hardware clock asks JavaScript for the time, so for this process it is that moment of the lab's day.
 const realNow = Date.now;
 const shift = BOOT - realNow();
 Date.now = () => realNow() + shift;
@@ -88,7 +100,8 @@ console.log("clock in the machine:", (await m.ask("date -u +%FT%TZ; uptime")).tr
 // The files a new account has never opened are read once here, so the first commands of the course do not wait for the
 // network: they are in the machine's memory when it is saved.
 await m.ask(empty, { seconds: 60 });
-await m.type("ls -la; cat about-*.txt > /dev/null; man ls | head -n 1; which man less vim nano grep sort > /dev/null");
+// A line that begins with a space does not go into the learner's history.
+await m.type(" ls -la; cat about-*.txt > /dev/null; man ls | head -n 1; which man less vim nano grep sort > /dev/null");
 await m.ask(
   `for c in ${programs}; do
      p=$(command -v $c) && [ -f "$p" ] && cat "$p" > /dev/null; done
@@ -98,11 +111,11 @@ await m.ask(
 );
 await m.ask(tidy, { seconds: 60 });
 
-// Set the clock to nine exactly and give the learner a clean screen.
+// Set the clock to the hour exactly and give the learner a clean screen.
 const now = m.engine.now();
-if (now > NINE) throw new Error(`The machine took too long to get ready: its clock says ${new Date(now).toISOString()}`);
-await m.engine.setClock(NINE);
-await m.type(`${history}; clear`);
+if (now > HOUR) throw new Error(`The machine took too long to get ready: its clock says ${new Date(now).toISOString()}`);
+await m.engine.setClock(HOUR);
+await m.type(` ${history}; clear`);
 await new Promise((ok) => setTimeout(ok, 1500));
 const today = hostOf(name) === "gull" ? "tail -n 2 /var/lib/station/readings/$(date -u +%F).csv; " : "";
 console.log("at the start:", (await m.ask(`${today}ls /home/learner; id learner; df -m /; ip -br address`)).trim());

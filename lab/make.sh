@@ -14,5 +14,7 @@ if [ "$1" != state ]; then
 fi
 run lab/build-snapshot.mjs core-start
 run lab/build-snapshot.mjs admin-start
+run lab/net/afternoon.mjs
+run lab/build-snapshot.mjs net-start
 run lab/build-snapshot.mjs desk-start
 run lab/publish.mjs

@@ -13,16 +13,16 @@ import { parts } from "../machine/scripts";
  * script can have parts for both machines (scripts.ts); the result has them too.
  */
 export function setupScript(content: string, id: string): string | undefined {
-  const read = (item: string, name: string): string | undefined => {
-    const path = join(content, item, "lab", name);
-    return existsSync(path) ? readFileSync(path, "utf8") : undefined;
-  };
-  const own = read(id, "setup.sh");
-  if (own === undefined) return undefined;
+  const path = join(content, id, "lab/setup.sh");
+  return existsSync(path) ? afterOthers(content, id, readFileSync(path, "utf8")) : undefined;
+}
+
+export function afterOthers(content: string, id: string, own: string): string {
   const earlier = (/^# after: (.+)$/m.exec(own)?.[1] ?? "").split(/\s+/).filter(Boolean);
   const left = earlier.map((item) => {
-    const text = read(item, "leaves.sh");
-    if (text === undefined) throw new Error(`${id} comes after ${item}, which has no lab/leaves.sh`);
+    const path = join(content, item, "lab/leaves.sh");
+    if (!existsSync(path)) throw new Error(`${id} comes after ${item}, which has no lab/leaves.sh`);
+    const text = readFileSync(path, "utf8");
     return parts(text).map((part) => ({ ...part, text: `(\n# What ${item} leaves behind\n${part.text}\n)\n` }));
   });
   if (left.length === 0) return own;

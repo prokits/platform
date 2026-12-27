@@ -15,6 +15,7 @@ export const HEADER = "time,wind_kn,gust_kn,dir_deg,temp_c,pressure_hpa,wave_m,f
 export const HISTORY_START = Date.UTC(2025, 11, 1);
 export const CORE_START = Date.UTC(2026, 11, 29, 9);
 export const ADMIN_START = Date.UTC(2027, 0, 5, 9);
+export const NET_START = Date.UTC(2027, 0, 5, 14);
 
 export type Weather = { wind: number; gust: number; dir: number; temp: number; pressure: number; wave: number };
 

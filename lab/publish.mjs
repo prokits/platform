@@ -5,8 +5,8 @@
  *   index.json           what there is, and the version
  *   v86-VERSION/         the emulator and its BIOS files, from node_modules and lab/bios
  *   NAME-HASH.zst        a saved machine
- *   disk-HASH/N.gz       its disk in pieces of 256 KiB; pieces of zeros are left out, and so are pieces of the later
- *                        machine's disk that are the same as in the first one's
+ *   disk-HASH/N.gz       its disk in pieces of 256 KiB; pieces of zeros are left out, and so are pieces of a later
+ *                        machine's disk that are the same as in the one it was made from
  *   vmlinuz-HASH, initrd-HASH   for a machine that is restarted
  *
  *   node --import ./scripts/ts-hooks.mjs lab/publish.mjs
@@ -38,9 +38,12 @@ for (const name of ["libv86.mjs", "v86.wasm"]) copyFileSync(join(build, name), j
 for (const name of ["seabios.bin", "vgabios.bin"]) copyFileSync(join(LAB, "bios", name), join(target, v86, name));
 keepNames.add(v86);
 
-// The disks. A piece of the later one that is the same as in the first is served from there.
+// The disks. A piece of a later one that is the same as in the one below it is served from there.
 const zeros = Buffer.alloc(CHUNK);
 const workers = Array.from({ length: availableParallelism() });
+
+/** Where the pieces of the disk below are. */
+const layer = ({ path, base, own }) => (base ? { path, base, own } : path);
 
 async function publishDisk(image, base) {
   const { size } = statSync(image);
@@ -90,11 +93,17 @@ async function publishDisk(image, base) {
   if (below) closeSync(below);
   console.log(`${path}: ${files} pieces, ${(bytes / 1e6).toFixed(0)} MB`);
   const text = (bits) => Buffer.from(bits).toString("base64");
-  return { image, manifest: { path, size, chunk: CHUNK, used: text(used), ...(base && { base: base.manifest.path, own: text(own) }) } };
+  return { image, manifest: { path, size, chunk: CHUNK, used: text(used), ...(base && { base: layer(base.manifest), own: text(own) }) } };
 }
 
 const core = await publishDisk(join(OUT, "disk/root.img"));
-const DISK = { "core-start": () => core, "admin-start": () => publishDisk(join(OUT, "admin/root.img"), core), "desk-start": () => publishDisk(join(OUT, "desk/root.img"), core) };
+const admin = await publishDisk(join(OUT, "admin/root.img"), core);
+const DISK = {
+  "core-start": () => ({ disk: core }),
+  "admin-start": () => ({ disk: admin, second: SECOND_DISK }),
+  "net-start": async () => ({ disk: await publishDisk(join(OUT, "net/root.img"), admin), second: (await publishDisk(join(OUT, "net/second.img"))).manifest }),
+  "desk-start": async () => ({ disk: await publishDisk(join(OUT, "desk/root.img"), core) }),
+};
 
 // The saved machines.
 const states = {};
@@ -105,8 +114,8 @@ for (const name of readdirSync(join(OUT, "states")).filter((f) => f.endsWith("-s
   const file = `${info.name}-${short(createHash("sha256").update(packed))}.zst`;
   writeFileSync(join(target, file), packed);
   keepNames.add(file);
-  const { manifest } = await DISK[info.name]();
-  states[info.name] = { file, bytes: packed.length, time: info.time, disk: { ...manifest, warm: info.warm }, ...(info.name === "admin-start" && { second: SECOND_DISK }) };
+  const { disk, second } = await DISK[info.name]();
+  states[info.name] = { file, bytes: packed.length, time: info.time, disk: { ...disk.manifest, warm: info.warm }, ...(second && { second }) };
   console.log(`${file}: ${(packed.length / 1e6).toFixed(1)} MB from ${(raw.length / 1e6).toFixed(0)} MB`);
 }
 

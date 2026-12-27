@@ -168,17 +168,19 @@ export class Engine {
     if (Number.isFinite(from) && time > from) {
       for (const [day, lines] of linesByDay(from + STEP_MS, Math.floor(time / STEP_MS) * STEP_MS)) for (const line of lines) rows.push(`${day}|${line}`);
     }
-    const asked = performance.now();
-    await this.agent.run({
+    // At once, because the network's time server goes by this clock: a machine that keeps its time by that server asks it as
+    // soon as its clock is changed, and would put it back.
+    this.tick(time);
+    const answer = await this.agent.run({
       script: `cd /var/lib/station/readings || exit 1
 awk -F'|' '{ f = $1 ".csv"; if (!(f in seen)) { seen[f] = 1; if ((getline line < f) <= 0) print "time,wind_kn,gust_kn,dir_deg,temp_c,pressure_hpa,wave_m,flag" >> f; close(f) } print $2 >> f }'
 date -u -s "@${(time / 1000).toFixed(3)}" > /dev/null
-for f in $(find . -name '????-??-??.csv' -newermt "@${Math.floor(from / 1000) || 0}"); do chown --reference=. "$f"; touch "$f"; done`,
+for f in $(find . -name '????-??-??.csv' -newermt "@${Math.floor(from / 1000) || 0}"); do chown --reference=. "$f"; touch "$f"; done
+date +%s.%3N`,
       input: rows.length ? `${rows.join("\n")}\n` : "",
     });
-    // The clock was set somewhere between asking and hearing back; call it the middle.
-    this.base = time;
-    this.at = (asked + performance.now()) / 2;
+    // The machine's clock has gone on since it was set.
+    this.tick(Number(answer.text) * 1000 || time);
     this.setHardwareClock(this.now());
   }
 

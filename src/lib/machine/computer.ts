@@ -17,8 +17,8 @@ type Index = {
   version: string;
   v86: string;
   disk: DiskManifest;
-  /** A machine with a disk of its own names it; `second` is the size of its empty second disk. */
-  states: Record<string, { file: string; bytes: number; time: number; disk?: DiskManifest; second?: number }>;
+  /** A machine with a disk of its own names it; `second` is its second disk, or the size of an empty one. */
+  states: Record<string, { file: string; bytes: number; time: number; disk?: DiskManifest; second?: number | DiskManifest }>;
   /** What a restart needs: files, and the small program that starts the kernel, in base64. */
   boot?: { kernel: string; initrd: string; rom: { name: string; data: string } };
 };
@@ -120,8 +120,12 @@ export class Computer {
     this.image = { of: name, bytes };
     wanted();
 
-    const drive = servedDisk(disk, async (path) => unzip(await get(path)));
-    drive.onerror = () => mine === this.generation && options.onTrouble("A part of the machine's disk could not be loaded. Check your connection.");
+    const served = (of: DiskManifest) => {
+      const drive = servedDisk(of, async (path) => unzip(await get(path)));
+      drive.onerror = () => mine === this.generation && options.onTrouble("A part of the machine's disk could not be loaded. Check your connection.");
+      return drive;
+    };
+    const drive = served(disk);
 
     const vm = new V86({
       ...HARDWARE,
@@ -130,7 +134,7 @@ export class Computer {
       bios: { url: url(`${v86}/seabios.bin`) },
       vga_bios: { url: url(`${v86}/vgabios.bin`) },
       hda: drive,
-      ...(saved.second && { hdb: emptyDisk(saved.second) }),
+      ...(saved.second && { hdb: typeof saved.second === "number" ? emptyDisk(saved.second) : served(saved.second) }),
       initial_state: { buffer: bytes },
     });
     const engine = new Engine(vm, { time: saved.time, prefix: `p${Date.now().toString(36)}x`, network: this.network, station: this.host === "gull" });

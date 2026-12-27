@@ -8,11 +8,14 @@
 
 const PAGE = 4096;
 
+/** Where the chunks of a disk are: those in `own` in its own folder, the others in that of the disk below. */
+export type Layer = Pick<DiskManifest, "path" | "base" | "own">;
+
 export type DiskManifest = {
   /** The folder its chunks are in. */
   path: string;
   /** A disk that is mostly the same as another keeps only the chunks that differ, marked in `own` as in `used`. */
-  base?: string;
+  base?: string | Layer;
   own?: string;
   size: number;
   chunk: number;
@@ -174,14 +177,21 @@ function chunks(bitmap: string): (index: number) => boolean {
   return (index) => ((bits[index >> 3] >> (index & 7)) & 1) === 1;
 }
 
+function folderOf({ path, base, own }: Layer): (index: number) => string {
+  if (!base || !own) return () => path;
+  const mine = chunks(own);
+  const below = typeof base === "string" ? () => base : folderOf(base);
+  return (index) => (mine(index) ? path : below(index));
+}
+
 /** A disk as lab/publish.mjs writes it: `load` fetches one file of it and unpacks it. */
 export function servedDisk(manifest: DiskManifest, load: (path: string) => Promise<Uint8Array>): CourseDisk {
-  const own = manifest.base && manifest.own ? chunks(manifest.own) : () => true;
+  const folder = folderOf(manifest);
   return new CourseDisk({
     size: manifest.size,
     chunk: manifest.chunk,
     hasData: chunks(manifest.used),
-    fetchChunk: (i) => load(`${own(i) ? manifest.path : manifest.base}/${i}.gz`),
+    fetchChunk: (i) => load(`${folder(i)}/${i}.gz`),
   });
 }
 

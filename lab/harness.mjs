@@ -110,6 +110,7 @@ export async function start({ time, state, echo = false, disk = imageDisk(), sec
     stop: async () => {
       await engine.destroy();
       disk.closeFile?.();
+      second?.closeFile?.();
     },
   };
   return machine;
@@ -119,6 +120,7 @@ export async function start({ time, state, echo = false, disk = imageDisk(), sec
 export const DISKS = {
   "core-start": () => ({ name: "core-start", disk: imageDisk() }),
   "admin-start": () => ({ name: "admin-start", disk: imageDisk(join(OUT, "admin/root.img")), second: emptyDisk(SECOND_DISK) }),
+  "net-start": () => ({ name: "net-start", disk: imageDisk(join(OUT, "net/root.img")), second: imageDisk(join(OUT, "net/second.img")) }),
   "desk-start": () => ({ name: "desk-start", disk: imageDisk(join(OUT, "desk/root.img")) }),
 };
 
@@ -141,11 +143,11 @@ export async function restore(name = "core-start", options = {}) {
   return m;
 }
 
-/** gull and desk, both on, on one network. */
-export async function restorePair() {
+/** gull and desk, both on, on one network. `name` says which gull. */
+export async function restorePair(name = machineFor("networking/")) {
   let gull = null;
   const network = new LabNetwork({ now: () => gull?.engine.now() ?? 0 });
-  gull = await restore("admin-start", { network });
+  gull = await restore(name, { network });
   const desk = await restore("desk-start", { network });
   return { gull, desk };
 }
@@ -166,7 +168,7 @@ export function labFiles(id) {
 export async function openLesson(id, { reference = false } = {}) {
   const files = labFiles(id);
   const both = hostsOf(files).length > 1;
-  const machines = both ? await restorePair() : { gull: await restore(machineFor(id)) };
+  const machines = both ? await restorePair(machineFor(id)) : { gull: await restore(machineFor(id)) };
   const run = (on, script, options) => machines[on].engine.run(script, options);
   const placed = await placeLab(files, run);
   if (placed.code !== 0) throw new Error(`setup of ${id}: exit ${placed.code}\n${placed.text.slice(-1500)}`);

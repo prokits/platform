@@ -3,10 +3,11 @@
  *
  * `core-start` is the server as a learner first meets it, on 29 December 2026. `admin-start` is the same server a week
  * later, on 5 January 2027, with three weeks of its own history (lab/admin/history.mjs) and a second, empty disk.
+ * `net-start` is the afternoon of that day, with everything done that chapters 8 to 10 have the learner do (lab/net).
  * `desk-start` is another computer, the administrator's workstation, on the same morning. It is switched on beside gull
  * by the lessons whose lab files have a part for it (parts.ts).
  */
-export type MachineName = "core-start" | "admin-start" | "desk-start";
+export type MachineName = "core-start" | "admin-start" | "net-start" | "desk-start";
 export type Host = "gull" | "desk";
 
 export const hostOf = (name: MachineName): Host => (name === "desk-start" ? "desk" : "gull");
