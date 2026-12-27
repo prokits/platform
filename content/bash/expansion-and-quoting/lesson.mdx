@@ -1,0 +1,266 @@
+<Lesson machine>
+
+<Step>
+
+`~/quoting` holds two gust readings and a header in a file called `gust log.csv`. Keep the file name in a variable, `f`, so you can use it more than once.
+
+```console
+learner@gull:~$ cd ~/quoting
+learner@gull:~/quoting$ ls
+'gust log.csv'   name
+learner@gull:~/quoting$ f="gust log.csv"
+```
+
+<Quiz>
+
+Before you run `wc -l $f`, which file names will `wc` try to open?
+
+<Option feedback="The quotes let you set `f` to a value containing a space. They are not part of the value.">`gust log.csv`, because you quoted the name</Option>
+<Option correct>`gust` and `log.csv`</Option>
+<Option feedback="The dollar sign tells bash to substitute the value before it starts `wc`.">A file literally called `$f`</Option>
+
+<Explain>
+
+There is one word, `$f`, when bash reads the line. There are two file names by the time it runs `wc`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Where does the name break?
+
+```console
+learner@gull:~/quoting$ wc -l $f
+wc: gust: No such file or directory
+wc: log.csv: No such file or directory
+0 total
+```
+
+`wc` reports one error per name. Follow the space from the moment bash puts the value of `f` in place of `$f`. That replacement is an <Term def="A substitution the shell makes in a word before running the command.">expansion</Term>.
+
+<Try>Find the row where one name becomes two, then edit the line to put double quotes around `$f`.</Try>
+
+<ExpansionView gate examples={["wc -l $f", "wc -l $(cat name)"]} />
+
+The quotes in `f="gust log.csv"` belong to the assignment. The ones in `wc -l "$f"` belong to this use of the value. Run your edited line in the terminal.
+
+</Step>
+
+<Step>
+
+## See what bash ran
+
+`set -x` makes bash print each command after expansion, **then run it**. Turn tracing off with `set +x`.
+
+```console
+learner@gull:~/quoting$ set -x
+++ history -a
+learner@gull:~/quoting$ wc -l "$f"
++ wc -l 'gust log.csv'
+3 gust log.csv
+++ history -a
+learner@gull:~/quoting$ set +x
++ set +x
+```
+
+Gull saves your history before each prompt. Look at the line with a single `+`. You typed double quotes. Bash prints single ones to show you the boundary. `wc` receives neither.
+
+<Try>Replace `wc -l` with `printf` to see the arguments without opening any files.</Try>
+
+```console
+learner@gull:~/quoting$ printf '<%s>\n' $f
+<gust>
+<log.csv>
+learner@gull:~/quoting$ printf '<%s>\n' "$f"
+<gust log.csv>
+```
+
+</Step>
+
+<Step>
+
+## A name from another command
+
+`cat name` prints `gust log.csv`. In `$(cat name)` bash takes the command's output, dropping trailing newlines. This is <Term def="Replacing a command in parentheses after a dollar sign with its standard output, minus trailing newlines.">command substitution</Term>.
+
+<Try>Compare these two lines with the pair that used `$f`.</Try>
+
+```bash
+printf '<%s>\n' $(cat name)
+printf '<%s>\n' "$(cat name)"
+```
+
+Bash works in order:
+
+1. Recognise words and operators such as `|`.
+2. Expand braces such as `{1..3}`.
+3. From left to right, expand `~`, variables, arithmetic `$((…))` and commands `$(…)`.
+4. Split unquoted variable, arithmetic and command results at characters in `IFS`: by default space, tab and newline.
+5. Match unquoted `*`, `?` and `[…]` against file names.
+6. Remove the quoting characters.
+
+Only then does bash look up the command. The program gets a list of strings.
+
+<Reveal label="Why the name bash?">
+
+Stephen Bourne's shell came with Seventh Edition Unix in 1979. {/* F-U23 */} Brian Fox wrote the Bourne-Again SHell for GNU as a free replacement, first released in 1989. {/* F-G06 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When the value is a pattern
+
+<Try>Set `v="*"` in `~/quoting` and compare these commands.</Try>
+
+| Command | What `echo` receives |
+|---|---|
+| `echo $v` | The matching names |
+| `echo "$v"` | One `*` |
+| `echo '$v'` | The two characters `$v` |
+| `echo \$v` | The same two characters |
+
+Single quotes keep everything literal. A backslash here protects one character. Double quotes allow `$v` and `$(…)` but prevent splitting and file name matching.
+
+In an interactive shell `!` can recall a command from your history even inside double quotes. See <See item="command-line/working-fast" />.
+
+<MachineAnswer compute="matches" hint="Run `printf '<%s>\n' $v` after making the file. Count pairs of brackets, not spaces." explain="Splitting comes before file name matching. The space in the matching name `gust log.csv` arrives too late to split it.">
+
+Run `touch wind.csv`. How many arguments does `echo $v` now receive after the command name?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## A limit from a variable
+
+`echo {1..3}` prints `1 2 3`. You want to choose the upper limit without changing the rest of the command.
+
+<Quiz>
+
+What does `n=3; echo {1..$n}` print?
+
+<Option feedback="That would need the value of `n` before bash decides whether it has a range.">`1 2 3`</Option>
+<Option feedback="The braces do not quote the dollar sign. Bash still substitutes the value of `n`.">`{1..$n}`</Option>
+<Option correct>`{1..3}`</Option>
+
+<Explain>
+
+When bash looks for a range, `$n` is not a number. Later it becomes `3`, but bash does not go back to the braces.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Which step came too early?
+
+<Try>Replace `$n` with `3` in the line, then compare the Braces row and the final arguments.</Try>
+
+<ExpansionView line={"echo {1..$n}"} examples={["echo {1..3}", "echo $v", "echo $(cat name)"]} />
+
+Now use the terminal. The second expression asks bash to add one to `n`.
+
+```console
+learner@gull:~/quoting$ n=3; echo {1..$n}
+{1..3}
+learner@gull:~/quoting$ printf '<%s>\n' {1..$n} $((n+1))
+<{1..3}>
+<4>
+```
+
+<Reveal label="Two more things bash leaves alone">
+
+```console
+learner@gull:~/quoting$ echo *.nothing
+*.nothing
+learner@gull:~/quoting$ echo "~" ~
+~ /home/learner
+```
+
+By default, a pattern with no match stays as written. The first tilde is quoted when bash checks for tildes. Removing the quotes later does not give it another turn.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## One space in an installer
+
+<Callout tone="warning" title="Never run the installer line">
+
+With root privileges this would delete a whole tree of system programs and libraries. Inspect it **only with `printf` in front**, as shown. Do not use `set -x` for this.
+
+</Callout>
+
+The text after the format string is line 351 of Bumblebee's installer in May 2011, exactly as written. {/* F-A36 */}
+
+```console
+learner@gull:~/quoting$ printf '<%s>\n' rm -rf /usr /lib/nvidia-current/xorg/xorg
+<rm>
+<-rf>
+</usr>
+</lib/nvidia-current/xorg/xorg>
+```
+
+<Quiz>
+
+Which argument names the whole tree instead of one directory deep inside it?
+
+<Option correct>`/usr`</Option>
+<Option feedback="These options tell `rm` to work recursively without prompting. They do not name a directory.">`-rf`</Option>
+<Option feedback="This is the second path. It cannot narrow the first one once bash has made them separate arguments.">`/lib/nvidia-current/xorg/xorg`</Option>
+
+<Explain>
+
+The space after `/usr` ends the first path before any expansion. The fix removed that space. {/* F-A36 */}
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You set `empty=''`. Which command prints `<>` on one line and `<end>` on the next?
+
+<Option feedback="An unquoted empty expansion here disappears. Only `end` remains.">`printf '<%s>\n' $empty end`</Option>
+<Option feedback="Single quotes keep the dollar sign. The first line would be `<$empty>`.">`printf '<%s>\n' '$empty' end`</Option>
+<Option correct>`printf '<%s>\n' "$empty" end`</Option>
+
+<Explain>
+
+Double quotes preserve one argument even when it has no characters. Try the three lines with `end` still there: `printf` itself supplies an empty string for a missing `%s` value.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Quote each expansion where you use it, unless you can say why you want splitting or file name matching.
+- Braces come before substitution. Splitting comes before file name matching. No step runs twice on the result.
+- Inspect argument boundaries with `printf '<%s>\n'`. Tracing with `set -x` still runs the command.
+
+</Recap>
+
+How does bash find the program named by the first word? Follow the search in <See item="bash/environment-and-path" />.
+
+</Step>
+
+</Lesson>
