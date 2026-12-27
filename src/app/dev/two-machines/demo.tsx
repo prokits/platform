@@ -5,6 +5,7 @@ import { type LessonInfo, LessonInfoProvider } from "@/components/lesson/context
 import { MachineAnswer } from "@/components/linux/machine/machine-answer";
 import { MachineDock } from "@/components/linux/machine/dock";
 import { TaskCheck } from "@/components/linux/machine/task-check";
+import { WireView } from "@/components/linux/wire-view";
 import { Button } from "@/components/ui/button";
 import { useMachine } from "@/lib/machine/machine";
 import type { LabFiles } from "@/lib/machine/scripts";
@@ -58,6 +59,7 @@ export function Demo({ lib }: { lib: string }) {
             ))}
           </div>
           <output data-state className="font-mono text-sm">{`${state.phase} ${state.item} ${state.hosts.join("+")} ${state.busy ? "busy" : "idle"}`}</output>
+          <WireView gate="handshake:80" />
           <TaskCheck lab="page">Serve a page on gull, and keep strangers away from SSH.</TaskCheck>
           <MachineAnswer compute="key" kind="text" exact>
             Which fingerprint has desk&apos;s host key?

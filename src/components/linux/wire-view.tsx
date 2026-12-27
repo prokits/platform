@@ -1,0 +1,298 @@
+"use client";
+
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Stage } from "@/components/stage";
+import { cn } from "@/lib/cn";
+import { machine, useMachine } from "@/lib/machine/machine";
+import { type Kind, type Layer, type Row, type Sight, type Station, Wire, layers } from "./room/frames";
+import { Gate, labControls, machineFailed } from "./room/shared";
+import { recordedWire } from "./room/wire-recording";
+
+export type WireViewProps = {
+  /** Hold the step until this has passed on the network. A port can follow some of them: "handshake:80". */
+  gate?: Sight;
+  /** Kinds that are switched off to begin with. */
+  hide?: Kind[];
+};
+
+const hints: Record<string, string> = {
+  arp: "Make desk ask for a hardware address, and get an answer.",
+  ping: "Send a ping that is answered.",
+  expired: "Send a packet whose time to live runs out.",
+  unreachable: "Send a packet that somebody says cannot be delivered.",
+  dns: "Look a name up.",
+  "no such name": "Look up a name that does not exist.",
+  handshake: "Open a TCP connection and see its three packets here.",
+  refused: "Try a port where nothing listens.",
+  silent: "Try a port that gives no answer at all.",
+  http: "Fetch a page over HTTP.",
+  ssh: "Connect with SSH.",
+  tls: "Open a TLS connection.",
+};
+
+const order: Station[] = ["stranger", "desk", "gull", "router", "outside"];
+const stations: Record<Station, { name: string; address: string }> = {
+  stranger: { name: "stranger", address: "10.20.0.66" },
+  desk: { name: "desk", address: "10.20.0.3" },
+  gull: { name: "gull", address: "10.20.0.2" },
+  router: { name: "router", address: "10.20.0.1" },
+  outside: { name: "outside.test", address: "192.0.2.10" },
+};
+
+const kinds: { kind: Kind; name: string; ink: string; line: string; fill: string }[] = [
+  { kind: "arp", name: "ARP", ink: "text-orange", line: "bg-orange", fill: "fill-orange" },
+  { kind: "icmp", name: "ICMP", ink: "text-violet", line: "bg-violet", fill: "fill-violet" },
+  { kind: "dns", name: "DNS", ink: "text-cyan", line: "bg-cyan", fill: "fill-cyan" },
+  { kind: "tcp", name: "TCP", ink: "text-accent", line: "bg-accent", fill: "fill-accent" },
+  { kind: "udp", name: "UDP", ink: "text-pink", line: "bg-pink", fill: "fill-pink" },
+  { kind: "ntp", name: "NTP", ink: "text-ink-2", line: "bg-ink-3", fill: "fill-ink-3" },
+];
+const bad = { ink: "text-red", line: "bg-red", fill: "fill-red" };
+const look = (row: Row) => (row.bad ? bad : kinds.find((k) => k.kind === row.kind)!);
+
+const levels: Record<Layer["level"], { edge: string; ink: string; soft: string }> = {
+  link: { edge: "border-orange", ink: "text-orange", soft: "bg-orange-soft" },
+  network: { edge: "border-green", ink: "text-green", soft: "bg-green-soft" },
+  transport: { edge: "border-accent", ink: "text-accent", soft: "bg-accent-soft" },
+  data: { edge: "border-violet", ink: "text-violet", soft: "bg-violet-soft" },
+};
+
+let recorded: Row[] | undefined;
+function example(): Row[] {
+  if (!recorded) {
+    const wire = new Wire();
+    for (const [at, frame] of recordedWire) wire.add(Uint8Array.from(atob(frame), (c) => c.charCodeAt(0)), at);
+    recorded = wire.rows;
+  }
+  return recorded;
+}
+
+/** Rows that came together, one command's worth, with the time counted from the first of them. */
+function bursts(rows: Row[]): { row: Row; ms: number; first: boolean }[] {
+  let start = 0;
+  let before = -Infinity;
+  return rows.map((row) => {
+    const first = row.at - before > 1500 && !row.again;
+    if (first) start = row.at;
+    before = row.at;
+    return { row, ms: Math.round(row.at - start), first };
+  });
+}
+
+/** What has passed since this was opened or cleared. */
+function useWire(live: boolean) {
+  const [state, setState] = useState<{ rows: Row[]; seen: ReadonlySet<string> }>({ rows: [], seen: new Set() });
+  const clear = useRef(() => {});
+  useEffect(() => {
+    if (!live) return;
+    let wire = new Wire();
+    let timer = 0;
+    const seen = new Set<string>();
+    const show = () => {
+      timer = 0;
+      wire.seen.forEach((sight) => seen.add(sight));
+      setState({ rows: [...wire.rows], seen: new Set(seen) });
+    };
+    clear.current = () => {
+      wire = new Wire();
+      show();
+    };
+    const stop = machine.tap((frame) => {
+      wire.add(frame, performance.now());
+      timer ||= window.setTimeout(show, 120);
+    });
+    return () => {
+      stop();
+      window.clearTimeout(timer);
+    };
+  }, [live]);
+  return { ...state, clear: () => clear.current() };
+}
+
+function Head({ x, right, fill }: { x: number; right: boolean; fill: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 10 12" className={cn("absolute top-1/2 h-3 w-2.5 -translate-y-1/2", fill, right ? "-translate-x-full" : "scale-x-[-1]")} style={{ left: `${x}%` }}>
+      <path d="M0 0 10 6 0 12Z" />
+    </svg>
+  );
+}
+
+function Arrow({ row, places }: { row: Row; places: Map<Station, number> }) {
+  const { line, fill } = look(row);
+  const from = places.get(row.from)!;
+  const targets = row.to === "all" ? [...places].filter(([s]) => s !== row.from && s !== "outside").map(([, x]) => x) : [places.get(row.to)!];
+  const ends = [from, ...targets];
+  const left = Math.min(...ends), right = Math.max(...ends);
+  const far = row.from === "outside" || row.to === "outside";
+  return (
+    <span aria-hidden className="absolute inset-x-0 bottom-1 h-3">
+      <span className={cn("absolute top-1/2 -translate-y-1/2", line, row.loaded ? "h-[5px]" : "h-0.5")} style={{ left: `${left}%`, width: `${right - left}%` }} />
+      <span className={cn("absolute top-1/2 size-2 -translate-1/2 rounded-full", line)} style={{ left: `${from}%` }} />
+      {far && <span className={cn("absolute top-1/2 size-2.5 -translate-1/2 rounded-full ring-2 ring-surface", line)} style={{ left: `${places.get("router")}%` }} />}
+      {targets.map((x) => <Head key={x} x={x} right={x > from} fill={fill} />)}
+    </span>
+  );
+}
+
+const spoken = (row: Row) => `${stations[row.from].name} to ${row.to === "all" ? "everyone" : stations[row.to].name}: ${row.label}`;
+
+function PacketRow({ row, ms, places, chosen, select }: { row: Row; ms: number; places: Map<Station, number>; chosen: boolean; select: () => void }) {
+  const from = places.get(row.from)!;
+  const ends = row.to === "all" ? [...places.values()] : [from, places.get(row.to)!];
+  const left = Math.min(...ends), right = Math.max(...ends);
+  // The words begin where the arrow does, on the side that leaves them the most room.
+  const anchor = left <= 100 - right ? { left: `${left}%` } : { right: `${100 - right}%` };
+  return (
+    <button type="button" aria-pressed={chosen} aria-label={spoken(row)} onClick={select}
+      className={cn("flex h-11 w-full items-stretch text-left", chosen ? "bg-accent-soft" : "hover:bg-sunken")}>
+      <span aria-hidden className="tabular w-11 shrink-0 self-end pb-0.5 pr-1.5 text-right text-xs text-ink-2 sm:w-14">{ms.toLocaleString("en-GB")}</span>
+      <span aria-hidden className="relative min-w-0 flex-1">
+        <span className="absolute top-1.5 flex max-w-full" style={anchor}>
+          <span className={cn("truncate rounded-sm px-1 text-xs leading-5 font-semibold sm:text-[13px]", look(row).ink, !chosen && "bg-surface")}>{row.label}</span>
+        </span>
+        <Arrow row={row} places={places} />
+      </span>
+    </button>
+  );
+}
+
+const hex = (n: number) => n.toString(16).padStart(2, "0");
+
+function Bytes({ row, parts }: { row: Row; parts: Layer[] }) {
+  const shown = Math.min(row.frame.length, 256);
+  return (
+    <div className="grid gap-2">
+      <p className="font-mono text-xs leading-6 [word-spacing:0.15em]">
+        {parts.filter((part) => part.start < shown).map((part) => (
+          <Fragment key={part.start}>
+            <span className={cn("box-decoration-clone rounded-sm px-0.5 py-0.5", levels[part.level].soft, levels[part.level].ink)}>
+              {Array.from(row.frame.subarray(part.start, Math.min(part.end, shown)), hex).join(" ")}
+            </span>{" "}
+          </Fragment>
+        ))}
+      </p>
+      {shown < row.frame.length && <p className="text-xs text-ink-2">The first {shown} of {row.frame.length.toLocaleString("en-GB")} bytes.</p>}
+    </div>
+  );
+}
+
+/** Each part inside the one that carries it. */
+function Nest({ parts }: { parts: Layer[] }) {
+  const [part, ...inner] = parts;
+  const { edge, ink } = levels[part.level];
+  return (
+    <div role="group" aria-label={part.name} className={cn("grid gap-1.5 rounded-md border-2 bg-surface p-2 sm:p-2.5", edge)}>
+      <p className={cn("text-[13px] font-bold", ink)}>{part.name}</p>
+      <dl className="flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] leading-snug [overflow-wrap:anywhere]">
+        {part.fields.map(([key, value], i) => (
+          <div key={i} className="flex gap-1.5">
+            <dt className="shrink-0 text-ink-2">{key}</dt>
+            <dd className="font-semibold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {part.text && <pre className="max-h-40 overflow-auto rounded-sm bg-sunken p-2 font-mono text-xs leading-snug whitespace-pre-wrap [overflow-wrap:anywhere]">{part.text}</pre>}
+      {inner.length > 0 && <Nest parts={inner} />}
+    </div>
+  );
+}
+
+function Details({ row }: { row: Row }) {
+  const [bytes, setBytes] = useState(false);
+  const parts = layers(row);
+  return (
+    <div role="region" aria-label="The chosen packet" className="grid gap-2.5 border-t-2 border-line bg-surface p-3 sm:px-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 text-sm font-bold [overflow-wrap:anywhere]">{row.count > 1 ? "The first of them" : row.label}</p>
+        <button type="button" aria-pressed={bytes} onClick={() => setBytes(!bytes)} className="shrink-0 rounded-md px-2 text-[13px] font-bold text-accent hover:bg-accent-soft">
+          {bytes ? "Hide the bytes" : "Show the bytes"}
+        </button>
+      </div>
+      {bytes && <Bytes row={row} parts={parts} />}
+      <Nest parts={parts} />
+    </div>
+  );
+}
+
+export function WireView({ gate, hide = ["ntp"] }: WireViewProps) {
+  const { phase, hosts } = useMachine();
+  const live = phase === "ready";
+  const { rows: heard, seen, clear } = useWire(live);
+  const [hidden, setHidden] = useState<Kind[]>(hide);
+  const [picked, setPicked] = useState<number>();
+  const box = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+
+  const all = live ? heard : example();
+  const rows = all.filter((row) => !hidden.includes(row.kind));
+  const row = picked === undefined ? undefined : rows.find((r) => r.id === picked);
+  const present = order.filter((s) => (s === "desk" ? !live || hosts.includes("desk") : s !== "stranger") || all.some((r) => r.from === s || r.to === s));
+  const places = new Map(present.map((s, i) => [s, ((i + 0.5) / present.length) * 100]));
+  const last = rows[rows.length - 1];
+
+  // Stay at the newest packet, unless the learner has scrolled up to an older one.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el && live && follow.current) el.scrollTop = el.scrollHeight;
+  }, [last, live]);
+
+  return (
+    <div className="min-w-0" data-enter-passthrough>
+      {gate && <Gate done={live && seen.has(gate)} hint={hints[gate.split(":")[0]]} />}
+      <Stage title="On the wire" aspect="auto" backdrop="plain" className={labControls} controlColumns={1}
+        status={live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Recorded example" }}
+        onReset={live && heard.length ? () => { clear(); setPicked(undefined); follow.current = true; } : undefined}
+        caption={<>
+          {phase === "failed" && `${machineFailed} `}
+          Every packet on the lab&apos;s network, with the milliseconds since the first of its group. A thick line carries data. Select a packet to open it.
+        </>}
+        controls={
+          <div role="group" aria-label="Kinds of packet shown" className="flex flex-wrap gap-1.5">
+            {kinds.map(({ kind, name, line }) => {
+              const on = !hidden.includes(kind);
+              return (
+                <button key={kind} type="button" aria-pressed={on} onClick={() => setHidden(on ? [...hidden, kind] : hidden.filter((k) => k !== kind))}
+                  className={cn("flex items-center gap-1.5 rounded-full border-2 px-3 text-[13px] font-bold", on ? "border-line-strong text-ink" : "border-line text-ink-3")}>
+                  <span aria-hidden className={cn("size-2.5 rounded-full", on ? line : "bg-line-strong")} />
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+        }>
+        <div className="flex border-b-2 border-line bg-surface py-2">
+          <span className="w-11 shrink-0 self-end pr-1.5 text-right text-xs text-ink-2 sm:w-14">ms</span>
+          <div className="flex flex-1">
+            {present.map((s) => (
+              <span key={s} className="min-w-0 flex-1 text-center leading-tight">
+                <strong className={cn("inline-block max-w-full truncate rounded-sm px-1.5 py-0.5 font-mono text-xs sm:px-2 sm:text-[13px]", s === "desk" || s === "gull" ? "bg-panel text-panel-ink" : "bg-sunken text-ink")}>{s === "outside" ? "outside" : stations[s].name}</strong>
+                <span className="tabular block text-[11px] text-ink-2 sm:text-xs">{stations[s].address}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+        <div ref={box} role="region" aria-label="Packets, oldest first" tabIndex={0} className="relative h-[21rem] overflow-y-auto overscroll-contain"
+          onScroll={(e) => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; }}>
+          <div className="relative min-h-full">
+            <div aria-hidden className="pointer-events-none absolute inset-y-0 left-11 right-0 sm:left-14">
+              {[...places].map(([s, x]) => <span key={s} className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-line" style={{ left: `${x}%` }} />)}
+            </div>
+            <div className="relative">
+              {bursts(rows).map(({ row: r, ms, first }, i) => (
+                <div key={r.id} className={cn(first && i > 0 && "border-t-2 border-dashed border-line-strong")}>
+                  <PacketRow row={r} ms={ms} places={places} chosen={r.id === picked} select={() => setPicked(r.id === picked ? undefined : r.id)} />
+                </div>
+              ))}
+            </div>
+            {!rows.length && (
+              <p className="absolute inset-x-6 top-1/3 mx-auto max-w-xs bg-surface p-3 text-center text-sm text-ink-2">
+                {all.length ? "Every kind that has passed is switched off below." : "Nothing has passed yet. Run a command in the terminal and its packets appear here."}
+              </p>
+            )}
+          </div>
+        </div>
+        {row && <Details key={row.id} row={row} />}
+      </Stage>
+    </div>
+  );
+}

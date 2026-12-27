@@ -209,6 +209,7 @@ export class LabNetwork {
   private readonly owners = new Map<string, Port>();
   private readonly connections = new Map<string, Connection>();
   private readonly probes = new Map<number, Pending>();
+  private readonly taps = new Set<(frame: Uint8Array) => void>();
   private sequence = 1;
   private source = 49152;
 
@@ -232,7 +233,24 @@ export class LabNetwork {
     };
   }
 
+  /** Hear every frame on the segment, once, as a card in promiscuous mode does. Gives back a function that stops. */
+  tap(listener: (frame: Uint8Array) => void): () => void {
+    this.taps.add(listener);
+    return () => this.taps.delete(listener);
+  }
+
+  private heard(frame: Bytes) {
+    for (const tap of this.taps) tap(frame.slice());
+  }
+
+  /** Put a frame of the router's or the far host's in front of one machine. */
+  private deliver(vm: Port, frame: Bytes) {
+    this.heard(frame);
+    vm.bus.send("net0-receive", frame);
+  }
+
   private forward(frame: Bytes, sender?: Port) {
+    this.heard(frame);
     const owner = this.owners.get(frame.subarray(0, 6).join(":"));
     for (const port of this.ports) {
       if (port !== sender && (!owner || port === owner)) port.bus.send("net0-receive", frame);
@@ -248,11 +266,11 @@ export class LabNetwork {
     if (!same(dst, mac(gateway)) && !same(dst, mac(stranger))) {
       this.forward(frame, vm);
       if (!same(dst, broadcast)) return;
-    }
+    } else this.heard(frame);
     if (read16(frame, 12) === 0x806) {
       if (frame.length < 42 || read32(frame, 14) !== 0x10800 || read16(frame, 18) !== 0x604 || !same(frame.subarray(22, 28), src)) return;
       const from = read32(frame, 28), to = read32(frame, 38);
-      if (read16(frame, 20) === 1 && (to === gateway || to === stranger)) vm.bus.send("net0-receive", arp(to, from, src));
+      if (read16(frame, 20) === 1 && (to === gateway || to === stranger)) this.deliver(vm, arp(to, from, src));
       if (read16(frame, 20) === 2 && to === stranger && same(dst, mac(stranger))) this.resolved(from, src);
       return;
     }
@@ -272,9 +290,9 @@ export class LabNetwork {
     const reply = (host: number, protocol: number, data: Bytes) => {
       const response = packet(src, host, from, protocol, data);
       if (host === outside) setTimeout(() => {
-        if (this.ports.has(vm)) vm.bus.send("net0-receive", response);
+        if (this.ports.has(vm)) this.deliver(vm, response);
       }, 8);
-      else vm.bus.send("net0-receive", response);
+      else this.deliver(vm, response);
     };
     const error = (host: number, type: number, code: number) => {
       if (ip[9] === ICMP && body[0] !== 8) return;

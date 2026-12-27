@@ -257,6 +257,9 @@ export const machine = {
     }
   },
 
+  /** Hear every frame on the lab's network. Gives back a function that stops. */
+  tap: (listener: (frame: Uint8Array) => void): (() => void) => network.tap(listener),
+
   redraw: (host: Host = "gull"): void => computers[host].redraw(),
 
   resize: (cols: number, rows: number, host: Host = "gull"): void => computers[host].resize(cols, rows, state.phase === "ready"),
