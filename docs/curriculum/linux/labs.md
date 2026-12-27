@@ -515,11 +515,11 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 19.4 | | The module the task names loads at boot from `/etc/modules-load.d/`; the sysctl value is persistent and in force | |
 | 19.5 | | `/dev/station-sensor` points at `ttyS1` through a rule in `/etc/udev/rules.d/`; `station.conf` uses it and the collector still writes | `serial` |
 | 19.6 | | None (an article) | |
-| 20.1 | | The service the task names binds its port as `station` with only `CAP_NET_BIND_SERVICE` in its effective set (`/proc/PID/status`) | |
+| 20.1 | | The display's line comes from port 17; what listens or answers is not root's and has at most `CAP_NET_BIND_SERVICE` in its effective and bounding sets | |
 | 20.2 | | No check | |
-| 20.3 | | station-api's AppArmor profile is in enforce mode; the API answers; under the profile (`aa-exec`) reading `/etc/shadow` is denied | |
+| 20.3 | | `station-files` runs under an AppArmor profile in enforce mode, hands out a reading, and hands out nothing outside the readings on any spelling of the path | |
 | 20.4 | | None (an article) | |
-| 20.5 | auditd enabled | The watch on `/etc/station` with the task's key is loaded and persistent in `/etc/audit/rules.d/`; `ausearch -k` finds the learner's own test event | |
+| 20.5 | auditd installed, not enabled | The rule on `/etc/station` with the task's key is loaded and persistent in `/etc/audit/rules.d/`; `ausearch -k` finds the learner's own test event | |
 | 21.1 | | A process in its own UTS and PID namespaces with the host name `box`, found with `lsns` and `nsenter` | |
 | 21.2 | | The slice the task names, with its memory, CPU and process limits; announced: a fork bomb inside it stops at `pids.max` | |
 | 21.3 | | A namespace that reaches `outside.test` through a veth pair, a bridge and NAT on `gull`; forwarding on; the masquerade rule present | |

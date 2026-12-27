@@ -20,6 +20,12 @@ const TO = join(ROOT, "content/linux-facts.ts");
 
 /** What each source is, and who wrote or published it. */
 const TITLES = {
+  // Access control
+  "https://github.com/fedora-selinux/selinux-policy": ["The SELinux policy of Fedora", "its source on GitHub; the rules of Fedora 45 were counted by us"],
+  "https://man7.org/linux/man-pages/man7/capabilities.7.html": ["capabilities(7)", "Linux man-pages"],
+  "https://lwn.net/Articles/486306/": ["CAP_SYS_ADMIN: the new root", "Michael Kerrisk, LWN.net, 14 March 2012"],
+  "https://source.android.com/docs/security/features/selinux": ["Security-Enhanced Linux in Android", "Android Open Source Project"],
+  "https://www.redhat.com/en/blog/latest-container-exploit-runc-can-be-blocked-selinux": ["Latest container exploit (runc) can be blocked by SELinux", "Dan Walsh, Red Hat, 28 February 2019"],
   // SSH and the web
   "https://www.openssh.org/history.html": ["Project history", "OpenSSH"],
   "https://www.openssh.org/pq.html": ["OpenSSH: post-quantum cryptography", "OpenSSH"],
