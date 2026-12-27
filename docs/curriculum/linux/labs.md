@@ -398,7 +398,7 @@ Build and measure these first, in Chromium, Firefox and WebKit, on a mid-range l
 | `tls-proxy` | 13.4 | nginx serves HTTPS with a certificate from the learner's CA and passes `/api/` on; `curl --cacert` from `desk` gets JSON; TLS 1.3 negotiated | If the handshake is too slow (over 3 s), use an ECDSA P-256 key, which the spike's `openssl` test already used |
 | `ansible-speed` | 16.2 to 16.4 | 16.4's reference playbook runs from `desk` against `gull` in under 4 minutes, a second run in under 2 | Pipelining on, facts cached in a JSON file, `gather_subset: min`; if still too slow, 16.2 and 16.3 run each task file on its own, and 16.4 is checked in stages so a long run can be left and resumed |
 | `kexec` | 19.2, 19.3 | `systemctl kexec` boots `/boot/vmlinuz-6.1.0-59-686` with a changed command line and the learner's initramfs | The page shows a boot screen with the kernel command line, which the learner can edit, and cold-boots the emulator (25 to 28 s measured). For 19.3 the agent first sends the learner's `/boot/initrd.img-6.1.0-59-686` to the page, which boots with it. 19.2 uses this screen in either case, because its task starts with `sudo` broken |
-| `perf-record` | 22.4 | `perf record -g` on station-api under load, then `perf report` shows its functions | `perf stat` with software events, which works, plus `strace -c`; the sampling profile becomes a captured transcript and flame graph from a 64-bit machine, labelled as such |
+| `perf-record` (works, 28 December 2026) | 22.4 | `perf record -g` on station-api under load, then `perf report` shows its functions | `perf stat` with software events, which works, plus `strace -c`; the sampling profile becomes a captured transcript and flame graph from a 64-bit machine, labelled as such |
 
 ---
 
