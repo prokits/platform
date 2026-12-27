@@ -20,6 +20,10 @@ const TO = join(ROOT, "content/linux-facts.ts");
 
 /** What each source is, and who wrote or published it. */
 const TITLES = {
+  // Incidents
+  "https://sre.google/sre-book/effective-troubleshooting/": ["Site Reliability Engineering, chapter 12: Effective Troubleshooting", "Google, 2016"],
+  "https://sre.google/sre-book/postmortem-culture/": ["Site Reliability Engineering, chapter 15: Postmortem Culture", "Google, 2016"],
+  "https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/": ["Details of the Cloudflare outage on July 2, 2019", "John Graham-Cumming, Cloudflare, 12 July 2019"],
   // Access control
   "https://github.com/torvalds/linux/commit/91562895f8030cb9a0470b1db49de79346a69f91": ["ext4: properly sync file size update after O_SYNC direct IO", "Jan Kara's change, 13 October 2023"],
   "https://github.com/torvalds/linux/commit/936e114a245b6e38e0dbf706a67e7611fc993da1": ["iomap: update ki_pos a little later in iomap_dio_complete", "Christoph Hellwig's change, 1 June 2023"],

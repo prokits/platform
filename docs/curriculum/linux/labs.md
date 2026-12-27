@@ -530,8 +530,8 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 22.3 | a writer that saturates the disk | The writer's unit has the I/O limit the task sets; machine answers from `iostat` | |
 | 22.4 | | Machine answers from `perf stat` (and `perf report` if `perf-record` works) | `perf-record` |
 | 23.1 | | No check | |
-| 23.2 | three snapshots, `23.2a-start` to `23.2c-start`, each with one fault the chapter file defines | Each machine's service restored and its cause removed | |
-| 23.3 | announced faults injected while the learner works | Each fault fixed; `~/incident.md` exists with the headings the task lists (headings only, never the prose) | |
+| 23.2 | `internals-start`; `patient 1` to `patient 3` each break one thing (chapter file) | Each machine's service restored and its cause removed | |
+| 23.3 | `drill-start`: the afternoon of a real fault; alarms from a real monitor while the learner works | Each fault fixed; `~/incident.md` exists with the headings the task lists (headings only, never the prose) | |
 | 23.4 | | None (an article) | |
 
 ---
