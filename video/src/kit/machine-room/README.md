@@ -36,6 +36,12 @@ Place `ZombieEntry` on the kernel slab after the process closes its descriptors.
 - `EthernetFrame` is a 952 by 356 px orange tray. Supply the next machine's short `name` and `mac`, or `name="next hop"` without `mac` if the address is unknown. Put `IpPacket` at (0, 0) inside it. Move both by moving the tray.
 - `IpPacket` takes the final `name`, `address` and initial `ttl`. Put a payload label at (-405, 79), aligned to the start, to the left of the counter. Animate `decrement` from 0 to 1 to roll the counter down once. For a frame change, draw the packet after the tray at the same origin and move only the tray. The colours match the course's live wire view.
 
+## Netfilter
+
+- Centre `HookPlate` above a channel in the kernel. It is 90 px high before the edge. Set `selected` when the packet reaches the hook.
+- Hang `RuleSheet` by its top left. The two rings extend 25 px above it. Each rule takes an array of lines, up to 29 characters on the first and 28 on the second. The sheet is 1140 px wide. Allow 127 px plus 75 per rule and 56 per extra line, including the separate policy recess.
+- Move `cursor` from one zero-based row to the next. Stop on the deciding row and set `accepted`, or move to `rules.length` to drop by policy. Use `-1` for an untouched sheet. V10 keeps the packet, lookup, log and waiting clock local to the film.
+
 ## Encrypted connections and signatures
 
 - Centre `SealedConnection` over `NetworkTrack`. Its `width` is the distance between the collar centres. Allow another 30 px at either end and 130 px below the travel line. Animate `seal` from 0 to 1, then draw messages on top, as if looking through a cutaway.

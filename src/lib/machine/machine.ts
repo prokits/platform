@@ -13,7 +13,7 @@ import { useSyncExternalStore } from "react";
 import type { CheckResult } from "./checks";
 import { Computer } from "./computer";
 import { type Kept, forget, keep, recall } from "./keep";
-import { LabNetwork } from "./network";
+import { LabNetwork, type Probe, type ProbeResult } from "./network";
 import { type LabFiles, type Run, hostsOf, placeLab, runAnswer, runCheck, runScript } from "./scripts";
 import { type Host, type MachineName, machineFor } from "./states";
 
@@ -271,6 +271,12 @@ export const machine = {
     const { engine } = computers[on];
     if (!engine) throw new Error(state.message || "The machine is off.");
     return engine.run(script, rest);
+  },
+
+  /** A stranger on the network sends one packet to a machine. Says what comes back. */
+  async probe(what: Probe): Promise<ProbeResult> {
+    await machine.start();
+    return network.probe(what);
   },
 
   async check(name: string): Promise<CheckResult> {

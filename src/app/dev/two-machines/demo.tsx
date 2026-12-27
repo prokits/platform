@@ -6,6 +6,7 @@ import { MachineAnswer } from "@/components/linux/machine/machine-answer";
 import { MachineDock } from "@/components/linux/machine/dock";
 import { TaskCheck } from "@/components/linux/machine/task-check";
 import { DeskBrowser } from "@/components/linux/desk-browser";
+import { NetfilterPath } from "@/components/linux/netfilter-path";
 import { RouteTable } from "@/components/linux/route-table";
 import { WireView } from "@/components/linux/wire-view";
 import { Button } from "@/components/ui/button";
@@ -62,6 +63,7 @@ export function Demo({ lib }: { lib: string }) {
           </div>
           <output data-state className="font-mono text-sm">{`${state.phase} ${state.item} ${state.hosts.join("+")} ${state.busy ? "busy" : "idle"}`}</output>
           <DeskBrowser gate="reading" />
+          <NetfilterPath gate="both" />
           <RouteTable on="desk" gate />
           <WireView gate="handshake:80" />
           <WireView file="~/web.pcap" on="desk" gate="http" />

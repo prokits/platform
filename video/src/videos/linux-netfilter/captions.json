@@ -1,0 +1,128 @@
+[
+  {
+    "text": "Who can reach port 22 on gull?",
+    "startMs": 0,
+    "endMs": 5000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Incoming packets pass fixed points called hooks.\nFirst comes prerouting.",
+    "startMs": 5000,
+    "endMs": 11500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "For gull or passing through?\nPackets for gull reach input.",
+    "startMs": 11500,
+    "endMs": 17500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Your input rules run in order.\nThe first decision wins.",
+    "startMs": 17500,
+    "endMs": 23000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "New connection. It came from outside gull.",
+    "startMs": 23000,
+    "endMs": 28500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The trusted set contains only desk.",
+    "startMs": 28500,
+    "endMs": 33500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Port 22 matches neither 80 nor 443.",
+    "startMs": 33500,
+    "endMs": 38500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The last rule logs the packet, then continues.",
+    "startMs": 38500,
+    "endMs": 44000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "No rule decided. The chain's policy drops the packet.",
+    "startMs": 44000,
+    "endMs": 49500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "No reply. The stranger waits. sshd sees nothing.",
+    "startMs": 49500,
+    "endMs": 54500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Now desk tries the same port.",
+    "startMs": 54500,
+    "endMs": 59000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Another new connection, again through eth0.",
+    "startMs": 59000,
+    "endMs": 63500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Rule three lets desk reach sshd.\nThe search stops.",
+    "startMs": 63500,
+    "endMs": 69000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "gull replies. The kernel records both addresses and ports.",
+    "startMs": 69000,
+    "endMs": 75000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The next packet matches the entry.\nRule one is enough.",
+    "startMs": 75000,
+    "endMs": 80500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "gull asks the name server. The kernel remembers.",
+    "startMs": 80500,
+    "endMs": 86000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Rule one accepts the reply.\nNo rule names port 53.",
+    "startMs": 86000,
+    "endMs": 91500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Other hooks handle packets gull forwards or sends.",
+    "startMs": 91500,
+    "endMs": 98000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

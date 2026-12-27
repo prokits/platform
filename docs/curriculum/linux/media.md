@@ -45,6 +45,9 @@ The robotics course has its practice arena. The Linux course has a **machine roo
 | A signature | A ticket bearing the signer's stamped pattern. Its notches fit the tabs on the data it signs, not those of a different session | white, orange stamp, yellow session tag |
 | Login | Two shutters on the server open onto the account name only after the signature passes | ink, green for entry, red for refusal |
 | A routing table | Two lines recessed into the kernel slab. A yellow strip picks out the matching route | `--wall`, `--mark` |
+| Netfilter hooks | Fixed name plates with a bent hook above the packet track in the kernel. A switch selects local delivery or forwarding | cyan, yellow at the selected hook |
+| An input chain | A hanging sheet with numbered rules. A yellow strip moves down it. The policy sits separately in the slab, without a number | white, green for acceptance, red for a drop |
+| A tracked packet | A green parcel with addresses, ports and TCP flags in place of the hop counter. A matching entry sits in the kernel's connection table. A clock on an empty track means the sender is still waiting | green, ink, cyan |
 | ARP | A question ticket for every neighbour, a single reply ticket with the hardware address | cyan, ink |
 | A parcel | A green IP packet sits in the recess of an orange Ethernet frame. The packet carries the destination IP address and a time to live counter. The frame carries the next machine's MAC address | green and orange as in `<WireView>` |
 | A signal | A small flag thrown at a process | orange |
@@ -251,16 +254,34 @@ The counts are handshake message lengths from the lab, not packet sizes. The fil
 
 **Fallback.** `<TlsChain>` (section 5.2) on the learner's own certificates.
 
-### V10 `netfilter`: A packet through netfilter (14.3, step 3, 80 s)
+### V10 `netfilter`: A packet through netfilter (14.3, step 3, 98 s)
+
+[Film](../../../public/media/video/linux-netfilter.mp4) | [Poster](../../../public/media/video/linux-netfilter.jpg) | [Captions](../../../video/src/videos/linux-netfilter/captions.json)
+
+The hooks are fixed points in the kernel on `gull`. The sheet hanging from `input` is the administrator's chain. It shows the five rules used for the lab trace, not the full ruleset the learner writes later. The trace gives `continue` for the log rule and `drop` for the policy. An `accept` ends this chain, not necessarily all processing at the hook.
+
+The `sshd` block marks its listening socket. The kernel answers the SYN, not the SSH process. The table shows the original direction of each connection. On the ACK the TCP entry reads `tcp ESTABLISHED src=10.20.0.3 dst=10.20.0.2 sport=45502 dport=22`. The name server's port is the destination of the question and the source of the answer.
 
 | # | Time | Picture | Caption |
 |---|---|---|---|
-| 1 | 0 to 10 | A parcel from 10.20.0.66 to `gull` port 22 arrives at `eth0` | "A packet arrives for gull, port 22, from an address nobody knows." |
-| 2 | 10 to 22 | It passes a checkpoint labelled `prerouting`, then a routing decision: "for this machine" | "The kernel decides whether the packet is for this machine or passing through." |
-| 3 | 22 to 44 | At the `input` checkpoint, the learner's nftables chain unrolls as a list of rules: `ct state established,related accept`, `iif lo accept`, `ip saddr 10.20.0.3 tcp dport 22 accept`, policy `drop`. The parcel tries each in turn | "Rules are tried in order. The first one that decides wins." |
-| 4 | 44 to 56 | No rule matches; the policy drops it; the parcel turns red and vanishes. No reply is sent | "Nothing matches, so the policy drops it. The sender hears nothing." |
-| 5 | 56 to 70 | A second parcel from `desk` to port 22 matches the third rule and reaches `sshd` | "From desk, the third rule accepts it." |
-| 6 | 70 to 80 | Pull back: the other hooks, `forward`, `output` and `postrouting`, shown faintly | "Forwarded and outgoing packets pass other hooks. Chapter 21 uses forward." |
+| 1 | 0 to 5 | A TCP SYN crosses from `stranger` (`10.20.0.66:49152`) to `gull` (`10.20.0.2:22`) | "Who can reach port 22 on gull?" |
+| 2 | 5 to 11.5 | Inside `gull`, the packet travels from `eth0` to `prerouting` | "Incoming packets pass fixed points called hooks. First comes prerouting." |
+| 3 | 11.5 to 17.5 | At the fork the packet takes the local track to `input`. `sshd` waits beyond it | "For gull or passing through? Packets for gull reach input." |
+| 4 | 17.5 to 23 | Hang five numbered rules above the unnumbered policy. Pick out the first line | "Your input rules run in order. The first decision wins." |
+| 5 | 23 to 28.5 | `ct state established,related accept` finds a new connection. `iif "lo" accept` sees `eth0` | "New connection. It came from outside gull." |
+| 6 | 28.5 to 33.5 | `ip saddr @trusted tcp dport 22 accept` compares the sender with the sole entry, `10.20.0.3` | "The trusted set contains only desk." |
+| 7 | 33.5 to 38.5 | Compare the destination with `tcp dport { 80, 443 } accept` | "Port 22 matches neither 80 nor 443." |
+| 8 | 38.5 to 44 | `log prefix "dropped: "` writes one entry. The packet stays put beside `Continue` | "The last rule logs the packet, then continues." |
+| 9 | 44 to 49.5 | The strip leaves the sheet. `policy drop` turns red. The packet disappears into the slab | "No rule decided. The chain's policy drops the packet." |
+| 10 | 49.5 to 54.5 | The clock runs. The track stays empty | "No reply. The stranger waits. sshd sees nothing." |
+| 11 | 54.5 to 59 | A SYN from `desk` (`10.20.0.3:45502`) crosses to `gull:22` | "Now desk tries the same port." |
+| 12 | 59 to 63.5 | The strip visits the same first two rules | "Another new connection, again through eth0." |
+| 13 | 63.5 to 69 | This time the sender matches `@trusted`. Rule three turns green, the rest fade and the SYN reaches the listening socket | "Rule three lets desk reach sshd. The search stops." |
+| 14 | 69 to 75 | A SYN with ACK returns to port `45502`. Show the two ends in the connection table | "gull replies. The kernel records both addresses and ports." |
+| 15 | 75 to 80.5 | The ACK from `desk` matches the established connection. Only rule one lights up | "The next packet matches the entry. Rule one is enough." |
+| 16 | 80.5 to 86 | A DNS question travels from `gull` to `10.20.0.1:53`. Show its table entry | "gull asks the name server. The kernel remembers." |
+| 17 | 86 to 91.5 | The reply from `10.20.0.1:53` matches the question in reverse. Stop at rule one | "Rule one accepts the reply. No rule names port 53." |
+| 18 | 91.5 to 98 | Pull back. The lower branch passes `forward`. The track from `output` joins it before `postrouting` | "Other hooks handle packets gull forwards or sends." |
 
 **Fallback.** `<NetfilterPath>` (section 5.2) on the learner's own ruleset.
 
@@ -435,7 +456,7 @@ Built once in `src/components/linux/`, used by several items. Each reads the lea
 | `<RouteTable>` | Built. The routing table of `desk` or `gull`, longest prefix first; type a destination and see bit by bit which routes fit and which decides | `ip -json addr`, `ip -json route` | 11.1, 11.5, 21.3 | 4 |
 | `<DeskBrowser>` | Built. A browser on `desk`: the page as `desk` gets it, error pages, certificate refusals, and the list of requests with their headers | curl on `desk`, headers and bodies in base64 | 11.3, 11.5, 13.2, 13.4, 14.3, 16.4 | 4 |
 | `<WireView>` | Built. Every frame on the lab's network as it passes, as a ladder between the computers; one opened shows Ethernet, IP, TCP or UDP and the payload inside each other, with the bytes. With `file`, the same for a capture that `tcpdump -w` made | the page's own network, or a capture file on the machine | 11.1 to 11.5, 12.1, 13.1, 13.3, 14.3 | 4 |
-| `<NetfilterPath>` | The learner's nftables ruleset as chains on netfilter's hooks; send a test packet and watch which rule decides | `nft -j list ruleset` | 14.3, 21.3 (V10 fallback) | 4 |
+| `<NetfilterPath>` (built) | The learner's nftables ruleset as chains on netfilter's hooks; send a real packet and see which rule decides | `nft list ruleset`, `nft monitor trace` | 14.3, 21.3 (V10 fallback) | 4 |
 | `<TlsChain>` | A certificate chain from the learner's own certificates: names, issuers, dates, the signature on each link | `openssl x509 -text` on the certificates made in 13.4 | 13.3, 13.4 (V9 fallback) | 4 |
 | `<TraceView>` | An strace output file with each line explained (call, arguments, result, error), failures marked, and a filter by call class | a trace file on the machine | 17.2, 17.3, 17.4, 23.2 | 5 |
 | `<MemoryMap>` | A process's 32-bit address space from `/proc/PID/maps`, by region, with resident and shared sizes | `/proc/PID/maps`, `/proc/PID/smaps_rollup` | 17.4, 18.1, 18.2 (V12 fallback) | 5 |
