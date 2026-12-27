@@ -28,3 +28,10 @@ The default block is 310 × 176 before its edge. Increase width for a longer nam
 Pass `image={{}}` to `ProcessBlock` for a split plate and a violet memory strip extending 62 px above it. The tiles show matching contents, not physical copies of pages. Set `image={{ replaceWith: "ls", progress }}` to roll the name and memory together from 0 to 1 without moving the PID or tabs. V6 uses width 400, size 52 and the space below the plate for a role or sleep indicator.
 
 Place `ZombieEntry` on the kernel slab after the process closes its descriptors. Its recess is 560 × 234. Centre a separate `CallToken` at (280, 151) locally so the parent can take the status before the entry disappears.
+
+## Network
+
+- `ServerCase` is centred on its face, 462 px wide. Allow 147 px above the centre for the vents and 130 px below for the shadow. Pass `name` and `address`, `active` for the blue case and `receiving` for the yellow lamp.
+- Draw `NetworkTrack` behind the cases. Its `y` is the travel line. `sockets` holds the local x coordinates from left to right and `rise` takes the leads up behind the cases. Use two tracks ending under opposite sides of a router for separate networks.
+- `EthernetFrame` is a 952 by 356 px orange tray. Supply the next machine's short `name` and `mac`, or `name="next hop"` without `mac` if the address is unknown. Put `IpPacket` at (0, 0) inside it. Move both by moving the tray.
+- `IpPacket` takes the final `name`, `address` and initial `ttl`. Put a payload label at (-405, 79), aligned to the start, to the left of the counter. Animate `decrement` from 0 to 1 to roll the counter down once. For a frame change, draw the packet after the tray at the same origin and move only the tray. The colours match the course's live wire view.

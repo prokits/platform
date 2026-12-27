@@ -33,8 +33,11 @@ The robotics course has its practice arena. The Linux course has a **machine roo
 | A journal entry | A white name label paired with a yellow inode size tag. A green seal with a tick marks a commit. Replay carries the pair into the books | `--surface`, `--mark`, green |
 | File contents | A batch of cyan tiles with short ink lines. Matching seats in kernel memory and on the open disk show where the bytes are | cyan, ink |
 | Memory | A strip of numbered page tiles; a process's view of memory is a violet ghost strip above it, linked to the real tiles | ink tiles, violet for virtual |
-| A machine (`gull`, `desk`, the router) | A small server case with its name on the front, standing on a table | `--surface` with edge |
-| The network | A track on the table between machines; packets are parcels with an address label (IP) and a shipping label (MAC) | cyan parcels |
+| A machine (`gull`, `desk`, the router) | A vented server case with a name plate, address and receive lamp | `--surface` with edge, blue for the sender |
+| The network | A track on the table with a socket for each machine. A router has a separate socket for each network | ink track, cyan sockets |
+| A routing table | Two lines recessed into the kernel slab. A yellow strip picks out the matching route | `--wall`, `--mark` |
+| ARP | A question ticket for every neighbour, a single reply ticket with the hardware address | cyan, ink |
+| A parcel | A green IP packet sits in the recess of an orange Ethernet frame. The packet carries the destination IP address and a time to live counter. The frame carries the next machine's MAC address | green and orange as in `<WireView>` |
 | A signal | A small flag thrown at a process | orange |
 | A namespace | A tinted glass box around processes, through which they see a different set of things | cyan glass, as in the design system |
 
@@ -158,14 +161,26 @@ On the course machine the C library implements `fork` with `clone`. The trace sh
 
 ### V7 `desk-to-gull`: A request from `desk` to `gull` (11.1, step 5, 80 s)
 
+[Film](../../../public/media/video/linux-desk-to-gull.mp4) | [Poster](../../../public/media/video/linux-desk-to-gull.jpg) | [Captions](../../../video/src/videos/linux-desk-to-gull/captions.json)
+
+Follow the first packet for port 80, not a successful HTTP exchange. The names have already been resolved and `desk` needs to learn both neighbours' hardware addresses. The two labels show destinations. The lab does not expose the hardware address beyond `gw`, so the new label says "next hop". The TCP handshake belongs to 11.3 and 11.4.
+
 | # | Time | Picture | Caption |
 |---|---|---|---|
-| 1 | 0 to 10 | Two server cases on a table, `desk` 10.20.0.3 and `gull` 10.20.0.2, and the router 10.20.0.1, joined by a track | "desk wants a page from 10.20.0.2." |
-| 2 | 10 to 22 | Inside `desk`, a routing table card: `10.20.0.0/24 dev eth0` is highlighted | "Its routing table says 10.20.0.2 is on the local network, so no router is needed." |
-| 3 | 22 to 36 | `desk` shouts a parcel to every machine: "Who has 10.20.0.2?". Only `gull` answers with its MAC address | "To send on Ethernet it needs gull's hardware address. ARP asks everyone; gull answers." |
-| 4 | 36 to 52 | A parcel with two labels, IP (10.20.0.3 to 10.20.0.2, port 80) and MAC (desk to gull), travels to `gull`; `gull`'s kernel answers SYN with SYN-ACK; `desk` sends ACK | "The TCP handshake: three parcels, and a connection exists." |
-| 5 | 52 to 68 | Second case: `desk` sends to 192.0.2.10, off the network. The parcel's MAC label says "router" while the IP label still says 192.0.2.10; at the router the MAC label is replaced | "For a host elsewhere, the IP address stays the same all the way. The MAC address changes at every hop." |
-| 6 | 68 to 80 | Both labels side by side | "IP says where the packet is going. MAC says which machine carries it next." |
+| 1 | 0 to 5 | Type `curl http://gull/`. The track between `desk`, `gw` and `gull` is empty | "How does desk reach port 80 on gull?" |
+| 2 | 5 to 11 | Highlight `10.20.0.0/24 dev eth0` for `10.20.0.2`. The slab reads "On eth0, no router" | "First, desk checks its routing table. It can reach gull directly." |
+| 3 | 11 to 17 | A cyan question reaches both neighbours. Both lamps light | "ARP asks everyone on the local network: who has 10.20.0.2?" |
+| 4 | 17 to 23.5 | One ticket travels back from `gull`: `10.20.0.2 is at 00:22:15:6e:7a:d4` | "Only gull replies with its hardware address, also called a MAC address." |
+| 5 | 23.5 to 29 | Beside `desk` and its `eth0` plate, lower the green packet into the orange recess | "desk puts the IP packet inside an Ethernet frame." |
+| 6 | 29 to 35 | Both labels say `gull`. The frame crosses the shared track and only the lamp on `gull` lights | "Both addresses point to gull. The frame goes straight there." |
+| 7 | 35 to 40 | Type `curl http://outside.test/`. The router joins two separate tracks | "What if the destination is outside.test?" |
+| 8 | 40 to 46 | Highlight `default via 10.20.0.1 dev eth0` for `192.0.2.10` | "This time the default route picks the router." |
+| 9 | 46 to 52 | Back on the local track, ARP asks for `10.20.0.1`. Only `gw` replies, with `02:00:0a:14:00:01` | "Now desk needs the router's MAC address." |
+| 10 | 52 to 58 | Stop under `gw`. Its MAC address is on the orange frame, `outside.test` and `192.0.2.10` on the green packet | "The frame goes to the router. The packet is for outside.test." |
+| 11 | 58 to 63 | Slide the orange frame away. Leave the green packet in place | "The router removes the Ethernet frame." |
+| 12 | 63 to 68 | Only the counter rolls, from 64 to 63 | "Time to live (TTL) drops by one." |
+| 13 | 68 to 74 | Fit a fresh frame marked "next hop" around the packet and send it along the second track | "A new frame carries the packet to the next hop." |
+| 14 | 74 to 80 | Compare both frames side by side. Both packets still say `192.0.2.10` | "IP names the destination. MAC changes at each hop." |
 
 **Fallback.** `<RouteTable>` and `<WireView>` (section 5.2) on the learner's own capture.
 

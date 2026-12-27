@@ -29,6 +29,9 @@ docker run --rm --privileged --platform linux/386 -v "${LAB_OUT:-$PWD/out}/admin
   h=/r/home/pat/.bash_history; touch -r $h /tmp/when; sed -i "s/disktest bs=1M count=[0-9]*/disktest bs=1M count=$size/" $h; touch -r /tmp/when $h
   grep disktest $h
 
+  # The keys of the SSH server were made while the image was built, under that name.
+  for f in $(grep -rl buildkitsandbox /r/etc); do touch -r $f /tmp/when; sed -i "s/@buildkitsandbox/@gull/" $f; touch -r /tmp/when $f; echo "$f"; done
+
   # The course image is made from a container image, and those tell apt to throw its caches away. A server keeps them.
   for f in /r/etc/apt/apt.conf.d/docker-*; do rm -f $f; done
   rm -f /r/etc/dpkg/dpkg.cfg.d/docker-apt-speedup
