@@ -61,6 +61,7 @@ const TITLES = {
   "https://docs.docker.com/engine/security/seccomp/": ["Seccomp security profiles for Docker", "Docker documentation"],
   "https://docs.docker.com/reference/cli/docker/container/stop/": ["docker container stop", "Docker documentation"],
   "https://docs.docker.com/engine/logging/drivers/json-file/": ["JSON File logging driver", "Docker documentation"],
+  "https://openzfs.github.io/openzfs-docs/License.html": ["License", "OpenZFS documentation"],
   "https://docs.podman.io/en/latest/": ["What is Podman?", "Podman documentation"],
   "https://www.docker.com/blog/docker-11-year-anniversary/": ["Docker’s 11-year anniversary", "Docker's blog, March 2024"],
   "https://kubernetes.io/docs/concepts/overview/": ["Overview", "Kubernetes documentation"],
