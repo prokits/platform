@@ -1,5 +1,7 @@
 # Foundations of Linux: the lab machines
 
+> **Built (27 December 2026).** The machine for chapters 1 to 4 exists, and [linux-lab.md](../../authoring/linux-lab.md) describes it as it is. Where this plan differs, that guide is right. The main differences: one saved state (`core-start`) serves all four chapters, and there is no chain of snapshots; the machine stays on from item to item, and only the home directory and the clock outlive a reload; each item's `setup.sh`, `checks.sh`, `reference.sh` and mistakes live beside the lesson; the kernel is 6.1.0-59-686. Sections 1 to 5 stay as the design for the chapters still to come: two machines, the second disk, the lab network. Section 6 stays as the list of what each item needs.
+
 > **Settled since this was written (26 December 2026).** `net2` and `serial` are confirmed: two machines run in one page in Chromium, Firefox and WebKit, and the page can feed `/dev/ttyS1` and read `/dev/ttyS2`. Their fallbacks below are kept for slow computers. Details in [lab-environment.md](lab-environment.md).
 
 What the labs need from the machine in the page, how checks work, and what must be built and measured before the labs that depend on it. It builds on [lab-environment.md](lab-environment.md), which records what was measured on 26 December 2026; the scripts in [lab-spike/](lab-spike/) are test code, not the course's runtime.
@@ -23,12 +25,12 @@ Sections 1 to 4 are the design: the course image, the check runner, the station'
 
 | | Spike (lab-environment.md) | Course image | Why |
 |---|---|---|---|
-| System | Debian 13.8 i386 userland, kernel 6.1.0-50-686 from Debian 12, booted directly by the emulator | The same | Measured. Debian 13 has no 32-bit kernel [F-C07]; Debian 12's kernel gets security updates under LTS to 30 June 2028 [F-C06] |
+| System | Debian 13.8 i386 userland, kernel 6.1.0-59-686 from Debian 12, booted directly by the emulator | The same | Measured. Debian 13 has no 32-bit kernel [F-C07]; Debian 12's kernel gets security updates under LTS to 30 June 2028 [F-C06] |
 | Build sources | trixie only, plus bookworm pinned for the kernel | trixie, trixie-updates and trixie-security, plus bookworm for the kernel | `libc6-dev` did not install, most likely because the update repository was missing. The build fails if `gcc` cannot link a test program |
 | Package source inside the machine | `deb [trusted=yes] file:/srv/mirror ./` | `/srv/mirror` with `Release` and `InRelease` signed by a course key, in `/etc/apt/sources.list.d/course.sources` with `Signed-By: /usr/share/keyrings/course-archive.pgp` | 9.1 teaches signatures on it. A proper `Release` file also removes the three `apt-get update` errors the spike printed |
 | `learner` | No password, `NOPASSWD` sudo | Password `gull-lab`, shown in the terminal's Machine panel. sudo asks for it and remembers it for 15 minutes, Debian's default | 5.3 teaches sudo as it behaves on a real server |
 | `root` | Empty password | Locked (`passwd -l root`) | An empty root password is the first thing chapter 14 would find |
-| Initramfs | Deleted from `/boot` to save space | Kept as `/boot/initrd.img-6.1.0-50-686`, the same file the page boots | 19.1 and 19.3 open it |
+| Initramfs | Deleted from `/boot` to save space | Kept as `/boot/initrd.img-6.1.0-59-686`, the same file the page boots | 19.1 and 19.3 open it |
 | File capabilities | Lost when the image was exported | The build lists them before the export (`getcap -r /`) and sets them again afterwards | `ping` failed until `setcap` ran |
 | Serial ports | `ttyS0` only | `ttyS0` the learner's terminal, `ttyS1` the sensor, `ttyS2` the check agent, `ttyS3` the `desk` terminal in the `net2` fallback | v86 has COM2 to COM4 behind its `uart1` to `uart3` options and sends their bytes as `serial1-output-byte` and so on (read in v86's source; not yet run) |
 | Second disk | 512 MB held in memory | 1 GB, empty, read on demand, from chapter 10 (section 1.4) | XFS needs 300 MB; memory should grow only with the blocks written |
@@ -394,7 +396,7 @@ Build and measure these first, in Chromium, Firefox and WebKit, on a mid-range l
 | `swap` | 18.2 | `mkswap` and `swapon` on a 64 MB file; `stress-ng --vm` pushes pages out and `vmstat` shows swapping | A swap partition on the second disk's free space; if swap does not work at all, the swap step becomes a captured transcript and the lab keeps the page cache part |
 | `tls-proxy` | 13.4 | nginx serves HTTPS with a certificate from the learner's CA and passes `/api/` on; `curl --cacert` from `desk` gets JSON; TLS 1.3 negotiated | If the handshake is too slow (over 3 s), use an ECDSA P-256 key, which the spike's `openssl` test already used |
 | `ansible-speed` | 16.2 to 16.4 | 16.4's reference playbook runs from `desk` against `gull` in under 4 minutes, a second run in under 2 | Pipelining on, facts cached in a JSON file, `gather_subset: min`; if still too slow, 16.2 and 16.3 run each task file on its own, and 16.4 is checked in stages so a long run can be left and resumed |
-| `kexec` | 19.2, 19.3 | `systemctl kexec` boots `/boot/vmlinuz-6.1.0-50-686` with a changed command line and the learner's initramfs | The page shows a boot screen with the kernel command line, which the learner can edit, and cold-boots the emulator (25 to 28 s measured). For 19.3 the agent first sends the learner's `/boot/initrd.img-6.1.0-50-686` to the page, which boots with it. 19.2 uses this screen in either case, because its task starts with `sudo` broken |
+| `kexec` | 19.2, 19.3 | `systemctl kexec` boots `/boot/vmlinuz-6.1.0-59-686` with a changed command line and the learner's initramfs | The page shows a boot screen with the kernel command line, which the learner can edit, and cold-boots the emulator (25 to 28 s measured). For 19.3 the agent first sends the learner's `/boot/initrd.img-6.1.0-59-686` to the page, which boots with it. 19.2 uses this screen in either case, because its task starts with `sudo` broken |
 | `perf-record` | 22.4 | `perf record -g` on station-api under load, then `perf report` shows its functions | `perf stat` with software events, which works, plus `strace -c`; the sampling profile becomes a captured transcript and flame graph from a 64-bit machine, labelled as such |
 
 ---

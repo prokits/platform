@@ -1,0 +1,266 @@
+<Lesson machine>
+
+<Step>
+
+`cat` prints a file. Leave the file out, and it prints whatever you type.
+
+<Try>Run `cat` on its own. Type `hi` and press Enter. Leave it running.</Try>
+
+```console
+learner@gull:~$ cat
+hi
+hi
+```
+
+You typed `hi` once and it is on the screen twice. `cat` wrote the second one.
+
+<Quiz>
+
+Who put the first `hi` on the screen, letter by letter, while you typed?
+
+<Option feedback="It sends each key to the machine and draws only what comes back. If the machine stays silent, you see nothing, as you do when you type a password.">The terminal, the panel you type into</Option>
+<Option feedback="bash started cat and is waiting for it to finish. It sees none of these keys.">bash, the shell</Option>
+<Option feedback="Until you press Enter, cat has not received a single letter.">`cat`, which prints everything twice</Option>
+<Option correct>The kernel, before `cat` got anything</Option>
+
+<Explain>
+
+Between the terminal and the program sits the kernel, the part of Linux that runs the hardware and every program on it. It collects your line, lets you correct it, and sends each letter back so that you can see it. `cat` gets the whole line when you press Enter.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Terminal, shell, tty
+
+Press Ctrl+C to stop `cat`. Three things are easy to mix up, because they share one window:
+
+- The <Term def="The program or device that sends your keys to a computer and draws the text that comes back.">terminal</Term> sends keys and draws text. Here it is the panel in this page. On a desktop it is an app such as GNOME Terminal or iTerm2.
+- The shell, `bash`, reads command lines and starts programs. It never sees your keyboard or your screen.
+- The <Term def="A terminal device: the file through which programs on the machine read from and write to a terminal. The command tty prints its name.">tty</Term> is where they meet. It is a device file that the kernel looks after.
+
+```console
+learner@gull:~$ tty
+/dev/ttyS0
+learner@gull:~$ ps
+  PID TTY          TIME CMD
+  528 ttyS0    00:00:01 bash
+  677 ttyS0    00:00:00 ps
+learner@gull:~$ echo hello > /dev/ttyS0
+hello
+```
+
+`ttyS0` is the machine's first serial port, and this page holds the other end of the line. The last command wrote to it as if it were a file, and the text came out on your screen. All programs print that way.
+
+<Callout tone="note" title="Why it is called tty">
+
+The name is short for Teletype. The Teletype Model 33 of 1963 was a keyboard and a printer in one, on the end of a line: ten characters a second, on paper. {/* F-T01, F-T02 */} Unix called the terminal's file `tty` from its first machine on. {/* F-T03 */} Screens replaced the paper, and windows replaced the screens. The name and the protocol stayed.
+
+</Callout>
+
+<Quiz>
+
+Someone says: "My terminal can't find the command `sl`." Which program could not find it?
+
+<Option feedback="The terminal drew the message. It has no idea what a command is.">The terminal</Option>
+<Option correct>The shell</Option>
+<Option feedback="The kernel starts the program it is told to start. Looking a name up is done before that.">The kernel</Option>
+<Option feedback="tty is the device in between. It passes text on.">The tty</Option>
+
+<Explain>
+
+The message begins with `-bash:`. You can change the terminal and keep the shell, or the other way round: `cat /etc/shells` lists the shells on this machine.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Follow one key
+
+This is the path between your keyboard and `cat`. The kernel's part has a name: the <Term def="The part of the kernel between a terminal device and the program that reads from it. It echoes, edits the line, and turns keys such as Ctrl+C into signals.">line discipline</Term>.
+
+<Try>Type a word with a mistake in it, correct it with Backspace, and press Enter. Watch when `cat` gets something.</Try>
+
+<KeyPath start="cat" gate />
+
+</Step>
+
+<Step>
+
+## The whole trip in a minute
+
+<Video src="/media/video/linux-keypress.mp4" poster="/media/video/linux-keypress.jpg" caption="A keypress from the keyboard to the program and back. Silent, 75 seconds." label="A key is pressed. The terminal sends a byte along the serial line. The kernel's line discipline stores it and echoes it to the screen. Enter hands the whole line to cat, which writes it back. At the bash prompt the kernel passes every byte on at once, and bash draws the letters itself." />
+
+<NumericAnswer answer={3} tolerance={0} hint="Count every direction: towards the machine, and back to the screen." explain="Once to the machine, once back as the kernel's echo, and once more when cat prints the line. Over a slow connection you notice this: the letter appears only after a round trip.">
+
+`cat` is running. You type `hi` and press Enter. How many times does the letter `h` travel along the line, both directions counted?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## bash does it differently
+
+With `cat` you cannot move the cursor back, press Up or complete a name. The kernel's editor only knows how to rub out. So `bash` turns it off, along with the echo, takes every key the moment you press it, and draws the line itself. The setting is called <Term def="The terminal setting icanon. While it is on, the kernel collects a whole line before the program gets it. While it is off, the program gets every key at once.">canonical mode</Term>: on for `cat`, off for `bash`.
+
+`sh` on this machine is a smaller shell that leaves the line to the kernel.
+
+<Try>Start `sh`. Type `upt` and Tab, then press Up. Leave with Ctrl+C and `exit`. Then start `cat` once more, and watch the two settings under the model change.</Try>
+
+```console
+learner@gull:~$ sh
+$ upt	^[[A^C
+$ exit
+```
+
+`^[[A` is what the Up key really sends: Escape, `[` and `A`. `bash` knows what to do with those three bytes. Here nobody asked for them, so the kernel echoed them like any other text.
+
+<KeyPath start="bash" />
+
+<Quiz>
+
+At the prompt, the line under the model says `icanon off`. You type `stty -a` to check, and it prints `icanon`, which means on. Which one is right?
+
+<Option feedback="stty asks the kernel, and the kernel knows. It is telling the truth about the moment you asked.">The model. `stty` shows the default</Option>
+<Option feedback="The model asks the same kernel, once a second, without going through your terminal.">`stty`. The model is only a picture</Option>
+<Option correct>Both. `bash` switches it on again before it starts `stty`</Option>
+<Option feedback="There is one device and one set of settings. They change over time.">Both. Each program has its own settings</Option>
+
+<Explain>
+
+The settings belong to the tty, and everyone who uses it shares them. `bash` puts them back before every command, so that `cat` and the rest find what they expect, and changes them again for the next prompt.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Keys the kernel keeps for itself
+
+Some keys never reach a program as text. The line discipline acts on them:
+
+| Key | What the kernel does |
+|---|---|
+| `Ctrl+C` | sends the signal SIGINT to the program in front. Most programs stop. |
+| `Ctrl+Z` | sends SIGTSTP. The program is paused, and the shell comes back. |
+| `Ctrl+D` | hands over what has been typed so far, without waiting for Enter. |
+| `Ctrl+S`, `Ctrl+Q` | stops the output, and lets it go on. |
+
+A <Term def="A short message from the kernel to a process, with a number and no text. SIGINT means: interrupt.">signal</Term> can stop a program that is too busy to read. `Ctrl+D` is no signal, and most people have it slightly wrong.
+
+<Quiz>
+
+`cat` is running. You type `abc` and then press Ctrl+D once, without Enter. What happens? Decide first, then try it.
+
+<Option feedback="It would, on an empty line. Here three letters were waiting.">`cat` ends and the prompt comes back</Option>
+<Option correct>`abc` is printed a second time and `cat` goes on</Option>
+<Option feedback="Ctrl+D is acted on at once. That is what it is for.">Nothing, until you press Enter</Option>
+<Option feedback="That is Ctrl+C: SIGINT throws the line away and stops cat.">The line is thrown away and `cat` stops</Option>
+
+<Explain>
+
+You see `abcabc`. `cat` was given three bytes and printed them. Press Ctrl+D again: now nothing is waiting, so `cat` is given zero bytes, and **zero bytes is how a program learns that its input is over**. That is why Ctrl+D ends `cat` on an empty line, and why it logs you out at an empty prompt.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## When the terminal misbehaves
+
+It will, and closing the window is rarely needed.
+
+| What you see | What happened | What to do |
+|---|---|---|
+| Nothing you type appears, but commands work | A program ended badly and left the echo off | `stty sane`, Enter |
+| Letters have turned into symbols | A binary file was printed, and some of its bytes were orders to the terminal | `reset`, Enter |
+| No prompt | The program is still running, or waiting for you to type | `Ctrl+C`, or `Ctrl+D` if it is reading |
+
+<Try>Break it on purpose. Run `stty -echo`, then `hostname`, then repair it.</Try>
+
+<Quiz>
+
+You follow a busy log with `tail -f`. You press Ctrl+S, as you would to save a document. The log stops, and no key does anything. What now?
+
+<Option feedback="It would get you out, and you would lose your place. Nothing is broken, though: the output is only being held.">Close the window and log in again</Option>
+<Option feedback="The echo is not the problem, and stty's own output would be held as well.">Type `stty sane`</Option>
+<Option correct>Press Ctrl+Q</Option>
+<Option feedback="tail is fine. It is waiting for the kernel to take its next line.">Start `tail` again</Option>
+
+<Explain>
+
+Ctrl+S told the kernel to hold the output, from the days when text ran off a screen faster than you could read it. Ctrl+Q lets it go. Everything you typed in between was received, and appears now.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A terminal without a wire
+
+A window on a desktop has no serial port, and neither has a login over the network. For these the kernel makes a <Term def="A pair of connected devices made by the kernel. A program such as a terminal window or sshd holds one end, and the shell uses the other, /dev/pts/N, as its terminal.">pseudo-terminal</Term>: the same line discipline, with a program holding the end where the wire used to be.
+
+| You use | Who holds the other end | The shell's tty |
+|---|---|---|
+| this page | the serial line | `/dev/ttyS0` |
+| a terminal window | the terminal app | `/dev/pts/N` |
+| a login over SSH | `sshd` on the server | `/dev/pts/N` |
+
+<Try>Log in to gull from gull: `ssh localhost`. Answer `yes`, and give the password `gull-lab`, which will not be shown. Then run `tty` and `who`.</Try>
+
+<MachineAnswer compute="ssh-tty" kind="path" hint="Run tty in the session that ssh opened, not before it." explain="The first pseudo-terminal is number 0. `who` lists both of your logins: one on `ttyS0`, and one on `pts/0` with the address it came from. On a server with several people on it, this is how you see who is connected.">
+
+Which tty does the shell have that you reached through SSH?
+
+</MachineAnswer>
+
+`exit` or Ctrl+D closes the connection and puts you back in the first shell.
+
+</Step>
+
+<Step>
+
+<NumericAnswer answer={6} tolerance={0} hint="Which part of the system deals with Backspace here? And what does Enter add?" explain="The kernel dealt with Backspace, so the wrong letters never got through: h, e, l, l, o and the newline from Enter. Try it: `wc -c` counts the bytes it is given, and Ctrl+D ends the input.">
+
+`cat` is running. You type `hwllo`, press Backspace four times, type `ello` and press Enter. How many bytes does `cat` receive?
+
+</NumericAnswer>
+
+<Recap>
+
+- The **terminal** sends keys and draws text. The **shell** reads command lines and starts programs. The **tty** is the kernel's device between them, and `tty` prints its name.
+- The kernel's **line discipline** echoes what you type and holds the line until Enter. `bash` switches that off at the prompt and edits the line itself.
+- `Ctrl+C` interrupts. `Ctrl+D` hands over what is there, and on an empty line that means the end of the input.
+- Frozen: `Ctrl+Q`. No echo: `stty sane`. Symbols: `reset`.
+- Terminal windows and SSH logins use **pseudo-terminals**, `/dev/pts/N`.
+
+</Recap>
+
+<Reveal label="Optional: on your own Linux">
+
+Open two terminal windows and run `tty` in each. Then, in the first, `echo hello > /dev/pts/N` with the second one's number: the text appears in the other window. On a Mac the names look like `/dev/ttys001`.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

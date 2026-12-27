@@ -4,13 +4,14 @@
  */
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CourseDisk } from "../src/lib/machine/disk.ts";
 import { Engine, HARDWARE, KERNEL_COMMAND_LINE } from "../src/lib/machine/engine.ts";
 
 export const LAB = dirname(fileURLToPath(import.meta.url));
-export const OUT = join(LAB, "out");
+/** Set LAB_OUT to build a new machine beside the one in use. */
+export const OUT = process.env.LAB_OUT ? resolve(process.env.LAB_OUT) : join(LAB, "out");
 const require = createRequire(import.meta.url);
 const v86 = dirname(require.resolve("v86/build/v86.wasm"));
 const { V86 } = await import(join(v86, "libv86.mjs"));

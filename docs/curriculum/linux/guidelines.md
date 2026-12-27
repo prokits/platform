@@ -70,7 +70,7 @@ An article is for reading. It has no required questions and never blocks progres
 - **Length.** About 180 words a minute for technical prose with figures, so a 15-minute article is about 2,200 to 2,700 words. The outline's minutes are the promise.
 - **Shape.** Open on a specific moment or document (a post, a memo, a commit, a bug report), not on a definition. Sections with plain headings. Each section answers one question. End with what the story means for what the learner does at a Linux prompt today.
 - **Evidence.** Primary sources quoted exactly, figures from the original documents, dates and numbers from facts.md. Two to five figures or diagrams per article; real code or configuration where it explains something.
-- **Optional extras.** A "Try it" box with one to three short commands, run in a terminal the learner may open from the article (`<Terminal collapsed>`); two or three unscored "Check yourself" questions (`<Quiz>` inside `<Article>` is never scored and never blocks); a short video where the plan gives one.
+- **Optional extras.** A "Try it" box with one to three short commands, run in a terminal the learner may open from the article (`<Terminal />`); two or three unscored "Check yourself" questions (`<Quiz>` inside `<Article>` is never scored and never blocks); a short video where the plan gives one.
 - **Sources.** Every article ends with a "Sources" list, rendered by `<Sources ids={[...]} />` from facts.md: each fact id used, its source and its link.
 
 An article's root is `<Article>`, not `<Lesson>`, and it has no `<Step>`s. Use headings, figures and `<Callout>`s; the platform renders an article as one scrolling page and adds the "Done reading" button.
@@ -97,7 +97,7 @@ learner@gull:~$ stat -c '%i %h %n' /var/lib/station/readings/2026-12-25.csv
 ````
 
 - **Prompts.** `learner@gull:~$` for the learner, with the real working directory; `root@gull:~#` only where a root shell is the point (prefer `sudo`); `learner@desk:~$` on the workstation. Inside containers and namespaces, the prompt the machine really shows.
-- **Output is real.** Copy it from the lab machine in the snapshot the item uses. Never write output from memory or from another distribution. Shorten long output with a line `[...]` and say what was cut if it matters. Values that differ for every learner (process IDs, times, addresses on `desk`) are fine in a transcript; a check must never depend on them.
+- **Output is real.** Copy it from the lab machine with `lab/session.mjs` ([linux-lab.md](../../authoring/linux-lab.md), section 4). Never write output from memory or from another distribution. Shorten long output with a line `[...]` and say what was cut if it matters. Values that differ for every learner (process IDs, times, addresses on `desk`) are fine in a transcript; a check must never depend on them.
 - **Commands in prose** go in backticks without a prompt: `ls -l /etc/station`.
 - **Placeholders** are capital letters in backticks, as in the manual's synopsis: `ssh USER@HOST`, `chmod MODE FILE`. Never `<file>`: MDX reads `<` as a tag.
 - **Options.** Introduce an option in its long form where one exists (`--human-readable`), then use the short form (`-h`) as people do at a prompt. Scripts and unit files use long forms.
@@ -164,9 +164,9 @@ The first hint never names the answer. Each hint is offered only after the learn
 
 - **Write for Debian 13 as it runs in the lab.** Where Ubuntu 24.04 or 26.04 differs in a way the learner will hit, say so once in the lesson that meets it (the plan lists these: sudo at install, netplan, ufw, snap).
 - **"On Fedora and RHEL".** Where a command or file differs on the Red Hat family, add one `<Callout tone="note" title="On Fedora and RHEL">` with the equivalent: `dnf`, `firewall-cmd`, the `wheel` group, `/var/log/secure`, SELinux. One per item at most.
-- **The kernel.** `uname -r` prints 6.1.0-50-686 while `/etc/os-release` says Debian 13. Lesson 1.3 explains why; elsewhere avoid printing both, or refer back to 1.3.
+- **The kernel.** `uname -r` prints 6.1.0-59-686 while `/etc/os-release` says Debian 13. Lesson 1.3 explains why; elsewhere avoid printing both, or refer back to 1.3.
 - **32 bits.** The machine is 32-bit x86 (`uname -m` prints `i686`). Where that changes what the learner sees (memory addresses in `/proc/PID/maps`, the 2038 limit, a missing 64-bit-only tool), say "on this 32-bit machine".
-- **The lab clock.** Each snapshot has a fixed date and time, and its journal holds history made for it (labs.md section 4). Never write "yesterday" or a date without checking the snapshot it refers to.
+- **The lab clock.** Chapters 1 to 4 share one saved machine, taken at 09:00:01 UTC on Tuesday 29 December 2026. Its clock runs on from there while the page is open and goes on where it stopped after a reload. Never write "yesterday" or a date without checking the machine.
 - **No internet.** Labs never need one. Packages come from the local package source; names resolve through the lab's name server.
 - **Untested capabilities.** If your item has a "Needs" entry in the course plan's lessons table, read its fallback in labs.md before writing, and write the steps so they work with either.
 
@@ -174,13 +174,14 @@ The first hint never names the answer. Each hint is offered only after the learn
 
 ## 10. Interactives, terminals and media
 
-The shared interactives and the proposed Linux components are defined in [media.md](media.md). The components below do not exist yet; their names and props are the contract the platform will build to.
+The shared interactives and the proposed Linux components are defined in [media.md](media.md). All but `<FileView>` exist; [linux-lab.md](../../authoring/linux-lab.md) section 2 has their props, and those of `<CommandParts>`, `<KeyPath>`, `<InodeView>` and `<PipelineView>`.
 
 | Component | What it is for |
 |---|---|
 | `<Article>` | The root of an article, in place of `<Lesson>`. No steps; quizzes inside it are unscored. |
-| `<Terminal snapshot="..." machines={["gull"]} />` | The live machine for this item, restored from the named snapshot. One per item; it persists across the item's steps. `machines={["gull", "desk"]}` opens both as tabs. `collapsed` shows only a button, "Open a terminal", and starts the machine when pressed (for articles). |
-| `<TaskCheck lab="...">` | Runs the item's checks (stored beside the lesson as `checks.sh`) and shows each stage. Gates its step. |
+| `<Lesson machine>` | The live machine beside every step of a lesson or lab. It is one machine for the whole course and stays on between items. |
+| `<Terminal />` | In an article: a button that opens the same machine. |
+| `<TaskCheck lab="...">` | Runs the item's checks (stored beside the lesson in `lab/checks.sh`) and shows each stage. Gates its step. |
 | `<MachineAnswer compute="..." tolerance={...}>question</MachineAnswer>` | A question whose answer is computed on the learner's machine. |
 | `<FileView path="..." annotate={...} />` | A real file from the machine, with numbered notes on chosen lines. For unit files, configuration and scripts. |
 | `<Hints>` with `<Hint>` children | The three-level hints of section 7. |
@@ -206,7 +207,7 @@ Items marked "Own" in the course plan end with an optional last step titled **"O
 - The learner types something within the first two steps.
 - Every term is defined once, at the moment it is needed.
 - The mechanism is shown on the learner's own machine, with real output.
-- Every transcript and number was copied from the lab machine in the item's snapshot.
+- Every transcript and number was copied from the lab machine.
 - The task is checked by the machine's state, accepts every correct route, and fails on the starting state.
 - Hints follow the three levels; common mistakes are named with their symptoms.
 - Facts are cited by id; nothing from facts.md section 9 appears as true.

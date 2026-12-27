@@ -5,7 +5,7 @@
 #   BASE=image lab/build-image.sh use a base image already in Docker instead of debian:trixie-slim
 set -euo pipefail
 cd "$(dirname "$0")"
-OUT=$PWD/out/disk
+OUT=${LAB_OUT:-$PWD/out}/disk
 mkdir -p "$OUT"
 [ -f out/data/history.json ] || node --import ../scripts/ts-hooks.mjs build-data.mjs
 

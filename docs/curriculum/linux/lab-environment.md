@@ -9,7 +9,7 @@ Measured on 26 December 2026 on one Apple-silicon Mac with 16 GB of memory. The 
 | | |
 |---|---|
 | Emulator | v86 0.5.524, a 32-bit x86 PC in WebAssembly |
-| System | Debian 13.8 userland, i386. Kernel 6.1.0-50-686 from Debian 12, because Debian 13 has no 32-bit kernel |
+| System | Debian 13.8 userland, i386. Kernel 6.1.0-59-686 (6.1.0-50 when this was measured) from Debian 12, because Debian 13 has no 32-bit kernel |
 | Memory | 256 MB, of which about 30 MB is used after boot |
 | Disk | 2 GB ext4, about 1.2 GB used with every tool below installed, read on demand |
 | Login | user `learner`, passwordless `sudo`, serial terminal |
