@@ -1,7 +1,7 @@
-/** The learner's home directory and the clock of each machine, kept in this browser between visits. */
+/** The learner's home directories, on gull and on desk, and the clock of each machine, kept in this browser between visits. */
 import type { MachineName } from "./states";
 
-export type Kept = { home: Uint8Array | null; times: Partial<Record<MachineName, number>> };
+export type Kept = { home: Uint8Array | null; desk?: Uint8Array | null; times: Partial<Record<MachineName, number>> };
 /** As it was kept when there was only one machine. */
 type Before = { home: Uint8Array | null; time: number };
 

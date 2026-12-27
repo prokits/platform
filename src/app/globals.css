@@ -759,7 +759,8 @@
   .machine-dock:not([data-open]) :is(.dock-body, .key-bar) {
     visibility: hidden;
   }
-  .machine-dock .dock-name {
+  .machine-dock .dock-name,
+  .machine-dock:not([data-open]) .dock-tabs {
     display: none;
   }
   .machine-dock .key-bar {

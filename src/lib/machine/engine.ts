@@ -48,9 +48,12 @@ export class Engine {
   private unanswered = -1;
   private pending: number[] = [];
   private flushing = false;
+  private readonly station: boolean;
 
-  constructor(vm: Vm, options: { time: number; prefix?: string; network?: LabNetwork }) {
+  /** `station` says whether this is gull, with a sensor on its serial port and readings to keep up. */
+  constructor(vm: Vm, options: { time: number; prefix?: string; network?: LabNetwork; station?: boolean }) {
     this.vm = vm;
+    this.station = options.station ?? true;
     this.tick(options.time);
     this.network = options.network ?? new LabNetwork({ now: () => this.now() });
     this.detach = this.network.attach(vm);
@@ -151,6 +154,14 @@ export class Engine {
    * a machine restored from an hour ago has an hour of readings and no gap.
    */
   async setClock(time: number): Promise<void> {
+    if (!this.station) {
+      const asked = performance.now();
+      await this.agent.run(`date -u -s "@${(time / 1000).toFixed(3)}" > /dev/null`);
+      this.base = time;
+      this.at = (asked + performance.now()) / 2;
+      this.setHardwareClock(this.now());
+      return;
+    }
     const last = await this.agent.run(`f=$(ls /var/lib/station/readings/????-??-??.csv | tail -n 1); tail -n 1 "$f" | cut -c 1-20`);
     const from = Date.parse(last.text.trim());
     const rows: string[] = [];
@@ -180,7 +191,7 @@ for f in $(find . -name '????-??-??.csv' -newermt "@${Math.floor(from / 1000) ||
     }
     const asked = this.request.trim();
     this.request = "";
-    if (asked !== "R") return;
+    if (asked !== "R" || !this.station) return;
     const t = Math.round(this.now() / STEP_MS) * STEP_MS;
     if (needsRetry(t) && this.unanswered !== t) {
       this.unanswered = t;
@@ -201,7 +212,10 @@ for f in $(find . -name '????-??-??.csv' -newermt "@${Math.floor(from / 1000) ||
   }
 }
 
-/** v86's settings, the same for a first boot and for a restored state: a state only fits the machine it came from. */
+/**
+ * v86's settings, the same for a first boot and for a restored state: a state only fits the machine it came from. The
+ * network card keeps the address it was saved with, so that it is the same card after a restart.
+ */
 export const HARDWARE = {
   memory_size: 256 * 1024 * 1024,
   vga_memory_size: 2 * 1024 * 1024,
@@ -209,6 +223,7 @@ export const HARDWARE = {
   uart2: true,
   uart3: true,
   net_device: { type: "virtio" as const },
+  preserve_mac_from_state_image: true,
   disable_speaker: true,
   disable_keyboard: true,
   disable_mouse: true,

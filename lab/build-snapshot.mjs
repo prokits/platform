@@ -2,7 +2,7 @@
 /**
  * Start a machine from its disk and save it at the moment its part of the course begins: logged in, nine in the morning.
  *
- *   node --import ./scripts/ts-hooks.mjs lab/build-snapshot.mjs [core-start | admin-start] [--echo]
+ *   node --import ./scripts/ts-hooks.mjs lab/build-snapshot.mjs [core-start | admin-start | desk-start] [--echo]
  *
  * Writes lab/out/states/NAME.state (as the emulator saved it) and NAME.json. `lab/publish.mjs` turns these and the disks
  * into the files the page loads.
@@ -10,6 +10,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ADMIN_START, CORE_START } from "../src/lib/machine/weather.ts";
+import { hostOf } from "../src/lib/machine/states.ts";
 import { DISKS, OUT, start } from "./harness.mjs";
 
 const echo = process.argv.includes("--echo");
@@ -43,6 +44,18 @@ const MACHINES = {
       "df -h; du -sh /var/log 2> /dev/null; systemd-cgls --no-pager | head -n 5; timedatectl; crontab -l; apt-cache policy nginx | head -n 3",
     ],
   },
+  "desk-start": {
+    time: ADMIN_START,
+    empty: "sync; echo 3 > /proc/sys/vm/drop_caches",
+    programs: "ls cat less man grep sort cp mv rm mkdir chmod nano vim ssh ssh-keygen ssh-keyscan scp ping ip ss dig host curl sudo hostname",
+    tidy: "rm -f /home/learner/.bash_history /home/learner/.lesshst /home/learner/.sudo_as_admin_successful; journalctl --rotate -q; sync",
+    history: "history -c",
+    warm: [
+      "cat about-desk.txt; hostname; ip -br addr; ip route; ping -c 1 10.20.0.1; ls -la; man ssh | head -n 3; tree -L 1 /etc/ssh",
+      "ssh -V; ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub; ssh-add -l; ssh -o BatchMode=yes -o ConnectTimeout=1 10.20.0.1; curl --version | head -n 1; openssl version",
+      "ss -tl; dig +short gull.station.internal; tcpdump --version 2>&1 | head -n 1; rsync --version | head -n 1; nmap --version | head -n 1; w3m -version",
+    ],
+  },
 };
 const { time: NINE, empty, programs, tidy, history, warm } = MACHINES[name];
 
@@ -57,7 +70,7 @@ Date.now = () => realNow() + shift;
 const began = performance.now();
 const took = () => `${((performance.now() - began) / 1000).toFixed(1)} s`;
 const m = await start({ time: BOOT, echo, ...DISKS[name]() });
-await m.waitFor(/learner@gull:~\$ $/, 240_000);
+await m.waitFor(new RegExp(`learner@${hostOf(name)}:~\\$ $`), 240_000);
 console.log("prompt", took());
 await m.ask("systemctl is-system-running --wait; systemctl --failed --no-legend", { ok: false, seconds: 120 }).then((t) => console.log("state:", t.trim()));
 console.log("clock in the machine:", (await m.ask("date -u +%FT%TZ; uptime")).trim().replace("\n", " |"), took());
@@ -65,7 +78,7 @@ console.log("clock in the machine:", (await m.ask("date -u +%FT%TZ; uptime")).tr
 // The files a new account has never opened are read once here, so the first commands of the course do not wait for the
 // network: they are in the machine's memory when it is saved.
 await m.ask(empty, { seconds: 60 });
-await m.type("ls -la; cat about-gull.txt > /dev/null; man ls | head -n 1; which man less vim nano grep sort > /dev/null");
+await m.type("ls -la; cat about-*.txt > /dev/null; man ls | head -n 1; which man less vim nano grep sort > /dev/null");
 await m.ask(
   `for c in ${programs}; do
      p=$(command -v $c) && [ -f "$p" ] && cat "$p" > /dev/null; done
@@ -81,7 +94,8 @@ if (now > NINE) throw new Error(`The machine took too long to get ready: its clo
 await m.engine.setClock(NINE);
 await m.type(`${history}; clear`);
 await new Promise((ok) => setTimeout(ok, 1500));
-console.log("tail of today's file:", (await m.ask("tail -n 2 /var/lib/station/readings/$(date -u +%F).csv; ls /home/learner; id learner; df -m /")).trim());
+const today = hostOf(name) === "gull" ? "tail -n 2 /var/lib/station/readings/$(date -u +%F).csv; " : "";
+console.log("at the start:", (await m.ask(`${today}ls /home/learner; id learner; df -m /; ip -br address`)).trim());
 
 const time = Math.round(m.engine.now());
 const state = Buffer.from(await m.vm.save_state());

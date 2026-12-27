@@ -113,6 +113,15 @@ All of them run as root under `bash`, after `lab/agent/lib.sh`, which gives `sta
 - **`$(…)` around a pipeline inside `[ … ]`** hides failures. Work a value out first, then test it.
 - **An answer** prints the right answer. Several lines mean "any of these"; the first is the one that is shown. The learner
   can read the function afterwards, so write it the way you would do it at the prompt.
+- **Two computers (chapters 11 onwards).** A line `# on: desk` in any of the scripts begins a part that runs on desk, and gives
+  the lesson both machines and a tab for each in its terminal; `# on: gull` goes back. What comes before the first such line runs
+  on gull. The parts of a script run in order, each on its machine. `tell NAME "$VALUE"` hands a value to the parts after it, as
+  the variable `NAME`: a public key, a checksum, a count. In `checks.sh` a check may have a function of the same name in both
+  parts; gull's stages come first if its part does, and desk's are only looked at when those pass. A lesson that needs desk and
+  nothing else puts one line, `# on: desk`, in its `setup.sh`.
+- **A stranger's packet.** `probe tcp 22 silent "MESSAGE"` in a check has the page send a packet from 10.20.0.66 to this machine
+  when the part is over. The stage above it fails with the message if the answer is not the one wanted: `answered`, `refused` or
+  `silent`. Put it last.
 - **`reference.sh`** is run for a learner who asks for it. Do the learner's work with `as learner …`, so the files are theirs.
   Its comments are for people.
 - **A mistake** starts with `# fails at: THE STAGE'S TITLE`, and `# check: NAME` when the lab has more than one check.
@@ -129,7 +138,8 @@ node --import ./scripts/ts-hooks.mjs lab/session.mjs --lab=text-processing/pipes
 `setup.sh` first, `--after` also its `reference.sh`, `--cols=80` sets the width, and `--time` says
 how long each command took. A command that starts with `root:` runs unseen, for looking around while you write. One that
 starts with `keys:` is typed as it is (`\n`, `\t`, `\e` and `^C` are understood) and shows the screen a second later, for
-programs that do not come back to a prompt. Commands can also come from a file, one to a line, on standard input.
+programs that do not come back to a prompt. With `--desk`, or in a lesson that has desk, a command that starts with `desk:` is
+typed there (`desk:root:ss -tln` runs unseen). Commands can also come from a file, one to a line, on standard input.
 
 Long lines in a `console` block wrap by themselves, and output set in columns scrolls. Do not wrap the block in anything.
 
@@ -157,16 +167,18 @@ Everything goes through `@/lib/machine/machine` (a client module):
   `{ text, bytes, code }`. It takes 20 to 80 ms. Run what the learner wrote as the learner: `runuser -u learner -- …`, with
   the text passed on standard input or in a file, never pasted into the script. Use `quote()` rules: a path that came from
   the page is data.
+- In a lesson with both computers, `{ on: "desk" }` in the options asks desk, `hosts` in `useMachine()` says which are on, and
+  `front` whose terminal is in front. `machine.show("desk")` changes that.
 - To follow what the learner does in the terminal, ask again on a timer (once a second is plenty, only while the
   interactive is on the screen and the tab is visible), not on every key.
-- `window.dispatchEvent(new Event("setpoint:terminal"))` brings the terminal up on a phone and puts the cursor in it.
+- `window.dispatchEvent(new Event("setpoint:terminal"))` brings the terminal up on a phone and puts the cursor in it. A `CustomEvent` with `{ detail: "desk" }` chooses the computer.
 
 `docs/authoring/design-system.md` still holds: light first, both themes, 390 and 1280 px, keyboard, less motion.
 
 ## 7. Changing the machine
 
 `lab/` holds everything: `image/` (the Dockerfile and the files laid over it), `station/` (the weather programs), `agent/`
-(what answers the page), `build-data.mjs` (the stored readings), `admin/` (the later machine), and `harness.mjs` (the machine in
+(what answers the page), `build-data.mjs` (the stored readings), `admin/` (the later machine), `desk/` (the workstation of chapters 11 onwards), and `harness.mjs` (the machine in
 Node). `lab/make.sh` builds the image (it needs Docker), makes the later one from it, starts both, saves their states, and
 writes `public/lab/`. That folder is about 900 MB in 7,200 pieces, of which a learner downloads about 30 MB for each machine,
 and it is not in git. Set `NEXT_PUBLIC_LAB_URL` to serve it from somewhere else. `lab/make.sh state` skips the images.
@@ -175,6 +187,10 @@ The later machine: `admin/image.sh` puts older packages, the package source and 
 disk. `admin/history.mjs` then lives through three weeks on it, from 15 December to 5 January, with the clock running about a
 thousand times too fast (25 minutes). `--from=2027-01-03T04:05 --until=2027-01-03T04:15 --shell='…'` tries a piece of it, runs
 commands as root and writes nothing. `admin/tidy.sh` takes the traces of the build away.
+
+The workstation: `desk/image.sh` takes the station and pat off a copy of the first disk, gives it a name, an address and keys of
+its own, and installs `nmap`, `w3m`, `mtr`, `sshpass` and `ansible-core`. It adds 60 MB to what is published. `/dev/two-machines` is a
+page with both computers for trying changes to `src/lib/machine/`.
 
 A new image changes inode numbers, sizes and process IDs. After one, run `lab/test.mjs` with no arguments, and check the
 transcripts that show them.

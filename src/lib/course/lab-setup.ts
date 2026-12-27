@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parts } from "../machine/scripts";
 
 /**
  * The script that makes the machine ready for a lesson: its lab/setup.sh, with what earlier lessons left behind put in
@@ -8,7 +9,8 @@ import { join } from "node:path";
  *
  *   # after: systemd/writing-a-service systemd/the-journal
  *
- * Each of those has a lab/leaves.sh, which does that work if it is not there already. They run in the order named.
+ * Each of those has a lab/leaves.sh, which does that work if it is not there already. They run in the order named. A
+ * script can have parts for both machines (scripts.ts); the result has them too.
  */
 export function setupScript(content: string, id: string): string | undefined {
   const read = (item: string, name: string): string | undefined => {
@@ -21,7 +23,15 @@ export function setupScript(content: string, id: string): string | undefined {
   const left = earlier.map((item) => {
     const text = read(item, "leaves.sh");
     if (text === undefined) throw new Error(`${id} comes after ${item}, which has no lab/leaves.sh`);
-    return `(\n# What ${item} leaves behind\n${text}\n)\n`;
+    return parts(text).map((part) => ({ ...part, text: `(\n# What ${item} leaves behind\n${part.text}\n)\n` }));
   });
-  return left.join("") + own;
+  if (left.length === 0) return own;
+  // Parts for the same machine that follow each other run in one go.
+  let on = "gull";
+  const script = left.flat().map((part) => {
+    const mark = part.on === on ? "" : `# on: ${part.on}\n`;
+    on = part.on;
+    return mark + part.text;
+  });
+  return `${script.join("")}${on === "gull" ? "" : "# on: gull\n"}${own}`;
 }

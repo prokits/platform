@@ -10,27 +10,34 @@
  * --admin                use the later machine (chapters 8 to 16) without a lesson; with --lab it is chosen by the chapter
  * --cols=80              the terminal's width (some commands lay their output out to fit it)
  * --time                 say how long each command took
+ * --desk                 switch desk on as well (a lesson that uses it has it anyway)
  *
+ * A command that starts with "desk:" is typed on desk instead of gull; the two below can follow it ("desk:root:ss -tln").
  * A command that starts with "root:" is run as root by the agent, unseen, for looking around while writing.
  * A command that starts with "keys:" is sent as it is, with \\n, \\t, \\e and ^C understood, and the screen after a second is
  * printed: for programs that do not come back to a prompt.
  */
 import { readFileSync } from "node:fs";
-import { machineFor } from "../src/lib/machine/states.ts";
-import { openLab, restore } from "./harness.mjs";
+import { openLesson, restore, restorePair } from "./harness.mjs";
 
 const flags = Object.fromEntries(process.argv.slice(2).filter((a) => /^--[a-z]+/.test(a)).map((a) => a.slice(2).split("=")));
 let commands = process.argv.slice(2).filter((a) => !/^--[a-z]+/.test(a));
 if (commands.length === 0) commands = readFileSync(0, "utf8").split("\n").filter((line) => line.trim() && !line.startsWith("# "));
 
 const lab = flags.after ?? flags.lab;
-const m = await restore("admin" in flags ? "admin-start" : machineFor(lab));
-if (lab) await openLab(m, lab, { reference: Boolean(flags.after) });
-await m.engine.resize(Number(flags.cols ?? 80), 40);
-await m.type("clear");
+const alone = async () => ("desk" in flags ? restorePair() : { gull: await restore("admin" in flags ? "admin-start" : "core-start") });
+const computers = lab ? await openLesson(lab, { reference: Boolean(flags.after) }) : await alone();
+for (const m of [computers.gull, computers.desk]) {
+  if (!m) continue;
+  await m.engine.resize(Number(flags.cols ?? 80), 40);
+  await m.type("clear");
+}
 
-const last = () => /[^\n]*$/.exec(m.screen())[0];
-for (const command of commands) {
+for (const line of commands) {
+  const m = line.startsWith("desk:") ? computers.desk : computers.gull;
+  if (!m) throw new Error("desk is off: add --desk");
+  const command = line.replace(/^desk:\s*/, "");
+  const last = () => /[^\n]*$/.exec(m.screen())[0];
   if (command.startsWith("root:")) {
     console.log(`(root) ${command.slice(5).trim()}\n${(await m.ask(command.slice(5), { ok: false, seconds: 60 })).trimEnd()}`);
     continue;
@@ -54,5 +61,4 @@ for (const command of commands) {
   if (body) console.log(body);
   if ("time" in flags) console.log(`(${Math.round(ms)} ms)`);
 }
-await m.stop();
 process.exit(0);

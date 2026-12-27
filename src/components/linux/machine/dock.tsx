@@ -7,6 +7,8 @@ import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { LessonInfoContext } from "@/components/lesson/context";
 import { machine, useMachine } from "@/lib/machine/machine";
+import { ADDRESS } from "@/lib/machine/scripts";
+import type { Host } from "@/lib/machine/states";
 import type { TerminalHandle } from "./terminal-view";
 
 const TerminalView = dynamic(() => import("./terminal-view").then((m) => m.TerminalView), { ssr: false });
@@ -28,9 +30,12 @@ export function MachineDock() {
   const [open, setOpen] = useState(false);
   const terminal = useRef<TerminalHandle | null>(null);
 
-  // A lesson can ask for the terminal ("type this"): bring the drawer up on a phone and put the cursor in it.
+  // A lesson can ask for the terminal ("type this"), and say on which computer: bring the drawer up on a phone and put
+  // the cursor in it.
   useEffect(() => {
-    const show = () => {
+    const show = (event: Event) => {
+      const on = (event as CustomEvent<Host | undefined>).detail;
+      if (on) machine.show(on);
       setOpen(true);
       requestAnimationFrame(() => terminal.current?.focus());
     };
@@ -65,6 +70,9 @@ export function MachineDock() {
             {open ? "Hide terminal" : "Open terminal"}
           </button>
         }
+        onTab={() => requestAnimationFrame(() => terminal.current?.focus())}
+        // The question stands under the bar, which is out of sight while the drawer is down.
+        onAsk={() => setOpen(true)}
       />
       <div className="dock-body relative min-h-0 flex-1">
         <MachineScreen handle={terminal} />
@@ -76,12 +84,17 @@ export function MachineDock() {
 
 /** The terminal itself, or what is happening instead. */
 export function MachineScreen({ handle, autoFocus }: { handle?: React.RefObject<TerminalHandle | null>; autoFocus?: boolean }) {
-  const { phase, progress, message, busy } = useMachine();
+  const { phase, progress, message, busy, hosts, front } = useMachine();
   return (
     <>
-      <TerminalView handle={handle} autoFocus={autoFocus} className="px-3 pt-2.5 sm:px-4" />
+      {hosts.map((host) => (
+        // The one behind goes on by itself and keeps what is on its screen.
+        <div key={host} role={hosts.length > 1 ? "tabpanel" : undefined} aria-label={hosts.length > 1 ? `Terminal on ${host}` : undefined} hidden={host !== front} className="absolute inset-0">
+          <TerminalView on={host} handle={host === front ? handle : undefined} autoFocus={autoFocus && host === front} className="px-3 pt-2.5 sm:px-4" />
+        </div>
+      ))}
       {(phase !== "ready" || busy) && (
-        <div className={cn("absolute inset-0 flex flex-col items-start justify-start gap-3 px-5 pt-5", phase === "ready" ? "bg-panel/80" : "bg-panel")} role="status">
+        <div className={cn("absolute inset-0 flex flex-col items-start justify-start gap-3 px-5 pt-5", phase === "ready" ? "bg-panel/92" : "bg-panel")} role="status">
           {phase === "failed" ? (
             <>
               <p className="max-w-[38ch] font-semibold">{message}</p>
@@ -91,15 +104,15 @@ export function MachineScreen({ handle, autoFocus }: { handle?: React.RefObject<
             </>
           ) : phase === "ready" ? (
             <p className="flex items-center gap-2.5 font-semibold">
-              <LoaderCircle className="size-5 animate-spin text-panel-cyan motion-reduce:animate-none" /> Getting the machine ready
+              <LoaderCircle className="size-5 animate-spin text-panel-cyan motion-reduce:animate-none" /> {message || "Getting the machine ready"}
             </p>
           ) : (
             <>
-              <p className="font-semibold">Starting gull, a Debian 13 server</p>
+              <p className="font-semibold">{hosts.length > 1 ? "Starting gull and desk, two Debian 13 computers" : "Starting gull, a Debian 13 server"}</p>
               <div className="h-1.5 w-56 overflow-hidden rounded-full bg-panel-line" role="progressbar" aria-label="Starting the machine" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
                 <div className="h-full origin-left rounded-full bg-panel-cyan transition-transform duration-300 ease-out" style={{ transform: `scaleX(${progress})` }} />
               </div>
-              <p className="max-w-[40ch] text-sm text-panel-ink-2">The whole computer runs in this page. The first start downloads about 25 MB; after that it takes a second or two.</p>
+              <p className="max-w-[40ch] text-sm text-panel-ink-2">{hosts.length > 1 ? "Both run in this page. The first start downloads about 50 MB; after that it takes a few seconds." : "The whole computer runs in this page. The first start downloads about 25 MB; after that it takes a second or two."}</p>
             </>
           )}
         </div>
@@ -108,10 +121,17 @@ export function MachineScreen({ handle, autoFocus }: { handle?: React.RefObject<
   );
 }
 
-export function MachineBar({ leading, trailing }: { leading?: ReactNode; trailing?: ReactNode }) {
+type Question = "reset" | "home" | "reference";
+
+export function MachineBar({ leading, trailing, onTab, onAsk }: { leading?: ReactNode; trailing?: ReactNode; onTab?: () => void; onAsk?: () => void }) {
   const lab = useContext(LessonInfoContext)?.lab;
-  const { phase, busy } = useMachine();
-  const [ask, setAsk] = useState<null | "reset" | "home" | "reference">(null);
+  const { phase, busy, hosts, front } = useMachine();
+  const both = hosts.length > 1;
+  const [ask, setAsk] = useState<Question | null>(null);
+  const start = (question: Question) => {
+    setAsk(question);
+    onAsk?.();
+  };
   const off = phase !== "ready" || busy;
 
   const run = () => {
@@ -125,10 +145,40 @@ export function MachineBar({ leading, trailing }: { leading?: ReactNode; trailin
     <div className="shrink-0 border-b border-panel-line">
       <div className="flex h-12 items-center gap-3 px-3 sm:px-4">
         {leading}
+        {both && (
+          <div role="tablist" aria-label="Computers" className="dock-tabs flex shrink-0 gap-1">
+            {hosts.map((host) => (
+              <button
+                key={host}
+                type="button"
+                role="tab"
+                aria-selected={host === front}
+                onClick={() => {
+                  machine.show(host);
+                  onTab?.();
+                }}
+                className={cn(
+                  "inline-flex h-9 items-center gap-2 rounded-md px-3 text-[0.9375rem] font-bold transition-colors duration-150",
+                  host === front ? "bg-panel-line text-panel-ink" : "text-panel-ink-2 hover:bg-panel-raised hover:text-panel-ink",
+                )}
+              >
+                {host}
+              </button>
+            ))}
+          </div>
+        )}
         <p className="dock-name flex min-w-0 items-center gap-2.5 text-[0.9375rem] font-bold">
-          <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", phase === "ready" ? "bg-panel-cyan" : phase === "failed" ? "bg-panel-red" : "bg-panel-ink-2")} />
-          <span className="truncate">gull</span>
-          <span className="truncate font-medium text-panel-ink-2 max-sm:hidden">Debian 13, 10.20.0.2</span>
+          {!both && (
+            <>
+              <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", phase === "ready" ? "bg-panel-cyan" : phase === "failed" ? "bg-panel-red" : "bg-panel-ink-2")} />
+              <span className="truncate">gull</span>
+            </>
+          )}
+          <span className="truncate font-medium text-panel-ink-2 max-sm:hidden">
+            {both && (front === "gull" ? "The server, " : "Your workstation, ")}
+            {!both && "Debian 13, "}
+            {ADDRESS[front]}
+          </span>
         </p>
         <div className="ml-auto flex items-center gap-1">
           {trailing}
@@ -139,11 +189,12 @@ export function MachineBar({ leading, trailing }: { leading?: ReactNode; trailin
             <DropdownMenu.Portal>
               <DropdownMenu.Content align="end" sideOffset={6} className="z-50 w-72 rounded-xl border-2 border-line bg-surface p-1.5 text-ink shadow-[var(--shadow-pop)]">
                 <div className="px-3 pt-2 pb-2.5 text-sm leading-relaxed text-ink-2">
-                  You are <code className="font-mono font-semibold text-ink">learner</code>, password <code className="font-mono font-semibold text-ink">gull-lab</code>.
+                  {both && `On ${front} you`}
+                  {!both && "You"} are <code className="font-mono font-semibold text-ink">learner</code>, password <code className="font-mono font-semibold text-ink">{front}-lab</code>.
                 </div>
-                <Item disabled={off} onSelect={() => setAsk("reset")} title="Reset the machine" text="Back to the start of this lesson" />
-                <Item disabled={off} onSelect={() => setAsk("home")} title="Reset my home directory" text="As it was on the first day" />
-                {lab?.reference && <Item disabled={off} onSelect={() => setAsk("reference")} title="Show me the reference" text="Do this lab's task for me" />}
+                <Item disabled={off} onSelect={() => start("reset")} title={both ? "Reset both computers" : "Reset the machine"} text="Back to the start of this lesson" />
+                <Item disabled={off} onSelect={() => start("home")} title={both ? "Reset my home directories" : "Reset my home directory"} text="As it was on the first day" />
+                {lab?.reference && <Item disabled={off} onSelect={() => start("reference")} title="Show me the reference" text="Do this lab's task for me" />}
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
@@ -152,9 +203,9 @@ export function MachineBar({ leading, trailing }: { leading?: ReactNode; trailin
       {ask && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-panel-line bg-panel-raised px-4 py-2.5 text-sm" role="alertdialog" aria-label="Are you sure?">
           <p className="min-w-0 flex-1 basis-60 font-medium">
-            {ask === "reset" && "Everything you changed on the machine in this lesson is undone."}
-            {ask === "home" && "Every file in your home directory is replaced, including work from earlier lessons."}
-            {ask === "reference" && "The task is done for you on this machine. Look at the result, then try the next one yourself."}
+            {ask === "reset" && (both ? "Everything you changed in this lesson is undone, on gull and on desk." : "Everything you changed on the machine in this lesson is undone.")}
+            {ask === "home" && (both ? "Every file in your home directories on gull and on desk is replaced, including work from earlier lessons." : "Every file in your home directory is replaced, including work from earlier lessons.")}
+            {ask === "reference" && (both ? "The task is done for you, on both computers. Look at the result, then try the next one yourself." : "The task is done for you on this machine. Look at the result, then try the next one yourself.")}
           </p>
           <div className="flex gap-2">
             <button type="button" onClick={() => setAsk(null)} className="h-8 rounded-md px-3 font-bold text-panel-ink-2 hover:text-panel-ink">
@@ -208,7 +259,7 @@ export function KeyBar({ onKey }: { onKey: () => void }) {
           // Keep the cursor, and with it the on-screen keyboard, in the terminal.
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => {
-            machine.send(key.send);
+            machine.send(key.send, machine.get().front);
             onKey();
           }}
           className="h-9 min-w-10 shrink-0 rounded-md bg-panel-raised px-3 font-mono text-sm font-semibold text-panel-ink active:bg-panel-line"

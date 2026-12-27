@@ -2,13 +2,16 @@
  * The course machine in Node: boot it, restore it, type into it, and ask its agent questions.
  * Used by the build, the lab tests and `lab/session.mjs`.
  */
-import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setupScript } from "../src/lib/course/lab-setup.ts";
 import { CourseDisk, emptyDisk } from "../src/lib/machine/disk.ts";
+import { LabNetwork } from "../src/lib/machine/network.ts";
 import { Engine, HARDWARE, KERNEL_COMMAND_LINE } from "../src/lib/machine/engine.ts";
+import { hostsOf, placeLab, runScript } from "../src/lib/machine/scripts.ts";
+import { hostOf, machineFor, memoryOf } from "../src/lib/machine/states.ts";
 
 export const LAB = dirname(fileURLToPath(import.meta.url));
 /** Set LAB_OUT to build a new machine beside the one in use. */
@@ -57,12 +60,14 @@ async function until(test, ms, what) {
 export const plain = (text) => text.replace(/\x1b\][^\x07]*\x07/g, "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/\x1b[()][A-Z0-9]/g, "").replace(/\r/g, "");
 
 /**
- * @param {{ time: number, state?: ArrayBuffer | Buffer, echo?: boolean, disk?: CourseDisk, second?: CourseDisk | null }} options `time` is the lab's clock. Without a
- * state the machine boots from its disk. `second` is its second disk, if it has one.
+ * @param {{ time: number, state?: ArrayBuffer | Buffer, echo?: boolean, disk?: CourseDisk, second?: CourseDisk | null, name?: string, network?: LabNetwork }} options
+ * `time` is the lab's clock. Without a state the machine boots from its disk. `second` is its second disk, if it has one.
+ * `name` is the saved machine it is or will be. `network` is the one it shares with another machine.
  */
-export async function start({ time, state, echo = false, disk = imageDisk(), second = null }) {
+export async function start({ time, state, echo = false, disk = imageDisk(), second = null, name = "core-start", network }) {
   const vm = new V86({
     ...HARDWARE,
+    memory_size: memoryOf(name),
     wasm_path: join(v86, "v86.wasm"),
     bios: { buffer: file(join(LAB, "bios/seabios.bin")) },
     vga_bios: { buffer: file(join(LAB, "bios/vgabios.bin")) },
@@ -72,7 +77,7 @@ export async function start({ time, state, echo = false, disk = imageDisk(), sec
       ? { initial_state: { buffer: state instanceof ArrayBuffer ? state : state.buffer.slice(state.byteOffset, state.byteOffset + state.byteLength) } }
       : { bzimage: { buffer: file(join(OUT, "disk/vmlinuz")) }, initrd: { buffer: file(join(OUT, "disk/initrd.img")) }, cmdline: KERNEL_COMMAND_LINE }),
   });
-  const engine = new Engine(vm, { time, prefix: `n${process.pid}x` });
+  const engine = new Engine(vm, { time, prefix: `n${process.pid}x`, network, station: hostOf(name) === "gull" });
   let text = "";
   const decoder = new TextDecoder();
   engine.onOutput((bytes) => {
@@ -112,8 +117,9 @@ export async function start({ time, state, echo = false, disk = imageDisk(), sec
 
 /** What each saved machine needs besides its state. */
 export const DISKS = {
-  "core-start": () => ({ disk: imageDisk() }),
-  "admin-start": () => ({ disk: imageDisk(join(OUT, "admin/root.img")), second: emptyDisk(SECOND_DISK) }),
+  "core-start": () => ({ name: "core-start", disk: imageDisk() }),
+  "admin-start": () => ({ name: "admin-start", disk: imageDisk(join(OUT, "admin/root.img")), second: emptyDisk(SECOND_DISK) }),
+  "desk-start": () => ({ name: "desk-start", disk: imageDisk(join(OUT, "desk/root.img")) }),
 };
 
 /** The small program the emulator's BIOS runs to start a kernel that is already in memory. v86 makes it, once. */
@@ -131,31 +137,50 @@ export async function restore(name = "core-start", options = {}) {
   m.engine.allowReboot(async () => ({ kernel: file(join(OUT, "disk/vmlinuz")), initrd: file(join(OUT, "disk/initrd.img")), rom: await bootRom() }));
   await m.engine.afterRestore(info.time);
   m.engine.send("\f");
-  await m.waitFor(/learner@gull:~\$ $/, 20_000);
+  await m.waitFor(new RegExp(`learner@${hostOf(name)}:~\\$ $`), 20_000);
   return m;
 }
 
-/** Put a lesson's files in place, as the page does when the lesson is opened (src/lib/machine/machine.ts). */
-export async function openLab(m, id, { reference = false } = {}) {
-  const read = (name) => {
-    try {
-      return readFileSync(join(LAB, "../content", id, "lab", name), "utf8");
-    } catch {
-      return null;
-    }
-  };
-  const folder = `/usr/local/lib/course/items/${id}`;
-  await m.ask(`cat > /usr/local/lib/course/lib.sh; mkdir -p ${folder}`, { input: readFileSync(join(LAB, "agent/lib.sh"), "utf8") });
-  const setup = setupScript(join(LAB, "../content"), id);
-  const [checks, solution] = ["checks.sh", "reference.sh"].map(read);
-  if (checks) await m.ask(`cat > ${folder}/checks.sh`, { input: checks });
-  if (setup) {
-    await m.ask(`cat > ${folder}/setup.sh`, { input: setup });
-    await m.ask(`. /usr/local/lib/course/lib.sh; cd /home/learner; . ${folder}/setup.sh`, { seconds: 60 });
-  }
-  if (reference && solution) await runScript(m, solution);
-  return { setup, checks, reference: solution };
+/** gull and desk, both on, on one network. */
+export async function restorePair() {
+  let gull = null;
+  const network = new LabNetwork({ now: () => gull?.engine.now() ?? 0 });
+  gull = await restore("admin-start", { network });
+  const desk = await restore("desk-start", { network });
+  return { gull, desk };
 }
 
-/** Run a reference solution or a mistake, as the page runs "Show me the reference". */
-export const runScript = (m, text) => m.ask(". /usr/local/lib/course/lib.sh; cd /home/learner; cat > /run/reference.sh; . /run/reference.sh", { input: text, seconds: 90 });
+/** A lesson's scripts, as the page gets them (src/lib/course/server.ts). */
+export function labFiles(id) {
+  const read = (name) => {
+    const path = join(LAB, "../content", id, "lab", name);
+    return existsSync(path) ? readFileSync(path, "utf8") : undefined;
+  };
+  return { id, lib: readFileSync(join(LAB, "agent/lib.sh"), "utf8"), setup: setupScript(join(LAB, "../content"), id), checks: read("checks.sh"), reference: read("reference.sh") };
+}
+
+/**
+ * The computers of a lesson as the learner finds them: from their saved states, with the lesson's files in place.
+ * `run` is what the scripts are run with (src/lib/machine/scripts.ts), and `probe` sends a packet from the stranger.
+ */
+export async function openLesson(id, { reference = false } = {}) {
+  const files = labFiles(id);
+  const both = hostsOf(files).length > 1;
+  const machines = both ? await restorePair() : { gull: await restore(machineFor(id)) };
+  const run = (on, script, options) => machines[on].engine.run(script, options);
+  const placed = await placeLab(files, run);
+  if (placed.code !== 0) throw new Error(`setup of ${id}: exit ${placed.code}\n${placed.text.slice(-1500)}`);
+  if (reference && files.reference) {
+    const done = await runScript(files.reference, run);
+    if (done.code !== 0) throw new Error(`reference of ${id}: exit ${done.code}\n${done.text.slice(-1500)}`);
+  }
+  return {
+    ...machines,
+    files,
+    run,
+    probe: (what) => machines.gull.engine.network.probe(what),
+    stop: async () => {
+      for (const machine of Object.values(machines)) await machine.stop();
+    },
+  };
+}

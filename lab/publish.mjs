@@ -94,7 +94,7 @@ async function publishDisk(image, base) {
 }
 
 const core = await publishDisk(join(OUT, "disk/root.img"));
-const DISK = { "core-start": () => core, "admin-start": () => publishDisk(join(OUT, "admin/root.img"), core) };
+const DISK = { "core-start": () => core, "admin-start": () => publishDisk(join(OUT, "admin/root.img"), core), "desk-start": () => publishDisk(join(OUT, "desk/root.img"), core) };
 
 // The saved machines.
 const states = {};
@@ -106,7 +106,7 @@ for (const name of readdirSync(join(OUT, "states")).filter((f) => f.endsWith("-s
   writeFileSync(join(target, file), packed);
   keepNames.add(file);
   const { manifest } = await DISK[info.name]();
-  states[info.name] = { file, bytes: packed.length, time: info.time, disk: { ...manifest, warm: info.warm }, ...(info.name !== "core-start" && { second: SECOND_DISK }) };
+  states[info.name] = { file, bytes: packed.length, time: info.time, disk: { ...manifest, warm: info.warm }, ...(info.name === "admin-start" && { second: SECOND_DISK }) };
   console.log(`${file}: ${(packed.length / 1e6).toFixed(1)} MB from ${(raw.length / 1e6).toFixed(0)} MB`);
 }
 

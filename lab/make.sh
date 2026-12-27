@@ -10,7 +10,9 @@ if [ "$1" != state ]; then
   lab/admin/image.sh
   run lab/admin/history.mjs
   lab/admin/tidy.sh
+  lab/desk/image.sh
 fi
 run lab/build-snapshot.mjs core-start
 run lab/build-snapshot.mjs admin-start
+run lab/build-snapshot.mjs desk-start
 run lab/publish.mjs

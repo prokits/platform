@@ -4,6 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 import { useEffect, useImperativeHandle, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { machine, useMachine } from "@/lib/machine/machine";
+import type { Host } from "@/lib/machine/states";
 
 /** The terminal's colours. It is a dark panel in both themes, like the site's other instrument panels. */
 const COLOURS = {
@@ -33,8 +34,8 @@ const COLOURS = {
 
 export type TerminalHandle = { focus: () => void };
 
-/** The learner's screen and keyboard. The machine itself lives in lib/machine and goes on without it. */
-export function TerminalView({ className, handle, autoFocus = false }: { className?: string; handle?: React.RefObject<TerminalHandle | null>; autoFocus?: boolean }) {
+/** The learner's screen and keyboard on one computer. The machine itself lives in lib/machine and goes on without it. */
+export function TerminalView({ on = "gull", className, handle, autoFocus = false }: { on?: Host; className?: string; handle?: React.RefObject<TerminalHandle | null>; autoFocus?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const screen = useRef<{ reset: () => void; focus: () => void } | null>(null);
   const { run } = useMachine();
@@ -67,13 +68,13 @@ export function TerminalView({ className, handle, autoFocus = false }: { classNa
       const fit = new FitAddon();
       term.loadAddon(fit);
       term.open(box);
-      const detach = machine.attach((bytes) => term.write(bytes));
-      const typing = term.onData((text) => machine.send(text));
-      const resized = term.onResize(({ cols, rows }) => machine.resize(cols, rows));
+      const detach = machine.attach((bytes) => term.write(bytes), on);
+      const typing = term.onData((text) => machine.send(text, on));
+      const resized = term.onResize(({ cols, rows }) => machine.resize(cols, rows, on));
       const measure = () => {
         if (box.clientWidth < 40 || box.clientHeight < 40) return;
         fit.fit();
-        machine.resize(term.cols, term.rows);
+        machine.resize(term.cols, term.rows, on);
       };
       measure();
       const observer = new ResizeObserver(measure);
@@ -89,7 +90,7 @@ export function TerminalView({ className, handle, autoFocus = false }: { classNa
         screen.current = null;
       };
       // A terminal that is shown again (another lesson, or the dock reopened) starts from the shell's prompt.
-      if (machine.get().phase === "ready") machine.redraw();
+      if (machine.get().phase === "ready") machine.redraw(on);
       void machine.start();
     })();
 
@@ -98,7 +99,7 @@ export function TerminalView({ className, handle, autoFocus = false }: { classNa
       undo();
       stopWatching();
     };
-  }, [autoFocus]);
+  }, [autoFocus, on]);
 
   // On Windows and Linux, browsers keep Ctrl+W for themselves and close the tab. A shell uses it all the time, so ask first.
   useEffect(() => {

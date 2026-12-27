@@ -7,13 +7,12 @@
  *   node --import ./scripts/ts-hooks.mjs lab/test.mjs command-line/first-commands
  *
  * A file in lab/mistakes/ starts with "# fails at: TITLE OF THE STAGE", and, when a lab has more than one check,
- * "# check: NAME".
+ * "# check: NAME". A script can have parts for gull and for desk (src/lib/machine/scripts.ts).
  */
 import { existsSync, globSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { readCheck } from "../src/lib/machine/checks.ts";
-import { machineFor } from "../src/lib/machine/states.ts";
-import { LAB, openLab, restore, runScript } from "./harness.mjs";
+import { runAnswer, runCheck, runScript } from "../src/lib/machine/scripts.ts";
+import { LAB, openLesson } from "./harness.mjs";
 
 const content = join(LAB, "../content");
 const wanted = process.argv.slice(2);
@@ -28,42 +27,33 @@ const say = (ok, text) => {
   console.log(`  ${ok ? "ok  " : "FAIL"} ${text}`);
 };
 
-/** A machine as the learner finds it, with this lesson's files in place. */
-async function fresh(id) {
-  const m = await restore(machineFor(id));
-  await openLab(m, id);
-  return m;
-}
-
-async function check(m, id, name) {
-  const answer = await m.engine.run(`. /usr/local/lib/course/lib.sh; . /usr/local/lib/course/items/${id}/checks.sh; check_${name}; printf '\\001E\\n'`, { seconds: 30 });
-  return readCheck(answer.text, answer.code);
-}
+const check = (m, name) => runCheck(m.files, name, m.run, m.probe);
+const listed = (text, kind) => [...new Set([...text.matchAll(new RegExp(`^${kind}_(\\w+)\\(\\)`, "gm"))].map((match) => match[1]))];
 
 for (const id of labs) {
   console.log(id);
   const folder = join(content, id, "lab");
   const text = readFileSync(join(folder, "checks.sh"), "utf8");
-  const checks = [...text.matchAll(/^check_(\w+)\(\)/gm)].map((match) => match[1]);
-  const answers = [...text.matchAll(/^answer_(\w+)\(\)/gm)].map((match) => match[1]);
+  const checks = listed(text, "check");
+  const answers = listed(text, "answer");
 
-  let m = await fresh(id);
+  let m = await openLesson(id);
   for (const name of answers) {
-    const { text: value, code } = await m.engine.run(`. /usr/local/lib/course/lib.sh; . /usr/local/lib/course/items/${id}/checks.sh; answer_${name}`);
-    say(code === 0 && value.trim() !== "", `answer ${name}: ${value.trim().split("\n")[0].slice(0, 80)}`);
+    const { value } = await runAnswer(m.files, name, m.run).catch((error) => ({ value: "", error }));
+    say(value !== "", `answer ${name}: ${value.split("\n")[0].slice(0, 80)}`);
   }
   for (const name of checks) {
-    const start = await check(m, id, name);
+    const start = await check(m, name);
     const at = start.stages.find((s) => !s.ok);
     say(!start.ok && !start.error, `check ${name} fails on the starting state${at ? `: ${at.message}` : (start.error ?? "")}`);
   }
   if (checks.length > 0) {
-    if (!existsSync(join(folder, "reference.sh"))) say(false, "there is no reference.sh");
+    if (!m.files.reference) say(false, "there is no reference.sh");
     else {
-      const { code, text: out } = await m.engine.run(". /usr/local/lib/course/lib.sh; cd /home/learner; cat > /run/reference.sh; . /run/reference.sh", { input: readFileSync(join(folder, "reference.sh"), "utf8"), seconds: 90 });
+      const { code, text: out } = await runScript(m.files.reference, m.run);
       say(code === 0, `the reference runs${code === 0 ? "" : ` (exit ${code}: ${out.trim().slice(-300)})`}`);
       for (const name of checks) {
-        const end = await check(m, id, name);
+        const end = await check(m, name);
         say(end.ok, `check ${name} passes after the reference${end.ok ? "" : `: ${end.error ?? end.stages.at(-1)?.message}`}`);
       }
     }
@@ -72,14 +62,14 @@ for (const id of labs) {
 
   // What later lessons get in place of the learner's own work must be work that passes, and must be safe to run again.
   if (existsSync(join(folder, "leaves.sh"))) {
-    m = await fresh(id);
+    m = await openLesson(id);
     for (const time of ["once", "twice"]) {
       const begun = Date.now();
-      const { code, text: out } = await m.engine.run(". /usr/local/lib/course/lib.sh; cat > /run/leaves.sh; . /run/leaves.sh", { input: readFileSync(join(folder, "leaves.sh"), "utf8"), seconds: 90 });
+      const { code, text: out } = await runScript(readFileSync(join(folder, "leaves.sh"), "utf8"), m.run);
       say(code === 0, `leaves.sh runs ${time}, ${((Date.now() - begun) / 1000).toFixed(1)} s${code === 0 ? "" : ` (exit ${code}: ${out.trim().slice(-300)})`}`);
     }
     for (const name of checks) {
-      const end = await check(m, id, name);
+      const end = await check(m, name);
       say(end.ok, `check ${name} passes after leaves.sh${end.ok ? "" : `: ${end.error ?? end.stages.at(-1)?.message}`}`);
     }
     await m.stop();
@@ -90,9 +80,9 @@ for (const id of labs) {
     const script = readFileSync(join(folder, "mistakes", file), "utf8");
     const stage = /^# fails at: (.+)$/m.exec(script)?.[1];
     const name = /^# check: (.+)$/m.exec(script)?.[1] ?? checks[0];
-    m = await fresh(id);
-    await runScript(m, script);
-    const result = await check(m, id, name.replace(/-/g, "_"));
+    m = await openLesson(id);
+    await runScript(script, m.run);
+    const result = await check(m, name.replace(/-/g, "_"));
     const at = result.stages.find((s) => !s.ok);
     say(at !== undefined && at.title.replace(/`/g, "") === stage?.replace(/`/g, ""), `${basename(file, ".sh")} fails at "${at?.title ?? result.error ?? "nothing: it passed"}": ${at?.message ?? ""}`);
     await m.stop();

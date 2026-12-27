@@ -20,6 +20,13 @@ stage() { printf '\001S%s\n' "$1"; }
 fail() { printf '\001F%s\n' "$*"; exit 0; }
 note() { printf '\001N%s\n' "$*"; }
 
+# For lessons with two machines (a line "# on: desk" or "# on: gull" begins a part for that one).
+#   tell NAME VALUE                     the parts that run after this one have VALUE in the variable NAME
+#   probe PROTOCOL PORT WANTED MESSAGE  after this part, a stranger at 10.20.0.66 sends a packet to this machine. WANTED is
+#                                       answered, refused or silent. If it is not, the stage before this line fails with MESSAGE.
+tell() { printf '\001V%s %s\n' "$1" "$(printf %s "$2" | base64 -w0)"; }
+probe() { local protocol=$1 port=$2 wanted=$3; shift 3; printf '\001P%s %s %s %s\n' "$protocol" "$port" "$wanted" "$*"; }
+
 as() { local user=$1; shift; runuser -u "$user" -- "$@"; }
 mode() { stat -c %a -- "$1"; }
 owner() { stat -c %U:%G -- "$1"; }

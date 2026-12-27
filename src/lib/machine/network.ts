@@ -6,8 +6,8 @@ type Port = {
 };
 
 type Options = { now: () => number; records?: Record<string, string> };
-type Probe = { from: "10.20.0.66"; to: string; protocol: "tcp" | "udp" | "icmp"; port?: number; timeout?: number };
-type Result = "answered" | "refused" | "silent";
+export type Probe = { from: "10.20.0.66"; to: string; protocol: "tcp" | "udp" | "icmp"; port?: number; timeout?: number };
+export type ProbeResult = "answered" | "refused" | "silent";
 type Bytes = Uint8Array;
 const encode = new TextEncoder();
 const decode = new TextDecoder();
@@ -199,7 +199,7 @@ type Pending = {
   protocol: number;
   port: number;
   sent: boolean;
-  finish: (result: Result) => void;
+  finish: (result: ProbeResult) => void;
 };
 
 export class LabNetwork {
@@ -373,7 +373,7 @@ export class LabNetwork {
     if (c.closed && ack === c.next && c.response && c.sent > c.response.length) this.connections.delete(key);
   }
 
-  probe({ from, to, protocol, port = 0, timeout = 2000 }: Probe): Promise<Result> {
+  probe({ from, to, protocol, port = 0, timeout = 2000 }: Probe): Promise<ProbeResult> {
     const bytes = to.split(".").map(Number);
     if (from !== "10.20.0.66" || bytes.length !== 4 || bytes.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return Promise.resolve("silent");
     const host = read32(Uint8Array.from(bytes), 0);
@@ -381,7 +381,7 @@ export class LabNetwork {
     return new Promise((resolve) => {
       const id = this.source++;
       if (this.source > 65535) this.source = 49152;
-      const finish = (result: Result) => {
+      const finish = (result: ProbeResult) => {
         clearTimeout(timer);
         this.probes.delete(id);
         resolve(result);
