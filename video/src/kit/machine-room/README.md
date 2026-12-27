@@ -35,6 +35,13 @@ Centre `RegisterGate` on the top edge of `Kernel`. Allow 544 px either side, 326
 
 Supply `registers` in `eax`, `ebx`, `ecx`, `edx` order, with a `label`, `value` and optional `loaded` fraction for each. Set `result` before reversing the movement. The first drawer holds a `CallToken`. The others hold arguments, never file contents. V11 keeps the six-row table and byte strips local. The descriptor check uses `ProcessBlock` tab 3 and its `Cord` to the open `FileCard`. Each cyan tile in the page cache has a matching seat in the violet buffer.
 
+## Page faults
+
+- `PageStrip` reveals four sample pages above a `ProcessBlock`. Its origin is between the middle tiles and the label. Set `progress` from 0 to 1 to extend the strip and `selected` to the page number. For a process with no recorded PID, omit `pid` and put the role at y 151. A replaceable `image` still needs its PID.
+- Centre a `PageEntry` on each row. Allow 512 by 68 px plus the edge. The violet `page` stays fixed. Omit `frame` for an empty seat, set `readOnly` for a protected mapping and `selected` for the processor's lookup. `reverse` puts the frame number on the left for a second table facing the first.
+- `PageFrame` is 360 by 58 px, centred on its case. Omit `data` for a free frame. Use an empty string for a reserved seat while a `FrameData` tile travels into it at local (55, 0). The tile is a sample of the contents. A `Cord` runs from the frame end of the entry to the case, not to the data tile.
+- Use `RegisterGate` without drawers for a fault. Leave the paused instruction above the shutter and pass the fault through it. `ProcessorMode` is the same 420 by 65 px switch, positioned by its top left for the wider view. V12 keeps the write, pause mark and memory counters local.
+
 ## Network
 
 - `ServerCase` is centred on its face, 462 px wide. Allow 147 px above the centre for the vents and 130 px below for the shadow. Pass `name` and `address`, `active` for the blue case and `receiving` for the yellow lamp. Omit `address` for a machine with no known address.

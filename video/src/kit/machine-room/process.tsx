@@ -139,14 +139,12 @@ export function ProcessBlock({
   ...place
 }: Placement & {
   name: string;
-  pid: number;
-  image?: ImageChange;
   active?: boolean;
   width?: number;
   tabs?: Descriptor[];
   size?: number;
   children?: ReactNode;
-}) {
+} & ({ pid: number; image?: ImageChange } | { pid?: never; image?: never })) {
   const descriptors = [
     ...standard.filter((d) => !tabs.some((t) => t.fd === d.fd)),
     ...tabs,
@@ -195,7 +193,7 @@ export function ProcessBlock({
         shape={
           <rect
             x={19}
-            y={image ? 34 : 44}
+            y={image || pid === undefined ? 34 : 44}
             width={width - 38}
             height={84}
             rx={19}
@@ -213,8 +211,13 @@ export function ProcessBlock({
           image={image}
         />
       ) : (
-        <Lettering x={width / 2} y={85} size={size} colour={room.panelInk}>
-          {name} {pid}
+        <Lettering
+          x={width / 2}
+          y={pid === undefined ? 75 : 85}
+          size={size}
+          colour={room.panelInk}
+        >
+          {pid === undefined ? name : `${name} ${pid}`}
         </Lettering>
       )}
       {children}
@@ -351,6 +354,32 @@ export function CallToken({
 
 type Register = { label: string; value: string; loaded?: number };
 
+export function ProcessorMode({
+  kernel,
+  ...place
+}: Placement & { kernel: boolean }) {
+  return (
+    <Place {...place}>
+      <rect
+        width={420}
+        height={65}
+        rx={32}
+        fill={kernel ? room.wall : room.blue}
+      />
+      <circle cx={kernel ? 385 : 35} cy={32} r={22} fill={room.bg} />
+      <Lettering
+        x={kernel ? 184 : 234}
+        y={31}
+        style="title"
+        size={47}
+        colour={room.bg}
+      >
+        {kernel ? "Kernel mode" : "User mode"}
+      </Lettering>
+    </Place>
+  );
+}
+
 // The case stays fixed. The drawers show which side can use the registers.
 export function RegisterGate({
   travel,
@@ -421,24 +450,7 @@ export function RegisterGate({
       <Lettering x={-486} y={-288} size={51} style="title" align="start">
         Processor
       </Lettering>
-      <rect
-        x={103}
-        y={-319}
-        width={420}
-        height={65}
-        rx={32}
-        fill={kernel ? room.wall : room.blue}
-      />
-      <circle cx={kernel ? 488 : 138} cy={-287} r={22} fill={room.bg} />
-      <Lettering
-        x={kernel ? 287 : 337}
-        y={-288}
-        style="title"
-        size={47}
-        colour={room.bg}
-      >
-        {kernel ? "Kernel mode" : "User mode"}
-      </Lettering>
+      <ProcessorMode x={103} y={-319} kernel={kernel} />
       {registers && (
         <>
           <rect

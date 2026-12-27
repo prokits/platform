@@ -1,0 +1,128 @@
+[
+  {
+    "text": "When does report get the 60 MB it requests?",
+    "startMs": 0,
+    "endMs": 5500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "It gets an address at once.\nNo new frames in RAM.",
+    "startMs": 5500,
+    "endMs": 11500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "One row per page.\nThese pages have no frames yet.",
+    "startMs": 11500,
+    "endMs": 17000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "report tries to write A.\nThe processor checks page 2.",
+    "startMs": 17000,
+    "endMs": 23000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "No frame. The processor pauses the write:\na page fault.",
+    "startMs": 23000,
+    "endMs": 29000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "In kernel mode, the same processor checks:\ndoes this address belong to report?",
+    "startMs": 29000,
+    "endMs": 35500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Yes. The kernel zeroes a free frame\nand records its number.",
+    "startMs": 35500,
+    "endMs": 42000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The processor retries the write.\nIt works. report notices nothing.",
+    "startMs": 42000,
+    "endMs": 48000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Each first write brings a page into RAM.\nThat's 15,360 faults.",
+    "startMs": 48000,
+    "endMs": 54000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "report calls fork.\nThe child gets its own page table.",
+    "startMs": 54000,
+    "endMs": 60000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Both tables share the same frames.\nNo data pages are copied.",
+    "startMs": 60000,
+    "endMs": 66000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The child's write hits a read-only row.\nAnother page fault.",
+    "startMs": 66000,
+    "endMs": 72000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The kernel sees a shared page\nand copies only that frame.",
+    "startMs": 72000,
+    "endMs": 78000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The child retries on its writable copy.\nThe parent keeps A.",
+    "startMs": 78000,
+    "endMs": 84000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The child wrote 10 MB.\nThe other 50 MB stayed shared.",
+    "startMs": 84000,
+    "endMs": 90000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Most children call exec straight away.\nAlmost nothing gets copied.",
+    "startMs": 90000,
+    "endMs": 96000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "An address outside the program's memory\ncauses a segmentation fault.",
+    "startMs": 96000,
+    "endMs": 102000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "For both writes, the processor retries\nthe same instruction.",
+    "startMs": 102000,
+    "endMs": 108000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]
