@@ -34,7 +34,7 @@ Programs in C for this chapter are built by `setup.sh` or lie ready; `gcc` takes
 - **Why `fork` is cheap** (tried, `~/memory/fork20`): a process of 20 MB forks: in the parent `Private_Dirty` falls from 22 MB to 272 kB, `Shared_Dirty` rises to 22 MB, and nothing was copied. The child writes 10 MB: 2,561 faults, 11 MB private, 11 MB still shared. Numbers from `/proc/PID/smaps_rollup`. Here the opening is solved.
 - **How much does a process use?** `VSZ`: what it was promised. `RSS`: what is in memory, with everything it shares, so the sum over all processes is more than there is (try it: `ps -eo rss= | awk`, against `free`). `Pss`: each shared page divided by the number of those who share it. A shell (tried): `VSZ` 6,928, `RSS` 3,200, `Pss` about a tenth of that. Which one for "who eats the memory"? `Pss`, or the group's `memory.current` (8.5).
 - **History in two sentences:** the VAX of 1977 had virtual memory; Berkeley's 3BSD brought it to Unix at the end of 1979 (F-U27), and Linux's 386 could do it from the start (F-L31, F-L22 for swapping to disk in 0.12).
-- **Interactive:** `<MemoryMap>` (shared, built in the main thread). The film carries the mechanism; no second one.
+- **Interactive:** `<MemoryMap process="touch" />` (shared, built, see `docs/authoring/linux-lab.md`). The film carries the mechanism; no second one.
 - **Recall:** a server has 100 workers with an `RSS` of 50 MB each on a machine of 2 GB, and runs well. How?
 
 ## 18.2 The page cache, swap and free (`page-cache-and-swap`, lab, 14 min)
