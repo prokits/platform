@@ -28,7 +28,7 @@ learner arrives twenty minutes after the change that started it all, and every t
 - **Opens on** 75 cents (F-A16). In 1986 the computer accounts at the Lawrence Berkeley laboratory were wrong by that much, and Clifford Stoll, an astronomer who managed the computers there, was asked to find out why. Stop there; the story ends at the end of the lesson. Question: who of us would have rounded it?
 - **The six steps,** each with the question, the commands the learner has for it, and one line on what goes wrong when it is left out:
   1. **What exactly is wrong?** Who sees it, since when, always or now and then, and a number. "The display is broken" is not yet a fault; "`https://gull/api/latest` takes 60 s and then says 504, since 14:21, from desk and from gull" is.
-  2. **What has changed?** (F-A110: "a working computer system tends to remain in motion until acted upon by an external force".) `journalctl --since`, `last`, `/var/log/apt/history.log`, `find /etc -newermt '2027-01-05 12:00'`, `systemctl list-timers`, and best of all `ansible-playbook --check --diff` (16.2): it compares the machine with its description.
+  2. **What has changed?** (F-A110: "a working computer system tends to remain in motion until acted upon by an external force".) `journalctl --since`, `last`, `/var/log/apt/history.log`, `find /etc -newermt '2027-01-12 12:00'`, `systemctl list-timers`, and best of all `ansible-playbook --check --diff` (16.2): it compares the machine with its description.
   3. **Where on the way?** Draw the way of one reading: sensor, serial line, collector, file, API, nginx, firewall, network, page. Measure in the middle. One measurement halves what is left (F-A110: "bisection"). Nine places, at most four measurements.
   4. **One guess, one test.** The guess must say what you will see if it is wrong. "I think it is the firewall" is no test; "if it is the firewall, then `curl` on gull to the same address works" is.
   5. **Repair, one thing, and look at the symptom of step 1 again,** with the same command. Two changes at once, and you will never know which it was, nor what the other one broke.
@@ -82,7 +82,7 @@ learner arrives twenty minutes after the change that started it all, and every t
 
 ## 23.3 Project: an incident under time pressure (`incident-drill`, project, 45 min)
 
-**The situation.** 5 January, a quarter past two; storm warning for tonight. The harbour office has the display on the wall and decides by it who may still go out. pat is on the ferry. You are on duty. In `drill-start` the afternoon has begun without you:
+**The situation.** 12 January, a quarter past two; storm warning for tonight, and it is true: the wind of the lab rises from 13:00 and reaches gale force about 18:00 (`STORMS` in `src/lib/machine/weather.ts`). The harbour office has the display on the wall and decides by it who may still go out. pat is on the ferry. You are on duty. In `drill-start` the afternoon has begun without you:
 
 | Time | What happened | Trace |
 |---|---|---|

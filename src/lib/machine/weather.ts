@@ -50,6 +50,8 @@ const STORMS: { from: number; peak: number; to: number; add: number }[] = [
   { from: Date.UTC(2026, 10, 14, 1), peak: Date.UTC(2026, 10, 14, 9), to: Date.UTC(2026, 10, 14, 20), add: 23 },
   { from: Date.UTC(2026, 11, 8, 10), peak: Date.UTC(2026, 11, 8, 17, 20), to: Date.UTC(2026, 11, 9, 1), add: 24 },
   { from: Date.UTC(2026, 11, 19, 21), peak: Date.UTC(2026, 11, 20, 1, 40), to: Date.UTC(2026, 11, 20, 6), add: 18 },
+  // The one that is expected in 23.3.
+  { from: Date.UTC(2027, 0, 12, 13), peak: Date.UTC(2027, 0, 12, 21), to: Date.UTC(2027, 0, 13, 7), add: 28 },
 ];
 
 /** 0 outside storms, up to 1 at the peak of one, times the wind it adds. */
