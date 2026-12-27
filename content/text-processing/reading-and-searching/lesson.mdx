@@ -1,0 +1,213 @@
+<Lesson machine>
+
+<Step>
+
+When does the station first record a gale on 8 December? It takes a reading every ten seconds. The last field says `gale` when the gust reaches 34 knots or more.
+
+<Try>Run `cd /var/lib/station/readings`, then `cat 2026-12-08.csv`. Press `Ctrl+C` to interrupt it if it's still running.</Try>
+
+That's 8,640 readings in one file. Open it with `less 2026-12-08.csv` instead. This <Term def="A program that displays text a screen at a time and lets you move through it.">pager</Term> waits for you.
+
+Type `/gale` and press `Enter` to find the first match. Read the time after `T`. Press `n` for the next match. The first two flags are 90 seconds apart.
+
+</Step>
+
+<Step>
+
+## Skip the header
+
+In `less`, `G` goes to the end and `g` goes back to the start. Press `q` to quit.
+
+<Try>Check both ends with `head -n 2 *-08.csv` and `tail -n 1 *-08.csv`. Count newlines with `wc -l *-08.csv`.</Try>
+
+The count is 8,641. The header takes one line. Each reading takes one more.
+
+<Quiz>
+
+`tail -n 2` prints the last two lines. What do you expect from `tail -n +2`?
+
+<Option feedback="The plus sign changes where counting starts. It is not an optional sign on a positive count.">The same two lines</Option>
+<Option feedback="The number gives the first line to include, not how many to skip.">Everything after the first two lines</Option>
+<Option correct>Everything from line two onwards</Option>
+
+<Explain>
+
+`tail -n +2` starts at line two, so you keep the first reading and lose only the header.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Is the station still writing?
+
+Run `date -u +%F` for today's date on `gull`. Use that date in the file name if it differs.
+
+<Try>Run `tail -f 2026-12-29.csv`. Wait for a new timestamp, then press `Ctrl+C`.</Try>
+
+`--follow` (`-f`) keeps reading after the end of the file. A line arrives every ten seconds.
+
+Open the same file with `less -S 2026-12-29.csv`. `-S` cuts off long lines at the screen edge. Scroll sideways with `Right`. Press `F` to follow, `Ctrl+C` to stop following, then `q` to quit.
+
+<Reveal label="Reading the compressed months">
+
+Try `zless 2026-11.csv.gz`. It decompresses November for `less`. When you quit early you may see `Input preprocessor failed (status 141)`. Press `Enter`. The reader closed while the decompressor was still writing. <See item="text-processing/pipes" start /> explains the status.
+
+`zcat` prints the decompressed text. To see only the start, use `zcat 2026-11.csv.gz | head -n 2`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Which days have gales?
+
+`grep` searches each line for a pattern. Rather than page through every file, ask for the names of files with a match (`--files-with-matches`, `-l`).
+
+<Try>Run `grep -l gale *.csv`. Then use `--count` (`-c`) to count matching lines in each file.</Try>
+
+```console
+learner@gull:/var/lib/station/readings$ grep -c gale *-19.csv *-20.csv
+2026-12-19.csv:25
+2026-12-20.csv:1076
+```
+
+<MachineAnswer compute="count" hint="Give `grep -c` the pattern `gale` and the file for 8 December." explain="Each matching line represents one reading. A count of readings tells you neither how many separate gales there were nor how long each lasted.">
+
+How many readings carry the `gale` flag on 8 December?
+
+</MachineAnswer>
+
+<Callout tone="note" title="Why grep?">
+
+In 1973 someone asked Ken Thompson how to search a file too large for the editor. He took the pattern matcher out of the editor and named the new program after the `ed` command `g/re/p`. {/* F-U12 */} Read the name as an instruction: search globally for a regular expression and print the matching lines.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Was the first gale reading an isolated one?
+
+`--max-count=1` (`-m1`) stops after one match per file. Add line numbers (`-n`) and one line of context on each side (`-C1`).
+
+```console
+learner@gull:/var/lib/station/readings$ grep -n -m1 -C1 gale *-19.csv
+8384-2026-12-19T23:17:00Z,22.9,32.3,244,4.2,999.0,2.5,ok
+8385:2026-12-19T23:17:10Z,23.5,34.1,246,4.2,999.0,2.5,gale
+8386-2026-12-19T23:17:20Z,23.2,32.7,245,4.2,999.0,2.5,ok
+```
+
+The colon marks the match. Both neighbours have a hyphen and a gust below 34 knots. For context on one side, use `-B1` for before or `-A1` for after.
+
+<MachineAnswer compute="first" kind="text" placeholder="HH:MM:SS" hint="Try `grep -m1 gale *-20.csv`. Read the eight characters between `T` and `Z`." explain="The first reading of the new day already carries the flag. A change of file need not mean a new gale.">
+
+At what time on 20 December do you first see `gale`? Give `HH:MM:SS`.
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## A count of zero or a failed search?
+
+`echo $?` prints the previous command's <Term def="A number a program returns to the shell when it finishes. Zero conventionally means success.">exit status</Term>. The semicolon runs the two commands in sequence.
+
+```console
+learner@gull:/var/lib/station/readings$ grep -c gale *-19.csv; echo $?
+25
+0
+learner@gull:/var/lib/station/readings$ grep -c gale *-21.csv; echo $?
+0
+1
+learner@gull:/var/lib/station/readings$ grep -c gale missing.csv; echo $?
+grep: missing.csv: No such file or directory
+2
+```
+
+`grep` returns `0` for a match, `1` for no match and `2` for an error here. Only the second search establishes that a file contains no gale readings. The third never opens its file.
+
+<Try>Run `grep -v -m2 ok *-19.csv`. `--invert-match` (`-v`) selects lines without `ok`. The header qualifies, too.</Try>
+
+</Step>
+
+<Step>
+
+## Where did 34 match?
+
+Search the station settings for the threshold. `-r` searches a directory recursively and `-i` ignores case.
+
+```console
+learner@gull:/var/lib/station/readings$ grep -ri 'GALE' /etc/station
+/etc/station/station.conf:gale_kn = 34
+learner@gull:/var/lib/station/readings$ grep -m1 34 *-08.csv
+2026-12-08T00:34:00Z,17.8,24.3,217,6.5,1014.1,2.0,ok
+```
+
+The gust is 24.3 knots. `34` matches the minute. It also matches a direction of `234` degrees. `grep` gives commas no special meaning.
+
+<Try>Run `grep -m1 -F 59.4 *-08.csv`. Find the match in the third field.</Try>
+
+`--fixed-strings` (`-F`) treats the full stop literally. It still searches the entire line. <See item="text-processing/regular-expressions" start /> shows how to restrict a match to the gust.
+
+</Step>
+
+<Step>
+
+## A file of gale readings
+
+Compare `grep -m1 gale *-19.csv` with `grep -m1 gale *-19.csv *-20.csv`. With several files, `grep` prefixes each match with its source. `-H` forces names even for one file. `-h` suppresses them.
+
+<TaskCheck lab="gales">
+
+Save every `gale` line from the daily `.csv` files in `~/gales.txt`, once each, in time order. Keep the original lines and nothing else.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Look at the order of the names in `echo *.csv`. What should the first character of each saved line be?</Hint>
+
+<Hint>`grep -h` keeps the timestamp at the start. A limit of one match per file would lose most readings.</Hint>
+
+<Hint>In `/var/lib/station/readings` run `grep -h gale *.csv > ~/gales.txt`. The shell supplies the files in date order. `>` replaces any previous attempt.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You want the first gale reading of the whole period. Why does `grep -m1 gale *.csv` give you several lines?
+
+<Option correct>The limit starts again for each file.</Option>
+<Option feedback="The shell expands the names but starts one command. Try `echo *.csv` to see its arguments.">The shell runs a separate command for each name.</Option>
+<Option feedback="Context needs an option such as `-C1`. Look at the dates and the flags on the extra lines.">The other lines give context for the first match.</Option>
+
+<Explain>
+
+Each file with a match contributes one line. `-h` removes the names but leaves the same number of matches.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Search inside `less` with `/` and repeat with `n`. Follow a growing file with `F` or `tail -f`.
+- `grep -c` counts matching lines. `-l` lists files. `-n` locates a match within its file.
+- `grep -F` searches for literal text anywhere on a line, even in the wrong field.
+
+</Recap>
+
+</Step>
+
+</Lesson>

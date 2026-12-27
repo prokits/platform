@@ -1,0 +1,214 @@
+<Lesson machine>
+
+<Step>
+
+Find every reading with a gust of at least 34 knots. On `gull` the first three fields are time, wind and gust. Check the numbers independently of the flag.
+
+```console
+learner@gull:~$ cd /var/lib/station/readings
+learner@gull:/var/lib/station/readings$ grep -m1 34 *-08.csv
+2026-12-08T00:34:00Z,17.8,24.3,217,6.5,1014.1,2.0,ok
+learner@gull:/var/lib/station/readings$ grep -m1 'T14:24:00' *-08.csv
+2026-12-08T14:24:00Z,30.4,41.0,210,9.1,1000.6,3.6,gale
+```
+
+`34` finds a gust of 24.3 and misses one of 41.0.
+
+<Quiz>
+
+Which of these two lines does `grep -w 34` select if you ask for whole words?
+
+<Option feedback="Colons separate words for grep. The minutes stand alone between two of them.">Neither line</Option>
+<Option correct>Only the first</Option>
+<Option feedback="A word match still needs the digits 34. It cannot compare the value of 41.0 with a threshold.">Only the second</Option>
+
+<Explain>
+
+Try `grep -m1 -w 34 *-08.csv`. Letters, digits and underscores form words. `-w` rules out the `34` in `234`, but not in `00:34:00`. `-x` requires the entire line to match.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What the full stop matches
+
+A <Term def="A pattern that describes which sequences of characters match.">regular expression</Term> mixes literal text with instructions. `34` means those two digits. A full stop matches any one character on the line.
+
+```console
+learner@gull:/var/lib/station/readings$ printf '%s\n' 59.4 5914 | grep '59.4'
+59.4
+5914
+learner@gull:/var/lib/station/readings$ printf '%s\n' 59.4 5914 | grep '59\.4'
+59.4
+```
+
+The backslash makes the full stop literal. Single quotes keep the shell from interpreting the pattern.
+
+<Try>Replace `34` with `,34\.` below. Look at which misses remain. The goal tests the third field, written `$3`.</Try>
+
+<RegexLab pattern="34" goal="$3 >= 34" />
+
+The comma rules out a minute. It could still be the comma before the wind speed.
+
+</Step>
+
+<Step>
+
+## Stop at the second comma
+
+Use `grep --extended-regexp` (`grep -E`) for this pattern:
+
+```text
+^([^,]*,){2}34\.
+```
+
+- `^` anchors the match at the start. At the other end, `,gale$` requires the line to end with `,gale`.
+- `[^,]` matches one character other than a comma. `*` repeats it zero or more times. So `[^,]*,` consumes one field, even an empty one, and its comma.
+- Parentheses group those instructions. `{2}` repeats the group twice. Only the gust can come next.
+
+<MachineAnswer compute="thirtyfour" hint="Run `grep -Ec '^([^,]*,){2}34\.' *-08.csv` in the readings directory." explain="Without the anchor and the two fields, `grep -c ',34\.' *-08.csv` counts 384 lines. Wind speed can start with the same digits.">
+
+On 8 December, how many gusts have `34` before the decimal point? Use `-c` with the pattern above.
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Which part matched?
+
+`--only-matching` (`-o`) prints each non-empty match separately. The vertical bar means **or**. Try the alternatives in this order:
+
+```console
+learner@gull:/var/lib/station/readings$ grep -m1 -F 59.4 *-08.csv | grep -Eo '59|59\.4|42'
+42
+59.4
+```
+
+The wind is `42.6`, the gust `59.4`. `grep` takes the **leftmost** match first, even though `42` comes last in the pattern. At the same starting position it takes the **longest**, so `59.4` wins over `59`.
+
+<Try>Reverse the alternatives. Then change the second command to `grep -Eo -- '-?[0-9]+\.[0-9]'` to extract decimal readings.</Try>
+
+`--` stops `grep` reading the minus sign as an option. `?` makes the sign optional, so the pattern also works for negative temperatures. `+` requires one or more digits.
+
+<Reveal label="Why the same test can take very different amounts of work">
+
+Consider `(a+)+$` on `aaaa!`. The final `!` prevents a match. A search that tries every way of grouping the four letters can try `aaaa`, `a` then `aaa`, `aa` then `aa`, and so on. Each gap between letters gives two choices: split or continue. One more letter doubles the number of possible groupings.
+
+For this expression you can instead track which parts of the pattern could match next. If two paths reach the same part at the same position, keep it once. You can read the line in one pass without revisiting earlier choices.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Did the sensor repeat the wind speed?
+
+Check the first hour for identical wind and gust fields. Include the header when you take the first 361 lines.
+
+```console
+learner@gull:/var/lib/station/readings$ head -n 361 *-08.csv | grep -Ec '^[^,]*,([^,]+),\1,'
+0
+```
+
+After the timestamp, `([^,]+)` captures the wind speed. The <Term def="A reference to the text that an earlier group matched in the same line.">back-reference</Term> `\1` requires that exact text again. The final comma rules out a longer value starting with the same digits.
+
+<Try>Run the same test in basic syntax: `head -n 361 *-08.csv | grep -c '^[^,]*,\([^,]\+\),\1,'`.</Try>
+
+`grep` and `sed` default to basic syntax. Here `\(` and `\)` group, and `\+` repeats. With `-E` both programs use extended syntax. `awk` uses extended patterns too.
+
+</Step>
+
+<Step>
+
+## Cut off at 34, not 30
+
+Each <Term def="A set of characters in brackets that matches one character from the set.">character class</Term> matches one character. `[3-9][0-9]` covers 30 to 99. Split the range: `3[4-9]` covers 34 to 39, `[4-9][0-9]` covers 40 to 99.
+
+<Try>Group those alternatives with parentheses and `|` in place of `[3-9][0-9]`. Keep the decimal point after the group. Aim for no extra or missed lines in Extended.</Try>
+
+<RegexLab pattern="^([^,]*,){2}[3-9][0-9]\." goal="$3 >= 34" gate />
+
+Switch to Basic. The same parentheses and braces now stand for themselves. To repeat a group twice in basic `grep`, write `\([^,]*,\)\{2\}`. Switch back to Extended before continuing.
+
+</Step>
+
+<Step>
+
+## Test the daily files
+
+An exact sample covers six readings. `grep -E -f` reads patterns from a file, one per line. A blank line supplies an empty pattern, which matches every line.
+
+<TaskCheck lab="gusts">
+
+Save your extended expression in `~/gust-pattern.txt`. Across the daily `.csv` files it must select every reading with a gust of at least 34 knots and nothing else.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Look at the first extra or missed reading. Which field could have matched, and what is the gust?</Hint>
+
+<Hint>Both alternatives must start after two commas. Without parentheses around the alternatives, the second can match anywhere.</Hint>
+
+<Hint>Open `nano ~/gust-pattern.txt`. Enter `^([^,]*,){2}(3[4-9]|[4-9][0-9])\.` without shell quotes. Save with `Ctrl+O`, `Enter`, then exit with `Ctrl+X`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Where the pattern stops working
+
+A gust of `100.0` would pass the threshold and fail that two-digit pattern. None of the daily files needs three digits for a gust. A new file might.
+
+<Try>Run `awk -F, '$3 >= 34' *-08.csv | head -n 2`. Look at the first line.</Try>
+
+`awk` compares field three with 34. The header has text there, so it gets a text comparison and passes too. Skip the first line of each file:
+
+```console
+learner@gull:/var/lib/station/readings$ awk -F, 'FNR>1 && $3 >= 34' *-08.csv | head -n 2
+2026-12-08T12:58:50Z,24.9,34.1,184,9.0,1006.9,2.8,gale
+2026-12-08T13:00:20Z,24.8,34.0,187,9.0,1006.8,2.8,gale
+```
+
+<See item="text-processing/sed-and-awk" start /> uses this test to compare numbers without specifying how many digits they have.
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+At 14:14:30 on 8 December the wind is 30.2 knots and the gust is 38.8. In `^.*,3[0-9]\.`, which comma does `.*,` end on?
+
+<Option feedback="The full stop matches commas too. There is a longer match starting at the same position.">The first comma, before wind</Option>
+<Option feedback="The comma must be followed by two digits and a full stop. The wave height is `3.4`.">The comma before wave height</Option>
+<Option correct>The second comma, before gust</Option>
+
+<Explain>
+
+The longest match reaches `38.`. Check with `grep -m1 'T14:14:30' *-08.csv | grep -Eo '^.*,3[0-9]\.'`. Unlike `.*`, `[^,]*` cannot cross a comma.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- The shell expands `*.csv` to names. In a quoted regular expression, `*` repeats the preceding part.
+- Anchor at `^` and count separators to reach a field. Use `\1` to compare text with a captured value.
+- Use a numeric comparison when the number of digits can change.
+
+</Recap>
+
+</Step>
+
+</Lesson>
