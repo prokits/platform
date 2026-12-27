@@ -132,6 +132,39 @@ MDX is strict. These are the mistakes that break a file:
 - **Attributes that are not strings need braces**: `answer={0.3}`, `width={1200}`, `loop`.
 - Do not write `export`, front matter, or anything outside `<Lesson>` other than imports.
 
+## 3b. Articles
+
+An item the outline marks `kind: "article"` is a page to read: no steps, no lesson bar, nothing that blocks. It has the
+same folder, the same `lesson.mdx` and the same address as a lesson. `content/unix-history/linux-1991/` is the model.
+
+```mdx
+<Article>
+
+Opening text, or the document the article starts from.
+
+## A section
+
+Torvalds was a student in Helsinki. {/* F-L20 */} <See item="filesystem/devices-proc-sys" start /> explains device files.
+
+<Sources ids={["F-L20"]} />
+
+</Article>
+```
+
+- **`<Article>`** adds the title, the reading time, the list of contents (from the `##` headings) and the "Done reading"
+  button, which marks the item complete. Do not write any of them.
+- **Facts.** Every date, number and quotation comes from `docs/curriculum/linux/facts.md`, and an MDX comment after it
+  names the fact. **`<Sources ids />`** closes the article with those facts, in order of first use. The check fails when
+  the comments and the list differ, or an id does not exist. After changing facts.md run `node scripts/build-facts.mjs`.
+- **`<See item="chapter/item" />`** reads "lesson 3.4" or "article 2.5" and becomes a link once that item is published.
+  `start` gives it a capital. Never type an item's number by hand.
+- **`<CourseTimeline title item? from? to? />`** shows dated events on a line drawn to scale. The events are one list, in
+  `src/components/linux/history/events.ts`. `item` keeps those one article tells; `from` and `to` take dates ("1991-07").
+- **Documents** are set from their exact text with `<UsenetPost>` (letters and posts, with headers) and `<DocumentFile>`
+  (lines of a file), imported from `@/components/linux/history`. Both take `marks`: words to number, and what they mean.
+- **`<Quiz>`** works and is never scored. It is the only question an article may hold. `<Step>`, `<Wide>`, `<Recap>` and
+  code labs belong in lessons.
+
 ## 4. Built-in components
 
 These need no import inside `lesson.mdx`.
@@ -294,7 +327,7 @@ place, and say so in your report.
 
 ### Code
 
-A fenced code block is highlighted and gets a copy button:
+A fenced code block is highlighted:
 
 ````mdx
 ```python
@@ -306,6 +339,18 @@ robot.stop()
 
 Use this for code the learner reads. For code the learner writes and runs, use `<CodeLab>`, a global in lesson
 files: see "In a lesson file" in `docs/authoring/codelab.md`.
+
+A terminal session goes in a block with the language `console`, exactly as it was on the screen, prompts included:
+
+````mdx
+```console
+learner@gull:~$ uname -r
+6.1.0-50-686
+```
+````
+
+Lines that start with a prompt (`learner@gull:~$`, `root@gull:~#`) are set apart from what the machine printed, a
+command may go on over lines that start with `> `, and the copy button copies only the commands.
 
 ## 5. Building an interactive
 

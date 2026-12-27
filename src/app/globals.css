@@ -561,6 +561,41 @@
   padding-block: 0.2em;
 }
 
+/* An article is read from top to bottom, so its sections stand further apart than a step's, and its figures get air. */
+@media (width >= 40rem) {
+  .article {
+    font-size: 1.1875rem;
+    line-height: 1.7;
+  }
+}
+.article > h2:not(:first-child) {
+  margin-top: 2.1em;
+}
+.article > section:has(> h2) {
+  margin-top: 4rem;
+}
+/* Text beside a picture, in <Columns>. */
+.article p + p:not(:where(.not-prose, .not-prose *)) {
+  margin-top: 1.15em;
+}
+.article > h2 {
+  scroll-margin-top: 5.5rem;
+}
+.article > h2:not(:where(.not-prose, .not-prose *)) {
+  font-size: clamp(1.875rem, 1.5rem + 1.5vw, 2.375rem);
+}
+.article > figure,
+.article > figure + *,
+.article > aside,
+.article > aside + *:not(h2),
+.article > .quiz + .quiz {
+  margin-top: 2.25rem;
+}
+.article > figure + h2,
+.article > aside + h2 {
+  margin-top: 2.1em;
+}
+
 /* Code blocks rendered by Shiki carry both themes as CSS variables. */
 .shiki,
 .shiki span {
@@ -676,3 +711,69 @@
   }
 }
 
+
+/* -------------------------------------------------------------------------- */
+/*  The lab machine beside a lesson                                            */
+/*  Any page that holds a dock gives it room: everything else reads the two    */
+/*  variables, so nothing shifts when the terminal's code arrives.             */
+/* -------------------------------------------------------------------------- */
+
+.machine-dock {
+  position: fixed;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (width >= 68.75rem) {
+  html:has([data-dock]) {
+    --dock-right: clamp(33rem, 47vw, 60rem);
+  }
+  .machine-dock {
+    inset: 0 0 0 auto;
+    width: var(--dock-right);
+  }
+  .machine-dock :is(.dock-toggle, .key-bar) {
+    display: none;
+  }
+}
+
+@media (width < 68.75rem) {
+  html:has([data-dock]) {
+    --dock-bottom: 3rem;
+  }
+  html:has([data-dock]):not(:has(.lesson-bar)) {
+    --lesson-bar: 0px;
+  }
+  .machine-dock {
+    inset-inline: 0;
+    bottom: var(--lesson-bar, 5.25rem);
+    height: min(34rem, 100dvh - var(--lesson-bar, 5.25rem) - 5rem);
+    border-radius: 1rem 1rem 0 0;
+    transition: transform 260ms var(--ease-drawer);
+  }
+  .machine-dock:not([data-open]) {
+    transform: translateY(calc(100% - 3rem));
+  }
+  .machine-dock:not([data-open]) :is(.dock-body, .key-bar) {
+    visibility: hidden;
+  }
+  .machine-dock .dock-name {
+    display: none;
+  }
+  .machine-dock .key-bar {
+    display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .machine-dock {
+    transition: none;
+  }
+}
+
+/* The terminal's own scrollbar and cursor row, on the dark panel. */
+.xterm .xterm-viewport,
+.xterm .xterm-scrollable-element {
+  background-color: transparent !important;
+}

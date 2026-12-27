@@ -10,6 +10,10 @@ import { OrderAndRun } from "@/components/codelab/order-and-run";
 import { FlightRecorder } from "@/components/codelab/flight-recorder";
 import { ClipQuiz } from "@/components/codelab/clip-quiz";
 import { ExplainMoment } from "@/components/codelab/explain-moment";
+import { Article } from "@/components/lesson/article";
+import { See } from "@/components/lesson/see";
+import { Sources } from "@/components/lesson/sources";
+import { CourseTimeline } from "@/components/linux/history/course-timeline";
 
 /** Everything a lesson file can use without importing it. */
 const components: MDXComponents = {
@@ -74,6 +78,12 @@ const components: MDXComponents = {
   Columns,
   Figure,
   Video,
+  // Articles: a page to read, in place of <Lesson> and its steps, the sources it rests on, and dated events on a line.
+  Article,
+  Sources,
+  CourseTimeline,
+  // Another item of the course by its number: "lesson 3.4".
+  See,
   // Real hardware (optional in every lesson): quiet when no robot is connected.
   ConnectButton,
   DevicePanel,

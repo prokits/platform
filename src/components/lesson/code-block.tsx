@@ -1,5 +1,6 @@
 import { type ReactElement, type ReactNode, isValidElement } from "react";
 import { codeToHtml } from "shiki";
+import { ConsoleBlock } from "./console-block";
 
 function textOf(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -16,7 +17,7 @@ const DARKER = { "github-light": { "#d73a49": "#c42b3c", "#6a737d": "#5c6570" } 
  * Highlighting is cached: the tokenizer reads the clock to enforce its time limit,
  * which a prerendered page may only do inside a cached function.
  */
-async function highlight(code: string, language: string): Promise<string> {
+export async function highlight(code: string, language: string): Promise<string> {
   "use cache";
   try {
     return await codeToHtml(code, { lang: language, themes: THEMES, colorReplacements: DARKER, defaultColor: false });
@@ -25,11 +26,12 @@ async function highlight(code: string, language: string): Promise<string> {
   }
 }
 
-/** Fenced code blocks in lesson files, highlighted at build time with both themes baked in. */
+/** Fenced code blocks in lesson files, highlighted at build time with both themes baked in. `console` is a terminal session. */
 export async function CodeBlock({ children }: { children?: ReactNode }) {
   const child = isValidElement(children) ? (children as ReactElement<{ className?: string; children?: ReactNode }>) : null;
   const language = child?.props.className?.replace("language-", "") ?? "text";
   const code = textOf(child ? child.props.children : children).replace(/\n$/, "");
+  if (language === "console") return <ConsoleBlock code={code} />;
   const html = await highlight(code, language);
   return (
     <div

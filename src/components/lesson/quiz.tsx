@@ -5,7 +5,7 @@ import { type ReactNode, createContext, useCallback, useContext, useEffect, useI
 import { cn } from "@/lib/cn";
 import { CodeText } from "@/components/codelab/inline";
 import { Button } from "@/components/ui/button";
-import { useGate, useStepAction, useStepFeedback, useStepStatus } from "./context";
+import { StepApiContext, type StepFeedback, useGate, useStepAction, useStepFeedback, useStepStatus } from "./context";
 import { shake } from "./shake";
 
 type QuizPhase = "answering" | "wrong" | "solved";
@@ -57,7 +57,11 @@ export function Quiz({ children, multiple = false, praise = "Correct" }: QuizPro
   const orders = useRef(new Map<string, number>());
   const status = useStepStatus();
   const gate = useGate({ hint: "Answer the question to continue." });
-  const setFeedback = useStepFeedback();
+  // In a lesson the bar says whether the answer was right. An article has no bar, so there the quiz says it itself.
+  const inStep = useContext(StepApiContext) !== null;
+  const [said, setSaid] = useState<StepFeedback>(null);
+  const tellBar = useStepFeedback();
+  const setFeedback = inStep ? tellBar : setSaid;
   const onBar = status?.current ?? false;
 
   const register = useCallback((id: string, correct: boolean, feedback?: string) => {
@@ -158,6 +162,12 @@ export function Quiz({ children, multiple = false, praise = "Correct" }: QuizPro
         <div ref={block} className="flex flex-col gap-3 text-[1.0625rem] leading-relaxed [&>p]:mb-2 [&>p]:text-[1.1875rem] [&>p]:font-bold [&>p]:leading-snug [&>p]:text-pretty">
           {children}
         </div>
+        {/* A right answer shows itself: the option turns green and the explanation opens. */}
+        {said && (
+          <p role="status" className={said.tone === "correct" ? "sr-only" : "rise-enter mt-4 text-[1.0625rem] font-semibold leading-relaxed text-red"}>
+            {said.text}
+          </p>
+        )}
         {!onBar && !solved && (
           <div className="mt-4">
             <Button variant="ink" disabled={selected.size === 0} onClick={check}>
