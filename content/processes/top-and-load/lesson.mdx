@@ -1,0 +1,335 @@
+import { LoadGraph } from "./load-graph";
+
+<Lesson machine>
+
+<Step>
+
+In one run, gull reports **3 MiB free** after a few file reads. Its single processor is often idle, yet the first load average is about **2**. Does either reading mean the machine is short of resources?
+
+The lesson has started two `touch` processes on a separate frozen file system, `/mnt/load`. They stay in `D` so you can measure a sustained wait. Leave them there for now.
+
+<Try>Run `free --mebi` (`free -m`) for figures in MiB. Time two reads of the station files, then read a large library. Compare `free` before and after.</Try>
+
+```bash
+free -m
+r=/var/lib/station/readings
+time cat "$r"/* >/dev/null
+time cat "$r"/* >/dev/null
+cat /usr/lib/*/libLLVM.so.* \
+  >/dev/null
+free -m
+```
+
+<Quiz>
+
+With 3 MiB free and no swap, what happens if Python fills a new 120 MiB array on this machine?
+
+<Option feedback="That assumes every occupied page has to stay in memory. Some pages still have an identical copy on disk.">The allocation fails after the first few MiB.</Option>
+<Option correct>It succeeds and the file cache shrinks.</Option>
+<Option feedback="A clean copy of a file can be discarded. The kernel need not end a process to recover those pages.">The kernel has to kill another program first.</Option>
+
+<Explain>
+
+Look at `buff/cache`. Here it grew from 53 to 186 MiB, while `free` fell from 136 to 3. The kernel can reuse much of that space.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How much can a new program use?
+
+The kernel keeps file contents in RAM in the <Term def="File data held in memory so a later read can avoid the disk.">page cache</Term>. Here `real` fell from 0.705 s to 0.119 s. If you've already read the files, both reads may be fast.
+
+`free` counts unused memory. `buff/cache` includes cached files and kernel buffers. `available` estimates what programs could take without swapping. Here it stayed at 181 MiB. Your figures depend on earlier reads. As clean file data replaces free space, `available` should change little.
+
+<Try>If `available` comfortably exceeds 120 MiB, let Python hold that much while it runs `free`. Run `free` again after Python exits.</Try>
+
+```bash
+python3 -S -c '
+import os
+a=bytearray(120*1024**2)
+os.system("free -m")'
+free -m
+```
+
+Here `available` fell to 59 MiB, then recovered to 180. `used` is total minus available, before rounding.
+
+<MachineAnswer compute="available" unit="MiB" tolerance={5} hint="Read the last number on the Mem: line of a fresh `free -m`, not the third." explain="The estimate includes reclaimable memory. It can change while you type.">
+
+How much memory does gull estimate a new program could use now, without swapping?
+
+</MachineAnswer>
+
+<Reveal label="What if the kernel can't reclaim enough?">
+
+Gull has no swap space to hold private pages on disk, so if reclaim fails the kernel may have to end a process, as in <See item="memory/oom-killer" />.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A load of two on one processor
+
+`nproc` counts the processors available to your shell. `uptime` ends with three load averages. Compare yours with this run. The starting load and how long the writers have waited both matter.
+
+```bash
+nproc
+uptime
+ps -C touch -o stat,cmd
+```
+
+```text
+STAT CMD
+D    touch /mnt/load/one
+D    touch /mnt/load/two
+```
+
+Here `nproc` prints `1`. The averages are `2.06, 1.28, 0.54`. Neither writer needs a processor while it waits. If you already thawed this mount, the two rows will be gone.
+
+<Quiz>
+
+If the processor can be idle at `2.06`, what does a load average of `1.00` mean?
+
+<Option feedback="A task waiting for a frozen file system can contribute one without using the processor.">One processor was busy all the time.</Option>
+<Option feedback="A running task counts too. It need not be waiting its turn.">One task was waiting for the processor on average.</Option>
+<Option correct>One task on average was in `R` or `D`.</Option>
+
+<Explain>
+
+Load is a count, not a percentage. Linux counts runnable tasks, including those running, and tasks in uninterruptible sleep. Each thread can count separately. Two blocked writers alone can sustain a load of two.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How long does a wait count?
+
+Each <Term def="A smoothed count of running, runnable and uninterruptibly sleeping tasks.">load average</Term> gives older samples exponentially less weight, with a time constant of 1, 5 or 15 minutes, rather than taking the arithmetic mean over a fixed window.
+
+The model starts from zero with two tasks in `D`. After one minute the first average has covered about 63% of the distance to two.
+
+<Try>Replace both waiting tasks with two runnable ones. Run five minutes. Now set both counts to zero and run another five. Which number falls fastest?</Try>
+
+<LoadGraph />
+
+Compare the first three fields of `cat /proc/loadavg` with `uptime`. A higher short average suggests a recent rise. A lower one suggests a fall. Neither tells you what the tasks need.
+
+<Reveal label="Why Linux includes D">
+
+In 1993 Matthias Urlichs pointed out that tasks waiting for swapping or other uninterruptible I/O still consume resources. Counting only runnable tasks could make a machine appear less loaded when a slower disk made the same work take longer. {/* F-A38 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Is anyone waiting for the processor?
+
+Run `vmstat 1 4`. The first CPU figures cover time since boot. Read the next three one-second intervals. On a narrow terminal, select these four columns in order:
+
+```bash
+vmstat 1 4 |
+  awk 'NR>2 {
+    print $1,$2,$15,$16
+  }'
+```
+
+| Field | What it counts |
+|---|---|
+| `r` | Running and ready tasks |
+| `b` | Tasks blocked on I/O |
+| `id` | Idle CPU time (%) |
+| `wa` | Idle time charged to I/O wait (%) |
+
+Here one interval shows `0 0 97 0`. The writers wait for the thaw, not a disk transfer. `b` can miss this kind of `D`.
+
+<Try>If the writers are still there, thaw only this lesson's mount as root. Enter `gull-lab` if asked. Check that both writers finish, then compare the load again.</Try>
+
+```bash
+sudo fsfreeze -u /mnt/load
+ps -C touch -o stat,cmd
+uptime
+```
+
+The mount comes down automatically. The averages take longer to fall.
+
+<Reveal label="Measure time lost waiting for CPU">
+
+Run `cat /proc/pressure/cpu`. On the `some` line, `avg10` gives the recent percentage of time at least one runnable task waited for a processor. `total` counts that time in microseconds since boot. Compare `avg10` again when you run three copies of `yes` later.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Read the first five lines of top
+
+<Try>Run `top` and let it refresh twice. Match each line to this earlier screen, taken before the thaw. Long lines wrap here. Only five process columns and the first row are shown.</Try>
+
+```console
+learner@gull:~$ top
+top - 09:02:56 up 3 min,
+  1 user, load average:
+  2.13, 1.32, 0.56
+Tasks: 85 total, 1 running,
+  84 sleeping,
+  0 stopped, 0 zombie
+%Cpu(s): 2.7 us, 4.5 sy,
+  0.0 ni, 91.4 id, 1.4 wa,
+  0.0 hi, 0.0 si, 0.0 st
+MiB Mem : 221.9 total,
+  136.1 free,
+  40.2 used, 54.1 buff/cache
+MiB Swap: 0.0 total,
+  0.0 free,
+  0.0 used. 181.7 avail Mem
+
+PID S  %CPU     TIME+ COMMAND
+899 R   4.3   0:00.26 top
+[...]
+```
+
+1. `top` gives the clock, uptime, logged-in users and load averages.
+2. `Tasks` groups processes by state. The running one here is `top` itself.
+3. `%Cpu(s)` divides processor time between ordinary user code (`us`), kernel code (`sy`), adjusted user priority (`ni`), idle (`id`) and other categories. Here 91.4% was idle.
+4. `MiB Mem` reports physical memory. Don't add `free`, `used` and `buff/cache`: not all cached memory is available.
+5. `MiB Swap` shows no swap. The final `avail Mem` refers to **RAM**.
+
+Press `q` to quit. If the right edge is missing, use `uptime`, `free -m` and the short `ps` listing next.
+
+</Step>
+
+<Step>
+
+## Who has used the most CPU time?
+
+<Try>In `top`, press `M` to sort by memory, `P` by processor use, `1` for individual processors and `c` for command lines. Press `u`, type `learner` and press `Enter` to filter. `k` asks for a PID to signal. Cancel with `Esc`, then quit with `q`.</Try>
+
+In a process row, `100` under `%CPU` means one processor for the refresh interval. `ps` averages over the process's lifetime instead. `TIME+` in `top` and `TIME` in `ps` give accumulated processor time.
+
+```bash
+ps -eo pid,time,comm \
+  --sort=-time |
+  head
+```
+
+The minus sign sorts largest first. Your PIDs and times may differ.
+
+<Reveal label="Can ps use more than one processor on gull?">
+
+Try `ps -o pid,pcpu,comm`. In one run `ps` reported `312` for itself. It divided CPU time by its own very short lifetime. On this emulated machine the timing error can be large enough to give an impossible percentage. Compare several refreshes of `top` instead.
+
+</Reveal>
+
+<MachineAnswer compute="cpu" hint="Look for the greatest TIME, then enter the PID from the same row." explain="A process can lead this list while it sleeps. Time spent asleep adds nothing to its CPU time.">
+
+Among processes still present, which PID has used the most processor time since it started?
+
+</MachineAnswer>
+
+<Reveal label="How much memory belongs to one process?">
+
+Run `ps -p $$ -o vsz,rss,comm` for your shell.
+
+```text
+   VSZ   RSS COMMAND
+ 10344  4408 bash
+```
+
+`VSZ` measures virtual address space reserved or mapped by the process. `RSS` measures pages resident in RAM. Both are in KiB here. A shared library page can appear in several processes' RSS, so adding the column counts some memory more than once. In `top` look for `VIRT` and `RES`. Gull also has `htop`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Three jobs on one processor
+
+`yes` writes continuously. Send its output to `/dev/null` so the terminal doesn't limit it. A higher <Term def="A scheduling preference. A higher value gives an ordinary task less weight when tasks compete for CPU time.">nice value</Term> lowers priority. `nice -n 10` adds ten to the inherited value.
+
+<Quiz>
+
+Two copies of `yes` have nice value zero, the third ten. How will they share gull's processor?
+
+<Option correct>Two large, similar shares and one small share.</Option>
+<Option feedback="The scheduler gives the third process less weight. It still gets turns even when both others stay runnable.">The third gets nothing until one of the others stops.</Option>
+<Option feedback="The jobs have equal demand, but the scheduler also uses their nice values when it divides the time.">Each gets about a third of the time.</Option>
+
+<Explain>
+
+Run these lines on gull. `$!` saves each PID as in <See item="processes/jobs-and-sessions" />. In `top`, compare `NI` and `%CPU` after two refreshes. If they don't fit, use `ps -C yes -o pid,ni,pcpu`.
+
+```bash
+yes >/dev/null & a=$!
+yes >/dev/null & b=$!
+nice -n 10 yes \
+  >/dev/null &
+c=$!
+top
+```
+
+Here the shares were 45.9%, 45.4% and 4.9%. Press `q`, run `kill "$a" "$b"`, then run `top` again. The last copy reached 96.5% alone. Press `q` and end it with `kill "$c"`.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Change the priority of a running process">
+
+Before ending the last `yes`, try `renice 12 -p "$c"`, then `renice 0 -p "$c"`. On gull you can raise your own process's nice value. Lowering it again needs root. `ionice -p "$c"` shows a separate scheduling priority for I/O.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+Gull is slow. `uptime` shows a high load, `vmstat` shows mostly idle time and `free -m` shows plenty available. What would you check next?
+
+<Option feedback="A higher nice value helps competing runnable jobs. The processor already has time to spare.">Which job to give a lower CPU priority.</Option>
+<Option correct>Whether any tasks stay in `D` and where they wait.</Option>
+<Option feedback="Most of this cache can be reused. The available figure already accounts for that.">Which files to remove from the page cache.</Option>
+
+<Explain>
+
+Look for a persistent wait with `sudo ps -eo pid,stat,wchan:20,comm`. Root can see where other users' tasks wait, as in <See item="processes/process-states" />. If the wait has ended, the earlier activity can still affect the load.
+
+</Explain>
+
+</Quiz>
+
+<Callout tone="note" title="Optional: on your own Linux">
+
+Compare `nproc` with `uptime`. A load of two means different things on one processor and on several. Run `free -m` to see whether you have swap.
+
+</Callout>
+
+<Recap>
+
+- `uptime`: compare recent demand with the longer averages. Is the rise new?
+- `vmstat 1`: look for a persistent run queue, idle time or I/O waits. Stop with `Ctrl+C`.
+- `top`: identify who is consuming processor time or memory now.
+- `free -m`: check `available` before blaming a low `free` figure.
+
+</Recap>
+
+<See item="performance/use-method" start /> extends these checks to each resource.
+
+</Step>
+
+</Lesson>
