@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { lessonsOf } from "./index";
 import type { LabFiles } from "@/lib/machine/machine";
+import { setupScript } from "./lab-setup";
 import { labStepsIn } from "./lab-steps";
 
 const CONTENT_DIR = join(process.cwd(), "content");
@@ -42,7 +43,7 @@ export function labFiles(chapter: string, lesson: string): LabFiles | undefined 
   return {
     id: `${chapter}/${lesson}`,
     lib: readFileSync(join(process.cwd(), "lab/agent/lib.sh"), "utf8"),
-    setup: read("setup.sh"),
+    setup: setupScript(CONTENT_DIR, `${chapter}/${lesson}`),
     checks: read("checks.sh"),
     reference: read("reference.sh"),
   };
