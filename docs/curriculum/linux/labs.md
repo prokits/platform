@@ -205,7 +205,7 @@ Interactives read the machine through these queries and nothing else. Each is re
 | `web URL` | `<DeskBrowser>` | learner | `curl -L -D … -o … -w …`, both files in base64 |
 | the path of a capture file | `<WireView file>` | root | The first 96 kB of the file, read in the page |
 | `ruleset` | `<NetfilterPath>` | root | `nft -j list ruleset`, with counters |
-| `x509 FILE...` | `<TlsChain>` | learner | `openssl x509 -text` for certificate files; private keys are refused |
+| `chain` | `<TlsChain>` | root | `openssl s_client -showcerts` to gull:443, then `openssl x509` and `openssl verify` on `desk`; no private keys are read |
 | `trace FILE` | `<TraceView>` | learner | An strace output file, parsed line by line |
 | `maps PID` | `<MemoryMap>` | root | `/proc/PID/maps` and `smaps_rollup` |
 | `boot` | `<BootTimeline>` | learner | `systemd-analyze`, `systemd-analyze critical-chain` |

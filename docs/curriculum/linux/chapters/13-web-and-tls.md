@@ -17,7 +17,7 @@ and names itself in `Server:`. The page in `/var/www/station`: `index.html`, `st
 (tried). desk has `curl`, `nc`, `openssl`, `w3m`. 148 authorities are in desk's `/etc/ssl/certs` (tried).
 
 **Shared interactives, built:** `<DeskBrowser>` shows the page as desk sees it, with every request it took (`gate="page"`, `"reading"`,
-`"https"`). `<WireView gate="http" />` and `gate="tls"`. **To be built before 13.3 is written:** `<TlsChain>`, below.
+`"https"`). `<WireView gate="http" />` and `gate="tls"`. `<TlsChain>`, below (built).
 
 **Lessons build on each other:** 13.1 and 13.2 `# after: networking/ports-and-sockets`; 13.3 needs only desk; 13.4 also after 13.2.
 `leaves.sh`: 13.2 the site with `/api/`; 13.4 the whole of HTTPS, with the authority's key on desk in `~/ca`.

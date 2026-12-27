@@ -28,6 +28,7 @@ import { DiskMap } from "@/components/linux/disk-map";
 import { DeskBrowser } from "@/components/linux/desk-browser";
 import { NetfilterPath } from "@/components/linux/netfilter-path";
 import { RouteTable } from "@/components/linux/route-table";
+import { TlsChain } from "@/components/linux/tls-chain";
 import { WireView } from "@/components/linux/wire-view";
 import { ExpansionView } from "@/components/linux/expansion-view";
 import { CommandParts } from "@/components/linux/command-parts";
@@ -134,6 +135,7 @@ const components: MDXComponents = {
   DeskBrowser,
   NetfilterPath,
   RouteTable,
+  TlsChain,
   WireView,
   // Follow Bash expansions from the typed line to the program's arguments.
   ExpansionView,

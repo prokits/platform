@@ -8,6 +8,7 @@ import { TaskCheck } from "@/components/linux/machine/task-check";
 import { DeskBrowser } from "@/components/linux/desk-browser";
 import { NetfilterPath } from "@/components/linux/netfilter-path";
 import { RouteTable } from "@/components/linux/route-table";
+import { TlsChain } from "@/components/linux/tls-chain";
 import { WireView } from "@/components/linux/wire-view";
 import { Button } from "@/components/ui/button";
 import { useMachine } from "@/lib/machine/machine";
@@ -63,6 +64,8 @@ export function Demo({ lib }: { lib: string }) {
           </div>
           <output data-state className="font-mono text-sm">{`${state.phase} ${state.item} ${state.hosts.join("+")} ${state.busy ? "busy" : "idle"}`}</output>
           <DeskBrowser gate="reading" />
+          <TlsChain gate="breaks" />
+          <TlsChain source="gull" gate="trusted" />
           <NetfilterPath gate="both" />
           <RouteTable on="desk" gate />
           <WireView gate="handshake:80" />
