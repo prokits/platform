@@ -58,19 +58,22 @@ Fourteen explainers, **silent, with captions on screen**, 45 to 90 seconds each,
 
 ### V1 `keypress`: A keypress, end to end (1.2, step 4, 75 s)
 
-**Why a video.** The echo is the point: the character comes back before the program has read it. Only timing shows that.
+**Why a video.** The echo is the point: the character appears before the program has read it. Only timing shows that.
+
+**Accuracy.** The kernel echoes and edits a line only while the terminal is in canonical mode, as it is when `cat` reads. At its own prompt bash (through its readline library) switches canonical mode and echo off, reads every key itself and draws it itself. The first version of this shot list had the kernel echoing at the bash prompt, which is wrong; the video shows both cases.
 
 | # | Time | Picture | Caption |
 |---|---|---|---|
-| 1 | 0 to 6 | The browser terminal, the cursor after `learner@gull:~$`. A key goes down: `l`. One byte, `0x6c`, leaves the terminal | "You press l. The terminal sends one byte." |
-| 2 | 6 to 16 | The byte travels down a cable into the kernel slab, to `ttyS0`, then into a box on the slab labelled "line discipline". A copy goes straight back up the cable and `l` appears on screen | "The kernel's line discipline echoes it back. bash has not seen it yet." |
-| 3 | 16 to 26 | `s`, then Backspace: `s` enters the line discipline's buffer and is removed there. bash, a block on the slab, is asleep in `read(0, ...)` | "Until you press Enter, the line waits in the kernel. Backspace edits it there." |
-| 4 | 26 to 36 | `s` again, then Enter: the whole line `ls\n` moves up a hatch to bash, which wakes | "Enter releases the line. bash was asleep in read(); now it has 'ls\n'." |
-| 5 | 36 to 48 | bash starts `ls` (a quick split, pointing ahead to V6). `ls` writes its output to descriptor 1, which leads to the same `ttyS0`; the text travels up the cable and appears | "ls writes to the same terminal device, and its output travels back the same way." |
-| 6 | 48 to 62 | `sleep 100` is running. `Ctrl+C` sends `0x03`; the line discipline does not pass it on but throws an orange flag, `SIGINT`, at `sleep`, which falls over | "Ctrl+C never reaches the program as a character. The line discipline turns it into the signal SIGINT." |
-| 7 | 62 to 75 | Pull back: beside `ttyS0`, a second path through `/dev/pts/0` for an SSH session, joining the same kind of line discipline | "In the lab your terminal is a serial line, ttyS0. Over SSH it is a pseudo-terminal. The kernel's side is the same." |
+| 1 | 0 to 7 | The terminal shows `learner@gull:~$ cat` and an empty line under it. `cat`, a block on the slab, is asleep in `read(0)`. A key goes down: `h`. One byte, `0x68`, leaves the terminal | "cat is waiting for input. You press h. The terminal sends one byte." |
+| 2 | 7 to 17 | The byte travels down a cable to `ttyS0` in the kernel slab, then into a box labelled "line discipline". A copy goes straight back up the cable and `h` appears on screen | "The kernel's line discipline echoes it. cat has not seen it yet." |
+| 3 | 17 to 27 | `u`, then Backspace, then `i`: `u` enters the line discipline's buffer, is removed there, and `i` takes its place | "The line waits in the kernel. Backspace edits it there." |
+| 4 | 27 to 36 | Enter: the whole line `hi\n` moves up a hatch to `cat`, which wakes | "Enter releases the line. cat wakes and reads hi." |
+| 5 | 36 to 45 | `cat` writes to descriptor 1, which leads to the same `ttyS0`; `hi` travels up the cable and appears a second time | "cat writes it to the same terminal, so it appears twice." |
+| 6 | 45 to 56 | `Ctrl+C` sends `0x03`; the line discipline does not pass it on but throws an orange flag, `SIGINT`, at `cat`, which ends. The prompt returns | "Ctrl+C never reaches the program. The line discipline turns it into the signal SIGINT." |
+| 7 | 56 to 69 | bash now reads. It flips a switch on the line discipline: "echo off, line editing off". `l` goes straight through to bash, and bash sends it back to the screen | "At its prompt, bash switches this off. It reads each key itself and draws it itself." |
+| 8 | 69 to 75 | Hold, with a second cable labelled `/dev/pts/0` (an SSH session) joining the same kind of box | "That is how Tab and the arrow keys work." |
 
-**Fallback.** `<KeyPath>` (section 5.2), the same path stepped through by the learner, byte by byte.
+**Fallback.** `<KeyPath>` (section 5.2), the same path stepped through by the learner, byte by byte, in both modes.
 
 ### V2 `family-tree`: Fifty years of Unix and Linux (2.5, opening, 90 s)
 
@@ -118,7 +121,7 @@ Fourteen explainers, **silent, with captions on screen**, 45 to 90 seconds each,
 
 | # | Time | Picture | Caption |
 |---|---|---|---|
-| 1 | 0 to 10 | The command `grep gale readings.csv \| cut -d, -f1 \| head -n 3` above three process blocks, all appearing at the same moment | "The shell starts every stage at once, connected by pipes." |
+| 1 | 0 to 10 | The command `grep gale 2026-12-08.csv \| cut -d, -f1 \| head -n 3` above three process blocks, all appearing at the same moment | "The shell starts every stage at once, connected by pipes." |
 | 2 | 10 to 24 | `grep` reads the file and drops matching lines as cyan beads into the first tube; `cut` takes them out and drops shorter beads into the second | "Each stage reads its standard input and writes its standard output. Data flows while all three run." |
 | 3 | 24 to 38 | A variation: `cut` stalls; the first tube fills to its mark; `grep` stops, asleep, until there is room | "A pipe holds 64 KiB. When it is full, the writer waits." |
 | 4 | 38 to 54 | `head` takes three beads, prints them, and exits; its end of the tube closes | "head has what it needs and exits, closing its end of the pipe." |
@@ -323,7 +326,7 @@ Built once in `src/components/linux/`, used by several items. Each reads the lea
 |---|---|---|---|---|
 | `<CourseTimeline>` | The dated history cards of the whole course, filterable by item or years; each card cites its fact id | nothing (facts.md) | 2.1 to 2.6, every history note | 1 |
 | `<FamilyTree>` | The Unix and Linux family tree, zoomable, each node a dated card | nothing | 2.2, 2.5 (V2 fallback) | 1 |
-| `<KeyPath>` | A keypress stepped byte by byte through terminal, `ttyS0` or `/dev/pts/N`, line discipline and the reading process, with echo and `Ctrl+C` | `stty -a` for the current settings | 1.2 (V1 fallback) | 1 |
+| `<KeyPath>` | A keypress stepped byte by byte through terminal, `ttyS0` or `/dev/pts/N`, line discipline and the reading process, with echo and `Ctrl+C`, both while `cat` reads (canonical mode) and at bash's prompt (bash reads and draws each key itself) | `stty -a` for the current settings | 1.2 (V1 fallback) | 1 |
 | `<InodeView>` | Names, inode numbers, link counts and blocks for files the learner picks; updates as they run `ln`, `rm`, `mv` | `stat`, `ls -li`, `/proc/PID/fd` | 3.3, 10.4, 17.3 (V4 fallback) | 1 |
 | `<PipelineView>` | The learner's own pipeline as processes and pipes, with bytes and lines counted through each pipe and `SIGPIPE` shown when it happens | the pipeline, run with counting wrappers | 4.3, 4.5 (V5 fallback) | 1 |
 | `<RegexLab>` | A pattern tried on real lines from the station's readings, with matches highlighted as `grep -E` would and the difference between basic and extended syntax | the readings files | 4.4, 4.6 | 1 |

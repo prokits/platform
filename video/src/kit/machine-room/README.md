@@ -1,0 +1,21 @@
+# Machine room
+
+Import from `../../kit` in a film. The components draw SVG inside `MachineRoom`, which supplies the canvas, tinted stage and title strip. Use screen pixels at 1920 × 1080. The header ends at y 164. Keep shadows above y 896. Draw `CaptionBand` last with the current frame and the film's caption JSON. Use a newline for a second line and pass an array of exact words in `code` for monospace.
+
+Use `enter` or `ramp` for 0 to 1 progress. Placed objects rise 18 px as they appear. A cord's progress traces its length. Set `cut` from 0 to 1 to release the ends and adjust `recoil` for clearance. Restore `cut` to zero and animate progress again to reconnect. For movement along a cable, `cordPoint(a, b, t, sag)` returns the same position as its drawing tip. The midpoint hangs `sag` pixels below the straight line.
+
+## Storage
+
+- `Directory` takes local children. The three name centres in V4 are at y 185, 311 and 437. Each `NameLabel` starts at its left edge and vertical centre. Its socket is 394 px to the right, or 42 px with the `left` prop. Set `size` for a longer file name.
+- `FileCard` takes local children, including `InodeTag`. The tag socket is at (44, 79) or (44, 43) for a compact tag without a number. Change `links` halfway through a `turn`. Keep the path text on a symbolic link's card separate from the name in the directory.
+- `Disk` is centred on its top. Supply nine block heights from 0 to 1 in row order.
+
+## Keypress
+
+Use `Terminal` with the full prompt. `typed` is a fraction and `output` is an array of lines. Set `cursorRow` to 0 for the command or 1 for the first output line. Blank output lines reserve height. While cat reads in canonical mode, the line discipline echoes input and holds it until Enter. At the Bash prompt, Readline turns off kernel echo and canonical mode and redraws the input itself.
+
+For a slow byte, move a group along `cordPoint` and reverse t for the echo. Move `CallToken` through the slab and change its state from request to success or error. Move `SignalFlag` to the process for SIGINT. The line discipline, byte buffer and hatch belong to the film.
+
+## Pipeline
+
+The default block is 310 × 176 before its edge. Increase width for a longer name plate. Tabs 0, 1 and 2 appear automatically. Pass `tabs={[{fd: 0, side: "left", row: 1}]}` to move standard input opposite standard output. Use `tabPoint` for the digit centre and land cables 33 px further out. Place a `Pipe` with its y 31 px above the tab centre. Use `beadWidth` to distinguish the input rows from the shorter results. Beads represent batches of data. Set bead positions individually from 0 to 1, hold them when full and raise `closed` to 1 when the reader exits. Use `SignalFlag` for SIGPIPE. The film controls queue timing and process exits.
