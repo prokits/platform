@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Checks every quotation in the history articles against docs/curriculum/linux/excerpts/<slug>.txt.
+ * Checks every quotation in the articles of the Linux course against docs/curriculum/linux/excerpts/<slug>.txt: those of
+ * the history chapter, and any other lesson with that slug.
  *
  *   node scripts/check-quotes.mjs            all articles that have excerpts
  *   node scripts/check-quotes.mjs linux-1991 one of them
@@ -17,7 +18,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const ARTICLES = new URL("../content/unix-history/", import.meta.url);
+const CONTENT = new URL("../content/", import.meta.url);
+const HISTORY = new URL("unix-history/", CONTENT);
 const EXCERPTS = new URL("../docs/curriculum/linux/excerpts/", import.meta.url);
 
 export const plain = (text) =>
@@ -61,7 +63,11 @@ export function excerpts(slug) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const slugs = process.argv.length > 2 ? process.argv.slice(2) : readdirSync(ARTICLES);
+  const lessons = new Map();
+  for (const chapter of readdirSync(CONTENT, { withFileTypes: true }).filter((one) => one.isDirectory()))
+    for (const slug of readdirSync(new URL(`${chapter.name}/`, CONTENT))) lessons.set(slug, new URL(`${chapter.name}/${slug}/lesson.mdx`, CONTENT));
+  const withExcerpts = readdirSync(EXCERPTS).map((name) => name.replace(/\.txt$/, ""));
+  const slugs = process.argv.length > 2 ? process.argv.slice(2) : [...new Set([...readdirSync(HISTORY), ...withExcerpts])].filter((slug) => lessons.has(slug));
   let wrong = 0;
   for (const slug of slugs) {
     const known = excerpts(slug);
@@ -69,7 +75,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`warn   ${slug} has no excerpts`);
       continue;
     }
-    const all = quotations(readFileSync(new URL(`${slug}/lesson.mdx`, ARTICLES), "utf8"));
+    const all = quotations(readFileSync(lessons.get(slug), "utf8"));
     const lost = all.filter((words) => !known.some(({ text }) => text.includes(words)));
     for (const words of lost) console.log(`error  ${slug}: not in its excerpts: ${words.slice(0, 160)}`);
     wrong += lost.length;
