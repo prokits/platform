@@ -1,0 +1,79 @@
+[
+  {
+    "text": "The shell starts three commands together.",
+    "startMs": 0,
+    "endMs": 5000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Readers sleep in read on empty pipes.",
+    "startMs": 5000,
+    "endMs": 10000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "grep writes matching rows in batches\nto the first pipe.",
+    "startMs": 10000,
+    "endMs": 16000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "cut reads from descriptor 0 and writes\nthe timestamps to descriptor 1.",
+    "startMs": 16000,
+    "endMs": 24000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Suppose cut pauses. The first pipe fills up.",
+    "startMs": 24000,
+    "endMs": 30000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A pipe holds 64 KiB by default.\nWhen it fills, grep sleeps in write.",
+    "startMs": 30000,
+    "endMs": 38000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "As cut reads again, grep can write.",
+    "startMs": 38000,
+    "endMs": 43000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "head prints the first three timestamps.",
+    "startMs": 43000,
+    "endMs": 48000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "head exits and closes its end of the pipe.",
+    "startMs": 48000,
+    "endMs": 54000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "cut finds out on its next write.\nThe kernel sends it SIGPIPE.",
+    "startMs": 54000,
+    "endMs": 61000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Now grep writes to a pipe with no reader.\nSIGPIPE stops it too.",
+    "startMs": 61000,
+    "endMs": 70000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]
