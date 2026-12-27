@@ -1,0 +1,63 @@
+# https://www.kernel.org/doc/html/latest/process/2.Process.html
+only 112 (around 1.3%) were directly chosen by Linus himself. The kernel project has long since grown to a size
+where no single developer could possibly inspect and select every patch
+unassisted. The way the kernel developers have addressed this growth is
+through the use of a lieutenant system built around a chain of trust.
+
+# https://github.com/torvalds/linux/blob/v7.4/MAINTAINERS
+THE REST
+M:	Linus Torvalds <torvalds@linux-foundation.org>
+L:	linux-kernel@vger.kernel.org
+S:	Buried alive in reporters
+
+# https://github.com/torvalds/linux/commit/91562895f8030cb9a0470b1db49de79346a69f91
+Reported-by: Gao Xiang
+CC: stable@vger.kernel.org
+Fixes: 378f32bab371 ("ext4: introduce direct I/O write using iomap infrastructure")
+Signed-off-by: Jan Kara
+Tested-by: Joseph Qi
+Reviewed-by: "Ritesh Harjani (IBM)"
+Signed-off-by: Theodore Ts'o
+
+# https://github.com/torvalds/linux/commit/936e114a245b6e38e0dbf706a67e7611fc993da1
+Move the ki_pos update down a bit to prepare for a better common helper
+that invalidates pages based of an iocb.
+
+# https://www.kernel.org/doc/html/latest/process/stable-kernel-rules.html
+It or an equivalent fix must already exist in Linux mainline (upstream).
+
+It must be obviously correct and tested.
+
+It cannot be bigger than 100 lines, with context.
+
+# https://micronews.debian.org/2023/
+Due to an issue in ext4 with data corruption in kernel 6.1.64-1, we are pausing the 12.3 image release for today while we attend to fixes. Please do not update any systems at this time, we urge caution for users with UnattendedUpgrades configured.
+
+# https://lwn.net/Articles/954285/
+So up to now I'm not aware of any application that would actually end up corrupting its data due to this bug. But the potential is certainly there...
+
+# https://lkml.iu.edu/hypermail/linux/kernel/1212.2/03058.html
+If a change results in user programs breaking, it's a bug in the
+kernel. We never EVER blame the user programs. How hard can this be to
+understand?
+...
+WE DO NOT BREAK USERSPACE!
+
+# https://lkml.iu.edu/hypermail/linux/kernel/1809.2/00117.html
+My flippant attacks in emails have been
+both unprofessional and uncalled for. Especially at times when I made
+it personal. In my quest for a better patch, this made sense to me.
+I know now this was not OK and I am truly sorry.
+
+# https://lwn.net/Articles/1049831/
+Rust in the kernel is no longer experimental — it is now a core part of the
+kernel and is here to stay.
+
+# https://lwn.net/Articles/1100241/
+It is clear that many of these contributors do not really understand the code they are
+using LLMs to modify, leading to concerns about the quality of their
+patches
+
+# https://www.kernel.org/doc/html/latest/process/coding-assistants.html
+AI agents MUST NOT add Signed-off-by tags. Only humans can legally
+certify the Developer Certificate of Origin (DCO).

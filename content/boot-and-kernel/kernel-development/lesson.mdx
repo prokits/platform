@@ -1,0 +1,216 @@
+import { SourceMap } from "./source-map";
+import { TwoChanges } from "./two-changes";
+import { Weeks } from "./weeks";
+
+<Article>
+
+Make a file of three blocks, the first full of A, the second of B, the third of C. Then copy it with `dd`, straight to the disk and past the page cache:
+
+```console
+root@(none):/root# dd if=in of=out bs=4096 oflag=direct
+3+0 records in
+3+0 records out
+12288 bytes (12 kB, 12 KiB) copied, 0.00684271 s, 1.8 MB/s
+root@(none):/root# ls -l in out
+-rw-r--r-- 1 root root 12288 Jan  5 09:00 in
+-rw-r--r-- 1 root root  4096 Jan  5 09:00 out
+root@(none):/root# fold -w 4096 out | cut -c 1-20
+CCCCCCCCCCCCCCCCCCCC
+```
+
+`dd` says that it has written 12,288 bytes. In the file there are 4,096, and they are the last ones. A and B are gone, and nobody has complained. {/* F-L76 */}
+
+That was gull. The kernel was not its own but an older one from Debian's archive, with the number 6.1.64. It was the newest and best that Debian had on 30 November 2023. What broke it was a repair, to the part of ext4 that sees to it that nothing gets lost.
+
+How does something like that get into the kernel that Debian gives to everybody? By the same way as every good change. So let us follow this one. It comes past everybody who has a say in what Linux is.
+
+## A mail
+
+In the autumn of 2023 Gao Xiang found that ext4 did not keep a promise. A program wrote to a file and asked to be told when all was safe. The kernel said yes. If the power failed right after that, the file could be shorter than it ought to be. {/* F-L74 */}
+
+Jan Kara, who works on filesystems at SUSE, wrote a repair and sent it on 13 October, by mail, to the list where ext4 is discussed. That is still how it is done. There is no form and no button. Behind the explanation and before the code there were these lines: {/* F-L74 */}
+
+```text
+Reported-by: Gao Xiang
+CC: stable@vger.kernel.org
+Fixes: 378f32bab371 ("ext4: introduce direct I/O write using iomap infrastructure")
+Signed-off-by: Jan Kara
+Tested-by: Joseph Qi
+Reviewed-by: "Ritesh Harjani (IBM)"
+Signed-off-by: Theodore Ts'o
+```
+
+It looks like red tape, and each line is a person who can be asked. `Signed-off-by` has a legal meaning: I may give this away under the GPL. Whoever passes the change on adds a line of their own, so you can read by which way it came. `Fixes` names the change that brought the fault in. And `CC: stable` says: the older kernels need this too. Remember that one.
+
+## Upwards
+
+Theodore Ts'o looks after ext4. He took the change into his own copy of Linux on 1 November. {/* F-L74 */} There are many such copies. A file in the source, `MAINTAINERS`, has more than 3,300 entries for parts of the kernel, with nearly 2,000 names. The last one is called THE REST. {/* F-L79 */}
+
+```text
+THE REST
+M:	Linus Torvalds
+S:	Buried alive in reporters
+```
+
+Torvalds takes over what the others have collected. He reads little of it. When somebody counted, it was 1.3 percent of the changes that he had chosen himself. The rest came through people he trusts, who trust others: the kernel's own guide calls it "a lieutenant system built around a chain of trust". {/* F-L82 */} For 7.4 it was 302 people who put the changes into some repository. {/* F-L77 */} Nobody votes.
+
+A tool had to be made for this way of working. They had been using a commercial one free of charge. When that came to an end, in April 2005, Torvalds wrote another one in its place. It is called Git. {/* F-L13 */}
+
+## Nine weeks
+
+Every nine weeks there is a new Linux. {/* F-C09 */} The latest is 7.4, from 20 December, and this is how it came about:
+
+{/* F-L77 */}
+<Weeks />
+
+For two weeks the gate is open. What has been waiting with the maintainers comes in, more than a thousand changes a day. Then Torvalds closes it and calls the result rc1, a candidate. From then on only repairs are taken, one candidate a week, until it is quiet enough. {/* F-L39 */}
+
+What is not ready when the gate closes waits nine weeks. That sounds hard, and it is why nobody has to push anything in half done: the next train is never far away.
+
+Kara's change went into 6.7.
+
+## Downwards
+
+You do not run 6.7, though, and neither does gull. Servers stay with one kernel for years. So somebody has to carry the repairs back into the old ones. Greg Kroah-Hartman and Sasha Levin do that for five series at present. {/* F-L84 */} Gull's is 6.1, from December 2022. It gets nothing new, only repairs, and since then it has had 196 versions with about 41,700 changes in them. {/* F-L77 */} So `6.1` is four years old, and `6.1.195` was from this month.
+
+There are rules about what may go in. {/* F-L82 */}
+
+> It or an equivalent fix must already exist in Linux mainline (upstream).
+>
+> It must be obviously correct and tested.
+>
+> It cannot be bigger than 100 lines, with context.
+
+Kara's change fits the first of them. It touches 153 lines. On 28 November it came out in 6.1.64, together with 367 others. {/* F-L74 */} Two days later Debian had packed it. {/* F-L75 */}
+
+## The missing line
+
+In June, long before all this, Christoph Hellwig had tidied up a file next door. A program that writes has a position in its file, and the kernel moves it forward after each write. Hellwig moved the line that does this a little further down. It repaired nothing. It was there, he wrote, "to prepare for a better common helper". So nobody had thought of sending it back to the old kernels. {/* F-L74 */}
+
+Kara wrote the repair on a kernel that had this change in it. In 6.1 it was not there.
+
+<Try>Go through the versions. What does each of the two changes do without the other?</Try>
+
+{/* F-L74, F-L76 */}
+<TwoChanges />
+
+Each of the two was right where it was written. Kara's had been reviewed and tested. What was wrong was only the combination, and that existed nowhere but in 6.1.64 and 6.1.65.
+
+One test had seen it. It belongs to a collection that is years old, and it failed while 6.1.64 was still a candidate. That was even reported. Four days later the version came out all the same. {/* F-L74 */}
+
+On 5 December Kara wrote which change was missing. On 8 December it was in 6.1.66.
+
+## A Saturday at Debian
+
+The day after that, a Saturday, Debian was going to publish version 12.3. It wrote this instead: {/* F-L75 */}
+
+> Due to an issue in ext4 with data corruption in kernel 6.1.64-1, we are pausing the 12.3 image release for today while we attend to fixes. Please do not update any systems at this time, we urge caution for users with UnattendedUpgrades configured.
+
+Whoever had automatic updates might have the fault already. The new package was ready on the same afternoon, and on Sunday Debian released 12.4 in place of 12.3. Five days later came another repair, because the kernel in 12.4 had trouble with some WiFi adapters. {/* F-L75 */}
+
+<Callout tone="tip" title="Read it on gull">
+
+All of this is written down on gull's own disk. Each package keeps its history there, and the kernel's goes back to the beginning of 6.1.
+
+```bash
+cd /usr/share/doc/linux-image-686
+zcat changelog.gz | grep -n -m 1 -B 1 -A 7 1057843
+zless changelog.gz
+```
+
+`1057843` is the number of the fault at Debian. In `less` you find the entry with `/1057843`, and with `?properly sync` the one before it, where the repair came in.
+
+<Terminal />
+
+</Callout>
+
+How bad was it? You need a program that writes past the page cache and does not say where, and few do. Four days later Kara answered somebody who was worried about their files: {/* F-L74 */}
+
+> So up to now I'm not aware of any application that would actually end up corrupting its data due to this bug. But the potential is certainly there...
+
+If you look after servers, there are two things to take from this. Repairs can break something, so never let all your machines take them in the same hour: in <See item="packages/updates" /> you saw how to choose the hour. And it took ten days from the fault in the open to the repair of the repair. Those who take no updates have all the old faults for years.
+
+## The first rule
+
+There is one thing that must not happen, and everybody knows it by heart. It has its classic form since 23 December 2012. A change to the driver for cameras returned another error number, `ENOENT` in place of `EINVAL`. On one of the developers' computers there was no more sound. The maintainer asked whether that was not a fault of the sound program. Torvalds answered: {/* F-L80 */}
+
+> If a change results in user programs breaking, it's a bug in the kernel. We never EVER blame the user programs. How hard can this be to understand?
+
+And further down, in capitals:
+
+> WE DO NOT BREAK USERSPACE!
+
+You have met the result. Of the 67 system calls that the first Linux had in 1991, 61 have their name and number to this day. {/* F-C15 */} Everything above the kernel may change every few years, because the kernel's side of the border does not.
+
+The mail has another side. It tells the maintainer to shut up, twice, once with a stronger word, on a list that the whole world can read. For years such mails were passed round as folklore. How many people they drove away, nobody knows. In September 2018 Torvalds wrote this, under the announcement of a release candidate: {/* F-L81 */}
+
+> My flippant attacks in emails have been both unprofessional and uncalled for. Especially at times when I made it personal. In my quest for a better patch, this made sense to me. I know now this was not OK and I am truly sorry.
+
+He took some weeks off, and Greg Kroah-Hartman finished the release. Since then the kernel has had a code of conduct. The rule has stayed as it was.
+
+## What is in there
+
+<Try>Look for the two parts that decide which process runs and who gets memory. You have spent several chapters with them.</Try>
+
+{/* F-L79 */}
+<SourceMap />
+
+`kernel` and `mm` together are two percent. Most of Linux is drivers, and a computer needs only a few of them, so nearly all are modules, as in <See item="boot-and-kernel/modules-sysctl-dmesg" />. It also explains why drivers are part of the source at all: whoever changes something inside the kernel has to change everything that uses it, and can do so only with what is there. Outside, there is the first rule. Inside, nothing is promised to anybody.
+
+Half a percent is written in Rust, a language in which many mistakes with memory cannot be made. It came in with 6.1, as an experiment. {/* F-L83, F-L79 */} In December 2025 the maintainers agreed that it "is here to stay". {/* F-L83 */}
+
+## This year
+
+Most of the kernel is written by people who are paid for it. For 7.3 LWN could name 232 employers. AMD, Intel, Google and Qualcomm are at the top, with about six percent of the changes each. {/* F-L78 */} But something is happening just now:
+
+| Version | Date | Changes | People | With AI |
+|---|---|---:|---:|---:|
+| 7.0 | 12 Apr | 14,251 | 2,388 | 31 |
+| 7.1 | 14 Jun | 15,849 | 2,514 | 294 |
+| 7.2 | 16 Aug | 16,418 | 2,689 | 1,110 |
+| 7.3 | 18 Oct | 18,765 | 3,069 | 1,932 |
+| 7.4 | 20 Dec | 23,816 | 3,573 | 3,327 |
+
+{/* F-L77, F-C09 */}
+
+The last column has the changes that were made with an AI tool, as far as people have said so themselves, in a line `Assisted-by:`. The rules ask for it. LWN, which has counted the releases since 2007, wrote about the newcomers in October: "It is clear that many of these contributors do not really understand the code they are using LLMs to modify". In the same article you can read that nearly half of the reported faults were found by tools, and that faults which show at once seem to be getting fewer. {/* F-L78 */} Nobody knows yet how this ends.
+
+The kernel's answer is an old line with a new sentence: {/* F-L82 */}
+
+> AI agents MUST NOT add Signed-off-by tags. Only humans can legally certify the Developer Certificate of Origin (DCO).
+
+Somebody has to be there who can be asked. It is the same thought as in Kara's mail, and there it worked: within a week Kara had found the missing line.
+
+## Build one
+
+You can do this at home. You need a computer or a virtual machine with Linux, a few free cores and 5 GB of disk. gull has neither the room nor the time. On Debian or Ubuntu:
+
+```bash
+sudo apt install build-essential bc bison flex libssl-dev libelf-dev libdw-dev debhelper rsync cpio kmod python3 zstd
+curl -O https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz
+tar -xf linux-7.4.tar.xz && cd linux-7.4
+yes "" | make localmodconfig
+scripts/config -d DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT -d DEBUG_INFO_DWARF5 -e DEBUG_INFO_NONE
+scripts/config --set-str SYSTEM_REVOCATION_KEYS ""
+make olddefconfig
+make -j$(nproc) bindeb-pkg
+sudo apt install ../linux-image-7.4*.deb
+```
+
+`localmodconfig` takes the settings of the kernel you are running and leaves out every module that is not loaded at the moment, so plug in first what you want to use later. A new version has settings that your old kernel did not know. `yes ""` presses Enter at each question. The first `scripts/config` takes out the information for debuggers: with it the directory grew to 7.6 GB for us, without it to 2.7. The second takes out a certificate that only Ubuntu has. {/* F-L85 */}
+
+With the modules of a virtual machine it took about six minutes on a new laptop. {/* F-L85 */} The last line installs a package like any other. Your old kernel stays in GRUB's menu, and you know from <See item="boot-and-kernel/rescue-modes" /> how to get back to it. Nobody has signed your kernel, though, so a computer with Secure Boot switched on refuses to start it. In a virtual machine you rarely meet that.
+
+Then change something. In `init/version-timestamp.c` is the text that `uname -v` prints. Build again, restart, and you run a Linux that nobody else has.
+
+## And if Torvalds stops?
+
+For a long time that question was a joke about a bus. Now there is a page about it in the kernel's documentation. Within 72 hours somebody opens a discussion with those who came to the last meeting of the maintainers, and they decide how to go on. {/* F-L82 */}
+
+It is a short page. The chain that carried one repair from a mail to gull's disk, and then the repair of the repair, does not hang on one person.
+
+On gull there is still one account that may do everything. <See item="access-control/capabilities" start /> cuts it into pieces.
+
+<Sources ids={["F-L74", "F-L75", "F-L76", "F-L77", "F-L82", "F-L79", "F-L13", "F-C09", "F-L39", "F-L84", "F-L80", "F-L81", "F-C15", "F-L83", "F-L78", "F-L85"]} />
+
+</Article>

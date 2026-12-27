@@ -144,17 +144,13 @@ which the page's menu then reads. If that last part does not work out, 19.2 show
 
 ## 19.6 How the kernel is made (`kernel-development`, article, 15 min)
 
-An article: no machine, `<Article>` with chapters, as 2.x, 9.4 and 14.1. Before writing, research and add facts with sources; what is there: F-L13, F-L21, F-L25, F-L39, F-C01, F-C09, F-C15.
+**Written on 28 December 2026.** It follows one change by Jan Kara to ext4 (October 2023) into 6.7, 6.1.64 and Debian 12, where it destroyed
+data because another change was missing, and its repair eleven days later. We ran that kernel on gull and saw it happen (F-L76). Facts F-L74
+to F-L85, quotations in [kernel-development.txt](../excerpts/kernel-development.txt).
 
-- **Opens on** one real change and its way into the kernel, from a mail to a release: a small one with a story, its discussion on lore.kernel.org, `Signed-off-by` lines, the maintainers' trees, the merge, the stable release, and the Debian package that brought it to gull (`apt changelog linux-image-…` or the changelog in `/usr/share/doc`). Follow that one patch through the whole article.
-- **Numbers, all with a source:** commits and people per release, how many are paid for it, size of the source and which part of it is drivers. A chart of our own from one table.
-- **Nine weeks:** two of merging, seven of repairing, F-L39, F-C09. A figure of the calendar of 2026.
-- **Who decides:** Torvalds, some hundred maintainers, `MAINTAINERS`, trust instead of votes. "We do not break user space" in Torvalds's own words (a mail with a source; the tone of it and the code of conduct of 2018 belong to the story).
-- **Git** was made for this, in April 2005 (F-L13).
-- **Stable and long-term** kernels, who looks after them, why gull's 6.1 is four years old and up to date at the same time.
-- **Rust** since 6.1, as far as sources go to 2026.
-- **Build one yourself** (own machine, optional): `apt source`, `make localmodconfig`, `make -j`, `make bindeb-pkg`; how long on a laptop. Not on gull.
-- A question or two in between (`<Quiz>`), sources at the end.
+- **Interactives in its folder:** `<TwoChanges>` (which version has which of the two changes, and what a file looks like after it), `<Weeks>`
+  (the changes of 7.4 week by week, counted by us), `<SourceMap>` (the 44.6 million lines by area).
+- **What it leaves to others:** modules and how drivers find their devices (19.4), GRUB's menu to get back to an old kernel (19.2).
 
 ---
 

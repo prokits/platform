@@ -551,7 +551,7 @@
         {
           "slug": "ext4-internals",
           "title": "Inside ext4: inodes, extents and the journal",
-          "summary": "Look inside a filesystem with dumpe2fs and debugfs, then break one on purpose and repair it with e2fsck.",
+          "summary": "Look inside a filesystem with debugfs, see what a power cut leaves behind, and get the only copy of a day back from a broken memory card.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false
