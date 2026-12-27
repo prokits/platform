@@ -20,6 +20,12 @@ const TO = join(ROOT, "content/linux-facts.ts");
 
 /** What each source is, and who wrote or published it. */
 const TITLES = {
+  // Storage
+  "https://btrfs.readthedocs.io/en/latest/Status.html": ["Status", "Btrfs documentation"],
+  "https://www.cs.cmu.edu/~garth/RAIDpaper/Patterson88.pdf": ["A Case for Redundant Arrays of Inexpensive Disks (RAID)", "D. A. Patterson, G. Gibson and R. H. Katz, SIGMOD 1988"],
+  "https://lwn.net/Articles/322823/": ["ext4 and data loss", "Jonathan Corbet, LWN.net, 11 March 2009"],
+  "https://docs.kernel.org/filesystems/ext4/journal.html": ["Journal (jbd2)", "The Linux kernel documentation"],
+  "https://www.backblaze.com/cloud-storage/resources/hard-drive-test-data": ["Hard drive data and stats", "Backblaze"],
   // Time
   "https://www.debian.org/releases/trixie/release-notes/whats-new.en.html": ["What's new in Debian 13", "Debian release notes"],
   "https://www.rfc-editor.org/rfc/rfc958.txt": ["RFC 958: Network Time Protocol (NTP)", "D. L. Mills, September 1985"],
