@@ -5,6 +5,7 @@ import { RegexLab } from "@/components/linux/regex-lab";
 import { PipelineView } from "@/components/linux/pipeline-view";
 import { PermissionBits } from "@/components/linux/permission-bits";
 import { ProcessTree } from "@/components/linux/process-tree";
+import { ExpansionView } from "@/components/linux/expansion-view";
 import { MachineDock } from "@/components/linux/machine/dock";
 
 export default function Page() {
@@ -26,6 +27,13 @@ export default function Page() {
         <PermissionBits path="/home/learner/.bashrc" people={["learner", "pat", "root"]} />
         <ProcessTree />
         <ProcessTree root="shell" />
+        <ExpansionView gate />
+        <ExpansionView
+          line="rm *"
+          examples={["rm -- *", "rm ./*", "echo {1..$n}", "echo .*", 'echo "$(cat a.csv)"']}
+          vars={{ n: "3" }}
+          files={{ "-rf": "", "a.csv": "north west\n", "gust log.csv": "", ".hidden": "" }}
+        />
       </div>
       <MachineDock />
     </main>
