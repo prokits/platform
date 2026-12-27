@@ -1,0 +1,203 @@
+import { DockerRun } from "./docker-run";
+
+<Article>
+
+You needed 45 minutes and two scripts for your box. This is the same box in one line:
+
+```console
+root@gull:~# docker run -d --name api --hostname box -p 8088:8080 \
+    --memory 16m --cpus 0.2 --pids-limit 20 --user 988 --cap-drop ALL \
+    -v /var/lib/station:/var/lib/station:ro station-api
+2c3506d78f43fcc347add367e5a63e34618525f347f267284eccb3132b0794f4
+root@gull:~# curl http://127.0.0.1:8088/latest
+{"time":"2027-01-05T09:02:40Z","wind_kn":18.0,"gust_kn":24.9, …}
+```
+
+That is not a drawing of gull. We installed Docker on a copy of it, gave it your directory and wrote down what it did. It takes 197 MB on the disk, which your gull cannot spare. {/* F-L88 */}
+
+So what is new? Part of the answer is: less than most people think. The other part has changed how nearly all software gets to its servers.
+
+## Seven parts, and you know six
+
+Afterwards we looked for it with your own tools: `lsns`, `nft list ruleset`, `cat memory.max`. {/* F-L88 */}
+
+<DockerRun />
+
+There is nothing in it that you have not made by hand. Somebody once wrote the most important commands of Docker again as a shell script. It has about a hundred lines and is called Bocker. {/* F-L97 */}
+
+The kernel does not know the word container. It has namespaces, which came one after the other between 2002 and 2020, {/* F-L86 */} and control groups, which engineers at Google started in 2006. {/* F-L42 */} A container is what we call a process when it has a full set of them.
+
+## Who starts whom
+
+`docker` itself does hardly anything. It hands your line to a service, and that service passes it on:
+
+| Program | What it does | In memory |
+|---|---|---|
+| `dockerd` | takes orders, builds images, sets up the network | 37 MB |
+| `containerd` | keeps the images, starts and stops | 15.5 MB |
+| `containerd-shim` | parent of one container; holds its output and its exit status | 8 MB |
+| `runc` | makes the namespaces and the group, starts the program and ends | 0 |
+| `station-api` | your program | 1.5 MB |
+
+{/* F-L88 */}
+
+`runc` was once a part of Docker. The first Docker, in 2013, left the work with the kernel to an older tool, LXC. {/* F-L43 */} A year later it could do that itself: {/* F-L89 */}
+
+> Docker out of the box can now manipulate namespaces, control groups, capabilities, apparmor profiles, network interfaces and firewalling rules – all in a consistent and predictable way, and without depending on LXC or any other userland package.
+
+You could have written that sentence about your script.
+
+In 2015 Docker and its rivals agreed on what goes in at the bottom: a directory and a file `config.json`. They called it the Open Container Initiative, and `runc` was the first program that followed it. {/* F-L90 */} `crun`, which ran your box at the end of the last lesson, is another. Because all of them read the same file, the upper floors can be exchanged. Kubernetes took Docker out in 2022 and has talked to `containerd` or a program like it since then. The images did not notice. {/* F-L96 */}
+
+## The part you did not build
+
+When Solomon Hykes showed Docker for the first time, at a Python conference in 2013, the problem had one sentence: "Shipping code to the server is hard." {/* F-L100 */} It does not mention namespaces.
+
+You know what was meant. `station-api` runs here because the right libc is here, the account has the right number and somebody has made a directory. On the next server one of these is different. In your box all of it was in `/srv/box`, 4.7 MB. The step that was left was to give that directory a name and a way to travel.
+
+A `Dockerfile` says how the directory comes about:
+
+```dockerfile
+FROM scratch
+COPY box/ /
+COPY station.conf /etc/station/
+USER 988
+CMD ["/usr/local/bin/station-api"]
+```
+
+Most do not begin with `scratch`, which is empty, but with `debian:13` or the like, and then run `apt install`. Each line that changes files gives a **layer**: a `tar` archive with what this step has added. {/* F-L88 */}
+
+```console
+root@gull:~# docker history --format 'table {{.Size}}\t{{.CreatedBy}}' station-api
+SIZE      CREATED BY
+0B        /bin/sh -c #(nop)  CMD ["/usr/local/bin/stat…
+0B        /bin/sh -c #(nop)  USER 988
+288B      /bin/sh -c #(nop) COPY file:3c6dd1d608e54729…
+4.69MB    /bin/sh -c #(nop) COPY dir:2bb6f28bfe1ca3393…
+```
+
+If you change the settings, only the 288 bytes are built, sent and stored again. And ten containers of this image do not need ten copies. The kernel lays the layers over each other with a filesystem called **overlay** and puts an empty directory on top for each container. Everybody reads the same files, and what a container writes lands in its own directory. For the second one that was 24 kB. {/* F-L88 */}
+
+How do you delete a file that is in a layer you may not touch? With a mark on top. We deleted `/bin/ping` in a container and looked in its directory from outside: {/* F-L88 */}
+
+```console
+root@gull:~# docker diff three
+C /bin
+D /bin/ping
+C /etc
+A /etc/motd
+root@gull:/var/lib/docker/overlay2/f2fe2c8d…/diff# ls -l bin/ping
+c--------- 2 root root 0, 0 Jan  5 09:02 bin/ping
+```
+
+A character device with the numbers 0, 0. Whoever looks through the overlay sees no file there. The file is still in the layer below, so a password that one line of a `Dockerfile` copies in and the next one deletes can be read by everybody who has the image.
+
+An image is named after its content, by a SHA-256 sum. A server that keeps images and gives them out is a **registry**. With that the sentence from 2013 is dealt with: what was tested is, byte for byte, what runs.
+
+## It is not a small computer
+
+```console
+root@gull:~# uname -r
+6.1.0-59-686
+root@gull:~# docker run --rm station-api /bin/sh -c 'uname -r'
+6.1.0-59-686
+```
+
+A virtual machine brings a kernel of its own. A container has gull's, and there is only this one between it and everybody else. {/* F-L88 */} So a hole in the kernel, or in the program that starts the container, is a way out. In 2019 a container could overwrite `runc` on the host. {/* F-L71 */} In 2024 `runc` forgot to close a directory of the host before it started the program, and who began in `/proc/self/fd/7` stood outside. {/* F-L95 */} Both have been repaired, by an ordinary update of a package.
+
+Docker does more against it than your script did. Root in a container has 14 capabilities of 41, {/* F-L88 */} and a filter blocks about 44 of the more than 300 system calls. {/* F-L94 */} Your trick with `mknod` and gull's disk does not work there. With `--privileged` all that is off: 41 capabilities, and `/dev` has 141 entries in place of 15. {/* F-L88 */} If a guide tells you to add `--privileged`, find out first which one thing is missing.
+
+If you run programs for people you do not know, take virtual machines.
+
+## What it does to your server
+
+Four surprises. Each of them we have seen on our copy of gull. {/* F-L88 */}
+
+**It walks past your firewall.** That gull had the one from <See item="security/nftables" />: a chain for `input`, policy `drop`, open only for 22, 80 and 443. After `-p 8088:8080` desk got an answer from port 8088. You know why. The packet gets a new address before the routing, so it is not for gull any more. It goes through `forward`, and there you had no chain. On Ubuntu, `ufw` is no better off. Docker's own page calls it "effectively ignoring your firewall configuration". {/* F-L94 */} Write `-p 127.0.0.1:8088:8080` if nginx on the same machine is to be the only visitor.
+
+**The group `docker` is root.** An account in that group needs no `sudo` for this:
+
+```console
+learner@gull:~$ docker run --rm --user 0 -v /:/host station-api /bin/cat /host/etc/shadow
+root:!*:20161:0:99999:7:::
+```
+
+"Only trusted users", says the page about security. {/* F-L94 */} Treat the group like a line in `sudoers` that says `ALL`.
+
+**Stopping takes ten seconds, and then it is a kill.** `docker stop api` took 13 seconds and left `Exited (137)`, which is 128 + 9. You have met this: `station-api` is process 1 and has no handler for `TERM`. With `--init`, Docker puts a small process 1 in front, like yours, and it takes 2 seconds.
+
+**It keeps every line of the log.** By default the output goes to a file per container, and its maximum size is "unlimited". {/* F-L98 */} On gull you know how that ends. `"log-driver": "journald"` in `/etc/docker/daemon.json` sends it to the journal, which has a limit since <See item="systemd/the-journal" />.
+
+There is a fifth, and it shows only after months. `unattended-upgrades` mends gull's OpenSSL. It does not mend the one inside an image. There the hole stays until somebody builds the image again, and somebody has to be told to.
+
+## Many computers
+
+All this is about one machine. If it fails at night, so does everything on it, and nobody starts your container anywhere else.
+
+At Google that had been an everyday matter for years. "Everything at Google runs in a container", Joe Beda put on a slide in 2014, and that they started more than 2 billion of them a week. {/* F-L91 */} Nobody types that. A program called Borg decided where each one ran, in clusters of up to tens of thousands of machines. In June 2014, when all the world was talking about Docker, Google began to publish a new one built on the same idea: Kubernetes. {/* F-L91 */}
+
+You do not tell it what to do. You tell it how things should be:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: station-api }
+spec:
+  replicas: 3
+  selector: { matchLabels: { app: station-api } }
+  template:
+    metadata: { labels: { app: station-api } }
+    spec:
+      containers:
+        - name: api
+          image: registry.example/station-api:1.4
+          resources:
+            limits: { memory: 16Mi, cpu: 200m }
+```
+
+Three of them, always. A loop compares that with what is there and does what is missing. If a machine dies, there are two, and two is not three, so a third one starts elsewhere. A new version is a new line `image`, and the loop exchanges one after the other. "Desired state" is the word for it. {/* F-L101 */} You have written the small version of this: a script that you can run twice, and `Restart=on-failure`.
+
+Kubernetes finds each of them an address, sends requests only to those that answer, and gives them their settings and passwords. On each machine there is a `kubelet`, and under it are `containerd`, `runc` and the kernel. What its documentation calls a pod is, in its own words: {/* F-L93 */}
+
+> The shared context of a Pod is a set of Linux namespaces, cgroups, and potentially other facets of isolation - the same things that isolate a container.
+
+`memory: 16Mi` ends in a file `memory.max`, and if a pod stops with `OOMKilled`, the lines that explain it are in `journalctl -k` of the machine it was on. That is why this chapter was worth your time even if you never write `unshare` again.
+
+## Do you need it?
+
+| You have | Then |
+|---|---|
+| one server and a few programs that Debian packs | systemd. `PrivateTmp`, `ProtectSystem` and `MemoryMax` are namespaces and control groups, too. |
+| programs that need different versions of the same thing, or that somebody else builds | containers, on one server, each started by a unit |
+| many machines, many teams, new versions every day | Kubernetes, and people who look after it |
+
+Of those who use containers, 82 percent run Kubernetes in production, according to a survey by the foundation it belongs to. {/* F-C18 */} That does not mean that you need it. It has a new version three times a year, {/* F-C17 */} a database of its own and a network of its own, and when it breaks you look for the fault in all of them. gull is one computer with three programs. It needs none of this.
+
+<Callout tone="tip" title="Try it on gull">
+
+A container with one file in it. `busybox` is a shell and more than 260 small programs, and it needs no library:
+
+```bash
+mkdir -p tiny/rootfs/bin && cd tiny
+cp /usr/bin/busybox rootfs/bin/sh
+crun spec
+sudo crun run tiny
+```
+
+You are in it now. Try `ps`, `hostname`, `ls /` and `mount`, and leave with `exit`. Then read `config.json`: it has 180 lines, and there is no block in it that you do not know. {/* F-L88 */}
+
+<Terminal />
+
+</Callout>
+
+<Callout tone="note" title="On Fedora and RHEL">
+
+There you find Podman. It takes the same options and the same images, and its documentation says that you can simply set `alias docker=podman`. {/* F-L99 */} It has no `dockerd`: `podman run` starts the container itself and ends. It also works without root, in a user namespace of your own, like the one you made with `unshare --map-root-user`. Debian has it, too.
+
+</Callout>
+
+You can now follow a container down to the last file. The next chapter asks another question about the same machine: it works, and it is slow. <See item="performance/use-method" start /> begins with the first minute.
+
+<Sources ids={["F-L88", "F-L97", "F-L86", "F-L42", "F-L43", "F-L89", "F-L90", "F-L96", "F-L100", "F-L71", "F-L95", "F-L94", "F-L98", "F-L91", "F-L101", "F-L93", "F-C17", "F-C18", "F-L99"]} />
+
+</Article>

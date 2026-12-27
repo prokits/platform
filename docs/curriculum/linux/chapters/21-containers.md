@@ -115,7 +115,7 @@ The station's API is to run in a box: its own files, its own processes, its own 
 
 ## 21.5 What Docker and Kubernetes add (`docker-and-kubernetes`, article, 14 min)
 
-An article, written in the main thread. Notes for it: `docker run` with eight options beside the learner's own lines; layers and overlay (tried on gull: a second box from the same directory needs 24 kB, a deleted file is a `c--------- 0, 0`); images, registries, OCI; what is under `docker` (containerd, `runc`); why containers and not virtual machines, and where they are weaker (F-L71); what Kubernetes does that no single machine can; when you need neither. F-L42, F-L43, F-L86 to F-L92.
+**Written** on 28 December 2026 (`content/containers/docker-and-kubernetes/`), with real Docker on a copy of gull (F-L88). Its "Try it on gull" needs `crun` and `busybox-static` on the machine of this chapter: a container with one file in it (tried at the terminal: `mkdir -p tiny/rootfs/bin`, `cp /usr/bin/busybox rootfs/bin/sh`, `crun spec`, `sudo crun run tiny`). It says that 21.4 ends with `crun`, that the learner has done the trick with `mknod` there, and that `unshare --map-root-user` was in 21.1. The notes for it were: `docker run` with eight options beside the learner's own lines; layers and overlay (tried on gull: a second box from the same directory needs 24 kB, a deleted file is a `c--------- 0, 0`); images, registries, OCI; what is under `docker` (containerd, `runc`); why containers and not virtual machines, and where they are weaker (F-L71); what Kubernetes does that no single machine can; when you need neither. F-L42, F-L43, F-L86 to F-L92.
 
 ---
 

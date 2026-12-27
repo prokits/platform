@@ -5,13 +5,13 @@ import { useState } from "react";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
 
-/* F-L74, F-L76. 6.1.64 and a kernel with both changes were tried on gull; what a kernel without Kara's change does is in his text. */
+/* F-L74, F-L76. 6.1.64 and a kernel with both changes were tried on gull; what a kernel without Kara's change does is in Kara's text. */
 type Kernel = "6.1.63" | "6.1.64" | "6.1.66" | "6.7";
 const kernels: Record<Kernel, { hellwig: boolean; kara: boolean; file: string[]; dd: string; says: string }> = {
   "6.1.63": { hellwig: false, kara: false, file: ["A", "B", "C"], dd: "The file is right. If the power fails a moment later, it may be shorter than the kernel has promised.", says: "The old fault" },
   "6.1.64": { hellwig: false, kara: true, file: ["C"], dd: "Each block was written to the beginning, over the one before. dd reports success.", says: "Data are lost" },
   "6.1.66": { hellwig: true, kara: true, file: ["A", "B", "C"], dd: "The file is right, and it stays so when the power fails.", says: "Repaired" },
-  "6.7": { hellwig: true, kara: true, file: ["A", "B", "C"], dd: "The file is right, and it stays so when the power fails. This is what Kara had on his computer.", says: "Repaired" },
+  "6.7": { hellwig: true, kara: true, file: ["A", "B", "C"], dd: "The file is right, and it stays so when the power fails. This is the kernel that Kara tried it on.", says: "Repaired" },
 };
 const tones: Record<string, string> = { A: "bg-accent text-on-accent", B: "bg-violet text-bg", C: "bg-orange text-bg" };
 
