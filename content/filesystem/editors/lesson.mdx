@@ -1,0 +1,235 @@
+import { VimDrill } from "./vim-drill";
+
+<Lesson machine>
+
+<Step>
+
+You run `crontab -e` to edit a schedule and find yourself in `vi`. How do you get out without changing the schedule? Git and `sudoedit` can open the same editor. On gull, `vi` runs Vim.
+
+<Try>Run `vim` with no file. Press `i`, type `units = imperial`, then press `Esc`. Type `:q` and press Enter.</Try>
+
+```console
+E37: No write since last change (add ! to override)
+```
+
+Vim keeps your edits in a <Term def="The text the editor holds in memory. Writing it saves a copy on disk.">buffer</Term>. You changed it without writing it. Press `Esc`, type `:q!` and press Enter to discard this attempt.
+
+</Step>
+
+<Step>
+
+## Write a line in nano
+
+`nano` shows its commands at the bottom. `^O` means `Ctrl+O`, the letter O.
+
+<Try>Run `cd` to go home, then `nano units.txt`. Type `units = imperial`.</Try>
+
+1. Press `F6` to search, type `units` and press Enter. The cursor returns to the `u`. Avoid `Ctrl+W`: on Windows and Linux the browser can close the tab.
+2. Type `#` and a space. In a station settings file that makes the line a comment.
+3. Press `Ctrl+O` to write, Enter to accept the name, then `Ctrl+X` to exit.
+
+Check what reached the disk:
+
+```console
+learner@gull:~$ cat units.txt
+# units = imperial
+```
+
+</Step>
+
+<Step>
+
+## Give Vim a verb and a motion
+
+Open `vim units.txt`. Vim starts in **Normal mode**. Keys are commands. `i` enters **Insert mode** before the cursor, `a` after it, `o` on a new line below. `Esc` returns to Normal mode.
+
+<Try>From the `#`, press `w` to reach `units`, then `0` to return. Now type `dw`.</Try>
+
+The verb (Vim calls it an **operator**) is `d` for delete. The <Term def="A command that moves the cursor. After an operator it sets the extent of the edit.">motion</Term> `w` goes to the next word. Here `dw` removes the `#` and space.
+
+Press `u` to undo, then `Ctrl+R` to redo. Type `:w` and press Enter to write, then `:q` and Enter to quit.
+
+<Reveal label="Why h, j, k, l and Esc?">
+
+{/* F-T05 */}
+Bill Joy designed `vi` on an ADM-3A terminal. It had no separate cursor keys. The direction symbols were printed on H, J, K and L, for left, down, up and right. Esc sat where Tab sits on a PC keyboard, within reach for the frequent return to Normal mode.
+
+{/* F-T07 */}
+The mode matters when you leave: in Insert mode `:q` adds two characters. In 2017 Stack Overflow reported that over a million developers had needed help getting out of Vim.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Choose the extent of the edit
+
+| Motion | Where it takes you |
+|---|---|
+| `h` `j` `k` `l` | Left, down, up, right. The cursor keys work too |
+| `w` `b` `e` | Next word start, previous start, word end |
+| `0` `$` | First character, last character |
+| `gg` `G` | First line, last line |
+| `/units` then Enter | Next `units`. `n` finds the next match |
+
+`c` changes text: it deletes and enters Insert mode. `ce` includes the last character of the word. `y` yanks (copies) instead. `y$` copies through the end of the line.
+
+<Quiz>
+
+On the `u` of `units = imperial`, where does `ww` take you?
+
+<Option feedback="That is the first stop. Vim treats the equals sign as a word.">The `=`</Option>
+<Option correct>The `i` of `imperial`</Option>
+<Option feedback="Both motions go to starts. Use e from the i to reach the last letter.">The `l` of `imperial`</Option>
+
+<Explain>
+
+Vim groups letters, digits and underscores together. A run of punctuation forms a separate word, even without spaces.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Five edits in station.conf
+
+Double a verb for a whole line: `dd` deletes it, `yy` copies it. Both keep that line for `p` to put below or `P` above. With part of a line, they put the text after or before the cursor.
+
+`x` deletes one character. `.` repeats the last change where you are now.
+
+<Try>Match each target in as few keys as you can. Finish in Normal mode. These practice buffers are separate from gull.</Try>
+
+<VimDrill />
+
+</Step>
+
+<Step>
+
+## Check each replacement
+
+<Try>Run `vim units.txt`. Type `yyp` to duplicate the line. Then type `:%s/imperial/metric/gc` and press Enter. Answer `n` once and `y` once.</Try>
+
+`:s/imperial/metric/` substitutes the first match on the current line. `%` selects every line. `g` includes further matches **on each line**. `c` asks you to confirm each substitution: `y` accepts, `n` skips, `q` stops.
+
+The first line still says `imperial`. Leave with `:q!` and Enter so neither change reaches disk.
+
+<Quiz>
+
+Which command changes the first `old` on each line, without asking?
+
+<Option correct>`:%s/old/new/`</Option>
+<Option feedback="The g includes every match, but only on the current line.">`:s/old/new/g`</Option>
+<Option feedback="The c asks about each match it finds.">`:%s/old/new/c`</Option>
+
+<Explain>
+
+The range goes before `s`. The flags at the end govern what happens within that range.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## When Vim finds a swap file
+
+Vim keeps recovery data in a hidden <Term def="A temporary file Vim uses to recover unsaved work after an interruption.">swap file</Term>. Open the same file twice and you may see:
+
+```console
+E325: ATTENTION
+Found a swap file by the name ".station.conf.new.swp"
+[...]
+        process ID: 676 (STILL RUNNING)
+[...]
+Swap file ".station.conf.new.swp" already exists!
+[O]pen Read-Only, (E)dit anyway, (R)ecover, (Q)uit, (A)bort:
+```
+
+Check the user, host and process ID. If the first editor is still running, press `Q` and return to it. Two editors can overwrite each other's work.
+
+After a crash, once you know the editor has gone, choose `R` to recover. Press Enter when prompted. Write to a different name with `:w recovered.conf` and Enter. Compare it with the saved file before removing the old swap file. A normal exit removes Vim's own swap file.
+
+</Step>
+
+<Step>
+
+## Prepare a change for station-api
+
+The station reports imperial units. Prepare a change on a copy. You edit the live file in <See item="permissions/root-and-sudo" />.
+
+```console
+learner@gull:~$ cd
+learner@gull:~$ cp /etc/station/station.conf station.conf.new
+learner@gull:~$ diff -u /etc/station/station.conf station.conf.new
+```
+
+No output means the files match. After editing, run the same `diff -u` (`--unified`) again. Below the file headers, `-` marks an old line and `+` its replacement. Lines starting with a space give context.
+
+<TaskCheck lab="settings">
+
+Change `~/station.conf.new` to say `units = metric` with no other difference from `/etc/station/station.conf`. Save and close the editor, leaving no swap file for the copy.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Which file did you open? Which one did the editor write?</Hint>
+
+<Hint>Run `diff -u /etc/station/station.conf ~/station.conf.new`. Look for one removed line and one added line, not two settings. `ls -a ~` shows any swap file.</Hint>
+
+<Hint>Open `vim ~/station.conf.new`. Type `/imperial` and press Enter. Type `cemetric`, press `Esc`, then type `:wq` and press Enter. `ce` changes through the end of the value. `:wq` writes and quits.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Read the change
+
+Here is the end of the comparison, without the file names and times:
+
+```console
+@@ -7,5 +7,5 @@
+ data_dir = /var/lib/station/readings
+ keep_days = 30
+ gale_kn = 34
+-units = imperial
++units = metric
+ api_listen = 127.0.0.1:8080
+```
+
+<Quiz>
+
+You reopen the copy, change `keep_days`, run `:w`, delete a line and leave with `:q!`. What does the next comparison show?
+
+<Option feedback="The earlier write saved the change to keep_days. Quitting cannot undo a write.">Only the change to `units`</Option>
+<Option feedback="The deletion happened after the last write. It never reached disk.">Both changed values and a deletion</Option>
+<Option correct>Both changed values, no deletion</Option>
+
+<Explain>
+
+`diff` reads files on disk. `:q!` discards only the changes that are still unwritten.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- In nano, `F6` searches, `Ctrl+O` writes and `Ctrl+X` exits.
+- In Vim, press `Esc` for Normal mode. Combine `d`, `c` or `y` with a motion. `.` repeats a change.
+- `:wq` writes and quits. `:q!` abandons unwritten edits.
+- Keep an original and check `diff -u` before using the new settings.
+
+</Recap>
+
+</Step>
+
+</Lesson>
