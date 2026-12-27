@@ -17,12 +17,22 @@ const KEYS = /\x1b\[[0-9;]*[A-Za-z~]|\x1bO[A-Z]|[\s\S]/g;
 
 const unquoted = (text: string) => text.trim().replace(/^(['"])(.*)\1$/, "$2");
 
-/** The entries of a grub.cfg as grub-mkconfig writes it. Its other commands are shown, and not carried out. */
+/**
+ * The entries of a grub.cfg as grub-mkconfig writes it. Its other commands are shown, and not carried out. gull is a PC with
+ * a BIOS, so what is there for EFI only is left out, as GRUB would.
+ */
 export function parseConfig(text: string): Config {
   const config: Config = { entries: [], timeout: 5, default: 0 };
   const open: Entry[] = [];
+  /** How many `if` are open since one that asks for EFI. */
+  let efi = 0;
   for (const line of text.split("\n")) {
     const top = open.at(-1);
+    if (efi || (!top && /^if \[ "\$grub_platform" = "efi" \]/.test(line))) {
+      if (/^\s*if\s/.test(line)) efi++;
+      else if (/^\s*fi\s*$/.test(line)) efi--;
+      continue;
+    }
     const block = /^\s*(menuentry|submenu)\s+(?:'([^']*)'|"([^"]*)"|(\S+)).*\{\s*$/.exec(line);
     if (block) {
       const entry: Entry = { title: block[2] ?? block[3] ?? block[4], ...(block[1] === "submenu" ? { entries: [] } : { body: [] }) };

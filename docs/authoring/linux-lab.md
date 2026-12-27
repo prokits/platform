@@ -255,6 +255,10 @@ page with both computers for trying changes to `src/lib/machine/`.
 gull installed anew: `blank/image.sh` takes the station, pat and the readings off a copy of the first disk, makes new host keys and
 copies the package source from the later machine (75 s). `lab/session.mjs --blank` uses it, with `--desk` for both.
 
+The last level: `internals/image.sh` puts on the empty gull what chapters 19 to 22 need (GRUB's configuration, an initramfs without the
+disk's driver in `/var/lib/course/initrd.nodisk`, `pamtester`, `crun`, `hdd`, `seek`, and `libc6-dbg` in the package source). What comes
+after it is still to be written: the playbook of 16.4, `update-grub`, and the week until 12 January.
+
 An image is 2 GB. `share.mjs IMAGE BASE` makes it a clone of the one it was made from, with only what differs written anew: that
 saved 6 GB. `make.sh` does it. After building an image by hand, do it yourself.
 
