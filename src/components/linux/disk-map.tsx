@@ -14,6 +14,8 @@ export type DiskMapProps = {
   disk?: string;
   /** Hold the step until the machine is in this state. */
   gate?: Goal;
+  /** Without the machine, show volumes and a mirror in place of an empty second disk. */
+  stack?: boolean;
 };
 
 const hints: Record<Goal, string> = {
@@ -160,14 +162,14 @@ function only(disks: Disks, name: string): Disks {
   return { nodes, links: disks.links.filter((l) => nodes.has(l.from) && nodes.has(l.to)) };
 }
 
-export function DiskMap({ disk, gate }: DiskMapProps) {
+export function DiskMap({ disk, gate, stack = false }: DiskMapProps) {
   const { phase } = useMachine();
   const { ref, text } = useReading(diskQuery, "", "poll", 2000);
   const live = text !== undefined;
-  const stack = gate === "grown" || gate === "degraded" || phase === "failed";
+  const later = stack || gate === "grown" || gate === "degraded" || phase === "failed";
   return (
     <div ref={ref} className="min-w-0" data-enter-passthrough>
-      <DiskPicture text={text ?? (stack ? recordedStack : recordedPlain)} live={live} failed={phase === "failed"} disk={disk} gate={gate} />
+      <DiskPicture text={text ?? (later ? recordedStack : recordedPlain)} live={live} failed={phase === "failed"} disk={disk} gate={gate} />
     </div>
   );
 }
