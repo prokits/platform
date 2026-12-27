@@ -1,0 +1,354 @@
+<Lesson machine>
+
+<Step>
+
+`station-api` listens on a port and answers whoever asks. Suppose it has a fault, and somebody who finds it can make the API run commands of theirs. In <See item="systemd/writing-a-service" /> it got an account of its own. `station` is not root, and nobody can log in to it.
+
+<Quiz>
+
+What could such a command do to the readings?
+
+<Option feedback="That shell counts when somebody logs in. A process that already runs as `station` can start any program on gull.">Nothing. An account with `nologin` as its shell runs no commands</Option>
+<Option correct>Delete them all, and stop the collector as well</Option>
+<Option feedback="That is all the program does today. The kernel does not know that. It looks at the user and the mode, and `station` owns the readings.">Read them, because the API never writes to them</Option>
+
+<Explain>
+
+The readings belong to `station`. The collector runs as `station` too, so the API may send it signals. An account of its own protects the rest of gull from the station. It does not protect the station from itself.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## With the rights of the API
+
+`systemd-run` makes a service out of one command. The script `try` in your home directory uses it to run a command as `station`. Look at it with `cat ~/try`, then see what the API could do:
+
+```bash
+cd ~
+r=/var/lib/station/readings
+./try ls /home
+./try curl http://outside.test/
+./try touch $r/t
+./try rm $r/t
+```
+
+It finds four home directories, reaches another machine, and makes and deletes files among the readings.
+
+systemd can take all of that away. `-p` adds a line as it would stand under `[Service]` in a unit:
+
+```bash
+./try -p ProtectSystem=strict touch $r/t
+```
+
+<Quiz>
+
+The directory has the same owner and the same mode as before. What does `touch` say now?
+
+<Option feedback="Owner and mode do allow it. They are not all that the kernel looks at.">Nothing. `station` owns the directory, so it works</Option>
+<Option feedback="That is the answer when a mode forbids something. This mode does not.">`Permission denied`</Option>
+<Option correct>`Read-only file system`</Option>
+
+<Explain>
+
+Run it. systemd gives this service a <Term def="A set of mounts that belongs to some processes only. What is mounted there, and how, can differ from the rest of the machine.">mount namespace</Term>, and in it `/` is mounted read-only. `./try -p ProtectSystem=strict findmnt /` says `ro`. In your own shell `findmnt /` says `rw`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What does each program need?
+
+Their manual pages say it:
+
+- Both read `/etc/station/station.conf`.
+- The collector opens `/dev/ttyS1` and writes the readings.
+- The API reads the readings and answers on 127.0.0.1, port 8080.
+
+The rest can go. What is left is the program's <Term def="The limited view and the limited rights a program is given, so that a fault in it can do less damage.">sandbox</Term>.
+
+| Line | What the service finds |
+|---|---|
+| `ProtectSystem=strict` | All files read-only, except in `/dev`, `/proc` and `/sys` |
+| `ReadWritePaths=DIR` | One directory open again |
+| `ProtectHome=yes` | `/home` and `/root` closed and empty |
+| `PrivateTmp=yes` | A `/tmp` of its own |
+| `PrivateDevices=yes` | 18 names in `/dev`, such as `null` and `random`, in place of 150 |
+| `PrivateNetwork=yes` | A network with nobody else on it |
+
+Two more leave a part open. `DeviceAllow=/dev/ttyS1` keeps that one device, and `IPAddressDeny=any` with `IPAddressAllow=localhost` keeps 127.0.0.1 and no other machine.
+
+<Try>Put a line to the test with `./try -p`. `ls /dev` shows what the fifth does, `curl 127.0.0.1:8080/latest` the last.</Try>
+
+<Sort
+  buckets={["Both", "Only the API", "Only the collector"]}
+  items={[
+    { text: "All files read-only", bucket: "Both" },
+    { text: "A network with nobody else on it", bucket: "Only the collector" },
+    { text: "Home directories closed", bucket: "Both" },
+    { text: "Only 18 names in /dev", bucket: "Only the API" },
+    { text: "One directory open again", bucket: "Only the collector" },
+    { text: "A /tmp of its own", bucket: "Both" },
+  ]}
+  explain="The collector needs a real device, so it keeps that one by name. It never uses the network. The API has to answer on 127.0.0.1, and on a network of its own nobody could ask it anything. It keeps that address and loses all others."
+>
+
+Each unit gets all the lines that suit its program. Which service can live with what?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Too tight, and still green
+
+Begin with the collector, and leave `ReadWritePaths=` out for now, to see how gull tells you.
+
+<Try>Run `sudo systemctl edit --drop-in=sandbox station-collect`. `nano` opens with the cursor where your lines go. Type these and save.</Try>
+
+```ini
+[Service]
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+DeviceAllow=/dev/ttyS1
+```
+
+`edit` makes systemd read its files again. Restart the collector, wait 15 seconds and ask:
+
+```console
+learner@gull:~$ sudo systemctl restart station-collect
+learner@gull:~$ sudo systemctl status -l --no-pager station-collect
+[...]
+     Active: active (running) since Tue 2027-01-05 09:00:19 UTC; 15s ago
+[...]
+Jan 05 09:00:30 gull station-collect[818]: station-collect: cannot write /var/lib/station/readings/2027-01-05.csv: Read-only file system
+```
+
+The collector is running and nothing it measures is kept. `edit` it once more, add this line below the others, and restart. `nano` opens with the cursor on `[Service]` this time, and systemd ignores a line above that.
+
+```ini
+ReadWritePaths=/var/lib/station/readings
+```
+
+After ten seconds `tail -n 1 $r/$(date +%F).csv` has a new reading.
+
+<Quiz>
+
+Suppose the collector had got `PrivateDevices=yes` by mistake, and so no serial port. What would `status` say?
+
+<Option feedback="It kept running without its directory because the program wrote a message and went on. Without its port it ends.">`active (running)`, with every reading lost</Option>
+<Option correct>`activating (auto-restart)`, nearly all the time</Option>
+<Option feedback="It would without `Restart=always`. With `RestartSec=2` there are never five starts in ten seconds, so systemd does not give up.">`failed`</Option>
+
+<Explain>
+
+`./try -p PrivateDevices=yes station-collect` shows its last words. It ends with status 1, and systemd starts it again every two seconds. That mistake can be seen in `status`. The other one can only be seen in the log and in the readings.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What it may ask of the kernel
+
+`station` has few rights, but a program can get more of them: from a setuid program, as in <See item="permissions/special-bits" />, or through a fault in the kernel. Three lines suit both services:
+
+| Line | What goes |
+|---|---|
+| `NoNewPrivileges=yes` | A setuid program lends no rights any more |
+| `CapabilityBoundingSet=` | With nothing after `=`, no process of the service can have a capability |
+| `SystemCallFilter=@system-service` | All system calls that ordinary services do not make: to mount, to load a module, to set the clock |
+
+<Try>Run `./try -p NoNewPrivileges=yes sudo id`.</Try>
+
+`@network-io` is another ready-made set of calls, and `~` means all except these. For the API that is one set too many:
+
+```console
+learner@gull:~$ ./try -p SystemCallFilter=~@network-io station-api
+learner@gull:~$ sudo journalctl -n 20 -o cat | grep SYS
+run-r729f26ff46a046e4adc4c02468f46ef8.service: Main process exited, code=killed, status=31/SYS
+learner@gull:~$ sudo journalctl -k -n 1 | grep -o 'syscall=.*'
+syscall=102 compat=0 ip=0xb7ece559 code=0x80000000
+```
+
+The program itself says nothing. The kernel ended it with signal 31, `SYS`, and noted which call it had made.
+
+<MachineAnswer compute="call" kind="text" hint="Do the three commands above, then give `ausyscall` the number after `syscall=`." explain="On 32-bit x86 a program can make, bind and use its sockets through this one call. The API stopped at its very first step.">
+
+`ausyscall NUMBER` gives the name of a call. Which one was it?
+
+</MachineAnswer>
+
+<Reveal label="How a sandbox that is too tight shows">
+
+| In the log | What it means |
+|---|---|
+| `status=31/SYS` | The filter forbids a system call |
+| `status=226/NAMESPACE` | systemd could not set up the view. Often a path in the unit does not exist |
+| `status=203/EXEC` | The program could not be started |
+| A message from the program | It was refused a file or a device |
+
+To find the line, take out half of them, restart and use the service. Go on with the half that makes the difference.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A limit on what it takes
+
+A program that somebody has taken over, or one that never gives memory back, can use up all that gull has. How much does the API need?
+
+```console
+learner@gull:~$ systemctl show -p MemoryPeak station-api
+MemoryPeak=1224704
+```
+
+At its highest, a little over 1 MB. A limit of 32 MB leaves it plenty.
+
+<Try>Run `sudo systemctl set-property station-api MemoryMax=32M`. Then open `station-api.service` in the tree. The limit is a file there.</Try>
+
+<CgroupTree gate root="station-api.service" />
+
+`set-property` changes the running service at once and writes a drop-in of its own.
+
+| Line | File | At the limit |
+|---|---|---|
+| `MemoryMax=32M` | `memory.max` | The kernel ends a process of the group |
+| `CPUQuota=10%` | `cpu.max` | The group waits for its next share |
+| `TasksMax=8` | `pids.max` | It cannot start another process |
+
+Give Python 20 MB and have it ask for 60. The kernel writes to your terminal itself:
+
+```console
+learner@gull:~$ ./try -p MemoryMax=20M python3 -c 'b"x"*60000000'
+[   60.400727] Memory cgroup out of memory: Killed process 783 (python3) [...]
+```
+
+</Step>
+
+<Step>
+
+## What the score counts
+
+`systemd-analyze security` gives each unit a number:
+
+```console
+learner@gull:~$ systemd-analyze security --no-pager station-collect | tail -n 1
+→ Overall exposure level for station-collect.service: 8.1 EXPOSED 🙁
+learner@gull:~$ systemd-analyze security --no-pager station-api | tail -n 1
+→ Overall exposure level for station-api.service: 9.2 UNSAFE 😨
+```
+
+It puts some eighty questions to the unit's settings and adds up what is open, each with a weight. 10 is the worst. It knows nothing about the program and tries nothing out, so 0 is no goal. Without `tail` it lists the questions. Use the lines with `✗` to find what you have not thought of:
+
+- `RestrictNamespaces=yes` is worth adding. `./try unshare --user --map-root-user id` makes `station` root in a namespace of its own, which opens parts of the kernel to it. Neither program needs that.
+- `ProtectClock=yes` changes little. `./try date -s 10:00` fails without it.
+- `RestrictAddressFamilies=` improves the score and has no effect on 32-bit x86, says `man systemd.exec`.
+- `UMask=0077` would close tomorrow's file of readings to you.
+
+<Quiz>
+
+Without `ReadWritePaths=` the collector lost every reading. What was its score at that time?
+
+<Option feedback="The settings had changed since then, and the score counts settings.">9.2, as before it had a sandbox</Option>
+<Option correct>8.1, the same as now</Option>
+<Option feedback="That would be fair, because the line opens something. None of the questions is about it.">Lower than 8.1, because nothing was open for writing</Option>
+
+<Explain>
+
+A service that cannot do its work scores as well as one that can. Look at the work first and at the score last.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Both services in a sandbox
+
+The API still needs its drop-in, from the list you sorted. The collector still needs the three lines about the kernel, and a limit.
+
+<TaskCheck lab="sandbox">
+
+Give both services a sandbox in which they still do their work. Both find gull's files read-only, except that the collector writes the readings. Neither finds a home directory or reaches another machine. Each has a memory limit. `systemd-analyze security` says `OK` for both, which is anything under 5.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Write down for each program what it reads, writes, opens and answers. Which lines of this lesson leave exactly that?</Hint>
+
+<Hint>`systemctl cat station-api` shows the unit with its drop-ins. If a line has no effect, does it stand under `[Service]`, and has the service been restarted since? If a service does not stay up, the last lines of `sudo journalctl -u NAME` say how it ended.</Hint>
+
+<Hint>With `sudo systemctl edit --drop-in=sandbox station-api` give the API `[Service]`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `PrivateDevices=yes`, `IPAddressDeny=any` and `IPAddressAllow=localhost`, because it only reads, and answers on gull alone. Add `NoNewPrivileges=yes`, `CapabilityBoundingSet=`, `SystemCallFilter=@system-service` and `MemoryMax=32M` to both files. Then run `sudo systemctl restart station-api station-collect`, because a process has the settings that it was started with.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## The view from inside
+
+`/proc/PID/root` is the tree of files as that process finds it:
+
+```console
+learner@gull:~$ p=/proc/$(pgrep -x station-collect)
+learner@gull:~$ sudo ls -A $p/root/home
+learner@gull:~$ grep -E 'Bnd|NoNew|Seccomp:' $p/status
+CapBnd:	0000000000000000
+NoNewPrivs:	1
+Seccomp:	2
+```
+
+No home directories, no capabilities, no new rights, and a filter for system calls. systemd set this up before it started the program, and the kernel enforces it. Containers are made of the same parts. In <See item="containers/namespaces" /> you put some together by hand.
+
+<Quiz>
+
+Somebody takes over the API now, inside its sandbox. What can they still do?
+
+<Option feedback="In its view the readings are read-only, whoever owns them.">Delete the readings</Option>
+<Option feedback="`IPAddressDeny=any` with `IPAddressAllow=localhost` drops every packet to another machine.">Send the readings to a machine of theirs</Option>
+<Option feedback="`NoNewPrivileges=yes` ended that. A setuid program runs with the rights that the API already has.">Become root through a setuid program</Option>
+<Option correct>Stop the collector</Option>
+
+<Explain>
+
+Both still run as `station`, and a process may send signals to the others of its user. None of your lines is about that. systemd brings the collector back after two seconds, but only a second account would stop them. A sandbox closes what you have thought of.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Start from what the program needs and take away the rest: files, devices, network, rights, memory.
+- `systemd-run -p` tries a line on any command, without a unit.
+- A line that is too tight can end the program, or leave it `active (running)` without results. Look at the results after each change.
+- The score reads settings. It does not know whether the service works, or whether a line has an effect.
+
+</Recap>
+
+The station's two programs are in order. The archive at 00:05 still hangs from pat's crontab. <See item="systemd/timers-and-cron" start /> takes it from there.
+
+</Step>
+
+</Lesson>
