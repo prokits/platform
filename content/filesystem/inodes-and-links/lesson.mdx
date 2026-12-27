@@ -1,0 +1,259 @@
+<Lesson machine>
+
+<Step>
+
+`~/links` holds one file, `gust`, with one line in it: `23`. `ln` gives a file a second name. `ls --inode`, or `-i`, puts a number before each name.
+
+<Try>Run the three commands. Compare the numbers.</Try>
+
+```console
+learner@gull:~$ cd ~/links
+learner@gull:~/links$ ln gust peak
+learner@gull:~/links$ ls -i
+36296 gust  36296 peak
+```
+
+Your number may differ. Both names have the same one.
+
+<Quiz>
+
+You run `echo 31 >> peak`, then `cat gust`. What do you read?
+
+<Option feedback="That would happen if `ln` made an independent copy. A copy would get a different number.">Only the original `23`</Option>
+<Option correct>`23` then `31`</Option>
+<Option feedback="Both names reach the same file, but `>>` appends. A single `>` would replace the contents.">Only the new `31`</Option>
+
+<Explain>
+
+`ln` adds a name to a directory. There is still only one file to write to.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What the number identifies
+
+<Try>Run `echo 31 >> peak`, then `cat gust`. Watch the byte count change.</Try>
+
+<InodeView directory="/home/learner/links" />
+
+A directory pairs each name with a number. On this filesystem the number identifies an <Term def="A filesystem record that holds a file's attributes and locates its data blocks.">inode</Term>. Run `stat gust`. The inode records the type, mode (permissions), owner, size, times, link count and where to find the data blocks. The name lives in the directory.
+
+Each entry for that inode is a <Term def="A directory entry that names an inode directly.">hard link</Term>. The filesystem gives neither name priority. Ask `stat` for only the number, link count and name:
+
+```console
+learner@gull:~/links$ stat -c "%i %h %n" gust peak
+36296 2 gust
+36296 2 peak
+```
+
+</Step>
+
+<Step>
+
+## Where hard links stop
+
+`df -T . /run` shows two filesystems: ext4 here, tmpfs at `/run`. Each numbers its own inodes. A directory entry has no field for another filesystem.
+
+```console
+learner@gull:~/links$ ln gust /run/gust
+ln: failed to create hard link '/run/gust' => 'gust': Invalid cross-device link
+learner@gull:~/links$ ln . loop
+ln: .: hard link not allowed for directory
+```
+
+The second refusal has another reason. With a hard link to a directory you could put it inside itself, and a program that walks the tree would never come out. Only the kernel makes such links, and it makes several.
+
+<Try>Run `ls -ld .`, then `mkdir out`, then `ls -ld .` again. The number after the permissions rises from 2 to 3.</Try>
+
+<Quiz>
+
+Which new entry names the inode of `~/links`?
+
+<Option correct>`out/..`</Option>
+<Option feedback="That entry names the new directory itself. Compare `ls -id . out/.`.">`out/.`</Option>
+<Option feedback="That name takes you down into the new directory. Look for an entry that takes you back up.">`out`</Option>
+
+<Explain>
+
+Run `ls -id . ../links out/..`. All three numbers match. On ext4 a small directory has two links to start with, its name in its parent and its own `.`, plus one `..` per immediate subdirectory.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A link that holds a path
+
+`ln --symbolic`, or `ln -s`, makes a <Term def="A file with its own inode that holds a path for the kernel to follow.">symbolic link</Term>. `readlink` prints the stored text. `cat` follows it.
+
+<Try>Make `latest`, compare the numbers for `gust`, `latest` and `peak`, then remove `peak`.</Try>
+
+```console
+learner@gull:~/links$ ln -s peak latest
+learner@gull:~/links$ ls -i gust latest peak
+36296 gust  36299 latest  36296 peak
+learner@gull:~/links$ readlink latest
+peak
+learner@gull:~/links$ rm peak
+learner@gull:~/links$ cat latest
+cat: latest: No such file or directory
+```
+
+Run `readlink latest` again. The link still exists. Its path leads nowhere, so the link **dangles**.
+
+<MachineAnswer compute="remaining" hint="Look at Links in `stat gust`. Does `latest` name that inode directly?" explain="`rm` asks the kernel to unlink one name. Removing `peak` drops the count by one. Only `gust` remains from the original pair.">
+
+How many hard links does `gust` have on your machine after `rm peak`?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Where a relative link starts
+
+<Video src="/media/video/linux-inodes.mp4" poster="/media/video/linux-inodes.jpg" caption="Follow the names, the inode and the blocks as each link goes. Silent, 70 seconds." label="Two hard links share an inode. A symbolic link stores the name report.csv and breaks when that name goes. Bash holds the file open on descriptor 3 after both names go. Closing it frees the blocks." />
+
+Now put a link in another directory. Stay in `~/links`.
+
+```console
+learner@gull:~/links$ ln -s gust out/test
+learner@gull:~/links$ cat out/test
+cat: out/test: No such file or directory
+```
+
+<Quiz>
+
+Which path did the kernel try to open?
+
+<Option feedback="That is where you ran ln. It stored the four letters `gust` without looking them up.">`~/links/gust`</Option>
+<Option feedback="A relative link does not start in the home directory of the person who made it.">`~/gust`</Option>
+<Option correct>`~/links/out/gust`</Option>
+
+<Explain>
+
+The kernel looks up `out/test` from your current directory. It then looks up `gust` from the directory containing the link. An absolute target starts at `/` as usual. Either kind of path can cross filesystems.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Replacing a file without changing its name
+
+<See item="filesystem/file-operations" start /> shows how to copy and move files. Watch the numbers this time. Copy `gust` to the vacant name `peak`. That gives the copy a new inode and makes `latest` work again.
+
+```console
+learner@gull:~/links$ cp gust peak
+learner@gull:~/links$ ln peak old
+learner@gull:~/links$ echo 42 > new
+learner@gull:~/links$ ls -i new peak old
+36302 new  36301 old  36301 peak
+learner@gull:~/links$ mv new peak
+learner@gull:~/links$ ls -i peak old
+36301 old  36302 peak
+learner@gull:~/links$ cat latest
+42
+```
+
+`cat old` still prints `23` and `31`. An editor can save this way: write a complete file alongside the original, then rename it over the original. Anyone opening `peak` gets the old version or the new one, never a partial write.
+
+Across filesystems `mv` has to copy, then delete. You lose that guarantee.
+
+</Step>
+
+<Step>
+
+## No names left, still readable
+
+`tail -f old` prints the last lines and waits for more. Add `&` to get your prompt back. Wait for `23` and `31` before removing `old`.
+
+<Try>Run `tail -f old &`, then `rm old`. Find `(deleted)` in `ls -l /proc/$!/fd`.</Try>
+
+`$!` gives you the process ID of `tail`. Each number in `fd` is a <Term def="A number a process uses to refer to an open file.">file descriptor</Term>. Use the number beside `(deleted)`:
+
+```console
+learner@gull:~/links$ readlink /proc/$!/fd/3
+/home/learner/links/old (deleted)
+learner@gull:~/links$ cat /proc/$!/fd/3
+23
+31
+```
+
+<InodeView directory="/home/learner/links" names={["old"]} />
+
+Stop `tail` with `kill "$!"`. The name is gone, so when the last process closes the file its blocks are freed. A deleted log can fill a disk while a program keeps writing to it. <See item="storage/disk-space" start /> tracks one down.
+
+</Step>
+
+<Step>
+
+## Keep one version and follow the next
+
+<TaskCheck lab="links">
+
+In `~/links`, give `gust` exactly two hard links, `gust` and `kept`. Make `out/live` a symbolic link to `gust` so that it follows any replacement of `gust` by rename.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Which name should keep the inode, and which should look up a path every time?</Hint>
+
+<Hint>Compare `ls -i gust kept` and `readlink out/live`. Start reading a relative target in `out`. `find . -samefile gust` finds extra hard links below you.</Hint>
+
+<Hint>In `~/links`, run `mkdir -p out`, `ln gust kept` and `ln -s ../gust out/live`. The `..` takes you from `out` back to `links`. If you made a wrong link, inspect it with `ls -l` before removing that name and trying again.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+Instead of renaming a file over `gust`, you append a reading with `echo 55 >> gust`. Which other names show `55`?
+
+<Option feedback="The symbolic link still leads to `gust`. Nothing has removed or replaced that name.">Only `kept`</Option>
+<Option correct>Both `kept` and `out/live`</Option>
+<Option feedback="A hard link keeps the inode, not a copy of the old contents. You wrote to that inode.">Only `out/live`</Option>
+
+<Explain>
+
+Appending changes the file in place. A hard link protects against losing a name, not against a write.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `ls -i` shows inode numbers. Compare them within one filesystem.
+- Hard links name an inode. Symbolic links store paths, relative to the link's directory unless they start with `/`.
+- `rm` removes a name. An open file can still occupy space with a link count of zero.
+
+</Recap>
+
+<See item="filesystem/devices-proc-sys" start /> uses `/proc` to watch the collector read the sensor.
+
+<Reveal label="Optional: on your own Linux">
+
+Run `ls -id /etc /etc/. /etc/.. /`. Compare the two pairs of numbers, then check which filesystem supplies each directory with `df -T /etc /`.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

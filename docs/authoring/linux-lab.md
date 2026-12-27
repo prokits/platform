@@ -81,6 +81,8 @@ how long each command took. A command that starts with `root:` runs unseen, for 
 starts with `keys:` is typed as it is (`\n`, `\t`, `\e` and `^C` are understood) and shows the screen a second later, for
 programs that do not come back to a prompt. Commands can also come from a file, one to a line, on standard input.
 
+Long lines in a `console` block wrap by themselves, and output set in columns scrolls. Do not wrap the block in anything.
+
 `rg` is not on the machine, `gcc`, `make`, `strace`, `tmux` and `vim` are. There is no internet. Commands that would take a
 modern computer a tenth of a second take this one about two; if one takes longer than five, choose another.
 

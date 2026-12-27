@@ -1,0 +1,256 @@
+<Lesson machine>
+
+<Step>
+
+<Try>Read `/proc/uptime` twice, then ask `stat` for its size in bytes with `%s`.</Try>
+
+```console
+learner@gull:~$ cat /proc/uptime
+76.26 13.89
+learner@gull:~$ cat /proc/uptime
+76.30 13.90
+learner@gull:~$ stat -c %s /proc/uptime
+0
+```
+
+The first number counts seconds since boot. The second counts idle time across the CPUs. The size stays zero.
+
+<Quiz>
+
+Suppose a program opens this file once and reads the whole line. A second later it reads again without reopening or going back to the start. What does it get?
+
+<Option feedback="Each `cat` opens the file afresh. The second read here starts where the first stopped.">A fresh pair of numbers</Option>
+<Option feedback="That would repeat the bytes it has already read. Its position is now past the newline.">The same line again</Option>
+<Option correct>End of file</Option>
+
+<Explain>
+
+Nobody appends new lines. The kernel generates the text on demand. Each time you open the file you can read a new line, even though the reported size is zero.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Watch the read
+
+Programs ask the kernel to `open` a file, `read` or `write` bytes, then `close` it. Each request is a <Term def="A request a program makes to the kernel, for instance to read bytes from an open file.">system call</Term>. `strace` prints those calls.
+
+<Try>Trace `cat`. Use `-e` to select reads, `-P` to select the path and `-a0` to cut the spacing.</Try>
+
+```console
+learner@gull:~$ strace -a0 -e read -P /proc/uptime cat /proc/uptime
+read(3, "54.52 2.59\n", 262144) = 11
+54.52 2.59
+read(3, "", 262144) = 0
++++ exited with 0 +++
+```
+
+`cat` asks for up to 262,144 bytes on descriptor 3. Here it gets 11, including the newline `\n`. The **second read** returns zero. That is how `cat` recognises the end of the file.
+
+</Step>
+
+<Step>
+
+## What `free` reads
+
+`free` reports memory use. Find its source by tracing `openat`, a system call for opening a file. Look past the libraries for a path starting with `/proc`.
+
+```console
+learner@gull:~$ strace -e trace=openat free
+[...]
+openat(AT_FDCWD, "/proc/meminfo", O_RDONLY|O_LARGEFILE) = 3
+[...]
+```
+
+`O_RDONLY` means read only. The result, `3`, is the descriptor for that file.
+
+<MachineAnswer compute="memory" unit="kB" hint="`head -n 3 /proc/meminfo` prints the first three lines. Which one matches the total in `free`?" explain="`MemTotal` counts usable RAM. `MemFree` counts unused memory. `MemAvailable` estimates what programs could take, including memory the kernel can reclaim from its caches.">
+
+What value does `/proc/meminfo` give for `MemTotal` on gull?
+
+</MachineAnswer>
+
+<Reveal label="More of the machine in /proc">
+
+Run `head /proc/cpuinfo`. The Pentium III is the processor the emulator presents to Linux. `cat /proc/loadavg` gives the load averages. `head /proc/interrupts` shows counts of interrupts, including the two serial ports. Try it twice and compare `ttyS0` while you type.
+
+`uptime` reads the same clock you did. Check with `strace -e openat -P /proc/uptime uptime`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## One directory per process
+
+<See item="filesystem/inodes-and-links" start /> uses `/proc` to find a deleted file. Look at your shell's directory this time. Bash replaces `$$` with its own process ID.
+
+<Try>Run `head /proc/$$/status` for the name, state and IDs. Compare `readlink /proc/$$/cwd` with `pwd`.</Try>
+
+```console
+learner@gull:~$ readlink /proc/$$/fd/1
+/dev/ttyS0
+learner@gull:~$ xxd -p /proc/$$/cmdline
+2d6261736800
+```
+
+`fd/1` leads to the shell's output. `cmdline` holds its arguments, each ending in a zero byte. `xxd -p` prints each byte as two hexadecimal digits. Here you see `-bash` followed by `00`.
+
+`ps` reads these process directories too. Run `strace -e openat -P /proc/$$/stat ps` to catch it opening your shell's `stat` file.
+
+</Step>
+
+<Step>
+
+## A device has two numbers
+
+```console
+learner@gull:~$ ls -l /dev/ttyS1 /dev/sda /dev/null
+crw-rw-rw- 1 root root    1,  3 Dec 29 08:57 /dev/null
+brw-rw---- 1 root disk    8,  0 Dec 29 08:57 /dev/sda
+crw-rw---- 1 root dialout 4, 65 Dec 29 09:00 /dev/ttyS1
+```
+
+Opening a <Term def="A file through which a program sends requests to a device driver in the kernel.">device file</Term> connects you to a driver, the kernel code that operates the device. `c` means a character device, such as a serial port. `b` means a block device, such as a disk where you can address individual blocks.
+
+In place of a size you get **major** and **minor** numbers. The kernel uses the type and numbers, not the spelling of `ttyS1`, to find the driver and device.
+
+<Try>Compare `ls -l /dev/ttyS0` with the sensor port `ttyS1`. Both have major number 4. Compare the minors.</Try>
+
+<Reveal label="Why a file for a device?">
+
+In their paper on Unix, Dennis Ritchie and Ken Thompson give an example: "to write on a magnetic tape one may write on the file /dev/mt." {/* F-U21 */} A program that already writes to a file can write to tape without knowing the commands for a tape drive. Try the same change of destination with your terminal.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Devices that never run out
+
+```console
+learner@gull:~$ echo hello > /dev/ttyS0
+hello
+learner@gull:~$ echo hello > /dev/null
+learner@gull:~$ cat /dev/null
+```
+
+The terminal displays the bytes. `/dev/null` discards them and returns end of file on every read. Two other devices keep supplying bytes, so limit the read with `head -c 16`. The `|` sends those bytes to `xxd -p`.
+
+```console
+learner@gull:~$ head -c 16 /dev/zero | xxd -p
+00000000000000000000000000000000
+learner@gull:~$ head -c 16 /dev/urandom | xxd -p
+2c01b5bdd6cb17198716c3f4969c9dd1
+```
+
+<Try>Repeat both reads. Compare the zero bytes with the random bytes.</Try>
+
+<See item="text-processing/pipes" start /> shows how the shell connects the two programs.
+
+</Step>
+
+<Step>
+
+## Read the sensor without taking its reply
+
+```console
+learner@gull:~$ cat /dev/ttyS1
+cat: /dev/ttyS1: Permission denied
+```
+
+`groups` shows you are outside `dialout`. <See item="permissions/permission-bits" start /> explains the refusal. A second reader could take bytes meant for the collector. Trace the collector instead.
+
+<Try>Find its ID with `pgrep station-collect`. Substitute yours for `476` in both commands. You need `sudo` to inspect another user's process. If asked, type `gull-lab`.</Try>
+
+```console
+learner@gull:~$ sudo readlink /proc/476/fd/3
+/dev/ttyS1
+learner@gull:~$ sudo timeout 12 strace -a0 -e read,write -p 476
+strace: Process 476 attached
+write(3, "R\n", 2) = 2
+read(3, "$", 1) = 1
+read(3, "W", 1) = 1
+read(3, "X", 1) = 1
+read(3, ",", 1) = 1
+read(3, "9", 1) = 1
+read(3, ".", 1) = 1
+read(3, "0", 1) = 1
+[...]
+read(3, "\r", 1) = 1
+read(3, "\n", 1) = 1
+[...]
+strace: Process 476 detached
+```
+
+`-p` attaches to that process. Every ten seconds the collector writes `R` and a newline. Read down the quotes: `$WX,` then wind speed, here `9.0` knots. Each read takes one byte. `timeout` stops the trace after 12 seconds. The collector keeps running.
+
+</Step>
+
+<Step>
+
+## The disk and its description
+
+`/dev/sda` gives you the disk's bytes. **Writing there could overwrite the filesystem.** On gull, read only. `sudo` gives `head` permission to read the first 512 bytes. `tail` keeps the last three lines of the dump.
+
+<Try>Run `sudo head -c 512 /dev/sda | xxd | tail -n 3`. If asked for the password, type `gull-lab`.</Try>
+
+For the disk's properties, use <Term def="The filesystem at /sys where the kernel exposes devices and their attributes, usually one value per file.">sysfs</Term>. Compare `cat /sys/block/sda/dev` with the numbers in `ls -l`. Run `ls /sys/block/sda` to find the other attributes.
+
+<MachineAnswer compute="sectors" unit="sectors" hint="Read `size` in the same directory as `dev`." explain="`/sys/block/sda/size` counts units of 512 bytes regardless of the disk's own sector size. Multiply by 512 for bytes. On gull that gives 2,097,152,000 bytes.">
+
+How many 512-byte sectors does the kernel report for `sda`?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## `/sys` and `/proc/sys`
+
+`cat /sys/class/net/eth0/address` gives the hardware address of gull's network interface.
+
+`/proc/sys` holds kernel settings. Try `cat /proc/sys/vm/swappiness`. This number weighs the cost of moving memory to swap against reclaiming file data. It is not a percentage of RAM in use. <See item="boot-and-kernel/modules-sysctl-dmesg" start /> changes settings.
+
+<Quiz>
+
+The collector has stopped. Where can you still read the sensor port's major and minor numbers with `cat`?
+
+<Option correct>`/sys/class/tty/ttyS1/dev`</Option>
+<Option feedback="Reading the device asks for bytes from the sensor. It is `ls -l`, not `cat`, that shows the device numbers there.">`/dev/ttyS1`</Option>
+<Option feedback="The process directory disappears when the process exits. Even while it runs, the descriptor leads to the device itself.">`/proc/476/fd/3`</Option>
+
+<Explain>
+
+Run `cat /sys/class/tty/ttyS1/dev`. The kernel reports `4:65` for the port independently of which process has it open.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A size of zero does not prove a read will return zero bytes.
+- `/dev` gives you the device. `/sys` describes it.
+- `/proc` shows processes and kernel state. `strace` shows which files a program opens.
+
+</Recap>
+
+<See item="filesystem/editors" start /> works on a copy of the station settings.
+
+<Reveal label="Optional: on your own Linux">
+
+Run `ls /sys/block` and `ls /sys/class/net`. Choose an interface name and read `/sys/class/net/NAME/address`. Disk and network names may differ from gull's.
+
+</Reveal>
+
+</Step>
+
+</Lesson>
