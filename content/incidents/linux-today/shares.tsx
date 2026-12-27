@@ -21,7 +21,7 @@ export function Shares() {
   return (
     <figure className="not-prose mx-auto max-w-[620px] text-ink">
       <div className="rounded-xl border-2 border-line bg-surface p-4 sm:p-5">
-        <div role="group" aria-label="What to count" className="flex w-fit gap-1 rounded-lg bg-surface-2 p-1">
+        <div role="group" aria-label="What to count" className="flex w-fit gap-1 rounded-lg bg-sunken p-1">
           {views.map(({ id, label }) => (
             <button
               key={id}
@@ -46,7 +46,7 @@ export function Shares() {
                   </span>
                   <span className="tabular text-sm font-bold sm:text-base">{(linux + extra).toFixed(1).replace(".0", "")}%</span>
                 </div>
-                <div className="mt-1.5 flex h-5 overflow-hidden rounded-md bg-surface-2">
+                <div className="mt-1.5 flex h-5 overflow-hidden rounded-md bg-sunken">
                   <div className="bg-accent" style={{ width: `${linux}%` }} />
                   <div className="bg-orange transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${extra}%` }} />
                 </div>

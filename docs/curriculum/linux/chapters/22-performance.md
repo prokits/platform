@@ -38,14 +38,14 @@ what was measured in the same minute.
   - **Utilisation**: how much of the time was it busy?
   - **Saturation**: how much work was waiting for it?
   - **Errors**: did anything go wrong?
-- **`<UseChecklist />`** (to be built in `src/components/linux/`, used in 22.1 to 22.3 and 23.1): four rows (processor, memory, disk, network), three columns. Each cell has its command under it; **Measure** runs it on the machine and colours the cell with a reason in words ("8 waiting, 1 processor"). It never says what the fault is. A recorded example until the machine runs. The commands:
+- **`<UseChecklist />`** (built, `src/components/linux/use-checklist.tsx`; see the guide; used in 22.1 to 22.3 and 23.1): four rows (processor, memory, disk, network), three columns. Each cell has its command under it; **Measure** runs it on the machine and colours the cell with a reason in words ("8 waiting, 1 processor"). It never says what the fault is. A recorded example until the machine runs. The commands:
 
   | | Utilisation | Saturation | Errors |
   |---|---|---|---|
   | Processor | `mpstat 1 1`: 100 less `%idle` and `%iowait` | `vmstat 1 2`: `r` above the number of processors; `/proc/pressure/cpu` | `dmesg` |
   | Memory | `free -m`: `available` | `vmstat`: `si`, `so`; `/proc/pressure/memory` | `journalctl -k -g "Out of memory"` |
   | Disk | `iostat -dxy 1 1`: `%util` | `aqu-sz`; `/proc/pressure/io` | `journalctl -k -g "I/O error"` |
-  | Network | `sar -n DEV 1 1`: `%ifutil` or kB against the speed | `ss -lnt`: `Recv-Q`; `nstat TcpRetransSegs` | `ip -s link` |
+  | Network | `sar -n DEV 1 1`: kB against the speed of the card | `nstat -az TcpRetransSegs` | `ip -s link` |
 
 - **The first minute** (F-A109): Netflix's ten commands, all on gull: `uptime`, `dmesg | tail`, `vmstat 1`, `mpstat -P ALL 1`, `pidstat 1`, `iostat -xz 1`, `free -m`, `sar -n DEV 1`, `sar -n TCP,ETCP 1`, `top`. One line each: what it answers and which cell it fills. The **first line** of `vmstat` and the first table of `iostat` are averages since the start (tried: `sy 47` on a gull that does nothing); have it predicted. `iostat -y` leaves it out.
 - **Three patients.** `~/patient 1`, `2`, `3` (from `setup.sh`; it writes nothing about what it does, and `~/patient 0` ends it). For each: the first minute, `<UseChecklist />`, one sentence, and only then who.
