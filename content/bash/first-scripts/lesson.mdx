@@ -1,0 +1,358 @@
+<Lesson machine>
+
+<Step>
+
+How windy was 12 December? Save the calculation from <See item="text-processing/sed-and-awk" /> as a command you can run from any directory.
+
+If you skipped <See item="bash/environment-and-path" />, run `mkdir -p ~/bin`, then `bash -l`.
+
+<Try>Open `nano ~/bin/station-today`. Save these lines, then run `bash ~/bin/station-today`.</Try>
+
+```bash
+day=2026-12-12
+dir=/var/lib/station/readings
+file=$dir/$day.csv
+awk -F, -v day="$day" 'NR>1 {
+  n++; wind+=$2
+  if ($3>peak) peak=$3
+} END {
+  printf "%s: %d readings, ",
+    day,n
+  printf "mean wind %.1f kn, ",
+    wind/n
+  printf "highest gust "
+  printf "%.1f kn\n",peak
+}' "$file"
+```
+
+`-v` gives `awk` its own copy of `day`. Only the last `printf` ends the line.
+
+```console
+learner@gull:~$ bash ~/bin/station-today
+2026-12-12: 7560 readings, mean wind 8.8 kn, highest gust 16.4 kn
+```
+
+<Quiz>
+
+What happens if you run the new file as `~/bin/station-today` instead?
+
+<Option feedback="A slash already tells bash which file to use. The search path makes no difference here.">Bash searches `PATH` and misses it</Option>
+<Option correct>The kernel refuses to execute it</Option>
+<Option feedback="The first run asked bash to read the file. Executing that file requires another permission.">Bash prints the same summary</Option>
+
+<Explain>
+
+The editor created a readable file without execute permission. In the first run the executable was `bash`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Which program reads the file?
+
+Run the file directly. `echo "$?"` shows the previous command's exit status.
+
+```console
+learner@gull:~$ ~/bin/station-today; echo "$?"
+bash: /home/learner/bin/station-today: Permission denied
+126
+```
+
+Insert this as the **first line**, with nothing before `#!`:
+
+```bash
+#!/bin/bash
+```
+
+<Try>Grant yourself execute permission. Trace the request to start the script.</Try>
+
+```bash
+chmod u+x ~/bin/station-today
+strace -e trace=execve \
+  ~/bin/station-today
+```
+
+The backslash continues the command. Look for one `execve` naming your file, then the same summary. The kernel recognises the first two bytes, `#!`, and starts `/bin/bash` with the script path as an argument. There's no second `execve` to start bash. Without `-f` you don't trace its child `awk`.
+
+This interpreter line, the <Term def="A first line beginning with #! that names the interpreter for an executable script.">shebang</Term>, came from Bell Labs between the Seventh and Eighth Editions of Unix. {/* F-A08 */}
+
+<Reveal label="Three broken first lines">
+
+Try the lab's samples:
+
+```console
+learner@gull:~$ cd ~/interpreters
+learner@gull:~/interpreters$ readlink /bin/sh
+dash
+learner@gull:~/interpreters$ ./sh-test; echo "$?"
+./sh-test: 2: [[: not found
+127
+learner@gull:~/interpreters$ ./nope; echo "$?"
+bash: ./nope: cannot execute: required file not found
+127
+learner@gull:~/interpreters$ ./crlf; echo "$?"
+bash: ./crlf: cannot execute: required file not found
+127
+learner@gull:~/interpreters$ cat -A crlf
+#!/bin/bash^M$
+```
+
+`sh-test` starts `/bin/sh`. On gull that's dash, which treats the bash test `[[` as a command name. `nope` names `/bin/nope`, which doesn't exist. `crlf` has Windows line endings. The carriage return (`^M`) becomes part of the interpreter name. Bash reports 127 for a missing command or interpreter. Return home with `cd`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Choose the day at the prompt
+
+Replace `day=2026-12-12` with:
+
+```bash
+day=${1-$(date +%F)}
+```
+
+`$1` is the first argument. The `-` supplies a default only if it's absent. `${1:-$(date +%F)}` would also default an empty argument. Keep `station-today ''` distinct from `station-today`.
+
+<Try>Ask for 8 December, then omit the date. Check the second date against `date +%F`.</Try>
+
+```console
+learner@gull:~$ station-today 2026-12-08
+2026-12-08: 8640 readings, mean wind 24.8 kn, highest gust 59.4 kn
+```
+
+`$0` holds the script name as invoked by bash. `$#` counts the arguments after it. To pass them on intact, use `"$@"`.
+
+<Reveal label="What does shift remove?">
+
+At the prompt, `set --` supplies arguments as if a caller had passed them.
+
+```console
+learner@gull:~$ set -- 'a b' c
+learner@gull:~$ printf '<%s>\n' "$@"
+<a b>
+<c>
+learner@gull:~$ printf '<%s>\n' "$*"
+<a b c>
+learner@gull:~$ printf '<%s>\n' $@
+<a>
+<b>
+<c>
+learner@gull:~$ shift; echo "$# $1"
+1 c
+```
+
+`"$*"` joins the arguments. Unquoted `$@` and `$*` allow splitting and file name matching. `shift` discards the first argument and renumbers the rest. Run `set --` to clear them.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Test the file before opening it
+
+`station-today 2026-11-01` asks for a day with no daily file. Insert this after `file=...`, before `awk`:
+
+```bash
+if [[ ! -f $file ||
+      ! -r $file ]]; then
+  echo "$day: no file" >&2
+  exit
+fi
+```
+
+`if` runs a command. Status 0 selects `then`. Here `[[ ... ]]` is bash syntax: `!` negates a test and `||` accepts either failure, not a regular file (`-f`) or not readable (`-r`). `>&2` sends the message to standard error.
+
+<Try>Check the new diagnostic. Why does the caller still see success?</Try>
+
+```console
+learner@gull:~$ station-today 2026-11-01; echo "$?"
+2026-11-01: no file
+0
+```
+
+<Reveal label="Any command can follow if">
+
+```console
+learner@gull:~$ file=/var/lib/station/readings/2026-12-08.csv
+learner@gull:~$ if grep -q gale "$file"; then echo gale; fi
+gale
+```
+
+`grep -q` prints nothing. Its success makes `echo` run. Between commands, `a && b` runs `b` only on success and `a || b` only on failure.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When a test is an ordinary command
+
+Run `type -a '['`. There's a program `/usr/bin/[` and bash normally uses its built-in equivalent. Even `]` is an argument. With an empty value, the unquoted word disappears:
+
+```console
+learner@gull:~$ x=''; [ $x = ok ]; echo "$?"
+bash: [: =: unary operator expected
+2
+```
+
+`[ "$x" = ok ]` compares strings. Try `[ -z "$x" ] && echo empty` for an empty string and `[ -d ~/bin ] && echo directory` for a directory.
+
+`[ a > b ]` **creates or truncates** `b`: bash sees a redirection. Inside `[[ ... ]]`, `>` compares text. Use `(( ... ))` for numbers.
+
+```console
+learner@gull:~$ [[ 10 > 9 ]]; echo "$?"
+1
+learner@gull:~$ (( 10 > 9 )); echo "$?"
+0
+```
+
+The first character of `10` sorts before `9`.
+
+</Step>
+
+<Step>
+
+## Is the argument a date?
+
+`date --date`, or `date -d`, accepts more than calendar dates. Try `date -d '' +%F`. It gives today. Test the spelling first.
+
+<Try>Run `date -d 2026-02-30 +%F; echo "$?"`. Look past `date: invalid date ‘2026-02-30’` to the number.</Try>
+
+<MachineAnswer compute="bad_date" hint="Read the number printed by echo immediately after date." explain="The spelling fits YYYY-MM-DD, but the calendar rejects it. Your script can translate that failure into its own status.">
+
+What status does `date` return for 30 February?
+
+</MachineAnswer>
+
+Insert this after `day=...`. `=~` matches an unquoted regular expression. The anchors require the entire argument to match. After the year, the group matches a hyphen and two digits, twice. Only then does `date` run. Discard both streams so the caller gets your usage line alone.
+
+```bash
+ymd='^[0-9]{4}(-[0-9]{2}){2}$'
+if (( $# > 1 )) ||
+   ! [[ $day =~ $ymd ]] ||
+   ! date -d "$day" +%F \
+     >/dev/null 2>&1; then
+  echo "Usage: $0 [DATE]" >&2
+  exit
+fi
+```
+
+Try `station-today 2026-02-30` and `station-today a b`. Both now stop before the file test.
+
+</Step>
+
+<Step>
+
+## Tell the caller which test failed
+
+With no number, `exit` returns the last command's status. Both messages came from a successful `echo`. Change the `exit` below the usage line to `exit 2` and the one below the file error to `exit 1`. Leave `awk` last so its status becomes the script's.
+
+<Try>Send standard output to `/dev/null`. Check that only the error reaches the terminal.</Try>
+
+```bash
+station-today 2026-11-01 \
+  >/dev/null
+echo "$?"
+station-today 2026-12-08 \
+  >/dev/null
+echo "$?"
+```
+
+Expect `1`, then `0`. If a signal ends a command, bash reports `128` plus the signal number, as in <See item="processes/signals" />.
+
+</Step>
+
+<Step>
+
+## Check station-today
+
+<TaskCheck lab="day">
+
+Make `~/bin/station-today [DATE]` print one summary as shown, defaulting to today, with status 0. For a missing file return 1 with a diagnostic, for a bad date or extra argument return 2 with usage, both on standard error only.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Does the result depend on the directory you start in? Which failures still look like success to the caller?</Hint>
+
+<Hint>Try `station-today '' > /dev/null; echo "$?"`. An empty argument counts. Check the default, the order of tests and the status after each message.</Hint>
+
+<Hint>
+
+Use `chmod u+x ~/bin/station-today`. Check the argument before looking up the file. Keep the path absolute.
+
+```sh
+#!/bin/bash
+day=${1-$(date +%F)}
+ymd='^[0-9]{4}(-[0-9]{2}){2}$'
+if (( $# > 1 )) ||
+   ! [[ $day =~ $ymd ]] ||
+   ! date -d "$day" +%F \
+     >/dev/null 2>&1; then
+  echo "Usage: $0 [DATE]" >&2
+  exit 2
+fi
+dir=/var/lib/station/readings
+file=$dir/$day.csv
+if [[ ! -f $file ||
+      ! -r $file ]]; then
+  echo "$day: no file" >&2
+  exit 1
+fi
+awk -F, -v day="$day" 'NR>1 {
+  n++; wind+=$2
+  if ($3>peak) peak=$3
+} END {
+  printf "%s: %d readings, ",
+    day,n
+  printf "mean wind %.1f kn, ",
+    wind/n
+  printf "highest gust "
+  printf "%.1f kn\n",peak
+}' "$file"
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+In a scratch directory with no file called `report`, you run `station-today 2026-02-30 > report && cat report`. What happens?
+
+<Option correct>You see usage, `report` is empty and `cat` never runs</Option>
+<Option feedback="The redirection applies only to standard output. The usage line travels on descriptor 2.">The usage line goes into `report` and `cat` never runs</Option>
+<Option feedback="The echo succeeded, but the script explicitly returns 2. That is the status the caller tests.">You see usage and `cat` reads an empty file</Option>
+
+<Explain>
+
+Bash opens `report` before starting the script. The script writes to standard error and returns 2, so `&&` skips the next command.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Execute permission lets the kernel start the interpreter named by `#!`.
+- `$#` counts arguments. `"$@"` preserves each one, including an empty string.
+- `if`, `&&` and `||` test status. Send diagnostics to standard error and choose the failure status explicitly.
+
+</Recap>
+
+</Step>
+
+</Lesson>

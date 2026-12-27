@@ -1,0 +1,387 @@
+<Lesson machine>
+
+<Step>
+
+Which incoming files have broken readings? Before checking the contents, see which names the loop receives. `for` assigns each word in turn to `f` and runs the commands between `do` and `done`.
+
+If you skipped <See item="bash/environment-and-path" />, run `mkdir -p ~/bin`, then `bash -l`.
+
+```bash
+cd ~/incoming-check
+ls
+for f in $(ls *.csv); do
+  echo "$f"
+done
+```
+
+On gull, `ls` reports `ls: invalid line width: ‘est.csv’`. It reads `-west.csv` as option `-w` followed by a width. Put `--` before the names to end its options.
+
+<Quiz>
+
+There are six files, including `north pier.csv` and `south pier.csv`. How many times will `for f in $(ls -- *.csv); do echo "$f"; done` run `echo`?
+
+<Option feedback="That would hold if bash received one word per name. It receives text from ls.">Six, once per file</Option>
+<Option feedback="The two occurrences of `pier.csv` are separate words. Bash does not remove duplicates.">Seven, counting `pier.csv` once</Option>
+<Option correct>Eight, counting `pier.csv` twice</Option>
+
+<Explain>
+
+Run the loop. Bash splits the output at spaces as well as newlines. Quoting `"$f"` protects each fragment after the split.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Keep the list as names
+
+<Try>Run `for f in *.csv; do echo "$f"; done`. Compare the two pier names with the previous output.</Try>
+
+Matching `*.csv` happens after splitting, as in <See item="bash/expansion-and-quoting" />. Use `./*.csv` to make even the last name start with `./`. With no matches bash leaves the pattern intact. `continue` skips that iteration:
+
+```bash
+for f in ./*.csv; do
+  [ -e "$f" ] || continue
+  printf '<%s>\n' "$f"
+done
+```
+
+Keep two names for testing in an <Term def="A list of values addressed by number, starting at zero.">indexed array</Term>. `+=` appends. `#` counts elements. Quoted `[@]` gives one word per element.
+
+```bash
+files=(east.csv)
+files+=('north pier.csv')
+echo "${#files[@]}"
+printf '%s\n' "${files[@]}"
+```
+
+<Reveal label="Options, lines and patterns">
+
+Options can be separate words too. Sort by decreasing wind speed in field two:
+
+```bash
+args=(-t, -k2,2nr)
+sort "${args[@]}" \
+  < east.csv
+```
+
+`mapfile -t` reads a small file into an array, removing the line endings. `case` chooses the first matching pattern. `;;` ends that branch.
+
+```bash
+mapfile -t rows < east.csv
+echo "${rows[0]}"
+case "${files[0]}" in
+  *.csv) echo csv ;;
+  *) echo other ;;
+esac
+```
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Give one file to a function
+
+<Try>Open `nano ~/bin/check-readings`. Start with a test for an empty file. `-s` tests for a size greater than zero.</Try>
+
+```bash
+#!/bin/bash
+inspect() {
+  local file=$1
+  if [[ ! -s $file ]]; then
+    echo empty
+    return 1
+  fi
+  return 0
+}
+```
+
+Append a loop. Each call gives `inspect` its own `$1`. `return` supplies a status to `if`. The assignment captures the reason from standard output and takes the call's status.
+
+```bash
+for f in "$@"; do
+  if reason=$(inspect "$f")
+  then
+    printf 'ok %s\n' "$f"
+  else
+    printf 'bad %s: %s\n' \
+      "$f" "$reason"
+  fi
+done
+```
+
+Run `chmod u+x ~/bin/check-readings`, then `check-readings blank.csv "${files[@]}"`. Only the empty file fails so far.
+
+<Reveal label="What does local protect?">
+
+Call a function directly at the prompt:
+
+```console
+learner@gull:~/incoming-check$ i=3; reset_i() { i=0; }; reset_i; echo "$i"
+0
+```
+
+Without `local`, the function changes the caller's `i`. Repeat with `local i=0`. The caller keeps `3`. A function inside `$(...)` runs in a separate shell, so even a shared variable there changes only in that copy.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Which loop should read the lines?
+
+The script needs to inspect every row. Time two ways of counting the same day's lines, including the header.
+
+```bash
+dir=/var/lib/station/readings
+file=$dir/2026-12-12.csv
+n=0
+time while IFS= read -r line
+do
+  ((n++))
+done < "$file"
+echo "$n"
+time awk 'END{print NR}' \
+  "$file"
+```
+
+`while` runs the body while `read` succeeds. `IFS=` preserves surrounding whitespace. `-r` keeps backslashes literal. The redirection opens the file once for the whole loop.
+
+Both counted 7,561 lines. On one run on gull, `real` (elapsed time) was 2.524 s for bash and 0.111 s for `awk`. Your times will differ. Keep the shell loop over files and run one `awk` per file.
+
+</Step>
+
+<Step>
+
+## Find the first fault
+
+<Try>Run `cat east.csv`. Compare the timestamps. Their fixed-width UTC spelling lets you compare them as text.</Try>
+
+Insert the station header above `inspect`. Here `+=` appends text to a string.
+
+```bash
+header=time,wind_kn,gust_kn
+header+=,dir_deg,temp_c
+header+=,pressure_hpa
+header+=,wave_m,flag
+```
+
+Replace `return 0` with:
+
+```bash
+  awk -F, -v h="$header" '
+NR==1 {
+ if ($0!=h) {
+   print "no header"
+   exit 1
+ }
+ next
+}
+NF!=8 {
+ print "wrong number of fields"
+ exit 1
+}
+$1<last {
+ print "out of order"
+ exit 1
+}
+{last=$1}
+  ' < "$file"
+```
+
+`$0` is the whole row in `awk`. `next` skips the remaining rules for the header. Compare each time with `last` before replacing it. `exit 1` stops only this `awk`. Its status becomes the function's. Bash opens `"$file"`, so `awk` never interprets a leading dash.
+
+Run `check-readings "${files[@]}"`. Now `east.csv` fails and `north pier.csv` passes.
+
+</Step>
+
+<Step>
+
+## Count files by reason
+
+Two empty files need two reports but one total. Before the `for` loop, declare a bash associative array with reasons as keys. Start with a successful status.
+
+```bash
+declare -A count
+status=0
+```
+
+Add these lines **inside `else`**, after printing the fault. A later good file must not reset the status.
+
+```bash
+    ((count[$reason]++))
+    status=1
+```
+
+Append this after `done`. The `!` requests keys rather than values. Their order is unspecified.
+
+```bash
+for r in "${!count[@]}"; do
+  printf '%s: %d\n' "$r" \
+    "${count[$r]}"
+done
+exit "$status"
+```
+
+<Try>Run `check-readings *.csv; echo "$?"`, then try only good files.</Try>
+
+```console
+learner@gull:~/incoming-check$ check-readings -west.csv 'north pier.csv'; echo "$?"
+ok -west.csv
+ok north pier.csv
+0
+```
+
+</Step>
+
+<Step>
+
+## Where did the count go?
+
+`"$@"` already keeps a name containing a line feed intact. For names from `find`, use a separator no file name can contain. `-print0` writes a null byte after each name. Bash's `read -d ''` reads up to that byte.
+
+```bash
+n=0
+find . -name '*.csv' -print0 |
+  while IFS= read -r -d '' f
+  do
+    ((n++))
+  done
+echo "$n"
+```
+
+<MachineAnswer compute="counter" hint="Read the final echo in the shell that started the pipeline." explain="On gull the loop after the pipe runs in a separate process. It increments its own copy of n. The parent still has the initial value.">
+
+What value of `n` survives the pipeline?
+
+</MachineAnswer>
+
+Feed the loop by redirection instead. It stays in your shell. Try it and compare the count with `ls`.
+
+```bash
+n=0
+while IFS= read -r -d '' f; do
+  ((n++))
+done < <(find . -name '*.csv' \
+                -print0)
+echo "$n"
+```
+
+<See item="bash/advanced-redirection" start /> explains the two separate `<` signs.
+
+</Step>
+
+<Step>
+
+## Check a fresh batch
+
+<TaskCheck lab="files">
+
+Make `~/bin/check-readings FILE...` print `ok NAME` or `bad NAME: REASON` for every argument, then `REASON: COUNT` for each fault seen. Return 1 if any file failed, otherwise 0.
+
+</TaskCheck>
+
+Use `empty` for zero bytes, `no header` for a missing station header, `wrong number of fields` for a reading without eight fields and `out of order` for a time going backwards. Report the first fault per file. Keep names as given or quote them with bash `printf %q`, including a name with a line feed.
+
+<Hints>
+
+<Hint>Which files reach the loop? What should still be in memory after the last good file?</Hint>
+
+<Hint>Trace `bash -x ~/bin/check-readings blank.csv -west.csv`. Look for a second iteration and a final count for `empty`. A pipeline can lose both the count and the status.</Hint>
+
+<Hint>
+
+Run `chmod u+x ~/bin/check-readings`. Keep the counters in the calling shell. Let only `awk` stop at the first broken row.
+
+```sh
+#!/bin/bash
+header=time,wind_kn,gust_kn
+header+=,dir_deg,temp_c
+header+=,pressure_hpa
+header+=,wave_m,flag
+inspect() {
+  local file=$1
+  if [[ ! -s $file ]]; then
+    echo empty
+    return 1
+  fi
+  awk -F, -v h="$header" '
+NR==1 {
+ if ($0!=h) {
+   print "no header"
+   exit 1
+ }
+ next
+}
+NF!=8 {
+ print "wrong number of fields"
+ exit 1
+}
+$1<last {
+ print "out of order"
+ exit 1
+}
+{last=$1}
+  ' < "$file"
+}
+declare -A count
+status=0
+for f in "$@"; do
+  if reason=$(inspect "$f")
+  then
+    printf 'ok %s\n' "$f"
+  else
+    printf 'bad %s: %s\n' \
+      "$f" "$reason"
+    ((count[$reason]++))
+    status=1
+  fi
+done
+for r in "${!count[@]}"; do
+  printf '%s: %d\n' "$r" \
+    "${count[$r]}"
+done
+exit "$status"
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You move `((count[$reason]++))` inside `inspect`, before `return 1`. The loop still calls `reason=$(inspect "$f")`. What happens for an empty file?
+
+<Option feedback="The function sees a copy of the array. The caller does not see the increment.">The report and total both appear</Option>
+<Option correct>The report appears but the total is missing</Option>
+<Option feedback="Only standard output becomes the value of reason. The return status still reaches the assignment.">The file passes because the assignment succeeded</Option>
+
+<Explain>
+
+Command substitution carries back the printed reason and a status. It doesn't copy the changed array back into the parent shell.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Loop over `"$@"` or `"${files[@]}"` to preserve names. Use null separators for a stream of names.
+- A function can print a result and return a status. Use `local` for its working variables.
+- Count by reason in the shell that will print the totals. Let `awk` scan each file.
+
+</Recap>
+
+</Step>
+
+</Lesson>
