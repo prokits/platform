@@ -189,7 +189,7 @@ The shared interactives and the proposed Linux components are defined in [media.
 
 **Use the shared interactives before building a new one,** and feed them from the learner's machine where possible (`ProcessTree` from `ps`, `DiskMap` from `lsblk --json`), so what the learner sees in the widget matches the terminal beside it. Every interactive has a job, given by `<Try>`.
 
-**Videos** are the fourteen in course-plan.md section 7.4, silent with captions. If your item has one, place it at the step the plan gives, reference its path even before it is rendered, and keep its still or interactive fallback in the lesson.
+**Videos** are the fifteen in course-plan.md section 7.4, silent with captions. If your item has one, place it at the step the plan gives, reference its path even before it is rendered, and keep its still or interactive fallback in the lesson.
 
 **Photographs and figures** of historical documents come from the sources in media.md, with `credit` set. Screenshots of terminals are not used: transcripts are text.
 

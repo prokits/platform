@@ -62,7 +62,7 @@ Tried on the later machine on 27 December 2026 and true there: everything marked
 
 ## 10.2 Block devices and partitions (`block-devices`, lesson, 14 min)
 
-No task; two or three `<MachineAnswer>`s. **Picture:** P22 of media.md, a laptop hard drive, opened (Evan-Amos, CC BY-SA 3.0), beside the paragraph on what a block is.
+No task; two or three `<MachineAnswer>`s. **Picture:** P22 of media.md, a laptop hard drive, opened (Evan-Amos, CC BY-SA 3.0), beside the paragraph on what a block is. It is stored as `/media/linux/storage/block-devices/laptop-hard-drive.webp` (1280 px wide, white background: look at it in the dark theme).
 
 - **Opens on** `lsblk` (tried): `sda` 2G `/`, `sdb` 1G, nothing. A disk that has been in the machine all the time. `<DiskMap>`.
 - **A block device is a file of numbered blocks.** `ls -l /dev/sdb`: `b`, 8, 16: major is the driver, minor which one (tried: `/proc/devices`, 8 `sd`). `sudo head -c 512 /dev/sda | xxd`; group `disk` can read every file on the machine this way, whatever its mode (5.x). Sizes in sectors: `/sys/block/sdb/size` 2097152 times 512.

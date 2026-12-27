@@ -29,6 +29,9 @@ The robotics course has its practice arena. The Linux course has a **machine roo
 | A directory | A folder holding name labels, each label tied by a cord to a card | `--crate` tones |
 | A pipe | A short tube between two processes, filling with cyan beads as data waits in it | cyan |
 | A disk | A low cylinder (a drive) with its blocks as tiles on top; partitions as coloured bands | `--crate` tones, chapter colour for bands |
+| An open disk | The same drive widened to show the filesystem's books, journal and block sockets together. The books have a spine and the journal has rings | `--crate` tones, blue covers |
+| A journal entry | A white name label paired with a yellow inode size tag. A green seal with a tick marks a commit. Replay carries the pair into the books | `--surface`, `--mark`, green |
+| File contents | A batch of cyan tiles with short ink lines. Matching seats in kernel memory and on the open disk show where the bytes are | cyan, ink |
 | Memory | A strip of numbered page tiles; a process's view of memory is a violet ghost strip above it, linked to the real tiles | ink tiles, violet for virtual |
 | A machine (`gull`, `desk`, the router) | A small server case with its name on the front, standing on a table | `--surface` with edge |
 | The network | A track on the table between machines; packets are parcels with an address label (IP) and a shipping label (MAC) | cyan parcels |

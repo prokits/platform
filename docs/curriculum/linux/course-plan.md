@@ -18,7 +18,7 @@ Foundations of Linux teaches Linux on a real Debian 13 server that runs inside t
 | "you don't need to be that dumb" | The learner is treated as a capable adult who is new to Linux. Each term is defined once and then used. Basics move faster: first commands and the manual are one lab (1.1), the tree and where things live are one lesson (3.1), hidden files are part of 3.2, nano and vim are one lab (3.5). |
 | "add more advanced stuff" | The course grows from 68 items (17.7 hours) to 120 (31.6 hours), and every area now reaches a level a working administrator respects (section 8.5). New: inodes and links, file descriptors, regular expressions, sed and awk, bash arrays, traps and locks, ACLs, process states and sessions, service sandboxing, ext4 repair, XFS and Btrfs, LVM, RAID, tcpdump, SSH tunnels and certificates, nginx with TLS, nftables written by hand, restic, Ansible, and a whole Internals level. |
 | "have some sections with articles only" | A new kind, `article`: long-form technical reading with diagrams and code, no quiz or lab required. Chapter 2 is articles only; eight other chapters have one article each. |
-| "some explainer videos" | Fourteen silent explainers with captions, 45 to 90 seconds each, placed where motion explains a mechanism: a keypress through the terminal, a pipeline, fork and exec, an unlink, a page fault, a system call, boot, a packet through nftables, the TLS handshake, namespaces (section 7.4, shot lists in media.md). |
+| "some explainer videos" | Fifteen silent explainers with captions, 45 to 90 seconds each, placed where motion explains a mechanism: a keypress through the terminal, a pipeline, fork and exec, an unlink, a page fault, a system call, boot, a packet through nftables, the TLS handshake, namespaces (section 7.4, shot lists in media.md). |
 | "some history lessons too" | Chapter 2 is six history articles. Five more history articles sit where their story explains the topic: 8.2, 9.4, 14.1, 15.1 and 19.6, and 23.4 closes the course with where Linux runs today. The short sourced notes in context stay. |
 
 ### What lesson 1.1 shows
@@ -328,7 +328,7 @@ Every story comes from facts.md with its source and confidence. Lessons quote th
 
 ### 7.4 Videos
 
-Fourteen silent explainers with captions, 45 to 90 seconds, only where motion explains a mechanism that a still cannot. Shot lists are in media.md.
+Fifteen silent explainers with captions, 45 to 90 seconds, only where motion explains a mechanism that a still cannot. Shot lists are in media.md.
 
 | Video | Item | What moves |
 |---|---|---|
@@ -346,6 +346,7 @@ Fourteen silent explainers with captions, 45 to 90 seconds, only where motion ex
 | V12 | 18.1 | A page fault, then copy-on-write after fork |
 | V13 | 19.1 | From power to prompt: firmware, kernel, initramfs, systemd |
 | V14 | 21.1 | Namespaces: one kernel, several views of it |
+| V15 | 10.4 | A write, then a power cut: what is on the disk after 7 seconds, and after `sync` |
 
 ### 7.5 Checks inspect the machine
 
@@ -397,7 +398,7 @@ Five things cannot be learned fully in the browser, and the course says so where
 
 ### 8.6 Videos
 
-Fourteen, listed in section 7.4, 45 to 90 seconds each, about 15 minutes in all. Every video has a still or interactive fallback in its lesson, so an item can ship before its video.
+Fifteen, listed in section 7.4, 45 to 90 seconds each, about 15 minutes in all. Every video has a still or interactive fallback in its lesson, so an item can ship before its video.
 
 ### 8.7 The two model lessons
 
