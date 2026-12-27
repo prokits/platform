@@ -67,12 +67,22 @@ const realNow = Date.now;
 const shift = BOOT - realNow();
 Date.now = () => realNow() + shift;
 
+// v86 makes up the last three bytes of the network card's address, which would then be new in every build. Lessons, films
+// and the packet view (src/components/linux/room/frames.ts) name the two computers by these.
+const CARD = { gull: [0x6e, 0x7a, 0xd4], desk: [0x39, 0x3a, 0x1d] }[hostOf(name)];
+const random = Math.random;
+let drawn = 0;
+Math.random = () => (CARD[drawn++ % 3] + 0.5) / 255;
+
 const began = performance.now();
 const took = () => `${((performance.now() - began) / 1000).toFixed(1)} s`;
 const m = await start({ time: BOOT, echo, ...DISKS[name]() });
+Math.random = random;
 await m.waitFor(new RegExp(`learner@${hostOf(name)}:~\\$ $`), 240_000);
 console.log("prompt", took());
 await m.ask("systemctl is-system-running --wait; systemctl --failed --no-legend", { ok: false, seconds: 120 }).then((t) => console.log("state:", t.trim()));
+const card = (await m.ask("cat /sys/class/net/eth0/address")).trim();
+if (card !== ["00", "22", "15", ...CARD.map((n) => n.toString(16).padStart(2, "0"))].join(":")) throw new Error(`The network card has the address ${card}`);
 console.log("clock in the machine:", (await m.ask("date -u +%FT%TZ; uptime")).trim().replace("\n", " |"), took());
 
 // The files a new account has never opened are read once here, so the first commands of the course do not wait for the
