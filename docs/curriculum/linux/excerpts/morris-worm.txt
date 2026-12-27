@@ -363,3 +363,29 @@ more than $53,000.
 Morris was found guilty, following a jury trial, of violating 18 U.S.C. Sec. 1030(a)(5)(A). He was
 sentenced to three years of probation, 400 hours of community service, a fine of $10,050, and the
 costs of his supervision.
+
+# https://www.tuhs.org/cgi-bin/utree.pl?file=4.3BSD/usr/src/etc/fingerd.c
+	register char *sp;
+	char line[512];
+	struct sockaddr_in sin;
+	int i, p[2], pid, status;
+	FILE *fp;
+	char *av[4];
+
+	i = sizeof (sin);
+	if (getpeername(0, &sin, &i) < 0)
+		fatal(argv[0], "getpeername");
+	line[0] = '\0';
+	gets(line);
+
+# https://www.tuhs.org/cgi-bin/utree.pl?file=4.3BSD-Reno/src/libexec/fingerd/fingerd.c
+	if (!fgets(line, sizeof(line), stdin))
+		exit(1);
+
+# https://man7.org/linux/man-pages/man3/gets.3.html
+Never use this function.
+...
+It has been used to break computer security.
+
+# not a quotation
+yes ... no

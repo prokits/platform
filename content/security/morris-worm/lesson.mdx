@@ -1,0 +1,176 @@
+import { DocumentFile, DocumentPage } from "@/components/linux/history";
+import { Night } from "./night";
+import { WormModel } from "./worm-model";
+
+<Article>
+
+On the evening of Wednesday, 2 November 1988, computers at American universities began to slow down. A machine that had been quiet at dinner was running programs that nobody had started, and more of them every hour. Whoever killed them soon had them back. Some machines crashed, were switched on again, and had them back too. {/* F-A89, F-A90 */}
+
+At ten past three in the morning, the MIT Media Lab put up this notice: {/* F-A89 */}
+
+<DocumentPage
+  title="Notice at the MIT Media Lab"
+  about="3 November 1988, 03:10"
+  body={`
+A Virus has been detected on media-lab, we suspect that whole internet is
+infected by now. The virus is spread via mail of all things... So Mail
+outside of media-lab will NOT be accepted. Mail addressed to foreign
+hosts will NOT be delivered. This situation will continue until someone
+figures out a way of killing the virus and telling everyone how to
+do it without using email...
+`}
+  marks={[
+    { text: "whole internet", note: "About 60,000 machines, by the estimate of that week, at universities, laboratories and military sites." },
+    { text: "via mail of all things", note: "Right, as far as it went. Mail was one of four ways in, and switching it off did not close the others." },
+    { text: "without using email", note: "The network that carried the worm was also the one on which people told each other what to do about it." },
+  ]}
+  caption="As Mark Eichin and Jon Rochlis of MIT recorded it in their account of the week."
+  source="https://www.mit.edu/~eichin/virus/chronology.html"
+/>
+
+It was a <Term def="A program that runs by itself and copies itself from machine to machine. A virus, in contrast, needs another program to carry it.">worm</Term>. It knew four ways into a machine, and none of them was a secret. That is the uncomfortable part, and the reason to read about it 38 years later: each of the four has a descendant, and you can look for it on gull.
+
+## The night, hour by hour
+
+Eichin and Rochlis put the hours together from logs, letters and memory. {/* F-A89 */}
+
+<Night />
+
+Look at the orange line. At 03:34, less than half an hour after that notice, an anonymous message told a mailing list how to stop it: do not run `fingerd` or mend it, build `sendmail` without its debug command, do not run `rexecd`. All of it was right, and nobody outside had yet understood the part about `fingerd`. The message then lay in the queue of a mail relay for most of a day and reached MIT on Saturday morning, when it was nearly over. "It was ironic that this posting did almost no good", wrote the two from MIT. {/* F-A89 */}
+
+How did its author, Andy Sudduth at Harvard, know so much? We will come to that.
+
+## Four doors
+
+**The first was a feature.** `sendmail` delivered the mail on most of these machines. It had a command called `debug`, meant for the people who worked on it. In that mode a letter could have a program as its addressee, and the text of the letter was what the program got to read. Whoever could send a machine a letter could so have it run anything. The command was on unless somebody had switched it off. {/* F-A92 */}
+
+**The second was a missing number.** `finger` told you who somebody was and whether they were logged in. The server for it, `fingerd`, read one line from the network, the name you asked for. These are its own lines. What does it not ask? {/* F-A92, F-A104 */}
+
+<DocumentFile
+  path="fingerd.c"
+  about="4.3BSD, 6 June 1985"
+  from={29}
+  text={`
+	register char *sp;
+	char line[512];
+	struct sockaddr_in sin;
+	int i, p[2], pid, status;
+	FILE *fp;
+	char *av[4];
+
+	i = sizeof (sin);
+	if (getpeername(0, &sin, &i) < 0)
+		fatal(argv[0], "getpeername");
+	line[0] = '\\0';
+	gets(line);
+`}
+  marks={[
+    { text: "char line[512]", note: "Room for a line of 511 characters and the zero that ends it." },
+    { text: "gets(line)", note: "Read a line from the other end of the connection and put it there. The function gets the place, and not how much room there is." },
+  ]}
+  caption="The start of the program. The numbers are those of the lines in the file."
+  source="https://www.tuhs.org/cgi-bin/utree.pl?file=4.3BSD/usr/src/etc/fingerd.c"
+/>
+
+The worm sent a line that was longer than 512 characters. `gets` wrote all of it, over the end of `line` and over what lay behind it on the stack. Among that was the address at which the program would go on when `main` was finished. The worm's line put another address there, one that led back into the line, and the line contained instructions for a VAX. When `main` returned, `fingerd` did what the stranger had written. {/* F-A92 */}
+
+The mended version has one number more: {/* F-A104 */}
+
+<DocumentFile
+  path="fingerd.c"
+  about="4.3BSD-Reno, 1 June 1990"
+  from={52}
+  text={`
+	if (!fgets(line, sizeof(line), stdin))
+		exit(1);
+`}
+  marks={[{ text: "sizeof(line)", note: "How much room there is. fgets stops there, whatever the other end sends." }]}
+  caption="fgets does the same work as gets and is told where to stop."
+  source="https://www.tuhs.org/cgi-bin/utree.pl?file=4.3BSD-Reno/src/libexec/fingerd/fingerd.c"
+/>
+
+If this looks familiar, it should. In <See item="packages/heartbleed-and-xz" /> the program believed a length that came from outside. Here it did not even have one to believe. `gets` cannot be used safely at all, and it still took until 2011 before the C standard dropped it. {/* F-A104 */}
+
+**The third was trust.** A machine could have a list of others whose users it let in without a password: `/etc/hosts.equiv` for everybody, `.rhosts` in a home directory for one account. In a department with ten machines, that saved a lot of typing. The worm read those lists too. Once it was on one machine, it went to the ones that trusted it, and since trust is often mutual, back again. {/* F-A92 */}
+
+**The fourth was people.** `/etc/passwd` had everybody's password in it, scrambled but readable for all. So the worm could guess at its leisure, on the machine it was on, without asking anybody. It tried the user's name, the name twice, the surname forwards and backwards. Then came a list of 432 words that it had with it, among them `banana`, `coffee`, `snoopy` and `wizard`. Then the dictionary of the machine itself. {/* F-A92 */} With one password it could pose as that person, and go on to the other machines where they had an account.
+
+That this would work had been known for nine years. In 1979 Robert Morris and Ken Thompson of Bell Labs had published what they found when they guessed at 3,289 real passwords: 86 per cent fell. {/* F-U20 */} Remember the first of those names.
+
+It was not a universal key. The worm ran on two kinds of machine, the VAX and the Sun-3, and the trick with `fingerd` worked on the VAX alone. It deleted nothing, and it did not try to become root. {/* F-A92 */} What it did to a machine, it did by being there more than once.
+
+## One in seven
+
+Its author had thought about that. Before it copied itself, the worm asked whether a copy was there already. But then anybody could teach a machine to answer yes, and be safe. The court that later heard the case described what he did about it: {/* F-A90 */}
+
+> To circumvent this protection, Morris programmed the worm to duplicate itself every seventh time it received a "yes" response. As it turned out, Morris underestimated the number of times a computer would be asked the question, and his one-out-of-seven ratio resulted in far more copying than he had anticipated.
+
+One in seven sounds like little. Try it.
+
+<Try>Leave it at 1 in 7 and move to round 10. That looks harmless. Go on to the end. Then look for a choice that gets into the ten machines that have learned to say yes, and still leaves the others usable.</Try>
+
+{/* F-A90, F-A92 */}
+<WormModel />
+
+Every copy asks. So the more copies there are, the more often each machine is asked, and the more copies there will be. Up to round 10 you see a worm that spreads. From there on it has nowhere left to spread to, and all that grows is the number of copies on each machine. With 1 in 50 the same thing happens, only so slowly that somebody would have switched the machines off and on before it hurt.
+
+He had counted on that as well: a restart kills the worm, and he assumed one every week or two. {/* F-A90 */} The arithmetic takes a minute with a pencil once you know how often a machine is asked. He did not know, and he had no small network on which to find out first.
+
+## How many machines?
+
+You will read that the worm infected 6,000 machines, a tenth of the internet. Where does that come from?
+
+On the Thursday, people at MIT were asked on television how bad it was. They said that there were about 60,000 machines on the internet. At MIT, they guessed, one in ten of 2,000 had it. Somebody multiplied. "The infection rate was a pure guess, but seemed reasonable at the time", wrote Eichin and Rochlis. "These numbers were to stick in a way we never anticipated." {/* F-A91, F-A89 */}
+
+The US General Accounting Office looked into it the next year and found "No official estimates". It did find a researcher at Harvard who had asked around and thought 1,000 to 3,000 more likely. The same researcher put the damage at anything "between \$100,000 and \$10 million". {/* F-A91 */} When you see only the second of those numbers somewhere, you know how it was chosen.
+
+Keep the method. The next time a report says that an incident hit ten per cent of the servers, ask: of which, counted by whom?
+
+## Two nights at MIT and Berkeley
+
+Two groups, at Berkeley and at MIT, took the worm apart. They had the program and not its source, so they had to work backwards from the one to the other. By Friday, 03:40, the group at MIT had it running on a few machines with a network of their own, where they could watch what it tried. {/* F-A89 */} That is still how it is done.
+
+What helped fastest was cruder. Keith Bostic of Berkeley sent the first mend at 05:58 on Thursday morning and added a piece of advice: rename the C compiler. The worm brought a little piece of source code to each new machine and compiled it there. Without a `cc` it got no further, by whichever door it had come. {/* F-A89 */} A server that has no compiler, or that does not run what it does not need, has closed doors that nobody has found yet.
+
+Others pulled the plug. It seems the obvious thing to do, and it cost them dearly: {/* F-A93 */}
+
+> Sites which disconnected from the network at the first sign of trouble hurt themselves and the community. Not only could they not report their experiences and findings, but they couldn't get timely bug fixes.
+
+The warning of 03:34 was stuck behind one of them. And those who stayed connected had another worry, which has not aged at all: "How did you know that Keith Bostic's patch to sendmail is really a fix and isn't introducing a new problem?" {/* F-A93 */} In 1988 one telephoned. Today the package is signed, and you know from <See item="packages/packages-and-repositories" /> what that proves.
+
+## The author
+
+It was Robert Tappan Morris, a graduate student at Cornell. The Robert Morris of the password paper is his father, who had left Bell Labs in 1986 for the National Security Agency. {/* F-A31 */}
+
+According to the court, the son wanted to demonstrate "the inadequacies of current security measures on computer networks", and he released the worm from a computer at MIT "to disguise the fact that the worm came from Morris at Cornell". When he saw how fast it went, "he contacted a friend at Harvard to discuss a solution". What came of it was the message at 03:34. {/* F-A90, F-A89 */}
+
+He was the first person indicted under the Computer Fraud and Abuse Act. A jury found him guilty. He got three years of probation, 400 hours of community service and a fine of \$10,050. {/* F-A31, F-A90 */} He appealed, and the question on which the appeal turned is worth knowing before you ever try something out on a machine that is not yours. Did the government have to prove that he meant to do harm? In March 1991 the court said no. It was enough that he had meant to get in. {/* F-A90 */}
+
+In the same November, at the direction of DARPA, the American defence research agency, a place was set up in Pittsburgh to which such things could be reported: the CERT Coordination Center. {/* F-A31 */} A year later an official memo looked back on the affair and ended with a sentence that needs no comment: {/* F-A93 */}
+
+> If security considerations had not been so widely ignored in the Internet, this memo would not have been possible.
+
+## The doors today
+
+Hardly anybody runs `fingerd` any more. The four ideas are all in use, and you can look for each of them on gull.
+
+- **A feature left on** is now a service that nobody needs and that anybody can reach. `sudo ss -tlnp` lists what listens.
+- **A line without a limit** is still the most ordinary kind of mistake in a program written in C. You will not find it by looking. Somebody else finds it, and what you can do is take the mended package: `apt list --upgradable`.
+- **Trust by address** has become an SSH key without a passphrase that opens ten servers. Every home directory may have a `.ssh/authorized_keys`. Whose keys are in them?
+- **Passwords that can be guessed** are what they were. Who may log in with one, and who has tried?
+
+<Callout tone="tip" title="Try it on gull">
+
+`man gets` begins its description with a sentence that you will hardly find in any other manual page. And compare `ls -l /etc/passwd /etc/shadow`: the first is still open to everybody, and the passwords have moved out of it.
+
+<Terminal />
+
+</Callout>
+
+The rest of this chapter goes through that list. <See item="security/nftables" start /> closes the first door, <See item="security/ssh-hardening" start /> the third and the fourth, and <See item="security/least-privilege" start /> takes care that a stranger who gets in all the same does not get far.
+
+It begins with something else. In 1988 people noticed because their machines slowed down. A worm that asked one time in fifty would have gone unnoticed for longer. gull is quick today, its services run, and nobody has complained. If somebody had come in through the fourth door last week, how would you know?
+
+<Sources ids={["F-A89", "F-A90", "F-A92", "F-A104", "F-A91", "F-A93", "F-A31", "F-U20"]} />
+
+</Article>
