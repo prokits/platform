@@ -121,7 +121,9 @@ All of them run as root under `bash`, after `lab/agent/lib.sh`, which gives `sta
   in a few seconds. A lesson that relies on it names it in a line of its own `setup.sh`:
   `# after: systemd/writing-a-service systemd/the-journal`. Those scripts then run first, in that order
   (`src/lib/course/lab-setup.ts`). Name every lesson it needs; a `# after:` is not followed further back. The test runs
-  `leaves.sh` twice and requires every check of its own lesson to pass afterwards.
+  `leaves.sh` twice and requires every check of its own lesson to pass afterwards. If some of the work takes too long for that
+  and no later lesson needs it, leave it out and say so in a line `# only a part: without the upgrade`: the test then does not
+  ask the check.
 - **A check is a function made of stages.** It asks questions and changes nothing. It stops at the first `fail`. A message
   says what is wrong on the machine, never what to type. Accept every correct route: one line or three, any editor,
   letters or octal.

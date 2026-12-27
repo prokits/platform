@@ -148,7 +148,7 @@ export const course: Course = {
       summary: "Find what filled the disk, then add storage the way servers do: partitions, filesystems and mounts, a look inside ext4 and a repair, XFS and Btrfs, logical volumes that grow, and a mirrored pair of disks.",
       outcome: "After this chapter you can find what is filling a disk, add and mount a disk that survives a reboot, repair an ext4 filesystem, choose between ext4, XFS and Btrfs, and build and grow LVM volumes and RAID 1 arrays.",
       lessons: [
-        { slug: "disk-space", title: "Disk space: df, du and a full disk", summary: "Trace a nightly crash to a full disk, find what filled it, and free space without deleting what matters.", minutes: 15, kind: "lab" },
+        { slug: "disk-space", title: "Disk space: df, du and a full disk", summary: "Find what fills a disk, free space without deleting what matters, and write a backup job that may fail.", minutes: 15, kind: "lab" },
         { slug: "block-devices", title: "Block devices and partitions", summary: "See how the kernel names disks, what a partition table holds, and why fstab should use UUIDs.", minutes: 14 },
         { slug: "filesystems-and-mounts", title: "Filesystems, mounts and fstab", summary: "Partition and format a new disk, mount it, make it survive a reboot, and move live data onto it.", minutes: 15, kind: "lab" },
         { slug: "ext4-internals", title: "Inside ext4: inodes, extents and the journal", summary: "Look inside a filesystem with dumpe2fs and debugfs, then break one on purpose and repair it with e2fsck.", minutes: 15, kind: "lab" },

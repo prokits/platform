@@ -1,0 +1,347 @@
+<Lesson machine>
+
+<Step>
+
+Nobody has updated gull since September. `apt list --upgradable` names eleven packages that are newer in its source, `sudo` and `openssl` among them. If the list opens in a pager, `q` leaves it.
+
+What has changed in them? Every package brings a list of its changes. On a server with a way to the internet, `apt changelog sudo` fetches the newest one. Here you take it out of the package that is waiting:
+
+```bash
+dpkg-deb --fsys-tarfile /srv/mirror/pool/sudo_*.deb |
+  tar -xO ./usr/share/doc/sudo/changelog.Debian.gz |
+  zcat | less
+```
+
+The newest entry is at the top. gull has `deb13u2`, so whatever stands above that entry is still open here. A <Term def="The number of a known security fault. It is the same in every list and for every program that has the fault.">CVE number</Term> names a known security fault. Through all of this `sudo` stays at 1.9.16: Debian mends what is in a release and adds nothing to it. {/* F-D30 */}
+
+<MachineAnswer compute="regression" kind="text" placeholder="The end of its version: deb13u…" hint="Read the first entry, the one for `deb13u9`. It names the version that the fault came with." explain="A security update of 19 December. With it, `sudo` failed on some machines, and the repair came on 23 December. So an update can break something too. The last step comes back to that.">
+
+The newest entry repairs what an earlier update had broken. Which update was that?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Three commands, and one installs nothing
+
+| Command | What it does |
+|---|---|
+| `apt update` | Fetches the lists from the source |
+| `apt upgrade` | Installs what is newer. It may add a package, and never removes one |
+| `apt full-upgrade` | The same, but it may remove a package that is in the way |
+
+Look before you start, with `-s` for simulate. And keep one package back, to try something on it later:
+
+```bash
+sudo apt-mark hold tzdata
+apt-get -s upgrade
+```
+
+`tzdata` has the rules of the world's time zones. What is held stays as it is, security fixes included, until somebody types `sudo apt-mark unhold tzdata`. `apt-mark showhold` lists what is held.
+
+<Quiz>
+
+On another server a script has run `apt update` every night for two years, and nobody has done anything else. What does that server have?
+
+<Option correct>Programs that are two years old, and a list from last night</Option>
+<Option feedback="The name suggests it. But `update` is about the lists, and it cannot install anything.">All security fixes, and none of the new features</Option>
+<Option feedback="So it is after an `upgrade`, and the next steps are about that. This server has never had one.">New programs, but the old ones are still running</Option>
+
+<Explain>
+
+The list is worth something. `apt upgrade` goes by the lists on the disk, and with old ones it installs what was new at that time. So the two belong together, `update` first.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Can I go back to the older version?">
+
+`apt install NAME=VERSION` asks for a certain one. It has to be in the source, and gull's source has only the newest of each:
+
+```console
+learner@gull:~$ sudo apt install jq=1.7.1-6+deb13u1
+[...]
+Error: Version '1.7.1-6+deb13u1' for 'jq' was not found
+```
+
+If you need a way back, make one before the update: a copy of the old `.deb`, or of the whole disk.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The upgrade, and what it will not reach
+
+`libcrypto` is the part of OpenSSL that many programs share. `/proc/PID/maps` lists the files that a process has in its memory, so it shows who uses `libcrypto` at this moment:
+
+```bash
+sudo grep -ls libcrypto /proc/*/maps |
+  cut -d/ -f3 | xargs ps -o pid,cmd
+```
+
+<Try>Look at the list, then start `sudo apt upgrade`. It takes a minute or more, and must not be interrupted. Answer this meanwhile.</Try>
+
+<Sort
+  buckets={["The new one", "The old one"]}
+  items={[
+    { text: "sshd, waiting for logins", bucket: "The new one" },
+    { text: "systemd-journald", bucket: "The old one" },
+    { text: "A curl that you start tomorrow", bucket: "The new one" },
+    { text: "systemd, process 1", bucket: "The old one" },
+    { text: "The sudo that you type next", bucket: "The new one" },
+    { text: "A login by SSH that was open all the time", bucket: "The old one" },
+  ]}
+  explain="The upgrade puts new files on the disk. It does not reach into a process that has the old one in memory. sshd is new because openssh-server was upgraded as well, and a script of that package restarts it. That does not end your login by SSH: it is a process of its own, and KillMode=process in the unit spares it."
+>
+
+The upgrade is over, and nobody has done anything else. Which `libcrypto` does each of them work with?
+
+</Sort>
+
+`Failed to connect to system scope bus` and `Reload daemon failed` are harmless here. A script wants to tell the systemd of your login about new units, and finds no way to it.
+
+</Step>
+
+<Step>
+
+## A file without a name
+
+Is your prompt back? Then look for the old library. `maps` marks a file that has no name any more:
+
+```bash
+sudo grep -ls 'libcrypto.*(deleted)' /proc/*/maps |
+  cut -d/ -f3 | xargs ps -o pid,cmd
+```
+
+Here it finds six. The numbers on your gull may differ:
+
+```text
+  PID CMD
+    1 /sbin/init
+  243 /usr/lib/systemd/systemd-udevd
+  432 /usr/lib/systemd/systemd-logind
+  503 /usr/lib/systemd/systemd --user
+  505 (sd-pam)
+  748 /usr/lib/systemd/systemd-journald
+```
+
+If nginx is still on your gull, it is in the list too. 503 is a second systemd, which looks after your login, and `(sd-pam)` is a helper of it.
+
+```console
+learner@gull:~$ sudo grep -m 1 libcrypto /proc/1/maps
+b6e43000-b6ebf000 r--p 00000000 08:00 36235      /usr/lib/i386-linux-gnu/libcrypto.so.3 (deleted)
+learner@gull:~$ ls -i /usr/lib/i386-linux-gnu/libcrypto.so.3
+27406 /usr/lib/i386-linux-gnu/libcrypto.so.3
+```
+
+Two inodes, 36235 and 27406. `dpkg` wrote the new file beside the old one and gave it the old one's name. <See item="filesystem/inodes-and-links" start /> showed what becomes of the other: it lives for as long as somebody uses it.
+
+<Quiz>
+
+`openssl version` says 3.5.10. What does that tell you about `systemd-journald`?
+
+<Option feedback="There is one name. Behind it there are two files for now, and `maps` has the number of the old one.">It has 3.5.10 as well, because the library is on the disk only once</Option>
+<Option feedback="The process has the old inode in memory, and not the name. It does not look the name up again.">It gets 3.5.10 as soon as it next needs the library</Option>
+<Option correct>Nothing</Option>
+
+<Explain>
+
+`openssl` has only now been started, so it opened the file by its name and got the new one. The same goes for any program that you ask for its version. About a service that has been running for days, ask `/proc`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Start them again
+
+`needrestart` searches in the same way, and knows what to do about each process. `-r l` has it list and not act:
+
+```bash
+sudo apt install needrestart
+sudo needrestart -r l
+```
+
+Now do what it says, for nginx too if it is on your list. The third line is for the systemd of your login, the fourth for process 1:
+
+```bash
+ps -o pid,lstart,cmd -p 1
+sudo systemctl restart systemd-journald systemd-udevd
+sudo systemctl restart user@1000
+sudo systemctl daemon-reexec
+ps -o pid,lstart,cmd -p 1
+```
+
+Search for `(deleted)` once more. Only `systemd-logind` is left. `needrestart` put it off, because its settings say `don't restart systemd-logind, see #798097`, a number in Debian's list of faults. It may wait for the next start of gull.
+
+<Quiz>
+
+Process 1 has the new library now. What did `daemon-reexec` do?
+
+<Option feedback="Compare the two lines of `ps`: the same number, started at the same time. And if process 1 ended, the kernel would stop the whole machine.">It ended systemd and started a new one</Option>
+<Option correct>systemd replaced itself with `exec`</Option>
+<Option feedback="There is no such way in. And look at `CMD`: the process has another command line than before.">It put the new library in the place of the old one, in the running program</Option>
+
+<Explain>
+
+`exec` puts a new program into the same process, as in <See item="processes/process-basics" />. Number, age and children stay. Before that, systemd wrote down what it knew about its units. `--deserialize=` in the new command line gives the descriptor on which the new one read it. No service noticed.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## When the whole machine has to start again
+
+| New is | What has to start again |
+|---|---|
+| A library such as OpenSSL | The services that use it |
+| The kernel | The machine. The old kernel runs until then |
+| The C library | See for yourself |
+
+<MachineAnswer compute="clib" tolerance={4} unit="processes" hint="Search all `maps` for `libc.so.6`, as you did for `libcrypto`, and count the lines with `wc -l`." explain="Nearly everything that runs on gull. After an update of `libc6` you could restart one after the other. To restart the machine is quicker, and nothing gets forgotten.">
+
+How many processes on gull have the C library, `libc.so.6`, in memory?
+
+</MachineAnswer>
+
+`sudo reboot` takes about a minute here. It would have done all of the last step in one go, `systemd-logind` too. When you are not sure what an update has touched, restart the machine.
+
+A package can ask for that by making a file, `/run/reboot-required`. Few do. `grep -l reboot-required /var/lib/dpkg/info/*` finds one on gull, `dbus`, and for a new kernel `unattended-upgrades` makes the file. So if it is there, restart. If it is not, that proves nothing.
+
+A server that has been up for 900 days has a kernel that is at least as old.
+
+</Step>
+
+<Step>
+
+## Why did nobody do this before?
+
+gull has a program for it, `unattended-upgrades`, and since September it has installed nothing. Three things have to agree:
+
+| What | Ask |
+|---|---|
+| **How often?** Two settings of `apt`: `1` is every day, `0` never | `apt-config dump \| grep Periodic` |
+| **Who starts it?** Two timers: one fetches the lists, one installs | `systemctl list-timers --all 'apt*'` |
+| **From whom?** Patterns: a source has to fit one of them | `sudo unattended-upgrade --dry-run -v` |
+
+<Try>Let go of `tzdata` with `sudo apt-mark unhold tzdata`, so that something is waiting. Then ask all three.</Try>
+
+The dry run goes through everything and installs nothing. That takes five to twenty seconds here, longest when it finds a package. Compare its `Allowed origins are:` with `apt-cache policy`, where `o=` is the origin of a source.
+
+<Quiz>
+
+Suppose you switch on the two timers and leave the rest as it is. What happens tomorrow morning?
+
+<Option feedback="The settings say how often to look. Whose packages count is another matter, and the dry run has just told you.">`tzdata` is updated, because both settings say `1`</Option>
+<Option correct>The program finds nothing that it may take, and ends well</Option>
+<Option feedback="To find nothing is no error. The service ends well.">The service fails, and `systemctl --failed` names it</Option>
+
+<Explain>
+
+And so every morning, without a complaint. Only a dry run brings it to light: when something is waiting, it has to say `Packages that will be upgraded:`. It cannot tell you whether anybody starts the program. For that you ask about the timers.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## From now on by itself
+
+The patterns are in `/etc/apt/apt.conf.d/50unattended-upgrades`, and that file belongs to the package:
+
+```text
+Unattended-Upgrade::Origins-Pattern {
+  "origin=Debian,codename=${distro_codename},label=Debian";
+  [...]
+};
+```
+
+Write yours in a file of your own, `52station` for example. A list in a later file is added to this one. If the dry run then names `tzdata`, have the service bring it: `sudo systemctl start apt-daily-upgrade` is what the timer will do every morning. It takes up to half a minute and prints nothing. What it did is in `/var/log/unattended-upgrades`.
+
+<TaskCheck lab="updates">
+
+No package on gull waits for an update, and none is held. No process works with a library or program that was replaced, except perhaps `systemd-logind`. Every day, updates from gull's source are installed without anybody doing it, also after a restart of gull.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>What is waiting, who has an old file in memory, who starts the updates, and whose are allowed? You have a command for each of the four.</Hint>
+
+<Hint>`apt list --upgradable` should be empty. The search for `(deleted)` should find `systemd-logind` at most. `systemctl list-timers 'apt*'` should have two timers. In the dry run, `Allowed origins are:` should end with the origin of gull's source, written as `apt-cache policy` has it. Capitals count.</Hint>
+
+<Hint>Put `Unattended-Upgrade::Origins-Pattern { "origin=Course"; };` in the file with `sudo nano /etc/apt/apt.conf.d/52station`. A name with any other ending than `.conf` would be passed over. Switch the timers on with `sudo systemctl enable --now apt-daily.timer apt-daily-upgrade.timer`. They start the services of the same names. Then `sudo apt-mark unhold tzdata` and `sudo systemctl start apt-daily-upgrade`. If you have reloaded the page, gull is as it was at the start: run `sudo apt upgrade` and the restarts again, or `sudo reboot` in their place.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Is that wise?
+
+The changes of `sudo` show both sides. Since September they have mended five faults with a CVE number. The update of 19 December broke `sudo` on some machines, and the repair has the date of 23 December.
+
+- **For one server, yes.** Nobody looks every day, and a fault with a number is known to everybody. The fixes for a stable release are small. If an update would have to ask about a conffile that you changed, it is left for you.
+- **For a hundred servers**, let a few go first, and the rest some days later.
+
+An automatic update replaces files under running programs, too. `needrestart` looks after each one from now on, and its list goes to the same folder in `/var/log`.
+
+<Reveal label="And who restarts the services then?">
+
+`needrestart` can. Put this line in `/etc/needrestart/conf.d/station.conf`:
+
+```perl
+$nrconf{restart} = 'a';
+```
+
+`a` is for automatic. `systemd-logind` and `(sd-pam)` keep the old library even so. For the machine itself there is `Unattended-Upgrade::Automatic-Reboot "true";` in a file of `apt`. It goes by `/run/reboot-required`.
+
+</Reveal>
+
+<Quiz>
+
+On another Debian server, nginx comes from a source of nginx's own. Every morning the log of `unattended-upgrades` has a new entry: `No packages found that can be upgraded unattended`. `apt list --upgradable` names a newer nginx. What is missing?
+
+<Option feedback="Then there would be no new entries at all. Something starts the program every morning.">A timer</Option>
+<Option feedback="The list on that server knows of the newer nginx already.">An `apt update`</Option>
+<Option correct>A pattern that fits this source</Option>
+<Option feedback="With `0` there the program would not be started, and the log would have no entries.">`APT::Periodic::Unattended-Upgrade "1"`</Option>
+
+<Explain>
+
+Only Debian's own sources are allowed at first. Whoever is added may change that server every morning, as root and unseen.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `apt update` fetches lists, `apt upgrade` installs. `apt-get -s upgrade` shows it beforehand.
+- An upgrade replaces files. A process that was running keeps the old one: `(deleted)` in `/proc/PID/maps`.
+- Restart the services, have process 1 replace itself, and restart the machine for a kernel or the C library.
+- Automatic updates need the settings, the timers and an allowed origin. A dry run tests the origin, and `systemctl list-timers` shows the timers.
+
+</Recap>
+
+From tomorrow gull installs every morning whatever the owner of a key has signed. <See item="packages/heartbleed-and-xz" start /> asks what such a signature is worth.
+
+</Step>
+
+</Lesson>

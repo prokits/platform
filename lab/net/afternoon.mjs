@@ -13,7 +13,7 @@
 import { closeSync, constants, copyFileSync, existsSync, ftruncateSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { afterOthers } from "../../src/lib/course/lab-setup.ts";
-import { placeLab } from "../../src/lib/machine/scripts.ts";
+import { placeLab, runScript } from "../../src/lib/machine/scripts.ts";
 import { DISKS, LAB, OUT, SECOND_DISK, restore } from "../harness.mjs";
 
 const flags = Object.fromEntries(process.argv.slice(2).map((a) => a.match(/^--([^=]+)=?(.*)$/s).slice(1)));
@@ -77,6 +77,11 @@ const events = [
       const start = performance.now();
       const { code, text } = await placeLab({ id: "networking/afternoon", lib, setup: afterOthers(join(LAB, "../content"), "networking", `# after: ${item}\n`) }, (on, script, options) => run(on, script, { ...options, seconds: 600 }));
       if (code !== 0) throw new Error(`${item}: exit ${code}\n${text.slice(-2000)}`);
+      // Its leaves.sh has no time for the upgrade itself. This has: the server that is saved here is up to date.
+      if (item === "packages/updates") {
+        const upgrade = await runScript(readFileSync(join(LAB, "../content/packages/updates/lab/reference.sh"), "utf8"), run, 600);
+        if (upgrade.code !== 0) throw new Error(`the upgrade: exit ${upgrade.code}\n${upgrade.text.slice(-2000)}`);
+      }
       say(iso(now()), item, `${((performance.now() - start) / 1000).toFixed(1)} s`, text.trim().slice(-200));
     },
   })),

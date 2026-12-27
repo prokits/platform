@@ -1,0 +1,378 @@
+import { TwoCounts } from "./two-counts";
+
+<Lesson machine>
+
+<Step>
+
+<See item="systemd/the-journal" start /> found a full disk and deleted a forgotten test file. Now the disk is full again:
+
+```console
+learner@gull:~$ df -h /
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda        1.9G  1.9G   45M  98% /
+learner@gull:~$ sudo du -xsh /
+1.7G    /
+```
+
+`df` reports on a filesystem. `du` adds up what lies below a directory: `-s` prints only the sum, and `-x` keeps it on this one filesystem.
+
+<Try>Run both. `du` can take ten seconds. Your numbers may differ by some MB.</Try>
+
+<Quiz>
+
+`df` has 1.9 GB in use, `du` finds 1.7 GB. Which one is wrong?
+
+<Option feedback="With `sudo` it can. Without it, `du` prints `Permission denied` for every directory it has to leave out.">`du`. It cannot look into every directory</Option>
+<Option feedback="It asks the filesystem, whose counters change with every block that is taken or freed. Run it again in a minute: it still says 1.9.">`df`. It has not caught up with the last deletions</Option>
+<Option correct>Neither. Some of what is in use has no name</Option>
+<Option feedback="The line is about one filesystem, `/dev/sda`, and `-x` keeps `du` on the same one.">Neither. `df` includes other disks</Option>
+
+<Explain>
+
+They count different things. The gap between them is the first trace of what has filled this disk.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Two ways to count
+
+The filesystem keeps a count of its free blocks and changes it whenever a file takes one or gives one back. `df` reads that count, so it answers at once.
+
+`du` walks through the directories, looks up each name and adds up the blocks it leads to. That takes time, and it misses what has no name. In <See item="filesystem/inodes-and-links" /> a file without a name lived on because `tail` had it open.
+
+<Try>This is the log as it was before somebody deleted it. Delete it as well, and watch the two counts. Then get its room back without stopping the program.</Try>
+
+<TwoCounts />
+
+</Step>
+
+<Step>
+
+## Who has it open?
+
+`lsof` lists the files that processes have open. `+L1` keeps those with fewer than one name.
+
+<Try>Run `sudo lsof +L1`. Look for a line with a large number under `SIZE/OFF`.</Try>
+
+<CommandParts
+  parts={[
+    { text: "sleep   " },
+    { text: "755", label: "PID" },
+    { text: " root " },
+    { text: "3w", label: "FD", note: "Descriptor 3, open for writing." },
+    { text: "   REG    8,0 " },
+    { text: "188743680", label: "Size", note: "In bytes: 180 MB." },
+    { text: "     " },
+    { text: "0", label: "Names" },
+    { text: " 24286 " },
+    { text: "/var/log/sensor-debug.log (deleted)", label: "The name it had" },
+  ]}
+/>
+
+Small lines with `memfd` come from this page when it asks gull something.
+
+<MachineAnswer compute="whose" kind="text" placeholder="An account" hint="`systemctl status` also takes a PID. Give it the one from `lsof`, and read the first line." explain="The description says it: `Sensor debug log (tomas)`. `Loaded:` ends in `transient`. The unit was made with `systemd-run` and has no file in `/etc`, so once it stops, nothing is left of it.">
+
+Whose service is that?
+
+</MachineAnswer>
+
+The file can still be read. `sudo cmp /proc/PID/fd/3 /dev/zero` finds only zeros in it, so nobody will miss it:
+
+```console
+learner@gull:~$ sudo systemctl stop sensor-debug
+learner@gull:~$ df -h /
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda        1.9G  1.7G  225M  89% /
+```
+
+<Reveal label="When the program must go on">
+
+Its descriptor still leads to the file, and `>` empties what it opens:
+
+```bash
+sudo sh -c ': > /proc/PID/fd/3'
+```
+
+`:` is a command that does nothing. The room is free, the service runs on, and the text of the log is lost.
+
+`logrotate` meets the same problem every week, because it moves logs away from running programs. It sends the program a signal, often HUP, to make it open its log anew. With `copytruncate` it copies the log and then empties it in place, as you would here.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What takes the rest?
+
+89 per cent is still a lot. Go down from the top, one level at a time:
+
+```console
+learner@gull:~$ sudo du -xh --max-depth=1 / | sort -h
+[...]
+22M     /boot
+351M    /var
+1.3G    /usr
+1.7G    /
+```
+
+`sort -h` knows that 1.3G is more than 351M. `/usr` holds the programs, and it grows only when packages come. `/var` holds what the machine collects while it runs, and that is where to look.
+
+<MachineAnswer compute="backups" unit="MB" tolerance={2} hint="Run the same command with `/var` in place of `/`. The largest directory in it has only one directory of its own." explain="About 19 MB for every good night since 11 December. Nobody has ever deleted one.">
+
+How much do the station's backups take?
+
+</MachineAnswer>
+
+To find single large files, use `sudo find / -xdev -size +15M`. `-xdev` is its word for `-x`. The package `ncdu`, in gull's source, lets you walk through the same sums with the arrow keys.
+
+</Step>
+
+<Step>
+
+## Which of them may go?
+
+Seven backups are enough for the station. On the web you find lines like this one for it. **Do not run it.**
+
+```bash
+ls -t | tail -n +8 | xargs rm
+```
+
+`ls -t` puts the newest first. `tail -n +8` prints from the eighth line to the end, and `xargs` hands those names to `rm`.
+
+<Quiz>
+
+Somebody runs it in `/var/backups/station`. How many of December's good backups are left?
+
+<Option feedback="That is what the line is meant to do. But it goes by the date alone, and since 26 December every night has left a newer file.">Seven, from 19 to 25 December</Option>
+<Option correct>None</Option>
+<Option feedback="Nothing in the line asks for the size. It counts from the newest down, and the good ones stand at the end of that list.">All fifteen. Only empty files are deleted</Option>
+
+<Explain>
+
+Look at what it would keep:
+
+```bash
+sudo ls -lt /var/backups/station | head -n 8
+```
+
+The seven newest are empty files, or six of them if you have made a backup today. The line would keep those and delete every good one from December.
+
+A rule that counts files is only right when every file counts.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## First a good one
+
+Delete nothing before there is a good backup from today. There is room for it now, and it takes about ten seconds:
+
+```bash
+sudo station-backup
+```
+
+Next, the empty files. Look at the list before you act on it:
+
+```bash
+sudo find /var/backups/station -size 0
+```
+
+These should be nights from 26 December on, and nothing else. Then run it again with `-delete` at its end.
+
+Are the others whole? `gzip -t` reads a file to the end and says nothing if it finds no fault. For all of them it needs about twenty seconds:
+
+```bash
+sudo sh -c 'gzip -t /var/backups/station/*'
+```
+
+The directory is closed to you, so it takes a shell of root's to fill in the `*`.
+
+Sixteen files are left, and each one is a backup. Now a rule may count them.
+
+</Step>
+
+<Step>
+
+## What the job does on a bad night
+
+<Try>Read it: `cat /usr/local/sbin/station-backup`.</Try>
+
+- `tar -cf $TMP` writes about 31 MB, and `gzip` puts another 19 MB beside it. The job needs room for both.
+- `> $FILE` makes the file with the backup's name before anything is in it. If the disk is full, it stays empty.
+- After the fifth try, `break` goes on as if `tar` had succeeded.
+- No line deletes an old backup.
+
+`tar` says how it went in its exit status. `/dev/full` is a device on which there is never any room:
+
+```console
+learner@gull:~$ tar -czf /dev/full /etc/hostname
+[...]
+tar: Error is not recoverable: exiting now
+learner@gull:~$ echo $?
+2
+```
+
+<Quiz>
+
+One night `tar` ends with 1 and prints `file changed as we read it`. The collector has just stored a reading. What should the job do?
+
+<Option correct>Keep the archive</Option>
+<Option feedback="Then there is no backup from a night on which nothing was wrong. A status of 1 tells you that a file changed. It does not mean that the archive is broken.">Delete the archive and end with an error</Option>
+<Option feedback="The old job does that. A reading comes every ten seconds, so the next try can meet one too. And when the disk is full, waiting does not help.">Wait five minutes and try again</Option>
+
+<Explain>
+
+The archive is whole. It has today's file as long as it was when `tar` began to read it, without the newest line. 2 is an error, and then the archive is worth nothing.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A job that may fail
+
+These are the parts for a better one, in no order:
+
+| Part | What it is for |
+|---|---|
+| `mv` | Gives an archive a backup's name |
+| `mktemp part.XXXXXX` | Another name in the same directory, so that `mv` only renames |
+| `[ $? -le 1 ]` | Looks at the status of the line before it |
+| `head -n -7`, `xargs -r rm` | All but the last seven lines go to `rm`. `ls` puts the oldest first |
+| `gzip -t` | Finds an archive that is cut short |
+| `trap 'rm -f "$tmp"' EXIT` | Removes an unfinished archive, however the script ends |
+| `tar -czf` | Compresses as it reads. No 31 MB in between |
+
+Put them together with `sudoedit /usr/local/sbin/station-backup`, and run it once.
+
+The check runs it twice more, on a copy of gull that is gone afterwards: on a normal night, and with a full disk. It takes ten seconds. Your backups are safe from it.
+
+<TaskCheck lab="space">
+
+No deleted file takes up room, and 300 MB are free. `/var/backups/station` has seven good backups: today's and the six newest before it. The job keeps it so. With a full disk it deletes none and leaves nothing that looks like a new one.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>There is one moment at which an archive becomes a backup. What can fail belongs before it, and what deletes belongs after it. Go through your script and ask of each line: if this one fails, what does the next one do?</Hint>
+
+<Hint>A script goes on after a command that has failed. `|| exit 1` at the end of a line stops it. Only `tar` needs a line of its own, because a 1 from `tar` is good enough. And `cron` starts the job in root's home directory: how does it get to the backups?</Hint>
+
+<Hint>
+
+These lines take the place of everything below the second line:
+
+```bash
+cd /var/backups/station || exit 1
+FILE=station-$(date +%F).tar.gz
+tmp=$(mktemp part.XXXXXX) || exit 1
+trap 'rm -f "$tmp"' EXIT
+tar -czf "$tmp" /var/lib/station /etc/station
+[ $? -le 1 ] || exit 1
+gzip -t "$tmp" || exit 1
+mv "$tmp" "$FILE" || exit 1
+ls station-*.tar.gz | head -n -7 | xargs -r rm
+```
+
+`mv` comes after both tests, so a failed night leaves no file with a backup's name. The last line is reached only when there is a new backup. Before each `exit 1` you can send a line with `logger -t station-backup -p err`, and `journalctl -p err` will find the bad night.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Room, and still no space
+
+`df -h` counts blocks, and that does not explain everything:
+
+| You see | It is | Ask |
+|---|---|---|
+| `No space left on device`, and `df -h` shows room | No inodes left, after very many small files | `df -i` |
+| `Avail` is less than `Size` minus `Used` | Among other things, blocks kept back for root | `sudo tune2fs -l /dev/sda` |
+| `ls -l` says 10G, `du` says 0 | A <Term def="A file with stretches that were never written. They read as zeros and take no blocks on the disk.">sparse file</Term>: what was never written takes no blocks | `ls -ls` |
+
+<Reveal label="Try all three">
+
+A filesystem in memory, with 20 inodes. One of them is its own top directory:
+
+```console
+learner@gull:~$ sudo mount -t tmpfs -o size=10M,nr_inodes=20 tmpfs /mnt
+learner@gull:~$ sudo touch /mnt/{1..20}
+touch: cannot touch '/mnt/20': No space left on device
+learner@gull:~$ df -h /mnt
+Filesystem      Size  Used Avail Use% Mounted on
+tmpfs            10M     0   10M   0% /mnt
+learner@gull:~$ df -i /mnt
+Filesystem     Inodes IUsed IFree IUse% Mounted on
+tmpfs              20    20     0  100% /mnt
+learner@gull:~$ sudo umount /mnt
+```
+
+On `/`, 5120 blocks of 4 kB are kept for root, 20 MB:
+
+```console
+learner@gull:~$ sudo tune2fs -l /dev/sda | grep 'Reserved block count'
+Reserved block count:     5120
+```
+
+And a file of 10 GB on a disk of 2:
+
+```console
+learner@gull:~$ truncate -s 10G ghost
+learner@gull:~$ ls -lh ghost
+-rw-rw-r-- 1 learner learner 10G Jan  5 09:00 ghost
+learner@gull:~$ du -h ghost
+0       ghost
+learner@gull:~$ rm ghost
+```
+
+</Reveal>
+
+<Quiz>
+
+Another server's job makes a backup every night. When it has succeeded, it deletes all that are older than seven days. A fault stops it for ten nights. On the eleventh it works again. How many backups are there the next morning?
+
+<Option feedback="A rule that counts would leave seven. This one goes by age, and the old backups have grown older while no new ones came.">Seven</Option>
+<Option correct>One</Option>
+<Option feedback="It deletes only after a success, so last night's is there.">None</Option>
+
+<Explain>
+
+The newest of the old ones is eleven days old by then. `find -mtime +7 -delete` is a common line in such jobs. While all goes well, nobody sees the difference from `head -n -7`.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `df` reads the filesystem's count of blocks, `du` adds up what has a name. If they disagree, ask `sudo lsof +L1`.
+- A file's room is free when its last name and the last open descriptor are gone.
+- First a new backup that has passed its test, then delete.
+- Write under a temporary name, test, rename. Then a bad night costs one backup and not all of them.
+
+</Recap>
+
+All seven lie on the disk that they are meant to save. gull has a second one that nobody uses. <See item="storage/block-devices" start /> looks at it.
+
+</Step>
+
+</Lesson>

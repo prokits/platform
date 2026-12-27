@@ -63,12 +63,16 @@ for (const id of labs) {
   // What later lessons get in place of the learner's own work must be work that passes, and must be safe to run again.
   if (existsSync(join(folder, "leaves.sh"))) {
     m = await openLesson(id);
+    const leaves = readFileSync(join(folder, "leaves.sh"), "utf8");
+    // Some do only a part of the lesson's work, and say so.
+    const part = /^# only a part: (.+)$/m.exec(leaves)?.[1];
     for (const time of ["once", "twice"]) {
       const begun = Date.now();
-      const { code, text: out } = await runScript(readFileSync(join(folder, "leaves.sh"), "utf8"), m.run);
+      const { code, text: out } = await runScript(leaves, m.run);
       say(code === 0, `leaves.sh runs ${time}, ${((Date.now() - begun) / 1000).toFixed(1)} s${code === 0 ? "" : ` (exit ${code}: ${out.trim().slice(-300)})`}`);
     }
-    for (const name of checks) {
+    if (part) console.log(`       leaves.sh does only a part (${part}), so the check is not asked`);
+    for (const name of part ? [] : checks) {
       const end = await check(m, name);
       say(end.ok, `check ${name} passes after leaves.sh${end.ok ? "" : `: ${end.error ?? end.stages.at(-1)?.message}`}`);
     }

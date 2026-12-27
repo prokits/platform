@@ -527,7 +527,7 @@
         {
           "slug": "disk-space",
           "title": "Disk space: df, du and a full disk",
-          "summary": "Trace a nightly crash to a full disk, find what filled it, and free space without deleting what matters.",
+          "summary": "Find what fills a disk, free space without deleting what matters, and write a backup job that may fail.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false

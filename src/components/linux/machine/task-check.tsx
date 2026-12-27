@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, CircleDashed, LoaderCircle, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { CodeText } from "@/components/codelab/inline";
 import { useGate, useStepAction, useStepFeedback, useStepStatus } from "@/components/lesson/context";
@@ -27,6 +27,13 @@ export function TaskCheck({ lab, children }: TaskCheckProps) {
   const setFeedback = useStepFeedback();
   const onBar = status?.current ?? false;
   const passed = result?.ok ?? false;
+  const answer = useRef<HTMLDivElement>(null);
+
+  // What the check found can be longer than what is left of the window.
+  useEffect(() => {
+    if (tries) answer.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [tries]);
+
   const waiting = running || busy || phase === "loading";
 
   const check = async () => {
@@ -64,7 +71,7 @@ export function TaskCheck({ lab, children }: TaskCheckProps) {
         )}
       </div>
       {(running || result) && (
-        <div className="border-t-2 border-line px-5 py-4 sm:px-6" aria-live="polite">
+        <div ref={answer} className="scroll-mt-24 scroll-mb-32 border-t-2 border-line px-5 py-4 sm:px-6" aria-live="polite">
           {running ? (
             <p className="flex items-center gap-3 font-semibold text-ink-2">
               <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" /> Asking the machine
