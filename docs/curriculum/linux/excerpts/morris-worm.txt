@@ -316,3 +316,50 @@ The Harvard University researcher mentioned earlier estimated dollar losses to b
 
 # https://en.wikipedia.org/wiki/Morris_worm
 I was there when this statistic was cooked up
+
+# https://law.resource.org/pub/us/case/reporter/F2/928/928.F2d.504.90-1336.774.html
+FACTS
+...
+In October 1988, Morris began work on a computer program, later known as the INTERNET "worm" or
+"virus." The goal of this program was to demonstrate the inadequacies of current security measures
+on computer networks by exploiting the security defects that Morris had discovered. The tactic he
+selected was release of a worm into network computers. Morris designed the program to spread across
+a national network of computers after being inserted at one computer location connected to the
+network. Morris released the worm into INTERNET, which is a group of national networks that connect
+university, governmental, and military computers around the country. The network permits
+communication and transfer of information between computers on the network.
+...
+Morris sought to program the INTERNET worm to spread widely without drawing attention to itself.
+The worm was supposed to occupy little computer operation time, and thus not interfere with normal
+use of the computers. Morris programmed the worm to make it difficult to detect and read, so that
+other programmers would not be able to "kill" the worm easily.
+...
+Morris also wanted to ensure that the worm did not copy itself onto a computer that already had a
+copy. Multiple copies of the worm on a computer would make the worm easier to detect and would bog
+down the system and ultimately cause the computer to crash. Therefore, Morris designed the worm to
+"ask" each computer whether it already had a copy of the worm. If it responded "no," then the worm
+would copy onto the computer; if it responded "yes," the worm would not duplicate. However, Morris
+was concerned that other programmers could kill the worm by programming their own computers to
+falsely respond "yes" to the question. To circumvent this protection, Morris programmed the worm to
+duplicate itself every seventh time it received a "yes" response. As it turned out, Morris
+underestimated the number of times a computer would be asked the question, and his one-out-of-seven
+ratio resulted in far more copying than he had anticipated. The worm was also designed so that it
+would be killed when a computer was shut down, an event that typically occurs once every week or
+two. This would have prevented the worm from accumulating on one computer, had Morris correctly
+estimated the likely rate of reinfection.
+...
+On November 2, 1988, Morris released the worm from a computer at the Massachusetts Institute of
+Technology. MIT was selected to disguise the fact that the worm came from Morris at Cornell. Morris
+soon discovered that the worm was replicating and reinfecting machines at a much faster rate than
+he had anticipated. Ultimately, many machines at locations around the country either crashed or
+became "catatonic." When Morris realized what was happening, he contacted a friend at Harvard to
+discuss a solution. Eventually, they sent an anonymous message from Harvard over the network,
+instructing programmers how to kill the worm and prevent reinfection. However, because the network
+route was clogged, this message did not get through until it was too late. Computers were affected
+at numerous installations, including leading universities, military sites, and medical research
+facilities. The estimated cost of dealing with the worm at each installation ranged from $200 to
+more than $53,000.
+...
+Morris was found guilty, following a jury trial, of violating 18 U.S.C. Sec. 1030(a)(5)(A). He was
+sentenced to three years of probation, 400 hours of community service, a fine of $10,050, and the
+costs of his supervision.
