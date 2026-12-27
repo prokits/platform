@@ -35,7 +35,10 @@ The robotics course has its practice arena. The Linux course has a **machine roo
 | An open disk | The same drive widened to show the filesystem's books, journal and block sockets together. The books have a spine and the journal has rings | `--crate` tones, blue covers |
 | A journal entry | A white name label paired with a yellow inode size tag. A green seal with a tick marks a commit. Replay carries the pair into the books | `--surface`, `--mark`, green |
 | File contents | A batch of cyan tiles with short ink lines. Matching seats in kernel memory and on the open disk show where the bytes are | cyan, ink |
-| Memory | A strip of numbered page tiles; a process's view of memory is a violet ghost strip above it, linked to the real tiles | ink tiles, violet for virtual |
+| Virtual memory | A strip of numbered pages above a process. A separate pair of counters shows its address space and the part in RAM | violet for the process's view, ink counters |
+| A page table | One row per page, with a seat for a frame number and a mark for write access. A cord joins a filled seat to a frame. Two tables can face the same bank | white rows, violet page numbers, cyan cords, yellow for the selected row |
+| A page frame | A numbered case in RAM. The number stays put when the kernel copies the contents into a free case | ink case, cyan contents, green for the completed write |
+| The processor at a page fault | The same switch and shutter as at a system call. A pause mark holds the write above the shutter while the fault passes through. The same instruction runs again after repair | yellow for a fault, green for a retry, red only for an error |
 | A machine (`gull`, `desk`, the router) | A vented server case with a name plate, address and receive lamp | `--surface` with edge, blue for the sender |
 | The network | A track on the table with a socket for each machine. A router has a separate socket for each network | ink track, cyan sockets |
 | An encrypted connection | A cutaway sleeve closes over the track, with a collar at each end. We can see the messages inside | cyan |
@@ -318,15 +321,34 @@ Replay the same scene with a different pathname. `openat` is call 295, not the o
 
 **Fallback.** A five-panel still, and strace on `cat` in the same lesson.
 
-### V12 `page-fault`: A page fault, then copy-on-write (18.1, step 5, 80 s)
+### V12 `page-fault`: A page fault, then copy-on-write (18.1, step 5, 108 s)
+
+[Film](../../../public/media/video/linux-page-fault.mp4) | [Poster](../../../public/media/video/linux-page-fault.jpg) | [Captions](../../../video/src/videos/linux-page-fault/captions.json)
+
+On `gull` (Debian 13, 32-bit x86), 60 MB spans 15,360 pages of 4,096 bytes. Before the writes, `VmSize` was 64,276 kB and `VmRSS` was 1,084 kB. Afterwards `VmRSS` was 62,924 kB. The film rounds the readouts to 64, 1 and 62 MB. The child took 2,561 faults in all, 2,560 for the pages it wrote. The extra fault is not another copied page.
+
+The four pages stand for part of the new private, writable region. The frame numbers and sample bytes illustrate the mapping, not a dump of RAM. `buf` stands for the address returned by the allocator. The empty rows show missing translations, not a claim that Linux has already allocated all the page tables. Unlike the system call in V11, a repaired fault resumes at the instruction that stopped. Only the child's entry becomes writable here.
 
 | # | Time | Picture | Caption |
 |---|---|---|---|
-| 1 | 0 to 12 | A process with a violet strip of virtual pages above a row of physical page tiles; a page table between them with some lines drawn | "Each process sees its own virtual addresses. A page table maps them to real memory." |
-| 2 | 12 to 28 | The process touches a page with no line: the processor stops it (a red flash); the kernel takes a free tile, zeroes it, draws the line; the process continues | "Touching an unmapped page causes a page fault. The kernel finds memory, maps it, and the process carries on, unaware." |
-| 3 | 28 to 44 | `fork`: a child appears with its own page table, every line pointing at the parent's tiles, now marked read-only | "After fork, parent and child share every page, marked read-only. Nothing is copied yet." |
-| 4 | 44 to 62 | The child writes to one page: fault; the kernel copies that one tile, points the child's line at the copy, and makes both writable | "When one of them writes, the kernel copies that page alone. This is copy-on-write." |
-| 5 | 62 to 80 | Counter: pages shared vs copied, after `execve` all the child's lines are dropped | "Most children call exec soon after fork, so most pages are never copied at all." |
+| 1 | 0 to 5.5 | On `gull`, `report` requests 60 MB through `malloc`. Five frames are free | "When does report get the 60 MB it requests?" |
+| 2 | 5.5 to 11.5 | Show `buf` and extend the violet strip. `VmSize` reads 64 MB, `VmRSS` still reads 1 MB | "It gets an address at once. No new frames in RAM." |
+| 3 | 11.5 to 17 | Four rows appear under the strip. Each has an empty seat for a frame number | "One row per page. These pages have no frames yet." |
+| 4 | 17 to 23 | Close in on the write and pick out page 2 and its row in yellow | "report tries to write A. The processor checks page 2." |
+| 5 | 23 to 29 | A pause mark holds the instruction above the shutter. The fault sits beneath it | "No frame. The processor pauses the write: a page fault." |
+| 6 | 29 to 35.5 | Pass the fault through the shutter. Switch modes and check the address range | "In kernel mode, the same processor checks: does this address belong to report?" |
+| 7 | 35.5 to 42 | Fill frame 42 with zeros. Seat 42 in row 2 and connect it to the frame | "Yes. The kernel zeroes a free frame and records its number." |
+| 8 | 42 to 48 | Return to user mode. Run the paused instruction again and show `A` in frame 42 | "The processor retries the write. It works. report notices nothing." |
+| 9 | 48 to 54 | Fill the other sample rows. After 60 MB of writes, `VmRSS` reads 62 MB | "Each first write brings a page into RAM. That's 15,360 faults." |
+| 10 | 54 to 60 | `fork` brings up a second process, strip and table. Mark both sets of rows read-only | "report calls fork. The child gets its own page table." |
+| 11 | 60 to 66 | Compare the two sets of cords. Frame 43 is still free | "Both tables share the same frames. No data pages are copied." |
+| 12 | 66 to 72 | The processor finds frame 42 but cannot write `B`. Pause and switch modes again | "The child's write hits a read-only row. Another page fault." |
+| 13 | 72 to 78 | Copy the contents of 42 into 43. Move only the child's second cord and mark that row writable | "The kernel sees a shared page and copies only that frame." |
+| 14 | 78 to 84 | In user mode the child writes `B` in 43. Frame 42 still holds `A` | "The child retries on its writable copy. The parent keeps A." |
+| 15 | 84 to 90 | Compare 2,560 pages written with 2,561 faults. Mark one sixth of the 60 MB as copied | "The child wrote 10 MB. The other 50 MB stayed shared." |
+| 16 | 90 to 96 | Revisit V6. `bash 709` becomes `ls 709` and releases its old mappings. `bash 526` keeps its frames | "Most children call exec straight away. Almost nothing gets copied." |
+| 17 | 96 to 102 | Put the empty and read-only rows side by side. Reserve red for an address outside the process | "An address outside the program's memory causes a segmentation fault." |
+| 18 | 102 to 108 | Compare zeroing a free frame with copying a shared one. Both end with a retry | "For both writes, the processor retries the same instruction." |
 
 **Fallback.** `<MemoryMap>` (section 5.2) on the learner's own processes.
 
