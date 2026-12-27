@@ -1,0 +1,266 @@
+import { AnswersByChapter, FirstAttempt } from "./answers-by-chapter";
+
+<Lesson machine>
+
+<Step>
+
+## Extra spaces
+
+The radio log has several spaces between words. You want `tr` to turn each run of spaces into one space.
+
+<MachineAnswer compute="squeeze" kind="text" exact hint="Search the manual for squeeze. Give the short form, including the hyphen." explain={<>For finding an option in the manual, revisit <See item="command-line/first-commands" />.</>}>
+
+Which short option does that on gull?
+
+</MachineAnswer>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## A label printed twice
+
+```bash
+tag='low tide'
+printf '%s\n' "$tag" $tag |
+  wc -l
+```
+
+<Quiz>
+
+How many lines does `wc` count?
+
+<Option feedback="The quotes in the assignment do not protect the second expansion. It gives `printf` two words.">`2`</Option>
+<Option correct>`3`</Option>
+<Option feedback="Only the second expansion splits. The first passes the space inside a single argument.">`4`</Option>
+
+<Explain>
+
+`printf` gets `low tide`, `low` and `tide`. Follow the expansions in <See item="bash/expansion-and-quoting" />.
+
+</Explain>
+
+</Quiz>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## Which editor runs?
+
+<MachineAnswer compute="editor" kind="path" hint="Follow each link with ls -l until the first character is a dash." explain={<>For the difference between a link and its target, revisit <See item="filesystem/inodes-and-links" />.</>}>
+
+Follow the symbolic links from `/usr/bin/vi` on gull. What is the absolute path of the executable at the end of the chain?
+
+</MachineAnswer>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## Two names in an empty directory
+
+```bash
+touch ledger
+ln ledger spare
+chmod 640 ledger
+chmod g+w spare
+stat -c %a ledger
+```
+
+<Quiz>
+
+Which mode does `stat` print?
+
+<Option feedback="A separate copy could keep its old mode. Both names here refer to one inode.">`640`</Option>
+<Option feedback="That would replace group read with write. The plus sign keeps the existing read bit.">`620`</Option>
+<Option correct>`660`</Option>
+
+<Explain>
+
+The mode belongs to the inode in <See item="filesystem/inodes-and-links" />. See how `+` changes it in <See item="permissions/chmod-chown-umask" />.
+
+</Explain>
+
+</Quiz>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## The scheduler
+
+Several processes can have the name `cron`. The one that starts scheduled jobs is itself a child of PID 1.
+
+<MachineAnswer compute="scheduler" hint="Ask ps for pid, ppid and comm. Look for 1 in the parent column, not the first column." explain={<>For tracing a process to its parent, revisit <See item="processes/process-basics" />.</>}>
+
+What is the PID of that `cron` process on your machine?
+
+</MachineAnswer>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## Two destinations
+
+In a scratch directory, both names start out unused.
+
+```bash
+printf old > buoy
+printf sent > buoy > radio
+wc -c < buoy
+```
+
+<Quiz>
+
+How many bytes does `wc` count?
+
+<Option correct>`0`</Option>
+<Option feedback="The last redirection decides where the bytes go, but bash has already opened and emptied `buoy`.">`3`</Option>
+<Option feedback="Two redirections do not duplicate a write. Only `radio` receives the four bytes of `sent`.">`4`</Option>
+
+<Explain>
+
+By the time `printf` runs, descriptor 1 points at `radio`. Trace the order in <See item="text-processing/streams-and-redirection" />.
+
+</Explain>
+
+</Quiz>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## Repeated attempts
+
+`~/dispatch/attempts.csv` records one transmission attempt per line. A batch can switch routes or succeed later.
+
+<MachineAnswer compute="retries" hint="Keep only rows ending in ,radio,retry. Count distinct values in the first column, not rows." explain={<>For counting a value once even when its rows are apart, revisit <See item="text-processing/sort-cut-uniq" />.</>}>
+
+How many different batches have at least one `retry` on the `radio` route?
+
+</MachineAnswer>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## A missing receipt
+
+This command kills the child shell. Keep the single quotes intact.
+
+```bash
+bash -c '
+  trap "echo filed" EXIT
+  kill -KILL $$
+'
+echo "$?"
+```
+
+<Quiz>
+
+Apart from the shell's `Killed` message, what appears?
+
+<Option feedback="The signal number is 9. The parent shell adds 128 when a signal ends the child.">Only `9`</Option>
+<Option correct>Only `137`</Option>
+<Option feedback="An explicit `exit 137` would run the trap. KILL gives the child no chance to run it.">`filed`, then `137`</Option>
+
+<Explain>
+
+The parent reports the signal even though the child cannot report anything. Revisit <See item="processes/signals" /> and the exit trap in <See item="bash/robust-scripts" />.
+
+</Explain>
+
+</Quiz>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## The next shift
+
+At gull's bash prompt:
+
+```bash
+slot=night
+echo noon | read -r slot &&
+  echo "$slot"
+echo "$slot"
+```
+
+<Quiz>
+
+What do the two commands that print `slot` show, in order?
+
+<Option feedback="The pipe ends at `read`. The command after `&&` runs in the original shell, outside the pipeline.">`noon`, then `night`</Option>
+<Option feedback="`read` succeeds, but it changes a copy of `slot`. Success does not copy the value back.">`noon`, then `noon`</Option>
+<Option correct>`night`, then `night`</Option>
+
+<Explain>
+
+Both expansions see the original value. Follow a variable across a pipe in <See item="bash/loops-functions-arrays" />.
+
+</Explain>
+
+</Quiz>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## The scheduled dispatch
+
+Pat left `~/dispatch/post` in your home directory. At your prompt, `bash ~/dispatch/post 42 ~/dispatch` writes `gull learner 42` to `~/dispatch/42.txt`. Try the default output directory with cron's search path and account settings:
+
+```bash
+env -i SHELL=/bin/sh \
+  PATH=/usr/bin:/bin \
+  HOME="$HOME" \
+  LOGNAME=learner \
+  /bin/sh -c \
+  '$HOME/dispatch/post 42'
+```
+
+<TaskCheck lab="post">
+
+Make `~/dispatch/post N` write `gull learner N` to `~/dispatch/out/N.txt` from any directory, without `sudo` in the job or world-writable files or directories. The check runs two new batches as `learner` and removes their labels.
+
+</TaskCheck>
+
+<Hints>
+<Hint>Read `~/dispatch/post`. Compare the two calls, including who opens the script and where the label goes. Repeat the scheduled call after each change.</Hint>
+<Hint>Compare `ls -l ~/dispatch/post`, `command -v station-label` and `ls -ld ~/dispatch/out` with the path named in each error. Revisit <See item="bash/environment-and-path" /> and <See item="permissions/permission-bits" />.</Hint>
+<Hint>Run `chmod u+x ~/dispatch/post`. In `nano ~/dispatch/post`, replace `station-label` with `/usr/local/bin/station-label`. Root owns the output directory, so run `sudo chown learner ~/dispatch/out` once at the prompt. The password is `gull-lab`.</Hint>
+</Hints>
+
+<FirstAttempt />
+<AnswersByChapter />
+
+<Recap>
+
+You can inspect files and processes on a Linux machine, turn data into reports and repair scripts that fail outside your shell. Administration starts with the services Linux runs at boot in <See item="systemd/units-and-targets" />.
+
+</Recap>
+
+</Step>
+
+</Lesson>
