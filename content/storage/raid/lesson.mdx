@@ -1,0 +1,400 @@
+import { SecondFailure } from "./second-failure";
+
+<Lesson machine>
+
+<Step>
+
+A disk dies while the station's archive is in use. What goes on working, for how long, and what is lost?
+
+In June 1988 three people in Berkeley compared one large disk of a mainframe with many small ones made for personal computers. The large one failed about once in 30,000 hours, which is more than three years. Then they did the sum for a hundred small ones: "30,000/100 = 300 hours, or less than 2 weeks". {/* F-A61 */} So they looked for ways to lose a disk and no files. The title of their paper gave these a name, <Term def="Redundant array of inexpensive disks: several disks that work as one, in most forms with something to spare when one of them fails.">RAID</Term>.
+
+The simplest way is an old one, the mirror: two disks, and every block is written to both.
+
+<Quiz>
+
+Today about 1.3 of 100 disks fail within a year. {/* F-A64 */} The archive's disk gets a second one as its mirror. How often will somebody have to replace a disk in this server?
+
+<Option feedback="They do not share the work. Every block is written to both, so neither has less to write.">Half as often as before</Option>
+<Option feedback="That is how often the first one fails. Now there is another one that can.">As often as before</Option>
+<Option correct>Twice as often as before</Option>
+<Option feedback="That is how often the files are lost. A dead disk has to be replaced even if nobody misses a file.">Hardly ever. Both would have to fail at once</Option>
+
+<Explain>
+
+A mirror makes no disk live longer. With two of them, one fails twice as often. What changes is what happens then.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Two halves of one disk
+
+First, what this exercise is not. gull has no third disk, so both halves of your mirror will be partitions of `sdb`. If `sdb` dies, both are gone. You learn the commands here and protect nothing. On a server each half is a disk of its own, and the rest is the same.
+
+```bash
+sudo sfdisk --append --no-reread --force /dev/sdb <<END
+3: size=64M, name=left
+4: size=64M, name=right
+END
+```
+
+The numbers `3:` and `4:` make them `sdb3` and `sdb4`, whatever else is on the disk. The kernel has to hear of them, too:
+
+```bash
+sudo partx -u --nr 3:4 /dev/sdb
+```
+
+The program for arrays is `mdadm`. It asks two questions: answer both with `y`.
+
+```bash
+sudo mdadm --create /dev/md0 --level=1 \
+  --raid-devices=2 /dev/sdb3 /dev/sdb4
+```
+
+<Try>Then look at `/proc/mdstat`, and at what the kernel thinks of it: `sudo dmesg | tail -n 8`.</Try>
+
+```console
+learner@gull:~$ cat /proc/mdstat
+[...]
+md0 : active raid1 sdb4[1] sdb3[0]
+      64512 blocks super 1.2 [2/2] [UU]
+[...]
+```
+
+Two halves wanted and two there, both `U` for up. `/dev/md0` is a block device like any other, with room for one half. The kernel has noticed what kind of mirror this is: "True protection against single-disk failure might be compromised."
+
+<Reveal label="What the two questions are about">
+
+- **The bitmap** is a list of the regions that are being written. After a power cut the halves may differ there, and only there does md have to compare them.
+- **The metadata** are md's own notes: which array this is, and which half. They lie in the first MiB of each half, and some boot loaders stumble over them. gull does not start from this array.
+
+</Reveal>
+
+<Reveal label="If sdb3 is there already, or gone again">
+
+- You have made it before: keep it. `cat /proc/mdstat` shows whether the array is there too, maybe as `md127`. Use that name then, wherever this lesson says `md0`.
+- After a reload of the page all of `sdb` is as it was before this lesson. Begin with this step.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Something to lose
+
+```bash
+sudo mkfs.ext4 -L pair /dev/md0
+sudo mkdir -p /srv/pair
+sudo mount /dev/md0 /srv/pair
+sudo chown learner: /srv/pair
+cp /var/lib/station/readings/20??-??-??.csv /srv/pair/
+```
+
+And something that uses it. This loop runs in the background and writes the time once a second:
+
+```bash
+while sleep 1; do date +%T; done > /srv/pair/clock &
+```
+
+<Quiz>
+
+In a moment `sdb4` will fail, while the loop is writing. What will you still be able to do in `/srv/pair`?
+
+<Option feedback="ext4 does that when it hears of an error. But md hears of it first, and `md0` goes on with the other half.">Read everything, but not write until there is a second half again</Option>
+<Option feedback="So it is with RAID 0, which cuts the files into pieces and spreads them over the disks. Here each half has all of them.">Read about half of the files</Option>
+<Option correct>Read and write everything</Option>
+<Option feedback="The filesystem lies on `md0`, and that stays. Which halves are behind it, only md knows.">Nothing until it has been mounted again</Option>
+
+<Explain>
+
+Now try it. `mdadm` can declare a half dead, and md then treats it as it would treat a disk that no longer answers:
+
+```bash
+sudo mdadm /dev/md0 --fail /dev/sdb4
+```
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## One disk less
+
+<DiskMap disk="sdb" gate="degraded" />
+
+The kernel has written into your terminal, and the loop has noticed nothing:
+
+```console
+learner@gull:~$ sudo mdadm /dev/md0 --fail /dev/sdb4
+[...] md/raid1:md0: Disk failure on sdb4, disabling device.
+[...] md/raid1:md0: Operation continuing on 1 devices.
+learner@gull:~$ tail -n 2 /srv/pair/clock; date +%T
+09:02:17
+09:02:18
+09:02:19
+learner@gull:~$ grep -A 1 ^md /proc/mdstat
+md0 : active raid1 sdb4[1](F) sdb3[0]
+      64512 blocks super 1.2 [2/1] [U_]
+```
+
+It goes on like this until the other half fails too. And who will tell you to hurry? The files look as they always did. `mdmonitor` looks at the array once a minute. When it finds this, it tries to send root a mail:
+
+```console
+learner@gull:~$ sudo journalctl -u mdmonitor -n 2 -o cat
+mdadm: Fail event detected on md device /dev/md0, component device /dev/sdb4
+sh: 1: /usr/sbin/sendmail: not found
+```
+
+gull has no program that sends mail. So half of a mirror can be missing for months, and nobody knows. On your own server send yourself a test, before you need it: `sudo mdadm --monitor --scan --oneshot --test`.
+
+</Step>
+
+<Step>
+
+## A new half
+
+On a server you would pull out the dead disk and put in a new one. Here `sdb4` plays the new one: take it out of the array, and wipe md's notes from it.
+
+```bash
+sudo mdadm /dev/md0 --remove /dev/sdb4
+sudo mdadm --zero-superblock /dev/sdb4
+echo 3000 | sudo tee /proc/sys/dev/raid/speed_limit_max
+sudo mdadm /dev/md0 --add /dev/sdb4
+```
+
+The third line is for you. md may now copy only 3,000 kB a second. Otherwise these 63 MB would be done in less than a second, before you could look.
+
+```console
+learner@gull:~$ grep -A 2 ^md /proc/mdstat
+md0 : active raid1 sdb4[2] sdb3[0]
+      64512 blocks super 1.2 [2/1] [U_]
+      [=====>...............]  recovery = 29.1% (19072/64512) finish=0.2min speed=3178K/sec
+```
+
+<Try>Watch it for a while. Then write 200000, the old value, into the same file. When both halves are up, look at the end of `clock` and stop the loop with `kill %1`.</Try>
+
+<NumericAnswer answer={27.8} unit="hours" tolerance={0.8} hint="20 TB are 20,000,000 MB. An hour has 3,600 seconds." explain="100,000 seconds, almost 28 hours. And that is if nobody else wants anything from the array: md steps back when programs read and write.">
+
+A real one: the disk has 20 TB, and md copies 200 MB a second. How many hours is the other half alone?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## While the other one is alone
+
+<Try>Begin with a mirror of two disks, as it stands here. Then look for what brings the second number to one in 100.</Try>
+
+{/* F-A61, F-A64 */}
+<SecondFailure />
+
+One in 930,000 per year, for two disks and 28 hours. That sounds like never. Look at what the sum leaves out:
+
+- **It takes the two disks for strangers.** Yours came in one box, and have run for the same hours, in the same heat, on the same power supply.
+- **It counts dead disks only.** But the copy reads every block of the last good disk, and some of those nobody has read for years. One that cannot be read any more, and there is no second one to ask.
+- **It assumes that somebody notices.** Set the time to a year: one in 3,000.
+
+<Reveal label="More than two disks">
+
+Four disks of 4 TB each:
+
+| Level | What is on them | May fail | Room |
+|---|---|---|---|
+| 0 | Pieces of the files, nothing twice | None | 16 TB |
+| 1 | Every disk has everything | Any three | 4 TB |
+| 10 | Two mirrors, the files spread over both | One of each mirror | 8 TB |
+| 5 | Pieces, and one sum for every three | Any one | 12 TB |
+| 6 | Pieces, and two different sums | Any two | 8 TB |
+
+Level 6 is for the hours of this step: during the copy another one may fail. The sum of level 5 is XOR, and the shell can do it. Say the pieces are 90, 60 and 17, and the disk with the 60 dies:
+
+```console
+learner@gull:~$ echo $((90 ^ 60 ^ 17))
+119
+learner@gull:~$ echo $((90 ^ 17 ^ 119))
+60
+```
+
+A RAID controller does the same on a card of its own, and Linux sees a single disk. Then `/proc/mdstat` is empty, and you need the card's own program to learn that a disk is missing.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Two answers
+
+To find such blocks in time, md should read both halves now and then and compare them. The timer for it came by itself with the array, and has a date:
+
+```console
+learner@gull:~$ systemctl status mdcheck_start.timer | grep Trigger:
+    Trigger: Sun 2027-02-07 21:14:57 UTC; 1 month 3 days left
+```
+
+By hand:
+
+```bash
+echo check | sudo tee /sys/block/md0/md/sync_action
+cat /sys/block/md0/md/mismatch_cnt
+```
+
+0 means no difference. Now a bit flips, as in <See item="storage/xfs-and-btrfs" />. `~/halves` shows what each half has of a file, and changes one if you name it. Read the script first, then:
+
+```console
+learner@gull:~$ cp /var/lib/station/readings/2026-12-25.csv ~/day.csv
+learner@gull:~$ cp ~/day.csv /srv/pair/
+learner@gull:~$ sudo ~/halves /srv/pair/day.csv /dev/sdb3
+sdb3: 2026-12-25T12:00:00Z,51.2,15.4
+sdb4: 2026-12-25T12:00:00Z,11.2,15.4
+learner@gull:~$ cmp ~/day.csv /srv/pair/day.csv
+/home/learner/day.csv /srv/pair/day.csv differ: byte 229050, line 4322
+```
+
+The right wind is on `sdb4`, and you get the other. md read from the first half and saw no reason to doubt it. After another `check`, `mismatch_cnt` is 128: in one piece of 128 sectors something differs.
+
+<Quiz>
+
+`repair` in place of `check` makes the halves equal. Which wind will the file have then?
+
+<Option feedback="How would md know that 11.2 is the right one? There is no checksum, and to md it is a block and not a wind.">11.2. The half that is right wins</Option>
+<Option correct>51.2</Option>
+<Option feedback="That would be careful. But md keeps no list of blocks in doubt, and it does what you ask.">Both, as before. md refuses, because it cannot know</Option>
+
+<Explain>
+
+Run it, and ask `sudo ~/halves /srv/pair/day.csv`. md has written the first half over the second, and the last good copy is gone. Had the bit flipped on `sdb4`, the same command would have mended it. Try that too, with a fresh copy of `day.csv`.
+
+Btrfs has a checksum and knows. With md you have to know it yourself, from a backup or from errors in `dmesg`. Then take the bad half out, wipe md's notes from it, and add it as a new one.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What it is called tomorrow
+
+After a restart this array would be `/dev/md127`. The <Term def="A small system in memory that the kernel starts first. It finds the disk with the real one. The chapter on starting a machine takes it apart.">initramfs</Term> puts it together, and has a copy of `mdadm.conf` that says nothing about it. A line in `/etc/fstab` with `/dev/md0` would lead nowhere. One with the UUID of the **filesystem** does not care.
+
+Write that line for `/srv/pair`, as in <See item="storage/filesystems-and-mounts" />. The array has a UUID of its own, for `mdadm.conf`:
+
+```bash
+lsblk -no UUID /dev/md0
+sudo mdadm --detail --scan |
+  sudo tee -a /etc/mdadm/mdadm.conf
+```
+
+The check takes one half away itself, reads the files and gives it back. The kernel's two lines will appear in the terminal; Enter brings the prompt back.
+
+<TaskCheck lab="pair">
+
+At `/srv/pair` there is a mirror with both halves up and the station's daily files on it. One half has failed, and another has come in for it. gull mounts it at every start, under whatever name, and starts without it too. `mdadm.conf` knows the array.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Most of it is done. Compare what the check says with `cat /proc/mdstat`, `findmnt /srv/pair` and the last lines of `/etc/fstab` and `/etc/mdadm/mdadm.conf`.</Hint>
+
+<Hint>There are two UUIDs. `lsblk -f /dev/sdb` shows both: the array's beside `sdb3` and `sdb4`, the filesystem's beside `md0`. `/etc/fstab` wants the second, and `nofail` among the options. If a daily file is not the station's, copy it again.</Hint>
+
+<Hint>
+
+The line, with your UUID in place of the dots, and its test:
+
+```ini
+UUID=... /srv/pair ext4 defaults,nofail 0 2
+```
+
+`sudo systemctl daemon-reload` (some seconds), then `sudo findmnt --verify`. If a half is missing, repeat the step "A new half".
+
+</Hint>
+
+</Hints>
+
+<Reveal label="Three restarts, if you have a few minutes">
+
+`sudo update-initramfs -u` gives the initramfs the new `mdadm.conf`. It takes about a minute, and so does `sudo reboot`. This is what came of it here:
+
+| In `mdadm.conf` | Array | `mdmonitor` |
+|---|---|---|
+| No line | `md127` | Finds `md127` |
+| The line | `md127` | Cannot open `md0` |
+| The line, and a new initramfs | `md0` | Finds `md0` |
+
+`/srv/pair` was mounted each time. In the third case `mdmonitor` first reports that `/dev/md/md0` has disappeared, a name that never was there. Then it finds the array and watches it.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What it is not
+
+<Sort
+  buckets={["The mirror is enough", "It takes a backup"]}
+  items={[
+    { text: "One of the two disks dies", bucket: "The mirror is enough" },
+    { text: "Somebody runs rm in the wrong directory", bucket: "It takes a backup" },
+    { text: "A faulty power supply burns both disks", bucket: "It takes a backup" },
+    { text: "A cable to one disk comes loose", bucket: "The mirror is enough" },
+    { text: "A stranger encrypts all files and wants money", bucket: "It takes a backup" },
+  ]}
+  explain="md writes what it is told, to both halves, at the same moment: also an `rm`, and also what a stranger has made of your files. A mirror keeps a server running when a disk or its cable fails. It has no yesterday."
+>
+
+Five accidents on a server with a mirror. What gets the files back?
+
+</Sort>
+
+For the other three you need a copy with an age, in another place: <See item="backups/backup-failures" />.
+
+This chapter began with `lsblk` and an empty `sdb`. If you have come through all of it in one go, it looks like this now:
+
+```console
+learner@gull:~$ lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS
+NAME              SIZE TYPE  MOUNTPOINTS
+sda                 2G disk  /
+sdb                 1G disk
+├─sdb1            128M part
+│ └─data-archive  420M lvm   /srv/archive
+├─sdb2            384M part
+│ └─data-archive  420M lvm   /srv/archive
+├─sdb3             64M part
+│ └─md0            63M raid1 /srv/pair
+└─sdb4             64M part
+  └─md0            63M raid1 /srv/pair
+[...]
+```
+
+Two partitions that make one large volume, and two that hold the same.
+
+<Recap>
+
+- A mirror has every block twice. When a disk dies, reading and writing go on, and nobody notices. So make sure that somebody is told.
+- The time until the new half is complete is the dangerous one: everything depends on one disk, and all of it has to be read.
+- `check` finds halves that differ. md cannot know which one is right, and `repair` takes the first.
+- Names such as `md0` change. `/etc/fstab` gets the UUID of the filesystem.
+- A mirror is no backup.
+
+</Recap>
+
+You know now how readings outlive a disk. But nobody outside of gull can get at them yet. <See item="networking/addresses-and-routes" start /> begins with the way out.
+
+</Step>
+
+</Lesson>
