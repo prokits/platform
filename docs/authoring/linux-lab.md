@@ -30,6 +30,9 @@ that opens one.
 | `<MachineAnswer compute="NAME">` | A question whose answer `answer_NAME` works out on the learner's machine. `kind`: `number` (default), `text` or `path`. `tolerance` for numbers that move, `unit`, `exact` when capitals matter (an option, a file name), `hint`, `explain` (backticks work in both). After three misses the answer is shown. |
 | `<Hints>` with three `<Hint>`s | Where to look, what to look for, the step itself. Goes under the task. |
 | `<CommandParts parts caption />` | One line from a terminal taken apart: a command line, a prompt, a line of `ls -l`. Each part is `{ text, label, note }`; leave `label` out for text that needs no name. |
+| `<KeyPath start="cat" />` | Model a keypress with `cat` (default) or `bash`. Live settings come from `stty`. With `gate`, enter a non-empty line and follow it through the model. |
+| `<InodeView directory="/home/learner/links" />` | Follow up to eight names. Optional `names` is an array of basenames. With `gate`, give one file two visible names. |
+| `<PipelineView command="…" examples={["…"]} directory="…" />` | Run one foreground pipeline of up to six commands as learner and replay the trace. Defaults to the gale example in `/var/lib/station/readings`. With `gate`, run at least two stages without diagnostics and reach the end of the replay. |
 
 A task goes in a step of its own, with no other question. The terminal is about 80 columns wide at 1280 px and 48 on a
 phone, so keep the lines of files you put on the machine to 72 columns or fewer.

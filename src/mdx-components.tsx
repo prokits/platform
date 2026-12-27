@@ -14,6 +14,9 @@ import { Article } from "@/components/lesson/article";
 import { See } from "@/components/lesson/see";
 import { Sources } from "@/components/lesson/sources";
 import { CourseTimeline } from "@/components/linux/history/course-timeline";
+import { KeyPath } from "@/components/linux/key-path";
+import { InodeView } from "@/components/linux/inode-view";
+import { PipelineView } from "@/components/linux/pipeline-view";
 import { CommandParts } from "@/components/linux/command-parts";
 import { Hint, Hints } from "@/components/linux/machine/hints";
 import { MachineAnswer } from "@/components/linux/machine/machine-answer";
@@ -96,6 +99,12 @@ const components: MDXComponents = {
   Hint,
   // One line from a terminal, taken apart and labelled.
   CommandParts,
+  // A keypress model with live terminal settings.
+  KeyPath,
+  // Names and open descriptors tied to inodes in a live directory.
+  InodeView,
+  // Run a pipeline as learner and replay its system calls.
+  PipelineView,
   // Another item of the course by its number: "lesson 3.4".
   See,
   // Real hardware (optional in every lesson): quiet when no robot is connected.
