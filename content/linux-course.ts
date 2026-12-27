@@ -36,7 +36,7 @@ export const course: Course = {
       outcome: "After this chapter you can tell the history of Unix and Linux accurately, with dates and sources, and explain why today's systems look the way they do.",
       lessons: [
         { slug: "multics-to-unix", title: "Multics to Unix, 1964 to 1974", summary: "How a troubled giant project at MIT led two Bell Labs researchers to write a small system on a little-used PDP-7, and what made it different.", minutes: 18, kind: "article" },
-        { slug: "bsd-and-the-unix-wars", title: "Berkeley, AT&T and the Unix wars", summary: "How an antitrust ruling put Unix in universities, how Berkeley rebuilt it, and how a lawsuit nearly stopped free Unix in the early 1990s.", minutes: 16, kind: "article" },
+        { slug: "bsd-and-the-unix-wars", title: "Berkeley, AT&T and the Unix wars", summary: "How an antitrust settlement put Unix in universities, how Berkeley rebuilt it, and how a lawsuit nearly stopped free Unix in the early 1990s.", minutes: 16, kind: "article" },
         { slug: "gnu-and-free-software", title: "GNU and free software", summary: "Richard Stallman's plan for a free Unix, the licence that made it stick, and why by 1991 GNU had almost everything but a kernel.", minutes: 14, kind: "article" },
         { slug: "linux-1991", title: "Linux, 1991 to 1994", summary: "From a student's post about a hobby kernel to version 1.0: the first release, the name, the GPL, and the argument with Tanenbaum.", minutes: 18, kind: "article" },
         { slug: "distributions", title: "Distributions, from SLS to Ubuntu", summary: "Why nobody installs a kernel on its own, how Slackware, Debian and Red Hat began, and how the families you meet today grew from them.", minutes: 15, kind: "article" },
@@ -68,7 +68,7 @@ export const course: Course = {
         { slug: "regular-expressions", title: "Regular expressions", summary: "Write basic and extended regular expressions for grep, from anchors and character classes to groups and back-references.", minutes: 15, kind: "lab" },
         { slug: "sort-cut-uniq", title: "Sorting, columns and counting", summary: "Cut data into columns, sort by number and by key, count with uniq, and translate characters with tr.", minutes: 14, kind: "lab" },
         { slug: "sed-and-awk", title: "sed and awk", summary: "Edit streams with sed and compute with awk: substitutions, line ranges, fields, totals and group-by.", minutes: 15, kind: "lab" },
-        { slug: "data-report", title: "Project: a report from raw data", summary: "Answer five questions about a month of sensor data with pipelines, and write the results to a file.", minutes: 30, kind: "project" },
+        { slug: "data-report", title: "Project: a report from raw data", summary: "Write one program that reports on any directory of sensor files: totals, gales that cross midnight, gaps and broken lines. Then use it to find what nobody has noticed.", minutes: 30, kind: "project" },
       ],
     },
     {

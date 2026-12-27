@@ -79,7 +79,7 @@
         {
           "slug": "bsd-and-the-unix-wars",
           "title": "Berkeley, AT&T and the Unix wars",
-          "summary": "How an antitrust ruling put Unix in universities, how Berkeley rebuilt it, and how a lawsuit nearly stopped free Unix in the early 1990s.",
+          "summary": "How an antitrust settlement put Unix in universities, how Berkeley rebuilt it, and how a lawsuit nearly stopped free Unix in the early 1990s.",
           "minutes": 16,
           "kind": "article",
           "hardware": false
@@ -223,7 +223,7 @@
         {
           "slug": "data-report",
           "title": "Project: a report from raw data",
-          "summary": "Answer five questions about a month of sensor data with pipelines, and write the results to a file.",
+          "summary": "Write one program that reports on any directory of sensor files: totals, gales that cross midnight, gaps and broken lines. Then use it to find what nobody has noticed.",
           "minutes": 30,
           "kind": "project",
           "hardware": false
