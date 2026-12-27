@@ -35,6 +35,10 @@ The robotics course has its practice arena. The Linux course has a **machine roo
 | Memory | A strip of numbered page tiles; a process's view of memory is a violet ghost strip above it, linked to the real tiles | ink tiles, violet for virtual |
 | A machine (`gull`, `desk`, the router) | A vented server case with a name plate, address and receive lamp | `--surface` with edge, blue for the sender |
 | The network | A track on the table with a socket for each machine. A router has a separate socket for each network | ink track, cyan sockets |
+| An encrypted connection | A cutaway sleeve closes over the track, with a collar at each end. We can see the messages inside | cyan |
+| A key pair | Matching bars on a fixed private plate and a portable public card. A host key has a different pattern | ink and cyan |
+| A signature | A ticket bearing the signer's stamped pattern. Its notches fit the tabs on the data it signs, not those of a different session | white, orange stamp, yellow session tag |
+| Login | Two shutters on the server open onto the account name only after the signature passes | ink, green for entry, red for refusal |
 | A routing table | Two lines recessed into the kernel slab. A yellow strip picks out the matching route | `--wall`, `--mark` |
 | ARP | A question ticket for every neighbour, a single reply ticket with the hardware address | cyan, ink |
 | A parcel | A green IP packet sits in the recess of an orange Ethernet frame. The packet carries the destination IP address and a time to live counter. The frame carries the next machine's MAC address | green and orange as in `<WireView>` |
@@ -184,15 +188,30 @@ Follow the first packet for port 80, not a successful HTTP exchange. The names h
 
 **Fallback.** `<RouteTable>` and `<WireView>` (section 5.2) on the learner's own capture.
 
-### V8 `public-key-login`: Public-key login (12.2, step 3, 70 s)
+### V8 `public-key-login`: Logging in with a key (12.2, step 3, 75 s)
+
+[Film](../../../public/media/video/linux-public-key-login.mp4) | [Poster](../../../public/media/video/linux-public-key-login.jpg) | [Captions](../../../video/src/videos/linux-public-key-login/captions.json)
+
+Two signatures do different jobs. During key exchange, `gull` signs the exchange hash with its host private key. `desk` already has the corresponding public key in `known_hosts`. The first exchange hash becomes the session identifier. Later `desk` signs that identifier together with the login request, including the username and public key. The film shows the optional key offer first. When `desk` sends the signed request, we follow just the signature.
+
+The two short identifiers are invented. The tabs and the number on the stamp show which session the signature belongs to. They are not fields read out of a signature. The last scene assumes `stranger` already has a copy, not that anyone can read the messages on the encrypted track.
 
 | # | Time | Picture | Caption |
 |---|---|---|---|
-| 1 | 0 to 10 | `desk` holds a key pair: a private key (a key in a locked drawer) and a public key (an open padlock-shaped card). The public card is copied to `gull`'s `~/.ssh/authorized_keys` | "You make a key pair on desk. The public half goes to gull." |
-| 2 | 10 to 22 | An encrypted tunnel forms between the machines first (drawn as a tube); a session number appears on both ends | "SSH first sets up an encrypted channel. Both ends now share a session identifier." |
-| 3 | 22 to 40 | `desk` writes the session identifier and its user name on a card and stamps it with the private key, which never leaves the drawer | "desk signs data that includes the session identifier, with the private key." |
-| 4 | 40 to 56 | The stamped card goes through the tunnel; `gull` checks the stamp against the public card from `authorized_keys`; it matches; the door opens | "gull checks the signature with the public key it already has. It matches: you are in." |
-| 5 | 56 to 70 | A replay: someone copies the stamped card and tries it on a new connection with a different session number; it fails | "The private key never travels. A copied signature is useless, because the next session has a different identifier." |
+| 1 | 0 to 5.5 | Type `ssh gull` on `desk` (`10.20.0.3`). The private plate stays under its case throughout | "How can you log in without sending your private key?" |
+| 2 | 5.5 to 10.5 | Go back to setup. The cyan card slides out below the private plate. Show `~/.ssh/id_ed25519`, `~/.ssh/id_ed25519.pub` and the public key text | "First, you make a key pair on desk." |
+| 3 | 10.5 to 16 | Slide a duplicate into `~/.ssh/authorized_keys` on `gull` (`10.20.0.2`). Both originals stay on `desk` | "You copy the public key to gull once." |
+| 4 | 16 to 22.5 | At login the host signature travels towards `desk`. Check its distinct pattern against the key in `~/.ssh/known_hosts` | "Is this gull? desk checks the signature using the host key in known_hosts." |
+| 5 | 22.5 to 28.5 | A sleeve covers the track. Matching yellow tags at both ends read `9c41 e0…` | "SSH encrypts the connection. Both ends get the same session identifier." |
+| 6 | 28.5 to 33.5 | An orange tray carries `learner` and the public card through the sleeve | "desk sends the username and public key." |
+| 7 | 33.5 to 38.5 | Highlight the stored card beside the offered one | "gull finds that key in learner's authorized_keys." |
+| 8 | 38.5 to 45 | On `desk` the `learner` ticket rises to fit the three tabs. An orange stamp appears below the fixed private plate | "The private key signs a request containing the session identifier and username." |
+| 9 | 45 to 50 | The stamped ticket marked `9c41 e0…` crosses the track | "desk sends the signature, not the private key." |
+| 10 | 50 to 55 | Below the public card on `gull` the ticket fits all three tabs. A green tick appears | "gull checks the signature with your public key." |
+| 11 | 55 to 61 | The shutters open on `learner`. Show the `Accepted publickey` entry from the log on `gull` | "It matches. That proves you hold the private key. You're in." |
+| 12 | 61 to 66 | A new sleeve joins `stranger` and `gull`. Both tags now read `2f7b 83…` and have two tabs | "A stranger connects and gets a fresh identifier." |
+| 13 | 66 to 70 | The same three-notched ticket travels from `stranger` to `gull`. It still reads `9c41 e0…` | "They send your old signature." |
+| 14 | 70 to 75 | The ticket tips away from the new tabs. A red cross appears and the case reads "Refused" | "The signature doesn't fit the new identifier." |
 
 **Fallback.** A two-panel still and the step's own `<Order>` question on the sequence.
 

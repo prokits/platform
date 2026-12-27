@@ -31,7 +31,14 @@ Place `ZombieEntry` on the kernel slab after the process closes its descriptors.
 
 ## Network
 
-- `ServerCase` is centred on its face, 462 px wide. Allow 147 px above the centre for the vents and 130 px below for the shadow. Pass `name` and `address`, `active` for the blue case and `receiving` for the yellow lamp.
+- `ServerCase` is centred on its face, 462 px wide. Allow 147 px above the centre for the vents and 130 px below for the shadow. Pass `name` and `address`, `active` for the blue case and `receiving` for the yellow lamp. Omit `address` for a machine with no known address.
 - Draw `NetworkTrack` behind the cases. Its `y` is the travel line. `sockets` holds the local x coordinates from left to right and `rise` takes the leads up behind the cases. Use two tracks ending under opposite sides of a router for separate networks.
 - `EthernetFrame` is a 952 by 356 px orange tray. Supply the next machine's short `name` and `mac`, or `name="next hop"` without `mac` if the address is unknown. Put `IpPacket` at (0, 0) inside it. Move both by moving the tray.
 - `IpPacket` takes the final `name`, `address` and initial `ttl`. Put a payload label at (-405, 79), aligned to the start, to the left of the counter. Animate `decrement` from 0 to 1 to roll the counter down once. For a frame change, draw the packet after the tray at the same origin and move only the tray. The colours match the course's live wire view.
+
+## Encrypted connections and signatures
+
+- Centre `SealedConnection` over `NetworkTrack`. Its `width` is the distance between the collar centres. Allow another 30 px at either end and 130 px below the travel line. Animate `seal` from 0 to 1, then draw messages on top, as if looking through a cutaway.
+- `KeyPlate` is a 462 by 108 px public card. Use `privateKey` for the fixed plate on the signing machine. Pass the same `pattern` (four bar heights, up to 62 px) to both halves and to their `Signature`. Use different patterns for different signers. For a host key, V8 uses `label="Host key"` and `[26, 60, 60, 26]`.
+- `Signature` is a 456 by 164 px ticket. Give it a short `label` identifying the signer or signed data. Use `stamped={false}` to show the request before signing. Optional `notches` are the x centres of 60 by 32 px cuts along its top edge, from left to right. V8 fits them to tabs on a session tag. A copied ticket keeps its original cuts. The label and cuts show what the signature covers, not bytes extracted from it.
+- In V8 the session tags and login shutters belong to the film. The shutters cover the address on `gull` and slide apart to reveal `learner` after verification.

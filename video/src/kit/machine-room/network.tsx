@@ -9,7 +9,7 @@ export function ServerCase({
   ...place
 }: Placement & {
   name: string;
-  address: string;
+  address?: string;
   active?: boolean;
   receiving?: boolean;
 }) {
@@ -23,18 +23,20 @@ export function ServerCase({
       />
       <rect
         x={-210}
-        y={-85}
+        y={address ? -85 : -47}
         width={420}
         height={94}
         rx={19}
         fill={room.panel}
       />
-      <Lettering x={0} y={-40} size={54} colour={room.panelInk}>
+      <Lettering x={0} y={address ? -40 : -2} size={54} colour={room.panelInk}>
         {name}
       </Lettering>
-      <Lettering x={0} y={55} size={57} colour={active ? room.bg : room.ink}>
-        {address}
-      </Lettering>
+      {address && (
+        <Lettering x={0} y={55} size={57} colour={active ? room.bg : room.ink}>
+          {address}
+        </Lettering>
+      )}
       <g transform="translate(0 -124)">
         <Solid
           face={room.wall}
