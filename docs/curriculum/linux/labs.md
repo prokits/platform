@@ -202,6 +202,7 @@ Interactives read the machine through these queries and nothing else. Each is re
 | `unit UNIT` | `<UnitGraph>` | learner | `systemctl show` and `list-dependencies` |
 | `disks` | `<DiskMap>` | root | `lsblk --json -O`, `pvs`, `vgs`, `lvs` as JSON, `/proc/mdstat` |
 | `routes`, `route-get DEST` | `<RouteTable>` | learner | `ip -json route`, `ip -json addr`, `ip -json route get DEST` |
+| `web URL` | `<DeskBrowser>` | learner | `curl -L -D … -o … -w …`, both files in base64 |
 | the path of a capture file | `<WireView file>` | root | The first 96 kB of the file, read in the page |
 | `ruleset` | `<NetfilterPath>` | root | `nft -j list ruleset`, with counters |
 | `x509 FILE...` | `<TlsChain>` | learner | `openssl x509 -text` for certificate files; private keys are refused |

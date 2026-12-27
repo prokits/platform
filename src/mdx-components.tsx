@@ -25,6 +25,7 @@ import { ProcessTree } from "@/components/linux/process-tree";
 import { UnitGraph } from "@/components/linux/unit-graph";
 import { CgroupTree } from "@/components/linux/cgroup-tree";
 import { DiskMap } from "@/components/linux/disk-map";
+import { DeskBrowser } from "@/components/linux/desk-browser";
 import { RouteTable } from "@/components/linux/route-table";
 import { WireView } from "@/components/linux/wire-view";
 import { ExpansionView } from "@/components/linux/expansion-view";
@@ -129,6 +130,7 @@ const components: MDXComponents = {
   CgroupTree,
   // What a path stands on: volumes, partitions, disks.
   DiskMap,
+  DeskBrowser,
   RouteTable,
   WireView,
   // Follow Bash expansions from the typed line to the program's arguments.
