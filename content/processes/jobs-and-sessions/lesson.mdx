@@ -1,0 +1,256 @@
+<Lesson machine>
+
+<Step>
+
+Can you bring the collector back and leave it running? Try from a second login on gull. Run `ssh localhost`. On the first connection to this lab machine, answer `yes` at the host key prompt. Wait for the password prompt and enter `gull-lab`.
+
+Run `sudo -v` and enter the password again if asked. That avoids a password prompt in the background. Run `sudo -u pat station-collect &`. Wait for the start message.
+
+```bash
+ps -C sudo,station-collect \
+  -o pid,ppid,sid,tty,comm
+f=/var/lib/station/readings/$(date +%F).csv
+tail -1 "$f"
+```
+
+<Try>Note the three PIDs. Repeat `tail` after ten seconds. Once the time advances, type `~.` at the fresh prompt to break the connection. Type it rather than pasting it. SSH recognises it only straight after `Enter`.</Try>
+
+Repeat `ps` at the original prompt. Which PIDs remain?
+
+</Step>
+
+<Step>
+
+## Two processes, one job
+
+Leave `sudo` out for a moment. Start a pipeline on the console. `&` gives you the prompt back. `$!` holds the PID of the last process in the most recent background pipeline.
+
+```console
+learner@gull:~$ sleep 90 | cat &
+[1] 672
+learner@gull:~$ echo "$!"
+672
+learner@gull:~$ jobs -l
+[1]+   671 Running                 sleep 90
+       672                       | cat &
+```
+
+Your numbers may differ. Bash calls this job `%1`. The kernel keeps its members together in a <Term def="Processes with a common group ID, which can receive a signal together.">process group</Term>.
+
+```bash
+ps -o pid,pgid,sid,tpgid,tty,stat,cmd
+```
+
+<Try>Match the two `PGID` values. `TPGID` identifies the terminal's one foreground group. While `ps` prints the list, which command has that group ID?</Try>
+
+<MachineAnswer compute="session" hint="Read the `SID` column on `ttyS0`. Compare it with the PID of the login shell." explain="The shell and both stages belong to the same session, even though the shell has its own process group.">
+
+What session ID (`SID`) do the processes on your console share?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Who can read the terminal?
+
+<Try>Run `fg %1` to bring the pipeline to the foreground. Press `Ctrl+Z` to stop it. Use `bg %1` to resume it in the background, then `fg %1` again. Press `Ctrl+C`.</Try>
+
+The terminal sends TSTP, then INT, to **both** processes in the foreground group. Use your job number if it differs.
+
+In the pipeline, `cat` reads a pipe. What if it tries to read the terminal instead?
+
+```console
+learner@gull:~$ cat &
+[1] 674
+learner@gull:~$ jobs -l
+[1]+   674 Stopped (tty input)     cat
+```
+
+The terminal sends SIGTTIN to the background group. Here background writes are allowed. Run `fg`, then press `Ctrl+C` to end `cat`.
+
+</Step>
+
+<Step>
+
+## Predict the result of a hangup
+
+Run `ssh localhost` again. The login shell leads a <Term def="A set of process groups with a common session ID. The session leader's PID is that ID.">session</Term>. Its **controlling terminal** is the one that directs signals to the foreground group.
+
+Start these in order. Leave the last one in the foreground.
+
+```bash
+sleep 501 &
+sleep 502 & disown
+nohup sleep 503 &
+setsid sleep 504 &
+sleep 505
+```
+
+`disown` removes a job from bash's list. `nohup` sets HUP to be ignored. `setsid` runs the command in a new session without a controlling terminal.
+
+<Sort
+  buckets={["Gone", "Still running"]}
+  items={[
+    { text: "501: &", bucket: "Gone" },
+    { text: "502: disown", bucket: "Still running" },
+    { text: "503: nohup", bucket: "Still running" },
+    { text: "504: setsid", bucket: "Still running" },
+    { text: "505: foreground", bucket: "Gone" },
+  ]}
+  explain="The shell still knows about 501 and 505. Both take the default action on HUP. The other three survive for different reasons."
+>
+
+Place all five **before** cutting the connection. Which will still be running?
+
+</Sort>
+
+<Try>Now type `~.` straight after the `Enter` that started `sleep 505`. If you typed anything else, press `Enter` first. Compare your prediction with the listing before checking your answer.</Try>
+
+```bash
+ps -C sleep -o pid,ppid,sid,tty,cmd
+```
+
+</Step>
+
+<Step>
+
+## Who sent HUP?
+
+When the SSH terminal goes away, the kernel sends HUP to its session leader, bash. Before exiting, bash passes HUP to its jobs. That ends `sleep 501` despite `&`. Foreground `sleep 505` dies too.
+
+```text
+  PID  PPID   SID TT       CMD
+  738     1   730 ?        sleep 502
+  739     1   730 ?        sleep 503
+  741     1   741 ?        sleep 504
+```
+
+Bash left 502 off its list. It sent HUP to 503, which ignored it. Both keep the old SID. For 504 the PID and SID match. `setsid` started a separate session leader. All three now have parent 1.
+
+<Reveal label="Why a normal logout gives a different answer">
+
+In another `ssh localhost` login, run `shopt huponexit`. Gull's bash reports `off`. Repeat the four background commands, wait a few seconds and type `exit` instead of cutting the connection. Check with the same `ps`. All four survive, including `sleep 501`. This time bash exits normally without sending HUP to those jobs.
+
+</Reveal>
+
+<Reveal label="Why bash can report that setsid is done">
+
+An existing group leader cannot start a new session. Here bash made the background `setsid` process a group leader. It forks and exits. Its child creates the session and becomes `sleep 504`. Compare the PID bash printed at launch with the one in `ps`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Which terminal did the collector lose?
+
+Compare your first three PIDs with this run. Follow `PPID` from the collector upwards.
+
+```text
+  PID  PPID   SID TT       COMMAND
+  700   688   688 pts/0    sudo
+  702   700   702 pts/1    sudo
+  703   702   702 pts/1    station-collect
+```
+
+Bash's job was the outer `sudo` on `pts/0`. A second `sudo` led a new session on `pts/1` and supervised the collector there. After this cut, `ps` returned only the header. Both `sudo` processes and the collector were gone.
+
+<Reveal label="What if all three are still there?">
+
+In another run the outer `sudo` lost its terminal and got parent 1. The inner `sudo` and collector kept theirs:
+
+```text
+  PID  PPID   SID TT       COMMAND
+  709     1   694 ?        sudo
+  711   709   711 pts/1    sudo
+  712   711   711 pts/1    station-collect
+```
+
+One successful run doesn't make `&` a guarantee. Check `pgrep -a -x station-collect` before starting another copy. Two collectors can record the same reading twice.
+
+</Reveal>
+
+<Try>Look at `ls -l /proc/PID/fd` for your surviving `sleep 502`. Here descriptor 1 still points to `/dev/pts/0 (deleted)`.</Try>
+
+`disown` leaves descriptors alone. `nohup` sends terminal output to `nohup.out`. For one unattended run, use `nohup` or `setsid` and redirect the output to a file.
+
+<Reveal label="A new session can still have the old descriptors">
+
+With `sudo -u pat setsid -f station-collect`, `-f` forces a fork. The child survives logout with no controlling terminal. In this run all three standard descriptors still pointed to `/dev/pts/1 (deleted)`. Use the redirections from <See item="text-processing/streams-and-redirection" /> to keep diagnostics.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Return to a running command
+
+Use `tmux` when you want to see the same terminal again. Run `tmux new -s work`. Inside it, run `pstree -sp $$`. A `tmux` server under PID 1 owns the terminal. Your login runs a client that displays it.
+
+<Try>Press `Ctrl+B`, release both keys, then press `d` to detach. Run `tmux ls`, then `tmux attach -t work`. Find the old listing. Press `Ctrl+B` then `%` for a second pane alongside it. Type `exit` in each pane to finish.</Try>
+
+None of these methods restarts a failed collector. For that you need a service, as in <See item="systemd/writing-a-service" />.
+
+<Reveal label="Optional: on your own Linux">
+
+Try detaching and attaching a `tmux` session with no important work in it. On systems with `KillUserProcesses=yes` in `logind.conf`, logout can end every process in the login session, including the `tmux` server. Gull has this setting off.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Keep the readings coming
+
+<TaskCheck lab="collector">
+
+Leave exactly one `station-collect` running as `pat`, with no login among its ancestors. Close your SSH connection and check that the latest reading is less than 25 seconds old.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Follow the collector's parents. Who owns the terminal, and where will the collector write its messages?</Hint>
+
+<Hint>Use `pgrep -a -x station-collect` to count collectors and `pstree -sp PID` for each one. A `login` or `sshd-session` above it still ties it to a login. For a background job protected by `disown` or `nohup`, leave the SSH shell before checking.</Hint>
+
+<Hint>After verifying their PIDs, end unwanted copies with `sudo kill PID`. If none remains, run `sudo -u pat setsid -f station-collect </dev/null >> ~/collect.log 2>&1`. This gives the child a new session and sends both output streams to a file. Leave SSH with `exit` if connected. Allow a full ten seconds for a reading.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+`sleep 501 &` survives when you type `exit` on gull. Why can the same command die when you lose the connection?
+
+<Option feedback="The job was in a separate process group in both runs. Neither run moved it to a new session.">`exit` moves background jobs to new sessions.</Option>
+<Option correct>Bash passes on a hangup it receives, but here a normal logout sends none.</Option>
+<Option feedback="The sleeping program does not need to read the terminal. Losing the terminal delivers a signal to the shell.">The next terminal read fails only after a broken connection.</Option>
+
+<Explain>
+
+`&` leaves the shell in the foreground. The job stays on bash's list and still has its terminal descriptors.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- The terminal sends keyboard signals to its foreground process group.
+- On a hangup, bash sends HUP to its jobs. `disown`, `nohup` and `setsid` change different parts of that sequence.
+- Redirect output for unattended work. Use `tmux` to return to the same terminal.
+
+</Recap>
+
+</Step>
+
+</Lesson>

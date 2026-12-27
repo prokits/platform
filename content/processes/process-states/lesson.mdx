@@ -1,0 +1,282 @@
+<Lesson machine>
+
+<Step>
+
+Gull has a copy that never finishes and a growing number of entries for `station-relay`. Both belong to `pat`. Use `sudo` to see where another user's processes are waiting. Enter `gull-lab` if asked.
+
+```bash
+sudo ps -eo \
+  pid,ppid,stat,wchan:20,cmd |
+  awk '$3~/^[DZ]/ {
+    print $1,$2,$3,$4,$5
+  }'
+```
+
+`awk` selects states beginning with `D` or `Z`. Read across: PID, parent PID, state, kernel wait and command. Your numbers will differ.
+
+```text
+700 1 Ds percpu_rwsem_wait cp
+709 697 Z - [station-relay]
+710 697 Z - [station-relay]
+713 697 Z - [station-relay]
+```
+
+<Quiz>
+
+You send KILL to `cp` and the first relay child with `sudo`. Which of those two rows will still be there a second later?
+
+<Option feedback="KILL cannot be caught. That does not guarantee a PID will disappear when you send it.">Neither. KILL always removes the process.</Option>
+<Option feedback="The copy is waiting inside the kernel. This particular wait cannot be interrupted even by KILL.">Only the row marked `Z`.</Option>
+<Option correct>Both rows, for different reasons.</Option>
+
+<Explain>
+
+The relay child has already exited. The copy hasn't yet returned from a wait in the kernel. Look for what each still needs before its PID can disappear.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Send KILL to both
+
+Select the oldest relay child in `Z` and the copy in `D`. `pgrep -r` selects by state, `-o` by age. Check both numbers against your listing before signalling them.
+
+```bash
+z=$(pgrep -o -r Z -x \
+  station-relay)
+c=$(pgrep -r D -x cp)
+echo "$z $c"
+```
+
+<Try>On gull, send KILL as root because neither process is yours. Repeat `ps` a few seconds later.</Try>
+
+```bash
+sudo kill -9 "$z" "$c"
+ps -p "$z,$c" \
+  -o pid,ppid,stat,comm
+```
+
+Here is the result from a second run:
+
+```text
+  PID  PPID STAT COMMAND
+  700     1 Ds   cp
+  711   698 Z    station-relay
+```
+
+The sender reported no error. As in <See item="processes/signals" />, that tells you the kernel accepted the request. It doesn't tell you what happened next.
+
+</Step>
+
+<Step>
+
+## Read the first letter
+
+Run `ps -eo pid,ppid,stat,comm`. Most processes sleep until they have work. A shell waiting for your next command uses no processor time for that wait.
+
+| State | Meaning |
+|---|---|
+| `R` | Running or ready to run |
+| `S` | Sleeping in an interruptible wait |
+| `D` | Sleeping in an uninterruptible wait |
+| `T` | Stopped by a signal |
+| `Z` | Exited, status still waiting for collection |
+| `I` | Idle kernel thread |
+
+<Try>Find the live `station-relay`. Compare its PID with the PPID of several `Z` rows. Watch for a new child.</Try>
+
+<ProcessTree root="pat" />
+
+<Reveal label="Read the letters after the state">
+
+`s` marks a session leader. `+` means the foreground group on a terminal. `l` marks a process with multiple threads. `<` indicates higher scheduling priority and `N` lower. In `Ds`, the `s` says nothing about the cause of the wait.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What is left of the child?
+
+```console
+learner@gull:~$ wc -c /proc/$z/cmdline
+0 /proc/711/cmdline
+learner@gull:~$ sudo ls -l /proc/$z/fd
+total 0
+```
+
+The child has released its memory and closed its files. The kernel keeps its PID and exit status until its parent calls `wait`. An exited child in that state is a <Term def="An exited process whose status its parent has not yet collected.">zombie</Term>. There is no program left for KILL to end.
+
+<Try>Read `cat /usr/local/bin/station-relay`. Find the child exit. Where is the parent's `wait`?</Try>
+
+Every six seconds another child exits, up to 40. One zombie costs little. Thousands can exhaust the user's allowance and prevent `fork` from creating another process.
+
+<MachineAnswer compute="limit" hint="Ask your login shell for its process limit with `ulimit -u`." explain="This is the soft limit on tasks for your real user ID, not a count of free PIDs. Threads count too.">
+
+What limit does `ulimit -u` report at your prompt?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## When the parent exits
+
+Read the PPID of your `Z` row into `p`. Check that it's the live relay. CHLD notifies a parent about a child. Sending it again only helps if the parent responds by collecting the status.
+
+```bash
+p=$(ps -o ppid= -p "$z" | tr -d ' ')
+ps -p "$p,$z" -o pid,ppid,stat,comm
+sudo kill -CHLD "$p"
+ps -p "$z" -o pid,ppid,stat,comm
+```
+
+The zombie remains. End the faulty parent with `sudo kill "$p"`. Run `pgrep -a station-relay`. On gull PID 1 adopts the children and collects their statuses. No relay rows remain.
+
+<Try>Let a subshell start a child and exit first. Compare the child's PPID with its state.</Try>
+
+```bash
+(sleep 200 &)
+s=$(pgrep -n -x sleep)
+ps -p "$s" -o pid,ppid,stat,cmd
+```
+
+The living child is an <Term def="A process whose parent has exited. The kernel gives it another parent.">orphan</Term>. Here it sleeps normally under PID 1, like the survivors in <See item="processes/jobs-and-sessions" />.
+
+<Reveal label="Distinguish stopped from sleeping">
+
+While the PID still identifies your `sleep 200`, pause it, read its state and resume it in one line:
+
+```bash
+kill -STOP "$s"; ps -o stat -p "$s"; kill -CONT "$s"
+ps -o stat -p "$s"
+```
+
+The first `ps` reports `T`. The second reports `S`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Where did KILL go?
+
+`cp` is still alive. Look at the signals pending for the process, then read its kernel call stack. Only root can read this stack here.
+
+```console
+learner@gull:~$ grep ShdPnd /proc/$c/status
+ShdPnd:	0000000000000100
+learner@gull:~$ sudo cat /proc/$c/stack
+[<0>] percpu_rwsem_wait+0x105/0x120
+[<0>] mnt_want_write+0x8d/0xc0
+[<0>] path_openat+0x9c7/0x1030
+[...]
+```
+
+The hexadecimal `100` is bit nine counting from one: KILL is pending. `WCHAN` in the original listing names the wait at the top of this stack.
+
+<Try>Read upwards from `path_openat`. Which operation has to finish before the kernel can complete the open?</Try>
+
+`mnt_want_write` waits for the mount to admit a writer. This wait won't wake for a signal. KILL takes effect once the wait ends.
+
+</Step>
+
+<Step>
+
+## A writable mount that won't take writes
+
+```console
+learner@gull:~$ ps -p "$c" -o args=
+cp /etc/station/station.conf /mnt/archive/
+learner@gull:~$ findmnt /mnt/archive
+TARGET       SOURCE     FSTYPE OPTIONS
+/mnt/archive /dev/loop0 ext4   rw,relatime
+```
+
+`rw` means mounted read-write. A backup tool can still **freeze** the file system with `fsfreeze -f` to hold writes while it takes a snapshot. This archive, backed by an image file, is still frozen.
+
+<Reveal label="Why a two-second timeout can take longer">
+
+Only on this lab archive, try a second writer as `pat`. Run `sudo -v` first. Keep `&` so you can still issue commands.
+
+```bash
+sudo -u pat timeout 2 touch /mnt/archive/test &
+sleep 4
+ps -C timeout,touch,cp -o pid,ppid,stat,cmd
+```
+
+`timeout` sends TERM after two seconds. Four seconds in, `touch` is still in `D` and `timeout` is waiting for it. After the thaw, `timeout` reports status 124. Inspect `ls -l /mnt/archive` and remove the empty test file you made with `sudo -u pat rm /mnt/archive/test`.
+
+</Reveal>
+
+<Try>Thaw this mount as root. Look for the old PID again.</Try>
+
+```bash
+sudo fsfreeze -u /mnt/archive
+ps -p "$c" -o pid,stat,cmd
+```
+
+The pending KILL ends `cp`. Check the destination before trusting it. Here `station.conf` was empty. Elsewhere a disk or a network file server may have stopped answering. Diagnose the wait before choosing a remedy.
+
+</Step>
+
+<Step>
+
+## Leave the archive usable
+
+<TaskCheck lab="states">
+
+Clear the zombies and all processes stuck in `D`. Leave the original archive mounted at `/mnt/archive` and writable by `pat`.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>For an exited child look at its parent. For a blocked writer look at its destination.</Hint>
+
+<Hint>Compare `PID` and `PPID` in `ps -C station-relay -o pid,ppid,stat`. Look for `mnt_want_write` in the copy's kernel stack. `findmnt /mnt/archive` should still show the archive, not an empty result.</Hint>
+
+<Hint>Use `sudo kill PID` on the live relay that parents the zombies. Use `sudo fsfreeze -u /mnt/archive` to let the blocked write proceed. If you detached the mount with `umount -l`, the blocked process still holds the hidden mount. Reset the lab machine to retry.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+Two PIDs remain after KILL. One has an empty command line and state `Z`. The other shows `D` and a pending KILL. Which event removes the `Z` row?
+
+<Option correct>Its parent collects its exit status.</Option>
+<Option feedback="A pending KILL matters to the living process in `D`. The zombie has already exited.">The kernel finishes delivering KILL to the child.</Option>
+<Option feedback="Closing files happens during exit, before the zombie appears. The blocked open belongs to the other PID.">The file system completes the child's last write.</Option>
+
+<Explain>
+
+If the original parent exits, an adopter can collect the status instead. The blocked process still needs its kernel wait to end.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `Z` has exited. Find the parent responsible for `wait`.
+- An orphan has a new parent and can keep running.
+- For `D`, inspect `WCHAN`, the kernel stack and the resource the process needs.
+
+</Recap>
+
+<See item="processes/top-and-load" start /> shows how a task in `D` can raise the load average on an idle processor.
+
+</Step>
+
+</Lesson>
