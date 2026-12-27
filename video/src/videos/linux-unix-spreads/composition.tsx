@@ -1,7 +1,7 @@
 /*
     0..299   The 1956 constraint on the Bell System. F-U22
   300..719   University licences, media and shipping. F-U22
-  720..1199  Berkeley extends Version 6. 2BSD, then 4.2BSD. F-U27
+  720..1199  Berkeley extends Version 6. 2BSD, then 4.2BSD, which stands on 32/V. F-U27, F-U50
  1200..1559  System V precedes divestiture. Settlement year disputed. F-U22, F-U28
  1560..1979  Replacement files, Net/2 and USL v. BSDi. F-U29
  1980..2249  Settlement. The effect on Linux is Tanenbaum's view. F-U29, F-L01, F-L10
@@ -54,6 +54,8 @@ function Berkeley({ f }: { f: number }) {
   const move = ramp(f, 1085, 1160);
   const add = enter(f, 833, 28),
     network = enter(f, 972, 28);
+  // From 3BSD on, the system underneath is Bell Labs' 32/V.
+  const base = ramp(f, 938, 958);
   return (
     <>
       <Campus x={397} y={511} />
@@ -70,9 +72,19 @@ function Berkeley({ f }: { f: number }) {
               edge={[c.wallEdge, c.edge, c.wallEdge][i]}
               shape={<rect width={442} height={88} rx={20} />}
             />
-            <Lettering x={221} y={43} colour={c.bg} style="title" size={47}>
-              {s}
-            </Lettering>
+            {i === 0 ? (
+              ["Version 6 Unix", "Unix 32/V"].map((name, j) => (
+                <g key={name} opacity={ramp(j ? base : 1 - base, 0.5, 1)}>
+                  <Lettering x={221} y={43} colour={c.bg} style="title" size={47}>
+                    {name}
+                  </Lettering>
+                </g>
+              ))
+            ) : (
+              <Lettering x={221} y={43} colour={c.bg} style="title" size={47}>
+                {s}
+              </Lettering>
+            )}
           </Place>
         ))}
         <Reel
@@ -255,7 +267,7 @@ function Spreads() {
                     ? "1991"
                     : f < 1980
                       ? "1992"
-                      : "January 1994";
+                      : "February 1994";
   return (
     <MachineRoom title="How Unix spread">
       <Lettering
