@@ -30,6 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     e2fsprogs fdisk parted gdisk util-linux util-linux-extra lsof git acl jq tmux strace xxd \
     lvm2 mdadm xfsprogs btrfs-progs sysstat iotop-c stress-ng linux-perf busybox-static \
     gcc make libc6-dev python3-minimal apparmor apparmor-utils auditd libcap2-bin openssl unattended-upgrades
+RUN apt-get install -y --no-install-recommends shellcheck
 # Bring back the manual pages of packages that were already in the slim image.
 RUN for p in $(dpkg-query -W -f '${Package}\n'); do dpkg -V "$p" 2>/dev/null | grep -q 'missing.*/usr/share/man/man' && echo "$p"; true; done > /tmp/without-pages \
  && xargs apt-get install -y --reinstall --no-install-recommends < /tmp/without-pages && rm /tmp/without-pages && man -w 5 passwd
