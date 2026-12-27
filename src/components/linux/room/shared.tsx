@@ -20,7 +20,7 @@ export function Gate({ done, hint }: { done: boolean; hint: string }) {
 
 /** Only one request in flight, even if the guest is slow. Discard replies
  * from a previous machine, directory or visit to this step. */
-export function useReading(script: string, input = "", mode: "poll" | "search" = "poll") {
+export function useReading(script: string, input = "", mode: "poll" | "search" = "poll", interval = 1000) {
   const ref = useRef<HTMLDivElement>(null);
   const { phase, run, busy } = useMachine();
   const [sample, setSample] = useState<{ run: number; input: string; text: string }>();
@@ -47,7 +47,7 @@ export function useReading(script: string, input = "", mode: "poll" | "search" =
       } finally {
         pending = false;
         if (mode === "poll" && !disposed && visible && !document.hidden)
-          timer = window.setTimeout(poll, Math.max(200, 1000 - (performance.now() - started)));
+          timer = window.setTimeout(poll, Math.max(200, interval - (performance.now() - started)));
       }
     }
     function request() {
@@ -66,6 +66,7 @@ export function useReading(script: string, input = "", mode: "poll" | "search" =
       observer.disconnect();
       document.removeEventListener("visibilitychange", request);
     };
-  }, [script, input, phase, run, busy, mode]);
-  return { ref, text: phase === "ready" && sample?.run === run && sample.input === input ? sample.text : undefined };
+  }, [script, input, phase, run, busy, mode, interval]);
+  const latest = phase === "ready" && sample?.run === run ? sample : undefined;
+  return { ref, latest, text: latest?.input === input ? latest.text : undefined };
 }

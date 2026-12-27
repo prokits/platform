@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { KeyPath } from "@/components/linux/key-path";
 import { InodeView } from "@/components/linux/inode-view";
 import { FdTable } from "@/components/linux/fd-table";
@@ -5,10 +6,18 @@ import { RegexLab } from "@/components/linux/regex-lab";
 import { PipelineView } from "@/components/linux/pipeline-view";
 import { PermissionBits } from "@/components/linux/permission-bits";
 import { ProcessTree } from "@/components/linux/process-tree";
+import { UnitGraph } from "@/components/linux/unit-graph";
+import { CgroupTree } from "@/components/linux/cgroup-tree";
 import { ExpansionView } from "@/components/linux/expansion-view";
 import { MachineDock } from "@/components/linux/machine/dock";
 
-export default function Page() {
+type Props = { searchParams: Promise<{ recorded?: string }> };
+
+async function DemoDock({ searchParams }: Props) {
+  return (await searchParams).recorded === undefined ? <MachineDock /> : null;
+}
+
+export default function Page(props: Props) {
   return (
     <main className="mr-(--dock-right) pb-24">
       <div className="mx-auto grid max-w-[720px] gap-10 px-5 py-8 sm:px-6">
@@ -27,6 +36,8 @@ export default function Page() {
         <PermissionBits path="/home/learner/.bashrc" people={["learner", "pat", "root"]} />
         <ProcessTree />
         <ProcessTree root="shell" />
+        <UnitGraph unit="ssh.service" gate />
+        <CgroupTree gate />
         <ExpansionView gate />
         <ExpansionView
           line="rm *"
@@ -35,7 +46,9 @@ export default function Page() {
           files={{ "-rf": "", "a.csv": "north west\n", "gust log.csv": "", ".hidden": "" }}
         />
       </div>
-      <MachineDock />
+      <Suspense fallback={null}>
+        <DemoDock {...props} />
+      </Suspense>
     </main>
   );
 }

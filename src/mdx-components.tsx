@@ -22,6 +22,8 @@ import { RegexLab } from "@/components/linux/regex-lab";
 import { PipelineView } from "@/components/linux/pipeline-view";
 import { PermissionBits } from "@/components/linux/permission-bits";
 import { ProcessTree } from "@/components/linux/process-tree";
+import { UnitGraph } from "@/components/linux/unit-graph";
+import { CgroupTree } from "@/components/linux/cgroup-tree";
 import { ExpansionView } from "@/components/linux/expansion-view";
 import { CommandParts } from "@/components/linux/command-parts";
 import { Hint, Hints } from "@/components/linux/machine/hints";
@@ -119,6 +121,9 @@ const components: MDXComponents = {
   PermissionBits,
   // Follow parentage and inspect a process on the learner's machine.
   ProcessTree,
+  // Compare systemd dependencies with ordering and inspect the kernel's resource limits.
+  UnitGraph,
+  CgroupTree,
   // Follow Bash expansions from the typed line to the program's arguments.
   ExpansionView,
   // Another item of the course by its number: "lesson 3.4".
