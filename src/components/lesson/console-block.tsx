@@ -1,6 +1,24 @@
+import { Fragment } from "react";
 import { cn } from "@/lib/cn";
 import { commandsOf, readConsole } from "./console";
 import { CopyCommands } from "./copy-commands";
+
+/**
+ * A line that may wrap, but not after a hyphen, where a browser likes to: `-w10` is not `-` and `w10`, nor is a date two
+ * halves. A long row of data may break after its commas.
+ */
+function Line({ text }: { text: string }) {
+  return text.split(/(\S*-\S*)/).map((word, i) => {
+    if (i % 2 === 0) return word;
+    const pieces = word.length > 24 ? word.split(/(?<=,)/) : [word];
+    return pieces.map((piece, j) => (
+      <Fragment key={`${i} ${j}`}>
+        {j > 0 && <wbr />}
+        {piece.length > 24 ? piece : <span className="whitespace-nowrap">{piece}</span>}
+      </Fragment>
+    ));
+  });
+}
 
 /**
  * A terminal session: what was typed stands out from what the machine printed. The prompts have the colours Debian's
@@ -21,11 +39,12 @@ export function ConsoleBlock({ code }: { code: string }) {
             if (line.kind === "output") {
               return (
                 <span key={i} className={line.text === "[...]" ? "text-ink-3" : "text-ink-2"}>
-                  {line.text + end}
+                  <Line text={line.text} />
+                  {end}
                 </span>
               );
             }
-            const typed = <span className="font-semibold text-ink">{line.text}</span>;
+            const typed = <span className="font-semibold text-ink"><Line text={line.text} /></span>;
             if (line.kind === "more") {
               return (
                 <span key={i}>
