@@ -64,6 +64,28 @@ export function Notes({ marks }: { marks: Mark[] }) {
   );
 }
 
+/**
+ * What somebody typed, with its remarks below it. Wide screens keep the writer's own line breaks; a phone is narrower
+ * than the 72 columns they typed in, so there each paragraph is wrapped again.
+ */
+export function Typed({ text, marks }: { text: string; marks: Mark[] }) {
+  // A few people typed right up to the 80th column.
+  const long = text.split("\n").some((line) => line.length > 74);
+  const paragraphs = text.replace(/^\n+|\s+$/g, "").split(/\n{2,}/);
+  return (
+    <>
+      <div className={cn("flex flex-col gap-[1.6em] px-5 py-6 font-mono text-[0.875rem] leading-[1.75] sm:px-7", !long && "md:text-[0.9375rem]")}>
+        {paragraphs.map((paragraph, i) => (
+          <p key={i} className={/^\s{4}/.test(paragraph) ? "whitespace-normal max-md:text-right md:whitespace-pre-wrap" : "whitespace-normal md:whitespace-pre-wrap"}>
+            {withMarks(paragraph, marks)}
+          </p>
+        ))}
+      </div>
+      <Notes marks={marks} />
+    </>
+  );
+}
+
 /** The card a document is set on, with its caption and where the text comes from. `source` is an address in facts.md. */
 export function DocumentCard({ children, caption, source }: { children: ReactNode; caption?: ReactNode; source: string }) {
   const known = factSources[source];

@@ -1,0 +1,299 @@
+# https://en.wikipedia.org/wiki/History_of_Unix
+described the group's vision for Unix:[3]
+What we wanted to preserve was not just a good environment in which to do programming, but a system around which a fellowship could form. We knew from experience that the essence of communal computing, as supplied by remote-access, time-shared machines, is not just to type programs into a terminal instead of a keypunch, but to encourage close communication.
+1960s
+[edit]
+Multics
+[edit]
+Main article:
+
+# https://www.nokia.com/bell-labs/about/dennis-m-ritchie/hist.html
+Multics had a directly felt effect.
+We were among the last Bell Laboratories holdouts
+actually working on Multics,
+so we still felt some sort of stake in
+...
+support many users, it could support us,
+albeit at exorbitant cost.
+We didn't want to lose the pleasant niche
+...
+do business this way!'
+Actually, it is perfectly obvious in retrospect
+(and should have been at the
+...
+(and should have been at the time)
+that we were asking the Labs to spend too much money
+on too few people with too vague a plan.
+Moreover, I am quite sure that at that
+...
+Thompson, R. H. Canaday, and Ritchie
+developed, on blackboards and scribbled notes,
+the basic design of a file system
+that
+...
+systems at all,
+but I believe I contributed the idea of device files.
+Thompson's itch for creation of an operating
+...
+type commands at it,
+and second, a game cost about $75 for CPU time on the big computer.
+It did not take long,
+...
+take long, therefore,
+for Thompson to find a little-used PDP-7 computer with
+an excellent display processor;
+the whole system was used as a Graphic-II
+...
+accurate)
+that had been designed earlier.
+A file system without a way to exercise it
+is a sterile proposition,
+so he
+proceeded to flesh it out with
+the
+...
+small set of user-level utilities:
+the means to copy, print, delete, and edit files,
+and of course a simple command interpreter (shell).
+Up to this time all the programs were
+...
+tape;
+but once an assembler was completed the
+system was able to support itself.
+Although it was not until well into 1970
+...
+Kernighan
+suggested the name `Unix,' in a somewhat treacherous
+pun on `Multics,'
+the operating system we know today was
+...
+some adjustments to the process table.
+In fact, the PDP-7's
+fork
+call required precisely 27 lines of assembly code.
+Of course, other changes in the operating
+...
+and unexpected.
+But a combined
+fork-exec
+would have been considerably more complicated, if only because
+exec
+as such did not exist;
+...
+new system
+came up and apparently worked.
+In the midst of our jubilation, it was discovered
+that the
+chdir
+(change current directory)
+command had stopped working.
+There was much reading of code and anxious
+...
+of the process
+created to execute it,
+but this process promptly terminated
+and had no effect whatsoever on its parent shell!
+It was necessary to make
+chdir
+a special command, executed internally within the shell.
+It turns out that several command-like
+...
+Murray Hill,
+while the shell was done at MIT.
+We didn't consider making changes to the shell
+(it was
+their
+program);
+correspondingly,
+the keepers of the shell
+...
+under the exclusive control of Thompson,
+when the right idea finally surfaced,
+it was a matter of an hour or so to implement it.
+The advent of the PDP-11
+By the beginning
+...
+operating system,
+but instead to
+create a system specifically designed for editing and formatting
+text,
+what might today be called a `word-processing
+...
+the PDP-7.
+Most of the time,
+the machine sat in a corner, enumerating all the closed Knight's tours
+on a 6×8 chess board—a three-month job.
+The first PDP-11 system
+...
+spring of 1971,
+it was generally agreed that
+no one had the slightest interest in scrapping Unix.
+Therefore, we transliterated the
+roff
+text
+...
+memory protection and a single .5 MB disk,
+every test of a new program required care and boldness, because it could
+easily crash the system, and every few hours' work by the typists
+...
+command execution seemed too confining.
+What a failure of imagination!
+Some time later, thanks to McIlroy's persistence,
+...
+they could be used for no other purpose.
+The genius of the Unix pipeline is precisely that it
+is constructed from the very same commands used constantly
+in simplex fashion.
+The mental leap needed to see this possibility
+
+# https://people.eecs.berkeley.edu/~brewer/cs262/unix.pdf
+in equipment or in
+human effort: UNIX can run on hardware costing as little as
+$40,000, and less than two man years were spent on the
+main system software. Yet UNIX contains a number of fea-
+tures
+...
+3.3 Special Files
+Special files constitute the most unusual feature of the
+UNIX file system. Each I/O device supported by UNIX is
+associated
+...
+associated with at least one such file. Special files are read
+and written just like ordinary disk files, but requests to read
+or write result in activation of the associated device. An
+entry for each special file resides
+...
+like an ordi-
+nary file. Thus, for example, to punch paper tape, one may
+write on the file /dev/ppt. Special files exist for each com-
+munication
+...
+instructions are
+interpreted.
+8. Perspective
+Perhaps paradoxically, the success of UNIX is largely
+due to the fact that it was not designed to meet any pre-
+defined objectives. The first version was written when one
+...
+ideas and inventions
+in operating systems. We have not been faced with the need
+to satisfy someone else’s requirements, and for this freedom
+we are grateful.
+Three considerations which influenced the
+
+# https://www.cs.dartmouth.edu/~doug/reader.pdf
+experienced were
+− The appearance of pipes elevated standard-in-standard-out design to the status of a ‘‘philosophy’’
+(v3). Old software was gradually brought
+...
+Multics, but for UNIX the shell had to
+be pared back to basics to fit in an 8K user space. There wasn’tevenenough room to do * name
+...
+describe (v3). The syntax was reformed
+when, to avoid the embarrassment of describing it in a big public talk, Thompson proposed the appealing
+infix |.Thus
+...
+the appealing
+infix |.Thus naturalized, pipelines became describable in just four sentences in v4.
+The UNIX shell gav e up the Multics
+...
+McIlroyfinally per-
+suaded Ken Thompson to do it. In one feverish night Ken wrote and installed the pipe system call, added
+pipes to the shell, and modified several utilities, such as pr and ov (see 5.1 below), to be usable as filters.
+...
+12. 13. D. M. Ritchie and K. Thompson, “The UNIX Time-Sharing System” in Proceedings of Fourth Sym-
+posium on
+
+# https://multicians.org/fjcc1.html
+is to create a computing system which is capable of meeting almost all of the present and near-future requirements of a large computer utility. Such systems must run continuously and
+...
+of a large computer utility. Such systems must run continuously and reliably 7 days a week, 24 hours a day in a way similar to telephone or power systems, and must be capable of meeting wide service
+
+# https://multicians.org/history.html
+that Multics was implemented on occupied as much space as an average home, cost millions of dollars, and ran at 435 KIPS.
+(Less than 20 years later, the IBM PC
+
+# https://multicians.org/unix.html
+very slowly and wasting effort, saying:
+"It was becoming clear to people that Multics was an attempt to climb too many trees at once.
+The development was moving more slowly
+
+# https://web.archive.org/web/20110108065437/http://www.groklaw.net/article.php?story=20100330152829622
+on Friday, April 02 2010 @ 01:45 AM EDT
+A couple of days worth of posts appear to me to have been
+
+# https://www.nokia.com/bell-labs/about/dennis-m-ritchie/1stEdman.html
+will note that 2**32 sixtieths of a second is only
+about 2.5 years."
+Later, this was patched more than once
+
+# https://www.tuhs.org/cgi-bin/utree.pl?file=V3/man/man1/sh.1
+particularly through a filter,
+diagnostics tend to be
+sent down the pipe and are sometimes
+lost altogether.
+
+# https://www.nokia.com/bell-labs/about/dennis-m-ritchie/cacm.html
+reentrant code among several user programs,
+we consider this increase in size quite acceptable.
+III. THE FILE SYSTEM
+The most important
+
+# https://doc.cat-v.org/unix/pipes/
+Summary--what's most important.
+
+To put my strongest concerns in a nutshell:
+
+1. We should have some ways of coupling programs like
+garden hose--screw in another segment when it becomes when
+it becomes necessary to massage data in another way.
+This is the way of IO also.
+
+2. Our loader should be able to do link-loading and
+controlled establishment.
+
+3. Our library filing scheme should allow for rather
+general indexing, responsibility, generations, data path
+switching.
+
+4. It should be possible to get private system components
+(all routines are syter components) for buggering around with.
+
+                              M. D. McIlroy
+                              Oct. 11, 1964
+
+# https://www.tuhs.org/cgi-bin/utree.pl?file=PDP7-Unix/sys/s3.s
+.fork:
+   jms lookfor; 0
+      skp
+      jms error
+   dac 9f+t
+   isz uniqpid
+   lac uniqpid
+   dac u.ac
+   law sysexit
+   dac u.swapret
+   lac o200000
+   tad u.ulistp i
+   dac u.ulistp i
+   jms dskswap; 07000
+   lac 9f+t
+   dac u.ulistp
+   lac o100000
+   xor u.ulistp i
+   dac u.ulistp i
+   lac u.pid
+   dac u.ac
+   lac uniqpid
+   dac u.pid
+   isz 9f+t
+   dac 9f+t i
+   isz u.rq+8
+   dzm u.intflg
+   jmp sysexit
+
+# not a quotation
+and then to the terminal
+
+# https://www.cs.dartmouth.edu/~doug/reader.pdf
+several utilities, such as pr and ov (see 5.1 below), to be usable as filters. The next day saw an unforgettable orgy of one-liners as everybody joined in the excitement of plumbing.

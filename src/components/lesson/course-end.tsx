@@ -7,9 +7,11 @@ import { courseHref, findCourse, lessonsOf } from "@/lib/course";
 import { useProgress } from "@/lib/progress/store";
 
 /** What the card at the end of the last lesson says: the end of the course, or what is still open in it. */
-export function CourseEnd({ course: slug, restart }: { course: string; restart: React.ReactNode }) {
+export function CourseEnd({ course: slug, published, restart }: { course: string; published?: string[]; restart: React.ReactNode }) {
   const { lessons: state } = useProgress();
-  const lessons = lessonsOf(slug);
+  const all = lessonsOf(slug);
+  const lessons = published ? all.filter((ref) => published.includes(ref.id)) : all;
+  const whole = lessons.length === all.length;
   const rover = slug === "robotics";
   const open = lessons.filter((ref) => !state[ref.id]?.done);
   const done = (findCourse(slug)?.chapters ?? []).map((chapter) => !open.some((ref) => ref.chapter.slug === chapter.slug));
@@ -20,16 +22,17 @@ export function CourseEnd({ course: slug, restart }: { course: string; restart: 
       {rover && <CourseRoute done={done} play />}
       {next ? (
         <>
-          <h2 className="display mt-7 text-4xl">That was the last lesson</h2>
+          <h2 className="display mt-7 text-4xl">{whole ? "That was the last lesson" : "That was the last lesson so far"}</h2>
           <p className="mt-2 max-w-xl text-lg text-ink-2">
-            You have finished {lessons.length - open.length} of the course&apos;s {lessons.length} lessons. {rover ? "The rover waits at chapter" : "There is still something to do in chapter"} {next.chapterNumber}{rover && ", the first with something still to do"}.
+            You have finished {lessons.length - open.length} of the {whole ? "course's " : ""}{lessons.length} lessons{!whole && " that are ready"}. {rover ? "The rover waits at chapter" : "There is still something to do in chapter"} {next.chapterNumber}{rover && ", the first with something still to do"}.
           </p>
         </>
       ) : (
         <>
-          <h2 className="display mt-7 text-4xl">You finished the course</h2>
+          <h2 className="display mt-7 text-4xl">{whole ? "You finished the course" : "You are up to date"}</h2>
           <p className="mt-2 max-w-xl text-lg text-ink-2">
-            All {lessons.length} lessons.{rover && " You started with one distance reading, and now your rover can deliver a package in a building it has never seen."}
+            {whole ? `All ${lessons.length} lessons.` : `You have finished all ${lessons.length} lessons that are ready. More are being written.`}
+            {rover && whole && " You started with one distance reading, and now your rover can deliver a package in a building it has never seen."}
           </p>
         </>
       )}

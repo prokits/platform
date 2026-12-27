@@ -10,6 +10,9 @@ export type TimelineCard = { date: string; written: string; kind: EventKind; tit
 const KINDS: Record<EventKind, { name: string; dot: string; stroke: string }> = {
   release: { name: "Releases", dot: "bg-accent", stroke: "var(--accent)" },
   post: { name: "Posts", dot: "bg-violet", stroke: "var(--violet)" },
+  document: { name: "Documents", dot: "bg-cyan", stroke: "var(--cyan)" },
+  company: { name: "Companies", dot: "bg-orange", stroke: "var(--orange)" },
+  court: { name: "Courts", dot: "bg-green", stroke: "var(--green)" },
   licence: { name: "Licence", dot: "bg-pink", stroke: "var(--pink)" },
 };
 
@@ -17,7 +20,7 @@ const KINDS: Record<EventKind, { name: string; dot: string; stroke: string }> = 
  * The cards are rows of one height, and the line beside them is as tall as all of them together. So where a card stands
  * and where its date falls are both fractions of that height, and nothing has to be measured.
  */
-export function TimelineView({ title, cards, years }: { title: string; cards: TimelineCard[]; years: { year: number; at: number }[] }) {
+export function TimelineView({ title, cards, years, breaks }: { title: string; cards: TimelineCard[]; years: { year: number; at: number }[]; breaks: { from: number; to: number }[] }) {
   const [only, setOnly] = useState<EventKind | null>(null);
   const [near, setNear] = useState<number | null>(null);
   const kinds = (Object.keys(KINDS) as EventKind[]).filter((kind) => cards.some((card) => card.kind === kind));
@@ -50,6 +53,10 @@ export function TimelineView({ title, cards, years }: { title: string; cards: Ti
       <div className="mt-5 grid grid-cols-[5.5rem_minmax(0,1fr)] sm:grid-cols-[10rem_minmax(0,1fr)]">
         <div className="relative" aria-hidden>
           <span className="absolute inset-y-0 left-11 w-1 rounded-full bg-line" />
+          {/* where years are left out, the line is dotted */}
+          {breaks.map(({ from, to }) => (
+            <span key={from} className="absolute left-11 w-1 border-l-4 border-dotted border-line-strong bg-bg" style={{ top: `calc(${from * 100}% + 0.75rem)`, bottom: `calc(${(1 - to) * 100}% + 0.75rem)` }} />
+          ))}
           {years.map(({ year, at }) => (
             <span key={year} className="absolute left-0 flex w-12 -translate-y-1/2 items-center" style={{ top: `${at * 100}%` }}>
               <span className="tabular text-sm font-bold text-ink-3">{year}</span>
@@ -63,7 +70,7 @@ export function TimelineView({ title, cards, years }: { title: string; cards: Ti
               const lit = near === i || only === card.kind;
               return (
                 <path
-                  key={card.date}
+                  key={card.title}
                   d={`M0 ${from} L86 ${to} H100`}
                   strokeLinejoin="round"
                   fill="none"
@@ -76,7 +83,7 @@ export function TimelineView({ title, cards, years }: { title: string; cards: Ti
             })}
           </svg>
           {cards.map((card) => (
-            <span key={card.date} className={cn("absolute left-[2.875rem] size-3 -translate-1/2 rounded-full ring-2 ring-bg", KINDS[card.kind].dot)} style={{ top: `${card.at * 100}%` }} />
+            <span key={card.title} className={cn("absolute left-[2.875rem] size-3 -translate-1/2 rounded-full ring-2 ring-bg", KINDS[card.kind].dot)} style={{ top: `${card.at * 100}%` }} />
           ))}
         </div>
 
@@ -84,7 +91,7 @@ export function TimelineView({ title, cards, years }: { title: string; cards: Ti
           {cards.map((card, i) => {
             const faded = only !== null && only !== card.kind;
             return (
-              <li key={card.date} className={cn("py-1.5 transition-opacity duration-150", faded && "opacity-35")} onPointerEnter={() => setNear(i)} onPointerLeave={() => setNear(null)}>
+              <li key={card.title} className={cn("py-1.5 transition-opacity duration-150", faded && "opacity-35")} onPointerEnter={() => setNear(i)} onPointerLeave={() => setNear(null)}>
                 <Card card={card} lit={near === i} onFocus={(on) => setNear(on ? i : null)} />
               </li>
             );

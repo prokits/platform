@@ -160,8 +160,21 @@ Torvalds was a student in Helsinki. {/* F-L20 */} <See item="filesystem/devices-
   `start` gives it a capital. Never type an item's number by hand.
 - **`<CourseTimeline title item? from? to? />`** shows dated events on a line drawn to scale. The events are one list, in
   `src/components/linux/history/events.ts`. `item` keeps those one article tells; `from` and `to` take dates ("1991-07").
-- **Documents** are set from their exact text with `<UsenetPost>` (letters and posts, with headers) and `<DocumentFile>`
-  (lines of a file), imported from `@/components/linux/history`. Both take `marks`: words to number, and what they mean.
+  `kind` is one of `release`, `post`, `document`, `company`, `court` and `licence`. `written` replaces the printed date
+  when only a season or a year is known. An event names the `##` section that tells it, and the check fails if that
+  section is gone. Add an article's events before you write it: they are its outline.
+- **Documents** are set from their exact text, imported from `@/components/linux/history`: `<UsenetPost>` (letters and
+  posts, with headers), `<DocumentPage>` (memos, licences, rulings) and `<DocumentFile>` (lines of a file, numbered). All
+  take `marks`: words to number, and what they mean. `source` must be an address in facts.md. Keep the writer's line
+  breaks up to 80 columns; on a phone the paragraphs are wrapped again.
+- **Quotations.** `pnpm check:quotes` compares every quotation, in the text and in the documents, with
+  `docs/curriculum/linux/excerpts/<item>.txt`: a few words around each one, copied from the document itself, under its
+  address. Add the excerpt when you add the quotation. Words left out are marked `[...]`, or `...` in a document.
+- **Figures of the history chapter**, one per mechanism: `<SyscallTable>`, `<TickScene>`, `<ReadScene>` (2.4), `<PipeScene>`
+  (2.1), `<WhoisScene>`, `<SettledFiles>` (2.2), `<LicenceScene>` (2.3), `<PackageScene>`, `<FamilyTree>` (2.5) and
+  `<CodeVersions>` (2.6). They hold their own facts, so reuse one only with the article's story.
+- **`console` blocks** show real output only. `lab/session.mjs` types commands on the course machine and prints the
+  session, ready to paste.
 - **`<Quiz>`** works and is never scored. It is the only question an article may hold. `<Step>`, `<Wide>`, `<Recap>` and
   code labs belong in lessons.
 
@@ -345,7 +358,7 @@ A terminal session goes in a block with the language `console`, exactly as it wa
 ````mdx
 ```console
 learner@gull:~$ uname -r
-6.1.0-50-686
+6.1.0-59-686
 ```
 ````
 

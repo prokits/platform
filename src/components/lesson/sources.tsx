@@ -23,7 +23,7 @@ export function Sources({ ids }: { ids: string[] }) {
         Sources
       </h2>
       <p className="mt-3 max-w-[62ch] text-[1.0625rem] leading-relaxed text-ink-2">
-        Every date, number and quotation above was checked against one of these in {factsCheckedOn.replace(/^\d+ /, "")}. The numbers beside each are the facts it supports, as the course&apos;s own list has them.
+        Every date, number and quotation above was checked against one of these in {factsCheckedOn.replace(/^[\dand ]+/, "")}. The numbers beside each are the facts it supports, as the course&apos;s own list has them.
       </p>
       {groups.map((group) => (
         <div key={group.title} className="mt-7">

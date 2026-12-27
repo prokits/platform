@@ -182,7 +182,7 @@ Version 1.0.0 came out on 14 March 1994, with 176,250 lines of code, about seven
 
 Four things from this story are on the machine in front of you.
 
-**The kernel.** `uname -r` prints the release of the running kernel. The lab machine prints `6.1.0-50-686`: Linux 6.1, a long-term release still maintained in December 2026, built by Debian for 32-bit x86 processors. [F-C01] Lesson 1.3 explains each part of the number, and why the lab's Debian 13 runs a kernel from Debian 12.
+**The kernel.** `uname -r` prints the release of the running kernel. The lab machine prints `6.1.0-59-686`: Linux 6.1, a long-term release still maintained in December 2026, built by Debian for 32-bit x86 processors. [F-C01] Lesson 1.3 explains each part of the number, and why the lab's Debian 13 runs a kernel from Debian 12.
 
 **The system calls.** On this 32-bit machine `write` is system call 4, as in 0.01 and in 1971. [F-C15, F-U26] Chapter 17 shows them one by one with `strace`.
 
@@ -194,7 +194,7 @@ Four things from this story are on the machine in front of you.
 >
 > ```console
 > learner@gull:~$ uname -r
-> 6.1.0-50-686
+> 6.1.0-59-686
 > learner@gull:~$ readlink -f /bin/sh
 > /usr/bin/dash
 > learner@gull:~$ ls /usr/share/common-licenses
@@ -257,7 +257,7 @@ Tanenbaum's objections were the design and the dependence on one processor. He n
 
 ```console
 learner@gull:~$ uname -r
-6.1.0-50-686
+6.1.0-59-686
 ```
 
 </Callout>
@@ -321,5 +321,5 @@ The published list, in order of first use. Each entry is the fact id, its source
 - **Quotes.** Every quotation was checked against the source named in its fact. Keep Torvalds's spellings ("distibute", "protable", "developement") exactly; where the article shows one, say once that the spelling is his.
 - **Fairness.** The debate section gives each side at least one strong argument and one sharp remark in its own words. Do not add a verdict. The final paragraph of that section says what became of each claim and leaves the question open where it is open.
 - **Times.** Usenet times are GMT as the headers give them. Do not convert them to Helsinki time.
-- **The Try it box.** Copy all three outputs from snapshot `core-start` before publishing. `6.1.0-50-686` is measured (lab-environment.md); the other two are expected, not yet captured.
+- **The Try it box.** Copy all three outputs from snapshot `core-start` before publishing. `6.1.0-59-686` is measured (lab-environment.md); the other two are expected, not yet captured.
 - **Photographs.** None are needed. If the owner wants one, media.md lists a photograph of an Intel 80386 processor for the section "A 386 and a copy of MINIX".

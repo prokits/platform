@@ -1,0 +1,153 @@
+# https://law.justia.com/cases/federal/district-courts/FSupp/552/131/1525975/
+If that decree is entered by the Court, AT & T would be free to enter the computer market as well as to provide the full range of
+...
+Section V of the 1956 decree provides,
+[t]he defendant AT & T is enjoined and restrained from engaging, either directly, or indirectly through its subsidiaries ... in any business other than the furnishing
+...
+indirectly through its subsidiaries ... in any business other than the furnishing of common carrier communications services; provided, however, that this Section V shall not apply to ... businesses or services incidental to
+...
+that this Section V shall not apply to ... businesses or services incidental to the furnishing by AT & T or such subsidiaries of common carrier communications services.
+Under Section II(i) of the 1956 decree,
+
+# https://www.freebsd.org/copyright/license/
+University of California. All rights reserved.
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+Redistributions of source code must retain
+
+# https://www.tuhs.org/cgi-bin/utree.pl?file=Net2/usr/src/usr.bin/whois/whois.c
+the following conditions
+* are met:
+* 1. Redistributions of source code must retain the above copyright
+* notice, this list of conditions and the following disclaimer.
+* 2. Redistributions in binary form must reproduce the above copyright
+* notice, this list of conditions and the following disclaimer in the
+* documentation and/or other materials provided with the distribution.
+* 3. All advertising materials mentioning features or use of this software
+* must display the following acknowledgement:
+* This product includes software developed by the University of
+* California, Berkeley and its contributors.
+* 4. Neither the name of the University nor the names of its contributors
+* may be used to endorse or promote products derived from this software
+* without specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED BY THE
+
+# https://9p.io/who/dmr/bsdi/920724.complaint.txt
+the University of California."
+38. Substantial portions of the Networking Release 2
+software are based upon, substantially copied from, or derived
+from proprietary UNIX(R) system software, including UNIX/32V
+software, disclosed to the Regents under restrictive licensee
+agreements.
+39. BSDI is not affiliated with the
+
+# https://9p.io/who/dmr/bsdi/930303.ruling.txt
+elsewhere is 130 lines out of 1.3 million. However, as both sides
+argue (but to different effect), the nature of the overlap is more
+significant than its size.
+According to Professor Carson,
+...
+Carson, eighty of the 8,000 Net2
+files are "littered with textual references which are or (sic)
+identical or substantially
+...
+32V source code has now been distributed,
+without notice, to literally thousands of licensees. 
+Consequently, Plaintiff can have no valid
+...
+Consequently, I find that Plaintiff has failed to
+demonstrate a likelihood that it can successfully defend its
+copyright in 32V. Plaintiff's claims of copyright violations
+...
+of Plaintiff's and
+Defendants, experts, a great deal of uncertainty remains as to what
+trade secrets Net2 might
+...
+filenames, and function names used by Defendants are
+not trade secrets. Defendants could have printed these off
+
+# http://gondwanaland.com/meta/history/interview.html
+I never really thought about switching. If 386BSD had been
+available when I started on Linux, Linux would probably never had
+happened.<p>
+I also have very limited computer resources
+...
+the major problems with 386BSD seems to be the lack of
+co-ordination: that may sound weird coming from the Linux
+...
+people
+working on the same thing due to the long release cycle (I think there
+are three different and incompatible
+
+# https://en.wikipedia.org/wiki/History_of_Unix
+turned into a product. Bell Labs instead shipped the system for the cost of media and shipping.
+[8] Ken Thompson quietly began answering
+...
+the terms were very restrictive; licensees only received the source code, on an as-is basis.
+[22] The licenses also included the machine-dependent
+...
+that despite OSF and UI's fierce rivalry, "Two Unixes are a lot better than 225 — which is what we have had until now".[58] The Unix wars continued into the 1990s,
+
+# https://www.oreilly.com/openbook/opensources/book/kirkmck.html
+were able to jointly purchase a PDP-11/45. In January 1974, a Version 4 tape was delivered and Unix was installed by graduate student
+...
+Standiford in the machine room and have him insert the phone into the modem; in this way Thompson was able to remotely debug crash dumps from New Jersey. 
+Many of the crashes were
+...
+terminals was included. Once again Bill Joy single-handedly put together distributions, answered the phone, and incorporated user feedback into the system. Over the next year nearly seventy-five
+...
+decided that the best solution was to unify at the operating systems level. After much discussion, Unix was chosen
+...
+discussion, Unix was chosen as a standard because of its proven portability. 
+In the fall of 1979, Bob Fabry responded
+...
+so that machines running the new system could easily participate in the ARPAnet. 
+To assist in defining the new system,
+...
+Berkeley software distributions combined. Most of the Unix vendors shipped a 4.2BSD system rather than the commercial System V from AT&T. The reason was that System V had neither networking nor the Berkley Fast filesystem. The BSD release of Unix only held its dominant
+...
+net-based development effort. He solicited folks to rewrite the Unix utilities from scratch based solely on their published descriptions. Their only compensation would be to have
+...
+months going over the entire distribution, file by file, removing code that had originated in the 32/V release. When the dust settled, we discovered that
+
+# https://web.archive.org/web/2012/http://web.cecs.pdx.edu/~kirkenda/joy84.html
+making so many changes
+and didn't have SCCS.
+Really, what started it all was that we got some ADM-3As to do screen editing.
+I remember right after Carter got elected,
+
+# https://www.tuhs.org/cgi-bin/utree.pl?file=4.2BSD/usr/man/man2/socket.2
+services (3N)
+and
+.IR protocols (3N).
+.PP
+Sockets of type SOCK_STREAM
+are full-duplex byte streams, similar
+to pipes. A stream socket must be in a
+.I connected
+
+# https://en.wikipedia.org/wiki/Unix_wars
+conference, AT&T staff had buttons that read "System V: Consider it Standard" and a number of major vendors were promoting
+...
+nearly all using BSD, and posters reading "4.2 > V" were available.
+Several European vendors
+
+# https://9p.io/who/dmr/bsdi/920714.release.txt
+Frey (703) 764 9342
+.sp 2
+.vs 20
+.fi
+In a move with chilling overtones for the computer software
+industry, AT&T, through its subsidiary UNIX System
+
+# https://9p.io/who/dmr/bsdi/930119.mckusick.decl.2.txt
+to 32V. Based on this exhaustive search I have 
+found only 56 lines of code in five kernel files that appear to match 
+lines of code in 32V. These 56 lines are out of the total of
+
+# https://www.cs.vu.nl/~ast/brown/
+delay in getting free BSD out
+there gave Linux the breathing space it needed to catch on. If it hadn't been for the lawsuit, undoubtedly
+
+# https://en.wikipedia.org/wiki/Berkeley_Software_Distribution
+the basis for Apple's macOS and iOS, is based on 4.4BSD-Lite2 and FreeBSD. Various commercial Unix operating systems,

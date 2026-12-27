@@ -325,7 +325,8 @@ Built once in `src/components/linux/`, used by several items. Each reads the lea
 | Interactive | Shows | Reads from the machine | Used in | Release |
 |---|---|---|---|---|
 | `<CourseTimeline>` | The dated history cards of the whole course, filterable by item or years; each card cites its fact id | nothing (facts.md) | 2.1 to 2.6, every history note | 1 |
-| `<FamilyTree>` | The Unix and Linux family tree, zoomable, each node a dated card | nothing | 2.2, 2.5 (V2 fallback) | 1 |
+| `<FamilyTree>` | Built. The three families of distributions as a tree to choose from, each system with its date and the lines of its `/etc/os-release`. It stands beside V2, which has the Unix side | nothing | 2.5 | 1 |
+| `<CodeVersions>` | Built. One function of the kernel in Unix of 1973, Unix of 1979 and Linux of 2003, with the lines that carried over marked | nothing | 2.6 | 1 |
 | `<KeyPath>` | A keypress stepped byte by byte through terminal, `ttyS0` or `/dev/pts/N`, line discipline and the reading process, with echo and `Ctrl+C`, both while `cat` reads (canonical mode) and at bash's prompt (bash reads and draws each key itself) | `stty -a` for the current settings | 1.2 (V1 fallback) | 1 |
 | `<InodeView>` | Names, inode numbers, link counts and blocks for files the learner picks; updates as they run `ln`, `rm`, `mv` | `stat`, `ls -li`, `/proc/PID/fd` | 3.3, 10.4, 17.3 (V4 fallback) | 1 |
 | `<PipelineView>` | The learner's own pipeline as processes and pipes, with bytes and lines counted through each pipe and `SIGPIPE` shown when it happens | the pipeline, run with counting wrappers | 4.3, 4.5 (V5 fallback) | 1 |

@@ -1,0 +1,180 @@
+# https://www.gnu.org/gnu/initial-announcement.en.html
+not
+clarified until a few years later.
+Free Unix!
+Starting this Thanksgiving I am going
+...
+programs and equipment are greatly
+needed.
+To begin with, GNU will be a kernel plus all the utilities needed
+to write and run C programs: editor, shell, C compiler, linker,
+assembler, and a few other things. After this we will add a text
+formatter, a YACC, an Empire game, a spreadsheet, and hundreds of
+other things. We hope to supply, eventually, everything useful that
+normally comes with a Unix system, and anything else useful, including
+on-line and hardcopy documentation.
+GNU will be able to run Unix programs,
+...
+share it with other people who like it. I cannot in good
+conscience sign a nondisclosure agreement or a software license
+agreement.
+So that I can continue to use computers
+...
+replacing Unix, this problem is absent. Most
+interface specifications are fixed by Unix compatibility. If each
+contribution works with the rest of Unix, it will probably work
+with the rest of GNU.
+If I get donations of money, I may be
+
+# https://www.oreilly.com/openbook/freedom/ch07.html
+opening paragraph issued a call to arms:
+Starting this Thanksgiving I am going to write a complete Unix-compatible software system called GNU (for Gnu's Not Unix), and give it away free to everyone who can use it. Contributions of time, money, programs and equipment are greatly needed.1
+To an experienced Unix developer, the
+
+# https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+"modification".) Each licensee is addressed as "you".
+Activities other than copying, distribution and modification are not
+covered by this License; they are outside its scope. The act of
+running the Program is not
+...
+the files and the date of any change.
+b) You must cause any work that you distribute or publish, that in
+whole or in part contains or is derived from the Program or any
+part thereof, to be licensed as a whole at no charge to all third
+parties under the terms of this License.
+c) If the modified program normally
+...
+collective works based on the Program.
+In addition, mere aggregation of another work not based on the Program
+with the Program (or with a work based on the Program) on a volume of
+a storage or distribution medium does not bring the other work under
+the scope of this License.
+3. You may copy and distribute the Program
+
+# https://www.gnu.org/gnu/thegnuproject.en.html
+nondisclosure
+agreements were innocent. I was very angry when he refused to share
+with us; I could not turn around and do the same thing to everyone
+else.
+Another choice, straightforward but unpleasant,
+...
+covered by the same nondisclosure agreement. These copies of X were
+no more free software than Unix was.
+The developers of the X Window System
+...
+method we use is
+called “copyleft” [3].
+Copyleft uses copyright law, but flips it over to serve the opposite
+of its usual purpose: instead of a means for restricting a program,
+...
+was to do it on a Unix
+system, and replace the components of that system one by one. But
+they raised an ethical issue: whether
+
+# http://www.catb.org/jargon/html/C/copycenter.html
+way it was
+characterized politically, you had copyright, which is what the big
+companies use to lock everything up; you had copyleft, which is free
+software's way of making sure they can't lock it up; and then Berkeley had
+what we called ‘copycenter’, which is ‘take it down to
+the copy center and make as many copies as you want’”.
+Prev Up Next
+copybroke Home copyleft
+
+# https://www.gnu.org/gnu/linux-and-gnu.en.html
+combination with the GNU operating system: the whole system is
+basically GNU with Linux added, or GNU/Linux. All the so-called
+“Linux” distributions are really distributions of
+GNU/Linux.
+Many users do not understand the difference
+...
+appropriate single
+choice would be “GNU.”
+But that is not the deepest way to consider the question. The GNU
+Project was not, is not, a project
+...
+lot harder than we expected;
+the
+GNU Hurd started working reliably in 2001, but it is a long way
+from being ready for
+...
+GNU Hurd started working reliably in 2001, but it is a long way
+from being ready for people to use in general.
+Fortunately, we didn't have to wait for
+
+# https://en.wikipedia.org/wiki/GNU/Linux_naming_controversy
+of Linux, you get to name the thing, but calling Linux in general "GNU Linux" I think is just ridiculous.[37][38]
+An earlier comment by Torvalds
+...
+1996}}</ref>\n"}},"i":0}}]}'/>
+Umm, this discussion has gone on quite long enough, thank you very much. It doesn't really
+...
+quite long enough, thank you very much. It doesn't really matter what people call Linux, as long as credit is given where credit is due (on both sides). Personally, I'll very much continue to call it "Linux", ...
+The GNU people tried calling it GNU/Linux,
+...
+very much continue to call it "Linux", ...
+The GNU people tried calling it GNU/Linux, and that's ok. It's certainly no worse a name than "Linux
+
+# https://www.oreilly.com/openbook/freedom/ch01.html
+factual comment," writes Sproull via email. "I have absolutely no recollection of the incident."
+With both participants in the brief conversation
+
+# https://www.gnu.org/philosophy/pragmatic.en.html
+be a
+way around the GPL's requirements. But our lawyer said that this
+would not evade the requirements, that it was not allowed. And so
+they made
+...
+requirements, that it was not allowed. And so
+they made the Objective C front end free software.
+Those examples happened years ago, but
+
+# https://www.gnu.org/bulletins/bull11.html
+new library license actually represents a strategic retreat. We
+would prefer to insist as much as possible
+...
+restrictions
+now.
+Mike Bushnell is writing a set of servers to run on top of Mach to
+provide a full
+...
+of Mach to
+provide a full GNU OS. It is far from finished (see "GNU Status
+Report").
+Improved binary
+...
+Project Status Report
+GNU OS Work: The Hurd
+We have begun development of the kernel-related aspects of the GNU
+...
+the interface.
+GNU Emacs
+GNU Emacs 18.57 is the current version. The undo facility has been
+completely
+...
+distributed along with the GNU C Compiler.
+GDB Version 3.5 is now released. Version 4 is being tested and should
+be
+...
+Compiler
+The GNU C compiler (GCC) version 1 is now quite reliable. It supports
+ANSI standard C. NeXT builds
+...
+others continue to work on the C Library. It now
+contains all of the ANSI C and POSIX.1 functions, and work is in
+progress on POSIX.2 and
+
+# https://www.gnu.org/software/hurd/history.html
+sense for us to start a kernel project now, when we still
+hope to use Mach" [Gnusletter, Jan. 1990]. Nothing significant
+
+# https://www.cs.cmu.edu/~awb/linux.history.html
+practical reasons) among other things).
+I've currently ported bash(1.08) and gcc(1.40), and things seem to work. This implies
+
+# https://www.oreilly.com/openbook/opensources/book/appa.html
+in the community as the Tanenbaum/Linus "Linux is obsolete" debates. Andrew Tanenbaum is
+
+# https://www.gnu.org/licenses/why-affero-gpl.html
+Why the GNU Affero GPL
+- GNU Project - Free Software

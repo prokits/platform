@@ -1,0 +1,314 @@
+import { DocumentFile, DocumentPage, FamilyTree, PackageScene, UsenetPost } from "@/components/linux/history";
+
+<Article>
+
+{/* F-D02, F-D15 */}
+
+<UsenetPost
+  headers={[
+    ["From", "Ian A Murdock"],
+    ["Newsgroups", "comp.os.linux.development"],
+    ["Subject", "New release under development; suggestions requested"],
+    ["Date", "16 August 1993"],
+  ]}
+  body={`
+Fellow Linuxers,
+This is just to announce the imminent completion of a brand-new Linux release,
+which I'm calling the Debian Linux Release.  This is a release that I have put
+together basically from scratch; in other words, I didn't simply make some
+changes to SLS and call it a new release.  I was inspired to put together this
+release after running SLS and generally being dissatisfied with much of it,
+and after much altering of SLS I decided that it would be easier to start
+from scratch.
+`}
+  marks={[
+    { text: "Debian", note: "Debra, who later became his wife, and Ian." },
+    { text: "I didn't simply make some", note: "That was how Slackware had begun. It had come out a month earlier." },
+    { text: "easier to start", note: "The base system was “virtually complete”, he wrote. The first public release took five more months." },
+  ]}
+  caption="The beginning of the post. After it come nine points in which Debian will be better than SLS."
+  source="https://groups.google.com/g/comp.os.linux.development/c/Md3Modzg5TU"
+/>
+
+SLS is nearly forgotten. Debian is on the machine you use in this course. Both contained the same kernel, so what was there to do better?
+
+The film shows where these systems stand among all the others. The article is about what is inside them.
+
+{/* F-U03, F-U12, F-U15, F-U27, F-U28, F-U30, F-U31, F-L38, F-C01, F-C05 */}
+
+<Video src="/media/video/linux-family-tree.mp4" poster="/media/video/linux-family-tree.jpg" caption="The Unix and Linux family tree, 1969 to today. Silent, 90 seconds." label="A branch grows from Unix on a PDP-7 in 1969. Berkeley’s BSD and AT&T’s System V grow out of it. GNU appears beside it as a ring of tools, and in 1991 Linux fills the middle. From the two together come SLS, Slackware, Debian and Red Hat, then Ubuntu from Debian and Android from the kernel. The last branch to stay lit leads to Debian 13." />
+
+## A kernel is not a system
+
+A kernel by itself does nothing you would notice. It starts, looks for a program to run, and needs a file system with that program on it. In 1992 you could collect the rest: a shell, a C library, a compiler, a login program, an editor. Each had its own author and its own address on the network, and many had to be changed and compiled before they worked on Linux.
+
+Somebody who has done all that can save the next person the trouble. In February 1992 a computer centre in Manchester published its result on floppy disks, with a menu to install it. {/* F-D27 */} The same year Peter MacDonald, in Victoria, British Columbia, went much further with the Softlanding Linux System, or SLS. {/* F-D10 */} His list of disks shows what people expected of a complete system: {/* F-D12 */}
+
+| Series | What SLS says is on it |
+|---|---|
+| `a` | "The minimal base system" |
+| `b` | "Base system extras, like man pages, emacs etc." |
+| `c` | "The compiler(s), gcc/g++/p2c/f2c" |
+| `x` | "The X-windows distribution" |
+| `t` | "TeX (document processing)" |
+| `s` | "Source code for critical system components" |
+| `d` | "Documentation for various things" |
+
+That was about 600 programs on 30 floppies. You could copy it freely, or pay \$99 and have it sent. Such a collection, with a way to install it, is a *distribution*. Its maker chooses the programs and their versions, makes them fit each other, and has to do it all again when they change. Murdock described the work five months after his post: {/* F-D15 */}
+
+> they are neither easy nor glamorous to construct and require a great deal of ongoing effort from the creator to keep the distribution bug-free and up-to-date.
+
+SLS, in his opinion, was "quite possibly the most bug-ridden and badly maintained Linux distribution available; unfortunately, it is also quite possibly the most popular". {/* F-D15 */}
+
+## Two ways to mend SLS
+
+<Columns>
+
+<div>
+
+Patrick Volkerding was a student in Minnesota and wanted a LISP interpreter for a project. One ran on Linux, so he downloaded SLS. His professor wanted to learn how to install it. They did it together, and then spent nearly as long on Volkerding's list of things to repair. "Is there some way we can fix the install disks so that new machines will have these fixes right away?" the professor asked. {/* F-D14 */}
+
+</div>
+
+<Figure src="/media/linux/unix-history/distributions/patrick-volkerding.webp" alt="A person with long dark hair tied back, in a black Slackware shirt with a badge on a green ribbon, stands between posters with the Linux penguin." caption="Patrick Volkerding at LinuxWorld in New York, 2000. Photograph by Brian Hankins, public domain, cropped." credit="https://commons.wikimedia.org/wiki/File:Patrick_Volkerding_at_Linuxworld_2000_in_New_York_City.jpg" width={384} height={480} maxWidth={250} />
+
+</Columns>
+
+That was the first way: keep SLS and correct it. By the summer of 1993 the corrected copy was ahead of the original, and Volkerding put it on a university computer for others to fetch. So many came that they "crashed the 3b2 over, and over, and over". {/* F-D14 */} He called it Slackware. "I didn't want people to take it all that seriously at first."
+
+### Who owns an install script?
+
+The programs on the disks were free to copy. MacDonald had written the part that put them on the machine. A file named `notice` on the SLS disks says: {/* F-D13 */}
+
+> Using them to roll your own distribution, tearing off the SLS name, and putting in your own, is not permitted. These scripts "are" SLS, and any distribution built using them must be called thus. Doing otherwise constitutes taking credit for the work of others.
+
+Volkerding said in an interview that he had expected something else: {/* F-D13, F-D14 */}
+
+> I thought Peter MacDonald (of SLS) would take a look at what I was doing and would fix the problems with SLS. Instead, he claimed distribution rights on the Slackware install scripts since they were derived from ones included in SLS.
+
+Volkerding left his copy as it was, wrote new scripts, and went on. The last SLS came out in 1994. {/* F-D10 */} The words "derived from" return in <See item="unix-history/sco-and-linux-in-business" />, with more money behind them.
+
+<Columns>
+
+<div>
+
+Murdock, a student in Indiana, chose the second way and began again. {/* F-D03 */} He also changed who does the work. SLS was one person and Slackware was one person, and a system of several hundred programs was becoming too much for that. Debian would be "developed openly in the spirit of Linux and GNU", in pieces, by anyone who knew one piece well. {/* F-D15 */}
+
+It is still made that way. Debian had 474 packages in 1996 and 69,830 in 2025, {/* F-D28 */} and nobody could look after that many alone. For it to work, each piece has to tell the others what it expects of them.
+
+</div>
+
+<Figure src="/media/linux/unix-history/distributions/ian-murdock.webp" alt="A person with short dark hair and a dark sweater sits in a hotel lobby and looks to one side." caption="Ian Murdock in 2008. Photograph by Ilya Schurov, Computerra Weekly, CC BY-SA 2.0, cropped." credit="https://commons.wikimedia.org/wiki/File:IanMurdock.jpg" width={560} height={700} maxWidth={250} />
+
+</Columns>
+
+## A sentence or a field
+
+A *package* is an archive with the files of one program in it, and something that says what the package is. This is what a Slackware floppy of early 1994 had to say about three of its packages:
+
+{/* F-D16 */}
+
+<DocumentFile
+  path="xap1/diskxap1"
+  about="Slackware 1.1.2"
+  from={13}
+  text={`
+libgr13:  Shared graphics libraries with GIF, TIFF, JPEG support.
+libgr13:  (these libraries are needed to run the XV image viewer) 
+`}
+  marks={[
+    { text: "needed to run the XV image viewer", note: "A dependency, written for a person. The installation program shows the sentence and does nothing with it." },
+  ]}
+  caption="Two lines from the list on the disk. Under xv300, the image viewer itself, nothing is said about libraries."
+  source="https://www.ibiblio.org/pub/historic-linux/distributions/slackware-1.1.2/xap1/diskxap1"
+/>
+
+It is good advice, if you happen to read it, and it stands under the library and not under the program. You can still take that floppy's packages apart. The program `xv` has the names of four files written into it, and one of them is `/lib/libgr.so.1`. The archive `libgr13` contains a file `libgr.so.1.3`, and a script that runs after unpacking and gives the file its second name: {/* F-D16 */}
+
+```sh
+( cd lib ; ln -sf  libgr.so.1.3 libgr.so.1 )
+```
+
+So `xv` asks for "version 1", and any 1.*something* that keeps to the same rules can stand behind the link. Libraries are still found this way, and <See item="filesystem/inodes-and-links" /> explains the `ln`. If the file is not there, the program does not start.
+
+Try to get `xv` to run. Then see how Debian does the same with a program of today.
+
+<PackageScene />
+
+The information hardly differs. In Slackware it is a sentence. In Debian it is a *field*, a line with a fixed name and a fixed form, so a program can read it, look up the next record, and go on until nothing is missing. {/* F-D18 */} It is also more exact. `libc6 (>= 2.38)` accepts any later C library, because later ones still offer what the earlier ones did. `libjq1 (= 1.7.1-6+deb13u4)` accepts one version only: the library and the program were made from the same source and belong together. When you remove a library, the same lines say what would stop working.
+
+It took a while to get right. The changes for Debian 0.91, the first public release, in January 1994, mention "a fix so that package dependencies actually WORK now". {/* F-D17 */} Ian Jackson then wrote the `dpkg` that Debian still uses. {/* F-D04 */} `dpkg` can tell that something is missing, but it only knows the files you give it. In March 1999 Debian 2.1 added `apt`, which fetches the missing packages as well. {/* F-D05, F-D28 */} Slackware has never taken this step, and still leaves dependencies to you. {/* F-D16 */}
+
+## After the release
+
+Choosing the programs is the smaller half of the job. Debian 13 came out in August 2025 with jq 1.7.1, and it will have jq 1.7.1 for as long as it lives, although the authors have gone on to 1.8. {/* F-D30 */} People who run servers want that. A new version may behave differently, and their scripts were tested with this one. But faults are found in old versions too. This is an entry from September 2026:
+
+{/* F-D30 */}
+
+<DocumentPage
+  title="jq (1.7.1-6+deb13u4) trixie-security; urgency=high"
+  about="Debian’s change log of jq"
+  body={`
+  * Non-maintainer upload by the Security Team.
+  * Fix a regression introduced by the fix for CVE-2026-44777:
+    a module reached only through another module was dropped as unreferenced
+    andjq aborted on an assertion in compile.c.
+`}
+  marks={[
+    { text: "Non-maintainer", note: "jq has a maintainer in Debian, one person. Security is urgent, so a separate team may step in." },
+    { text: "Fix a regression introduced by the fix", note: "The repair of a hole had broken something else, and seven weeks later that was repaired too." },
+  ]}
+  caption="Dated 23 September 2026. Every Debian package brings its log with it, in /usr/share/doc."
+  source="https://metadata.ftp-master.debian.org/changelogs//main/j/jq/jq_1.7.1-6+deb13u4_changelog"
+/>
+
+Somebody took the change that the authors made for their newest version and fitted it into the old one. This is called *backporting*, and the version number keeps the record of it. `1.7.1` is the authors' number. The `6` counts Debian's own editions of it, and `+deb13u4` says that this is the fourth update for Debian 13. {/* F-D30 */} When a scanner reports that your server has an old jq, read the whole number before you believe it.
+
+This work is done for each of nearly 70,000 packages, for years. Debian's volunteers do it for nothing. It is also something that a company can sell.
+
+## Red Hat, and what it sells
+
+Marc Ewing's company sent out its first test version in July 1994. {/* F-D19 */} Red Hat Linux 1.0 followed in May 1995, and in the autumn it got a package format of its own, RPM. {/* F-D06, F-D19 */} The records in an RPM do the same work as Debian's. The new idea was in how a package is made, and the company's list of questions and answers announced it with some pride: {/* F-D19 */}
+
+> Our ELF release, however, will include a new packaging system that ONLY uses pristine source (the same as what you'd find at the author's ftp site) and an RHCL patch.
+
+You get the author's program untouched, and beside it exactly what Red Hat changed. Anyone could now check the work, or repeat it, and that became important later.
+
+What can a company sell when everyone may copy it? At first it sold boxes with disks and a manual. In 2002 it began to sell something else under the name Red Hat Enterprise Linux, or RHEL: a system that hardly changes for years, with somebody who repairs it, paid for by the year. {/* F-D20 */} In November 2003 the customers of the old boxes got a letter: {/* F-D20 */}
+
+> Red Hat does not plan to release another product in the Red Hat Linux line.
+
+The free line went on as Fedora, which changes quickly and is where Red Hat tries things out.
+
+## Who may rebuild it?
+
+RHEL is made mostly of other people's programs, many of them under the GPL, and Red Hat published the source of all of it. So others compiled that source again, took out the name and gave the result away. The best known was CentOS, from 2004. Red Hat took the project in ten years later, and in December 2020 ended the free rebuild. {/* F-D21 */} AlmaLinux and Rocky Linux were started to replace it. In June 2023 Red Hat stopped publishing the exact source of RHEL to everybody. Customers still get it, and the public gets the source of CentOS Stream, from which RHEL is made. {/* F-D22 */}
+
+Red Hat's Mike McGrath explained: {/* F-D22 */}
+
+> Simply rebuilding code, without adding value or changing it in any way, represents a real threat to open source companies everywhere.
+
+"We have to pay the people to do that work", he wrote, and meant the years of repairing old versions. Rocky Linux saw it from the other side. Red Hat's terms for customers, it said, {/* F-D22 */}
+
+> impose conditions that attempt to hinder legitimate customers from exercising their rights as guaranteed by the GPL.
+
+Is it allowed? The GPL says that whoever gets the program can have the source, and customers do. {/* F-G13 */} The Software Freedom Conservancy, which acts against violations of the GPL, agrees that nothing obliges Red Hat to publish the source to everyone. It objects to the contract, which it sums up as "if you exercise your rights under the GPL, your money is no good here". Whether that is a violation "is a matter of intense debate, and likely only a court case that disputed this particular issue would yield a definitive answer". {/* F-D22 */}
+
+## A Debian every six months
+
+In October 2004 Mark Shuttleworth announced a system made from Debian's packages, with a promise about time: {/* F-D07, F-D23 */}
+
+<DocumentPage
+  title="Announcing Ubuntu 4.10 “The Warty Warthog Release”"
+  about="ubuntu-announce, 20 October 2004"
+  body={`
+Ubuntu is a new Linux distribution that brings together the extraordinary
+breadth of Debian with a fast and easy install, regular releases (every
+six months), a tight selection of excellent packages installed by default
+and a commitment to security updates with 18 months of security and
+technical support for every release.
+`}
+  marks={[
+    { text: "breadth of Debian", note: "Most of the work had been done by Debian’s volunteers. The announcement says so in its first sentence about the system." },
+    { text: "every", note: "The version number is the date: 4.10 is October 2004." },
+  ]}
+  caption="The second paragraph. It came on one CD, and the company would send you one for nothing."
+  source="https://lists.ubuntu.com/archives/ubuntu-announce/2004-October/000003.html"
+/>
+
+Nobody had to ask Debian first. Its social contract, the promise it published in 1997, says it will "allow others to create value-added distributions containing both Debian and commercial software, without any fee from us". {/* F-D29 */}
+
+## Which family is it?
+
+There are hundreds of distributions, and you do not need to learn them one at a time. Most were made from another one, and they keep its package format, its tools and its habits. If you know the family, you know which commands will work. {/* F-D01, F-D06, F-D07, F-D11, F-D24, F-D25, F-D26 */}
+
+<FamilyTree />
+
+Each system says which family it belongs to, in a file made for programs to read. `ID` is its own name. `ID_LIKE` names its relatives, the closest first. {/* F-D25 */} An installation script that has never heard of Linux Mint finds `ubuntu debian` there, and knows that `apt` will do.
+
+<CourseTimeline title="1992 to 2023" item="unix-history/distributions" />
+
+## At your prompt
+
+- **The system's name.** `/etc/os-release` says what you are logged in to. It is the first file to read on a machine you do not know.
+- **The packages.** `dpkg` keeps a record of every installed package, with its `Depends` line. <See item="packages/packages-and-repositories" start /> opens one.
+- **Installing.** `apt` works through the `Depends` lines as in the figure. You use it in <See item="packages/apt" />, and the other families' tools are in <See item="packages/other-package-managers" />.
+- **The kernel** comes from the distribution too. <See item="command-line/kernel-and-distribution" start /> shows which one this machine runs.
+
+<Callout tone="tip" title="Try it">
+
+Ask the lab machine for its name, and follow the chain from the figure:
+
+```console
+learner@gull:~$ grep '^ID' /etc/os-release
+ID=debian
+learner@gull:~$ dpkg -s jq | grep Depends
+Depends: libc6 (>= 2.38), libjq1 (= 1.7.1-6+deb13u4)
+learner@gull:~$ dpkg -S /usr/lib/i386-linux-gnu/libonig.so.5
+libonig5:i386: /usr/lib/i386-linux-gnu/libonig.so.5
+```
+
+{/*
+F-D18, F-D25
+Read on gull (snapshot core-start) with lab/session.mjs on 27 December 2026.
+*/}
+
+The last command goes the other way, from a file to the package that brought it.
+
+<Terminal />
+
+</Callout>
+
+## Check yourself
+
+<Quiz>
+
+You log in to a server, and its `/etc/os-release` says `ID_LIKE="rhel centos fedora"`. How do you install a program?
+
+<Option feedback="That is the Debian family’s tool. Nothing in the line names Debian.">With `apt`</Option>
+<Option correct>With `dnf`, from RPM packages</Option>
+<Option feedback="Every family has a package manager, and this line tells you which.">By compiling it yourself</Option>
+
+<Explain>
+
+The names are those of the Red Hat family, so its package format and its tools are there. AlmaLinux and Rocky Linux both have this line.
+
+</Explain>
+
+</Quiz>
+
+<Quiz>
+
+What did Debian's package records have that the lists on Slackware's floppies did not?
+
+<Option feedback="Slackware’s lists had descriptions, and good ones.">A description of each package</Option>
+<Option feedback="Both had the compiled files in a compressed archive.">The compiled program</Option>
+<Option correct>What a package needs, in a form a program can read</Option>
+
+<Explain>
+
+"These libraries are needed to run the XV image viewer" helps a person who reads it. `Depends: libjq1` lets `apt` find, fetch and install the library without asking you.
+
+</Explain>
+
+</Quiz>
+
+<Quiz>
+
+What do Rocky Linux and Red Hat disagree about?
+
+<Option correct>Whether it is fair to compile RHEL's source again and give it away</Option>
+<Option feedback="Both sides agree that customers get the source.">Whether customers get the source of RHEL</Option>
+<Option feedback="Nobody disputes that. The kernel is under the GPL.">Whether the Linux kernel is free software</Option>
+
+<Explain>
+
+Red Hat says that rebuilding without adding anything threatens the companies that pay for the work. Rocky Linux says that the GPL guarantees the right to pass the programs on, and that Red Hat's terms get in its way.
+
+</Explain>
+
+</Quiz>
+
+<Sources ids={["F-D02", "F-D15", "F-U03", "F-U12", "F-U15", "F-U27", "F-U28", "F-U30", "F-U31", "F-L38", "F-C01", "F-C05", "F-D27", "F-D10", "F-D12", "F-D14", "F-D13", "F-D03", "F-D28", "F-D16", "F-D18", "F-D17", "F-D04", "F-D05", "F-D30", "F-D19", "F-D06", "F-D20", "F-D21", "F-D22", "F-G13", "F-D07", "F-D23", "F-D29", "F-D01", "F-D11", "F-D24", "F-D25", "F-D26"]} />
+
+</Article>

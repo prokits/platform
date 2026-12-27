@@ -1,0 +1,173 @@
+# https://groups.google.com/g/comp.os.linux.development/c/Md3Modzg5TU
+permission to view the original message
+to 
+Fellow Linuxers,
+This is just to announce the imminent completion of a brand-new Linux release,
+which I'm calling the Debian Linux Release. This is a release that I have put
+together basically from scratch; in other words, I didn't simply make some
+changes to SLS and call it a new release. I was inspired to put together this
+release after running SLS and generally being dissatisfied with much of it,
+and after much altering of SLS I decided that it would be easier to start
+from scratch. The base system is now virtually complete
+
+# https://www.ibiblio.org/pub/historic-linux/distributions/slackware-1.1.2/xap1/diskxap1
+uses about 25K.
+gs_x11:
+gs_x11:
+gs_x11:
+libgr13: Shared graphics libraries with GIF, TIFF, JPEG support.
+libgr13: (these libraries are needed to run the XV image viewer) 
+libgr13:
+libgr13:
+libgr13:
+libgr13:
+libgr13:
+...
+with GIF, TIFF, JPEG support.
+libgr13: (these libraries are needed to run the XV image viewer) 
+libgr13:
+libgr13:
+libgr13:
+libgr13:
+libgr13:
+
+# https://metadata.ftp-master.debian.org/changelogs//main/j/jq/jq_1.7.1-6+deb13u4_changelog
+(1.7.1-6+deb13u4) trixie-security; urgency=high
+* Non-maintainer upload by the Security Team.
+* Fix a regression introduced by the fix for CVE-2026-44777:
+a module reached only through another module was dropped as unreferenced
+andjq aborted on an assertion in compile.c.
+-- Aron Xu <aron@debian.org> Wed, 23
+
+# https://lists.ubuntu.com/archives/ubuntu-announce/2004-October/000003.html
+present the
+very first release of Ubuntu!
+Ubuntu is a new Linux distribution that brings together the extraordinary
+breadth of Debian with a fast and easy install, regular releases (every
+six months), a tight selection of excellent packages installed by default
+and a commitment to security updates with 18 months of security and
+technical support for every release.
+You get a distribution that is:
+* absolutely
+
+# https://www.debian.org/doc/manuals/project-history/manifesto.en.html
+been developed in the past, Debian is being developed openly in the spirit
+of Linux and GNU. The primary purpose of the Debian project
+...
+developers. There is a simple reason for this: they are neither easy nor
+glamorous to construct and require a great deal of ongoing effort from the
+creator to keep the distribution bug-free and up-to-date. It is one thing to
+put together a system
+...
+Linux System (better known as SLS). It is
+quite possibly the most bug-ridden and badly maintained Linux distribution
+available; unfortunately, it is also quite possibly the most popular. It is,
+without question, the distribution
+
+# https://www.ibiblio.org/pub/historic-linux/distributions/sls-1.03/notice
+SLS are copyright Softlanding Software.
+Using them to roll your own distribution, tearing off the
+SLS name, and putting in your own, is not permitted. These
+scripts "are" SLS, and any distribution built using them
+must be called thus. Doing otherwise constitutes taking
+credit for the work of others.
+Selling SLS: Softlanding has no objections
+
+# https://www.linuxjournal.com/article/2750
+place, my professor looked at me and said, “Is there some
+way we can fix the install disks so that new machines will have
+these fixes right away?”. That was the start of the project. I
+...
+horror as
+multitudes of FTP connections crashed the 3b2 over, and over, and
+over. Those who did get copies of the 1.00 Slackware
+...
+name. I
+think I named it “Slackware” because I didn't want people to take
+it all that seriously at first.
+It's a big responsibility setting up software
+...
+planned for it
+to last as long as it has. I thought Peter MacDonald (of SLS) would
+take a look at what I was doing and would fix the problems with
+SLS. Instead, he claimed distribution rights on the Slackware
+install scripts since they were derived from ones included in SLS.
+I was allowed to keep what I had up for
+
+# https://www.ibiblio.org/pub/historic-linux/distributions/redhat-mothers-day-1.1/RedHat-FAQ
+"pristine", but it works
+under RHC Linux. Our ELF release, however, will include
+a new packaging system that ONLY uses pristine source
+(the same as what you'd find at the author's ftp site) and
+an RHCL patch. If you use our tools to build, the RHCL
+
+# https://lwn.net/Articles/56947/
+for Red Hat Linux 9 as of
+April 30, 2004. Red Hat does not plan to release another product in the
+Red Hat Linux line.
+While Red Hat will continue to sell and
+
+# https://www.redhat.com/en/blog/red-hats-commitment-open-source-response-gitcentosorg-changes
+demand for RHEL code is disingenuous. 
+We have to pay the people to do that work — those passionate contributors grinding
+...
+it’s your call to make it easy, or not. 
+Simply rebuilding code, without adding value or changing it in any way, represents a real threat to open source companies everywhere. This is a real threat to open source, and
+
+# https://rockylinux.org/news/keeping-open-source-open
+(TOS) and End User License Agreements (EULA) impose conditions that attempt to hinder legitimate customers from exercising their rights as guaranteed by the GPL. While the community debates whether this
+
+# https://www.ibiblio.org/pub/historic-linux/distributions/sls-1.03/read.me
+by the disk number as follows:
+a1-aN: The minimal base system
+b1-bN: Base system extras, like man pages,
+...
+a1-aN: The minimal base system
+b1-bN: Base system extras, like man pages, emacs etc.
+c1-cN: The compiler(s), gcc/g++/p2c/f2c
+...
+extras, like man pages, emacs etc.
+c1-cN: The compiler(s), gcc/g++/p2c/f2c
+x1-xN: The X-windows distribution (+idraw
+...
+The compiler(s), gcc/g++/p2c/f2c
+x1-xN: The X-windows distribution (+idraw and doc)
+t1-tN: TeX (document processing)
+...
+X-windows distribution (+idraw and doc)
+t1-tN: TeX (document processing)
+s1-sN: Source code for critical system
+...
+t1-tN: TeX (document processing)
+s1-sN: Source code for critical system components
+d1-dN: Documentation for various things
+...
+code for critical system components
+d1-dN: Documentation for various things
+This scheme allows new disks to be added
+
+# https://blog.centos.org/2020/12/future-is-centos-stream/
+Linux is a community-supported distribution derived from sources freely provided to the public on..."
+
+# https://www.debian.org/social_contract.1.0
+Debian Social Contract, Version 1.0
+...
+intended to run on Debian systems, and we'll allow others to
+create value-added distributions containing both Debian and
+commercial software, without any fee from us. To support
+these goals, we will provide
+
+# https://www.ibiblio.org/pub/historic-linux/distributions/debian-0.91/debian-0.91/CHANGES-0.91
+modifications to deal with relative pathnames, a fix so that package
+dependencies actually WORK now and better error handling when a
+filesystem
+
+# https://sfconservancy.org/blog/2023/jun/23/rhel-gpl-analysis/
+to describe RHEL's business model is:
+“if you exercise your rights under the GPL, your money is no good
+here”. Specifically, IBM's Red Hat offers copies
+...
+agreements. Whether that
+analysis is correct is a matter of intense debate, and likely only a court
+case that disputed this particular issue would yield a definitive answer
+on whether that disagreeable behavior

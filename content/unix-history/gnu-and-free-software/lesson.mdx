@@ -1,0 +1,257 @@
+import { LicenceScene, UsenetPost, DocumentPage } from "@/components/linux/history";
+
+<Article>
+
+{/* F-G01, F-G09 */}
+
+<UsenetPost
+  headers={[
+    ["From", "RMS%MIT-OZ@mit-eddie"],
+    ["Newsgroups", "net.unix-wizards,net.usoft"],
+    ["Subject", "new Unix implementation"],
+    ["Date", "Tue, 27-Sep-83 12:35:59 EST"],
+    ["Organization", "MIT AI Lab, Cambridge, MA"],
+  ]}
+  body={`
+Free Unix!
+
+Starting this Thanksgiving I am going to write a complete
+Unix-compatible software system called GNU (for Gnu's Not Unix), and
+give it away free to everyone who can use it.
+Contributions of time, money, programs and equipment are greatly
+needed.
+
+To begin with, GNU will be a kernel plus all the utilities needed to
+write and run C programs: editor, shell, C compiler, linker,
+assembler, and a few other things.  After this we will add a text
+formatter, a YACC, an Empire game, a spreadsheet, and hundreds of
+other things.  We hope to supply, eventually, everything useful that
+normally comes with a Unix system, and anything else useful, including
+on-line and hardcopy documentation.
+`}
+  marks={[
+    { text: "Gnu's Not Unix", note: "The G stands for GNU, so the name never finishes explaining itself. Programmers of the time liked such jokes." },
+    { text: "give it away free", note: "“The wording here was careless”, he added later. He had meant that nobody would need to pay for permission, not that every copy must cost nothing." },
+    { text: "a kernel plus all the utilities", note: "This is the shopping list. By 1991 almost all of it was done, except for the first item." },
+  ]}
+  caption="The beginning of the message. The rest says who he is, why he must do it and what he needs."
+  source="https://www.gnu.org/gnu/initial-announcement.en.html"
+/>
+
+Richard Stallman worked at the Artificial Intelligence Laboratory at MIT. The plan was enormous, and it was not made because Unix was bad. It was made because of a condition on the licence. "I cannot in good conscience sign a nondisclosure agreement or a software license agreement", the message goes on. {/* F-G09 */}
+
+This article is about the two things that came out of it. One is a set of programs, and you use them every time you type at a Linux prompt. The other is a licence that turns copyright round. The second is why the first are still free.
+
+## A printer with no source
+
+Stallman had joined the laboratory in 1971. Its people had written their own operating system, and anyone who asked could have the source. Around 1980 a company gave them a new laser printer. {/* F-G10 */} The old one had often jammed. Stallman had changed its program so that it sent a message to everybody who was waiting for a page, and somebody always went to fix it. He wanted to do the same again. The new printer's program came without source.
+
+<Columns>
+
+<div>
+
+On a visit to Carnegie Mellon University he looked up a person who had it, and asked for a copy. The answer was no. The person had promised the printer's maker not to give it out. {/* F-G10 */}
+
+> I was very angry when he refused to share with us; I could not turn around and do the same thing to everyone else.
+
+This is Stallman's account, and he has told it many times. His biographer found the engineer it was probably about, Robert Sproull, and Sproull answered: "I have absolutely no recollection of the incident." {/* F-G10 */}
+
+</div>
+
+<Figure src="/media/linux/unix-history/gnu-and-free-software/richard-stallman.webp" alt="A person with long grey hair, a full beard and glasses holds a microphone. They wear a red shirt with a bright printed pattern." caption="Richard Stallman in 2014. Photograph by Thesupermat, CC BY-SA 3.0, cropped." credit="https://commons.wikimedia.org/wiki/File:Richard_Stallman_-_F%C3%AAte_de_l%27Humanit%C3%A9_2014_-_010.jpg" width={560} height={700} maxWidth={260} />
+
+</Columns>
+
+The printer mattered to Stallman because it was becoming normal. The new computers that the laboratory bought came with systems that you could use only after signing such a promise. He could sign, or leave the field, or write a system that nobody had to sign for.
+
+What he means by *free* has been written down since as four freedoms: to run a program, to study and change it, to pass on copies, and to pass on your changed version. {/* F-G12 */} Money is not mentioned. The second and the fourth need the source code, so a program without source is not free in this sense, even if it costs nothing.
+
+## Piece by piece
+
+He left MIT in January 1984, so that MIT could not claim to own what he wrote. {/* F-G11 */} The laboratory let him go on using its computers.
+
+How do you write an operating system with a few friends and strangers? The message of 1983 has a clever answer, and it comes from the design of Unix. A project done by part-timers usually falls apart, because the parts do not fit. But a Unix system is hundreds of separate programs, and for each one there is already a manual that says what goes in and what comes out: {/* F-G09 */}
+
+> Most interface specifications are fixed by Unix compatibility. If each contribution works with the rest of Unix, it will probably work with the rest of GNU.
+
+So anyone could take one command, write a replacement, and test it on an ordinary Unix machine by putting it in the place of the original. The project did this for years, replacing "the components of that system one by one". {/* F-G11 */} It is McIlroy's garden hose again, from <See item="unix-history/multics-to-unix" />: because the pieces only meet at their ends, you can change one and leave the rest. Berkeley used the same method a few years later to get rid of AT&T's code.
+
+The first big piece was an editor. GNU Emacs worked by early 1985, and people wanted it, though many of them had no network to fetch it with. Stallman had no salary, so he sold them tapes at \$150 each. {/* F-G11 */} Nothing about that was against his principles: you paid for a tape, and then you could copy it for all your friends. The Free Software Foundation took over the business in October 1985 and used it to pay programmers. {/* F-G04, F-G11 */} In March 1987 came the C compiler, GCC, {/* F-G21 */} and in June 1989 the shell Bash, by Brian Fox. {/* F-G06 */}
+
+## Copyleft
+
+Giving programs away had a hole in it, and Stallman had watched somebody fall in. MIT's X Window System was free, under a licence like Berkeley's. Computer companies took it, adapted it to their machines and sold it without source. "These copies of X were no more free software than Unix was." {/* F-G11 */} The program was free when it left its authors, and most of its users had no freedom at all.
+
+His answer is a legal trick, and a neat one. "Copyleft uses copyright law, but flips it over to serve the opposite of its usual purpose". {/* F-G11 */} If you write a program, the law lets nobody copy it without your permission. So give permission to everyone, on one condition: whoever passes the program on must give the same permission, with the source. If they do not accept the condition, they have no permission at all.
+
+At first each GNU program had its own licence with this idea in it. In February 1989 one text replaced them, the GNU General Public License, or GPL. {/* F-G05, F-G13 */} This is the heart of version 2, from June 1991, the one the Linux kernel uses:
+
+{/* F-G13 */}
+
+<DocumentPage
+  title="GNU General Public License, version 2"
+  about="June 1991, sections 0 and 2"
+  body={`
+Activities other than copying, distribution and modification are not
+covered by this License; they are outside its scope.
+
+    b) You must cause any work that you distribute or publish, that in
+    whole or in part contains or is derived from the Program or any
+    part thereof, to be licensed as a whole at no charge to all third
+    parties under the terms of this License.
+
+In addition, mere aggregation of another work not based on the Program
+with the Program (or with a work based on the Program) on a volume of
+a storage or distribution medium does not bring the other work under
+the scope of this License.
+`}
+  marks={[
+    { text: "outside its scope", note: "Using a program asks nothing of you. The conditions begin when you pass it on." },
+    { text: "that you distribute or publish", note: "A company may change a GPL program for its own use and keep quiet about it." },
+    { text: "licensed as a whole", note: "You cannot add a closed part to a GPL program and sell the two as one." },
+    { text: "mere aggregation", note: "Two separate programs on one disk do not affect each other. Without this sentence there could be no distributions." },
+  ]}
+  caption="Three passages. The full text has 13 sections, and is in /usr/share/common-licenses/GPL-2 on a Debian system."
+  source="https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt"
+/>
+
+The difference from the BSD licence shows when somebody else has the program in their hands. You publish one with its source. A company improves it. What does the company's customer get? {/* F-G13, F-G14, F-U59 */}
+
+<LicenceScene />
+
+The licences give a different answer in only one of the three cases, and the GPL was written for that one. The last case is the newer hole. A web service can be built from GPL programs, and since no copy reaches you, you have no right to its source. {/* F-G14 */}
+
+Did it work? One early test was NeXT, the company Steve Jobs founded after Apple. It had written an Objective-C front end for GCC and wanted to keep that part closed. Its plan was to ship the two halves separately and let customers join them. "But our lawyer said that this would not evade the requirements", writes Stallman, "And so they made the Objective C front end free software." {/* F-G17 */} It is still part of GCC.
+
+Not everybody who gives code away agrees with the condition. Kirk McKusick once put Berkeley's view next to the other two: {/* F-G19 */}
+
+> you had copyright, which is what the big companies use to lock everything up; you had copyleft, which is free software's way of making sure they can't lock it up; and then Berkeley had what we called 'copycenter', which is 'take it down to the copy center and make as many copies as you want'.
+
+Each side can say that it gives more freedom. Berkeley's licence gives more to the next programmer, who may do anything. The GPL gives more to everyone after that one. And the FSF was not above tactics. A C library under the plain GPL would have kept people from using it, so for libraries it wrote a milder licence, today's LGPL, and called that "a strategic retreat". {/* F-G15 */}
+
+## June 1991
+
+The Foundation sent out a newsletter twice a year. The issue of June 1991 has a status report, and because of what happened that summer it is worth reading closely. {/* F-G15 */}
+
+| Piece | What GNU's Bulletin says in June 1991 |
+|---|---|
+| Editor | GNU Emacs 18.57 "is the current version" |
+| C compiler | GCC 1 "is now quite reliable". NeXT, Intel and others use it |
+| Shell | Bash 1.08 is released, with job control and command history |
+| Debugger | GDB "Version 3.5 is now released" |
+| C library | "now contains all of the ANSI C and POSIX.1 functions" |
+| Kernel | "We have begun development" |
+
+After more than seven years, every line but the last describes something you could use. Why was the kernel last? It had not been forgotten. GNU first planned to use a kernel from MIT called TRIX, and then hoped for Mach, a microkernel from Carnegie Mellon University, which still contained code from AT&T. In January 1990 the newsletter explained that it made no sense to start a kernel "when we still hope to use Mach". {/* F-G16 */} Mach was freed, and work on GNU's own part began, as "a set of servers" that would run on top of it: one for files, one for processes, one for the network. {/* F-G15 */} They called it the Hurd. It was a more ambitious design than any Unix had, and in June 1991 it was "far from finished".
+
+Two months later a student in Helsinki posted a message that you may have read already. "I've currently ported bash(1.08) and gcc(1.40)". {/* F-L01 */} It was the very shell from the newsletter. He needed the pieces, and they existed, with source, and he was allowed to use them. <See item="unix-history/linux-1991" start /> tells that story. The Hurd "started working reliably in 2001", Stallman writes, "but it is a long way from being ready for people to use in general". {/* F-G16 */}
+
+## What should it be called?
+
+GNU had a system without a kernel. Linux was a kernel without a system. People put them together and called the result Linux, and Stallman has objected ever since. Here are the two of them on the question.
+
+Stallman: {/* F-G07, F-G18 */}
+
+> the whole system is basically GNU with Linux added, or GNU/Linux. All the so-called "Linux" distributions are really distributions of GNU/Linux.
+
+One maker of CD-ROMs had measured its own distribution, he notes. GNU's programs were about 28% of the source and the kernel about 3%. "But that is not the deepest way to consider the question." GNU, he says, was the project that set out to make a whole free system, and made the list of what it needed. {/* F-G18 */}
+
+Torvalds, in a newsgroup in June 1996, when the argument had already "gone on quite long enough": {/* F-G18 */}
+
+> It doesn't really \_matter\_ what people call Linux, as long as credit is given where credit is due (on both sides). Personally, I'll very much continue to call it "Linux" [...] The GNU people tried calling it GNU/Linux, and that's ok.
+
+Five years later, in a film, he was less patient: "calling Linux in general 'GNU Linux' I think is just ridiculous". A distribution, he said, may choose its own name. {/* F-G18 */} Debian did, and has been Debian GNU/Linux since 1994. Most others, and most people, say Linux. {/* F-G08 */}
+
+The same 28% can be read in either direction: it is the largest share, and it is not the majority. This course says "Linux", because that is the word you will hear, and "GNU" whenever a program is GNU's.
+
+<CourseTimeline title="1983 to 2007" item="unix-history/gnu-and-free-software" />
+
+## At your prompt
+
+- **The commands.** `ls`, `cp`, `cat`, `sort` and about a hundred others come from one package, GNU coreutils.
+- **The shell.** Bash reads what you type. Its licence is version 3 of the GPL, from 2007.
+- **The compiler.** The kernel, and nearly everything else on the machine, was compiled with GCC.
+- **The licences.** All three versions of the GPL are in `/usr/share/common-licenses`. The kernel stays with version 2, for reasons in <See item="unix-history/linux-1991" />. {/* F-L21 */}
+
+<Callout tone="tip" title="Try it">
+
+On the lab machine, ask a command who wrote it:
+
+```console
+learner@gull:~$ ls --version
+ls (GNU coreutils) 9.7
+Packaged by Debian (9.7-3)
+Copyright (C) 2025 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by Richard M. Stallman and David MacKenzie.
+learner@gull:~$ uname -o
+GNU/Linux
+```
+
+{/*
+F-G20
+Read on gull (snapshot core-start) with lab/session.mjs on 27 December 2026.
+*/}
+
+Try `bash --version` as well. The second command takes a side in the argument above. `uname` is a GNU program.
+
+<Terminal />
+
+</Callout>
+
+## Check yourself
+
+<Quiz>
+
+A company changes a GPL program and uses it only in its own offices. What must it publish?
+
+<Option feedback="Section 2b is about works that you “distribute or publish”. This one is neither.">The changed source</Option>
+<Option correct>Nothing</Option>
+<Option feedback="The licence has no such middle way.">A list of what it changed</Option>
+
+<Explain>
+
+The GPL covers copying, distribution and modification, and its conditions apply when a copy goes to somebody else. Private changes may stay private.
+
+</Explain>
+
+</Quiz>
+
+<Quiz>
+
+Why could volunteers replace Unix one command at a time?
+
+<Option correct>Each command is a separate program, and the manual says how it behaves</Option>
+<Option feedback="They were not allowed to. That is the point of writing it again.">They had the source of AT&T's versions to copy from</Option>
+<Option feedback="They were written on many different Unix systems, by people who had never met.">All of GNU was written in one place</Option>
+
+<Explain>
+
+Programs that only meet through files, pipes and arguments can be exchanged one by one. A replacement that behaves like the original works with everything around it.
+
+</Explain>
+
+</Quiz>
+
+<Quiz>
+
+What did GNU lack in the summer of 1991?
+
+<Option feedback="GCC had been out since 1987.">A C compiler</Option>
+<Option feedback="Bash was at version 1.08.">A shell</Option>
+<Option correct>A kernel that worked</Option>
+
+<Explain>
+
+The Hurd had been started and was "far from finished". Torvalds's kernel ran GNU's shell and compiler from its first weeks.
+
+</Explain>
+
+</Quiz>
+
+<Sources ids={["F-G01", "F-G09", "F-G10", "F-G12", "F-G11", "F-G04", "F-G21", "F-G06", "F-G05", "F-G13", "F-G14", "F-U59", "F-G17", "F-G19", "F-G15", "F-G16", "F-L01", "F-G07", "F-G18", "F-G08", "F-L21", "F-G20"]} />
+
+</Article>

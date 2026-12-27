@@ -250,20 +250,25 @@ Four things from this story are on the lab machine.
 
 Ask the lab machine, `gull`, which kernel it runs:
 
-{/* TERMINAL core-start */}
-
 ```console
 learner@gull:~$ uname -r
-6.1.0-50-686
+6.1.0-59-686
+learner@gull:~$ readlink -f /bin/sh
+/usr/bin/dash
+learner@gull:~$ ls /usr/share/common-licenses
+AGPL-3.0      BSD        CC-BY-4.0     GFDL-1.1  GPL-1  LGPL-2    MPL-2.0
+Apache-2.0    BSL-1.0    CC-BY-SA-3.0  GFDL-1.2  GPL-2  LGPL-2.1  OFL-1.1
+Artistic      CC0-1.0    CC-BY-SA-4.0  GFDL-1.3  GPL-3  LGPL-3
+Artistic-2.0  CC-BY-3.0  GFDL          GPL       LGPL   MPL-1.1
 ```
 
-`readlink -f /bin/sh` shows which shell is behind that name, and `ls /usr/share/common-licenses` lists the licences.
+The second command shows which shell is behind the name `/bin/sh`, and the third lists the licences.
 
 {/*
-[capture] from snapshot core-start, then add to the block above:
-learner@gull:~$ readlink -f /bin/sh
-learner@gull:~$ ls /usr/share/common-licenses
+Read on gull (snapshot core-start) with lab/session.mjs on 27 December 2026.
 */}
+
+<Terminal />
 
 </Callout>
 
