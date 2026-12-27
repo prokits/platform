@@ -24,6 +24,7 @@ import { PermissionBits } from "@/components/linux/permission-bits";
 import { ProcessTree } from "@/components/linux/process-tree";
 import { UnitGraph } from "@/components/linux/unit-graph";
 import { CgroupTree } from "@/components/linux/cgroup-tree";
+import { DiskMap } from "@/components/linux/disk-map";
 import { ExpansionView } from "@/components/linux/expansion-view";
 import { CommandParts } from "@/components/linux/command-parts";
 import { Hint, Hints } from "@/components/linux/machine/hints";
@@ -124,6 +125,8 @@ const components: MDXComponents = {
   // Compare systemd dependencies with ordering and inspect the kernel's resource limits.
   UnitGraph,
   CgroupTree,
+  // What a path stands on: volumes, partitions, disks.
+  DiskMap,
   // Follow Bash expansions from the typed line to the program's arguments.
   ExpansionView,
   // Another item of the course by its number: "lesson 3.4".

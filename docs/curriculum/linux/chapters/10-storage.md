@@ -152,11 +152,13 @@ Everything on image files of 32 MB in `/var/tmp`. Root is needed only to mount t
 
 ## `<DiskMap>` (shared: 10.2, 10.3, 10.6, 10.7)
 
+**Built** (27 December 2026): `src/components/linux/disk-map.tsx`, props in linux-lab.md, section 2. What follows is what it was built from.
+
 `src/components/linux/disk-map.tsx`, built like `unit-graph.tsx` and `cgroup-tree.tsx` beside it, its reading and its recorded state in `room/` (linux-lab.md, section 6), with a recorded state for when the machine is off.
 
 - **Shows** each disk as a band as long as its size, in it the partitions where they lie, free space hatched or empty, in a colour by what is on it: a filesystem, an LVM volume, a RAID member, nothing. Under the band what stands on it: volume group with its extents and volumes, arrays with their members and state, filesystems with how full they are and where they are mounted. A volume on two partitions, or an array of two, can be followed by eye: select a thing and what it stands on and what stands on it light up. That is the question the drawing answers: **what does this path stand on, down to the disk?**
 - **Reads** `lsblk --json -b` (name, path, type, size, start, fstype, label, uuid, mountpoints, pkname, partlabel), `pvs`, `vgs` and `lvs` with `--reportformat json --units b` and `pvs --segments` for who lies where, `/proc/mdstat`, `df`. As root through the agent, `LVM_SUPPRESS_FD_WARNINGS=1`. Every two or three seconds, or after each command, as its neighbours do; a change moves into place.
 - **Beside each thing the command that shows it**, and on selection its details: UUID, filesystem, used and free. Leave out `sr0` and unused `loop` devices; show a used one (10.2 needs them).
-- **Props:** `disk="sdb"` to show one only, `gate="partition" | "mounted" | "grown" | "degraded"` for the four lessons: passes when the machine is in that state (a partition on sdb or on a loop device; a filesystem of sdb mounted; a volume larger than any one partition; an array that has lost a member or is rebuilding).
+- **Props:** `disk="sdb"` to show one only, `gate="partition" | "mounted" | "grown" | "degraded"` for the four lessons: passes when the machine is in that state (a partition on sdb or on a loop device; a filesystem of sdb mounted; a volume on two partitions; an array that has lost a member or is rebuilding).
 - **Sizes differ by a factor of 30** (64 MB beside 2 GB): small parts need a smallest width that keeps their name readable on a phone. On a phone the bands may stand upright or the parts below each other: decide by trying.
 - States to try: the empty `sdb`; four partitions; Btrfs on `sdb2`; LVM over two partitions with a snapshot; a degraded and a rebuilding array; a 3 TB sparse image on a loop device beside a disk of 2 GB; machine off; machine starting.
