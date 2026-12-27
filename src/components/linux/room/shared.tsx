@@ -4,6 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useGate } from "@/components/lesson";
 import { machine, useMachine } from "@/lib/machine/machine";
 
+// Include the stage reset and the small segmented controls in the touch targets.
+export const labControls =
+  "[&_button]:min-h-10 [&_button]:min-w-10 motion-reduce:[&_button]:transition-none " +
+  "motion-reduce:[&_button:active]:transform-none motion-reduce:[&_button:active]:scale-100";
+export const machineFailed = "The machine could not start. Choose Try again in the terminal.";
+
 export function Gate({ done, hint }: { done: boolean; hint: string }) {
   const gate = useGate({ hint });
   useEffect(() => {
@@ -14,7 +20,7 @@ export function Gate({ done, hint }: { done: boolean; hint: string }) {
 
 /** Only one request in flight, even if the guest is slow. Discard replies
  * from a previous machine, directory or visit to this step. */
-export function useReading(script: string, input = "") {
+export function useReading(script: string, input = "", mode: "poll" | "search" = "poll") {
   const ref = useRef<HTMLDivElement>(null);
   const { phase, run, busy } = useMachine();
   const [sample, setSample] = useState<{ run: number; input: string; text: string }>();
@@ -32,28 +38,34 @@ export function useReading(script: string, input = "") {
       const started = performance.now();
       try {
         const answer = await machine.ask(script, { input });
-        if (!disposed && answer.code === 0) {
-          setSample((old) => (old?.input === input && old.run === run && old.text === answer.text ? old : { input, run, text: answer.text }));
+        if (!disposed && (answer.code === 0 || mode === "search")) {
+          const text = answer.code === 0 ? answer.text : "The search did not finish. Try a shorter pattern.";
+          setSample((old) => (old?.input === input && old.run === run && old.text === text ? old : { input, run, text }));
         }
       } catch {
-        if (!disposed) setSample(undefined);
+        if (!disposed) setSample(mode === "search" ? { input, run, text: "The machine did not answer. Try again." } : undefined);
       } finally {
         pending = false;
-        if (!disposed && visible && !document.hidden) timer = window.setTimeout(poll, Math.max(200, 1000 - (performance.now() - started)));
+        if (mode === "poll" && !disposed && visible && !document.hidden)
+          timer = window.setTimeout(poll, Math.max(200, 1000 - (performance.now() - started)));
       }
+    }
+    function request() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(poll, mode === "search" ? 320 : 0);
     }
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
-      void poll();
+      request();
     });
     observer.observe(element);
-    document.addEventListener("visibilitychange", poll);
+    document.addEventListener("visibilitychange", request);
     return () => {
       disposed = true;
       window.clearTimeout(timer);
       observer.disconnect();
-      document.removeEventListener("visibilitychange", poll);
+      document.removeEventListener("visibilitychange", request);
     };
-  }, [script, input, phase, run, busy]);
+  }, [script, input, phase, run, busy, mode]);
   return { ref, text: phase === "ready" && sample?.run === run && sample.input === input ? sample.text : undefined };
 }

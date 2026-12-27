@@ -1,5 +1,7 @@
 import { KeyPath } from "@/components/linux/key-path";
 import { InodeView } from "@/components/linux/inode-view";
+import { FdTable } from "@/components/linux/fd-table";
+import { RegexLab } from "@/components/linux/regex-lab";
 import { PipelineView } from "@/components/linux/pipeline-view";
 import { MachineDock } from "@/components/linux/machine/dock";
 
@@ -10,6 +12,9 @@ export default function Page() {
         <KeyPath />
         <InodeView directory="/home/learner/links" />
         <PipelineView />
+        <FdTable start={["> out.txt"]} />
+        <FdTable pid="shell" />
+        <RegexLab goal="$3 >= 34" />
       </div>
       <MachineDock />
     </main>

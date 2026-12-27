@@ -17,6 +17,8 @@ import { Sources } from "@/components/lesson/sources";
 import { CourseTimeline } from "@/components/linux/history/course-timeline";
 import { KeyPath } from "@/components/linux/key-path";
 import { InodeView } from "@/components/linux/inode-view";
+import { FdTable } from "@/components/linux/fd-table";
+import { RegexLab } from "@/components/linux/regex-lab";
 import { PipelineView } from "@/components/linux/pipeline-view";
 import { CommandParts } from "@/components/linux/command-parts";
 import { Hint, Hints } from "@/components/linux/machine/hints";
@@ -106,6 +108,10 @@ const components: MDXComponents = {
   InodeView,
   // Run a pipeline as learner and replay its system calls.
   PipelineView,
+  // Step through a command’s redirections or inspect the descriptors of a running process.
+  FdTable,
+  // Try GNU grep on sample lines and count matches in the station’s daily files.
+  RegexLab,
   // Another item of the course by its number: "lesson 3.4".
   See,
   // Real hardware (optional in every lesson): quiet when no robot is connected.
