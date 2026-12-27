@@ -45,6 +45,17 @@ echo "$NAME did it" > /home/learner/reference.txt
   },
   one: { id: "networking/demo-one", setup: `give "$HOME_L/note-one.txt" <<< "one"\n` },
   core: { id: "command-line/demo-core" },
+  // A restart stops at the boot menu here.
+  boot: {
+    id: "boot-and-kernel/demo-boot",
+    setup: `give "$HOME_L/note-boot.txt" <<< "boot"\n`,
+    checks: `check_page() {
+  stage "gull was told to be quick about it"
+  grep -q quick /proc/cmdline || fail "There is no \\\`quick\\\` in \\\`/proc/cmdline\\\`."
+}
+answer_key() { cut -d ' ' -f 1 /proc/cmdline; }
+`,
+  },
 };
 
 export function Demo({ lib }: { lib: string }) {

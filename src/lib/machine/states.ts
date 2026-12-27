@@ -19,3 +19,6 @@ const LATER = new Set(["systemd", "packages", "storage", "networking", "ssh", "w
 
 /** The machine for a lesson, from its id: "systemd/the-journal". */
 export const machineFor = (id: string | null | undefined): MachineName => (id && LATER.has(id.split("/")[0]) ? "admin-start" : "core-start");
+
+/** The lessons in which a restart stops at the boot menu, as it does on a real server. */
+export const stopsAtMenu = (id: string | null | undefined): boolean => id?.split("/")[0] === "boot-and-kernel";

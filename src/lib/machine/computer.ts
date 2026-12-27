@@ -5,7 +5,7 @@
  * directory. machine.ts decides which are on and what they do.
  */
 import { type DiskManifest, emptyDisk, servedDisk } from "./disk";
-import { type Boot, Engine, HARDWARE, type Vm } from "./engine";
+import { Engine, HARDWARE, type Vm } from "./engine";
 import type { LabNetwork } from "./network";
 import { type Host, type MachineName, memoryOf } from "./states";
 
@@ -19,8 +19,8 @@ type Index = {
   disk: DiskManifest;
   /** A machine with a disk of its own names it; `second` is its second disk, or the size of an empty one. */
   states: Record<string, { file: string; bytes: number; time: number; disk?: DiskManifest; second?: number | DiskManifest }>;
-  /** What a restart needs: files, and the small program that starts the kernel, in base64. */
-  boot?: { kernel: string; initrd: string; rom: { name: string; data: string } };
+  /** The small program that starts a kernel which is in memory already, in base64. */
+  boot?: { rom: { name: string; data: string } };
 };
 type V86Class = new (options: Record<string, unknown>) => Vm;
 
@@ -71,10 +71,9 @@ async function unzip(response: Response): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-async function loadBoot(): Promise<Boot> {
-  const { kernel, initrd, rom } = (await contents()).boot!;
-  const [k, i] = await Promise.all([get(kernel), get(initrd)].map(async (file) => (await file).arrayBuffer()));
-  return { kernel: k, initrd: i, rom: { name: rom.name, data: Uint8Array.from(atob(rom.data), (c) => c.charCodeAt(0)) } };
+async function bootRom(): Promise<{ name: string; data: Uint8Array }> {
+  const { rom } = (await contents()).boot!;
+  return { name: rom.name, data: Uint8Array.from(atob(rom.data), (c) => c.charCodeAt(0)) };
 }
 
 export class Computer {
@@ -85,6 +84,8 @@ export class Computer {
   /** Its home directory as it was last kept, and as it was when the open lesson was opened. */
   home: Uint8Array | null = null;
   arrived: Uint8Array | null = null;
+  /** Whether a restart stops at the boot menu. */
+  menu = false;
 
   private readonly network: LabNetwork;
   /** Its saved state, as it was downloaded. */
@@ -147,9 +148,14 @@ export class Computer {
       wanted();
       options.onProgress(0.94);
       // The learner's `sudo reboot`. The terminal's size is forgotten by the machine that comes back.
-      engine.allowReboot(loadBoot, () => {
-        this.sized = "";
-        if (this.engine === engine) void this.applySize().catch(() => {});
+      engine.allowReboot({
+        rom: bootRom,
+        disk: drive.read,
+        menu: () => this.menu,
+        onUp: () => {
+          this.sized = "";
+          if (this.engine === engine) void this.applySize().catch(() => {});
+        },
       });
       // The machine wakes up believing no time has passed since it was saved. That is true of its first start.
       await engine.afterRestore(Math.max(options.time ?? 0, saved.time));

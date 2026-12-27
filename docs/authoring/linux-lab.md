@@ -21,7 +21,16 @@ answers its weather sensor, so the readings keep coming, one every ten seconds.
   (`src/lib/machine/weather.ts`), so every learner has the same files. All of November's and earlier readings are in
   monthly `.csv.gz` files, 30 November to 28 December are complete daily files, and the 29th grows.
 - `learner` has the password `gull-lab` and may use `sudo`.
-- **`sudo reboot` works.** It takes about half a minute, the disk keeps what was written, and the clock goes on.
+- **`sudo reboot` works.** It takes about half a minute, the disk keeps what was written, and the clock goes on. The page
+  reads `/boot/vmlinuz-…` and `/boot/initrd.img-…` from gull's own disk, so an initramfs that the learner made with
+  `update-initramfs` (about 40 s) is the one that starts.
+- **There is no boot loader on the disk; the page plays GRUB.** In chapter 19 (`stopsAtMenu` in `states.ts`) a restart
+  stops at its menu, drawn in the terminal with GRUB's keys: arrows, Enter, `e`, Ctrl+X or F10, Esc. The edited `linux`
+  line is what the kernel gets, so `init=/bin/bash`, `systemd.unit=rescue.target`, `ro`, a wrong `root=` (the `(initramfs)`
+  shell) and a missing file (`error: file … not found.`) all do what they do on a real machine. Entries come from
+  `/boot/grub/grub.cfg` if there is one. In those lessons the terminal's menu can also restart gull or cut its power; after
+  a power cut ext4 replays its journal, and what was not synced is gone. While nobody in gull answers (at the menu, in a
+  rescue shell) checks say that gull is not up, and nothing is saved.
 
 ### What a week left on the later machine
 

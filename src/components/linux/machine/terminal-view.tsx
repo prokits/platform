@@ -51,7 +51,9 @@ export function TerminalView({ on = "gull", className, handle, autoFocus = false
     void (async () => {
       const [{ Terminal }, { FitAddon }] = await Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit")]);
       const family = getComputedStyle(box).fontFamily;
-      await document.fonts.load(`14px ${family}`).catch(() => {});
+      // xterm measures each character once. Those that draw lines and boxes are in a font file of their own, which a
+      // browser only fetches when it meets one.
+      await Promise.all(["14px", "bold 14px"].map((style) => document.fonts.load(`${style} ${family}`, "aW\u2500\u2502\u251c\u25cf\u2191\u2026"))).catch(() => {});
       if (gone) return;
       const term = new Terminal({
         fontFamily: family,
@@ -116,5 +118,10 @@ export function TerminalView({ on = "gull", className, handle, autoFocus = false
     screen.current?.reset();
   }, [run]);
 
-  return <div ref={host} className={cn("font-mono h-full w-full overflow-hidden", className)} />;
+  // The padding is on a box of its own: xterm's fit counts its parent's padding as room for text.
+  return (
+    <div className={cn("h-full w-full", className)}>
+      <div ref={host} className="font-mono h-full w-full overflow-hidden" />
+    </div>
+  );
 }

@@ -15,7 +15,7 @@ import { Computer } from "./computer";
 import { type Kept, forget, keep, recall } from "./keep";
 import { LabNetwork, type Probe, type ProbeResult } from "./network";
 import { type LabFiles, type Run, hostsOf, placeLab, runAnswer, runCheck, runScript } from "./scripts";
-import { type Host, type MachineName, machineFor } from "./states";
+import { type Host, type MachineName, machineFor, stopsAtMenu } from "./states";
 
 export type { LabFiles } from "./scripts";
 
@@ -36,6 +36,7 @@ export type MachineState = {
   front: Host;
 };
 
+const AWAY = "gull is not up. Let it start all the way to its prompt, then check again.";
 const OFF: MachineState = { phase: "off", progress: 0, message: "", item: null, busy: false, run: 0, hosts: ["gull"], front: "gull" };
 /** A machine nobody is looking at stops after this long, and is thrown away after the second. */
 const PAUSE_AFTER = 20_000;
@@ -80,6 +81,7 @@ const run: Run = (on, script, options) => {
 
 /** Put the open lesson's scripts on the machines and do what it needs done before the learner starts. */
 async function openLab(files: LabFiles | null): Promise<void> {
+  gull.menu = stopsAtMenu(files?.id);
   if (!files) return;
   const result = await placeLab(files, run);
   if (result.code !== 0) console.warn(`setup of ${files.id}:`, result.code, result.text);
@@ -175,7 +177,7 @@ let soon: ReturnType<typeof setTimeout> | null = null;
 function save(all = false): Promise<void> {
   if (saving) return saving;
   const from = gull.engine;
-  if (!from || state.phase !== "ready" || state.busy) return Promise.resolve();
+  if (!from || from.away || state.phase !== "ready" || state.busy) return Promise.resolve();
   saving = (async () => {
     try {
       const home = await gull.pack();
@@ -221,7 +223,8 @@ export const machine = {
     if (state.phase === "off") show(hostsOf(files));
     await starting;
     if (!gull.engine || state.phase !== "ready" || lab !== files) return;
-    if (machineFor(files.id) !== name) return change();
+    // A gull that was left at its boot menu or in a rescue shell cannot take the files either.
+    if (machineFor(files.id) !== name || gull.engine.away) return change();
     const hosts = hostsOf(files);
     try {
       if (!hosts.includes("desk") && desk.engine) await changeDesk(false);
@@ -257,6 +260,12 @@ export const machine = {
     }
   },
 
+  /** Restart gull from outside. `hard` cuts the power. */
+  async restart(hard = false): Promise<void> {
+    await machine.start();
+    await gull.engine?.restart(hard);
+  },
+
   /** Hear every frame on the lab's network. Gives back a function that stops. */
   tap: (listener: (frame: Uint8Array) => void): (() => void) => network.tap(listener),
 
@@ -282,6 +291,7 @@ export const machine = {
   async check(name: string): Promise<CheckResult> {
     await machine.start();
     if (!lab) return { ok: false, stages: [], notes: [], error: "This check is not available on this machine." };
+    if (gull.engine?.away) return { ok: false, stages: [], notes: [], error: AWAY };
     const result = await runCheck(lab, name, run, (probe) => network.probe(probe));
     if (typed()) void save();
     return result;
@@ -291,6 +301,7 @@ export const machine = {
   async answer(name: string): Promise<{ value: string; code: string }> {
     await machine.start();
     if (!lab) throw new Error("This question is not available on this machine.");
+    if (gull.engine?.away) throw new Error(AWAY);
     return runAnswer(lab, name, run);
   },
 
@@ -336,7 +347,7 @@ export const machine = {
     viewers++;
     if (away) clearTimeout(away);
     away = null;
-    if (gull.engine && !gull.engine.vm.is_running()) {
+    if (gull.engine && !gull.engine.halted && !gull.engine.vm.is_running()) {
       const time = gull.engine.now();
       for (const { engine } of running()) {
         engine!.vm.run();

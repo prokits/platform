@@ -4,6 +4,8 @@
  * from Node (lab/harness.mjs).
  */
 import { AgentLink, type AgentAnswer } from "./agent";
+import { Ext4, type ReadAt } from "./ext4";
+import { debianConfig, Grub, parseConfig } from "./grub";
 import { LabNetwork } from "./network";
 import { STEP_MS, linesByDay, needsRetry, numbers, weather } from "./weather";
 
@@ -31,8 +33,18 @@ type Cpu = {
   option_roms: { name: string; data: Uint8Array }[];
 };
 
-/** What a machine starts from: there is no boot loader on its disk, so the emulator puts the kernel in its memory. */
-export type Boot = { kernel: ArrayBuffer; initrd: ArrayBuffer; rom: { name: string; data: Uint8Array } };
+/**
+ * What a restart needs. There is no boot loader on the machine's disk, so the page reads the kernel and the initramfs
+ * from it and puts them in the machine's memory, with a small program for the BIOS that starts the kernel (`rom`).
+ */
+export type Restart = {
+  rom: () => Promise<{ name: string; data: Uint8Array }>;
+  disk: ReadAt;
+  /** Whether to stop at the boot menu. Asked at each restart. */
+  menu?: () => boolean;
+  /** The machine is up again and can be asked things. */
+  onUp?: () => void;
+};
 
 const encoder = new TextEncoder();
 
@@ -49,6 +61,13 @@ export class Engine {
   private pending: number[] = [];
   private flushing = false;
   private readonly station: boolean;
+  /** The boot menu, while the machine stands at it. */
+  private grub: Grub | null = null;
+  /** Between a reset and the start of the kernel the machine stands still, and must not be set going from outside. */
+  halted = false;
+  /** Counts them, so that one that takes its time notices that another has begun. */
+  private restarts = 0;
+  private size = { cols: 80, rows: 24 };
 
   /** `station` says whether this is gull, with a sensor on its serial port and readings to keep up. */
   constructor(vm: Vm, options: { time: number; prefix?: string; network?: LabNetwork; station?: boolean }) {
@@ -64,6 +83,8 @@ export class Engine {
   }
 
   destroy(): Promise<void> {
+    this.restarts++;
+    this.grub?.close();
     this.detach();
     this.agent.close();
     return this.vm.destroy();
@@ -91,12 +112,22 @@ export class Engine {
       this.flushing = false;
       const bytes = Uint8Array.from(this.pending);
       this.pending = [];
-      for (const listener of this.listeners) listener(bytes);
+      this.show(bytes);
     }, 0);
   }
 
+  private show(bytes: Uint8Array): void {
+    for (const listener of this.listeners) listener(bytes);
+  }
+
   send(text: string): void {
-    this.vm.serial_send_bytes(0, encoder.encode(text));
+    if (this.grub) this.grub.key(text);
+    else this.vm.serial_send_bytes(0, encoder.encode(text));
+  }
+
+  /** Nobody in the machine answers the page: it is starting, or it was started into something without the agent. */
+  get away(): boolean {
+    return this.agent.away;
   }
 
   // The lab's clock. The page keeps its own copy, because the sensor's answers depend on it.
@@ -118,35 +149,59 @@ export class Engine {
   }
 
   /**
-   * Let the learner restart the machine. One restored from a saved state has no kernel to start again with, and
-   * fetching it takes a moment, so the emulator stands still until it has arrived. `onUp` is called when the machine
-   * is up again and can be asked things.
+   * Let the learner restart the machine. The emulator stands still while the files are read from its disk, and at the
+   * boot menu.
    */
-  allowReboot(load: () => Promise<Boot>, onUp?: () => void): void {
+  allowReboot({ rom, disk, menu, onUp }: Restart): void {
     const { cpu } = this.vm.v86;
     const reset = cpu.reboot_internal;
     cpu.reboot_internal = () => {
+      const mine = ++this.restarts;
+      this.halted = true;
       this.agent.restarted();
+      this.grub?.close();
+      this.grub = null;
       // At once, though there is nothing yet to start: the emulator only stops at the end of its turn, and by then Linux
       // would have tried its next way to restart, a triple fault, which v86 does not survive.
       reset.call(cpu);
       void (async () => {
         await this.vm.stop();
-        const { kernel, initrd, rom } = await load();
-        cpu.bzimage = kernel;
-        cpu.initrd = initrd;
-        cpu.cmdline = KERNEL_COMMAND_LINE;
-        cpu.option_roms = [rom];
+        const files = await Ext4.open(disk);
+        const written = await files.file("/boot/grub/grub.cfg");
+        const config = parseConfig(written ? new TextDecoder().decode(written) : debianConfig(KERNEL, KERNEL_PARAMETERS));
+        const grub = new Grub({ config, disk: files, write: (text) => this.show(encoder.encode(text)), size: () => this.size, wait: menu?.() ?? false });
+        this.grub = grub;
+        const { kernel, initrd, cmdline } = await grub.choose();
+        const option = await rom();
+        if (mine !== this.restarts) return;
+        this.grub = null;
+        cpu.bzimage = kernel.buffer as ArrayBuffer;
+        cpu.initrd = initrd ? (initrd.buffer as ArrayBuffer) : null;
+        cpu.cmdline = cmdline;
+        cpu.option_roms = [option];
         this.setHardwareClock(this.now());
         reset.call(cpu);
         // A reset leaves what the old system had not read yet in the serial ports. The new agent would take half a
         // request for a whole one, and wait for the rest for ever.
         for (const port of ["uart0", "uart1", "uart2"] as const) cpu.devices[port].input.length = 0;
+        this.halted = false;
         this.vm.run();
         await this.agent.run("true");
-        onUp?.();
-      })().catch((error) => console.error("restart:", error));
+        if (mine === this.restarts) onUp?.();
+      })().catch((error) => {
+        if (mine === this.restarts) console.error("restart:", error);
+      });
     };
+  }
+
+  /**
+   * What Ctrl+Alt+Del does on a machine with a keyboard: the system stops everything in order and starts again. `hard`
+   * cuts the power, and what had not reached the disk is lost. A system that does not answer gets that too.
+   */
+  async restart(hard = false): Promise<void> {
+    const cut = () => this.vm.v86.cpu.reboot_internal();
+    if (hard || this.away) return cut();
+    await Promise.race([this.agent.run("systemctl reboot"), new Promise((_, no) => setTimeout(no, 4000))]).catch(cut);
   }
 
   /**
@@ -210,6 +265,8 @@ date +%s.%3N`,
 
   /** Tell the terminal its size, as a terminal emulator would. A serial line has no way to say it by itself. */
   async resize(cols: number, rows: number): Promise<void> {
+    this.size = { cols, rows };
+    if (this.grub) return this.grub.draw();
     await this.agent.run(`stty -F /dev/ttyS0 cols ${cols} rows ${rows}`);
   }
 }
@@ -232,5 +289,7 @@ export const HARDWARE = {
   autostart: true,
 };
 
-export const KERNEL_COMMAND_LINE =
-  "root=/dev/sda rw console=ttyS0 quiet spectre_v2=off pti=off mitigations=off init_on_free=on net.ifnames=0 random.trust_cpu=on";
+/** gull's kernel, and what it is told besides where its root is: the console, and what makes no sense in an emulator. */
+const KERNEL = "6.1.0-59-686";
+const KERNEL_PARAMETERS = "console=ttyS0 quiet spectre_v2=off pti=off mitigations=off init_on_free=on net.ifnames=0 random.trust_cpu=on";
+export const KERNEL_COMMAND_LINE = `root=/dev/sda rw ${KERNEL_PARAMETERS}`;

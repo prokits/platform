@@ -124,6 +124,9 @@ export class CourseDisk {
     );
   }
 
+  /** The same as a promise, for the page itself. */
+  readonly read = (offset: number, length: number): Promise<Uint8Array> => new Promise((done) => this.get(offset, length, done));
+
   /** v86 calls this for its own caching; the pieces are cached here already. */
   get_and_cache(offset: number, length: number, done: Done, options?: { signal?: AbortSignal }): void {
     this.get(offset, length, done, options);

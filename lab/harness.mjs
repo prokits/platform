@@ -136,7 +136,7 @@ export async function bootRom() {
 export async function restore(name = "core-start", options = {}) {
   const info = JSON.parse(readFileSync(join(OUT, "states", `${name}.json`), "utf8"));
   const m = await start({ time: info.time, state: readFileSync(join(OUT, "states", `${name}.state`)), ...DISKS[name](), ...options });
-  m.engine.allowReboot(async () => ({ kernel: file(join(OUT, "disk/vmlinuz")), initrd: file(join(OUT, "disk/initrd.img")), rom: await bootRom() }));
+  m.engine.allowReboot({ rom: bootRom, disk: m.disk.read, menu: () => options.menu ?? false });
   await m.engine.afterRestore(info.time);
   m.engine.send("\f");
   await m.waitFor(new RegExp(`learner@${hostOf(name)}:~\\$ $`), 20_000);

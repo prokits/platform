@@ -119,16 +119,9 @@ for (const name of readdirSync(join(OUT, "states")).filter((f) => f.endsWith("-s
   console.log(`${file}: ${(packed.length / 1e6).toFixed(1)} MB from ${(raw.length / 1e6).toFixed(0)} MB`);
 }
 
-// What a restart needs.
-const boot = {};
-for (const [key, name] of [["kernel", "vmlinuz"], ["initrd", "initrd.img"]]) {
-  const data = readFileSync(join(OUT, "disk", name));
-  boot[key] = `${name.split(".")[0]}-${short(createHash("sha256").update(data))}`;
-  writeFileSync(join(target, boot[key]), data);
-  keepNames.add(boot[key]);
-}
+// The small program that starts a kernel. The page reads the kernel and the initramfs themselves from the machine's disk.
 const rom = await bootRom();
-boot.rom = { name: rom.name, data: Buffer.from(rom.data).toString("base64") };
+const boot = { rom: { name: rom.name, data: Buffer.from(rom.data).toString("base64") } };
 
 writeFileSync(join(target, "index.json"), `${JSON.stringify({ version: core.manifest.path, v86, disk: states["core-start"].disk, boot, states })}\n`);
 for (const name of readdirSync(target)) if (!keepNames.has(name)) rmSync(join(target, name), { recursive: true, force: true });
