@@ -1,4 +1,4 @@
-# fails at: gull: the API answers, and listens on 127.0.0.1 alone
+# fails at: gull: the API works, and it only listens on 127.0.0.1
 # nginx is right, and the API has been opened to the network as well.
 sed -i 's|^}|\n    location /api/ {\n        proxy_pass http://127.0.0.1:8080/;\n    }\n}|' /etc/nginx/sites-available/station
 sed -i 's/^api_listen.*/api_listen = 0.0.0.0:8080/' /etc/station/station.conf

@@ -2,45 +2,77 @@
 
 <Step>
 
-<See item="networking/tcpdump" start /> read a request for the station's page off the wire, in clear text. `curl` had written it. This time you write it. On **desk**, connect to gull's web server:
+Since <See item="networking/ports-and-sockets" />, everybody in the harbour can open the page of the station, but it only says `no data`. In this chapter, you complete this page and protect it with encryption. For this, you need to know how a browser and a web server talk to each other. They use a protocol called <Term def="Hypertext Transfer Protocol. It describes how a client asks a server for something, and how the server answers.">HTTP</Term>, which consists of readable text. So you can speak it yourself, without a browser.
+
+On **desk**, open a connection to the web server of gull:
 
 ```console
 learner@desk:~$ nc gull 80
 ```
 
-Nothing happens. gull is waiting for you. Type `GET /` and press Enter:
+Nothing happens at first, because gull is waiting for your request. Type `GET / HTTP/1.0`, and then press Enter **twice**. gull sends you this answer:
 
-```text
-<!doctype html>
+<AnnotatedOutput
+  output={`«status:HTTP/1.1 200 OK»
 [...]
-<p id="latest">no data</p>
+«type:Content-Type: text/html»
+«length:Content-Length: 232»
 [...]
-```
 
-In 1991 this was all of <Term def="Hypertext Transfer Protocol: the form in which browsers ask for pages and servers answer.">HTTP</Term>: the word `GET`, a space and an address. The answer was the page, and where the connection ended, the page ended. {/* F-A81 */} nginx still understands that.
+«page:<!doctype html>»
+[...]`}
+  parts={{
+    status: { label: "Status", note: "The number 200 means that everything has worked." },
+    type: { label: "Type", note: "What gull sends you. `text/html` is a web page." },
+    length: { label: "Length", note: "The size of the page in bytes." },
+    page: { label: "Page", note: "After an empty line, the page itself begins." },
+  }}
+/>
 
-`Ctrl+C` leaves `nc`. If gull has no whole request after a minute, it hangs up. You notice when the next Enter gives you the prompt and no page. Then connect again.
+A browser does exactly the same, and then it draws the page on the screen. After the answer, gull closes the connection, so `nc` ends too. (If you wait for more than a minute before you type something, gull also closes the connection. Then start `nc` again.)
+
+</Step>
+
+<Step>
+
+## The parts of a request and an answer
 
 <Quiz>
 
-Connect again and ask for something that gull does not have: `GET /wind`. If a program reads this answer, how does it know that there is no such page?
+After `GET / HTTP/1.0`, you had to press Enter twice. Why did gull not answer after the first time?
 
-<Option feedback="The number stands in the text, for people. The answer begins with `<html>`, as a page does.">By the 404 at the beginning</Option>
-<Option feedback="In this form gull hangs up after every answer, after a good one too.">By the connection: gull hangs up</Option>
-<Option correct>It cannot know</Option>
-<Option feedback="A title is what somebody has written there. A page that explains the error could have the same one.">By the title of the page</Option>
+<Option feedback="nc sends each line immediately when you press Enter. So gull had already received this line.">`nc` had not sent the line yet</Option>
+<Option correct>gull was waiting for more lines</Option>
+<Option feedback="The page is a small file, and nginx finds it in less than a millisecond.">nginx needed some time to find the page</Option>
 
 <Explain>
 
-What came is a page like any other. Nothing says that it is not the one you asked for. Today something stands in front of it that does.
+A request can have more than one line. The second Enter sends an empty line, and this tells gull that the request is complete.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="The first web server">
+Requests and answers have the same form:
 
-It was Tim Berners-Lee's own computer at CERN, in December 1990, and it had the first browser too. A sticker on its case said: "This machine is a server. DO NOT POWER IT DOWN!!" {/* F-A88 */}
+1. The first line says what the client wants, or how the server has reacted.
+2. After it, there can be more lines, each with a name, a colon and a value. Together, they are called the <Term def="The lines between the first line of an HTTP message and the empty line. Each of them contains a name, a colon and a value.">header</Term>.
+3. An empty line ends the header.
+4. After this comes the content, for example the page. A simple request has no content.
+
+<Reveal label="What did the first version of HTTP look like?">
+
+In 1991, a request had only one line: the word `GET`, a space and an address. The answer was the page and nothing else, and the end of the connection was also the end of the page. {/* F-A81 */} nginx still understands this form. Try it with `nc gull 80` and the line `GET /`.
+
+But if you ask for a page that does not exist, for example with `GET /wind`, you see the problem of this version. gull sends a page with an error message, and a program cannot tell that this is not the page that you asked for. This is why the status was added later.
+
+The first web server was the computer of Tim Berners-Lee at CERN, in December 1990. It had a sticker that said: "This machine is a server. DO NOT POWER IT DOWN!!" {/* F-A88 */}
+
+</Reveal>
+
+<Reveal label="What if another server does not answer you?">
+
+HTTP ends each line with two bytes, which are called CR and LF. `nc` only sends LF. nginx accepts this, but other servers may not. With the option `-C`, `nc` sends both.
 
 </Reveal>
 
@@ -48,135 +80,128 @@ It was Tim Berners-Lee's own computer at CERN, in December 1990, and it had the 
 
 <Step>
 
-## More than one line
+## Why the request contains the name of the server
 
-Connect again, and type a line that also names a version of HTTP:
-
-```text
-GET / HTTP/1.0
-```
-
-Press Enter, and nothing comes. Press it once more:
-
-```text
-HTTP/1.1 200 OK
-Server: nginx
-Date: Tue, 05 Jan 2027 14:00:13 GMT
-Content-Type: text/html
-Content-Length: 232
-[...]
-
-<!doctype html>
-[...]
-```
-
-- **`200 OK`** is the <Term def="A number of three digits in the first line of an HTTP answer. It says how the request went.">status code</Term>: how it went, as a number for programs and a word for people.
-- **`Content-Type`** says what follows. A browser goes by that, and not by the ending of a file name.
-- **`Content-Length`** is the size of the page in bytes.
-- **The empty line** ends the <Term def="The lines between the first line of an HTTP message and the empty line. Each has a name, a colon and a value.">header</Term>. The page begins after it.
-
-<Quiz>
-
-`GET /` got its answer after one Enter, and `GET / HTTP/1.0` only after two. What was gull waiting for?
-
-<Option feedback="`nc` sends a line as soon as you press Enter. That is how `GET /` got through.">For the line itself, which `nc` had kept back</Option>
-<Option correct>For more lines, or for the end of them</Option>
-<Option feedback="It had found the same page at once a moment before.">For nginx, which was looking for the page</Option>
-<Option feedback="Nothing is confirmed here. The second Enter sends an empty line, and that has a meaning.">For you to confirm the request</Option>
-
-<Explain>
-
-With a version, a request can have a header of its own, and only an empty line says that it is complete. Request and answer have the same form: a first line, header lines, an empty line, and then the content, if there is any.
-
-</Explain>
-
-</Quiz>
-
-<Reveal label="If another server does not answer you">
-
-HTTP ends each line with two bytes, CR and LF. `nc` sends only LF, and nginx is content with that. `nc -C` sends both, for servers that are not.
-
-</Reveal>
-
-</Step>
-
-<Step>
-
-## The server's own name
-
-`curl` and nginx speak version 1.1 with each other. The first line of a request has three parts:
+Today, browsers use version 1.1 or a newer one. This is the first line of such a request:
 
 <CommandParts
   parts={[
-    { text: "GET", label: "Method", note: "What gull should do." },
+    { text: "GET", label: "Method", note: "What the server should do. `GET` means: send me this." },
     { text: " " },
-    { text: "/", label: "Path", note: "With what. `/` is the site's first page." },
+    { text: "/", label: "Path", note: "What you want to have. `/` stands for the first page of the website." },
     { text: " " },
-    { text: "HTTP/1.1", label: "Version", note: "In which form the rest is written." },
+    { text: "HTTP/1.1", label: "Version", note: "The version of HTTP that the client uses." },
   ]}
 />
 
-First say what you expect. Then connect, and send this line and an empty one.
+<Try>Start `nc gull 80` again. Send the line `GET / HTTP/1.1` and an empty line, and read the status.</Try>
+
+This time, gull answers `400 Bad Request`, because something is missing in your request. Version 1.1 requires a header line with the name of the server. Connect again, and send these two lines and an empty line:
+
+```text
+GET / HTTP/1.1
+Host: gull
+```
+
+Now you get the page.
 
 <Quiz>
 
-What does gull answer?
+Your connection already leads to gull. Why should the request also contain the name `gull`?
 
-<Option feedback="That is what `HTTP/1.0` got. Version 1.1 demands one more line.">The page, and it hangs up</Option>
-<Option feedback="It would if the request were complete. Version 1.1 demands one more line.">The page, and the connection stays open</Option>
-<Option correct>An error: the request says too little</Option>
-<Option feedback="The empty line has ended the request. gull knows that nothing more will come.">Nothing yet: it waits for more lines</Option>
+<Option feedback="gull answers through the connection that you have opened, so it knows where to send the page.">So that gull knows where to send the answer</Option>
+<Option correct>Because one server can offer several websites</Option>
+<Option feedback="By the time the request arrives, the connection is already open. The client has looked up the address before that.">So that the name server can find the address</Option>
 
 <Explain>
 
-`400 Bad Request`. In 1.1 the request has to name the server. Connect again and send `GET / HTTP/1.1`, then `Host: gull`, then an empty line, and the page comes.
-
-Why should gull be told its own name, when you have already reached it? Because the connection leads only to an address, and many sites can share one address. `Host` says which of them you want.
-
-And the connection stays open. Ask for `/style.css` in the same way, without a new `nc`. So the end of the connection no longer says where the page ends. `Content-Length` does.
+Many websites can use the same server and the same address. For example, one nginx can serve the pages of a hundred companies. The connection only leads to the address, so the header line `Host` has to say which website you want.
 
 </Explain>
 
 </Quiz>
+
+There is one more difference: in version 1.1, the connection stays open after the answer. So you can send the next request immediately, for example for `/style.css`. Because the connection does not end, the client needs the line `Content-Length` to know where the page ends. Press `Ctrl+C` to leave `nc`.
 
 </Step>
 
 <Step>
 
-## Answers without the page
+## Let curl write the requests
 
-Leave `nc` with `Ctrl+C`. From here on `curl` does the typing. `-i` also prints the header of the answer, and `-v` the request as well. Run these on **desk**, and compare the first lines of the answers:
+From now on, you do not have to type the requests yourself. You already know `curl`, and it has some useful options for HTTP:
+
+| Option | What it does |
+| --- | --- |
+| `-i` | also prints the header of the answer |
+| `-I` | asks only for the header, and not for the page |
+| `-v` | prints the complete request and the complete header |
+| `-H 'NAME: VALUE'` | adds a line to the header of the request |
+| `-X METHOD` | uses another method in place of `GET` |
+
+<Try>On desk, run `curl -v http://gull/`. The lines that begin with `>` are the request. Then run `curl -i http://gull/wind`, and look at the status.</Try>
+
+There is no page with the name `wind`, so gull answers with the status 404.
+
+With `-I`, you can see when the page was last changed:
 
 ```console
-learner@desk:~$ curl -i http://gull/wind
 learner@desk:~$ curl -I http://gull/
-learner@desk:~$ curl -i -H 'If-Modified-Since: Fri, 14 Mar 2025 16:20:00 GMT' http://gull/
+HTTP/1.1 200 OK
+[...]
+Last-Modified: Fri, 14 Mar 2025 16:20:00 GMT
+[...]
 ```
 
-`-I` sends `HEAD` in place of `GET`, and gets the header alone. In it `Last-Modified` gives the date of the file. The third request sends that date back: I have the page of this day, send it only if yours is newer. How much of the page comes?
+Browsers use this date to save time. They keep a copy of each file, and the next time, they ask: "Has this file changed since this date?" You can do the same:
+
+```bash
+curl -i -H 'If-Modified-Since: Fri, 14 Mar 2025 16:20:00 GMT' http://gull/
+```
+
+gull answers `304 Not Modified`, and it does not send the page again. The browser then uses its copy.
+
+</Step>
+
+<Step>
+
+## What the client can ask for
+
+The first word of a request is the <Term def="The first word of an HTTP request. It says what the server should do, for example send something or store something.">method</Term>. These are the most common ones:
+
+| Method | What the client wants |
+| --- | --- |
+| `GET` | to receive something |
+| `HEAD` | to receive only the header, as with `curl -I` |
+| `POST` | to send something, for example a form |
+| `PUT` | to store something under this path |
+| `DELETE` | to delete something |
+
+Each server decides which methods it accepts.
 
 <Quiz>
 
-`index.html` belongs to root, and the nginx process that answers runs as `www-data`. What does gull answer to `curl -i -X DELETE http://gull/index.html`?
+You send this request from desk: `curl -i -X DELETE http://gull/index.html`. What do you think will happen? Try it.
 
-<Option feedback="Then every visitor could empty the server. Look on gull: the file is still there.">`200`: the file is gone</Option>
-<Option feedback="That would be right if nginx had tried and the kernel had refused. It does not try.">`403`: `www-data` may not delete it</Option>
-<Option correct>`405`: nginx does not do that with files</Option>
-<Option feedback="The page is there, and you have had it several times.">`404`: nothing is found to delete</Option>
+<Option feedback="Then everybody in the harbour could delete the page of the station. You can check on gull that the file is still there.">gull deletes the file, and answers with 200</Option>
+<Option correct>gull does not accept this method, and answers with 405</Option>
+<Option feedback="The path is right. You have already received this page several times.">gull does not find the file, and answers with 404</Option>
 
 <Explain>
 
-`405 Not Allowed`. With files nginx takes only `GET` and `HEAD`. It has not even looked for this one: `DELETE` on `/wind`, which does not exist, gets the same 405.
+If nginx serves files, it only accepts `GET` and `HEAD`. For all other methods, it answers `405 Not Allowed`. It does not even check whether the file exists.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="What GET promises">
+<Reveal label="Why is it important that GET does not change anything?">
 
-`GET` and `HEAD` only ask. They should change nothing on the server, so a browser may repeat them if an answer is lost, keep the page, or fetch it before you click. `POST` sends something, such as a form or an order. If its answer is lost, nobody knows whether it has arrived, so a browser asks you before it sends it again.
+A browser can send a `GET` request without asking you. For example, it sends the request again if the answer gets lost, or it loads a page before you click on the link. This is only safe if `GET` does not change anything on the server.
 
-Suppose a page has links that delete something, and they work with `GET`. The first program that follows every link, such as a search engine's, deletes everything.
+With `POST`, this is different. If you order something and the answer gets lost, nobody knows whether the order has arrived. So the browser asks you before it sends the request again.
+
+Imagine a website with links that delete something, and these links work with `GET`. When a search engine visits this website, it follows all links, and so it deletes everything.
 
 </Reveal>
 
@@ -184,52 +209,52 @@ Suppose a page has links that delete something, and they work with `GET`. The fi
 
 <Step>
 
-## Whose turn it is
+## What the status tells you
 
-You have seen 200, 400, 404, 304 and 405. The first digit says who has to do something:
+You have already seen the numbers 200, 304, 400, 404 and 405. Such a number is called the <Term def="A number with three digits in the first line of an HTTP answer. It says whether the request was successful.">status code</Term>. The first digit is the most important one, because it tells you where to look for a fault:
 
-| Code | Whose turn |
-| --- | --- |
-| `2xx` | Nobody's: it has worked |
-| `3xx` | Nobody's: a browser goes to the new address (301), or takes the copy it has (304) |
-| `4xx` | Whoever asked: something is wrong with the request |
-| `5xx` | Whoever runs the server: the request was good, and the server has failed |
+| Status code | What it means | Who has to do something |
+| --- | --- | --- |
+| 200 to 299 | It has worked. | nobody |
+| 300 to 399 | The browser should do one more thing, for example go to another address. | nobody |
+| 400 to 499 | There is a mistake in the request. | the user |
+| 500 to 599 | The request was fine, but the server has failed. | the administrator |
 
-A request that never arrived has no code, and no line in the server's log. Then it is the network's turn, as in <See item="networking/network-troubleshooting" />.
+If a request does not arrive at all, there is no status code. In this case, there is a problem in the network, as in <See item="networking/network-troubleshooting" />.
 
 <Sort
-  buckets={["Nobody", "Whoever asked", "Whoever runs the server"]}
+  buckets={["Nobody", "The user", "The administrator"]}
   items={[
-    { text: "404 for /wnid", bucket: "Whoever asked" },
-    { text: "503: no reading for today", bucket: "Whoever runs the server" },
-    { text: "304 for /style.css", bucket: "Nobody" },
-    { text: "400 for GET / HTTP/1.1", bucket: "Whoever asked" },
-    { text: "500 for every page", bucket: "Whoever runs the server" },
-    { text: "301 from /wind to /wind/", bucket: "Nobody" },
+    { text: "404 for the address /wnid", bucket: "The user" },
+    { text: "500 for every page", bucket: "The administrator" },
+    { text: "304 for the file style.css", bucket: "Nobody" },
+    { text: "400 for a request without Host", bucket: "The user" },
+    { text: "503, because there is no data for today", bucket: "The administrator" },
+    { text: "301, because the page has moved", bucket: "Nobody" },
   ]}
-  explain="The code is the server's view. If a page was there yesterday and is `404` today, those who ask have done nothing wrong: somebody has moved it or taken it away. So look at the request first, and then at the server."
+  explain="Be careful with 404. It means that the server has not found anything under this address. Usually, the user has typed a wrong address. But if a page was there yesterday and is missing today, somebody has probably moved or deleted it on the server."
 >
 
-These answers are on their way to a browser. Who has to do something?
+Who has to do something if a browser receives these answers?
 
 </Sort>
 
-<Reveal label="The ones you will meet">
+<Reveal label="A list of common status codes">
 
-| Code | What the server says |
+| Status code | What the server says |
 | --- | --- |
-| `200` | Here it is |
-| `206` | Here is the part you wanted: `curl -r 0-99` |
-| `301` | It has another address now |
-| `304` | It has not changed |
-| `400` | I cannot read this request |
-| `403` | You may not have this |
-| `404` | There is nothing at this path |
-| `405` | Not with this method |
-| `500` | A program here has failed |
-| `503` | Not at the moment |
+| `200` | Here is what you asked for. |
+| `206` | Here is the part that you asked for. Try it with `curl -r 0-99`. |
+| `301` | This page has a new address. |
+| `304` | The file has not changed, so use your copy. |
+| `400` | I do not understand this request. |
+| `403` | You may not see this. |
+| `404` | There is nothing under this address. |
+| `405` | I do not accept this method here. |
+| `500` | A program on the server has failed. |
+| `503` | This does not work at the moment. |
 
-502 and 504 are missing here. They need a second server, and the next lesson has one.
+The codes 502 and 504 are not in this list. You will meet them in <See item="web-and-tls/nginx" />.
 
 </Reveal>
 
@@ -237,43 +262,46 @@ These answers are on their way to a browser. Who has to do something?
 
 <Step>
 
-## One page, many requests
+## How many requests does one page need?
 
-`curl` fetches one file. A browser also reads it, and in the station's page it finds the names of two more: `style.css` for the looks, and `status.js`, a program that the browser runs. Read what that one does:
+With each `curl` command, you received one file. But a page usually consists of several files. In the page of the station, these two lines contain the names of other files:
 
-```console
-learner@desk:~$ curl http://gull/status.js
+```html
+<link rel="stylesheet" href="style.css">
+<script src="status.js"></script>
 ```
+
+`style.css` describes how the page looks. `status.js` is a small program that runs in the browser. Read this program first:
+
+```bash
+curl http://gull/status.js
+```
+
+You do not have to understand every line of it. The important ones are the line with `fetch`, which sends a request for `/api/latest`, and the last line. The number 10000 in it is a time in milliseconds.
 
 <Quiz>
 
-Somebody opens the page and leaves it open for a minute. How many requests does gull get?
+Somebody opens the page of the station, and leaves it open for one minute. How many requests does gull receive?
 
-<Option feedback="The page is one file, but it needs two others, and the browser fetches those as well.">One</Option>
-<Option feedback="The page, the style sheet and the script. But the script asks for something too: look for `fetch`.">Three</Option>
-<Option feedback="They come in the first second. Now look at the last line of the script.">Four</Option>
+<Option feedback="The browser asks for the page, for style.css and for status.js. But the program status.js also sends requests of its own.">Three</Option>
+<Option feedback="This is right for the first second. But the last line of the program repeats the request.">Four</Option>
 <Option correct>About ten</Option>
 
 <Explain>
 
-Three files, and then the script asks for the newest reading, at once and again every ten seconds. Each time that is a whole request, with a first line, a header and an empty line.
+The browser needs three requests for the three files. Then the program asks for the newest reading, once at the beginning and again every ten seconds.
 
 </Explain>
 
 </Quiz>
 
-<Try>Open the page and watch the list grow. Select a request to read the header of its answer.</Try>
+<Try>Open the page in this browser, and watch the list of its requests. Select one of them to see the header of the answer.</Try>
 
 <DeskBrowser gate="page" />
 
-<Reveal label="HTTP/2 and HTTP/3">
+<Reveal label="What are HTTP/2 and HTTP/3?">
 
-They have the same methods, headers and codes in another packing: binary in place of lines of text, and several requests at once on one connection. Browsers use HTTP/2 only over TLS, and HTTP/3 runs over UDP. {/* F-A115 */} `curl -V` lists both among its features. But at port 80 gull answers in 1.1, even if you ask for more:
-
-```console
-learner@desk:~$ curl -sI --http2 http://gull/ | head -n 1
-HTTP/1.1 200 OK
-```
+These newer versions use the same methods, headers and status codes. But they do not send them as lines of text, and they can send several requests through one connection at the same time. Browsers only use HTTP/2 for encrypted connections, and HTTP/3 uses UDP in place of TCP. {/* F-A115 */}
 
 </Reveal>
 
@@ -281,42 +309,46 @@ HTTP/1.1 200 OK
 
 <Step>
 
-## What the log can know
+## Reading the log of the web server
 
-nginx writes a line for each request. Visit gull once more, and lie about yourself. `-A` sets the name of the program, and `-e` the page whose link led you here:
+nginx writes one line into its log for each request. To find your own line, send a request with special values. The option `-A` sets the name of the browser, and `-e` sets the page from which the user comes:
 
 ```console
 learner@desk:~$ curl -A 'harbour office' -e http://harbour.example/ http://gull/
 ```
 
+Then look for this request in the log on gull:
+
 ```console
 learner@gull:~$ sudo grep harbour /var/log/nginx/access.log
 ```
 
+You get one line, and it has these parts:
+
 <CommandParts
   parts={[
-    { text: "10.20.0.3", label: "From", tone: "green", note: "The other end of the TCP connection." },
+    { text: "10.20.0.3", label: "Address", tone: "green", note: "The address of the computer that has sent the request." },
     { text: "- -" },
-    { text: "[05/Jan/2027:14:00:08 +0000]", label: "When", tone: "green", note: "By gull's clock." },
-    { text: '"GET / HTTP/1.1"', label: "Request", tone: "accent", note: "Its first line, as it came." },
-    { text: "200", label: "Code", tone: "green" },
-    { text: "232", label: "Bytes", tone: "green", note: "Of the page, without the header." },
-    { text: '"http://harbour.example/"', label: "Page before", tone: "orange", note: "From the header line `Referer`." },
-    { text: '"harbour office"', label: "Program", tone: "orange", note: "From the header line `User-Agent`." },
+    { text: "[05/Jan/2027:14:00:08 +0000]", label: "Time", tone: "green", note: "When gull received the request." },
+    { text: '"GET / HTTP/1.1"', label: "Request", tone: "accent", note: "The first line of the request." },
+    { text: "200", label: "Status", tone: "green", note: "The status code of the answer." },
+    { text: "232", label: "Size", tone: "green", note: "How many bytes of content gull has sent." },
+    { text: '"http://harbour.example/"', label: "Last page", tone: "orange", note: "The page with the link that the user has clicked. This comes from the header line `Referer`." },
+    { text: '"harbour office"', label: "Browser", tone: "orange", note: "The name of the browser. This comes from the header line `User-Agent`." },
   ]}
 />
 
-Address, time, code and bytes nginx knows itself. The page before and the program are what the client claims, and nobody checks them.
+nginx knows the green parts itself. But the two orange parts come from the header of the request, so the client can write anything there, as you have just done. Do not rely on them.
 
-<MachineAnswer compute="requests" tolerance={3} hint="Its lines are in gull's `/var/log/nginx/access.log`, and `grep -c` counts lines. If there are none, open the page in the step before once more." explain="Every ten seconds there is one more: 360 an hour from one person who has forgotten to close the page. So the number of lines is not the number of visitors.">
+<MachineAnswer compute="requests" tolerance={3} hint="On gull, `grep -c` counts the lines that contain a word: `sudo grep -c desk-browser /var/log/nginx/access.log`. If the result is 0, open the page in the last step again." explain="This number grows by one every ten seconds. If somebody forgets to close the page, this makes 360 requests in one hour. So the number of lines in the log is not the number of visitors.">
 
-The browser of the last step is still asking. It calls itself `desk-browser`. How many requests has gull had from it so far?
+The browser in the last step is called `desk-browser` in the log. How many requests has gull received from it until now?
 
 </MachineAnswer>
 
-<Reveal label="Can the address be a lie too?">
+<Reveal label="Can the address in the log be wrong?">
 
-A packet can carry a false sender. But gull's `SYN, ACK` goes to that address, and whoever is not there cannot confirm it. Then there is no connection, and no request. So the address is the computer that gull was connected to. It does not say who sat there, or for whom that computer was asking.
+A computer can send a packet with a wrong sender address. But then the answer of gull goes to the wrong computer, and the handshake cannot be finished. Without a connection, there is no HTTP request. So the address in the log is right. But it only tells you which computer was connected to gull, and not which person was using it.
 
 </Reveal>
 
@@ -324,9 +356,14 @@ A packet can carry a false sender. But gull's `SYN, ACK` goes to that address, a
 
 <Step>
 
-## You are the server
+## How a website recognises you
 
-`nc` can also wait for a connection. Start it on **gull**, and let `curl` ask there from **desk**. `-b` adds a line to its request:
+HTTP does not remember anything. Each request is independent of the ones before it. But if you log in to a website, the server has to recognise you on the next page. For this, it uses a <Term def="A short text that a server gives to a browser. The browser sends it back with each request to this server.">cookie</Term>:
+
+1. After the login, the server adds a line to the header of its answer, for example `Set-Cookie: visitor=7`.
+2. The browser stores this text. From now on, it adds the line `Cookie: visitor=7` to each request to this server.
+
+You can see this line if you play the server yourself. On gull, let `nc` listen on port 7000. Then send a request from desk. The option `-b` adds a cookie:
 
 ```console
 learner@gull:~$ nc -l 7000
@@ -336,7 +373,7 @@ learner@gull:~$ nc -l 7000
 learner@desk:~$ curl -b visitor=7 http://gull:7000/
 ```
 
-The request stands in gull's terminal, and `curl` waits. Answer it there by hand:
+The complete request appears on gull, and `curl` is waiting for your answer. Type these four lines on gull. The third one is empty:
 
 ```text
 HTTP/1.1 200 OK
@@ -345,22 +382,19 @@ Content-Length: 3
 hi
 ```
 
-desk shows `hi`. `curl` has its 3 bytes, two letters and the end of the line, and hangs up.
-
-HTTP has no memory: every request stands alone. So a site that you have logged in to gives your browser a <Term def="A short text that a server gives a browser in the header of an answer. The browser sends it back with every request to that server.">cookie</Term>, with a line such as `Set-Cookie: visitor=7` in its header. From then on the browser sends `Cookie: visitor=7` with each request, as `curl` has done.
+Now `curl` prints `hi` on desk. (The third byte is the end of the line.)
 
 <Quiz>
 
-Somebody on the way reads the cookie of a person who is logged in. What else do they need, so that the site takes them for that person?
+Somebody in the network reads the cookie of a user who is logged in to a website. What else does this person need to use the website as this user?
 
-<Option correct>Nothing</Option>
-<Option feedback="It was asked for once, at the login. Since then the browser shows the cookie in its place.">The password</Option>
-<Option feedback="A site can compare it. But many people share one address, and a phone changes its own on the way home, so few insist on it.">The person's address</Option>
-<Option feedback="You have sent one with `curl`, and no site had ever given it to you.">The browser that it was given to</Option>
+<Option correct>Nothing else</Option>
+<Option feedback="The server only asks for the password at the login. After this, the cookie is enough.">The password of the user</Option>
+<Option feedback="A cookie is only a text. You have sent one with curl, and no website had given it to you.">The browser of the user</Option>
 
 <Explain>
 
-For the site, whoever sends the cookie is that person. And HTTP sends it in clear text, with every request. <See item="web-and-tls/tls" start /> is about that.
+The server only looks at the cookie. Everybody who sends this cookie is treated as this user. With HTTP, the cookie is sent as readable text in each request, and this is one of the reasons why websites need encryption. You will learn about it in <See item="web-and-tls/tls" />.
 
 </Explain>
 
@@ -370,9 +404,9 @@ For the site, whoever sends the cookie is that person. And HTTP sends it in clea
 
 <Step>
 
-## The same language without a page
+## HTTP without a browser
 
-Not only browsers speak HTTP. On **gull**, ask the station's API for the newest reading:
+Many programs use HTTP to exchange data with each other. The service `station-api` on gull is an example of this. It gives the readings of the station to other programs. You can ask it for the newest reading on **gull**:
 
 ```console
 learner@gull:~$ curl -i http://127.0.0.1:8080/latest
@@ -385,35 +419,48 @@ Connection: close
 {"time":"2027-01-05T14:00:10Z","wind_kn":16.9,[...]}
 ```
 
-Another server answers, with data for programs in place of a page. The form is the one you know.
+The form of the answer is the same as before. But the content is not a web page. It is JSON, a format that programs can read easily: each value has a name in front of it. With `jq`, you can pick out one of the values:
+
+```console
+learner@gull:~$ curl -s http://127.0.0.1:8080/latest | jq .wind_kn
+16.9
+```
+
+A server that offers data in this way is called an **API**.
 
 <Quiz>
 
-If there is no reading of today yet, the API answers `503` and the text `no reading for today`. What would be wrong with `200` and the same text?
+If there is no reading for today yet, this API answers with the status 503 and the text `no reading for today`. What would be the problem if it sent the same text with the status 200?
 
-<Option feedback="For a person, yes. But most who ask here are programs, and they do not read a sentence.">Nothing: the text says what the matter is</Option>
-<Option correct>A program would take the text for a reading</Option>
-<Option feedback="It shows what comes, whatever the code. Only with `-f` it takes 400 and above for a failure.">`curl` would not show the text</Option>
-<Option feedback="Good answers have a line in a log as well. And nginx has no part in this: you have asked the API itself.">nginx would not write it into its log</Option>
+<Option feedback="A person would understand it. But an API is made for programs, and most programs do not read such a sentence.">There would be no problem, because the text explains everything</Option>
+<Option correct>A program would think that this text is a reading</Option>
+<Option feedback="curl prints the content for every status code. Only with the option -f does it treat the codes from 400 as an error.">`curl` would not print the text</Option>
 
 <Explain>
 
-`GET /wind` at the beginning had the same fault: an answer that only a person understands. The code is for whoever cannot read the text, such as a script or a program that watches the server.
+A program looks at the status code first. With 200, it expects a reading, and then it fails when it tries to read the text. With 503, it knows that there is a problem, and it can try again later. In your own scripts, use `curl -f`. Then `curl` ends with an error if the status code is 400 or higher.
 
 </Explain>
 
 </Quiz>
 
+</Step>
+
+<Step>
+
+## Summary
+
 <Recap>
 
-- A request and its answer have one form: a first line, header lines, an empty line, and the content.
-- `Host` says which site, `Content-Type` what comes, `Content-Length` where it ends.
-- 4xx: look at the request. 5xx: look at the server. No line in the log: look at the network.
-- In a log the address is the end of a connection. The program and the page before are only claims.
+- An HTTP request and its answer have the same form: a first line, the header, an empty line and the content.
+- `Host` says which website the client wants. `Content-Type` says what the server sends, and `Content-Length` says how long it is.
+- Codes from 400 to 499 mean that there is a mistake in the request. Codes from 500 to 599 mean that the server has failed.
+- `curl -i` prints the header of the answer, and `curl -v` also prints the request.
+- In the log of a web server, the client can choose the name of the browser and the last page. The address, the time and the status come from the server.
 
 </Recap>
 
-The station's page says `no data`, and gull has the data. <See item="web-and-tls/nginx" start /> brings the two together, with one server that asks another. And if the second does not answer, which of the two is ill, and which code does the browser get?
+The page of the station still says `no data`. You have seen the reason in the list of requests: for `/api/latest`, the browser received a 404. But `station-api` has this data. In <See item="web-and-tls/nginx" />, you connect the two, so that nginx asks the API and passes on its answer.
 
 </Step>
 

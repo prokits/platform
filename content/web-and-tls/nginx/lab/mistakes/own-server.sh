@@ -1,4 +1,4 @@
-# fails at: gull: `/api/latest` gives the API's newest reading
+# fails at: gull: `/api/latest` returns the newest reading
 # A file of its own for the API, with a server of its own. Two servers with the same name: nginx takes the first one.
 cat > /etc/nginx/sites-enabled/wind <<'SITE'
 server {

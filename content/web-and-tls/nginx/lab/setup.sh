@@ -15,10 +15,12 @@ if ! systemctl is-active -q station-api; then
 fi
 
 [[ -e $available/try ]] || cat > $available/try <<'SITE'
-# A site for trying things out.
+# A website for experiments.
 server {
     listen 80;
     server_name try;
+    # Give up if a program does not answer within 15 seconds.
+    proxy_read_timeout 15s;
 
     location / {
         return 200 "This is the site try.\n";

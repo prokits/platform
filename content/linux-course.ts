@@ -186,13 +186,13 @@ export const course: Course = {
     {
       slug: "web-and-tls",
       title: "Web servers, reverse proxies and TLS",
-      summary: "Speak HTTP by hand, serve the station's page and API through nginx, and secure them with TLS using certificates from your own certificate authority.",
-      outcome: "After this chapter you can debug HTTP with curl, configure nginx as a web server and reverse proxy, explain certificates and the TLS handshake, and serve HTTPS.",
+      summary: "Send HTTP requests by hand, publish the station's page and its API with nginx, and protect the connection with a certificate.",
+      outcome: "After this chapter, you can find mistakes in HTTP requests with curl, set up nginx as a web server and as a reverse proxy, explain how certificates work, and set up HTTPS.",
       lessons: [
-        { slug: "http", title: "HTTP by hand", summary: "Speak HTTP to a server with nc and curl, and read methods, status codes and headers.", minutes: 14 },
-        { slug: "nginx", title: "nginx as a web server and reverse proxy", summary: "Serve the station's page with nginx, put its API behind a reverse proxy, and read the logs when it returns 502.", minutes: 15, kind: "lab" },
-        { slug: "tls", title: "TLS and certificates", summary: "What a certificate proves, how a chain of trust works, and what happens in a TLS 1.3 handshake.", minutes: 15 },
-        { slug: "https", title: "HTTPS with your own certificate authority", summary: "Issue a certificate from your own certificate authority, serve HTTPS with nginx, and make a client trust it.", minutes: 15, kind: "lab" },
+        { slug: "http", title: "HTTP by hand", summary: "Send HTTP requests by hand and with curl, read the answers and their status codes, and understand the log of a web server.", minutes: 18 },
+        { slug: "nginx", title: "nginx as a web server and reverse proxy", summary: "Describe a website in nginx, pass requests on to a program behind it, and find out what the status codes 502 and 504 mean.", minutes: 20, kind: "lab" },
+        { slug: "tls", title: "TLS and certificates", summary: "Read a certificate, check its chain with openssl, and learn how a browser finds out whether it is talking to the right server.", minutes: 18 },
+        { slug: "https", title: "HTTPS with your own certificate authority", summary: "Create your own certificate authority, give gull a certificate, and send all visitors of its page to HTTPS.", minutes: 20, kind: "lab" },
       ],
     },
     {

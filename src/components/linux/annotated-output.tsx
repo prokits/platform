@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CodeText } from "@/components/codelab/inline";
 import { cn } from "@/lib/cn";
 import { type Arrow, type Band, type Mark, bandsOf, beside, columnsClear, lineEnds, place, readMarks } from "./annotate";
@@ -116,7 +116,10 @@ export function AnnotatedOutput({ command, prompt = "learner@gull:~$", output, p
         {command && (
           <p className="mb-2 font-mono text-[0.875rem] leading-[1.7] wrap-anywhere">
             <span className="text-ink-3 select-none">{prompt} </span>
-            <span className="font-semibold">{command}</span>
+            <span className="font-semibold">
+              {/* A line may end between two words, but not after the hyphen of an option. */}
+              {command.split(" ").map((word, i) => <Fragment key={i}>{i > 0 && " "}<span className="inline-block max-w-full">{word}</span></Fragment>)}
+            </span>
           </p>
         )}
         <div ref={box} className="@container">

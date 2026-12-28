@@ -18,9 +18,9 @@ export type DeskBrowserProps = {
 };
 
 const hints: Record<Goal, string> = {
-  page: "Get the station's page to open here.",
-  reading: "Get the page to show a reading.",
-  https: "Open the page over HTTPS, without a warning.",
+  page: "Open the page of the station in this browser.",
+  reading: "The page should show a reading of the station.",
+  https: "Open the page with HTTPS, so that there is no warning.",
 };
 
 type Shown = { reply: Reply; html?: string };
@@ -31,13 +31,13 @@ const bad = (r: Reply) => r.failed !== 0 || r.status >= 400;
 
 function trouble({ failed, asked }: Reply): [title: string, text: string] {
   const name = host(asked);
-  if (failed === 6) return [`${name} cannot be found`, "desk found no address for this name."];
-  if (failed === 7) return [`${name} cannot be reached`, "The connection was refused, or there is no way there."];
-  if (failed === 28) return [`${name} takes too long to answer`, "Nothing came back in eight seconds."];
-  if (failed === 47) return [`${name} sends you round in circles`, "One redirect led to the next, and never to a page."];
-  if (failed === 52) return [`${name} sent nothing`, "The connection was made and then closed without an answer."];
-  if ([35, 51, 58, 60, 77, 83].includes(failed)) return ["This connection is not private", `desk cannot be sure that this is ${name}. A browser stops here.`];
-  return ["This page cannot be opened", "curl on desk says why."];
+  if (failed === 6) return [`${name} was not found`, "desk did not find an address for this name."];
+  if (failed === 7) return [`${name} cannot be reached`, "The connection was refused, or there is no route to this computer."];
+  if (failed === 28) return [`${name} takes too long to answer`, "There was no answer for eight seconds."];
+  if (failed === 47) return [`${name} has redirected you too many times`, "Each answer sent the browser to another address, and it never reached a page."];
+  if (failed === 52) return [`${name} did not send any data`, "The connection was opened, but then the server closed it without an answer."];
+  if ([35, 51, 58, 60, 77, 83].includes(failed)) return ["This connection is not private", `desk cannot check whether this server is really ${name}, so the browser does not show the page.`];
+  return ["This page cannot be opened", "Below, you see the error message of curl on desk."];
 }
 
 function Problem({ reply }: { reply: Reply }) {
@@ -84,7 +84,7 @@ function Requests({ entries }: { entries: Entry[] }) {
   if (!last) return null;
   return (
     <div className="border-t-2 border-line bg-surface">
-      <p className="px-3 pt-2 text-[13px] font-bold text-ink-2 sm:px-4">What it asked for</p>
+      <p className="px-3 pt-2 text-[13px] font-bold text-ink-2 sm:px-4">Requests of the browser</p>
       <ol ref={box} className="relative max-h-44 overflow-y-auto px-1.5 pb-2 sm:px-2.5">
         {entries.map(({ id, reply }) => {
           const { pathname, search } = new URL(reply.asked);
@@ -185,7 +185,7 @@ export function DeskBrowser({ url: start = "http://gull/", gate }: DeskBrowserPr
       {gate && <Gate done={met.has(gate)} hint={hints[gate]} />}
       <Stage title={`Browser on ${on}`} aspect="auto" backdrop="plain" className={labControls}
         status={loading ? { tone: "accent", text: "Loading" } : shown && !shown.reply.failed ? { tone: shown.reply.status < 400 ? "green" : "red", text: String(shown.reply.status) } : null}
-        caption={phase === "failed" ? machineFailed : `It fetches everything with curl on ${on}, so it sees what ${on} sees. Select a request to read the headers of the answer.`}>
+        caption={phase === "failed" ? machineFailed : `This browser runs on ${on} and uses curl for its requests. Select a request to see the header of the answer.`}>
         <form className="flex items-center gap-2 border-b-2 border-line p-2 sm:px-3" onSubmit={(e) => { e.preventDefault(); void open(typed); }}>
           <span className="flex min-w-0 flex-1 items-center gap-2 rounded-md border-2 border-line-strong bg-bg px-2.5">
             <Trust shown={shown} />
@@ -198,7 +198,7 @@ export function DeskBrowser({ url: start = "http://gull/", gate }: DeskBrowserPr
         </form>
         <div className="h-52 overflow-hidden">
           {!shown ? (
-            <p className="grid h-full place-content-center px-6 text-center text-sm text-ink-2">{loading ? "Asking for the page." : ready ? "Nothing is open yet." : "It can be used once the machines are on."}</p>
+            <p className="grid h-full place-content-center px-6 text-center text-sm text-ink-2">{loading ? "Loading the page." : ready ? "Select Go to open the page." : "You can use the browser when the machines have started."}</p>
           ) : shown.reply.failed ? (
             <Problem reply={shown.reply} />
           ) : shown.html ? (

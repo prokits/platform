@@ -10,6 +10,8 @@ import { cn } from "@/lib/cn";
 import { type Location, choose, end, locations, objection } from "./locations";
 
 const paths = ["/index.html", "/status.js", "/health", "/api/day/2026-12-25", "/api/status.js", "/.old/status.js"];
+/** How many right answers are enough. The others are for those who want more. */
+const ENOUGH = 4;
 /** The path that ends elsewhere when `^~` stands in front of /api/. */
 const TWICE = "/api/status.js";
 const FIRM = "api";
@@ -35,7 +37,7 @@ function Row({ location, firm, note, state, onPick }: { location: Location; firm
   );
 }
 
-/** Six locations of one site, and paths to send there: the learner says which one answers, and sees how nginx gets to it. */
+/** Six locations of one site, and paths to send there: the learner says which one answers, and sees how nginx has chosen it. */
 export function WhichLocation() {
   const [path, setPath] = useState(paths[0]);
   const [firm, setFirm] = useState(false);
@@ -44,7 +46,6 @@ export function WhichLocation() {
   const choice = choose(path, firm ? FIRM : undefined);
   const right = picked === choice.winner;
   const count = goals.filter((goal) => done.includes(goal)).length;
-  const next = paths.every((p) => done.includes(key(p, false)));
 
   const ask = (to: string, hat = firm) => {
     setPath(to);
@@ -59,9 +60,9 @@ export function WhichLocation() {
 
   return (
     <div className="min-w-0" data-enter-passthrough>
-      <Gate done={count === goals.length} hint={next ? "Now switch ^~ on, and ask for /api/status.js again." : "Say for each path which location answers."} />
-      <Stage title="Which one answers?" aspect="auto" backdrop="plain" className={cn("@container/which", labControls)}
-        status={{ tone: count === goals.length ? "green" : "ink", text: `${count} of ${goals.length}` }}
+      <Gate done={count >= ENOUGH} hint={`Find the right block for ${ENOUGH} requests.`} />
+      <Stage title="Which block answers?" aspect="auto" backdrop="plain" className={cn("@container/which", labControls)}
+        status={{ tone: count >= ENOUGH ? "green" : "ink", text: `${count} found` }}
         controls={<Switch checked={firm} onChange={(on) => ask(path, on)} label={<span><span className="font-mono">^~</span> in front of <span className="font-mono">/api/</span></span>} />}>
         <div className="grid gap-3 p-3 sm:p-4">
           <div role="group" aria-label="Path" className="flex flex-wrap gap-2">
@@ -70,23 +71,23 @@ export function WhichLocation() {
               return (
                 <button key={p} type="button" aria-pressed={p === path} onClick={() => ask(p)}
                   className={cn("relative rounded-full border-2 px-2.5 font-mono text-[13px] font-bold", p === path ? "border-accent text-accent" : "border-line-strong text-ink-2 hover:text-ink")}>
-                  {p}{known && <><span aria-hidden className="absolute -top-1 -right-1 grid size-4 place-content-center rounded-full bg-green text-bg"><Check className="size-3" strokeWidth={4} /></span><span className="sr-only">, known</span></>}
+                  {p}{known && <><span aria-hidden className="absolute -top-1 -right-1 grid size-4 place-content-center rounded-full bg-green text-bg"><Check className="size-3" strokeWidth={4} /></span><span className="sr-only">, solved</span></>}
                 </button>
               );
             })}
           </div>
           <div role="status" className="min-h-[7.75rem] text-[0.9375rem] leading-relaxed @min-[30rem]/which:min-h-[4.75rem]">
             {!picked ? (
-              <p>A visitor asks for <strong className="font-mono text-[0.92em]">{path}</strong>. Select the location that answers.</p>
+              <p>A visitor asks for <strong className="font-mono text-[0.92em]">{path}</strong>. Select the block that nginx uses for this path.</p>
             ) : right ? (
               <p><CodeText text={choice.why} /> <strong className="font-bold"><CodeText text={end(path, choice.winner)} /></strong></p>
             ) : (
-              <p><strong>Not this one.</strong> <CodeText text={objection(picked, path, choice)} /></p>
+              <p><strong>This block is not used.</strong> <CodeText text={objection(picked, path, choice)} /></p>
             )}
           </div>
           <div>
             <p className="font-mono text-[13px] leading-relaxed text-ink-2 sm:text-sm">root /var/www/station;</p>
-            <ul aria-label={`Which location answers for ${path}?`} className="mt-1 grid gap-1.5">
+            <ul aria-label={`Which block does nginx use for ${path}?`} className="mt-1 grid gap-1.5">
               {locations.map((location) => (
                 <Row key={location.id} location={location} firm={firm && location.id === FIRM} onPick={() => pick(location)}
                   note={right ? choice.notes[location.id] : undefined}

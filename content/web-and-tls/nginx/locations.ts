@@ -42,37 +42,37 @@ export function choose(path: string, firm?: string): Choice {
   const winner = exact ?? found ?? longest;
 
   const note = (l: Location) => {
-    if (l === winner) return "Answers";
-    if (l.kind === "exact") return "Is not the whole path";
-    if (exact || (l.kind === "expression" && !looks)) return "Not looked at";
-    if (!fits(l, path)) return "Does not fit";
-    if (l.kind === "expression") return "Fits, and stands later";
-    return l === longest ? "Kept in mind" : "Fits, and is shorter";
+    if (l === winner) return "Is used";
+    if (l.kind === "exact") return "Is a different path";
+    if (exact || (l.kind === "expression" && !looks)) return "Is not tried";
+    if (!fits(l, path)) return "Does not match";
+    if (l.kind === "expression") return "Matches, but comes later";
+    return l === longest ? "Is remembered" : "Matches, but is shorter";
   };
   const why = exact
-    ? "`=` fits the whole path, and nginx looks no further."
+    ? "The block with `=` matches exactly this path, so nginx uses it immediately."
     : found
-      ? `nginx keeps \`${longest.name}\` in mind, the longest prefix that fits. But an expression fits as well, and the first of those in the file wins.`
+      ? `nginx remembers \`${longest.name}\`, because it is the longest beginning that matches. But then it finds a regular expression that matches too, and uses the first one of these.`
       : longest.id === firm
-        ? `\`${longest.name}\` is the longest prefix that fits. It has \`^~\` in front, so nginx does not look at the expressions.`
-        : `No expression fits, so the longest prefix answers: \`${longest.name}\`.`;
+        ? `\`${longest.name}\` is the longest beginning that matches. Because of the \`^~\` in front of it, nginx does not try the regular expressions.`
+        : `No regular expression matches, so nginx uses the longest beginning that matches: \`${longest.name}\`.`;
   return { winner, notes: Object.fromEntries(locations.map((l) => [l.id, note(l)])), why };
 }
 
 /** Why a location that somebody has picked is not the one. */
 export function objection(picked: Location, path: string, { winner }: Choice): string {
-  if (picked.kind === "exact") return "`=` wants the whole path to be `/health`, and nothing after it.";
-  if (!fits(picked, path)) return picked.kind === "prefix" ? `The path does not begin with \`${picked.fits}\`.` : "This expression finds nothing in the path.";
-  if (winner.kind === "exact") return "It fits. But another one fits the path from beginning to end.";
-  if (picked.kind === "expression") return winner.kind === "expression" ? "It fits. But another expression that fits stands before it in the file." : "It fits. But nginx never gets to it: look at what stands in front of the longest prefix.";
-  return winner.kind === "prefix" ? "It fits. But a longer prefix fits as well." : "It fits. But a prefix answers only if no expression fits.";
+  if (picked.kind === "exact") return "A block with `=` is only used if the complete path is `/health`.";
+  if (!fits(picked, path)) return picked.kind === "prefix" ? `The path does not begin with \`${picked.fits}\`.` : "This regular expression does not match the path.";
+  if (winner.kind === "exact") return "It matches. But there is also a block with `=` for exactly this path.";
+  if (picked.kind === "expression") return winner.kind === "expression" ? "It matches. But another regular expression that comes before it in the file matches too." : "It matches. But nginx does not try the regular expressions here, because of the `^~` in front of the longest beginning.";
+  return winner.kind === "prefix" ? "It matches. But there is a longer beginning that matches too." : "It matches. But nginx only uses it if no regular expression matches.";
 }
 
 /** Where a request ends: at a file or at the API. */
 export function end(path: string, { id }: Location): string {
-  if (id === "health") return "The API is asked for `/health`.";
-  if (id === "api" || id === "day") return `The API is asked for \`${path.slice(4)}\`.`;
-  if (id === "hidden") return "nginx says 404, whatever lies there.";
+  if (id === "health") return "The API receives the path `/health`.";
+  if (id === "api" || id === "day") return `The API receives the path \`${path.slice(4)}\`.`;
+  if (id === "hidden") return "nginx always answers with 404.";
   const file = `/var/www/station${path}`;
-  return ["/index.html", "/status.js", "/style.css"].includes(path) ? `The file is \`${file}\`.` : `nginx looks for the file \`${file}\`. There is none: 404.`;
+  return ["/index.html", "/status.js", "/style.css"].includes(path) ? `nginx sends the file \`${file}\`.` : `nginx looks for the file \`${file}\`. This file does not exist, so the answer is 404.`;
 }

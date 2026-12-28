@@ -19,8 +19,8 @@ export type TlsChainProps = {
 };
 
 const hints: Record<Goal, string> = {
-  breaks: "Make two different questions answer no.",
-  trusted: "Get all four questions to answer yes.",
+  breaks: "Change the settings so that two different questions are answered with no.",
+  trusted: "All four questions should be answered with yes.",
 };
 const DAY = 86_400_000;
 const setups = {
@@ -50,12 +50,12 @@ function Card({ of, at, leaf, away, wrongDate }: { of: Certificate; at: number; 
     <div className={cn("rounded-md border-2 px-3 py-2", of.kept ? "border-accent bg-accent-soft" : "border-line-strong bg-surface", away && "border-dashed opacity-45")}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <p className="min-w-0 font-mono text-[15px] font-bold [overflow-wrap:anywhere]">{of.name}</p>
-        <p className="text-[13px] font-semibold text-ink-2">{away ? (of.kept ? "taken off desk" : "not sent") : of.kept ? "on desk already" : leaf ? "the server's own" : "sent along"}</p>
+        <p className="text-[13px] font-semibold text-ink-2">{away ? (of.kept ? "removed from desk" : "not sent") : of.kept ? "stored on desk" : leaf ? "the certificate of the website" : "also sent by the server"}</p>
       </div>
       <dl className="mt-0.5 grid grid-cols-[auto_1fr] gap-x-3 text-[13px] leading-5">
-        {leaf && <><dt className="text-ink-2">Good for</dt><dd className="font-mono [overflow-wrap:anywhere]">{of.names.join(", ") || "no name at all"}</dd></>}
+        {leaf && <><dt className="text-ink-2">Names</dt><dd className="font-mono [overflow-wrap:anywhere]">{of.names.join(", ") || "none"}</dd></>}
         <dt className="text-ink-2">Valid</dt>
-        <dd className={cn(wrongDate && "font-bold text-red")}>{day(of.from)} to {day(of.until)}{wrongDate && (ends ? ", over" : begins ? ", not yet" : "")}</dd>
+        <dd className={cn(wrongDate && "font-bold text-red")}>{day(of.from)} to {day(of.until)}{wrongDate && (ends ? ", expired" : begins ? ", not valid yet" : "")}</dd>
         <dt className="text-ink-2">May sign others</dt><dd>{of.ca ? "yes" : "no"}</dd>
       </dl>
     </div>
@@ -67,7 +67,7 @@ function Link({ by, state }: { by: string; state?: "fits" | "gap" | "bad" | "unr
     <p className="flex items-center gap-2 py-1.5 pl-3 text-[13px] leading-5">
       <Mark good={state === "fits" ? true : state === "gap" || state === "bad" ? false : undefined} />
       <span className="min-w-0"><span className="text-ink-2">Signed by</span> <strong className="font-mono">{by}</strong>
-        <span className={cn(state === "fits" ? "text-green" : "text-red", "font-semibold")}>{state === "fits" ? ", and the signature fits" : state === "gap" ? ", whose certificate is missing" : state === "bad" ? ", and the signature does not fit" : ""}</span>
+        <span className={cn(state === "fits" ? "text-green" : "text-red", "font-semibold")}>{state === "fits" ? ", and the signature is right" : state === "gap" ? ", but this certificate is missing" : state === "bad" ? ", but the signature is wrong" : ""}</span>
       </span>
     </p>
   );
@@ -140,11 +140,11 @@ export function TlsChain({ source = "debian", gate }: TlsChainProps) {
   const upTo = v ? (v.missing ?? sent.length) : -1;
   const signer = common(sent.at(-1)?.issuer ?? "");
   const questions: { ask: string; good?: boolean; why?: ReactNode }[] = v && sent[0] ? [
-    { ask: "Is it for this name?", good: v.named, why: v.named ? undefined : <>It is for {sent[0].names.join(", ") || "no name"}.</> },
-    { ask: "Is it valid today?", good: !dated, why: dated && <>{dated.name} {dated.until < at ? `ended on ${day(dated.until)}` : `begins on ${day(dated.from)}`}.</> },
-    { ask: "Does every signature fit?", good: v.signed, why: v.missing !== undefined ? <>desk cannot check the one on {sent[v.missing].name}: the key for it is on a certificate that is not here.</> : v.signed && !v.trusted && signer !== sent[sent.length - 1].name ? <>As far as desk can tell. The last one needs the key of {signer}.</> : undefined },
-    { ask: "Does it end in something desk trusts?", good: v.trusted, why: v.trusted ? <>{kept?.name ?? signer}, in <code>/etc/ssl/certs</code>.</> : v.missing !== undefined ? <>It breaks off before that.</> : <>{signer} is not in <code>/etc/ssl/certs</code>.</> },
-  ] : ["Is it for this name?", "Is it valid today?", "Does every signature fit?", "Does it end in something desk trusts?"].map((ask) => ({ ask }));
+    { ask: "Is it for this name?", good: v.named, why: v.named ? undefined : <>The certificate is only for {sent[0].names.join(" and ") || "the owner, and it has no list of names"}.</> },
+    { ask: "Is it valid today?", good: !dated, why: dated && <>{dated.name} {dated.until < at ? `expired on ${day(dated.until)}` : `is not valid before ${day(dated.from)}`}.</> },
+    { ask: "Are all signatures right?", good: v.signed, why: v.missing !== undefined ? <>desk cannot check the signature on {sent[v.missing].name}, because the next certificate is missing.</> : v.signed && !v.trusted && signer !== sent[sent.length - 1].name ? <>desk has checked all of them except the last one, because it does not have the key of {signer}.</> : undefined },
+    { ask: "Does it end with an authority that desk trusts?", good: v.trusted, why: v.trusted ? <>{kept?.name ?? signer} is in <code>/etc/ssl/certs</code>.</> : v.missing !== undefined ? <>The chain is not complete.</> : <>{signer} is not in <code>/etc/ssl/certs</code>.</> },
+  ] : ["Is it for this name?", "Is it valid today?", "Are all signatures right?", "Does it end with an authority that desk trusts?"].map((ask) => ({ ask }));
   const good = questions.every((q) => q.good);
 
   return (
@@ -152,17 +152,17 @@ export function TlsChain({ source = "debian", gate }: TlsChainProps) {
       {gate && <Gate done={gate === "breaks" ? broken.size >= 2 : passed} hint={hints[gate]} />}
       <Stage title={<>Chain of <span className="font-mono">{source === "debian" ? "www.debian.org" : "gull"}</span></>} aspect="auto" backdrop="plain" className={labControls}
         status={v ? (good ? { tone: "green", text: "Accepted" } : { tone: "red", text: "Refused" }) : source === "debian" ? { tone: "ink", text: "Recorded" } : null}
-        caption={<>{phase === "failed" && `${machineFailed} `}{source === "debian" ? "The server sent these three on 27 December 2026. " : "Read from port 443 of gull. "}openssl on desk checks them.</>}>
+        caption={<>{phase === "failed" && `${machineFailed} `}{source === "debian" ? "The server sent these certificates on 27 December 2026. " : "gull sends this on port 443. "}openssl on desk checks the chain.</>}>
         {chain.length === 0 ? (
-          <p className="px-6 py-14 text-center text-sm text-ink-2">{live ? "gull hands out no certificate on port 443 yet." : "The certificates are read once the machine is on."}</p>
+          <p className="px-6 py-14 text-center text-sm text-ink-2">{live ? "gull does not send a certificate on port 443 yet." : "You can see the certificates when the machines have started."}</p>
         ) : (
           <>
             <div className="grid gap-1.5 border-b-2 border-line p-3 sm:px-4">
-              <Choice label="Asked for" value={name} onChange={setName} options={setup.names.map((value) => ({ value, text: <span className="font-mono">{value}</span> }))} />
+              <Choice label="Website" value={name} onChange={setName} options={setup.names.map((value) => ({ value, text: <span className="font-mono">{value}</span> }))} />
               <Choice label="Today is" value={late} onChange={setLate} options={[{ value: false, text: day(now) }, { value: true, text: day(setup.later ?? now + 120 * DAY) }]} />
               <div className="flex flex-wrap gap-x-5">
-                {all.length > 1 && <Switch checked={middle} onChange={setMiddle} label={<>Server sends {all[1].name}</>} />}
-                {kept && <Switch checked={root} onChange={setRoot} label={<>desk has {kept.name}</>} />}
+                {all.length > 1 && <Switch checked={middle} onChange={setMiddle} label={<>The server sends {all[1].name}</>} />}
+                {kept && <Switch checked={root} onChange={setRoot} label={<>desk trusts {kept.name}</>} />}
               </div>
             </div>
             <ol className="p-3 sm:px-4">
@@ -190,7 +190,7 @@ export function TlsChain({ source = "debian", gate }: TlsChainProps) {
                 <pre className="font-mono text-[13px] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]"><strong>{command(setting, sent.length > 1).split(" ").map((word, i) => <span key={i}>{i > 0 && " "}<span className="inline-block">{word}</span></span>)}</strong>{"\n"}<span className="text-ink-2">{v.said}</span></pre>
               ) : (
                 <p className="flex items-center gap-2 text-sm text-ink-2">
-                  {ready && !verdict?.of && verdict?.key === key ? "openssl did not answer. Change something to try again." : ready ? <><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />openssl is checking.</> : "openssl answers once the machine is on."}
+                  {ready && !verdict?.of && verdict?.key === key ? "openssl did not answer. Change a setting to try again." : ready ? <><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />openssl is checking.</> : "openssl can check the chain when the machines have started."}
                 </p>
               )}
             </div>
