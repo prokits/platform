@@ -418,7 +418,7 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 3.1 | | No check; a machine answer: the month of the oldest readings, found through FILES in the manual page | |
 | 3.2 | `~/incoming/` with readings exports, three `.tmp` files and pat's hidden handover note | The copies of the nine `.csv` files in `~/archive/` match their originals byte for byte and have their dates, the originals are untouched, and the `.tmp` files are in `~/incoming/bad/`; machine answers: a file size found with a wildcard, large files found with `find`, and the backup script that the note names | |
 | 3.3 | `~/links/gust` | `~/readings` is a symbolic link to the directory of the readings; machine answers: the inode number of `gust`, and its link count after `rm` | |
-| 3.4 | | No check; machine answers from `/proc` and `/sys` | `serial` |
+| 3.4 | | No check; machine answers from `/proc` and `/sys`, and the wind speed that the sensor sent while the learner watched `station-collect` with `strace` | `serial` |
 | 3.5 | | `~/station.conf.new` differs from `/etc/station/station.conf` only in the `units` line; no swap file is left in `~` | |
 | 4.1 | | `~/gales.txt` holds every `gale` line of the daily files in time order, compared with `grep` on the machine; machine answers | |
 | 4.2, 4.3 | | No check | |
