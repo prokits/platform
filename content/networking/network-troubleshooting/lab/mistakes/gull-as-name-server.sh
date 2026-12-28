@@ -1,4 +1,4 @@
-# fails at: desk: names come from DNS
+# fails at: desk: names are found with DNS
 # gull's address in the place of the router's.
 sed -i 's/gateway .*/gateway 10.20.0.1/' /etc/network/interfaces
 systemctl restart networking

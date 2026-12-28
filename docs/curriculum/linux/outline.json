@@ -623,8 +623,8 @@
         {
           "slug": "network-troubleshooting",
           "title": "Finding where a connection fails",
-          "summary": "Test a broken connection one layer at a time, from the link to the application, and fix three faults.",
-          "minutes": 15,
+          "summary": "Search for a fault in a network step by step: test the right thing first, read the error messages, and repair three faults that have one common reason.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         }

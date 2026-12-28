@@ -1,4 +1,4 @@
-# fails at: gull: both are still so after a restart of networking and nginx
+# fails at: gull: both still work after a restart of networking and nginx
 # nginx listens on the old address and on the new one, and the new one is there until networking starts again.
 sed -i 's/gateway .*/gateway 10.20.0.1/' /etc/network/interfaces
 systemctl restart networking

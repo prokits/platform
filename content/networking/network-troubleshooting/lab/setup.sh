@@ -35,9 +35,9 @@ New addresses, from next week
 router 10.20.0.1 to 10.20.0.254
 gull 10.20.0.2 to 10.20.0.20
 
-The settings on gull and desk are begun. Not finished: the router has
-to be changed first, and until then the old addresses are the right
-ones.
+I have started to change the settings on gull and desk. But the router
+still has its old address. It has to be changed first, so please use the
+old addresses until then.
 tomas
 NOTE
   chown tomas:devs /srv/team/new-addresses.txt

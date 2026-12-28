@@ -167,7 +167,7 @@ export const course: Course = {
         { slug: "dns", title: "Names and DNS", summary: "Find out where a computer looks for the address of a name, ask name servers with dig, and repair a name that leads to the wrong address.", minutes: 20, kind: "lab" },
         { slug: "ports-and-sockets", title: "TCP, UDP, ports and sockets", summary: "Find out which programs are listening on which ports, watch how a TCP connection begins and ends, and open a page for other computers.", minutes: 20, kind: "lab" },
         { slug: "tcpdump", title: "Watching packets with tcpdump", summary: "Watch the packets on a network card with tcpdump, read what they say, select them with filters, and save a complete visit to a web page in a file.", minutes: 20, kind: "lab" },
-        { slug: "network-troubleshooting", title: "Finding where a connection fails", summary: "Test a broken connection one layer at a time, from the link to the application, and fix three faults.", minutes: 15, kind: "lab" },
+        { slug: "network-troubleshooting", title: "Finding where a connection fails", summary: "Search for a fault in a network step by step: test the right thing first, read the error messages, and repair three faults that have one common reason.", minutes: 20, kind: "lab" },
       ],
     },
     {

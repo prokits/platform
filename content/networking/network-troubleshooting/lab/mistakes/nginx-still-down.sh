@@ -1,4 +1,4 @@
-# fails at: gull: the station's page is open to other computers
+# fails at: gull: other computers can open the page of the station
 # The site is right again, `nginx -t` is happy, and nobody has started nginx.
 sed -i 's/gateway .*/gateway 10.20.0.1/' /etc/network/interfaces
 systemctl restart networking
