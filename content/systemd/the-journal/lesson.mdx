@@ -2,7 +2,9 @@
 
 <Step>
 
-Every night at three, `cron` on gull runs the script `station-backup`. It packs the station's readings and settings into one file of about 19 MB. These are the three latest:
+Every night at three o'clock, `cron` on gull starts the script `station-backup`. It packs the readings and the settings of the station into one file, so that there is a copy if something happens to the originals. Such a file is normally about 19 MB in size.
+
+<Try>Look at the last three backups. If you are asked for a password, it is `gull-lab`.</Try>
 
 ```console
 learner@gull:~$ sudo ls -l /var/backups/station | tail -n 3
@@ -11,19 +13,21 @@ learner@gull:~$ sudo ls -l /var/backups/station | tail -n 3
 -rw-r--r-- 1 root root        0 Jan  5 03:20 station-2027-01-05.tar.gz
 ```
 
-Three files with nothing in them, and nobody has been told. But the script writes to gull's log: a line for every try that fails, up to five in a night, and one line at its end.
+The size in front of the date is 0 in all three lines. So these backups are empty, and nobody has noticed it.
+
+The script writes messages about its work into the journal, the log of the system. It tries up to five times each night. For each try that fails it writes one message, and at its end it writes one more. In this lesson you learn how to find such messages, and you use them to find out why the backups are empty.
 
 <Quiz>
 
-What does its last line about 5 January say?
+On 5 January, all five tries failed. What do you think: what did the script write in its last message?
 
-<Option feedback="It would if the script looked at what became of its tries. This one goes on whatever has happened.">That the backup failed</Option>
+<Option feedback="For this, the script would have to check whether one of its tries was successful. It does not do this.">That the backup has failed</Option>
 <Option correct>`finished`, and a size of 0 bytes</Option>
-<Option feedback="The empty file is from 03:20, twenty minutes after the start. The script makes it after its last try, so it was still running then.">Nothing. The script was stopped before its end</Option>
+<Option feedback="The empty file was created at 03:20, twenty minutes after the start. The script creates it after its last try, so it was still running then.">Nothing, because the script was stopped before its end</Option>
 
 <Explain>
 
-The lines above it know more. <See item="bash/robust-scripts" start /> was about scripts that end well over a failure.
+After the last try the script continues as if everything were fine, and then it reports that it has finished. You wrote scripts that stop after an error in <See item="bash/robust-scripts" />, but this one does not stop. So the word "finished" does not tell you that the work was done. You have to read the messages before it too.
 
 </Explain>
 
@@ -33,11 +37,11 @@ The lines above it know more. <See item="bash/robust-scripts" start /> was about
 
 <Step>
 
-## What happened at three?
+## How to read a message in the journal
 
-Services, scripts and the kernel hand their messages to one program, `systemd-journald`. It keeps them in the <Term def="The log that systemd-journald keeps. Every message is a record with fields, such as the time, the sender and the text.">journal</Term>, and `journalctl` reads them.
+Services, scripts and the kernel send their messages to one program, `systemd-journald`. It stores all of them in the <Term def="The log that the program systemd-journald keeps. Each message in it consists of several fields, for example the time, the sender and the text.">journal</Term>. The command `journalctl` prints them. You have used it before, to see the messages of one unit.
 
-<Try>Run `journalctl -n 3` for the last three entries. Press `q` to leave.</Try>
+<Try>Ask for the last three messages, without `sudo`.</Try>
 
 ```console
 learner@gull:~$ journalctl -n 3
@@ -46,33 +50,26 @@ Hint: You are currently not seeing messages from other users and the system.
 [...]
 ```
 
-The three come from your own session. With `sudo` you see everything. Ask for the time in question. Without a date it means today:
+As an ordinary user you see only your own messages, because the messages of others can contain things that are not meant for you. With `sudo` you see all of them, so you use `sudo` in the rest of this lesson.
 
-```bash
-sudo journalctl --since 03:00 --until 03:21
-```
+Each message is printed as one line. This one comes from the backup:
 
-The Right arrow key shows the rest of long lines. All of them are built like this one:
-
-<CommandParts
-  parts={[
-    { text: "Jan 05 03:10:04", label: "Time" },
-    { text: "gull", label: "Machine" },
-    { text: "station-backup", label: "Tag", note: "The name that the sender gives itself." },
-    { text: "[3511]", label: "PID" },
-    { text: ": try 3: tar: ..." },
-  ]}
+<AnnotatedOutput
+  output="«time:Jan 05 03:10:04» «host:gull» «tag:station-backup»[«pid:3511»]: «text:try 3: tar: [...]»"
+  parts={{
+    time: { label: "Time", note: "When the message was sent. The year is not shown." },
+    host: { label: "Computer", note: "The name of the computer." },
+    tag: { label: "Tag", note: "The name that the sender has given itself. Usually it is the name of the program." },
+    pid: { label: "PID", note: "The number of the process that sent the message." },
+    text: { label: "Text", note: "The message itself. This one is about the third try of the script." },
+  }}
 />
-
-<MachineAnswer compute="other" kind="text" hint="Look for a line that begins with `Failed to start`. The name before `.service` is the answer." explain="It puts old log files away, and had no room for a small file of its own. Its line says why: `No space left on device`.">
-
-The backup was not alone. Which service failed at 03:10?
-
-</MachineAnswer>
 
 <Reveal label="Reading the journal without sudo">
 
-`sudo usermod -aG adm learner` puts you in the group `adm`, as in <See item="permissions/users-and-groups" />, and from your next login on you can read all of it. That is a right to give with care. `sudo` logs whole command lines, for example, and with them any password that somebody has typed into one.
+The hint names two groups. If you add yourself to the group `adm` with `sudo usermod -aG adm learner`, you can read all messages without `sudo` after your next login. You did the same with another group in <See item="permissions/users-and-groups" />.
+
+But think about whom you add to this group. The journal contains, for example, every command that somebody has run with `sudo`. If a person has typed a password as a part of such a command, the password is in the journal too.
 
 </Reveal>
 
@@ -80,9 +77,34 @@ The backup was not alone. Which service failed at 03:10?
 
 <Step>
 
-## One program, every night
+## What happened at three o'clock?
 
-`-t` picks a tag. Filters of different kinds add up, so this asks for one program **and** one day. `-o cat` prints the messages alone.
+The journal of gull contains thousands of messages. You need only a few of them, so you use options that select messages. Such an option is called a filter. You know when the backup was running, so begin with the time:
+
+```bash
+sudo journalctl --since 03:00 --until 03:21
+```
+
+- `--since 03:00` selects the messages from this time on. If you do not write a date, it means today.
+- `--until 03:21` selects the messages up to this time.
+
+If there are many messages, `journalctl` opens them in `less`. You move with the arrow keys and with `Space`, and you leave with `q`. Lines that are longer than the screen are cut off. The right arrow key shows you the rest of them, and the left arrow key brings you back.
+
+<Try>Run the command, and find the five tries of the script. There are five minutes between them. Then look at the messages in between.</Try>
+
+<MachineAnswer compute="other" kind="text" hint="Look at the messages from 03:10. One of them begins with Failed to start. The name of the service comes directly after these words." explain="The service `logrotate` puts old log files away. The message above it contains the reason why it failed: `No space left on device`. So the disk was full at this time. The other messages from the same time often help you to understand a problem.">
+
+The backup was not the only program with a problem. Which service failed at 03:10?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## The messages of one program
+
+The option `-t` selects the messages with a certain tag. You can use it together with a filter for the time. Then you see only the messages that fit both. The option `-o` changes how the messages are printed, and with `-o cat` you get only the text, without the time and the tag:
 
 ```console
 learner@gull:~$ sudo journalctl -t station-backup --since today -o cat
@@ -92,13 +114,15 @@ try 5: tar: /var/tmp/station-backup.tar: Wrote only 2048 of 10240 bytes
 finished: station-2027-01-05.tar.gz, 0 bytes
 ```
 
-`tar` got out a part of its last block, and then the disk was full. After five tries the script compressed what it had. There was no room for the result either.
+The script uses `tar` to pack the files, and `tar` writes its result in blocks of 10240 bytes. In the last try, only 2048 bytes of the last block fitted on the disk, and then the disk was full. After that, the script compressed the incomplete file. There was no space left for the compressed file either, so it is empty.
 
-<Try>Leave out `--since today` for all the nights. `-o short-iso` in place of `-o cat` prints dates with a year. `Space` goes on to the next page.</Try>
+Now you know what happened last night. But for how long has this been going on?
 
-<MachineAnswer compute="first" kind="text" placeholder="A date" hint="A good night has one line, `finished`. A bad one begins with `try 1`." explain="On the 25th the file still got its 19 MB. Eleven nights in a row have failed since.">
+<Try>Run the command without `--since today`, and with `-o short-iso` instead of `-o cat`. This format shows the complete date with the year. The oldest messages come first, and `Space` shows the next page.</Try>
 
-Which night was the first to fail?
+<MachineAnswer compute="first" kind="text" placeholder="A date" hint="After a good night there is only one message, which begins with the word finished. After a bad night there are several, and the first one begins with try 1. Look for the first bad night." explain="On 25 December the size of the backup was still 19 MB. Since then the backup has failed on eleven nights. The reason was in the journal every time, but nobody read it.">
+
+On which night did the backup fail for the first time?
 
 </MachineAnswer>
 
@@ -106,30 +130,32 @@ Which night was the first to fail?
 
 <Step>
 
-## Two short cuts that miss most of it
+## Searching for words and for errors
 
-You could have searched for the words. `-g` takes a pattern and looks through the messages:
+Two more filters are useful, but both of them can miss important messages.
+
+**The option `-g` searches in the text of the messages.** You could have looked for the words "No space left" from the beginning:
 
 ```bash
 sudo journalctl -t station-backup \
   -g "No space left"
 ```
 
-It finds ten lines, all from 3 and 4 January. On the other nine nights `tar` still got a few bytes out and wrote `Wrote only`. A search finds the words you thought of. The tag finds every night.
+This finds only ten messages, all from 3 and 4 January. On the other nine nights the disk was full too, but `tar` could still write a few bytes, and so its message was `Wrote only`. A search finds only the words that you have thought of.
 
-Or ask for errors alone. Each message has a <Term def="A number from 0 (emerg) to 7 (debug) that the sender of a log message gives it to say how serious it is.">priority</Term> from 0, `emerg`, to 7, `debug`. `-p err` shows number 3 and everything more serious.
+**The option `-p` selects messages by their <Term def="A number from 0 to 7 that the sender gives to a message, to say how serious it is. 0 is the most serious.">priority</Term>.** The priority is a number from 0 to 7, and each number has a name. 0 is `emerg`, for an emergency, and 7 is `debug`, for details that only programmers need. An error is number 3, `err`. The option `-p err` selects number 3 and everything that is more serious.
 
 <Quiz>
 
-You run `sudo journalctl -p err --since 03:00 --until 03:21`. What does it show?
+You run `sudo journalctl -p err --since 03:00 --until 03:21`. Which messages do you get?
 
-<Option feedback="They tell of failures, but the filter goes by the number and not by the words. The script sends them as `notice`, number 5.">The five tries of the backup, and `logrotate`</Option>
-<Option feedback="That word is only a part of its text. What a service writes to its standard error is stored as `info`, number 6.">The line from `logrotate` that begins with `error:`</Option>
-<Option correct>One line from systemd: it could not start `logrotate.service`</Option>
+<Option feedback="These messages are about failures, but the filter looks only at the number, and not at the text. The script sends its messages with number 5, which is called notice.">The five tries of the backup, and the messages of `logrotate`</Option>
+<Option feedback="The word error is only a part of the text. If a service writes something to its standard error, the message gets number 6, which is called info.">The message of `logrotate` that begins with `error:`</Option>
+<Option correct>Only one message, in which `systemd` says that it could not start `logrotate.service`</Option>
 
 <Explain>
 
-Run it. The sender chooses the priority, and `logger`, which the script uses, sends `notice` unless `-p` says otherwise. When `-p err` stays empty, no program has called anything an error. That is all it means.
+You can check this in the terminal. The sender of a message chooses the priority. The script sends its messages with the command `logger`, and `logger` uses `notice` if you do not tell it anything else. So if `-p err` prints nothing, this does not mean that nothing went wrong. It means only that no program has called its message an error.
 
 </Explain>
 
@@ -139,48 +165,64 @@ Run it. The sender chooses the priority, and `logger`, which the script uses, se
 
 <Step>
 
-## Who wrote that line?
+## Who has really sent a message?
 
-Anybody may write to the journal, under any name:
+The tag is only a name, and the sender chooses it. Everybody can send a message with any tag. You can try this with `logger`, which sends one message to the journal.
+
+<Try>Send a message that looks as if it came from the backup. Then print it with `-o verbose`.</Try>
 
 ```bash
 logger -t station-backup "finished: all is well"
 sudo journalctl -t station-backup -n 1 -o verbose
 ```
 
-`-o verbose` shows all there is about the entry. It is not a line of text but a set of fields. Some of yours:
+The journal stores much more than you see in one line. Each message consists of many fields, and `-o verbose` prints all of them. These are the most important ones:
 
-```console
-    _UID=1000
+<AnnotatedOutput
+  output={`[...]
+    «uid:_UID=1000»
 [...]
-    _SYSTEMD_UNIT=session-3.scope
+    «priority:PRIORITY=5»
 [...]
-    SYSLOG_IDENTIFIER=station-backup
+    «unit:_SYSTEMD_UNIT=session-3.scope»
 [...]
-    MESSAGE=finished: all is well
-```
+    «tag:SYSLOG_IDENTIFIER=station-backup»
+[...]
+    «text:MESSAGE=finished: all is well»`}
+  parts={{
+    uid: { label: "User", note: "The number of the user who sent the message. 1000 is your own account." },
+    priority: { label: "Priority", note: "The number 5 stands for `notice`." },
+    unit: { label: "Unit", note: "The unit to which the sender belongs. Here it is your login." },
+    tag: { label: "Tag", note: "The name that you gave with `-t`." },
+    text: { label: "Text", note: "The message itself." },
+  }}
+/>
 
-The sender supplies the message and the tag. The fields that begin with `_` are journald's. It asks the kernel who is speaking, and the sender cannot change the answer. Every field is a filter as well.
+The sender supplies the text, the tag and the priority. But the names of some fields begin with `_`. `journald` adds these fields itself, and it asks the kernel for their values, so the sender cannot change them.
+
+Every field can be used as a filter. You write it in the form `NAME=value`.
 
 <Quiz>
 
-Which command shows what the real backup job wrote, and not your line?
+Which command shows the messages of the real backup, but not yours?
 
 <Option correct>`sudo journalctl -t station-backup _UID=0`</Option>
-<Option feedback="`logger` sent both with the same priority, so your line comes through as well.">`sudo journalctl -t station-backup -p notice`</Option>
-<Option feedback="That is the long form of `-t station-backup`. The tag is what you have just forged.">`sudo journalctl SYSLOG_IDENTIFIER=station-backup`</Option>
+<Option feedback="Both messages were sent with logger, and both have the priority notice. So your message is shown too.">`sudo journalctl -t station-backup -p notice`</Option>
+<Option feedback="This is only the long way to write -t station-backup. Your message has the same tag.">`sudo journalctl SYSLOG_IDENTIFIER=station-backup`</Option>
 
 <Explain>
 
-The job runs as root and you do not. `-u cron` would do as well, because the job is a child of `cron` and belongs to its unit. A program with a unit of its own is easier to find: `-u station-collect` shows what the collector writes to its standard error.
+The backup runs as `root`, and `root` has the number 0. Your message has the number 1000, because you sent it as `learner`. The filter `-u cron` works here too, because the backup was started by `cron` and belongs to this unit.
+
+It is easier if a program has a unit of its own. For example, `-u station-collect` shows everything that the collector prints.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="Counting with jq">
+<Reveal label="Counting messages with jq">
 
-`-o json` prints each entry as a JSON object, for programs to read. This counts the twenty minutes by unit:
+With `-o json`, `journalctl` prints each message as a JSON object, so that other programs can read it. The following line counts the messages between 03:00 and 03:21 for each unit:
 
 ```console
 learner@gull:~$ sudo journalctl --since 03:00 --until 03:21 -o json | jq -r ._SYSTEMD_UNIT | sort | uniq -c
@@ -189,7 +231,7 @@ learner@gull:~$ sudo journalctl --since 03:00 --until 03:21 -o json | jq -r ._SY
       1 logrotate.service
 ```
 
-`init.scope` is systemd itself, PID 1.
+The unit `init.scope` contains only `systemd` itself, the process with the number 1.
 
 </Reveal>
 
@@ -197,7 +239,9 @@ learner@gull:~$ sudo journalctl --since 03:00 --until 03:21 -o json | jq -r ._SY
 
 <Step>
 
-## What filled the disk?
+## What has filled the disk?
+
+You know from <See item="filesystem/the-tree" /> how to ask how full a disk is:
 
 ```console
 learner@gull:~$ df -h /
@@ -205,35 +249,34 @@ Filesystem      Size  Used Avail Use% Mounted on
 /dev/sda        1.9G  1.9G  7.6M 100% /
 ```
 
-Has somebody installed something large? `apt` does not write to the journal. It keeps a log of its own in `/var/log`, a plain text file:
+Has somebody installed a large program? On gull, programs are installed with the command `apt`. It does not send messages to the journal, but keeps a log of its own, which is an ordinary text file in the directory `/var/log`. Every month, `logrotate` starts a new file and compresses the old one. The command `zgrep` searches like `grep`, but it can read compressed files too:
 
 ```console
 learner@gull:~$ zgrep -h Start-Date /var/log/apt/history.log* | tail -n 1
 Start-Date: 2026-09-16  07:58:31
 ```
 
-Nothing since September. `zgrep` is a `grep` that also reads compressed files. `logrotate` starts a new log every month and compresses the old one.
+The last installation was in September, so this is not the reason. But you have another clue. Each message from `tar` contains the path of the file that it could not write.
 
-So go back to what the journal said. Every message from `tar` names the file that it could not write.
+<MachineAnswer compute="culprit" kind="path" hint="tar wanted to write /var/tmp/station-backup.tar, so look into the directory /var/tmp. The command ls -lh /var/tmp shows the sizes. Write the complete path of the largest file." explain="This file is 217 MB in size. It belongs to pat, and it is from March 2025. Because of it, every program that needed space on the disk at three o'clock had a problem. The collector could store only two readings between 03:00 and 03:10, and normally there are 60.">
 
-<MachineAnswer compute="culprit" kind="path" hint="In which directory does `tar` write? List it with `ls -lh`." explain="218 MB, from March 2025. Everything that wrote to the disk at three has suffered from it. `grep -c T03:0` on today's readings counts 2 between 03:00 and 03:10, where there should be 60.">
-
-Which file takes the room that the backup needs?
+Look into the directory in which `tar` wanted to write. Which file takes up the space that the backup needs?
 
 </MachineAnswer>
 
-<Reveal label="Where have the log files gone?">
+<Reveal label="Where are the other log files?">
 
-Eric Allman wrote syslog in the 1980s for Sendmail, and it became the usual way for Unix programs to log. {/* F-A26 */} It appends each message to a file in `/var/log`, as a line of text. gull has no syslog program. `cat /var/log/README` begins:
+In the 1980s, Eric Allman wrote a program called syslog for the mail program Sendmail. It became the usual way to write logs on Unix. {/* F-A26 */} syslog writes each message as one line into a text file in `/var/log`. gull does not have such a program any more. If you look for the old files, you find this text instead:
 
-```text
+```console
+learner@gull:~$ head -n 2 /var/log/README
 You are looking for the traditional text log files in /var/log, and they are
 gone?
 ```
 
-Programs such as `apt` and `dpkg` write files of their own, with or without it.
+Some programs, such as `apt` and `dpkg`, still write text files of their own.
 
-Text can be read with `grep`, on any machine and from a disk taken out of a broken one. The journal is a binary format and needs `journalctl`. In return it has fields that a sender cannot forge, and filters that work for every program. <See item="systemd/init-to-systemd" start /> tells how people have argued about that.
+A text file can be read on every computer, for example with `grep`, even if you have taken the disk out of a broken server. The journal has a binary format, and you need `journalctl` for it. In return, it has fields that a sender cannot change, and the same filters work for all programs. In <See item="systemd/init-to-systemd" /> you can read how people have argued about this.
 
 </Reveal>
 
@@ -241,35 +284,15 @@ Text can be read with `grep`, on any machine and from a disk taken out of a brok
 
 <Step>
 
-## How far back does it go?
+## Messages from before the last restart
 
-<Try>Run `sudo journalctl --list-boots`.</Try>
+The journal goes back further than the last start of the computer.
 
-Each row is one start of gull, with its first and its last entry. The oldest is from 15 December. `-b` shows the present start alone, `-b -1` the one before.
+<Try>Run `sudo journalctl --list-boots`. Each line stands for one start of gull, and shows its first and its last message.</Try>
 
-The entries outlive a restart because they lie in `/var/log/journal`. On a machine without that directory they lie in `/run`, and every restart loses them.
+The number at the beginning of a line is 0 for the present start, `-1` for the one before, and so on. The option `-b` selects one of them. So `sudo journalctl -b` shows only the messages since gull was started, and `sudo journalctl -b -1` shows the messages of the start before.
 
-`sudo journalctl --disk-usage` says 32 MB. Left alone, the journal may take a tenth of the disk, about 190 MB here. That is ten backups. `SystemMaxUse=` sets a limit of your own.
-
-<Quiz>
-
-You set `SystemMaxUse=24M` and restart journald. What happens?
-
-<Option feedback="The limit is for the whole journal, old and new together. journald applies it when it starts.">Nothing yet. It counts for new entries</Option>
-<Option feedback="It does not turn messages away for that. It makes room for them itself.">journald writes nothing more until somebody makes room</Option>
-<Option correct>The oldest entries are deleted at once</Option>
-
-<Explain>
-
-journald keeps the entries in files of 8 MB here and deletes whole files, the oldest first. On gull that is everything the system said between 15 December and 2 January. It does not ask, and there is no way back. Look at the size first, then set a limit above it.
-
-</Explain>
-
-</Quiz>
-
-<Reveal label="Why was gull off on 2 January?">
-
-Look at how the last two starts before that evening ended:
+This helps you when a computer was off, and you do not know why. If a computer is shut down properly, the last message is `Journal stopped`. Compare two of the starts of gull:
 
 ```console
 learner@gull:~$ sudo journalctl -b -3 -n 2 -o cat
@@ -280,33 +303,76 @@ learner@gull:~$ sudo journalctl -b -2 -n 2 -o cat
 pam_unix(cron:session): session closed for user root
 ```
 
-The first was shut down in order. The second breaks off after an hourly job at 17:17, and at 18:03 gull is back. So it lost its power or crashed. The journal cannot say which.
+(If you have restarted gull since this morning, your list has one more line, and the older starts have different numbers.)
 
-</Reveal>
+The messages of the start `-2` end with a job that runs every hour, and there is nothing about shutting down. So on 2 January, gull lost its power or crashed. The journal cannot tell you which of the two it was.
+
+The messages are still there because `journald` stores them in the directory `/var/log/journal`, which is on the disk. If a computer does not have this directory, `journald` uses a directory in `/run`. As you know, everything in `/run` disappears when the computer restarts.
 
 </Step>
 
 <Step>
 
-## Room for the backup, a limit for the journal
+## Limiting the size of the journal
 
-The large file is pat's. `cmp /var/tmp/disktest /dev/zero` compares it with an endless run of zeros and finds no difference before the file ends. It was a test of the disk's speed, and nothing is lost with it.
+The journal is on the same disk as the backups, so it is a good idea to know how large it is and how large it can become:
 
-journald's settings are in `/etc/systemd/journald.conf`, which came with the package. Yours go in a drop-in: a file in `/etc/systemd/journald.conf.d` whose name ends in `.conf`, with `[Journal]` as its first line. journald reads its settings when it starts.
+```console
+learner@gull:~$ sudo journalctl --disk-usage
+Archived and active journals take up 32M in the file system.
+```
+
+If you do not set a limit, the journal may use up to a tenth of the filesystem. On gull this is about 190 MB, which is as much as ten backups. When the journal has reached its limit, `journald` deletes the oldest messages. With the setting `SystemMaxUse=` you choose the limit yourself.
+
+<Quiz>
+
+The journal takes up 32 MB now. Suppose you set `SystemMaxUse=24M` and restart `journald`. What happens?
+
+<Option feedback="The limit is for the whole journal, and not only for new messages. journald checks it when it starts.">Nothing at first, because the limit is only for new messages</Option>
+<Option feedback="journald does not refuse new messages because of the limit. It makes space for them itself.">`journald` does not store new messages until somebody makes space</Option>
+<Option correct>`journald` deletes the oldest messages immediately</Option>
+
+<Explain>
+
+`journald` stores the messages in several files, and on gull each of them is 8 MB in size. To get below the limit, it deletes whole files, and it begins with the oldest one. On gull, this file contains everything that the system has reported between 15 December and 2 January. There is no question before this happens, and you cannot undo it. So look at the size first, and then set a limit that is higher.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Your turn: make space and set a limit
+
+You can delete the large file in `/var/tmp`. pat once made it to test how fast the disk is, and it contains only zeros. You can check this with `cmp`. It compares the file with `/dev/zero`, which delivers as many zeros as you want, and it finds no difference before the end of the file:
+
+```console
+learner@gull:~$ cmp /var/tmp/disktest /dev/zero
+cmp: EOF on /var/tmp/disktest after byte 227540992, in line 1
+```
+
+Then set a limit for the journal. The settings of `journald` are in the file `/etc/systemd/journald.conf`, which belongs to a package. It is better to write your own setting into a separate file, because then an update cannot overwrite it. Such files belong in the directory `/etc/systemd/journald.conf.d`, and their names end in `.conf`.
 
 <TaskCheck lab="journal">
 
-Delete `/var/tmp/disktest`. Then limit the journal to 64 MB, in a file of your own. journald works with the limit, and December is still in the journal.
+1. Delete the file `/var/tmp/disktest`.
+2. Create the directory `/etc/systemd/journald.conf.d`.
+3. Create the file `size.conf` in this directory. It needs two lines: `[Journal]`, which is the name of the section, and `SystemMaxUse=64M`.
+4. Restart the service `systemd-journald`, because it reads its settings only when it starts.
+
+The messages from December should still be in the journal after that.
 
 </TaskCheck>
 
 <Hints>
 
-<Hint>journald writes to the journal too. Each time it starts, it says how large the journal is and how large it may get. Which unit is that?</Hint>
+<Hint>The file and the directory belong to other users, so you need `sudo` for every step. `sudo mkdir -p` creates a directory and does not complain if it already exists. `sudoedit` opens an editor, also for a file that does not exist yet.</Hint>
 
-<Hint>After a restart the last line of `sudo journalctl -u systemd-journald` should have `max 64M` in it. If it has another number, run `systemd-analyze cat-config systemd/journald.conf`. It prints all the files that journald reads, in order. Is yours among them, and is your line under `[Journal]`?</Hint>
+<Hint>When `journald` starts, it writes its limit into the journal. Run `sudo journalctl -u systemd-journald -n 3`. The last line should contain `max 64M`. If you see another number, look at your file: is the name of the section above your setting, and does the name of the file end in `.conf`?</Hint>
 
-<Hint>Run `sudo rm /var/tmp/disktest`, then `sudo mkdir -p /etc/systemd/journald.conf.d`. With `sudo nano /etc/systemd/journald.conf.d/size.conf` write two lines, `[Journal]` and `SystemMaxUse=64M`. Then `sudo systemctl restart systemd-journald`, because it reads its files only when it starts.</Hint>
+<Hint>These are the four steps: `sudo rm /var/tmp/disktest`, then `sudo mkdir -p /etc/systemd/journald.conf.d`, then `sudoedit /etc/systemd/journald.conf.d/size.conf`. In the editor, write the two lines `[Journal]` and `SystemMaxUse=64M`, save the file and leave the editor. The last step is `sudo systemctl restart systemd-journald`. Without it, the new limit would not be used before the next restart of gull.</Hint>
 
 </Hints>
 
@@ -314,9 +380,11 @@ Delete `/var/tmp/disktest`. Then limit the journal to 64 MB, in a file of your o
 
 <Step>
 
-## The night's work, by day
+## Does the backup work now?
 
-<Try>Run the backup now. It takes about ten seconds. Then ask for its last line.</Try>
+You do not have to wait until three o'clock to find out.
+
+<Try>Start the backup by hand. It takes about ten seconds. Then look at its last message.</Try>
 
 ```console
 learner@gull:~$ sudo station-backup
@@ -324,34 +392,37 @@ learner@gull:~$ sudo journalctl -t station-backup -n 1 -o cat
 finished: station-2027-01-05.tar.gz, 19724283 bytes
 ```
 
-The same word as last night, and this time there is a backup. After about nine more the disk is full again, because nobody deletes the old ones. <See item="storage/disk-space" start /> ends that.
+The script says "finished" again, as it did last night. But this time the size of the file is about 19 MB, so there really is a backup.
 
-The filters to keep:
+One problem is left. Nobody deletes the old backups, so in about nine nights the disk will be full again. You solve this in <See item="storage/disk-space" />.
 
-| To see | Option |
+You can come back to this table when you need a filter:
+
+| What you want to see | Option |
 |---|---|
-| One service | `-u NAME` |
-| One tag | `-t NAME` |
-| A stretch of time | `--since`, `--until` |
-| One start of the machine | `-b`, `-b -1` |
-| One priority and worse | `-p err` |
-| Words in the message | `-g PATTERN` |
-| One field | `_UID=0` |
-| The kernel alone | `-k` |
-| The last 20, or the end of the list | `-n 20`, `-e` |
-| New entries as they come, until `Ctrl+C` | `-f` |
+| the messages of one service | `-u NAME` |
+| the messages with one tag | `-t NAME` |
+| the messages from a certain time | `--since`, `--until` |
+| the messages since the last start, or of the start before | `-b`, `-b -1` |
+| errors, and everything more serious | `-p err` |
+| messages that contain certain words | `-g PATTERN` |
+| messages with a certain value in a field | `_UID=0` |
+| only the messages of the kernel | `-k` |
+| the last 20 messages | `-n 20` |
+| all messages, but beginning at the end | `-e` |
+| new messages as they arrive, until you press `Ctrl+C` | `-f` |
 
 <Quiz>
 
-On another server a web shop did not answer from 02:10 to 02:15. `journalctl -u shop` has nothing from that time. What do you ask next?
+On another server, a shop on the web did not answer from 02:10 to 02:15. The command `journalctl -u shop` shows no messages from this time. What do you try next?
 
-<Option feedback="It may help. But at three on gull the lines that named the full disk were stored as `notice` and `info`, and this would have hidden them.">`journalctl -p err --since today`</Option>
+<Option feedback="This can help. But remember the night on gull: the messages that named the full disk had the priorities notice and info, and this filter would have hidden them.">`journalctl -p err --since today`</Option>
 <Option correct>`journalctl --since 02:05 --until 02:16`</Option>
-<Option feedback="That finds messages with the word in them. What takes the disk or the memory away from the shop need not mention it.">`journalctl -g shop --since today`</Option>
+<Option feedback="This finds only messages that contain the word shop. If another program has used up the disk or the memory, its message does not have to mention the shop.">`journalctl -g shop --since today`</Option>
 
 <Explain>
 
-On gull it was `logrotate` that named the cause in plain words, between two lines of the backup. Look round the time, not only at the program.
+The reason for a problem is often in the messages of another program. On gull, it was `logrotate` that said clearly that the disk was full. So look at everything that happened around this time, and not only at the program that has the problem.
 
 </Explain>
 
@@ -359,10 +430,11 @@ On gull it was `logrotate` that named the cause in plain words, between two line
 
 <Recap>
 
-- A journal entry is a set of fields, and every field is a filter. Filters of different kinds add up.
-- The sender chooses the message, the tag and the priority. The fields with `_` come from journald.
-- `apt`, `dpkg` and some others still keep text files in `/var/log`, and `logrotate` puts those away.
-- A new limit works backwards at once. Look at `--disk-usage` before you set one.
+- `journald` collects the messages of all services, and `journalctl` prints them. With `sudo` you see the messages of everybody.
+- Filters select messages by time, unit, tag, priority or text. If you use several of these filters, you see only the messages that fit all of them.
+- The sender chooses the text, the tag and the priority. The fields that begin with `_` come from `journald`, and a sender cannot change them.
+- Some programs, such as `apt`, still write their own text files in `/var/log`.
+- A new limit for the journal has an effect immediately. Look at `sudo journalctl --disk-usage` before you set one.
 
 </Recap>
 

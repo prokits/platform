@@ -1,4 +1,4 @@
-# fails at: Its timer is on, now and after the next start
+# fails at: The timer is active, and it starts with the computer
 # The service enabled in place of a timer: the archive runs when gull starts.
 cat > /etc/systemd/system/station-archive.service <<'UNIT'
 [Service]

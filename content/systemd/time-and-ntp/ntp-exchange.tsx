@@ -11,8 +11,8 @@ import { exchange, thinks } from "./exchange";
 
 const start = { behind: 200, there: 40, back: 40 };
 const goals = {
-  slow: "Both ways 100 ms or longer, offset right",
-  wrong: "Offset 50 ms wrong",
+  slow: "Both ways take 100 ms or more, and the offset is right",
+  wrong: "The offset is wrong by 50 ms",
 };
 type Goal = keyof typeof goals;
 
@@ -57,7 +57,7 @@ function Moment({ n, at, side, ms }: { n: number; at: number; side: "gull" | "se
 export function NtpExchange() {
   const [{ behind, there, back }, setWays] = useState(start);
   const [found, setFound] = useState<Record<Goal, boolean>>({ slow: false, wrong: false });
-  const gate = useGate({ hint: "Reach both goals under the picture to continue." });
+  const gate = useGate({ hint: "Under the picture there are two goals. Reach both of them to continue." });
   const { times, out, home, delay, offset, error } = exchange(behind, there, back);
 
   function change(next: Partial<typeof start>) {
@@ -78,12 +78,12 @@ export function NtpExchange() {
   // Where the four moments are in the picture: down is later, for both computers alike.
   const at = [0, there, there + thinks, there + thinks + back].map(y);
   const really = behind === 0 ? "right" : `${Math.abs(behind)} ms ${behind > 0 ? "behind" : "ahead"}`;
-  const verdict = error === 0 ? "Offset right" : `${Math.abs(error)} ms too ${error > 0 ? "large" : "small"}`;
+  const verdict = error === 0 ? "The offset is right" : `The offset is ${Math.abs(error)} ms too ${error > 0 ? "large" : "small"}`;
   const working = [
     { name: "Way there", sum: "T2 − T1", value: signed(out) },
     { name: "Way back", sum: "T4 − T3", value: signed(home) },
-    { name: "Delay", sum: "both added", value: signed(delay) },
-    { name: "Offset", sum: "half the difference", value: signed(offset) },
+    { name: "Delay", sum: "both ways together", value: signed(delay) },
+    { name: "Offset", sum: "half of the difference", value: signed(offset) },
   ];
 
   return (
@@ -95,7 +95,7 @@ export function NtpExchange() {
       controlColumns={1}
       controls={
         <>
-          <Slider label="gull’s clock is behind by" min={-300} max={300} step={10} origin={0} tone="accent" unit="ms" value={behind} onChange={(v) => change({ behind: v })} />
+          <Slider label="The clock of gull is behind by" min={-300} max={300} step={10} origin={0} tone="accent" unit="ms" value={behind} onChange={(v) => change({ behind: v })} />
           <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
             <Slider label="The way there takes" min={10} max={150} step={10} unit="ms" value={there} onChange={(v) => change({ there: v })} />
             <Slider label="The way back takes" min={10} max={150} step={10} unit="ms" value={back} onChange={(v) => change({ back: v })} />
@@ -111,7 +111,7 @@ export function NtpExchange() {
           </ul>
         </>
       }
-      caption={`Down is later. Each time is read from the clock beside it, in seconds. The server takes ${thinks} ms to answer.`}
+      caption={`Time runs from top to bottom. Each number is the time in seconds on the clock of that computer. The server needs ${thinks} ms for its answer.`}
     >
       <div className="@container">
         <div className="grid @min-[36rem]:grid-cols-[1fr_15rem]">
@@ -119,7 +119,7 @@ export function NtpExchange() {
             viewBox="0 0 360 256"
             className="mx-auto block w-full max-w-[26rem] py-2"
             role="img"
-            aria-label={`gull sends at ${clock(times[0])}. The server receives at ${clock(times[1])} and answers at ${clock(times[2])}. The answer arrives at ${clock(times[3])} by gull's clock. gull's clock is ${really}.`}
+            aria-label={`gull sends the question at ${clock(times[0])}. It arrives at the server at ${clock(times[1])}, and the server sends its answer at ${clock(times[2])}. The answer arrives at gull at ${clock(times[3])}, on the clock of gull. The clock of gull is ${really}.`}
           >
             <line x1={gullX} y1={40} x2={gullX} y2={248} stroke="var(--accent)" strokeWidth={3} />
             <line x1={serverX} y1={40} x2={serverX} y2={248} stroke="var(--ink-3)" strokeWidth={3} />
@@ -135,7 +135,7 @@ export function NtpExchange() {
             <Moment n={4} side="gull" at={at[3]} ms={times[3]} />
           </svg>
           <div className="border-t-2 border-line bg-surface px-4 py-3 text-sm @min-[36rem]:border-t-0 @min-[36rem]:border-l-2">
-            <p className="mb-2 font-bold">What gull works out</p>
+            <p className="mb-2 font-bold">What gull calculates</p>
             <dl className="grid gap-y-1.5">
               {working.map(({ name, sum, value }, i) => (
                 <div key={name} className={cn("flex items-baseline gap-2", i === 2 && "border-t border-line pt-1.5")}>

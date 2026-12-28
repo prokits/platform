@@ -1,5 +1,7 @@
 # Chapter 8: Services with systemd
 
+> **December 2026:** this chapter has been told again in the voice of `docs/authoring/linux-language.md`. Where a task or an example below differs from the lesson, the lesson is right.
+
 Briefs for the seven items of `systemd`. Read with [linux-item.md](../../../authoring/linux-item.md), [linux-lab.md](../../../authoring/linux-lab.md),
 [facts.md](../facts.md) and the finished lessons of chapters 6 and 7. Titles, summaries and minutes are in `content/linux-course.ts`.
 

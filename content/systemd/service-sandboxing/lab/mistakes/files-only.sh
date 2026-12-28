@@ -1,4 +1,4 @@
-# fails at: `systemd-analyze security` says OK for both
+# fails at: The result of systemd-analyze security is OK for both
 # What the services see is small. What they may do has not changed.
 d=/etc/systemd/system
 mkdir -p $d/station-{api,collect}.service.d

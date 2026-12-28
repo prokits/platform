@@ -1,4 +1,4 @@
-# fails at: A missed night is made up for
+# fails at: The archive runs later if gull was off at 00:05
 cat > /etc/systemd/system/station-archive.service <<'UNIT'
 [Service]
 Type=oneshot

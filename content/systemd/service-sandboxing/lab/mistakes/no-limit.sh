@@ -1,4 +1,4 @@
-# fails at: Each has a memory limit
+# fails at: Both services have a memory limit
 # A sandbox without a limit.
 d=/etc/systemd/system
 mkdir -p $d/station-{api,collect}.service.d

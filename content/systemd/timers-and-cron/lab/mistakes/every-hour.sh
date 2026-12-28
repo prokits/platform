@@ -1,4 +1,4 @@
-# fails at: It starts the archive at 00:05, every night
+# fails at: It starts the archive at 00:05 every night
 cat > /etc/systemd/system/station-archive.service <<'UNIT'
 [Service]
 Type=oneshot

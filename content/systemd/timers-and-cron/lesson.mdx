@@ -2,7 +2,9 @@
 
 <Step>
 
-The backup in <See item="systemd/the-journal" /> failed on eleven nights, and nobody was told. `cron` started it, and `cron` left a line about each of those nights:
+In <See item="systemd/the-journal" /> you found out that the backup of gull had failed on eleven nights, and that nobody knew about it. The backup is started by `cron`, the program that runs commands at fixed times. Should `cron` not have told somebody?
+
+It tried to. Ask the journal for the messages of `cron` that contain the word "discarding":
 
 ```console
 learner@gull:~$ sudo journalctl -t CRON -g discarding --until 04:00
@@ -11,34 +13,45 @@ Dec 26 03:20:10 gull CRON[3455]: (CRON) info (No MTA installed, discarding outpu
 Jan 05 03:20:08 gull CRON[3423]: (CRON) info (No MTA installed, discarding output)
 ```
 
-Whatever a job prints, `cron` mails to the job's user. An MTA, a mail transfer agent, is the program that delivers mail. gull has none, so what the job said on those nights is gone.
+There is one such message for each bad night. When a job prints something, `cron` sends it by mail to the user of the job. For this it needs a program that delivers mail, which is called an MTA (mail transfer agent). gull has no such program. So `cron` threw the output away, and with it all error messages of the backup.
 
-pat's <Term def="A table of commands and the times at which cron runs them. Each user can have one.">crontab</Term> has one job left, unless you have cut that line as well:
+In this lesson you learn how to use `cron` without losing messages. Then you learn the other way to run a command at a fixed time, which are the timers of `systemd`, and you move a job of the station from `cron` to a timer.
+
+<Try>Run the command. The password is `gull-lab`. How many of these messages are there?</Try>
+
+</Step>
+
+<Step>
+
+## How to read a line in a crontab
+
+The list of jobs for `cron` is called a <Term def="A table of commands with the times at which cron runs them. Each user can have one.">crontab</Term>. Every user can have one, and yours is still empty. You know the crontab of pat. It contains one last job for the station, which puts old readings into an archive every night:
 
 <CommandParts
-  caption="Every day at 00:05. A star stands for any value."
+  caption="This job runs every day at 00:05. The star stands for every possible value."
   parts={[
-    { text: "5", label: "Minute" },
-    { text: "0", label: "Hour" },
-    { text: "*", label: "Day of month" },
-    { text: "*", label: "Month" },
-    { text: "*", label: "Day of week" },
-    { text: "/usr/local/bin/station-collect", label: "Command" },
-    { text: "--archive", label: "Its option" },
+    { text: "5", label: "Minute", note: "From 0 to 59." },
+    { text: "0", label: "Hour", note: "From 0 to 23." },
+    { text: "*", label: "Day", note: "The day of the month, from 1 to 31." },
+    { text: "*", label: "Month", note: "From 1 to 12." },
+    { text: "*", label: "Weekday", note: "From 0 to 6. 0 is Sunday." },
+    { text: "/usr/local/bin/station-collect --archive", label: "Command", note: "Everything after the five fields is the command." },
   ]}
 />
 
+The job runs with the account of pat, but since <See item="systemd/writing-a-service" /> the readings belong to the account `station`. So the job will fail tonight.
+
 <Quiz>
 
-The readings belong to `station` now, so this job will fail tonight. What will the journal have about it in the morning?
+What will the journal say about this job tomorrow morning?
 
-<Option feedback="That is what the job will print, and `cron` takes it for mail. It goes where the output of the backup went.">`cannot create 2026-12.csv.gz: Permission denied`</Option>
-<Option feedback="`cron` sees the status. But it writes down failed jobs only at a higher log level, `-L 5` for example, and gull has the usual one.">That the job ended with status 1</Option>
-<Option correct>That the command was started, and that output was discarded</Option>
+<Option feedback="The job will print this message. But cron wants to send the output by mail, and so it is lost, like the messages of the backup.">`cannot create 2026-12.csv.gz: Permission denied`</Option>
+<Option feedback="cron does learn the exit status. But it writes a message about a failed job only if it was started with a special option, for example -L 5. On gull it was not.">That the job has ended with an error</Option>
+<Option correct>Only that the command was started, and that its output was thrown away</Option>
 
 <Explain>
 
-One line has `(pat) CMD` and the command, and another is about the MTA. Neither says that anything went wrong.
+You will find a message with `(pat) CMD` and the command, and another one with `No MTA installed`. Neither of them says that the job has failed. So you need another way to find out about it.
 
 </Explain>
 
@@ -48,36 +61,40 @@ One line has `(pat) CMD` and the command, and another is about the MTA. Neither 
 
 <Step>
 
-## A job that works at the prompt
+## A command that works only in the terminal
 
-In 1979 Unix had one table for the whole machine, and `cron` ran every job in it as root. gull has Paul Vixie's later version, as many distributions do, and each user can have a table. {/* F-A07 */}
+A command in a crontab does not always do the same as in your terminal. You can see this with a small job, which writes the date into a file every minute.
 
-<Try>Run `crontab -e`. Choose `nano` if you are asked. Add this line at the end, and save. Five stars mean every minute.</Try>
+<Try>Run `crontab -e`, which opens your own crontab. If you are asked for an editor, choose `nano`. Add this line at the end, save the file and leave the editor.</Try>
 
 ```text
 * * * * * date +%F > ~/day.txt
 ```
 
-At your prompt the same command writes today's date into the file. Wait for the next full minute, then look:
+Five stars mean "every minute". In the terminal, the command `date +%F > ~/day.txt` writes the date into the file `day.txt`. Wait until the next minute has begun, and look for the file:
 
 ```console
 learner@gull:~$ ls ~/day.txt
 ls: cannot access '/home/learner/day.txt': No such file or directory
 ```
 
-What did `cron` start? `sudo journalctl -t CRON -n 4` has the command.
+There is no file. The journal shows which command `cron` has really started:
+
+```bash
+sudo journalctl -t CRON -n 4
+```
 
 <Quiz>
 
-Why is there no file?
+Look at the message that contains `(learner) CMD`, and compare it with your line. Why is there no file?
 
-<Option feedback="It is in `/usr/bin`, and `cron` does look there. The journal shows that `date` was started.">`cron` could not find `date`</Option>
-<Option correct>`cron` ended the command at the `%`</Option>
-<Option feedback="It does: `~` stands for your home directory in `sh` as well. Compare the command in the journal with your line.">The shell that `cron` uses does not know `~`</Option>
+<Option feedback="The program date is in the directory /usr/bin, and cron looks for programs there. The journal shows that date was started.">`cron` could not find the program `date`</Option>
+<Option correct>`cron` has used only the part of the command in front of the `%`</Option>
+<Option feedback="The sign ~ works in this shell too. In the message from the journal, this part of your command is missing completely.">The shell that `cron` uses does not understand `~`</Option>
 
 <Explain>
 
-The journal has `(learner) CMD (date +)`. In a crontab, `%` ends the command, and the rest of the line becomes its standard input. Write `\%` for a real one. Correct your line with `crontab -e`, and a minute later the file is there.
+The journal says `(learner) CMD (date +)`. In a crontab, the sign `%` ends the command, and everything after it becomes the input of the command. If you need a real percent sign, write `\%`. Correct your line with `crontab -e`, and after the next minute the file is there.
 
 </Explain>
 
@@ -87,37 +104,48 @@ The journal has `(learner) CMD (date +)`. In a crontab, `%` ends the command, an
 
 <Step>
 
-## Four more differences
+## What else is different in a crontab
 
-Your practice line has done its work. `crontab -r` removes the table. Be careful with it on other servers: it takes every line and does not ask, and R is next to E.
+You do not need your job any more. The command `crontab -r` deletes your whole crontab. Be careful with this command on other computers. It does not ask you before it deletes all jobs, and the letter R is directly next to the E of `crontab -e`.
 
-A command that works at your prompt can fail in a crontab for more reasons than `%`:
+There are more differences between a crontab and your terminal:
 
-| In a crontab | So |
+| In a crontab | What you should do |
 |---|---|
-| `PATH` is `/usr/bin:/bin` | Write whole paths |
-| `sh` runs the line, without a terminal | Put anything for bash in a script |
-| Output is mail | End the line with `2>&1 \| logger -t NAME`, and it goes to the journal |
-| Day of month and day of week are both given | One of the two is enough |
+| Programs are searched only in `/usr/bin` and `/bin`. | Write the complete path of a program. |
+| The commands are run by the shell `sh`, not by `bash`. | If you need `bash`, write a script and start this script. |
+| The output is sent by mail. | Add `2>&1 \| logger -t NAME` to the command. Then the output goes to the journal. |
 
-<NumericAnswer answer={11} unit="times" hint="Count the 1st to the 7th, whatever day they are. Then add the Sundays that come after them." explain="On the first seven days, and on the Sundays 10, 17, 24 and 31. A crontab cannot say first Sunday. The command has to look at the date itself.">
+The two fields for the day have a special rule, which many people do not know.
 
-Somebody wants a job at 04:00 on the first Sunday of each month and writes `0 4 1-7 * 0`. Day 0 is Sunday. How often does the job run in January 2027? `cal 1 2027` prints the month.
+<Quiz>
 
-</NumericAnswer>
+Somebody wants to start a job on the first Sunday of each month, at 04:00. They write `0 4 1-7 * 0`. The days are 1 to 7, and the weekday is Sunday. On which days does the job run?
 
-<Reveal label="Where else cron looks">
+<Option feedback="This was the plan. But if both fields contain a value, cron does not require that both of them match.">Only on the first Sunday of each month</Option>
+<Option correct>On the first seven days of each month, and also on every Sunday</Option>
+<Option feedback="Neither of the two fields is more important than the other. The days from 1 to 7 count too.">On every Sunday, because the weekday is more important than the day of the month</Option>
 
-`/etc/crontab` and the files in `/etc/cron.d` have a sixth field in front of the command, the user:
+<Explain>
+
+Minute, hour and month always have to match. But if there is a value for the day of the month and also one for the weekday, it is enough if one of them matches. In January 2027, this job would run eleven times. You cannot write "the first Sunday" in a crontab. With a timer you can, as you will see later in this lesson.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Other places where cron looks for jobs">
+
+The file `/etc/crontab` and the files in the directory `/etc/cron.d` belong to the system and not to one user. They have one more field in front of the command, which contains the user:
 
 ```console
 learner@gull:~$ cat /etc/cron.d/station-backup
 0 3 * * * root /usr/local/sbin/station-backup
 ```
 
-The scripts in `/etc/cron.daily`, `/etc/cron.weekly` and so on are started by `run-parts`. It passes over names with a dot in them and does not say so: `clean.sh` never runs, `clean` does.
+There are also directories for scripts, for example `/etc/cron.daily` and `/etc/cron.weekly`. All scripts in them are started once a day or once a week. But a script with a dot in its name is ignored, and there is no message about it. So `clean` runs, and `clean.sh` does not.
 
-One script there does nothing on purpose. `/etc/cron.daily/logrotate` begins with `# skip in favour of systemd timer`, and ends if it finds systemd.
+`cron` is quite old. In 1979 there was one table for the whole computer, and `root` ran all jobs. gull uses a later version by Paul Vixie, like many other distributions. In this version each user can have a table. {/* F-A07 */}
 
 </Reveal>
 
@@ -125,25 +153,39 @@ One script there does nothing on purpose. `/etc/cron.daily/logrotate` begins wit
 
 <Step>
 
-## The archive as a service
+## Test the archive before you move it
 
-The archive packs daily files that are older than `keep_days` in the station's settings, 30 days. Run it as pat, and it seems to work:
+Now to the job of pat. The command `station-collect --archive` looks for daily files that are older than 30 days, and puts them into one compressed file for each month. If you run it as pat, it seems to work:
 
 ```console
 learner@gull:~$ sudo -u pat station-collect --archive; echo $?
 0
 ```
 
-It had nothing to do. The last file that was due went at 00:05 today, when the readings were still pat's. To test a job, give it work:
+The exit status is 0. But the job had nothing to do, because the last file that was old enough went into the archive last night. A test like this tells you nothing. So give the job some work. The number of days is in the file `/etc/station/station.conf`, and the following command changes it from 30 to 29:
+
+```bash
+sudo sed -i 's/^keep_days = 30/keep_days = 29/' \
+  /etc/station/station.conf
+```
+
+<Try>Run both commands, and then try the archive as pat once more. This time you see the error:</Try>
 
 ```console
-learner@gull:~$ sudo sed -i 's/^keep_days = 30/keep_days = 29/' /etc/station/station.conf
 learner@gull:~$ sudo -u pat station-collect --archive; echo $?
 sh: 1: cannot create 2026-12.csv.gz: Permission denied
 1
 ```
 
-<Try>Write `/etc/systemd/system/station-archive.service`. Then run `sudo systemctl start station-archive`.</Try>
+pat is not allowed to create files in the directory with the readings any more. This is the message that would have been lost tonight. The job has to run as `station`, and its messages should go to the journal. A service does both.
+
+</Step>
+
+<Step>
+
+## The archive as a service
+
+<Try>Run `sudoedit /etc/systemd/system/station-archive.service`, and write these lines. Then start the service with `sudo systemctl start station-archive`.</Try>
 
 ```ini
 [Unit]
@@ -155,19 +197,22 @@ User=station
 ExecStart=/usr/local/bin/station-collect --archive
 ```
 
-`oneshot` is for a program that does its work and ends. `systemctl start` waits for the end and reports a failure. `[Install]` is missing, because the archive should not run at every start of gull.
+- You know `Type=oneshot` from <See item="systemd/units-and-targets" />. It is right for a program that does its work and ends. `systemctl start` waits until the program has ended, and it prints an error if the program has failed.
+- There is no section `[Install]`. With it you could start the service together with the computer, but the archive should run only at a certain time.
+
+`systemctl start` has printed nothing, and the file of 7 December is in the archive now.
 
 <Quiz>
 
-It printed nothing, and `2026-12-07.csv` has gone into December's archive. What does `systemctl status station-archive` say now?
+What does `systemctl status station-archive` say about the state of the service now?
 
 <Option correct>`inactive (dead)`</Option>
-<Option feedback="A `oneshot` has started once its program has ended. There is no process left that could be running.">`active (running)`</Option>
-<Option feedback="That is for a unit with `RemainAfterExit=yes`, which counts as active after its program has gone. This one has no such line.">`active (exited)`</Option>
+<Option feedback="A service is running only while its program is there. This program has already ended.">`active (running)`</Option>
+<Option feedback="You would see this if the unit contained the line RemainAfterExit=yes. Then the service stays active after its program has ended.">`active (exited)`</Option>
 
 <Explain>
 
-That is how a job looks after a good run. After a bad one the line says `failed`, and `systemctl --failed` lists it. What the program printed is in `sudo journalctl -u station-archive`. It takes no mail to find out.
+This looks like a problem, but it is the normal state of a job that has finished its work. If the job had failed, you would see `failed`, and `systemctl --failed` would list it. Everything that the program prints is in the journal: `sudo journalctl -u station-archive`. So nothing is lost any more, even without mail.
 
 </Explain>
 
@@ -177,74 +222,80 @@ That is how a job looks after a good run. After a bad one the line says `failed`
 
 <Step>
 
-## When?
+## How a timer describes a time
 
-Timers do not take the five fields. They have expressions that are written like a date:
+The service needs something that starts it every night. This is done by a timer. Timers do not use the five fields of `cron`. They describe a time in a form that looks more like a date:
 
 <CommandParts
   parts={[
-    { text: "Mon..Fri", label: "Day of week", note: "Left out: any day." },
-    { text: "*-*-*", label: "Date", note: "Year, month, day. Left out: every date." },
-    { text: "08:30:00", label: "Time", note: "Hour, minute, second. The seconds may be left out." },
+    { text: "Mon..Fri", label: "Weekday", note: "From Monday to Friday. If you leave this out, it means every day." },
+    { text: "*-*-*", label: "Date", note: "Year, month and day. The star stands for every value. You can leave the date out too." },
+    { text: "08:30:00", label: "Time", note: "Hour, minute and second. You can leave out the seconds." },
   ]}
 />
 
-You never have to guess what one of them means. `systemd-analyze calendar` prints its next times.
+You do not have to guess what such an expression means. The command `systemd-analyze calendar` prints the next time that fits, and with `--iterations=4` it prints four of them.
 
 <Quiz>
 
-In `*:0/25` the hour is any, and the minutes begin at 0 and go up by 25. How far apart are the starts?
+In the expression `*:0/25`, the star stands for every hour. `0/25` means: begin at minute 0, and then add 25 again and again. How much time is there between two starts?
 
-<Option feedback="It reads like that. But it names minutes on the clock and not a distance. Ask for four times and see what follows minute 50.">Always 25 minutes</Option>
-<Option feedback="That is `*:25`. Here 25 is the step, and 0 is where the count begins.">Always an hour</Option>
-<Option correct>25 minutes, 25 minutes, then 10</Option>
+<Option feedback="It looks like this at first. But the expression describes minutes on the clock. Run the command below, and see what comes after minute 50.">Always 25 minutes</Option>
+<Option feedback="This would be *:25, which means: in every hour at minute 25.">Always one hour</Option>
+<Option correct>25 minutes, again 25 minutes, and then 10 minutes</Option>
 
 <Explain>
 
-Minutes 0, 25 and 50, and then a new hour begins at 0. `*/25` in a crontab does the same. For a true distance, a timer can have `OnUnitActiveSec=25min`, which counts from the last start.
+The starts are at the minutes 0, 25 and 50, and then the next hour begins with 0 again. In a crontab, `*/25` has the same effect. If you really need 25 minutes between two starts, a timer can count from the last start, with `OnUnitActiveSec=25min`.
 
 </Explain>
 
 </Quiz>
 
-<Try>Compare your answer with `systemd-analyze calendar --iterations=4 "*:0/25"`. Then ask about the lines in the table.</Try>
+<Try>Check it with `systemd-analyze calendar --iterations=4 "*:0/25"`. Then try some of the expressions in the table.</Try>
 
-| Expression | Starts |
+| Expression | When it fits |
 |---|---|
-| `daily` | Every day at 00:00 |
-| `*:05` | Every hour, at five past |
-| `Mon *-*-1` | On the 1st, if it is a Monday |
-| `Sun *-*-1..7 04:00` | On the first Sunday of the month |
+| `daily` | every day at 00:00 |
+| `*:05` | every hour, at 5 minutes past |
+| `Mon *-*-1` | on the first day of a month, but only if it is a Monday |
+| `Sun *-*-1..7 04:00` | on the first Sunday of each month at 04:00 |
 
-Here day and date must both fit. In a crontab one was enough.
+In these expressions the weekday and the date both have to match, so this is how you write "the first Sunday".
 
 </Step>
 
 <Step>
 
-## The timer
+## How to read a timer unit
 
-On gull, `logrotate` already runs this way:
+gull already has a timer. It starts `logrotate`, which puts old log files away every night. You can use it as an example for your own:
 
-```console
-learner@gull:~$ systemctl cat logrotate.timer
-[...]
+<AnnotatedOutput
+  command="systemctl cat logrotate.timer"
+  output={`[...]
 [Timer]
-OnCalendar=daily
-RandomizedDelaySec=1h
-Persistent=true
+«when:OnCalendar=daily»
+«delay:RandomizedDelaySec=1h»
+«missed:Persistent=true»
 
 [Install]
-WantedBy=timers.target
-```
+«install:WantedBy=timers.target»`}
+  parts={{
+    when: { label: "Time", note: "When the timer starts its service. This is one of the expressions that you know from the last step." },
+    delay: { label: "Random delay", note: "The timer waits up to one hour longer, and the exact time is random. This is useful if a thousand servers would otherwise ask for updates at the same moment." },
+    missed: { label: "Missed starts", note: "If the computer was off at this time, the timer starts the service as soon as the computer is on again." },
+    install: { label: "At the start", note: "The timer itself has to be active. `timers.target` starts all enabled timers when the computer starts." },
+  }}
+/>
 
-A <Term def="A unit that starts another unit at set times. Unless it says otherwise, that is the service of the same name.">timer</Term> is a unit of its own. This one starts `logrotate.service`, because that has the same name. The timer has `[Install]`, so you enable the timer and not the service.
+A <Term def="A unit that starts another unit at certain times. If it does not name one, it starts the service with the same name.">timer</Term> is a separate unit. The file does not say which service it starts, because a timer always starts the service with the same name. So `logrotate.timer` starts `logrotate.service`.
 
-With `Persistent=true` a missed run is made up for. If gull was off when the job was due, it runs as soon as the timer is back.
+This also means that you enable the timer, and not the service. The service should not start with the computer.
 
-<MachineAnswer compute="rotation" kind="text" placeholder="Hours:minutes" hint="`systemctl status logrotate.timer` has the next start in the line `Trigger:`." explain="`RandomizedDelaySec=1h` adds a random part of an hour. A thousand servers that fetch updates from one place should not all come at midnight. Without that line a timer is still up to a minute late, unless `AccuracySec=` says less.">
+<MachineAnswer compute="rotation" kind="text" placeholder="Hours:minutes" hint="Run systemctl status logrotate.timer. The line that begins with Trigger: contains the date and the time of the next start." explain="The time is somewhere between 00:00 and 01:00, because the timer adds a random part of an hour. Without this setting, a timer can still be up to one minute late. If you need it to be more exact, you can change this with `AccuracySec=`.">
 
-`daily` means 00:00. At what time will `logrotate` really start next?
+`daily` means 00:00. But at what time will `logrotate` really start tonight?
 
 </MachineAnswer>
 
@@ -252,21 +303,27 @@ With `Persistent=true` a missed run is made up for. If gull was off when the job
 
 <Step>
 
-## The archive on a timer
+## Your turn: a timer for the archive
+
+The service for the archive is ready. Now it needs a timer, and then the crontab of pat is not needed any more.
 
 <TaskCheck lab="archive">
 
-Every night at 00:05, and not up to an hour later, `station-archive.timer` starts `station-archive.service`. It makes up for a night on which gull was off. The service is a `oneshot` and runs `station-collect --archive` as `station`. No crontab runs the archive any more. Keep the two names, because later lessons need them. The check starts the service once. The archive may run twice without harm.
+1. Write the unit file `/etc/systemd/system/station-archive.timer`. It should start the archive every night at 00:05, without a random delay. If gull was off at this time, the archive should run later.
+2. Enable the timer, and start it.
+3. Delete the line with `--archive` from the crontab of pat. Otherwise both of them would start the archive.
+
+The check starts the service once, to see whether it works. This does no harm.
 
 </TaskCheck>
 
 <Hints>
 
-<Hint>What has `systemctl list-timers` to say about the archive? And what is left in pat's crontab?</Hint>
+<Hint>Use the file of `logrotate.timer` as a model. You need the same two sections, but one of the settings should not be in your file, and `OnCalendar=` needs a different time.</Hint>
 
-<Hint>In `systemctl status station-archive.timer` the `Loaded:` line should have `enabled`, the `Active:` line `active (waiting)`, and `Trigger:` a time of 00:05:00. If the time is wrong, give what stands after `OnCalendar=` to `systemd-analyze calendar`. After a change to a unit file, systemd has to read it again.</Hint>
+<Hint>Look at your timer with `systemctl status station-archive.timer`. The line `Loaded:` should contain `enabled`, the line `Active:` should say `active (waiting)`, and the line `Trigger:` should contain the time 00:05:00. If the time is wrong, test your expression with `systemd-analyze calendar`. If you have changed the file, run `sudo systemctl daemon-reload` and restart the timer.</Hint>
 
-<Hint>Write `/etc/systemd/system/station-archive.timer` with the sections of `logrotate.timer`. Under `[Timer]` put `OnCalendar=00:05` and `Persistent=true`, and leave out `RandomizedDelaySec=`. Then `sudo systemctl enable --now station-archive.timer` starts the timer and links it for the next start of gull. If the line with `--archive` is still in pat's table, take it out with `sudo crontab -u pat -e`. Otherwise the job runs twice.</Hint>
+<Hint>Run `sudoedit /etc/systemd/system/station-archive.timer`, and write these five lines: `[Timer]`, `OnCalendar=00:05`, `Persistent=true`, `[Install]` and `WantedBy=timers.target`. Then `sudo systemctl enable --now station-archive.timer` enables the timer and starts it immediately. At the end, run `sudo crontab -u pat -e` and delete the line with `--archive`.</Hint>
 
 </Hints>
 
@@ -274,9 +331,11 @@ Every night at 00:05, and not up to an hour later, `station-archive.timer` start
 
 <Step>
 
-## Two nights without power
+## What happens after two nights without power?
 
-systemd keeps the time of a timer's last run as the date of an empty file. Set that date back while the timer is stopped, and for systemd it is as if gull had been off since:
+You have written `Persistent=true` into the timer. You can test what this does. `systemd` remembers the time of the last start with an empty file: the date of this file is the time. If you stop the timer, set the date back by two days, and start the timer again, it looks as if gull had been off since then.
+
+<Try>Run these commands, but before the last one, answer the question below.</Try>
 
 ```bash
 cd /var/lib/systemd/timers
@@ -287,36 +346,36 @@ sudo systemctl start station-archive.timer
 
 <Quiz>
 
-What does the last line do about the two nights?
+The archive should have run on two nights since that date. What does the last command do?
 
-<Option feedback="That is `cron`. It looks at the present minute, and what was due while the machine was off is lost.">Nothing. The archive waits for 00:05</Option>
-<Option correct>The archive runs at once, one time</Option>
-<Option feedback="systemd asks whether a run was due since the last one. It does not count how many.">The archive runs at once, twice in a row</Option>
+<Option feedback="This is how cron works. It looks only at the present minute, and everything that it has missed is lost.">It starts only the timer, and the archive runs tonight at 00:05</Option>
+<Option correct>It starts the timer, and the archive runs once immediately</Option>
+<Option feedback="systemd checks only whether at least one start was missed. It does not count them.">It starts the timer, and the archive runs twice immediately</Option>
 
 <Explain>
 
-`sudo journalctl -u station-archive -n 3` shows the run. One is enough here, because it takes every file that is old enough. If a job must do something for each night, it has to find out by itself which nights are missing.
+You can see the run with `sudo journalctl -u station-archive -n 3`. For the archive one run is enough, because it always takes all files that are old enough. But suppose a job has to do something for every single night. Then its program has to find out by itself which nights are missing.
 
 </Explain>
 
 </Quiz>
 
-Then give the station its 30 days back:
+At the end, give the station its 30 days back:
 
 ```bash
 sudo sed -i 's/^keep_days = 29/keep_days = 30/' \
   /etc/station/station.conf
 ```
 
-<Reveal label="How do I hear about a failure?">
+<Reveal label="How to get a message when a job has failed">
 
-A failed unit can start another one. This line goes under `[Unit]` in `station-archive.service`:
+A unit can start another unit when it fails. For this, you write a line into the section `[Unit]` of `station-archive.service`:
 
 ```ini
 OnFailure=tell@%n.service
 ```
 
-`%n` is the full name of the unit. `tell@.service` is a template: one file for many units, in which `%i` is the text after the `@`.
+`systemd` replaces `%n` with the full name of the unit. The unit `tell@.service` is a template, which means that one file is used for many units. In this file, `%i` stands for the text after the `@`, and `%H` for the name of the computer:
 
 ```ini
 [Service]
@@ -324,7 +383,7 @@ Type=oneshot
 ExecStart=/usr/bin/logger -p err -t tell "%i has failed on %H"
 ```
 
-On gull it writes `station-archive.service has failed on gull` to the journal, as an error. On a server of your own you would call a program there that sends you a message.
+On gull, this writes the message `station-archive.service has failed on gull` into the journal, with the priority of an error. On your own server you would start a program here that sends a message to your phone or to your team.
 
 </Reveal>
 
@@ -332,45 +391,48 @@ On gull it writes `station-archive.service has failed on gull` to the journal, a
 
 <Step>
 
-## cron or a timer?
+## Should you use cron or a timer?
+
+Both do the same job, and on most servers you will find both. This table helps you to choose:
 
 | | `cron` | Timer |
 |---|---|---|
-| To write | One line | Two files |
-| Works on | Almost any Unix | Linux with systemd |
-| What a job prints | Mail | Journal |
-| A failed job | Not mentioned | `systemctl --failed` |
-| A missed run | Lost | Made up for, if you ask |
+| How much you have to write | one line | two files |
+| Where it works | on almost every Unix system | on Linux with `systemd` |
+| Where the output goes | into a mail | into the journal |
+| How you notice a failure | you have to take care of it yourself | with `systemctl --failed` |
+| What happens after a missed start | nothing | the job runs later, if you want this |
 
-You will meet both on one machine, as on gull. For a line that may fail without harm, a crontab is enough.
+A crontab is good enough for a small job that may also fail. For a job that is important, such as a backup, use a timer.
 
 <Quiz>
 
-A crontab starts a report every minute. Today one report takes 90 seconds. What does `cron` do when the next minute begins?
+A line in a crontab starts a report every minute. Today the report needs 90 seconds. What does `cron` do when the next minute begins?
 
-<Option correct>It starts a second report beside the first</Option>
-<Option feedback="A timer does that. A unit that is still running is not started again, and the next run follows when it has ended.">It waits for the first report to end</Option>
-<Option feedback="It would need to know that the first one still runs. It starts jobs by the clock and does not look.">It leaves that minute out</Option>
+<Option correct>It starts a second report, and both run at the same time</Option>
+<Option feedback="A timer does this. If the service is still running, systemd does not start it a second time.">It waits until the first report has ended</Option>
+<Option feedback="For this, cron would have to check whether the first report is still running. It looks only at the clock.">It leaves out this minute</Option>
 
 <Explain>
 
-If each takes longer because of the other, they pile up. `flock` from <See item="bash/robust-scripts" /> stops that: the second one finds the lock taken and gives up.
+The two reports now slow each other down, so the next ones take even longer, and there are more and more of them. If you have to use `cron` for such a job, use the command `flock` from <See item="bash/robust-scripts" />. Then the second report ends immediately, because the first one still holds the lock.
 
 </Explain>
 
 </Quiz>
 
-The archive now runs at 00:05. By which clock? <See item="systemd/time-and-ntp" start /> looks at gull's.
-
 <Recap>
 
-- `cron` mails what a job prints. Without a mail program it is lost, so send it to `logger`.
-- In a crontab `%` ends the command, and of two given days one is enough.
-- A timer starts the service of the same name. Enable the timer, not the service.
-- `systemd-analyze calendar` says when an expression comes due.
-- Test a job when it has something to do.
+- `cron` sends the output of a job by mail. On a computer without mail it is lost, so send the output to `logger`.
+- In a crontab, `%` ends the command. If you give a day of the month and also a weekday, one of them is enough.
+- A timer starts the service with the same name. Enable the timer, and not the service.
+- `systemd-analyze calendar` shows you when an expression fits.
+- With `Persistent=true`, a timer makes up for a start that was missed.
+- Test a job at a time when it has something to do.
 
 </Recap>
+
+The archive now runs at 00:05. But how does gull know what time it is, and in which country is it 00:05 then? This is the subject of <See item="systemd/time-and-ntp" />.
 
 </Step>
 

@@ -1,4 +1,4 @@
-# fails at: Neither reaches another machine
+# fails at: Neither of them can reach another computer
 # This option improves the score and does nothing on 32-bit x86.
 d=/etc/systemd/system
 mkdir -p $d/station-{api,collect}.service.d

@@ -454,14 +454,14 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 8.1 | `admin-start`, two small units in `~/units` | Starting `web` also starts `db`, and `web` waits until `db` is ready | |
 | 8.3 | | Units for both programs in `/etc/systemd/system`, enabled and active, `User=station`; the `station` system account exists; `pat`'s `@reboot` lines are gone; the readings belong to `station`; announced restart test: the collector is killed with `SIGKILL` and is active again within 10 s; new lines keep arriving | |
 | 8.4 | | Machine answers on the 03:00 events from the journal; a drop-in in `/etc/systemd/journald.conf.d/` sets the size limit the task asks for, and journald has applied it | |
-| 8.5 | | `systemd-analyze security` gives each station unit at most the exposure the task sets; the API still answers and the collector still writes | |
+| 8.5 | | The collector gets its sandbox during the lesson. The task is the sandbox of the API and a memory limit for both: `systemd-analyze security` gives each unit less than 5, the API still answers only on 127.0.0.1, and the collector still writes | |
 | 8.6 | | A timer for the archive job, enabled, next run at 00:05 UTC, `Persistent=true`; its service succeeds when the check starts it (announced; the job is idempotent); the crontab line is gone | |
 | 8.7 | | `timedatectl` reports NTP on, synchronised, server 10.20.0.1; the hardware clock in UTC | |
 | 9.1 | | No check; reads the signed local source | |
 | 9.2 | `cowsay`, installed by root, for a question about the log of `apt` | `nginx` installed from the local source, active and enabled; the station site enabled and the default site disabled; `curl http://127.0.0.1/` returns the status page | |
 | 9.3 | packages one point release behind (section 1.2) | No upgradable packages; no running process uses a deleted library or binary (sshd restarted); unattended-upgrades enabled for the course source | |
 | 9.4 | | None | |
-| 9.5 | | Small check: GNU `hello` (or the station's source) built and installed under `/usr/local` | `gcc` |
+| 9.5 | | The learner's own `station-api`, built from a copy of the source with one line changed, installed in `~/.local/bin`; the station still uses the one in `/usr/local/bin` | `gcc` |
 | 10.1 | disk at 98%: the unpruned backups and a deleted log file held open by a process | At least 300 MB free; at most 7 backups, the newest kept; no process holds a deleted file over 10 MB; announced: the check runs the backup job once and the disk stays below 90% | |
 | 10.2 | second disk attached, empty | No check; machine answers from `lsblk` | |
 | 10.3 | | `sdb1` is ext4, mounted at `/srv/archive` by UUID in `/etc/fstab` with `nofail`, `findmnt --verify` is clean; the monthly archives are there with their checksums and reachable where station-collect expects them | |

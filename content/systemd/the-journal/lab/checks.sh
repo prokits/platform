@@ -26,43 +26,43 @@ journal_setting() {
 check_journal() {
   local own=/etc/systemd/journald.conf.d free value bytes file line started newest first
 
-  stage "The test file is gone"
+  stage "The test file is deleted"
   [[ ! -e /var/tmp/disktest ]] ||
-    fail "\`/var/tmp/disktest\` is still there, with $(($(stat -c %s /var/tmp/disktest) / 1048576)) MB."
+    fail "The file \`/var/tmp/disktest\` is still there, and it takes up $(($(stat -c %s /var/tmp/disktest) / 1048576)) MB. Delete it with \`sudo rm /var/tmp/disktest\`."
   free=$(df --output=avail -B 1M / | tail -n 1)
   ((free > 100)) ||
-    fail "\`/var/tmp/disktest\` is gone, but only $((free)) MB are free on \`/\`. Something else holds its 217 MB."
+    fail "The file \`/var/tmp/disktest\` is deleted, but only $((free)) MB are free on the disk. There should be more than 200. Perhaps you moved the file to another place, or something else has filled the disk. \`sudo find / -xdev -size +50M\` lists all large files."
 
-  stage "The journal takes 64 MB at most"
+  stage "The journal has a limit of 64 MB or less"
   value=$(journal_setting SystemMaxUse)
   if [[ -z $value ]]; then
     value=$(journal_setting RuntimeMaxUse)
     [[ -z $value ]] ||
-      fail "\`RuntimeMaxUse=$value\` limits a journal in \`/run\`, in memory. gull keeps its journal in \`/var/log/journal\`, and that has no limit of yours."
+      fail "You have set \`RuntimeMaxUse=$value\`. This setting is for a journal in \`/run\`, which is in memory. The journal of gull is on the disk, in \`/var/log/journal\`, and the setting for it is \`SystemMaxUse=\`."
     file=$(grep -ls '^[[:space:]]*SystemMaxUse' $own/* | head -n 1)
     [[ -z $file || $file == *.conf ]] ||
-      fail "journald reads the files in \`$own\` whose names end in \`.conf\`. \`${file##*/}\` is not one of them."
+      fail "Your setting is in the file \`$file\`, but \`journald\` reads only files whose names end in \`.conf\`. Rename the file with \`sudo mv\`."
     [[ -z $file ]] ||
-      fail "In \`${file##*/}\`, \`SystemMaxUse=\` does not stand under \`[Journal]\`. journald passes over it."
-    fail "\`SystemMaxUse=\` is not set in any file that journald reads. The journal may grow to a tenth of the disk."
+      fail "The file \`$file\` contains \`SystemMaxUse=\`, but not in the section \`[Journal]\`, so \`journald\` ignores the line. Write \`[Journal]\` into a line of its own above it."
+    fail "\`journald\` does not find the setting \`SystemMaxUse=\` in any of its files, so the journal may still grow to a tenth of the disk. Write the setting into the file \`$own/size.conf\`."
   fi
   bytes=$(numfmt --from=iec "$value" 2>/dev/null) ||
-    fail "journald cannot read the size \`$value\`, and goes on without a limit of yours."
-  ((bytes <= 64 * 1024 * 1024)) || fail "The limit is \`$value\`, which is more than 64 MB."
+    fail "\`journald\` does not understand the size \`$value\`, so it ignores your limit. Write a number and the letter M without a space, for example \`64M\`."
+  ((bytes <= 64 * 1024 * 1024)) || fail "The limit is \`$value\`, which is more than 64 MB. Change it to \`64M\`."
 
   # journald reads its files when it starts, and then says how large the journal is and how large it may get.
-  stage "journald knows about it"
+  stage "journald uses the new limit"
   line=$(journalctl -q -u systemd-journald -g '^System Journal' -n 1 -o cat | sed 's/ (.*) / /')
   started=$(systemctl show --timestamp=unix -p ExecMainStartTimestamp --value systemd-journald)
   read -r newest file < <(stat -c '%Z %n' /etc/systemd/journald.conf $own/*.conf 2>/dev/null | sort -rn)
   if [[ $line != *"max $(numfmt --to=iec "$bytes"),"* ]] && ((newest > ${started#@})); then
-    fail "\`${file##*/}\` was changed at $(date -d "@$newest" +%T), and journald has been running since $(date -d "$started" +%T). When it started, it said: \`$line\`"
+    fail "You changed the file \`$file\` at $(date -d "@$newest" +%T), but \`journald\` has been running since $(date -d "$started" +%T), and it reads its settings only when it starts. Restart it with \`sudo systemctl restart systemd-journald\`."
   fi
 
-  stage "December is still in the journal"
+  stage "The messages from December are still there"
   if [[ -z $(journalctl -q -t station-backup --until 2026-12-27 -n 1) ]]; then
     first=$(journalctl -q --system -n +1 -o short-iso | cut -c 1-10)
-    fail "The oldest entry of the system is from $(date -d "$first" "+%-d %B %Y"). The files with December in them have been deleted, by a limit below their size or by a vacuum. There is no copy: only \"Reset the machine\" in the terminal's menu brings them back."
+    fail "The oldest message of the system is from $(date -d "$first" "+%-d %B %Y"), so the messages from December have been deleted. This happens if the limit is lower than the size of the journal, or if you run \`journalctl\` with an option that begins with \`--vacuum\`. There is no copy of these messages. If you want them back, choose \"Reset the machine\" in the menu above the terminal, and do the task again with \`64M\`."
   fi
-  [[ $line != *"max $(numfmt --to=iec "$bytes"),"* ]] || note "In journald's own words: \`$line\`"
+  [[ $line != *"max $(numfmt --to=iec "$bytes"),"* ]] || note "When \`journald\` started, it wrote this into the journal: \`$line\`"
 }

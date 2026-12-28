@@ -1,4 +1,4 @@
-# fails at: Both find gull's files read-only
+# fails at: Both services see the files of gull read-only
 # systemd has read the files, but the two processes are from before.
 d=/etc/systemd/system
 mkdir -p $d/station-{api,collect}.service.d

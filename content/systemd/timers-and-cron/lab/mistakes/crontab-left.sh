@@ -1,4 +1,4 @@
-# fails at: cron no longer runs it
+# fails at: cron does not start the archive any more
 cat > /etc/systemd/system/station-archive.service <<'UNIT'
 [Service]
 Type=oneshot

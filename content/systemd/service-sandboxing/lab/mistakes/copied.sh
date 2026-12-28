@@ -1,19 +1,7 @@
 # fails at: Both services do their work
-# The same list for both: the API listens on a loopback of its own, where nobody can ask it.
+# The drop-in of the collector, copied for the API without a change: the API has a network of its own, where nobody can reach it.
 d=/etc/systemd/system
-mkdir -p $d/station-{api,collect}.service.d
-cat > $d/station-api.service.d/sandbox.conf <<'UNIT'
-[Service]
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-PrivateDevices=yes
-NoNewPrivileges=yes
-CapabilityBoundingSet=
-SystemCallFilter=@system-service
-MemoryMax=32M
-PrivateNetwork=yes
-UNIT
+mkdir -p $d/station-collect.service.d
 cat > $d/station-collect.service.d/sandbox.conf <<'UNIT'
 [Service]
 ProtectSystem=strict
@@ -27,6 +15,7 @@ CapabilityBoundingSet=
 SystemCallFilter=@system-service
 MemoryMax=32M
 UNIT
+cp -r $d/station-collect.service.d $d/station-api.service.d
 systemctl daemon-reload
 systemctl restart station-api station-collect
 sleep 1

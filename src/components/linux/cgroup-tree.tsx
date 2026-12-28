@@ -43,7 +43,7 @@ function Details({ group }: { group: Group }) {
   return (
     <div role="region" aria-label={`Files and processes in ${group.path}`} className="grid gap-2 border-t border-line p-3">
       <code className="font-bold text-accent">/sys/fs/cgroup{group.path}</code>
-      <p className="font-semibold">Processes in this directory</p>
+      <p className="font-semibold">Processes in this group</p>
       {group.processes.length ? (
         <div className="grid max-h-40 grid-cols-[auto_1fr] gap-x-3 gap-y-1 overflow-auto font-mono text-[13px]">
           {group.processes.map(({ pid, command }) => (
@@ -53,7 +53,7 @@ function Details({ group }: { group: Group }) {
             </Fragment>
           ))}
         </div>
-      ) : <p>None here. Counts include tasks in child groups.</p>}
+      ) : <p>There are no processes in this group itself. The numbers above include the groups below it.</p>}
       {Object.keys(group.files).length > 0 && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md bg-panel p-2.5 font-mono text-[13px] text-panel-ink">
           {Object.entries(group.files).map(([file, value]) => (
@@ -64,11 +64,11 @@ function Details({ group }: { group: Group }) {
         </dl>
       )}
       {Object.values(group.files).some((value) => value.startsWith("max")) && (
-        <p><code>max</code> means no limit here. A parent group can still set one.</p>
+        <p>The word <code>max</code> means that this group has no limit. A group above it can still have one.</p>
       )}
       {quota && (
-        <p>In <code>cpu.max</code>, the first field sets the CPU time available {quota !== "max" && `(${quota} microseconds) `}
-          in each period. The second sets the length of that period ({period} microseconds).</p>
+        <p>In <code>cpu.max</code>, the first value is the processor time that the group may use in each period
+          {quota !== "max" && ` (${quota} microseconds)`}. The second value is the length of a period ({period} microseconds).</p>
       )}
     </div>
   );
@@ -103,14 +103,15 @@ function Picture({ root = "/", gate, text, failed }: Props & { text?: string; fa
   const changed = live && rows.some(({ group }) => newLimit(group, first));
   return (
     <>
-      {gate && <Gate done={opened && changed} hint="Open a group and set a new limit in the visible tree." />}
+      {gate && <Gate done={opened && changed} hint="Set a limit for a group in this picture with a command in the terminal, and select a group to see its files." />}
       <Stage title="Control groups" aspect="auto" className={labControls}
-        status={live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Recorded branches" }}
+        status={live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Example" }}
         caption={<>
           {failed && `${machineFailed} `}
-          Select a folder to see its files and processes. Tasks include threads. CPU use is a share of one processor since the last reading.
+          Select a group to see its files and processes. &quot;Tasks&quot; is the number of processes and threads. &quot;CPU&quot; is the share of one
+          processor that the group has used since the last measurement.
         </>}>
-        {!rows.length && <p role="status" className="p-4 text-sm font-semibold">No control group matches {root} yet.</p>}
+        {!rows.length && <p role="status" className="p-4 text-sm font-semibold">There is no control group with the name {root} at the moment.</p>}
         <ol aria-label="Control groups in /sys/fs/cgroup" className="py-2 pr-2 text-sm [overflow-wrap:anywhere]">
           {rows.map(({ group, depth, open, count }, i) => {
             const { path, files } = group;

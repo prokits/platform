@@ -1,4 +1,4 @@
-# fails at: Its timer is on, now and after the next start
+# fails at: The timer is active, and it starts with the computer
 cat > /etc/systemd/system/station-archive.service <<'UNIT'
 [Service]
 Type=oneshot

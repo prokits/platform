@@ -1,4 +1,4 @@
-# fails at: Both find gull's files read-only
+# fails at: Both services see the files of gull read-only
 # Under [Unit] systemd does not know these lines and passes over them.
 d=/etc/systemd/system
 mkdir -p $d/station-{api,collect}.service.d
