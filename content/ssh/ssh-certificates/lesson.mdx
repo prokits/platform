@@ -1,0 +1,388 @@
+import { Scale } from "./scale";
+
+<Lesson machine>
+
+<Step>
+
+In <See item="ssh/ssh-keys" /> you put one line into `authorized_keys` on gull, for one key and one account. That is how gull knows you.
+
+Now think of 30 people who look after 40 servers. Each of them has a key, and each key opens all 40. On Friday one of the 30 leaves.
+
+<Quiz>
+
+In how many files does somebody have to delete a line, so that this key opens nothing any more?
+
+<Option feedback="That would do if all the servers read the same file. Each of them has its own `authorized_keys`.">1</Option>
+<Option feedback="So many lines stand in each file, one for each person. Only one of them has to go.">30</Option>
+<Option correct>40</Option>
+<Option feedback="So many lines there are in all, 30 in each of 40 files. Of each 30 only one has to go.">1,200</Option>
+
+<Explain>
+
+40 files on 40 servers, and none may be forgotten. There is a second sum. At the first login to a server each of the 30 is asked whether its host key is the right one. That makes 1,200 questions, and most of them are answered with an unread `yes`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## One key that signs the others
+
+A server does not have to know every key. It can trust a single one, and take every key that this one has signed. A key signed like that is a <Term def="A public key together with a name, a list of accounts or hosts and an end date, all of it signed by an authority.">certificate</Term>: the public half, a name, a list of accounts and an end date, with one signature over all of it. Whoever signs is the <Term def="Whoever signs certificates: a key pair whose public half others have decided to trust.">certificate authority</Term>, or CA.
+
+Host keys can be signed in the same way. Then nobody has to compare fingerprints.
+
+<Try>Look at all three events. Then change the numbers until certificates mean more files than keys.</Try>
+
+<Scale />
+
+So for one person certificates are more work than they save. You do it for one person and one server now, because each part shows best there.
+
+</Step>
+
+<Step>
+
+## An authority for people
+
+An authority is an ordinary key pair. On a real network it has a passphrase, and a computer that does nothing else. Here **desk** plays that part too, and `Enter` twice will do for the passphrase:
+
+```console
+learner@desk:~$ mkdir -m 700 ca
+learner@desk:~$ ssh-keygen -t ed25519 \
+> -f ca/user_ca -C "station user CA"
+[...]
+```
+
+With it you sign your own public half. A key is in place, even if you have skipped <See item="ssh/ssh-keys" />.
+
+```console
+learner@desk:~$ ssh-keygen -s ca/user_ca \
+> -I learner@desk -n learner -V +8h -z 1 \
+> .ssh/id_ed25519.pub
+Signed user key .ssh/id_ed25519-cert.pub: [...]
+```
+
+<CommandParts
+  parts={[
+    { text: "-s ca/user_ca", label: "Signs", note: "The authority's private half." },
+    { text: "-I learner@desk", label: "ID", note: "A name for people. The server writes it into its journal." },
+    { text: "-n learner", label: "Accounts", note: "Where this key may log in. The certificate calls them principals." },
+    { text: "-V +8h", label: "Valid", note: "From now on, for eight hours." },
+    { text: "-z 1", label: "Serial", note: "A number, to tell one certificate from the next." },
+  ]}
+/>
+
+`ssh-keygen -L -f .ssh/id_ed25519-cert.pub` shows what has been signed.
+
+<Quiz>
+
+gull is to check this signature at your next login. Which file does it need for that beforehand?
+
+<Option feedback="That is the half that signs. With it gull could make certificates itself, and so could whoever breaks into gull.">`user_ca`</Option>
+<Option correct>`user_ca.pub`</Option>
+<Option feedback="`ssh` shows it at the login, as it has shown the key until now. gull need not know it before.">`id_ed25519-cert.pub`</Option>
+<Option feedback="That is what `authorized_keys` was for. The key is in the certificate, and arrives with it.">`id_ed25519.pub`</Option>
+
+<Explain>
+
+The public half checks what the private half has signed. It is no secret, and it is the same file for all 40 servers.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="If the folder ca is there already">
+
+Then you have been here before, and the page has kept it. You can go on with the authority that is in it. To begin anew, put it aside with `mv ca ca.old`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## gull learns one key
+
+`scp` copies a file over SSH. <See item="ssh/file-transfer" start /> is about it.
+
+```console
+learner@desk:~$ scp ca/user_ca.pub gull:
+```
+
+On **gull**, put the file beside the settings of `sshd`, and name it there:
+
+```console
+learner@gull:~$ sudo cp user_ca.pub /etc/ssh/
+learner@gull:~$ sudo nano /etc/ssh/sshd_config.d/ca.conf
+```
+
+One line is enough:
+
+```text
+TrustedUserCAKeys /etc/ssh/user_ca.pub
+```
+
+`ssh` offers your key without the certificate first, and gull would still take it. So your line in `authorized_keys` goes aside. Then `sshd` reads its settings again:
+
+```console
+learner@gull:~$ cd ~/.ssh
+learner@gull:~/.ssh$ mv authorized_keys authorized_keys.old
+learner@gull:~/.ssh$ cd
+learner@gull:~$ sudo sshd -t
+learner@gull:~$ sudo systemctl reload ssh
+```
+
+Log in on **desk**, over a new connection:
+
+```console
+learner@desk:~$ ssh -O exit gull
+Exit request sent.
+learner@desk:~$ ssh gull hostname
+gull
+```
+
+What gull has written about it:
+
+```console
+learner@gull:~$ sudo journalctl -u ssh -g CERT -n 1 -o cat --no-pager
+Accepted publickey for learner from 10.20.0.3 port 50632 ssh2: ED25519-CERT SHA256:sOWtATpu[...] ID [...] (serial 1) CA ED25519 SHA256:DJP80na6[...]
+```
+
+<MachineAnswer compute="who" kind="text" exact hint="It stands between ID and (serial. If there is no such line, gull has let you in by another way, or not at all." explain="gull had never heard of this name. It comes from the certificate, and the authority vouches for it. If five people share an account, the line still says which of them it was.">
+
+Who was it, according to gull? Copy the ID.
+
+</MachineAnswer>
+
+<Reveal label="If desk asks for your passphrase, or complains about a missing file">
+
+For the passphrase run `eval $(ssh-agent)` and `ssh-add`. An agent that has held your key since before you signed it needs nothing new: `ssh` finds the certificate beside the key, and the agent only signs.
+
+`Control socket connect[...]: No such file or directory` means that no shared connection was open. That is fine.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Three certificates that gull refuses
+
+Your certificate is for the account learner, and good until this evening. gull refuses all of these:
+
+- this certificate, for the account amara
+- one that ran out an hour ago
+- one from an authority that gull does not know
+
+<Quiz>
+
+For which of them does `ssh` on desk tell you the reason?
+
+<Option feedback="desk could look: the date is in the file. But `ssh` offers the certificate as it is, and leaves the verdict to gull.">For the one that has run out</Option>
+<Option feedback="That would help a stranger who is trying out accounts. gull asks for a password, as it does with everybody.">For the wrong account</Option>
+<Option correct>For none of them</Option>
+<Option feedback="Each has its reason, and gull knows it. It does not pass it on.">For each, with a message of its own</Option>
+
+<Explain>
+
+As in <See item="ssh/ssh-keys" />, you are asked for a password on desk, and gull's journal has the reason. Try the first two, and leave each password with `Ctrl+C`:
+
+```console
+learner@desk:~$ ssh amara@gull
+amara@gull.station.internal's password: 
+```
+
+```console
+learner@desk:~$ ssh-keygen -s ca/user_ca \
+> -I learner@desk -n learner -V -2h:-1h -z 2 \
+> .ssh/id_ed25519.pub
+[...]
+learner@desk:~$ ssh -O exit gull
+Exit request sent.
+learner@desk:~$ ssh gull
+learner@gull.station.internal's password: 
+```
+
+The newest line comes first:
+
+```console
+learner@gull:~$ sudo journalctl -u ssh -g Certificate -n 2 -o cat --no-pager
+error: Certificate invalid: expired
+error: Certificate invalid: name is not a listed principal
+```
+
+About an authority that it does not know gull writes nothing. To gull that is one more key that it has never seen.
+
+</Explain>
+
+</Quiz>
+
+Nobody can take a certificate back. So let it run out soon: eight hours, handed out each morning. When somebody leaves on Friday, nobody signs for them on Monday.
+
+Now sign yourself a good one again, with `-V +8h -z 3`. You need it for what follows.
+
+<Reveal label="If it cannot wait until the evening">
+
+Then every server needs a list of what no longer counts, `RevokedKeys` in its settings. `ssh-keygen -k` makes one from serial numbers or IDs. That is one file on 40 servers again. And if the setting names a file that is not there, gull lets no key in at all.
+
+</Reveal>
+
+<Reveal label="What an authority can open: root">
+
+Nobody has ever let a key into root's account on gull. But an authority can sign for any name, `-n root` too:
+
+```console
+learner@desk:~$ ssh root@gull id
+uid=0(root) gid=0(root) groups=0(root)
+```
+
+gull's journal has `Accepted publickey for root`, and behind it `ID learner@desk`. So whoever gets hold of `ca/user_ca` has every account on every server that trusts it. And on a morning when the authority is not there, nobody gets to work. That is the price. <See item="security/ssh-hardening" start /> closes root's account to every login.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The other direction: hosts
+
+Until now gull checked who **you** are. <See item="ssh/ssh-basics" start /> promised a third way to find out whether it is **gull** that answers. It is the same idea with the parts exchanged: an authority signs gull's host key, and desk checks.
+
+On **desk**, with an authority of its own:
+
+```console
+learner@desk:~$ ssh-keygen -t ed25519 \
+> -f ca/host_ca -C "station host CA"
+[...]
+```
+
+```console
+learner@desk:~$ scp \
+> gull:/etc/ssh/ssh_host_ed25519_key.pub ca/gull.pub
+learner@desk:~$ ssh-keygen -h -s ca/host_ca \
+> -I gull -n gull,gull.station.internal \
+> -V +52w ca/gull.pub
+Signed host key ca/gull-cert.pub: [...]
+learner@desk:~$ scp ca/gull-cert.pub gull:
+```
+
+`-h` makes it a certificate for a host, and `-n` now lists names of hosts. You may sign this key because you compared it once, and nobody after you has to.
+
+On **gull** the certificate goes to `/etc/ssh` too, and `ca.conf` gets a second line. gull then shows it to everybody who connects:
+
+```text
+HostCertificate /etc/ssh/gull-cert.pub
+```
+
+`sudo sshd -t` and `sudo systemctl reload ssh` put it in force.
+
+<Quiz>
+
+Your entry in `~/.ssh/config` leads from `gull` to `gull.station.internal`. Suppose you had signed with `-n gull` only, and desk trusted this authority and no longer had gull's own key. What would `ssh gull` do?
+
+<Option feedback="`gull` is what you type. What `ssh` compares is the name that it connects to, and your entry has made that the long one.">Log in. You typed `gull`, and that is on the list</Option>
+<Option feedback="That was so when gull checked. This time desk checks, so desk has the reason and says it.">Fail without a reason. That is in gull's journal</Option>
+<Option correct>Say `name is not a listed principal`, and ask about the host key</Option>
+<Option feedback="It is gull's certificate, but it does not say so for this name. A certificate counts for what is on its list, and for nothing else.">Log in. The key in it is gull's, whatever the name</Option>
+
+<Explain>
+
+Whoever checks knows the reason. Without a certificate that counts, desk is back at the question from <See item="ssh/ssh-basics" />.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## desk learns one line
+
+What is missing is that desk trusts the second authority. That is a line in `~/.ssh/known_hosts` on **desk**, with a mark in front:
+
+<CommandParts
+  parts={[
+    { text: "@cert-authority", label: "Mark", note: "The key in this line is not a host's. It signs those of hosts." },
+    { text: "gull,*.station.internal", label: "Names", note: "Where it may vouch. `*` takes in every server that will ever have such a name." },
+    { text: "ssh-ed25519 AAAAC3Nz[...]", label: "Public half", note: "What stands in `ca/host_ca.pub`." },
+  ]}
+/>
+
+As long as the file has gull's own key as well, desk does not need the certificate. The key can stand there under `gull`, `gull.station.internal` and `10.20.0.2`.
+
+<TaskCheck lab="certificates">
+
+`ssh gull` on desk logs in with both certificates. Yours is for `learner` alone and valid for a day at most, and `authorized_keys` on gull no longer has your key. desk trusts the authority for hosts, and its `known_hosts` no longer has gull's own key. Neither private half of the authorities is on gull.
+
+</TaskCheck>
+
+If you have reloaded the page on the way, gull has lost its settings. Your line in `authorized_keys` and gull's key in `known_hosts` are back. What you signed is still on desk.
+
+<Hints>
+
+<Hint>Take the two directions one after the other. gull checks you: which file does it need, and does `sshd` know of it? desk checks gull: which line does it need, and which ones are in the way?</Hint>
+
+<Hint>`ssh -v -S none gull true` on desk shows both. In `Server host certificate` stands what gull has shown, and `Server accepts key` ends in `ED25519-CERT` if yours has let you in. `ssh-keygen -L -f FILE` shows what a certificate says.</Hint>
+
+<Hint>
+
+The line for desk, and the old ones out:
+
+```bash
+echo "@cert-authority gull,*.station.internal $(cat ~/ca/host_ca.pub)" >> ~/.ssh/known_hosts
+ssh-keygen -R gull
+ssh-keygen -R gull.station.internal
+ssh-keygen -R 10.20.0.2
+ssh -O exit gull
+ssh gull
+```
+
+`ssh-keygen -R` leaves lines with a mark alone. If gull asks for a password, its journal says why. A certificate that has run out is signed again with `-V +8h`.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Who has to have what
+
+<Sort
+  buckets={["The authority", "Every server", "Everybody's own computer"]}
+  items={[
+    { text: "user_ca", bucket: "The authority" },
+    { text: "user_ca.pub", bucket: "Every server" },
+    { text: "host_ca", bucket: "The authority" },
+    { text: "host_ca.pub", bucket: "Everybody's own computer" },
+    { text: "A certificate for 8 hours", bucket: "Everybody's own computer" },
+    { text: "A certificate for 52 weeks", bucket: "Every server" },
+  ]}
+  explain="The private halves stay with the authority. Each public half goes to whoever checks: the one for people to the servers, and the one for hosts to the people. And whoever wants to be recognised brings a certificate."
+>
+
+For 30 people and 40 servers: where does each of these have to be?
+
+</Sort>
+
+<Recap>
+
+- A certificate is a public key with names and an end date, signed by an authority. Whoever trusts the authority need not know the key.
+- Servers trust the authority for people with `TrustedUserCAKeys`. People trust the one for hosts with `@cert-authority` in `known_hosts`.
+- Somebody joins: one signature. Somebody leaves: no new one, and the old one runs out. A server is made anew: its new host key is signed, and nobody is asked about it.
+- The authority's private half opens every account on every server that trusts it. It never goes to one of them.
+
+</Recap>
+
+Your browser checks web servers in the same way: they show a certificate, and an authority has signed it. The format is another one, and nobody has asked you whom you trust: the list of authorities came with your computer. <See item="web-and-tls/tls" start /> looks into it.
+
+You have moved single files with `scp`. <See item="ssh/file-transfer" start /> brings all of gull's readings to desk, and the next time only what has changed.
+
+</Step>
+
+</Lesson>
