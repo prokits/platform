@@ -566,7 +566,7 @@ ssh_keys() {
       done < <(grep -E '^[^#]*(ssh|ecdsa|sk)-[a-z0-9@.-]+ AAAA' "$path")
     done
   done < /etc/passwd
-  ((${#found[@]} == 0)) || fail "${found[*]} Nobody in the table of people who need gull uses such a key. A person who has the private half of the key can log in without a password."
+  ((${#found[@]} == 0)) || fail "${found[*]} Nobody in the table of people who need gull uses such a key. A person who has the private key can log in without a password."
 }
 
 ssh_running() {
