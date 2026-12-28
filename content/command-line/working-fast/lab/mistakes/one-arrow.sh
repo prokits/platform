@@ -1,2 +1,2 @@
-# fails at: Your .bashrc still has its other settings
-as learner sh -c 'echo "HISTSIZE=50000" > ~/.bashrc'
+# fails at: The file .bashrc still has its other settings
+as learner sh -c "echo \"HISTTIMEFORMAT='%F %T '\" > ~/.bashrc"

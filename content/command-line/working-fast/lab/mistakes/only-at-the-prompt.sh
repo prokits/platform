@@ -1,3 +1,3 @@
-# fails at: A new shell remembers at least 50,000 commands
+# fails at: A new shell shows the date and time of each command
 # Set in one shell and nowhere else.
-as learner bash -ic 'HISTSIZE=50000; HISTFILESIZE=50000' 2>/dev/null
+as learner bash -ic 'HISTTIMEFORMAT="%F %T "' 2>/dev/null

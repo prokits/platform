@@ -93,29 +93,29 @@ export const DRILLS: Drill[] = [
   {
     from: "sl -lh /var/lib/station/readings",
     to: "ls -lh /var/lib/station/readings",
-    why: "The mistake is at the start of a long line.",
-    best: { keys: [{ type: "home" }, { type: "delete" }, { type: "delete" }, ...typed("ls")], say: "`Ctrl+A` jumps to the start. Then `Delete` twice, and `ls`." },
+    why: "You typed `sl` instead of `ls`, at the start of a long line.",
+    best: { keys: [{ type: "home" }, { type: "delete" }, { type: "delete" }, ...typed("ls")], say: "`Ctrl+A` takes you to the start of the line. Press `Delete` twice to remove `sl`, and type `ls`." },
   },
   {
     from: "ls -l /var/lib/station/readings",
     to: "ls -l /etc",
-    why: "Right command, wrong directory.",
-    best: { keys: [{ type: "cutArgument" }, ...typed("/etc")], say: "`Ctrl+W` cuts everything back to the last space, slashes and all. Then `/etc`." },
+    why: "The command is right, but the directory is wrong.",
+    best: { keys: [{ type: "cutArgument" }, ...typed("/etc")], say: "`Ctrl+W` removes everything back to the last space, which is the whole path. Then type `/etc`." },
   },
   {
     from: "ls -l --human-readable /etc/station",
     to: "ls -l /etc/station",
-    why: "One option too many, in the middle.",
+    why: "There is an option too many in the middle of the line.",
     best: {
       keys: [{ type: "wordLeft" }, { type: "wordLeft" }, { type: "left" }, { type: "cutArgument" }],
-      say: "`Alt+B` twice goes back over `station` and `etc`, `Left` over the slash, and `Ctrl+W` cuts the option before the cursor.",
+      say: "Press `Alt+B` twice to go back over the words `station` and `etc`, and `Left` once to go back over the slash. Then `Ctrl+W` removes the option in front of the cursor.",
     },
   },
   {
     from: "cat /var/lib/station/readings/2026-12-08.csv",
     to: "",
-    why: "You have changed your mind about the whole line.",
-    best: { keys: [{ type: "cutStart" }], say: "`Ctrl+U` cuts from the cursor back to the start. `Ctrl+Y` would bring it back." },
+    why: "You do not want to run this line at all.",
+    best: { keys: [{ type: "cutStart" }], say: "`Ctrl+U` removes everything from the cursor back to the start of the line. If you change your mind, `Ctrl+Y` brings it back." },
   },
 ];
 

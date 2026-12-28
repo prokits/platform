@@ -4,9 +4,11 @@ import { LineDrill } from "./line-drill";
 
 <Step>
 
-People who work at a prompt all day type very little of what you see on their screen. The shell types the rest. It starts with one key: <Term def="The shell finishes a word for you when you press Tab: a command, an option or a file name.">completion</Term>, on `Tab`.
+If you watch somebody who works with Linux every day, long commands seem to appear on the screen almost by themselves. These people do not type faster than you. They let the shell do most of the typing, with a few special keys. In this lesson you learn the keys that save the most time.
 
-<Try>Type `ls /var/lib/sta` and press Tab. Press Tab again. Then type `2026-12-0` and press Tab twice.</Try>
+The most useful one is the **Tab** key. When you have typed the beginning of a name, press Tab, and the shell completes the rest for you. This is called <Term def="A feature of the shell. When you press Tab, the shell finishes the word that you have started: a command, an option or the name of a file.">completion</Term>.
+
+<Try>Type `ls /var/lib/sta` and press Tab. The shell completes the name to `station/`. Press Tab again, and it adds `readings/`. Now type `2026-12-0` and press Tab twice.</Try>
 
 ```console
 learner@gull:~$ ls /var/lib/station/readings/2026-12-0
@@ -15,22 +17,32 @@ learner@gull:~$ ls /var/lib/station/readings/2026-12-0
 2026-12-03.csv  2026-12-06.csv  2026-12-09.csv
 ```
 
-Tab goes as far as there is only one way to go on, and stops. A second Tab lists the ways. Press Ctrl+C to drop the line.
+At the end, Tab could not decide for you, because nine files begin with `2026-12-0`. When there are several possible names, the first Tab does nothing, and the second Tab lists all of them. Type the next letter or digit of the name you want, and press Tab again. If you do not want to run the command at all, press Ctrl+C, and you get an empty prompt.
 
-It knows more than file names. Try `systemctl st` with two Tabs, `ls --hum` with one, and `hostn` with two.
+</Step>
+
+<Step>
+
+## Tab also shows you what is possible
+
+Tab completes more than the names of files. It knows the names of commands, and for many commands it also knows their options.
+
+<Try>Try these three. Press Ctrl+C after each one to get an empty line. Type `hostn` and press Tab. Type `ls --hum` and press Tab. Type `systemctl st` and press Tab twice.</Try>
+
+There is another advantage: Tab checks your spelling. The shell can only complete a name that really exists. If Tab completes the name of a file, you can be sure that the file is there and that you spelled it correctly.
 
 <Quiz>
 
-You type `cat /etc/staton` and press Tab. Nothing happens, and a second Tab lists nothing. What is the shell telling you?
+You type `cat /etc/staton` and press Tab. Nothing happens. You press Tab again, and still nothing happens. What does this tell you?
 
-<Option correct>Nothing in `/etc` starts with `staton`</Option>
-<Option feedback="Then the second Tab would have listed them.">Several names start with `staton`</Option>
-<Option feedback="Completion only looks at names. It never opens the file, and would complete one that you may not read.">You may not read the file</Option>
-<Option feedback="Tab works anywhere on the line. Try it: cat /etc/sta and Tab.">Tab completes commands only, not arguments</Option>
+<Option correct>There is no name in `/etc` that begins with `staton`</Option>
+<Option feedback="In that case, the second Tab would have shown you a list of these names.">Several names in `/etc` begin with `staton`</Option>
+<Option feedback="Tab only looks at the names of files. It does not open them, so it also completes the names of files that you may not read.">You are not allowed to read this file</Option>
+<Option feedback="Tab works for commands and for file names. You can test it: type cat /etc/sta and press Tab.">Tab only works for the names of commands</Option>
 
 <Explain>
 
-A name that Tab completes is spelled correctly and exists. So Tab is also a check, made before the command runs. That matters most with long names and with commands that delete.
+The name is misspelled: the directory is called `station`, with an `i`. Tab told you about the mistake before you ran the command. This is especially useful for commands that change or delete files.
 
 </Explain>
 
@@ -40,30 +52,33 @@ A name that Tab completes is spelled correctly and exists. So Tab is also a chec
 
 <Step>
 
-## The line you typed before
+## Find a command that you ran before
 
-`Up` brings back earlier commands one at a time. For anything older than the last few, search:
+The shell remembers the commands you have run. The Up key brings them back one at a time, and the newest comes first. This is the quickest way to repeat one of your last few commands.
+
+For an older command, pressing Up many times takes too long. You can search instead:
 
 1. Press **Ctrl+R**. The prompt changes to `(reverse-i-search)`.
-2. Type any part of the command. The newest one that holds it appears.
-3. **Ctrl+R** again goes further back. **Enter** runs it. **Right** puts it on the line for you to change first. **Ctrl+C** leaves.
+2. Type any part of the command you are looking for. The shell shows you the newest command that contains these letters.
+3. If it is not the right one, press **Ctrl+R** again to go to an older one.
+4. Press **Enter** to run the command, or press the **Right** key to put it on your prompt, so that you can change it first. Press **Ctrl+C** to leave the search.
 
-<Try>Find the first `ls` command that you ran on this machine, without pressing Up.</Try>
+<Try>Use Ctrl+R to find a command that contains `ls`. Then press Right, and change something in it before you run it.</Try>
 
-`history` prints them all, with numbers. It is an ordinary list, and it often answers "what did I do here last week?"
+The command `history` prints all the commands that the shell remembers, with a number in front of each.
 
 <Quiz>
 
-You ran a long `find` command an hour ago, then fifty others. You want it again, with one word changed. What takes the fewest keys?
+An hour ago you ran a long `find` command, and since then you have run fifty other commands. Now you need it again, with one word changed. What is the quickest way?
 
-<Option feedback="That works. It is also about fifty presses, and you have to watch each line go by.">Press Up until it comes by</Option>
-<Option correct>Ctrl+R, `find`, then Right, and change the word</Option>
-<Option feedback="It is in there. But then you have to select it, copy it and paste it, or type it again.">Run `history` and read the list</Option>
-<Option feedback="Enter runs the old command at once, before you can change it.">Ctrl+R, `find`, then Enter</Option>
+<Option feedback="This works, but you would have to press Up about fifty times and read every line.">Press Up until the command appears</Option>
+<Option correct>Press Ctrl+R, type `find`, press Right, and change the word</Option>
+<Option feedback="The command is in that list. But you would still have to copy it from there, or type it again.">Run `history` and look for it in the list</Option>
+<Option feedback="Enter runs the old command immediately, before you can change the word.">Press Ctrl+R, type `find`, and press Enter</Option>
 
 <Explain>
 
-Right, `Home`, `End` or `Ctrl+A` all leave the search and keep the line, ready to edit. With a command that changes something, make it a habit: look first, then press Enter.
+The Right key ends the search and leaves the command on your prompt. There you can change it before you press Enter. It is a good habit to do this with every command that changes something: read it once more, and then run it.
 
 </Explain>
 
@@ -73,17 +88,17 @@ Right, `Home`, `End` or `Ctrl+A` all leave the search and keep the line, ready t
 
 <Step>
 
-## Moving along a line
+## Move quickly along a line
 
-The arrow keys go one letter at a time. These keys take the long way for you. They are the same in most programs that read a line in a terminal: `python3`, `psql`, `gdb`.
+When you notice a mistake at the beginning of a long line, you do not have to hold the Left key or delete everything. The keys in the next exercise jump over whole words, or go directly to the start or the end of the line. They work in `bash`, and also in many other programs that read what you type, such as `python3`.
 
-<Try>Put each line right, with as few keys as you can. Click the dark line and use your keyboard, or press the keys below it.</Try>
+<Try>Correct the four lines. Click on the dark line and use your keyboard, or press the keys below it. Each line shows how many keys are enough, but do not worry if you need more at first.</Try>
 
 <LineDrill />
 
-<Callout tone="warning" title="Ctrl+W in a browser">
+<Callout tone="warning" title="Ctrl+W closes a browser tab">
 
-On Windows and Linux, the browser takes Ctrl+W for itself and closes the tab. In this page use the button above, or `Alt+Backspace`, which cuts back one word but stops at a slash. In a terminal window of your own, Ctrl+W is safe.
+On Windows and Linux, web browsers use Ctrl+W to close the tab. On this page, use the button for it instead. In a real terminal window, Ctrl+W is safe.
 
 </Callout>
 
@@ -91,9 +106,9 @@ On Windows and Linux, the browser takes Ctrl+W for itself and closes the tab. In
 
 <Step>
 
-## The last word of the last command
+## Use the last word again
 
-You look at a file, and then you want to do something else with the same file. **Alt+.** (Alt and the full stop) types the last argument of the command before. Press it again for the one before that.
+It often happens that you look at a file and then want to do something else with the same file. You do not have to type its name twice. Press **Alt+.** (the Alt key together with the full stop), and the shell writes the last word of your previous command for you.
 
 ```console
 learner@gull:~$ ls -l /etc/station/station.conf
@@ -102,52 +117,91 @@ learner@gull:~$ file /etc/station/station.conf
 /etc/station/station.conf: ASCII text
 ```
 
-In the second line only `file` and a space were typed.
+The `file` command tells you what kind of data a file contains. In the second command line, only the word `file` and a space were typed. The name of the file came from Alt+.
 
-<Try>Do the same. If your keyboard has no Alt that works here, press Esc, let go, and then press the full stop.</Try>
+<Try>Run the first command. Then type `file` and a space, press Alt+. and press Enter. If Alt does not work on your keyboard, press the Esc key first, let go of it, and then press the full stop.</Try>
 
-<Order
-  lines={["Ctrl+R, then type stat", "Right", "Ctrl+A", "Alt+F twice", "h", "Enter"]}
-  explain="Search, leave the search with the line in hand, go to its start, go forward to the end of ls and then of -l, add the h, run. Enter works from anywhere on the line: the cursor does not have to be at the end."
->
+<Quiz>
 
-An hour ago you ran `ls -l /etc/station/station.conf`. Now you want `ls -lh` for the same file. Put the keys in order.
+You have just run `ls -l /etc/station/station.conf`. Now you want to print the contents of this file. What is the quickest way?
 
-</Order>
+<Option correct>Type `cat` and a space, and press Alt+.</Option>
+<Option feedback="Up brings back the whole command, with ls -l in it. You would have to go to the start of the line and replace it.">Press Up, and then Enter</Option>
+<Option feedback="Ctrl+R searches for whole commands. You would find the ls command again, not only the name of the file.">Press Ctrl+R and type `cat`</Option>
+
+<Explain>
+
+Alt+. writes `/etc/station/station.conf` for you, because it was the last word of the previous command. If you press Alt+. again, the shell shows you the last word of the command before that one.
+
+</Explain>
+
+</Quiz>
 
 </Step>
 
 <Step>
 
-## Your turn: a longer memory
+## Change how much the shell remembers
 
-bash keeps the last 1,000 commands, without saying when each was run. On a server you want more, because "what did I change on Tuesday?" is a real question. Three settings decide it:
+On a server, the list of old commands is also a diary: it tells you what you did last week. At the moment this diary has two weak points on gull. The shell keeps only the last 1,000 commands, and it does not show you when you ran them.
 
-| Setting | What it holds |
-|---|---|
-| `HISTSIZE` | how many commands a running shell remembers |
-| `HISTFILESIZE` | how many the file `~/.bash_history` keeps |
-| `HISTTIMEFORMAT` | how to print the time of each, for example `'%F %T '` |
+You can change this with settings. `bash` reads the file `.bashrc` in your home directory every time a new shell starts, so a setting that you write into this file is used from then on. Begin with the number of commands. `HISTSIZE` is how many commands a running shell remembers, and `HISTFILESIZE` is how many it keeps on the disk.
 
-bash reads `~/.bashrc` when it starts, so a setting written there holds from then on. `>>` adds a line to the end of a file. (A single `>` would empty the file first.)
+<CommandParts
+  parts={[
+    { text: "echo", label: "Command", note: "The `echo` command prints the text that you give it." },
+    { text: "\"HISTSIZE=50000\"", label: "Text", note: "The setting. It says that the shell should remember 50,000 commands." },
+    { text: ">>", label: "Add to", note: "Two signs `>` send the output to the end of a file and keep what is already in the file. A single `>` would delete the old contents first, so make sure that you type two." },
+    { text: "~/.bashrc", label: "File", note: "The file `.bashrc` in your home directory. The sign `~` stands for your home directory." },
+  ]}
+/>
+
+<Try>Add both settings to the file, and look at the end of the file with `tail`, which prints the last ten lines.</Try>
 
 ```console
 learner@gull:~$ echo "HISTSIZE=50000" >> ~/.bashrc
+learner@gull:~$ echo "HISTFILESIZE=50000" >> ~/.bashrc
+learner@gull:~$ tail ~/.bashrc
+[...]
+fi
+HISTSIZE=50000
+HISTFILESIZE=50000
 ```
+
+</Step>
+
+<Step>
+
+## Your turn: when did I run that command?
+
+Now do the same for the second weak point. The setting `HISTTIMEFORMAT` tells the shell how to show the date and time of each command. This value shows both:
+
+<CommandParts
+  parts={[
+    { text: "HISTTIMEFORMAT=", label: "Setting", note: "The name of the setting." },
+    { text: "'" },
+    { text: "%F", label: "Date", note: "Stands for the date, for example `2026-12-29`." },
+    { text: " " },
+    { text: "%T", label: "Time", note: "Stands for the time, for example `09:14:06`." },
+    { text: " '" },
+  ]}
+/>
+
+There is a space at the end, so that the time and the command do not run into each other. Because the value contains spaces, it needs single quotes around it, and these quotes must be in the file as well.
 
 <TaskCheck lab="history">
 
-Make every new shell of yours remember at least 50,000 commands, keep at least as many in its file, and show the date and time of each.
+Add the setting `HISTTIMEFORMAT` to your `.bashrc`, so that every new shell shows the date and time of each command.
 
 </TaskCheck>
 
 <Hints>
 
-<Hint>One of the three lines is written for you above. What do the other two look like?</Hint>
+<Hint>You added two settings to the file in the last step. This one works in the same way, with `echo`, double quotes around the whole setting, and `>>`.</Hint>
 
-<Hint>Look at the end of the file with `tail ~/.bashrc`. The time format has spaces in it, so it needs quotes inside the file as well.</Hint>
+<Hint>Run `echo "HISTTIMEFORMAT='%F %T '" >> ~/.bashrc`. The double quotes on the outside are for `echo`, and they do not end up in the file. The single quotes on the inside do.</Hint>
 
-<Hint>Add the other two with `echo "HISTFILESIZE=50000" >> ~/.bashrc` and `echo "HISTTIMEFORMAT='%F %T '" >> ~/.bashrc`. The outer quotes are for `echo`. The inner ones end up in the file. If you emptied the file by mistake, `cp /etc/skel/.bashrc ~/.bashrc` brings back the original.</Hint>
+<Hint>If you typed a single `>` by mistake, the file has lost its old contents. The command `cp /etc/skel/.bashrc ~/.bashrc` copies the original back. After that, add the setting again.</Hint>
 
 </Hints>
 
@@ -155,7 +209,11 @@ Make every new shell of yours remember at least 50,000 commands, keep at least a
 
 <Step>
 
-The shell you are typing in started before you changed the file, so it still has the old settings. Start a new one: type `exit`, and gull logs you in again. Then look:
+## See the result
+
+The shell that you are typing in started before you changed the file, so it does not know the new settings yet. Type `exit` to end it. gull logs you in again immediately, and the new shell reads the file.
+
+<Try>Type `exit` and press Enter. Then run a few commands of your choice, and after them `history | tail -n 3`. This prints the last three lines of your history.</Try>
 
 ```console
 learner@gull:~$ history | tail -n 3
@@ -164,17 +222,19 @@ learner@gull:~$ history | tail -n 3
    29  2026-12-29 09:14:30 history | tail -n 3
 ```
 
+Each line now has a number, the date, the time and the command. Commands that you ran before you changed the setting may show a wrong time, because the shell did not write the time down for them.
+
 <Quiz>
 
-`-bash: histroy: command not found`. As in <See item="command-line/first-commands" />: who is speaking, and what do you check?
+One last question about error messages. You see `-bash: histroy: command not found`. What happened?
 
-<Option correct>The shell. The command's name is misspelled</Option>
-<Option feedback="No program started, so there was none to complain. The line begins with -bash.">The program `histroy`. One of its options is wrong</Option>
-<Option feedback="The kernel does not read command lines. bash looked for the command and did not find it.">The kernel. The file is not there</Option>
+<Option correct>The shell could not find a command with this name, because it is misspelled</Option>
+<Option feedback="No program was started, so no program could complain about its options. The message begins with -bash, so it comes from the shell.">The `history` command ran, but one of its options was wrong</Option>
+<Option feedback="Then the message would end with: No such file or directory.">The file `.bashrc` is missing</Option>
 
 <Explain>
 
-The first word says who is speaking. And with `his` and two Tabs you would have seen the right spelling before you ran it.
+The message begins with `-bash`, so the shell is speaking. It looked for a command called `histroy` and did not find one. If you type `his` and press Tab twice, the shell shows you the correct spelling before you run anything.
 
 </Explain>
 
@@ -182,16 +242,18 @@ The first word says who is speaking. And with `his` and two Tabs you would have 
 
 <Recap>
 
-- **Tab** completes commands, options and paths. A second Tab lists the choices. If it completes, it exists.
-- **Ctrl+R** searches the commands you ran before.
-- **Ctrl+A** and **Ctrl+E** go to the ends of the line, **Alt+B** and **Alt+F** go by words, **Ctrl+W** and **Ctrl+U** cut backwards, **Alt+.** repeats the last argument.
-- Settings in `~/.bashrc` hold for every shell that starts afterwards.
+- Press **Tab** to complete the name of a command, an option or a file. Press it twice to see all the possible names.
+- Press **Ctrl+R** and type a part of an old command to find it again.
+- **Ctrl+A** goes to the start of the line, and **Ctrl+E** to the end. **Alt+B** and **Alt+F** jump over one word.
+- **Ctrl+W** removes the word in front of the cursor, and **Ctrl+U** removes everything in front of it.
+- **Alt+.** writes the last word of your previous command.
+- Settings in the file `~/.bashrc` are used by every shell that you start afterwards.
 
 </Recap>
 
-<Callout tone="note" title="On gull, history is saved at once">
+<Callout tone="note" title="gull saves your history after every command">
 
-bash normally writes its history file when it exits. Closing this page is more like pulling the plug, so the course has told bash on gull to write after every command. The line that does it is in `/etc/profile.d/course.sh`.
+Normally `bash` writes the history to the disk only when the shell ends. When you close this page, it is as if somebody pulled the plug of the server, and your history would be lost. That is why gull has an extra setting in the file `/etc/profile.d/course.sh`. It saves the history after each command.
 
 </Callout>
 

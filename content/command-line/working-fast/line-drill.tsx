@@ -9,18 +9,18 @@ import { cn } from "@/lib/cn";
 import { DRILLS, type Key, line, press, weight } from "./line";
 
 const BUTTONS: { label: string; name: string; type: Exclude<Key["type"], "text"> }[] = [
-  { label: "Ctrl+A", name: "to the start", type: "home" },
-  { label: "Ctrl+E", name: "to the end", type: "end" },
-  { label: "Alt+B", name: "a word back", type: "wordLeft" },
-  { label: "Alt+F", name: "a word on", type: "wordRight" },
-  { label: "Left", name: "one back", type: "left" },
-  { label: "Right", name: "one on", type: "right" },
-  { label: "Ctrl+W", name: "cut to the space", type: "cutArgument" },
-  { label: "Ctrl+U", name: "cut to the start", type: "cutStart" },
+  { label: "Ctrl+A", name: "go to the start", type: "home" },
+  { label: "Ctrl+E", name: "go to the end", type: "end" },
+  { label: "Alt+B", name: "go one word back", type: "wordLeft" },
+  { label: "Alt+F", name: "go one word forward", type: "wordRight" },
+  { label: "Left", name: "go one letter back", type: "left" },
+  { label: "Right", name: "go one letter forward", type: "right" },
+  { label: "Ctrl+W", name: "cut back to the last space", type: "cutArgument" },
+  { label: "Ctrl+U", name: "cut back to the start", type: "cutStart" },
   { label: "Ctrl+K", name: "cut to the end", type: "cutEnd" },
-  { label: "Ctrl+Y", name: "put back the cut", type: "paste" },
-  { label: "Delete", name: "the letter here", type: "delete" },
-  { label: "Backspace", name: "the letter before", type: "backspace" },
+  { label: "Ctrl+Y", name: "paste what you cut", type: "paste" },
+  { label: "Delete", name: "delete the letter under the cursor", type: "delete" },
+  { label: "Backspace", name: "delete the letter before it", type: "backspace" },
 ];
 
 /** The key a keyboard event stands for in bash, or null for one to leave alone. */
@@ -39,7 +39,7 @@ function read(event: React.KeyboardEvent): Key | null {
   return type ? { type } : null;
 }
 
-/** Four command lines to put right, against the number of keys it takes someone who knows the line editor. */
+/** Four command lines to correct, with the number of keys it takes somebody who knows the line editor. */
 export function LineDrill() {
   const [round, setRound] = useState(0);
   const [now, setNow] = useState(() => line(DRILLS[0].from));
@@ -47,7 +47,7 @@ export function LineDrill() {
   const [counts, setCounts] = useState<number[]>([]);
   const field = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
-  const gate = useGate({ hint: "Put all four lines right." });
+  const gate = useGate({ hint: "Correct all four lines to continue." });
 
   const drill = DRILLS[round];
   const par = drill.best.keys.reduce((sum, key) => sum + weight(key), 0);
@@ -79,7 +79,9 @@ export function LineDrill() {
   return (
     <section aria-label="Line editing drill" className="not-prose overflow-hidden rounded-xl border-2 border-line bg-surface">
       <div className="flex items-center gap-3 px-5 pt-4 sm:px-6">
-        <p className="font-bold">{drill.why}</p>
+        <p className="font-bold">
+          <CodeText text={drill.why} />
+        </p>
         <ol className="ml-auto flex gap-1.5" aria-label={`Line ${round + 1} of ${DRILLS.length}`}>
           {DRILLS.map((_, i) => (
             <li key={i} className={cn("size-2.5 rounded-full", counts[i] !== undefined ? "bg-green" : i === round ? "bg-accent" : "bg-line-strong")} />
@@ -128,12 +130,12 @@ export function LineDrill() {
       </div>
 
       <dl className="mx-5 mt-3 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[0.9375rem] sm:mx-6">
-        <dt className="font-bold text-ink-2">Make it</dt>
+        <dt className="font-bold text-ink-2">It should be</dt>
         <dd className="font-mono text-[0.875rem] leading-relaxed break-all">{drill.to || <span className="font-sans text-ink-2">an empty line</span>}</dd>
-        <dt className="font-bold text-ink-2">Keys</dt>
+        <dt className="font-bold text-ink-2">Keys you pressed</dt>
         <dd className="tabular" aria-live="polite">
           <span className={cn("font-bold", solved && (keys <= par ? "text-green" : "text-ink"))}>{keys}</span>
-          <span className="text-ink-3"> pressed, {par} needed</span>
+          <span className="text-ink-3">. It can be done with {par}.</span>
         </dd>
       </dl>
 
@@ -142,7 +144,7 @@ export function LineDrill() {
           <p className="flex items-start gap-2.5 leading-relaxed">
             <Check className="mt-1 size-5 shrink-0 text-green" strokeWidth={3} aria-hidden />
             <span>
-              {keys <= par ? "As short as it gets. " : "Done. A shorter way: "}
+              {keys <= par ? "Well done, it does not get any shorter. " : "The line is correct now. There is a shorter way: "}
               <CodeText text={drill.best.say} />
             </span>
           </p>
@@ -154,7 +156,7 @@ export function LineDrill() {
             )}
             {keys > par && (
               <Button size="sm" onClick={() => load(round)}>
-                <RotateCcw className="size-4" /> Try the short way
+                <RotateCcw className="size-4" /> Try the shorter way
               </Button>
             )}
             {finished && (
@@ -186,7 +188,7 @@ export function LineDrill() {
             ))}
           </ul>
           <button type="button" onClick={() => load(round)} className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-ink-2 hover:text-ink">
-            <RotateCcw className="size-4" aria-hidden /> Put the line back
+            <RotateCcw className="size-4" aria-hidden /> Start this line again
           </button>
         </div>
       )}

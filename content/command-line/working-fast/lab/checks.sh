@@ -1,25 +1,21 @@
 # Lab 1.4: completion, history and keys.
 
 check_history() {
-  local seen size file format
+  local seen size format
 
-  stage "Your \`.bashrc\` still has its other settings"
-  grep -q "alias ls=" "$HOME_L/.bashrc" 2>/dev/null || fail "\`~/.bashrc\` has lost what was in it. A single \`>\` empties a file before it writes. The original is \`/etc/skel/.bashrc\`."
+  stage "The file \`.bashrc\` still has its other settings"
+  grep -q "alias ls=" "$HOME_L/.bashrc" 2>/dev/null || fail "The file \`~/.bashrc\` has lost its old contents. This happens when you type a single \`>\`, because it empties the file before it writes. You can copy the original back from \`/etc/skel/.bashrc\`."
 
   # Ask a new login shell of the learner's, not the one on the screen, which started before the file was changed.
-  seen=$(as "$L" env -i HOME="$HOME_L" USER="$L" TERM=dumb PATH=/usr/bin bash -lic 'printf "<%s|%s|%s>" "$HISTSIZE" "$HISTFILESIZE" "$HISTTIMEFORMAT"' 2>/dev/null)
+  seen=$(as "$L" env -i HOME="$HOME_L" USER="$L" TERM=dumb PATH=/usr/bin bash -lic 'printf "<%s|%s>" "$HISTSIZE" "$HISTTIMEFORMAT"' 2>/dev/null)
   seen=${seen##*<}
-  IFS='|' read -r size file format <<< "${seen%>*}"
+  IFS='|' read -r size format <<< "${seen%>*}"
 
-  stage "A new shell remembers at least 50,000 commands"
-  enough "$size" || fail "In a new shell \`HISTSIZE\` is \`$size\`."
+  stage "A new shell shows the date and time of each command"
+  [ -n "$format" ] || fail "In a new shell the setting \`HISTTIMEFORMAT\` is still empty."
+  [[ $format == *%[FcDdj]* && $format == *%[TcRrXHs]* ]] || fail "In a new shell \`HISTTIMEFORMAT\` is \`$format\`. It needs a code for the date, such as \`%F\`, and a code for the time, such as \`%T\`."
 
-  stage "The history file keeps at least as many"
-  enough "$file" || fail "In a new shell \`HISTFILESIZE\` is \`$file\`."
-
-  stage "Each command has its date and time"
-  [ -n "$format" ] || fail "In a new shell \`HISTTIMEFORMAT\` is empty."
-  [[ $format == *%[FcDdj]* && $format == *%[TcRrXHs]* ]] || fail "\`HISTTIMEFORMAT\` is \`$format\`. It needs a code for the date, such as \`%F\`, and one for the time, such as \`%T\`."
+  enough "$size" || note "A new shell still remembers only $size commands. If you want more, add the two settings from the last step as well."
 }
 
 # bash reads an empty size, or one below zero, as "no limit".
