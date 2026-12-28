@@ -1,0 +1,403 @@
+import { WhoGetsIn } from "./who-gets-in";
+
+<Lesson machine>
+
+<Step>
+
+The password that was guessed on 3 January still opens pat's account. What does gull ask of somebody who has no key? Try it on **desk**. With `BatchMode`, `ssh` asks you nothing:
+
+```console
+learner@desk:~$ ssh -o BatchMode=yes pat@gull
+pat@gull.station.internal: Permission denied (publickey,password).
+```
+
+In brackets stands what gull would have taken: a key or a password. It says the same to a name that it does not know.
+
+<Quiz>
+
+Suppose your rules from <See item="security/nftables" /> had been in force on 3 January. Would the login at 04:12 have happened?
+
+<Option feedback="A firewall does not look at passwords, that is true. But 10.20.0.66 would never have been asked for one. Its packets to port 22 are dropped.">Yes. The password was right</Option>
+<Option feedback="For 10.20.0.66 it is. But the rules trust desk, and whoever sits there is asked for a password as before.">No, and so the matter is settled</Option>
+<Option correct>No. But the same password would still do on desk</Option>
+<Option feedback="That was on 4 January, with a key that the login of the 3rd had left behind.">Yes. The stranger had a key as well</Option>
+
+<Explain>
+
+The firewall decides who gets to ask. What the answer has to be is up to `sshd`. A password can be guessed by anybody who gets that far. For a private key there is nothing to guess, so it matters much less who tries.
+
+You log in with a key already. Make sure of it, on **desk**, over a connection of its own:
+
+```bash
+ssh -S none gull hostname
+```
+
+If it asks for your passphrase, run `eval $(ssh-agent)` and `ssh-add` first. Once is enough for this lesson.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## One line, no effect
+
+So gull is to take keys only. `sshd` has its settings in `/etc/ssh/sshd_config` and in the directory `sshd_config.d`, where your own go. On **gull**:
+
+```bash
+echo "PasswordAuthentication no" |
+  sudo tee /etc/ssh/sshd_config.d/station.conf
+sudo sshd -t
+sudo systemctl reload ssh
+```
+
+`sshd -t` looks for mistakes, and finds none. `sshd -T` prints all settings with the values that they come to:
+
+```console
+learner@gull:~$ sudo sshd -T | grep ^password
+passwordauthentication yes
+```
+
+Still `yes`. Another file has overruled yours.
+
+<MachineAnswer compute="overruled" kind="text" placeholder="A file name" hint="`sudo grep -ri ^passwordauth /etc/ssh` finds every line about it. One of them says `yes`." explain="Line 12 of `sshd_config` includes `sshd_config.d/*.conf`, in the order of the names. As in your `~/.ssh/config`, the first value counts, and `1` comes before `s`.">
+
+Which one?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Files and process
+
+This lesson has put `10-image.conf` there. On a rented server, a file like it may have come with the image that the server was made from. You could change it. Or you give yours a name that comes first:
+
+```console
+learner@gull:~$ cd /etc/ssh/sshd_config.d
+learner@gull:/etc/ssh/sshd_config.d$ sudo mv station.conf 00-station.conf
+learner@gull:/etc/ssh/sshd_config.d$ sudo sshd -T | grep ^password
+passwordauthentication no
+```
+
+<Quiz>
+
+You have not reloaded anything since. What does desk hear if it tries to log in as pat now?
+
+<Option feedback="The command `sshd -T` has read the files a moment ago. The `sshd` that listens at port 22 is another process, and read them before you renamed yours.">`Permission denied (publickey).`</Option>
+<Option correct>`Permission denied (publickey,password).`</Option>
+<Option feedback="A change to a file does not stop a process that has read it. It goes on listening, and goes by what it knows.">`Connection refused`, until the reload</Option>
+
+<Explain>
+
+Try it on **desk**. Then reload on **gull**, and try once more:
+
+```console
+learner@desk:~$ ssh -o BatchMode=yes pat@gull
+pat@gull.station.internal: Permission denied (publickey,password).
+learner@gull:~$ sudo systemctl reload ssh
+learner@desk:~$ ssh -o BatchMode=yes pat@gull
+pat@gull.station.internal: Permission denied (publickey).
+```
+
+`sshd -T` tells you what the files say. What gull does, you hear from outside.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="If desk's connection is closed at once">
+
+After a few failed logins in a row, gull refuses everybody at that address for 15 to 20 seconds. Wait, and try again. The last step says more about it.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## pat's password, locked
+
+pat needs no account on gull any more: the collector has run as `station` since this morning. Over SSH the password is worth nothing now, but a setting can change again. So close the account itself.
+
+For this lesson there is a key on **desk** that opens it, `~/pat_key`, in place of the one that the stranger had left. First lock the password, on **gull**:
+
+```console
+learner@gull:~$ sudo usermod -L pat
+learner@gull:~$ sudo passwd -S pat
+pat L 2025-03-14 0 99999 7 -1
+```
+
+`L` is for locked.
+
+<Quiz>
+
+What does `ssh -S none -i pat_key pat@gull hostname` print on desk?
+
+<Option feedback="The password is locked. Nobody has asked for it, because the key was enough.">`Permission denied (publickey).`</Option>
+<Option feedback="That is what `nologin` says in place of a shell. pat still has `/bin/bash`.">`This account is currently not available.`</Option>
+<Option correct>`gull`</Option>
+<Option feedback="That is about the account as a whole. `usermod -L` has changed the password only.">`Your account has expired […]`</Option>
+
+<Explain>
+
+Try it. A date closes the whole account, as in <See item="permissions/users-and-groups" />. Day 0 is 1 January 1970:
+
+```console
+learner@gull:~$ sudo chage -E 0 pat
+learner@desk:~$ ssh -S none -i pat_key pat@gull hostname
+Your account has expired; please contact your system administrator.
+Connection closed by 10.20.0.2 port 22
+```
+
+`sshd` has PAM look at this date at every login, whether by key or by password.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Without a shell
+
+Many guides close an account in another way: they make `/usr/sbin/nologin` its shell. It prints one sentence and ends.
+
+<Sort
+  buckets={["Stopped", "Goes on"]}
+  items={[
+    { text: "One command: ssh pat@gull hostname", bucket: "Stopped" },
+    { text: "A tunnel to port 8080: ssh -N -L", bucket: "Goes on" },
+    { text: "A copy with scp", bucket: "Stopped" },
+    { text: "The jobs in pat's crontab", bucket: "Goes on" },
+    { text: "A program that pat left running", bucket: "Goes on" },
+  ]}
+  explain="sshd starts the shell for a command and for scp as well, so both end there. A tunnel with -N starts nothing, and it leads to a port that gull has open for itself alone. cron and running programs do not log in."
+>
+
+pat's shell is `nologin`, and nothing else has been done. What can somebody with the key still do, and what goes on in pat's name?
+
+</Sort>
+
+<Reveal label="Four ways to close an account, compared">
+
+Each was tried on gull by itself:
+
+| | Key | Tunnel | cron |
+|---|---|---|---|
+| `usermod -L` | works | works | runs |
+| `nologin` | no shell | works | runs |
+| Key deleted | refused | refused | runs |
+| `chage -E 0` | refused | refused | stops |
+
+None of them ends a program that is already running. `ps -u pat` shows whether there is one.
+
+</Reveal>
+
+<Reveal label="What cron says about an expired account">
+
+cron asks PAM too. From the journal, for a practice account with a job for every minute:
+
+```text
+pam_unix(cron:account): account texp has expired [...]
+Authentication failure
+```
+
+</Reveal>
+
+<Reveal label="Why not delete the account?">
+
+Later, yes. `sudo userdel pat` removes the account and leaves its files. They belong to the number 1001 then, and a new account can get that number. Expire the account, wait until you know that nobody misses it, see what `sudo find / -xdev -user pat` finds, and delete it after that.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Who else could get in?
+
+One account is closed. Four more on gull have a shell: root, you, amara and tomas. What keeps the other three out?
+
+<Try>Choose an account and a way in. gull's five questions stand below, and the first no ends the login. Find two logins that only the third question stops.</Try>
+
+<WhoGetsIn gate />
+
+Three accounts are one line in one file away from being open. On 3 January a second was enough to write such a line.
+
+<Reveal label="The marks in /etc/shadow">
+
+`sudo passwd -Sa` prints a line for each account, and most have an `L`. The reason stands in the second field of `/etc/shadow`. What somebody types is made into a hash, and compared with this field.
+
+- `$y$…` is a hash. There is a password.
+- `!$y$…` is a locked one. `usermod -U` takes the `!` away again.
+- `!` or `*` means that no password has ever been set. No hash looks like this, so nothing that one can type is right.
+- An empty field is the opposite: an account that needs no password. `sshd` lets nobody in that way, because `permitemptypasswords` is `no`. `su` does.
+
+</Reveal>
+
+<Reveal label="Ask about one login">
+
+Settings can depend on who comes, and from where. `-C` asks for one case:
+
+```console
+learner@gull:~$ sudo sshd -T -C user=root,addr=10.20.0.66 | grep permitroot
+permitrootlogin without-password
+```
+
+root may come in with a key, but not with a password. `sshd` answers this without a connection, so the firewall has no say in it.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Write down who may
+
+As with the firewall: name those who may, and everybody else is out. Four settings do it:
+
+- `PasswordAuthentication no`
+- `KbdInteractiveAuthentication no`, because this is a second way to ask for the same password. Debian has it off already.
+- `PermitRootLogin no`. Whoever needs root logs in as themselves and uses `sudo`.
+- `AllowGroups ssh-users`, a group that you make. When people come and go, you change the group and not the settings.
+
+The last one can shut you out as well.
+
+<Order
+  lines={[
+    "Make the group and put yourself in it",
+    "Name the group in the settings",
+    "Have sshd -t look for mistakes",
+    "Reload ssh",
+    "Log in from desk, over a new connection",
+    "Close the session that you had left open",
+  ]}
+  explain="The group comes before the file, because sshd reads the file at its next start too, whether you were ready or not. sshd -t does not notice if the group is missing. The session left open is your way back: a reload ends none. For the firewall you needed a timer, because rules can cut off an open session."
+>
+
+You work on gull over SSH, and there is no other way to it. In which order do you go about it?
+
+</Order>
+
+<Reveal label="Match, and why it goes last">
+
+After `Match User backup`, settings count for that account only, up to the next `Match` or the end of the file. A `PasswordAuthentication no` that somebody adds further down no longer counts for everybody. `sshd -T` with `-C` shows it.
+
+</Reveal>
+
+<Reveal label="More that guides recommend">
+
+`X11Forwarding no`: gull has no windows to show on desk, so the setting costs nothing. `MaxAuthTries` is 6 and limits the attempts in one connection. With keys only, there is little left for it to do.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Keys only, and a list
+
+<TaskCheck lab="hardening">
+
+Nobody logs in to gull with a password, and root not at all. Only the members of one group may log in, and today that is you alone. pat's account is closed, and would stay closed if somebody put pat on the list. Your own login from desk works.
+
+</TaskCheck>
+
+The check tries to log in as root, pat and others, with a key of its own, in a copy of gull's `sshd`. After that it tries the password of 3 January once, from desk. If you have reloaded the page, the settings, the group and pat's account are as they were at the beginning.
+
+<Hints>
+
+<Hint>Ask the files, the process and the accounts, one after the other: `sudo sshd -T | grep -E '^(pass|kbd|permitr|allow)'` on gull, a login as pat with `BatchMode` from desk, then `id learner` and `sudo chage -l pat`.</Hint>
+
+<Hint>All four settings can stand in one file, if its name comes before `10-image.conf`. The group in it must exist and have `learner` in it. If `sshd -T` is right and desk still hears `password`, the `sshd` that runs has not read the file yet.</Hint>
+
+<Hint>
+
+On gull, line by line:
+
+```bash
+sudo groupadd ssh-users
+sudo usermod -aG ssh-users learner
+cd /etc/ssh/sshd_config.d
+sudo tee 00-station.conf <<END
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AllowGroups ssh-users
+END
+sudo sshd -t
+sudo systemctl reload ssh
+sudo usermod -L pat
+sudo chage -E 0 pat
+```
+
+Then on desk:
+
+```bash
+ssh -S none gull hostname
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## What is still trying
+
+Whoever guesses passwords now is refused before the first guess.
+
+<Quiz>
+
+Some guides also move SSH to another port, 2222 for example. What does a server gain by that if it has no firewall?
+
+<Option feedback="Whoever looks finds it. `nmap -p-` tries all 65,535 ports, and `sshd` begins every connection with its name and version.">Safety: nobody finds it there</Option>
+<Option correct>A shorter journal. What opens an account stays the same</Option>
+<Option feedback="Programs that try port 22 only would stay away, and the journal would be easier to read. That is worth something, but it is not a lock.">Nothing at all</Option>
+
+<Explain>
+
+A port can be found, and so can a name. A key cannot be guessed. If your logins hold only as long as nobody knows the port, they do not hold.
+
+</Explain>
+
+</Quiz>
+
+There can also be a fault in `sshd` itself. From OpenSSH 8.5 on there was one that could let somebody run code as root without any login, until 9.8 mended it on 1 July 2024. {/* F-A95 */} None of your four settings helps against such a fault. Updates do, and so does a firewall that lets few addresses get to port 22.
+
+<Reveal label="What slows a guesser down">
+
+Since 9.8, `sshd` also counts failures by address: {/* F-A95 */}
+
+```console
+learner@gull:~$ sudo sshd -T | grep ^persourcepenalties
+persourcepenalties crash:90 authfail:5 noauth:1 [...] max:600 min:15 [...]
+```
+
+A failed login costs five seconds, and a connection that proves nothing one. From 15 on, gull refuses the address until the time is over, and longer if it goes on, up to ten minutes. The journal says `drop connection` and `penalty: failed authentication`.
+
+This is for the address, not for the account. If you try it from desk, all of desk is shut out for a while, you included. gull's own terminal still works. The stranger's three or four guesses a day never came near it.
+
+</Reveal>
+
+<Recap>
+
+- A password can be guessed, a private key cannot. With keys only, it matters less who gets to ask.
+- `sshd` takes the first value that it reads. `sshd -T` says what the files come to, and only a login from outside says what the running `sshd` does.
+- A locked password leaves keys, tunnels and jobs as they are. `chage -E 0` closes the account.
+- First the group, then the setting, `sshd -t`, `reload`, and a new login, with an old session still open.
+
+</Recap>
+
+gull lets in one account now, yours. But whoever is in as `learner` becomes root with one word, and for amara, who wishes for one thing only, that would be far too much. <See item="security/least-privilege" start /> gives rights in smaller pieces.
+
+</Step>
+
+</Lesson>
