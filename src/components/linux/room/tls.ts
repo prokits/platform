@@ -96,7 +96,7 @@ export async function check(sent: Certificate[], { name, time, root }: Setting):
 export const command = ({ name, time, root }: Setting, rest: boolean): string => [
   "openssl verify",
   ...(rest ? ["-untrusted rest.pem"] : []),
-  ...(root ? [] : ["-no-CApath"]),
+  ...(root ? [] : ["-no-CAfile", "-no-CApath", "-no-CAstore"]),
   ...(time === undefined ? [] : [`-attime ${Math.floor(time / 1000)}`]),
   `${/[^0-9.]/.test(name) ? "-verify_hostname" : "-verify_ip"} ${name}`,
   "leaf.pem",

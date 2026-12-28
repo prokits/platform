@@ -7,7 +7,7 @@ import type { Host } from "@/lib/machine/states";
 
 // Include the stage reset and the small segmented controls in the touch targets.
 export const labControls =
-  "[&_button]:min-h-10 [&_button]:min-w-10 motion-reduce:[&_button]:transition-none " +
+  "[&_button:not([role=switch])]:min-h-10 [&_button:not([role=switch])]:min-w-10 motion-reduce:[&_button]:transition-none " +
   "motion-reduce:[&_button:active]:transform-none motion-reduce:[&_button:active]:scale-100";
 export const machineFailed = "The machine could not start. Choose Try again in the terminal.";
 
