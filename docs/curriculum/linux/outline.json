@@ -615,8 +615,8 @@
         {
           "slug": "tcpdump",
           "title": "Watching packets with tcpdump",
-          "summary": "Capture and read real packets: a TCP handshake, a DNS query and an HTTP request in clear text.",
-          "minutes": 15,
+          "summary": "Watch the packets on a network card with tcpdump, read what they say, select them with filters, and save a complete visit to a web page in a file.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },

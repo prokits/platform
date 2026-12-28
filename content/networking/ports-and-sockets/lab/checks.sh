@@ -54,62 +54,62 @@ check_open() {
   if [[ $'\n'$open != *$'\n80 '* ]]; then
     state=$(systemctl is-active nginx)
     [[ $state == active ]] ||
-      fail "On gull, \`nginx.service\` is \`$state\`, and nobody else listens on port 80 at 10.20.0.2.${fault:+ \`nginx -t\` finds: \`$fault\`}"
+      fail "On gull, nginx is not running: \`nginx.service\` is \`$state\`.${fault:+ There is a mistake in its files, because \`nginx -t\` says: \`$fault\`. Repair this first.} Start nginx with \`sudo systemctl restart nginx\`."
     # Is the page on offer at another port?
     while read -r port _ who pid; do
       [[ -n $port ]] && page "$port" | cmp -s - /var/www/station/index.html || continue
-      fail "On gull, \`$who\` gives out the page at port $port. \`http://gull/\` means port 80, and there gull still refuses every other computer.$([[ $who == nginx || -n $(unit_of "$pid") ]] || echo " And \`$who\` was started in a terminal: it ends with it.")"
+      fail "On gull, \`$who\` offers the page on port $port. But \`http://gull/\` uses port 80, and there, other computers still cannot connect. Change the line with \`listen\` in the file of the site instead.$([[ $who == nginx || -n $(unit_of "$pid") ]] || echo " Somebody has started \`$who\` in a terminal, so the page would also disappear when this terminal is closed.")"
     done <<< "$others"
     value=$(awk '{ print $2 ":80" }' <<< "$here" | sort -u | paste -sd ' ' | sed 's/ /` and `/g')
     if listens <<< "$config" | wide > /dev/null; then
       if (($(refused) >= $(changed))); then
-        fail "On gull, the site file says \`listen $(listens <<< "$config" | wide | head -n 1);\`, and nginx still listens on \`$value\` only. It has tried to take over the file, and has gone on with its old settings. It says why in \`/var/log/nginx/error.log\`."
+        fail "On gull, the file of the site contains \`listen $(listens <<< "$config" | wide | head -n 1);\`, but nginx still listens only on \`$value\`. nginx has tried to use the new file, but this failed, so it has kept its old settings. The reason is at the end of the file \`/var/log/nginx/error.log\`."
       fi
-      fail "On gull, the site file says \`listen $(listens <<< "$config" | wide | head -n 1);\`, and nginx still listens on \`$value\` only. It has not read the file since you changed it."
+      fail "On gull, the file of the site contains \`listen $(listens <<< "$config" | wide | head -n 1);\`, but nginx still listens only on \`$value\`. It has not read the file since you changed it. Run \`sudo systemctl restart nginx\`."
     fi
-    [[ -z $fault ]] || fail "On gull, nginx still listens on \`$value\` only. It cannot use its files as they are: \`$fault\`"
+    [[ -z $fault ]] || fail "On gull, nginx still listens only on \`$value\`, because it cannot use the new file. \`nginx -t\` says: \`$fault\`"
     [[ $here != *'[::]'* ]] ||
-      fail "On gull, nginx listens on \`$value\`. \`[::]\` stands for the addresses of IPv6, and desk comes with IPv4, to 10.20.0.2."
-    [[ -n $here ]] || fail "On gull, nobody listens on port 80, at any address."
-    fail "On gull, port 80 is open at \`$value\` and nowhere else. A packet from desk is addressed to 10.20.0.2."
+      fail "On gull, nginx listens on \`$value\`. But \`[::]\` stands for the IPv6 addresses only, and desk uses the IPv4 address 10.20.0.2. Write \`listen 80;\` into the file of the site."
+    [[ -n $here ]] || fail "On gull, no program is listening on port 80. The file of the site, \`/etc/nginx/sites-available/station\`, needs the line \`listen 80;\`, and the site has to be enabled in \`/etc/nginx/sites-enabled\`."
+    fail "On gull, nginx only listens on \`$value\`, so other computers cannot connect. desk sends its packets to 10.20.0.2. Change the line with \`listen\` in \`/etc/nginx/sites-available/station\`, and restart nginx."
   fi
 
-  stage "gull: nginx gives out the station's page there"
+  stage "gull: nginx offers the page of the station on this port"
   read -r _ value who pid <<< "$(grep -m 1 '^80 ' <<< "$open")"
   if [[ $who != nginx ]]; then
     state=$(unit_of "$pid")
     [[ -n $state ]] ||
-      fail "On gull, \`$who\` listens on \`$value:80\`, and not nginx. It is process $pid, no service has started it, and when it ends the page is gone."
-    note "On \`$value:80\` it is \`$who\` that listens, from the service \`$state\`, and passes on what comes. nginx could do this itself."
+      fail "On gull, the program \`$who\` listens on \`$value:80\`, and not nginx. It is the process $pid, and it was started by hand. When it ends, the page disappears. End this process, and let nginx listen on this address itself."
+    note "On \`$value:80\`, the program \`$who\` from the service \`$state\` is listening, and it passes the requests on. This works, but nginx could listen there itself."
   fi
   if ! page 80 | cmp -s - /var/www/station/index.html; then
     title=$(page 80 | sed -n 's|.*<title>\(.*\)</title>.*|\1|p' | head -n 1)
     [[ ! -e /etc/nginx/sites-enabled/default || $title != *nginx* ]] ||
-      fail "On gull, whoever comes to 10.20.0.2 gets another page: “$title”. It belongs to the site \`default\`, which is enabled again."
-    fail "On gull, whoever comes to 10.20.0.2 does not get the station's page, but $([[ -n $title ]] && echo "“$title”" || echo "an answer without a title")."
+      fail "Other computers can connect to gull now, but they get another page with the title “$title”. This page belongs to the site \`default\`, which is enabled again. Remove \`/etc/nginx/sites-enabled/default\`, and restart nginx."
+    fail "Other computers can connect to gull now, but they do not get the page of the station. They get $([[ -n $title ]] && echo "a page with the title “$title”" || echo "an answer without a title") instead."
   fi
 
-  stage "gull: it stays so when nginx starts again"
-  [[ -z $fault ]] || fail "On gull, nginx runs with settings that it read earlier. It could not start with its files as they are now: \`$fault\`"
+  stage "gull: this still works after a restart of nginx"
+  [[ -z $fault ]] || fail "On gull, nginx is still running with the settings that it has read earlier. But there is a mistake in its files now, so it could not start again. \`nginx -t\` says: \`$fault\`"
   value=$(systemctl is-enabled nginx 2> /dev/null)
-  [[ $value == enabled ]] || fail "On gull, \`nginx.service\` is \`$value\`. After the next start of gull there is no page."
+  [[ $value == enabled ]] || fail "On gull, \`nginx.service\` is \`$value\`, so nginx does not start together with gull. Run \`sudo systemctl enable nginx\`."
   if [[ $who == nginx ]] && ! listens <<< "$config" | wide > /dev/null && grep -qE '\blisten\b' <<< "$config"; then
     value=$(listens <<< "$config" | head -n 1)
-    fail "On gull, port 80 is open to other computers now, but nginx's files no longer say so. They have $([[ -n $value ]] && echo "\`listen $value;\`" || echo "no line for port 80")."
+    fail "On gull, other computers can connect to port 80 at the moment. But the files of nginx now contain $([[ -n $value ]] && echo "\`listen $value;\`" || echo "no line for port 80"), so this ends when nginx is restarted. Write \`listen 80;\` into the file of the site."
   fi
 
-  stage "gull: the API listens on 127.0.0.1 alone"
+  stage "gull: the API only listens on 127.0.0.1"
   while read -r port value who pid; do
     [[ $port == 8080 ]] || continue
-    [[ $who == station-api ]] || fail "On gull, \`$who\` listens on \`$value:8080\` and passes what comes on to the API. So the API is open to every computer that gets to gull."
-    fail "On gull, \`station-api\` listens on \`$value:8080\`, and not on 127.0.0.1 alone."
+    [[ $who == station-api ]] || fail "On gull, \`$who\` listens on \`$value:8080\` and passes the requests on to the API. So every computer in the network can reach the API. End this program."
+    fail "On gull, \`station-api\` listens on \`$value:8080\`, so other computers can reach it too. Set the address in \`/etc/station/station.conf\` back to 127.0.0.1, and restart \`station-api\`."
   done <<< "$open"
   while read -r port _ who pid; do
     [[ -n $port ]] && curl -s -m 2 "http://10.20.0.2:$port/latest" | grep -q '"wind' || continue
-    fail "On gull, \`$who\` listens on port $port and gives out the API's answers, to every computer that gets to gull."
+    fail "On gull, \`$who\` listens on port $port and passes the answers of the API to every computer in the network. End this program."
   done <<< "$others"
   grep -q '^8080 127\.0\.0\.1 ' <<< "$all" ||
-    fail "On gull, nobody listens on 127.0.0.1:8080. \`station-api.service\` is \`$(systemctl is-active station-api)\`."
+    fail "On gull, no program is listening on 127.0.0.1:8080. \`station-api.service\` is \`$(systemctl is-active station-api)\`. Start it with \`sudo systemctl restart station-api\`."
 
   tell PAGE "$(sha /var/www/station/index.html)"
 }
@@ -119,23 +119,23 @@ check_open() {
   local value code got
   stage "desk: the name \`gull\` leads to gull"
   value=$(as "$L" getent ahostsv4 gull | awk '$2 == "STREAM" { print $1; exit }')
-  [[ -n $value ]] || fail "desk finds no address for \`gull\`."
-  [[ $value == 10.20.0.2 ]] || fail "On desk, \`gull\` leads to $value. gull has 10.20.0.2, and the page is open there."
+  [[ -n $value ]] || fail "desk cannot find an address for the name \`gull\`. Look at \`/etc/resolv.conf\` and \`/etc/hosts\` on desk."
+  [[ $value == 10.20.0.2 ]] || fail "On desk, the name \`gull\` leads to $value. But gull has the address 10.20.0.2. Look at \`/etc/hosts\` on desk."
 
-  stage "desk: \`http://gull/\` opens the station's page"
+  stage "desk: \`http://gull/\` opens the page of the station"
   got=$(mktemp)
   value=$(as "$L" curl -sSkL -m 8 http://gull/ 2>&1 > "$got")
   code=$?
   value=${value%%$'\n'*}
   if ((code == 28)); then
-    fail "desk gets no answer from 10.20.0.2, port 80, and no refusal either. nginx listens there, so something on the way throws the packets away."
+    fail "desk gets no answer from port 80 of gull. nginx is listening there, so a firewall is probably throwing the packets away. Look at the rules on gull with \`sudo nft list ruleset\`."
   elif ((code != 0)); then
-    fail "On desk the page does not open: \`$value\`"
+    fail "On desk, the page does not open. \`curl\` says: \`$value\`"
   fi
   value=$(sha "$got")
   rm -f "$got"
-  [[ $value == "$PAGE" ]] || fail "On desk, \`http://gull/\` opens, but it is not the page that lies in \`/var/www/station\` on gull."
+  [[ $value == "$PAGE" ]] || fail "On desk, \`http://gull/\` opens a page, but it is not the page from \`/var/www/station\` on gull."
 
-  stage "desk: the API cannot be reached from here"
-  ! as "$L" curl -s -o /dev/null -m 3 http://gull:8080/latest || fail "desk gets an answer from the API at \`http://gull:8080/latest\`."
+  stage "desk: other computers cannot reach the API"
+  ! as "$L" curl -s -o /dev/null -m 3 http://gull:8080/latest || fail "desk gets an answer from the API at \`http://gull:8080/latest\`. The API should only be reachable for programs on gull."
 }

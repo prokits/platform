@@ -57,9 +57,9 @@ export function Subnet() {
   const near = same !== undefined && same >= length;
   const longest = same === length;
 
-  // The slider has to stay there: passing by on the way to another prefix is no answer. For the close one it is a single
-  // step away, so that one does not count.
-  const gate = useGate({ hint: `Find the longest prefix at which ${DESK} and ${FAR} are neighbours.` });
+  // The slider has to stay there: passing by on the way to another prefix is no answer. The nearer example is only one step
+  // away from the start, so it does not count.
+  const gate = useGate({ hint: `Choose ${FAR}, and move the slider to the longest prefix with which it is in the same network as desk (${DESK}).` });
   const found = longest && set.other.trim() !== CLOSE;
   useEffect(() => {
     if (!found || gate.passed) return;
@@ -73,16 +73,16 @@ export function Subnet() {
 
   return (
     <div className="min-w-0" data-enter-passthrough>
-      <Stage title="Neighbours or not" aspect="auto" backdrop="plain" className={labControls} controlColumns={1}
-        status={same === undefined ? null : near ? { tone: "green", text: "Neighbours" } : { tone: "red", text: "Not neighbours" }}
+      <Stage title="Same network?" aspect="auto" backdrop="plain" className={labControls} controlColumns={1}
+        status={same === undefined ? null : near ? { tone: "green", text: "Yes" } : { tone: "red", text: "No" }}
         onReset={() => setSet(START)}
-        caption="Each of the four numbers is eight bits. From the left, a 1 counts 128, 64, 32, 16, 8, 4, 2 or 1, so 77 is 64 + 8 + 4 + 1."
+        caption="Under each number, you see its eight bits. From left to right, they stand for 128, 64, 32, 16, 8, 4, 2 and 1. For example, 77 is 64 + 8 + 4 + 1."
         readouts={
           // On a phone always in two rows, and room for the longest sentence above, so that the slider stays under the finger.
           <Readouts className="max-sm:grid max-sm:grid-cols-2">
             <Readout label="First address" value={first === undefined ? "?" : dotted(first)} />
             <Readout label="Last address" value={first === undefined ? "?" : dotted(first + size - 1)} />
-            <Readout className="max-sm:col-span-2 max-sm:border-t max-sm:border-line" label="Computers" value={(size - 2).toLocaleString("en-GB")} />
+            <Readout className="max-sm:col-span-2 max-sm:border-t max-sm:border-line" label="Room for computers" value={(size - 2).toLocaleString("en-GB")} />
           </Readouts>
         }
         controls={<Slider label="Prefix length" value={length} min={8} max={30} step={1} tone="accent" format={(n) => `/${n}`} onChange={(n) => change({ length: n })} />}>
@@ -92,11 +92,11 @@ export function Subnet() {
           </Field>
           {own !== undefined && (
             <div className="grid gap-1.5">
-              <Address value={own} label={`${set.own}: ${length} bits for the network, ${32 - length} for the host`}
+              <Address value={own} label={`${set.own}: ${length} bits for the network, ${32 - length} bits for the computer`}
                 tone={(bit) => (bit < length ? "bg-accent-soft text-accent" : "bg-orange-soft text-orange")} />
               <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] font-semibold text-ink-2">
-                <span className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-xs bg-accent" />Network, {length} bits</span>
-                <span className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-xs bg-orange" />Host, {32 - length} bits</span>
+                <span className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-xs bg-accent" />Network part, {length} bits</span>
+                <span className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-xs bg-orange" />Computer part, {32 - length} bits</span>
               </p>
             </div>
           )}
@@ -111,14 +111,14 @@ export function Subnet() {
             </span>
           </Field>
           {other !== undefined && own !== undefined && (
-            <Address value={other} label={`${set.other}: ${near ? "all bits of the network are the same" : `bit ${same! + 1} is different`}`}
+            <Address value={other} label={`${set.other}: ${near ? "all bits of the network part are the same" : `bit ${same! + 1} is different`}`}
               tone={(bit) => (bit >= length ? "text-ink-3" : bits(own)[bit] === bits(other)[bit] ? "bg-green-soft text-green" : "bg-red/20 text-red underline")} />
           )}
-          <p role="status" className="min-h-[3.625rem] text-sm leading-snug sm:min-h-10">
-            {same === undefined ? "Four numbers from 0 to 255, with dots between them."
-              : longest ? <><strong>The first {length} bits are the same, and bit {length + 1} is not.</strong> /{length} is the longest prefix at which these two are neighbours.</>
-              : near ? <><strong>The {length} bits of the network are the same in both.</strong> What comes after them may differ.</>
-              : <><strong>Bit {same + 1} is different,</strong> and at /{length} it belongs to the network.</>}
+          <p role="status" className="min-h-[4.875rem] text-sm leading-snug sm:min-h-10">
+            {same === undefined ? "An address has four numbers from 0 to 255, with dots between them."
+              : longest ? <><strong>The first {length} bits are the same, but bit {length + 1} is different.</strong> So /{length} is the longest prefix with which these two addresses are in the same network.</>
+              : near ? <><strong>The {length} bits of the network part are the same in both addresses.</strong> The bits after them may be different.</>
+              : <><strong>Bit {same + 1} is different.</strong> With /{length}, this bit belongs to the network part, so the two addresses are in different networks.</>}
           </p>
         </div>
       </Stage>

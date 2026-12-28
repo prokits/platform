@@ -14,13 +14,21 @@ export function Term({ children, def }: { children: ReactNode; def?: string }) {
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <button
-          type="button"
+        {/* No <button>: a browser may break the line behind one, and then a full stop stands alone on the next line. */}
+        <span
+          role="button"
+          tabIndex={0}
           data-enter-passthrough
-          className="mark-term cursor-help rounded-xs text-left decoration-ink-3 decoration-dotted underline-offset-[0.28em] hover:underline data-[state=open]:underline"
+          onKeyDown={(e) => {
+            // Enter is left to the lesson, which goes on to the next step.
+            if (e.key !== " ") return;
+            e.preventDefault();
+            e.currentTarget.click();
+          }}
+          className="mark-term cursor-help rounded-xs box-decoration-clone decoration-ink-3 decoration-dotted underline-offset-[0.28em] hover:underline data-[state=open]:underline"
         >
           <dfn className="not-italic">{children}</dfn>
-        </button>
+        </span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content

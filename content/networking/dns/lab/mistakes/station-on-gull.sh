@@ -1,4 +1,4 @@
-# fails at: desk: `station` leads to the server
+# fails at: desk: the name `station` leads to gull
 # The line for the old name is in the file of the wrong computer.
 echo '10.20.0.2 station' >> /etc/hosts
 # on: desk

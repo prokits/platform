@@ -20,17 +20,17 @@ export type WireViewProps = {
 };
 
 const hints: Record<string, string> = {
-  arp: "Make desk ask for a hardware address, and get an answer.",
-  ping: "Send a ping that is answered.",
-  expired: "Send a packet whose time to live runs out.",
-  unreachable: "Send a packet that somebody says cannot be delivered.",
-  dns: "Look a name up.",
-  "no such name": "Look up a name that does not exist.",
-  handshake: "Open a TCP connection and see its three packets here.",
-  refused: "Try a port where nothing listens.",
-  silent: "Try a port that gives no answer at all.",
-  http: "Fetch a page over HTTP.",
-  ssh: "Connect with SSH.",
+  arp: "Make desk ask for a hardware address, so that you see the question and the answer here.",
+  ping: "Send a ping, so that you see the request and the answer here.",
+  expired: "Send a packet whose time to live is too short for the way.",
+  unreachable: "Send a packet to an address that cannot be reached, so that you see the error message here.",
+  dns: "Ask the name server for a name, so that you see the question and the answer here.",
+  "no such name": "Ask the name server for a name that does not exist.",
+  handshake: "Open a TCP connection, so that you see its first three packets here.",
+  refused: "Connect to a port on which no program is listening.",
+  silent: "Connect to a port that does not give any answer.",
+  http: "Get a page over HTTP, so that you see the request here.",
+  ssh: "Connect to the other computer with SSH.",
   tls: "Open a TLS connection.",
 };
 
@@ -207,7 +207,7 @@ function Details({ row }: { row: Row }) {
   return (
     <div role="region" aria-label="The chosen packet" className="grid gap-2.5 border-t-2 border-line bg-surface p-3 sm:px-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="min-w-0 text-sm font-bold [overflow-wrap:anywhere]">{row.count > 1 ? "The first of them" : row.label}</p>
+        <p className="min-w-0 text-sm font-bold [overflow-wrap:anywhere]">{row.count > 1 ? "The first of these packets" : row.label}</p>
         <button type="button" aria-pressed={bytes} onClick={() => setBytes(!bytes)} className="shrink-0 rounded-md px-2 text-[13px] font-bold text-accent hover:bg-accent-soft">
           {bytes ? "Hide the bytes" : "Show the bytes"}
         </button>
@@ -231,7 +231,7 @@ function LiveWire(props: WireViewProps) {
   return (
     <Ladder {...props} rows={live ? rows : example()} seen={live ? seen : nothing} follows={live} clear={live && rows.length ? clear : undefined}
       status={live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Recorded example" }}
-      empty="Nothing has passed yet. Run a command in the terminal and its packets appear here." />
+      empty="There are no packets yet. Run a command in the terminal, and its packets will appear here." />
   );
 }
 
@@ -255,7 +255,7 @@ function CapturedWire({ file, on = "gull", ...props }: WireViewProps & { file: s
       <div ref={inner}>
         <Ladder {...props} captured rows={stamp === undefined ? example() : rows} seen={seen}
           status={stamp === undefined ? { tone: "ink", text: "Recorded example" } : { tone: there ? "accent" : "ink", text: <span className="font-mono">{file}</span> }}
-          empty={strange ? "This file does not hold Ethernet frames. Capture on eth0." : there ? "There is no packet in this file yet. tcpdump may keep them back until it stops." : `There is no file ${file} on ${on} yet.`} />
+          empty={strange ? "This file does not contain packets of an Ethernet card. Record it again on the interface eth0." : there ? "There are no packets in this file yet. tcpdump may write them only when you stop it." : `The file ${file} does not exist on ${on} yet.`} />
       </div>
     </div>
   );
@@ -290,7 +290,7 @@ function Ladder({ gate, hide = ["ntp"], rows: all, seen, captured = false, follo
         onReset={clear && (() => { clear(); setPicked(undefined); follow.current = true; })}
         caption={<>
           {phase === "failed" && `${machineFailed} `}
-          Every packet {captured ? "in the file" : <>on the lab&apos;s network</>}, with the milliseconds since the first of its group. A thick line carries data. Select a packet to open it.
+          You see every packet {captured ? "in the file" : <>on the lab&apos;s network</>}. The number on the left is the time in milliseconds since the first packet of the group. A thick line means that the packet carries data. Select a packet to see what is inside.
         </>}
         controls={
           <div role="group" aria-label="Kinds of packet shown" className="flex flex-wrap gap-1.5">
@@ -332,7 +332,7 @@ function Ladder({ gate, hide = ["ntp"], rows: all, seen, captured = false, follo
             </div>
             {!rows.length && (
               <p className="absolute inset-x-6 top-1/3 mx-auto max-w-xs bg-surface p-3 text-center text-sm text-ink-2">
-                {all.length ? "Every kind that has passed is switched off below." : empty}
+                {all.length ? "There are packets, but their kinds are switched off below." : empty}
               </p>
             )}
           </div>

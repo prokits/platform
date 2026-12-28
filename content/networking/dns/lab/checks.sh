@@ -27,32 +27,32 @@ answers() { dig +time=1 +tries=1 "@$1" SOA station.internal > /dev/null 2>&1; }
 # The lines that every Debian has: localhost, and the computer's own name.
 own_lines() {
   local me=$1 own=$2 value
-  stage "$me: \`/etc/hosts\` still has the lines that came with Debian"
-  [[ -f /etc/hosts ]] || fail "$me has no file \`/etc/hosts\` any more."
+  stage "$me: the lines from Debian are still in \`/etc/hosts\`"
+  [[ -f /etc/hosts ]] || fail "The file \`/etc/hosts\` does not exist on $me any more. Create it again. It needs at least the line \`127.0.0.1 localhost\` and the line \`127.0.1.1 $me.station.internal $me\`."
   value=$(mode /etc/hosts)
-  ((8#$value & 4)) || fail "On $me, \`/etc/hosts\` has the mode $value. Programs that do not run as root cannot read it."
+  ((8#$value & 4)) || fail "On $me, the file \`/etc/hosts\` has the mode $value, so only root can read it. Other programs cannot find the names in it. Run \`sudo chmod 644 /etc/hosts\`."
   value=$(in_file localhost)
   [[ $'\n'$value == *$'\n'127.* ]] ||
-    fail "On $me, \`/etc/hosts\` no longer has \`localhost\`. DNS does not know this name, so programs on $me find no address for it."
+    fail "On $me, the line for \`localhost\` is missing in \`/etc/hosts\`. DNS does not know this name, so programs on $me cannot find it any more. Add the line \`127.0.0.1 localhost\` again."
   value=$(in_file "$me" "$me.station.internal" | head -n 1)
   [[ -n $value ]] ||
-    fail "On $me, the line with $me's own name is gone from \`/etc/hosts\`. When the name server does not answer, $me does not know its own name."
-  [[ $value == 127.* || $value == "$own "* ]] || fail "On $me, \`/etc/hosts\` has ${value% *} for $me's own name."
+    fail "On $me, the line with the name of $me itself is missing in \`/etc/hosts\`. Without it, $me cannot find its own name when the name server does not answer. Add the line \`127.0.1.1 $me.station.internal $me\` again."
+  [[ $value == 127.* || $value == "$own "* ]] || fail "On $me, \`/etc/hosts\` contains the address ${value% *} for the name of $me itself. This is not an address of $me. Change it back to 127.0.1.1."
 }
 
 # No line for a name that DNS knows. Each argument is a name and its address: "gull 10.20.0.2".
 no_lines() {
   local me=$1 pair name right value; shift
-  stage "$me: no line in \`/etc/hosts\` stands in front of DNS"
+  stage "$me: \`/etc/hosts\` contains no names that DNS knows"
   for pair in "$@"; do
     read -r name right <<< "$pair"
     value=$(in_file "$name" "$name.station.internal" | head -n 1)
     [[ -n $value ]] || continue
     [[ ${value% *} != "$right" ]] ||
-      fail "On $me, \`/etc/hosts\` has \`${value#* }\` at $right. That is right today. If $name moves, DNS will know, and this line will not."
+      fail "On $me, \`/etc/hosts\` still contains the name \`${value#* }\`, with the address $right. This address is right today. But when $name gets a new address in DNS, $me will not notice it because of this line. Remove \`${value#* }\` from the file."
     [[ $(hosts_order) != *dns*files* ]] ||
-      fail "On $me, \`/etc/hosts\` still has \`${value#* }\` at ${value% *}. DNS is asked first now. If it does not answer, programs take this address."
-    fail "On $me, \`/etc/hosts\` has \`${value#* }\` at ${value% *}. Programs take that address, whatever DNS says."
+      fail "On $me, \`/etc/hosts\` still contains the name \`${value#* }\` with the wrong address ${value% *}. You have changed the order in \`/etc/nsswitch.conf\`, so DNS is asked first now. But when the name server does not answer, programs still use the wrong address. Remove the line."
+    fail "On $me, \`/etc/hosts\` still contains the name \`${value#* }\` with the address ${value% *}. Programs read this file first, so they never ask DNS for the right address. Remove the line."
   done
 }
 
@@ -70,17 +70,17 @@ by_dns() {
     for long in "$name.station.internal" "$name"; do
       value=${got[$long]}
       [[ $value != "$right" ]] || continue
-      [[ -z $value ]] || fail "On $me, programs get $value for \`$long\`. In DNS it is $right."
+      [[ -z $value ]] || fail "On $me, programs get the address $value for the name \`$long\`. The right address is $right."
       value=$(hosts_order)
       [[ " $value " == *" dns "* ]] ||
-        fail "On $me, programs find no address for \`$long\`. For hosts, \`/etc/nsswitch.conf\` has \`$value\`, and no \`dns\`."
+        fail "On $me, programs cannot find \`$long\`. The line \`hosts:\` in \`/etc/nsswitch.conf\` contains only \`$value\`, so they never ask DNS. Change it back to \`hosts: files dns\`."
       value=$(awk '$1 == "nameserver" { print $2; exit }' /etc/resolv.conf)
-      [[ -n $value ]] || fail "On $me, \`/etc/resolv.conf\` names no name server."
+      [[ -n $value ]] || fail "On $me, there is no name server in \`/etc/resolv.conf\`. Add the line \`nameserver 10.20.0.1\`."
       answers "$value" ||
-        fail "On $me, programs find no address for \`$long\`. By \`/etc/resolv.conf\` they ask $value, and no name server answers there."
+        fail "On $me, programs cannot find \`$long\`. The file \`/etc/resolv.conf\` tells them to ask $value, but no name server answers at this address. The right address is 10.20.0.1."
       [[ $long != "$name" ]] ||
-        fail "$me finds \`$name.station.internal\`, but not \`$name\`. \`/etc/resolv.conf\` does not say which domain belongs to a short name."
-      fail "On $me, programs find no address for \`$long\`. The name server at $value does not have the name."
+        fail "Programs on $me can find \`$name.station.internal\`, but not the short name \`$name\`. The line \`search station.internal\` is missing in \`/etc/resolv.conf\`."
+      fail "On $me, programs cannot find \`$long\`. The name server $value answers, but it does not know this name. The right name server is 10.20.0.1."
     done
   done
 }
@@ -102,18 +102,18 @@ check_names() {
   no_lines desk "gull 10.20.0.2" "www 10.20.0.2"
   by_dns desk "gull 10.20.0.2" "www 10.20.0.2"
 
-  stage "desk: \`station\` leads to the server"
+  stage "desk: the name \`station\` leads to gull"
   value=$(found station)
   if [[ -z $value ]]; then
     value=$(grep -E '^[^#]*\bstation([[:space:]]|$)' /etc/hosts | grep -vE '\.station([[:space:]]|$)' | head -n 1)
-    [[ -z $value ]] || fail "desk has the line \`$value\` in \`/etc/hosts\`, and programs get no address for \`station\` from it."
-    [[ -z $ON_GULL ]] || fail "desk does not know the name \`station\`. The line for it is in gull's \`/etc/hosts\`, and only gull reads that file."
-    fail "desk does not know the name \`station\`. Neither DNS nor desk's \`/etc/hosts\` has it."
+    [[ -z $value ]] || fail "On desk, \`/etc/hosts\` contains the line \`$value\`, but programs cannot use it. The address has to come first, and then the name: \`10.20.0.2 station\`."
+    [[ -z $ON_GULL ]] || fail "desk does not know the name \`station\` yet. You have written the line into \`/etc/hosts\` on gull, but desk only reads its own file. Write the same line into \`/etc/hosts\` on desk."
+    fail "desk does not know the name \`station\` yet. Add a line for it to \`/etc/hosts\` on desk, with the address 10.20.0.2."
   fi
-  [[ $value == "station 10.20.0.2" ]] || fail "On desk, \`station\` leads to $(sed 's/^station //' <<< "$value" | paste -sd ' '). The server is at 10.20.0.2."
+  [[ $value == "station 10.20.0.2" ]] || fail "On desk, the name \`station\` leads to $(sed 's/^station //' <<< "$value" | paste -sd ' '). But gull has the address 10.20.0.2. Correct the line in \`/etc/hosts\`."
 
   # Not wrong as long as the router answers.
   for other in $(awk '$1 == "nameserver" && $2 != "10.20.0.1" { print $2 }' /etc/resolv.conf); do
-    answers "$other" || note "desk's \`/etc/resolv.conf\` also has the name server $other, and none answers there."
+    answers "$other" || note "On desk, \`/etc/resolv.conf\` also contains the name server $other, but no name server answers at this address."
   done
 }

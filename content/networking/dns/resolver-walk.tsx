@@ -42,29 +42,29 @@ type Choice = { ask: string; plain?: true; ms?: number; why?: string };
 
 const choices: Choice[][] = [
   [
-    { ask: "www.debian.org", why: "Nothing is sent. A packet needs an address, and the address of `www.debian.org` is what you are looking for." },
+    { ask: "www.debian.org", why: "You cannot send a question to this computer, because you do not know its address yet. This address is what you are looking for." },
     { ask: "c.root-servers.net", ms: 159 },
-    { ask: "1.1.1.1", why: "It would tell you: `130.89.148.77`. But that is a resolver, as you are one now. It has done this walk for somebody else and kept the result. Today you go yourself." },
+    { ask: "1.1.1.1", why: "This is a public resolver, and it would tell you the address: `130.89.148.77`. But it has only stored the answer after it had asked the other servers itself. In this exercise, you are the resolver, so please find the way without its help." },
   ],
   [
-    { ask: "a.root-servers.net", ms: 138, why: "Another root server, and the same six names. All 13 have the same list. It has `org`, and nothing below it." },
-    { ask: "A server of debian.org", plain: true, why: "Which one? You have no name and no address of any of them. The six names above are those of `org`." },
+    { ask: "a.root-servers.net", ms: 138, why: "This is another root server, and it gives you the same six names again. All root servers have the same list. They only know who is responsible for `org`." },
+    { ask: "A server of debian.org", plain: true, why: "This would be the right server, but you do not know its name yet. The six servers in the last answer are responsible for `org`, and not for `debian.org`." },
     { ask: "v0n3.pir-ns.org", ms: 40 },
   ],
   [
     { ask: "nsp.dnsnode.net", ms: 163 },
-    { ask: "v0n3.pir-ns.org", ms: 40, why: "The same four names again. The servers of `org` know who looks after `debian.org`. They do not know what is in it." },
-    { ask: "c.root-servers.net", ms: 159, why: "Back at the beginning: six names for `org`. The root does not remember that you were there, and it knows no more than before." },
+    { ask: "v0n3.pir-ns.org", ms: 40, why: "You get the same four names again. The servers of `org` know who is responsible for `debian.org`, but they do not know the names inside this domain." },
+    { ask: "c.root-servers.net", ms: 159, why: "This is the root server again, and it gives you the six names of the servers for `org`. It does not know more than this." },
   ],
   [
-    { ask: "nsp.dnsnode.net", ms: 163, why: "The same three names again. This server looks after `debian.org`, and `www` has been handed on to others." },
-    { ask: "Nobody. These three are the addresses", plain: true, why: "They are names, and the records are of the type `NS`: servers to ask. An address would come in an `A` record." },
+    { ask: "nsp.dnsnode.net", ms: 163, why: "You get the same three names again. This server is responsible for `debian.org`, but other servers are responsible for `www.debian.org`." },
+    { ask: "Nobody. These three are the addresses", plain: true, why: "The last answer contains three names, and its type is `NS`, which stands for name server. So these are servers that you can ask. An address would have the type `A`." },
     { ask: "geo2.debian.org", ms: 231 },
   ],
 ];
 
 const labels = ["www.", "debian.", "org", "."];
-/** What each of the four servers looks after. */
+/** What each of the four servers is responsible for. */
 const zones = [".", "org.", "debian.org.", "www.debian.org."];
 
 function long(seconds: number): string {
@@ -78,8 +78,8 @@ function Known({ records }: { records?: Records }) {
   if (!records)
     return (
       <p className="leading-relaxed">
-        The names and addresses of the 13 root servers, <span className="font-mono text-sm font-semibold">a.root-servers.net</span> to <span className="font-mono text-sm font-semibold">m.root-servers.net</span>. Every resolver
-        is installed with this list.
+        You know the names and addresses of the 13 root servers, from <span className="font-mono text-sm font-semibold">a.root-servers.net</span> to <span className="font-mono text-sm font-semibold">m.root-servers.net</span>. This list
+        comes with every resolver.
       </p>
     );
   const found = records.type === "A";
@@ -88,7 +88,7 @@ function Known({ records }: { records?: Records }) {
       <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <span className="font-mono text-[0.9375rem] font-bold">{records.name}</span>
         <span className={cn("rounded-xs px-1.5 font-mono text-sm font-bold", found ? "bg-green-soft text-green" : "bg-violet-soft text-violet")}>{records.type}</span>
-        <span className="text-sm text-ink-2">{found ? "the addresses" : "servers to ask"}, good for <span className="tabular whitespace-nowrap">{records.ttl.toLocaleString("en-GB")} s</span> ({long(records.ttl)})</span>
+        <span className="text-sm text-ink-2">{found ? "These are the addresses" : "You can ask these servers"}. The answer may be stored for <span className="tabular whitespace-nowrap">{records.ttl.toLocaleString("en-GB")} s</span> ({long(records.ttl)}).</span>
       </p>
       <ul className="mt-2 grid gap-x-6 gap-y-0.5 font-mono text-sm sm:grid-cols-2">
         {records.data.map((one) => <li key={one}>{one}</li>)}
@@ -103,7 +103,7 @@ export function ResolverWalk() {
   const [sent, setSent] = useState({ count: 0, ms: 0 });
   const [picked, setPicked] = useState<number | null>(null);
   const end = useRef<HTMLDivElement>(null);
-  const gate = useGate({ hint: "Find the address of www.debian.org." });
+  const gate = useGate({ hint: "Ask one server after another until you have the address of www.debian.org." });
 
   const found = level === replies.length;
   const wrong = picked === null ? undefined : choices[level]?.[picked];
@@ -130,14 +130,14 @@ export function ResolverWalk() {
       title="You are the resolver"
       aspect="auto"
       backdrop="plain"
-      status={found ? { tone: "green", text: "Found" } : sent.count > 0 ? { tone: "ink", text: `${sent.count} asked` } : null}
+      status={found ? { tone: "green", text: "Found" } : sent.count > 0 ? { tone: "ink", text: `${sent.count} ${sent.count === 1 ? "question" : "questions"} sent` } : null}
       onReset={sent.count > 0 || picked !== null ? reset : undefined}
-      caption={<>Recorded with <span className="font-mono">dig</span> on 27 December 2026, on a computer on the internet. Names, answers and times are those of that day.</>}
+      caption={<>These answers were recorded with <span className="font-mono">dig</span> on 27 December 2026, on a computer with an internet connection.</>}
       readouts={
         <div ref={end} tabIndex={-1} className="@container/walk px-4 py-4 outline-none sm:px-5">
           {!found && (
             <>
-              <p id="walk-question" className="font-bold">Whom do you ask{level > 0 ? " next" : ""}?</p>
+              <p id="walk-question" className="font-bold">Which server do you ask {level > 0 ? "next" : "first"}?</p>
               <div role="group" aria-labelledby="walk-question" className="mt-2.5 grid gap-2.5 @min-[34rem]/walk:grid-cols-3">
                 {choices[level].map(({ ask, plain }, i) => (
                   <Button key={i} size="sm" onClick={() => pick(i)} className={cn("h-auto! min-h-11 py-1.5 leading-snug whitespace-normal!", !plain && "font-mono text-[0.8125rem]", picked === i && "border-orange!")}>
@@ -150,13 +150,13 @@ export function ResolverWalk() {
           <div role="status" className="leading-relaxed">
             {wrong?.why && <p className="mt-3.5"><CodeText text={wrong.why} /></p>}
             {picked === null && level > 0 && !found && (
-              <p className="mt-3.5"><span className="font-mono text-[0.92em] font-medium">{replies[level - 1].from}</span> does not know the address. It says who may know more.</p>
+              <p className="mt-3.5"><span className="font-mono text-[0.92em] font-medium">{replies[level - 1].from}</span> does not know the address. But it has told you the names of other servers that may know it.</p>
             )}
             {found && (
               <p>
-                Three addresses, any of them will do. {sent.count > replies.length ? `You asked ${sent.count} times, and four would have done.` : "You asked four times, and fewer would not have done."}{" "}
-                That took <span className="tabular font-bold">{sent.ms} ms</span>. The last question is one that many domains do without. Debian has given <span className="font-mono text-[0.92em] font-medium">www</span> to
-                servers of its own, whose answer is good for five minutes only.
+                You have found the address. There are three addresses, and you can use any of them. {sent.count > replies.length ? `You sent ${sent.count} questions, and four are necessary.` : "You sent four questions, and this is the smallest possible number."}{" "}
+                The questions took <span className="tabular font-bold">{sent.ms} ms</span> in total. With many other domains, three questions are enough. But Debian has separate servers
+                for <span className="font-mono text-[0.92em] font-medium">www</span>, and their answers may only be stored for five minutes.
               </p>
             )}
           </div>
@@ -173,9 +173,9 @@ export function ResolverWalk() {
           <table className="mt-4 w-full text-left text-xs leading-6 sm:text-sm">
             <thead>
               <tr className="text-ink-2">
-                <th className="font-semibold">Looks after</th>
-                <th className="font-semibold">Asked</th>
-                <th className="text-right font-semibold">Took</th>
+                <th className="font-semibold">Responsible for</th>
+                <th className="font-semibold">Server</th>
+                <th className="text-right font-semibold">Time</th>
               </tr>
             </thead>
             <tbody>

@@ -44,10 +44,10 @@ function RouteRow({ route, to, won, shorter }: { route: Route; to: number; won: 
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[13px] sm:text-sm">
         <span className="font-mono font-bold">
           {prefix(route)}
-          <span className="font-medium text-ink-2">{route.kind === "own" ? " this machine" : `${route.via ? ` via ${route.via}` : ""}${route.dev ? ` dev ${route.dev}` : " unreachable"}`}</span>
+          <span className="font-medium text-ink-2">{route.kind === "own" ? " this computer" : `${route.via ? ` via ${route.via}` : ""}${route.dev ? ` dev ${route.dev}` : " unreachable"}`}</span>
         </span>
         <span className={cn("font-bold", won ? "text-green" : fit ? "text-ink-2" : "text-red")}>
-          {won ? "Decides" : fit ? (shorter ? "Fits, but is shorter" : "Fits, with a higher metric") : `Differs at bit ${same + 1}`}
+          {won ? "This route is used" : fit ? (shorter ? "Matches, but the prefix is shorter" : "Matches, but the metric is higher") : `Bit ${same + 1} is different`}
         </span>
       </div>
       <Bits value={route.network} label={`${route.length} bits count, ${Math.min(same, route.length)} agree`}
@@ -57,11 +57,11 @@ function RouteRow({ route, to, won, shorter }: { route: Route; to: number; won: 
 }
 
 function verdict(route: Route | undefined, to: string): ReactNode {
-  if (!route) return <>No route fits. The program is told at once: <code>Network is unreachable</code>.</>;
-  if (route.kind === "own") return <>{to} is this machine itself. The packet never leaves it.</>;
-  if (route.kind === "refused") return <>A route that says no. The program is told at once that {to} cannot be reached.</>;
-  if (route.kind === "router") return <>The packet stays addressed to {to}. The frame around it goes to the hardware address of <strong>{route.via}</strong>, which passes it on.</>;
-  return <>{to} is on the same network as {route.dev}. The frame goes <strong>straight to it</strong>, once ARP has found its hardware address.</>;
+  if (!route) return <>No route matches this address, so the kernel does not send anything. The program gets the error <code>Network is unreachable</code>.</>;
+  if (route.kind === "own") return <>{to} is an address of this computer itself, so the packet never leaves the computer.</>;
+  if (route.kind === "refused") return <>This route forbids the way to {to}. The kernel does not send anything, and the program gets an error.</>;
+  if (route.kind === "router") return <>{to} is in another network, so the packet goes to the router <strong>{route.via}</strong> first. The router passes it on.</>;
+  return <>{to} belongs to the network that is connected to {route.dev}, so the packet goes <strong>directly to that computer</strong>.</>;
 }
 
 export function RouteTable({ on = "gull", examples = DEFAULTS, gate = false }: RouteTableProps) {
@@ -90,18 +90,18 @@ export function RouteTable({ on = "gull", examples = DEFAULTS, gate = false }: R
 
   return (
     <div ref={ref} className="min-w-0" data-enter-passthrough>
-      {gate && <Gate done={seen("link") && seen("router")} hint="Find an address that is reached directly, and one that goes by the router." />}
-      <Stage title={<>Routes of <span className="font-mono">{live ? host : "gull"}</span></>} aspect="auto" backdrop="plain" className={labControls}
+      {gate && <Gate done={seen("link") && seen("router")} hint="Choose one address that is reached directly, and one address that is reached through the router." />}
+      <Stage title={<>Routes of <span className="font-mono">{host}</span></>} aspect="auto" backdrop="plain" className={labControls}
         status={live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Recorded example" }}
         toolbar={hosts.includes("desk") && <Segmented size="sm" aria-label="Computer" value={host} onChange={setPicked} options={[{ value: "desk", label: "desk" }, { value: "gull", label: "gull" }]} />}
         caption={<>
           {phase === "failed" && `${machineFailed} `}
-          The bits that count are dark or coloured, the rest is pale. The longest prefix whose bits all agree decides.
+          The kernel compares only the bits of the prefix, which are dark or coloured here. If several routes match, it uses the route with the longest prefix.
         </>}>
         <div className="grid gap-3 p-3 sm:p-4">
           <div className="grid gap-2">
             <label className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className="text-sm font-bold">To</span>
+              <span className="text-sm font-bold">Destination</span>
               <input value={typed} onChange={(e) => aim(e.target.value)} aria-invalid={to === undefined || undefined} inputMode="decimal"
                 spellCheck={false} autoCorrect="off" autoCapitalize="off" maxLength={15}
                 className="w-44 rounded-md border-2 border-line-strong bg-bg px-3 py-2 font-mono text-base font-semibold" />
@@ -115,7 +115,7 @@ export function RouteTable({ on = "gull", examples = DEFAULTS, gate = false }: R
               ))}
             </div>
             <div className="rounded-md border-2 border-transparent bg-sunken px-2 py-2 sm:px-3">
-              {to === undefined ? <p className="text-sm font-semibold">Four numbers from 0 to 255, with dots between them.</p> : (
+              {to === undefined ? <p className="text-sm font-semibold">An address has four numbers from 0 to 255, with dots between them.</p> : (
                 <Bits value={to} label={`${typed} in binary`} tone={(i) => (route && i < route.length ? "text-green" : "text-ink")} />
               )}
             </div>
@@ -125,7 +125,7 @@ export function RouteTable({ on = "gull", examples = DEFAULTS, gate = false }: R
               <ol className="grid gap-1.5" aria-label="Routes, longest prefix first">
                 {routes.map((r) => <RouteRow key={r.id} route={r} to={to} won={r === route} shorter={Boolean(route && r.length < route.length)} />)}
               </ol>
-              <p role="status" className="text-sm leading-snug">{verdict(route, typed.trim())} <span className="text-ink-2">The kernel&apos;s own answer: <code className="font-bold whitespace-nowrap">ip route get {typed.trim()}</code></span></p>
+              <p role="status" className="text-sm leading-snug">{verdict(route, typed.trim())} <span className="text-ink-2">To ask the kernel itself, run <code className="font-bold whitespace-nowrap">ip route get {typed.trim()}</code></span></p>
             </>
           )}
         </div>

@@ -2,42 +2,68 @@
 
 <Step>
 
-<See item="packages/apt" start /> gave the station's page to nginx, so that the harbour can open it in a browser. Nobody has tried that from another computer yet. On gull the page is there:
+In <See item="packages/apt" start />, you set up nginx, so that the people in the harbour can open the page of the station in their browser. But until now, you have only tested this on gull itself. There, it works:
 
 ```console
 learner@gull:~$ curl -s http://127.0.0.1/ | grep title
 <title>Weather station gull</title>
 ```
 
-On desk it is not:
+Now try the same from another computer. Go to **desk**, and ask gull for the page:
 
 ```console
 learner@desk:~$ curl http://gull/
-curl: (7) Failed to connect to gull port 80 after 45 ms: Could not connect to server
+curl: (7) Failed to connect to gull port 80 after 52 ms: Could not connect to server
+```
+
+The page does not open. But the network between the two computers works, because `ping` gets an answer:
+
+```console
 learner@desk:~$ ping -c 1 gull
 [...]
 1 packets transmitted, 1 received, 0% packet loss, time 0ms
 [...]
 ```
 
-The name is right, the way is right, and nginx runs. Now ask gull which programs wait for a connection, and where:
+So desk can find the address of gull, and packets can travel in both directions. The fault must be somewhere else. In this lesson, you learn how programs on two computers connect to each other. After that, you can find the fault and open the page for the harbour.
 
-```console
-learner@gull:~$ sudo ss -tlnp
-```
+</Step>
+
+<Step>
+
+## Each program has its own port
+
+Many programs run on gull at the same time. An IP address only leads to the computer, so a packet also needs to say which program should receive it. For this, it contains a number from 1 to 65,535, which is called a <Term def="A number from 1 to 65,535 in a packet. It says which program on the computer should receive the packet.">port</Term>. Web servers usually use port 80, and SSH uses port 22.
+
+A program that wants to receive connections asks the kernel for a port. After that, it **listens** on this port. The `ss` command shows which programs are listening. Run it on gull:
+
+<AnnotatedOutput
+  command="sudo ss -tlnp"
+  output={`[...]
+LISTEN [...] «address:127.0.0.1»:«port:8080» [...] «program:"station-api"» [...]
+LISTEN [...] «address:  0.0.0.0»:«port:22  » [...] «program:"sshd"       » [...]
+LISTEN [...] «address:127.0.0.1»:«port:80  » [...] «program:"nginx"      » [...]
+[...]`}
+  parts={{
+    address: { label: "Address", note: "The address on which the program listens. `0.0.0.0` stands for all IPv4 addresses of this computer." },
+    port: { label: "Port", note: "The number of the port. It comes after the colon." },
+    program: { label: "Program", note: "The name of the program that is listening. After the name, you see the number of its process." },
+  }}
+/>
+
+The options have these meanings: `-t` shows only TCP connections, which you will learn about in a moment. `-l` shows only programs that are listening. `-n` shows numbers instead of names. `-p` shows the programs, and it needs `sudo`.
 
 <Quiz>
 
-Compare the lines, above all the column `Local Address:Port`. Why does desk not get the page?
+Look at the address in the line of nginx. Why can desk not open the page?
 
-<Option feedback="They are nginx's main process and its worker, and they share one socket. That is how it should be.">Two processes hold port 80 and are in each other's way</Option>
-<Option feedback="Nothing filters port 80. And the list explains it without a firewall: compare nginx's line with the one of `sshd`.">A firewall on gull turns other computers away</Option>
-<Option correct>nginx is there for 127.0.0.1 only</Option>
-<Option feedback="`http://` without a number means port 80, and that is where nginx is.">desk asks at the wrong port</Option>
+<Option feedback="If a firewall were the reason, you would not see it in this list. But look at the address on which nginx listens, and compare it with the address in the line of sshd.">A firewall on gull blocks the packets</Option>
+<Option correct>nginx only listens on 127.0.0.1, and other computers cannot reach this address</Option>
+<Option feedback="An address that begins with `http://` uses port 80, and nginx listens on this port.">desk uses the wrong port</Option>
 
 <Explain>
 
-On every computer 127.0.0.1 leads back into the computer itself. So only gull gets to nginx. desk's packet was addressed to 10.20.0.2, port 80. No program had asked for that, and gull said so at once.
+On every computer, 127.0.0.1 leads back to the computer itself. desk has sent its packet to 10.20.0.2, port 80. But no program on gull is listening there, so gull has refused the connection.
 
 </Explain>
 
@@ -47,39 +73,26 @@ On every computer 127.0.0.1 leads back into the computer itself. So only gull ge
 
 <Step>
 
-## An address and a port
+## Which ports can other computers reach?
 
-An address leads to a computer. To lead to one of its programs, a packet also carries a <Term def="A number from 1 to 65,535 beside the address in a packet. It says which program on the computer is meant.">port</Term>. A program that wants to be reached asks the kernel for a port **at an address**, and gets a <Term def="An address and a port at which a program takes connections. The kernel hands the program every connection that arrives there.">listening socket</Term>. This is the one of `sshd`:
+It is not always a mistake if a program listens only on 127.0.0.1. For example, `station-api` does this on purpose. It is only used by other programs on gull, so nobody else needs to reach it. Each port that other computers can reach is also a port that an attacker can try.
 
-<CommandParts
-  parts={[
-    { text: "LISTEN", label: "State", note: "It takes connections." },
-    { text: " " },
-    { text: "0 128", label: "Queue", note: "How many connections wait for the program, and how many may." },
-    { text: " " },
-    { text: "0.0.0.0", label: "Address", note: "Every IPv4 address that gull has." },
-    { text: ":" },
-    { text: "22", label: "Port" },
-    { text: " " },
-    { text: "0.0.0.0:*", label: "Other end", note: "Anybody, from any port." },
-    { text: " " },
-    { text: 'users:(("sshd",pid=520,fd=6))', label: "Program", note: "Its name, its process, and the socket's file descriptor." },
-  ]}
-/>
+With `nc`, you can check from another computer whether a port is open. The option `-z` tells `nc` to close the connection again immediately, and `-v` makes it print the result:
 
-`[::]` means the same for IPv6. The API has 127.0.0.1 on purpose: it is there for programs on gull.
+```console
+learner@desk:~$ nc -zv gull 22
+Connection to gull (10.20.0.2) 22 port [tcp/ssh] succeeded!
+```
 
-In `ss -tlnp`, `-l` shows sockets that listen, `-t` those for TCP (next step), `-n` numbers in place of names, and `-p` the programs, which takes `sudo`.
+<MachineAnswer compute="reachable" hint="Look at the output of `sudo ss -tlnp` on gull again. In which line is the address not 127.0.0.1? The number after the colon is the port." explain="sshd listens on 0.0.0.0, so it accepts connections on all addresses of gull, and one of them is 10.20.0.2. The programs on the other ports only listen on 127.0.0.1.">
 
-<MachineAnswer compute="reachable" hint="desk's packets are addressed to 10.20.0.2. In which line does the address before the colon take that in?" explain="`0.0.0.0` takes in 10.20.0.2. On desk, `nc -zv gull 22` tries it: `-z` connects, sends nothing and hangs up.">
-
-Which port of gull can desk connect to at the moment?
+At the moment, desk can only connect to one port of gull. Which port is it?
 
 </MachineAnswer>
 
-<Reveal label="How a program asks for a port">
+<Reveal label="How does a program ask the kernel for a port?">
 
-`nc -l 7000` waits for a connection at port 7000. `strace` shows how it gets there. `Ctrl+C` ends it.
+It uses a few system calls. You can watch them with `strace`. The command `nc -l 7000` listens on port 7000, and you end it with `Ctrl+C`:
 
 ```console
 learner@gull:~$ strace -e trace=network nc -l 7000
@@ -90,20 +103,20 @@ listen(3, 1)                            = 0
 accept4(3,
 ```
 
-`socket` gives it a descriptor, `bind` asks for address and port, `listen` opens the door, and `accept4` waits for the next connection. nginx, `sshd` and the API make the same calls. They come from the Unix of Berkeley, from 1983. {/* F-A68 */}
+`socket` creates a <Term def="The object in the kernel through which a program sends and receives data over the network. For the program, it is a file descriptor.">socket</Term>, and the program gets a file descriptor for it. `bind` asks for the address and the port. `listen` tells the kernel to accept connections, and `accept4` waits for the first one. All servers on Linux work in this way. These system calls come from the Unix of the university in Berkeley, and they were published in 1983. {/* F-A68 */}
 
 </Reveal>
 
-<Reveal label="Why nc may not have port 81">
+<Reveal label="Why can a normal user not use port 80?">
+
+The ports below 1024 are reserved for root, and for programs with the capability `CAP_NET_BIND_SERVICE`. If you try to use one of them as a normal user, the kernel refuses it:
 
 ```console
 learner@gull:~$ nc -l 81
 nc: Permission denied
-learner@gull:~$ sudo sysctl net.ipv4.ip_unprivileged_port_start
-net.ipv4.ip_unprivileged_port_start = 1024
 ```
 
-The ports below 1024 are for root, or for a program that has been given the capability `CAP_NET_BIND_SERVICE`. So whatever answers at port 22 was started by an administrator, and not by any user. `/etc/services` lists which port is usually for what.
+So if you connect to port 22 of a server, you know that an administrator has started the program there. The file `/etc/services` contains a list of ports and the services that usually use them.
 
 </Reveal>
 
@@ -111,62 +124,72 @@ The ports below 1024 are for root, or for a program that has been given the capa
 
 <Step>
 
-## A connection by hand
+## How a connection begins
 
-A DNS question is one packet, and so is the answer. That is <Term def="User Datagram Protocol: single packets with a port at each end. Nobody confirms that they arrive.">UDP</Term>. A page has to arrive whole and in order. For that there is <Term def="Transmission Control Protocol: a connection between two programs. Both sides count the bytes and confirm them, and send again what was lost.">TCP</Term>: both sides open a connection, count the bytes, and confirm what they get.
+There are two common ways to send data to a port. DNS usually uses <Term def="User Datagram Protocol. A program sends single packets, and nobody checks whether they arrive.">UDP</Term>: one packet with the question, and one packet with the answer. Nobody checks whether the packets arrive. For a web page, this is not good enough, because no part of it should be missing. So web servers, SSH and many other programs use <Term def="Transmission Control Protocol. Two programs open a connection. The kernels on both sides number the data, confirm what has arrived, and send lost parts again.">TCP</Term>. With TCP, both computers first open a connection. Then they confirm all data that arrives, and they send lost packets again.
 
-`nc` opens such a connection and sends what you type. First have it wait on gull, then connect from desk:
+You can open such a connection by hand with `nc`. First, let gull listen on port 7000:
 
 ```console
 learner@gull:~$ nc -l 7000
 ```
 
+Then connect to it from desk. Now everything that you type on one side appears on the other side:
+
 ```console
 learner@desk:~$ nc gull 7000
 ```
 
-<Try>Type a question on desk, and answer it on gull. Then look at the first three TCP packets, before your question. Who sends them?</Try>
+<Try>Type a short message on desk, and answer it on gull. Then look at the first three TCP packets in the picture below. Which computer has sent each of them?</Try>
 
 <WireView gate="handshake:7000" />
 
-These three are the <Term def="The three packets that open a TCP connection: SYN, SYN and ACK, ACK. Each side names the number from which it counts its bytes, and the other confirms it.">handshake</Term>. With `SYN`, desk names the number from which it counts its bytes. gull confirms it with `ACK`, and names its own with a `SYN` in the same packet. desk confirms that one.
+These three packets are called the <Term def="The first three packets of a TCP connection. With them, both computers agree to open it.">handshake</Term>:
 
-Why the third? The standard of 1981 says: "to prevent old duplicate connection initiations from causing confusion". {/* F-A67 */} If a `SYN` was held up somewhere and arrives a minute late, gull answers it. But desk does not confirm, and there is no connection.
+1. desk sends `SYN`. It asks gull to open a connection.
+2. gull sends `SYN, ACK`. It agrees, and it confirms that it has received the first packet.
+3. desk sends `ACK`. It confirms the answer of gull. Now the connection is open.
+
+<Reveal label="Why are there three packets and not two?">
+
+The network can hold up a packet for some time. So gull may receive an old `SYN` from a connection that desk does not need any more. gull answers it, but desk does not send the third packet, so no connection is opened. The TCP standard from 1981 gives this reason itself: the handshake is there "to prevent old duplicate connection initiations from causing confusion". {/* F-A67 */}
+
+</Reveal>
 
 </Step>
 
 <Step>
 
-## Four numbers
+## What identifies a connection
 
-Leave the connection open, and press `Ctrl+Z` on both computers. The two programs stand still now. Ask the kernels about it. `awk` picks out the state and the two ends:
+Do not close the connection. Press `Ctrl+Z` on both computers to stop the two programs for a while, so that you can type commands again. Without `-l`, `ss` shows the connections that are open. The `awk` command picks out the state and the two ends of our connection:
 
-```console
-learner@desk:~$ ss -tn | awk '/7000/ { print $1, $4, $5 }'
-ESTAB 10.20.0.3:59734 10.20.0.2:7000
-```
+<AnnotatedOutput
+  prompt="learner@desk:~$"
+  command="ss -tn | awk '/7000/ { print $1, $4, $5 }'"
+  output={`«state:ESTAB» «own:10.20.0.3:59734» «other:10.20.0.2:7000»`}
+  parts={{
+    state: { label: "State", note: "`ESTAB` stands for established. The connection is open." },
+    own: { label: "This end", note: "The address and the port of desk." },
+    other: { label: "Other end", note: "The address and the port of gull." },
+  }}
+/>
 
-```console
-learner@gull:~$ ss -tn | awk '/7000/ { print $1, $4, $5 }'
-ESTAB 10.20.0.2:7000 10.20.0.3:59734
-```
+If you run the same command on gull, you see the same connection from the other side, so the two ends have changed places.
 
-`ESTAB` is short for established. The connection does not need the programs: the kernels hold it. Each has its own end on the left and the other one on the right.
-
-Two addresses and two ports: these four numbers *are* the connection. You chose 7000. desk's kernel chose 59734, a free port from the range in `/proc/sys/net/ipv4/ip_local_port_range`. Yours is another one.
+You have chosen port 7000 yourself. But desk needs a port too, so that gull can send its answers there. The kernel of desk has chosen a free one, in this example 59734. You will see another number.
 
 <Quiz>
 
-A hundred browsers are connected to port 80 of a server. A packet arrives. How does the server's kernel know which connection it belongs to?
+A hundred browsers are connected to port 80 of a web server. Now a packet arrives. How does the server know to which connection it belongs?
 
-<Option feedback="Look at gull's line. nc has a connection, and its end is still 7000. All connections to a server have the server's port at that end.">Each connection got a port of its own on the server</Option>
-<Option feedback="Then one computer could have only one connection at a time. Try two of them: each has another port on desk.">By the address of the sender</Option>
-<Option correct>By the address and the port of the sender</Option>
-<Option feedback="Packets of many connections arrive mixed, and none of them says when its connection was opened.">By the order in which they were opened</Option>
+<Option feedback="All these connections use port 80 on the server, just as our connection uses port 7000 on gull.">Each connection has its own port on the server</Option>
+<Option feedback="One computer can have several connections to the same server at the same time, for example from two windows of a browser. So the address alone is not enough.">By the address of the browser's computer</Option>
+<Option correct>By the address and the port of the browser's computer</Option>
 
 <Explain>
 
-The server's own address and port are the same in all hundred. What differs is the other end, and every packet has both ends written on it.
+The address and the port of the server are the same for all hundred connections. But every packet also contains the address and the port of the sender, and these two together are different for each connection. So a TCP connection is identified by four values: two addresses and two ports.
 
 </Explain>
 
@@ -176,16 +199,16 @@ The server's own address and port are the same in all hundred. What differs is t
 
 <Step>
 
-## Who closes first
+## How a connection ends
 
-End `nc` on desk, and look at both ends. Do it within a minute:
+Both sides have to close a connection. Let us close only one side first. `kill %1` ends the `nc` program that you have stopped on desk:
 
 ```console
 learner@desk:~$ kill %1
 [1]+  Terminated              nc gull 7000
-learner@desk:~$ ss -tan | awk '/7000/ { print $1, $4, $5 }'
-FIN-WAIT-2 10.20.0.3:59734 10.20.0.2:7000
 ```
+
+desk tells gull that it has closed its side. But the `nc` on gull is still stopped, so it cannot react to this. Look at the connection on gull within the next minute:
 
 ```console
 learner@gull:~$ ss -tan | awk '/7000/ { print $1, $4, $5 }'
@@ -193,57 +216,61 @@ LISTEN 0.0.0.0:7000 0.0.0.0:*
 CLOSE-WAIT 10.20.0.2:7000 10.20.0.3:59734
 ```
 
-`-a` shows every state. desk has closed its end and waits for gull to do the same. gull's kernel knows. But closing is up to the program, and that one stands still.
+`CLOSE-WAIT` means: the other side has closed the connection, and now the program on this computer has to close it too. (The option `-a` shows connections in all states.)
 
-Now `fg` on gull: `nc` goes on, sees that desk has gone, and closes. Then look on desk again. For another minute it says `TIME-WAIT`: a late packet of this connection must not get into a new one with the same four numbers.
+Now run `fg` on gull. The `nc` program continues, notices that desk has gone, and closes its side. If you run the `ss` command on desk after this, you see the state `TIME-WAIT` there. For one more minute, the kernel of desk remembers the connection, so that a late packet cannot get into a new connection by mistake.
 
-<Order
-  lines={[
-    "SYN-SENT: it has asked, and has no answer yet",
-    "ESTAB: both sides can send",
-    "FIN-WAIT: it has closed, and the other side has not",
-    "TIME-WAIT: both have closed, and it waits a minute",
-  ]}
-  explain="CLOSE-WAIT is not among them: it stands at the other end, where the program has not closed yet. If a server has many of those, and more every hour, its program forgets to close. Each one costs it a file descriptor."
->
+<Quiz>
 
-desk opens a connection and is the first to close it. Which states does its end go through?
+A web server works more and more slowly. `ss -tan` shows 2,000 connections in the state `CLOSE-WAIT`, and there are more of them every hour. What is the most likely reason?
 
-</Order>
+<Option feedback="Then the connections would be in the state ESTAB. CLOSE-WAIT means that the browsers have already closed them.">Too many people are using the server</Option>
+<Option correct>The program on the server does not close its connections</Option>
+<Option feedback="CLOSE-WAIT means that the message of the other side has arrived. So the network works.">The network loses packets</Option>
+
+<Explain>
+
+The other side has closed all these connections, and now they are waiting for the program on the server. The program probably has a mistake. Each open connection needs a file descriptor, so at some point the program cannot open any new connections. A restart of the service helps for a while, but the program has to be repaired.
+
+</Explain>
+
+</Quiz>
 
 </Step>
 
 <Step>
 
-## Three ways to fail
+## What the error messages tell you
 
-For the next comparison, this page has given gull a filter rule: its kernel throws away whatever comes to port 7001. <See item="security/nftables" start /> explains such rules. Try these three on desk, and notice how long each takes:
+A connection can fail in three different ways, and each of them has its own error message. Try them on desk, and notice how long each command takes:
 
 ```console
 learner@desk:~$ nc -zv gull 81
 nc: connect to gull (10.20.0.2) port 81 (tcp) failed: Connection refused
-learner@desk:~$ nc -zv -w 5 gull 7001
-nc: connect to gull (10.20.0.2) port 7001 (tcp) timed out: Operation now in progress
 learner@desk:~$ nc -zv -w 5 10.20.0.9 80
 nc: connect to 10.20.0.9 port 80 (tcp) failed: No route to host
+learner@desk:~$ nc -zv -w 5 gull 7001
+nc: connect to gull (10.20.0.2) port 7001 (tcp) timed out: Operation now in progress
 ```
 
-`-w 5` gives up after 5 seconds. Nobody has the address 10.20.0.9, as in <See item="networking/addresses-and-routes" />.
+(The option `-w 5` tells `nc` to give up after five seconds. For port 7001, this lesson has added a firewall rule to gull. You will write such rules yourself in <See item="security/nftables" start />.)
+
+- **`Connection refused`** comes immediately. gull has received the packet and answered that no program is listening on this port. This is good news, because it shows that gull is running and that the network works.
+- **`No route to host`** comes after about three seconds. desk has asked for the hardware address of 10.20.0.9, and nobody has answered. The computer is switched off, or the address is wrong.
+- **`timed out`** means that there was no answer at all. Usually, a firewall has thrown the packet away.
 
 <Sort
-  buckets={["gull's kernel", "desk itself", "Nobody"]}
+  buckets={["Connection refused", "No route to host", "Timed out"]}
   items={[
-    { text: "Connection refused, at once", bucket: "gull's kernel" },
-    { text: "No route to host, after 3 seconds", bucket: "desk itself" },
-    { text: "Timed out, after 5 seconds", bucket: "Nobody" },
-    { text: "gull is up, but nginx has crashed", bucket: "gull's kernel" },
-    { text: "A firewall drops the packet", bucket: "Nobody" },
-    { text: "gull has been switched off for an hour", bucket: "desk itself" },
+    { text: "nginx has crashed, but gull is running", bucket: "Connection refused" },
+    { text: "A firewall on gull throws the packet away", bucket: "Timed out" },
+    { text: "gull has been switched off for an hour", bucket: "No route to host" },
+    { text: "nginx only listens on 127.0.0.1", bucket: "Connection refused" },
   ]}
-  explain="`Connection refused` is good news: gull is up, and the way there and back is right. Only a program is missing, or it listens on another address. `No route to host` means that desk asked by ARP and nobody answered, so look at the address and at the cable. Silence says the least: a filter, or a packet lost on the way there or back."
+  explain="So the message tells you where to continue. If the connection was refused, look at the program and at the address on which it listens. If there is no route to the host, look at the address and at the cable. If the connection timed out, look for a firewall."
 >
 
-Three messages and three causes. Who gave desk the answer?
+You are on desk, and you want to connect to gull. Which message do you get in each case?
 
 </Sort>
 
@@ -251,19 +278,27 @@ Three messages and three causes. Who gave desk the answer?
 
 <Step>
 
-## A question without an answer
+## Why does a timeout take so long?
 
-<Try>On desk, run `nc -zv gull 81; nc -zv -w 5 gull 7001`. What does gull send the first time? How often does desk ask the second time?</Try>
+If a connection is refused, the error message comes immediately. If a firewall throws the packet away, you have to wait. You can see the reason in the packets. Run these two commands on desk:
+
+```bash
+nc -zv gull 81; nc -zv -w 5 gull 7001
+```
+
+<Try>First, look for the answer of gull to the packet for port 81. Then count how often desk sends its `SYN` to port 7001.</Try>
 
 <WireView gate="silent:7001" />
 
-To the first `SYN` gull's kernel answers `RST`, reset: nobody listens here. No program on gull heard of it.
+For port 81, the kernel of gull answers with `RST`, which stands for reset. This means that the connection is refused.
 
-To the second nothing comes back. The packet may have been lost, so desk's kernel sends it again after 1 second, then after 2 more, and waits twice as long each time. Without `-w` it gives up after more than two minutes. So a page behind a firewall loads and loads, and one without a server fails at once.
+For port 7001, no answer comes back. desk cannot know the reason. Perhaps the packet was only lost on the way, so desk sends it again after one second. After this, it waits longer and longer between its attempts. Without the option `-w`, it would only give up after more than two minutes.
 
-<Reveal label="And with UDP?">
+This is why a page behind a firewall seems to load for ever, but a page on a server without a web server fails at once.
 
-There is no handshake, so there is nothing to refuse. But gull's kernel can send an ICMP message, `port unreachable`. Ask gull for a name, though it is no name server:
+<Reveal label="What happens with UDP?">
+
+UDP has no handshake, so a connection cannot be refused in the same way. But the kernel of the other computer can send an ICMP message, which says that nobody is listening on this port. For example, there is no name server on gull:
 
 ```console
 learner@desk:~$ dig @10.20.0.2 desk.station.internal
@@ -271,7 +306,7 @@ learner@desk:~$ dig @10.20.0.2 desk.station.internal
 [...]
 ```
 
-`dig` has understood the message. Many programs do not look at it: `echo hello | nc -u -w 1 gull 9000` says nothing, though nobody was there. `ss -uln` lists who takes UDP. On gull nobody does.
+`dig` understands this message. But many other programs ignore it, so you do not see an error. `ss -uln` shows which programs are listening for UDP packets.
 
 </Reveal>
 
@@ -279,23 +314,42 @@ learner@desk:~$ dig @10.20.0.2 desk.station.internal
 
 <Step>
 
-## Open the page
+## Open the page for other computers
 
-The address stands in the site file, `/etc/nginx/sites-available/station`, and `sudo nginx -t` looks for mistakes in it. In <See item="packages/apt" /> you restarted nginx to have it read its files. `sudo systemctl reload nginx` does that without cutting off anybody who is connected.
+Now you can repair the page of the station. nginx should listen on all addresses of gull, and not only on 127.0.0.1. The address is in this file on gull:
+
+<AnnotatedOutput
+  command="cat /etc/nginx/sites-available/station"
+  output={`# The page of the weather station.
+server {
+    listen «address:127.0.0.1»:«port:80»;
+[...]`}
+  parts={{
+    address: { label: "Address", note: "nginx only listens on this address. If you leave it out and write only the port, nginx listens on all addresses." },
+    port: { label: "Port", note: "The port on which nginx listens." },
+  }}
+/>
+
+1. Change the line with `listen` in this file.
+2. Check the file with `sudo nginx -t`.
+3. Tell nginx to use the new file.
+4. Test on desk whether `curl http://gull/` prints the page.
+
+The API of the station should stay as it is, so that only programs on gull can reach it.
 
 <TaskCheck lab="open">
 
-On desk, `http://gull/` opens the station's page, and still does when nginx has been restarted. The API stays on 127.0.0.1 alone.
+On desk, `http://gull/` opens the page of the station. It still works after a restart of nginx. The API only listens on 127.0.0.1.
 
 </TaskCheck>
 
 <Hints>
 
-<Hint>Begin with what gull does now, and not with what the file says: `sudo ss -tlnp`. On which address does nginx listen?</Hint>
+<Hint>`sudoedit /etc/nginx/sites-available/station` opens the file. The new line is `listen 80;`. Do not forget the semicolon at the end.</Hint>
 
-<Hint>The line with `listen` in the site file says where nginx should listen. If the file is right and `ss` still shows the old address, nginx has not taken the file over. `systemctl` does not say why. nginx does, at the end of `/var/log/nginx/error.log`.</Hint>
+<Hint>If the file is right, but desk still cannot open the page, look at `sudo ss -tlnp` on gull. If nginx still listens on 127.0.0.1, it has not accepted your change. The reason is at the end of its log: `sudo tail -n 2 /var/log/nginx/error.log`.</Hint>
 
-<Hint>Open the file with `sudoedit /etc/nginx/sites-available/station`. `listen 80;` means every address, `listen 10.20.0.2:80;` that one. Then `sudo nginx -t` and `sudo systemctl restart nginx`. A reload is not enough for the first: nginx asks for the new address while it still holds the old one, and the two are in each other's way.</Hint>
+<Hint>Write `listen 80;` into the file, and then run `sudo systemctl restart nginx`. `sudo systemctl reload nginx` is not enough for this change. With a reload, nginx keeps running and tries to open the new address while it still uses the old one. The kernel does not allow this, because both have the same port.</Hint>
 
 </Hints>
 
@@ -303,60 +357,58 @@ On desk, `http://gull/` opens the station's page, and still does when nginx has 
 
 <Step>
 
-## A success that was none
+## When a reload is not enough
 
-Whoever writes `listen 80;` and reloads gets no error from `nginx -t` and none from `systemctl`, and desk is still refused. The reason is in nginx's own log:
+There are two ways to tell nginx about a new file. `systemctl reload nginx` is usually the better one, because nginx keeps running and nobody loses a connection. But for this change, it does not work, and `systemctl` does not even report an error. You only find the reason in the log of nginx:
 
 ```console
 learner@gull:~$ sudo tail -n 2 /var/log/nginx/error.log
-2027/01/05 14:00:23 [emerg] 516#516: bind() to 0.0.0.0:80 failed (98: Address already in use)
-2027/01/05 14:00:23 [emerg] 516#516: still could not bind()
+2027/01/05 14:00:29 [emerg] 516#516: bind() to 0.0.0.0:80 failed (98: Address already in use)
+2027/01/05 14:00:29 [emerg] 516#516: still could not bind()
 ```
 
-nginx takes a new address before it lets go of the old one. `0.0.0.0:80` takes in `127.0.0.1:80`, and that was in use, by nginx itself. So it went on with its old settings. `systemctl` had only passed on the request.
+During a reload, nginx first opens the new address, and then it closes the old one. But `0.0.0.0` stands for all addresses, so it also contains 127.0.0.1. Port 80 on this address was still in use, and nginx itself was using it. So nginx kept its old settings.
 
-<Quiz>
+This happens with other programs too. After a change, do not only trust the message of `systemctl`. Check the result with `ss` or `curl`.
 
-With `listen 10.20.0.2:80;` a reload would have been enough. Why?
+Now look at gull in the same way as an attacker would. The `nmap` command tries the 1,000 most common ports of a computer:
 
-<Option feedback="The order is the same for every address: first the new one, then the old one goes.">If an address is named, nginx lets go of the old one first</Option>
-<Option correct>10.20.0.2:80 and 127.0.0.1:80 can both be in use at once</Option>
-<Option feedback="It read `listen 80;` as well, and tried to do what it says. The log shows it.">A reload reads only lines that name an address</Option>
-<Option feedback="Port 80 is below 1024 at every address. nginx may have it because its main process runs as root.">For a single address nginx does not need to be root</Option>
-
-<Explain>
-
-They have the port in common and not the address, so nginx can hold both for a moment. Afterwards `curl http://127.0.0.1/` on gull is refused. That matters as soon as something on gull itself is to check whether the page is up.
-
-</Explain>
-
-</Quiz>
-
-One more look from outside. `nmap` tries a thousand ports:
-
-```console
-learner@desk:~$ nmap gull
-[...]
+<AnnotatedOutput
+  prompt="learner@desk:~$"
+  command="nmap gull"
+  output={`[...]
 Not shown: 997 closed tcp ports (conn-refused)
 PORT     STATE    SERVICE
-22/tcp   open     ssh
-80/tcp   open     http
-7001/tcp filtered afs3-callback
-[...]
-```
+«port:22/tcp  » «state:open    » «service:ssh»
+«port:80/tcp  » «state:open    » «service:http»
+«port:7001/tcp» «state:filtered» «service:afs3-callback»
+[...]`}
+  parts={{
+    port: { label: "Port", note: "The port that `nmap` has tried." },
+    state: { label: "State", note: "`open` means that a program is listening. `filtered` means that there was no answer, so there is probably a firewall. The other 997 ports are `closed`, which means that the connection was refused." },
+    service: { label: "Service", note: "Which service usually uses this port. `nmap` takes this from a list, so another program may be running there." },
+  }}
+/>
 
-`closed` is refused, `filtered` is silent. Two doors are open, and everybody who can reach gull sees the same two. <See item="security/nftables" start /> comes back to that list.
+Everybody who can reach gull can see this list too. In <See item="security/nftables" start />, you will decide who may use which port. (Only run `nmap` on computers that belong to you, or if you have permission.)
+
+</Step>
+
+<Step>
+
+## Summary
 
 <Recap>
 
-- A program listens on an address and a port. 127.0.0.1 is for the computer itself, 0.0.0.0 for all its addresses.
-- Two addresses and two ports are a TCP connection. The kernels hold it, and the side that closes first remembers it for a minute.
-- Refused: the other kernel has answered. No route to host: your own has. Silence: nobody.
-- `ss` says what is, a file only what should be. If they differ, read the program's log.
+- A program listens on an address and a port. Other computers cannot reach it if it only listens on 127.0.0.1. `0.0.0.0` stands for all addresses.
+- `sudo ss -tlnp` shows which programs are listening. `nc -zv HOST PORT` checks from another computer whether a port is open.
+- A TCP connection begins with a handshake of three packets. It is identified by two addresses and two ports.
+- `Connection refused` means that the computer has answered, but no program is listening. `No route to host` means that the computer was not found. A timeout usually means that a firewall throws the packets away.
+- After a change, check with `ss` whether the program really uses the new settings. If it does not, read its log.
 
 </Recap>
 
-So far you have seen the conversation as a drawing. <See item="networking/tcpdump" start /> reads it off the wire itself, with a tool that you can use on any server.
+In this lesson, you have seen the packets in a picture of this course. On a real server, you use a program that prints them in the terminal. You will learn about it in the next lesson, <See item="networking/tcpdump" start />.
 
 </Step>
 

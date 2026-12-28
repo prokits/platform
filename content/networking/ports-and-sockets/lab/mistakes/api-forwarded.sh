@@ -1,4 +1,4 @@
-# fails at: gull: the API listens on 127.0.0.1 alone
+# fails at: gull: the API only listens on 127.0.0.1
 # A forwarder in front of the API. It comes from gull itself, so the API's sandbox lets it in.
 sed -i 's/127.0.0.1:80/80/' /etc/nginx/sites-available/station
 systemctl restart nginx
