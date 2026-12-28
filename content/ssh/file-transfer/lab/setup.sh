@@ -30,7 +30,7 @@ fi
 new=$HOME_L/.readings-new
 if [ "$COPY" = wanted ]; then
   for _ in {1..100}; do [ ! -e "$new/.whole" ] || break; sleep 0.1; done
-  [ -e "$new/.whole" ] || { echo "The readings did not get from gull to desk."; exit 1; }
+  [ -e "$new/.whole" ] || { echo "The readings could not be copied from gull to desk."; exit 1; }
   rm "$new/.whole"
   cd "$new"
 

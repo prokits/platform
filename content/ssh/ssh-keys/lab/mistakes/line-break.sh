@@ -1,4 +1,4 @@
-# fails at: gull: `authorized_keys` has the public half
+# fails at: gull: `authorized_keys` contains your public key
 # The public half copied from a terminal where it stood on two lines, and pasted like that.
 # on: desk
 as "$L" ssh-keygen -q -t ed25519 -N 'tern and plover' -C learner@desk -f "$HOME_L/.ssh/id_ed25519"

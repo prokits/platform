@@ -14,66 +14,66 @@ type Login = "new" | "known" | "key";
 type Move = "pass" | "theirs" | "own";
 
 const logins: { value: Login; label: string }[] = [
-  { value: "new", label: "First login, `yes` without comparing" },
-  { value: "known", label: "gull's key is in `known_hosts`" },
-  { value: "key", label: "As the first, but with a key and no password" },
+  { value: "new", label: "The first login. The user types `yes` without checking" },
+  { value: "known", label: "A later login. gull's host key is in `known_hosts`" },
+  { value: "key", label: "The first login again, but with a key instead of a password" },
 ];
 const moves: { value: Move; label: string }[] = [
-  { value: "pass", label: "Pass everything on, and read" },
-  { value: "theirs", label: "Answer, and show gull's public key" },
-  { value: "own", label: "Answer, and show a key of your own" },
+  { value: "pass", label: "Let all packets through, and read them" },
+  { value: "theirs", label: "Answer desk yourself, and show the public key of gull" },
+  { value: "own", label: "Answer desk yourself, and show a key of your own" },
 ];
 
 type Link = "shared" | "yours" | "broken" | "none";
 type Result = { status: StageStatus; links: [Link, Link]; shows: string; have: string; why: string };
 
-const hangsUp: StageStatus = { tone: "red", text: "desk hangs up" };
+const hangsUp: StageStatus = { tone: "red", text: "Connection ended" };
 
 function result(login: Login, move: Move): Result {
   if (move === "pass")
     return {
-      status: { tone: "ink", text: "Sealed bytes" },
+      status: { tone: "ink", text: "Encrypted" },
       links: ["shared", "shared"],
       shows: login === "key" ? "`learner@gull:~$`" : "`learner@gull's password:`",
-      have: "Who talks to whom, when, and how much.",
-      why: "desk and gull have worked out a secret. You saw both halves go by, and they are not enough to work it out too. What comes after that is sealed with it.",
+      have: "You know that desk and gull are talking to each other, when, and how much. You cannot read anything.",
+      why: "You saw the two values with which desk and gull calculated their common secret. But you cannot calculate the secret from them, because each computer has kept its own number.",
     };
   if (move === "theirs")
     return {
       status: hangsUp,
       links: ["broken", "none"],
       shows: "`incorrect signature`",
-      have: "Nothing.",
-      why: `gull's public key is no secret, and ${login === "known" ? "it is the one that desk expects" : "its fingerprint is right"}. But desk also wants a signature under what the two of you have agreed on, and only the private key on gull can make that.`,
+      have: "You get nothing.",
+      why: `The public key of gull is not a secret, so you can show it, and ${login === "known" ? "it is the one that desk expects" : "its fingerprint is right"}. But desk also wants a signature that is made with the private key. This key is on gull, and you do not have it.`,
     };
   if (login === "known")
     return {
       status: hangsUp,
       links: ["broken", "none"],
       shows: "`REMOTE HOST IDENTIFICATION HAS CHANGED!`",
-      have: "Nothing, not even the name of the account.",
-      why: "Your key is not the one that desk has written down. It hangs up before it has sent a name or a password.",
+      have: "You get nothing, not even the name of the user.",
+      why: "desk compares your key with the one in `known_hosts`. They are different, so desk ends the connection before it sends a user name or a password.",
     };
   if (login === "key")
     return {
       status: { tone: "ink", text: "No password" },
       links: ["yours", "none"],
-      shows: "What you like. You are the server.",
-      have: "The name of the account, its public key and a signature.",
-      why: "The signature is good for this connection only, the one between desk and you, so gull does not let you in with it. But desk is connected to you. If you show it a prompt, you read what is typed there.",
+      shows: "Whatever you send, because you are the server now.",
+      have: "You get the user name, the public key of the user, and a signature.",
+      why: "The signature is only valid for this one connection between desk and you. So you cannot use it to log in to gull. But the user is still connected to the wrong computer. If you show them a prompt, you can read everything that they type.",
     };
   return {
     status: { tone: "green", text: "You have the password" },
     links: ["yours", "yours"],
     shows: "`learner@gull's password:`",
-    have: "The password, and then all that is typed and shown.",
-    why: "desk shares its secret with you and takes you for gull. You log in to gull with the password and pass everything on, so nobody notices. desk has even written your key down as gull's.",
+    have: "You get the password, and then everything that the user types and sees.",
+    why: "desk believes that you are gull, so it shares its secret with you. You log in to gull with the password, and send everything on between the two computers, so nobody notices anything. desk has even stored your key in `known_hosts` as the key of gull.",
   };
 }
 
 const lines: Record<Link, { line: string; ink: string; text: string }> = {
-  shared: { line: "border-accent", ink: "text-accent", text: "sealed" },
-  yours: { line: "border-green", ink: "text-green", text: "you read it" },
+  shared: { line: "border-accent", ink: "text-accent", text: "encrypted" },
+  yours: { line: "border-green", ink: "text-green", text: "readable" },
   broken: { line: "border-red border-dashed", ink: "text-red", text: "ended" },
   none: { line: "border-line border-dashed", ink: "text-ink-3", text: "nothing" },
 };
@@ -125,11 +125,11 @@ export function Middle() {
 
   return (
     <div className="min-w-0" data-enter-passthrough>
-      <Gate done={seen.includes("new own") && seen.includes("known own")} hint="Get the password. Then try the same where desk has gull's key." />
-      <Stage title="Between desk and gull" aspect="auto" backdrop="plain" className={cn("@container/middle", labControls)} status={status}
+      <Gate done={seen.includes("new own") && seen.includes("known own")} hint="First get the password of the user. Then try the same attack when the host key of gull is in known_hosts." />
+      <Stage title="Your attack" aspect="auto" backdrop="plain" className={cn("@container/middle", labControls)} status={status}
         controls={
           <>
-            <Choice title="On desk" options={logins} value={login} onChange={(value) => choose({ login: value })} />
+            <Choice title="How the user logs in on desk" options={logins} value={login} onChange={(value) => choose({ login: value })} />
             <Choice title="What you do" options={moves} value={move} onChange={(value) => choose({ move: value })} />
           </>
         }>
@@ -141,14 +141,14 @@ export function Middle() {
             <Wire link={links[1]} />
             <Computer>gull</Computer>
           </div>
-          <div role="status" className="mt-3 grid min-h-[15.75rem] content-start gap-3 text-[0.9375rem] leading-relaxed @min-[28rem]/middle:min-h-[8.75rem]">
+          <div role="status" className="mt-3 grid min-h-[19rem] content-start gap-3 text-[0.9375rem] leading-relaxed @min-[28rem]/middle:min-h-[12rem]">
             <dl className="grid items-baseline gap-x-4 @min-[28rem]/middle:grid-cols-[auto_1fr] @min-[28rem]/middle:gap-y-1.5">
-              <dt className="text-sm font-bold text-ink-2">desk shows</dt>
+              <dt className="text-sm font-bold text-ink-2">The user sees</dt>
               <dd className="font-semibold [overflow-wrap:anywhere] @max-[28rem]/middle:mb-1.5"><CodeText text={shows} inherit /></dd>
-              <dt className="text-sm font-bold text-ink-2">You have</dt>
+              <dt className="text-sm font-bold text-ink-2">Your result</dt>
               <dd className="font-semibold">{have}</dd>
             </dl>
-            <p>{why}</p>
+            <p><CodeText text={why} /></p>
           </div>
         </div>
       </Stage>

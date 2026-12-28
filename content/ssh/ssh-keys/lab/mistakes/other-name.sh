@@ -1,4 +1,4 @@
-# fails at: desk: `~/.ssh/config` has an entry for gull
+# fails at: desk: `~/.ssh/config` contains an entry for gull
 # An entry that only somebody who types `ssh server` would use.
 # on: desk
 as "$L" ssh-keygen -q -t ed25519 -N 'tern and plover' -C learner@desk -f "$HOME_L/.ssh/id_ed25519"

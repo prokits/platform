@@ -1,4 +1,4 @@
-# fails at: desk: the script repairs the copy
+# fails at: desk: the script updates the copy
 # A source that exists and is empty. rsync makes the copy just as empty, and says that all went well.
 as "$L" mkdir -p "$HOME_L/readings"
 # on: desk

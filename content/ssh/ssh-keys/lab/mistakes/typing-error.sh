@@ -1,4 +1,4 @@
-# fails at: desk: `ssh` can read its settings
+# fails at: desk: `~/.ssh/config` has no mistakes
 # One word spelt wrongly, and no `ssh` on desk goes anywhere any more.
 # on: desk
 as "$L" ssh-keygen -q -t ed25519 -N 'tern and plover' -C learner@desk -f "$HOME_L/.ssh/id_ed25519"

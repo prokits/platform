@@ -1,4 +1,4 @@
-# fails at: desk: when gull refuses the login, the script says so and ends
+# fails at: desk: the script ends with an error if it cannot log in
 # First away with the old copy, then a new one. On a night without gull there is none.
 # on: desk
 as "$L" rsync -ac --delete gull:/var/lib/station/readings/ "$HOME_L/readings/"

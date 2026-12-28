@@ -1,4 +1,4 @@
-# fails at: desk: an agent holds the key
+# fails at: desk: an agent has your key
 # The agent runs, and nobody has given it the key. `ssh gull` asks for the passphrase each time.
 # on: desk
 as "$L" ssh-keygen -q -t ed25519 -N 'tern and plover' -C learner@desk -f "$HOME_L/.ssh/id_ed25519"

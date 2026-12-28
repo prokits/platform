@@ -15,9 +15,9 @@ check_key() {
     [[ -e $path ]] || continue
     read -r mode user group <<< "$(stat -c '%a %U %G' "$path")"
     if [[ $user != "$L" ]]; then
-      tell OPEN "\`$path\` belongs to $user, and not to learner."
+      tell OPEN "\`$path\` belongs to $user, and not to learner. So sshd does not use the keys in it. Change the owner with \`sudo chown learner:learner\`."
     elif ((8#$mode & 2)) || { ((8#$mode & 8#20)) && [[ $group != "$L" ]]; }; then
-      tell OPEN "\`$path\` has the mode $mode. Whoever can write there can let anybody in, so sshd does not read the keys."
+      tell OPEN "\`$path\` has the mode $mode, so other users can write to it. They could add their own keys, and for this reason sshd does not use the file \`authorized_keys\` at all. Remove the permission with \`chmod go-w\`."
     else continue; fi
     break
   done
@@ -29,13 +29,13 @@ check_key() {
 
   # What ssh would do for `ssh gull`, and what it does without a config.
   if ! settings=$(as "$L" ssh -G gull 2> /dev/null); then
-    stage "desk: \`ssh\` can read its settings"
-    fail "\`ssh\` on desk refuses its settings: \`$(as "$L" ssh -T -G gull 2>&1 | head -n 1)\`."
+    stage "desk: \`~/.ssh/config\` has no mistakes"
+    fail "\`ssh\` on desk cannot read its settings. It says: \`$(as "$L" ssh -T -G gull 2>&1 | head -n 1)\`. Correct this line in \`~/.ssh/config\`."
   fi
   plain=$(as "$L" ssh -F /dev/null -G gull 2> /dev/null)
   of() { awk -v what="$1" '$1 == what { sub(/^[^ ]+ /, ""); print }' <<< "$2"; }
 
-  stage "desk: a private key with a passphrase"
+  stage "desk: your private key has a passphrase"
   # Of the files that ssh would try, the first that exists, or better one that gull knows.
   while read -r file; do
     file=${file/#\~/$HOME_L}; file=${file/#%d/$HOME_L}
@@ -47,56 +47,56 @@ check_key() {
   if [[ -z $key ]]; then
     file=$(of identityfile "$settings" | head -n 1)
     [[ $(of identityfile "$settings") == "$(of identityfile "$plain")" ]] ||
-      fail "For \`gull\`, \`~/.ssh/config\` names the key \`$file\`, and desk has no such file."
+      fail "The entry for \`gull\` in \`~/.ssh/config\` uses the key \`$file\`, but this file does not exist on desk. Correct the name after \`IdentityFile\`."
     ! compgen -G '/root/.ssh/id_*' > /dev/null ||
-      fail "On desk, root has a key in \`/root/.ssh\`, and learner has none. \`ssh\` looks in the home directory of whoever runs it."
+      fail "On desk, there is a key in \`/root/.ssh\`, but none in your own directory \`~/.ssh\`. You have probably created it with \`sudo\`. Run \`ssh-keygen\` again without \`sudo\`, because \`ssh\` looks for the key of the user who runs it."
     [[ -z $PRIVATE ]] ||
-      fail "desk has no private key. There is one on gull, in \`${PRIVATE#* }\`. It belongs on the computer that you log in from."
-    fail "desk has no private key in \`~/.ssh\`."
+      fail "There is no private key on desk. But there is one on gull, in \`${PRIVATE#* }\`. The private key has to be on the computer from which you log in. Delete the one on gull, and create a key pair on desk."
+    fail "There is no private key in \`~/.ssh\` on desk yet. Create a key pair there with \`ssh-keygen\`, as in the first step of this lesson."
   fi
   read -r mode user <<< "$(stat -c '%a %U' "$key")"
-  [[ $user == "$L" ]] || fail "\`$key\` belongs to $user. \`ssh\` runs as learner and may not read it."
-  ((!(8#$mode & 8#77))) || fail "\`$key\` has the mode $mode. Others on desk can get at it, so \`ssh\` ignores it."
+  [[ $user == "$L" ]] || fail "On desk, the file \`$key\` belongs to $user, so \`ssh\` cannot read it when you run it as learner. Change the owner with \`sudo chown learner:learner\`."
+  ((!(8#$mode & 8#77))) || fail "On desk, the file \`$key\` has the mode $mode, so other users have access to your private key. \`ssh\` does not use such a key. Change the mode back to 600."
   if value=$(ssh-keygen -y -P '' -f "$key" 2>&1); then
-    fail "\`$key\` opens without a passphrase. Whoever gets hold of a copy can log in to gull."
+    fail "Your private key \`$key\` has no passphrase. Everybody who gets a copy of this file can log in to gull. Add a passphrase with \`ssh-keygen -p\`."
   fi
-  [[ $value == *"incorrect passphrase"* ]] || fail "\`$key\` is no private key that \`ssh\` can read."
+  [[ $value == *"incorrect passphrase"* ]] || fail "On desk, the file \`$key\` does not contain a private key that \`ssh\` can read. Perhaps it is damaged, or it is another kind of file. Create a new key pair, and copy its public key to gull again."
 
-  stage "gull: the private half is not there"
+  stage "gull: your private key is not there"
   line=$(awk -v sum="$sum" '$1 == sum { print $2; exit }' <<< "$PRIVATE")
   [[ -z $line ]] ||
-    fail "The private half lies on gull too, in \`$line\`. root on gull can copy it, and only the passphrase is left to guard it."
+    fail "Your private key is also on gull, in \`$line\`. It should never leave desk, because root on gull can copy it. Remove it from this file, or delete the file. gull only needs the public key, from the file that ends in \`.pub\`."
 
-  stage "gull: \`authorized_keys\` has the public half"
+  stage "gull: \`authorized_keys\` contains your public key"
   if [[ $'\n'$MAY$'\n' != *$'\n'"$sum"$'\n'* ]]; then
-    [[ -n ${ENTRIES//[[:space:]]/} ]] || fail "On gull, learner has no \`~/.ssh/authorized_keys\`, or an empty one. No key opens this account."
+    [[ -n ${ENTRIES//[[:space:]]/} ]] || fail "On gull, the file \`~/.ssh/authorized_keys\` does not exist or is empty, so gull does not accept any key. Run \`ssh-copy-id gull\` on desk."
     value=$(awk '{ print $2; exit }' "$key.pub" 2> /dev/null)
     [[ -z $value || ${ENTRIES//[[:space:]]/} != *"$value"* ]] ||
-      fail "The public half is in \`authorized_keys\` on gull, but there is a line break in it. sshd reads line by line, and none of them is a whole key."
+      fail "Your public key is in \`authorized_keys\` on gull, but there is a line break in the middle of it. A key has to be on one single line. Delete these lines, and run \`ssh-copy-id gull\` on desk."
     [[ ${#value} -lt 45 || ${ENTRIES//[[:space:]]/} != *"${value:0:45}"* ]] ||
-      fail "\`authorized_keys\` on gull has the beginning of your public half, and the end is missing."
-    fail "None of the keys in \`authorized_keys\` on gull is the one that desk uses, \`${key/#$HOME_L/\~}\`."
+      fail "On gull, \`authorized_keys\` contains only the beginning of your public key, and the end is missing. Delete this line, and run \`ssh-copy-id gull\` on desk."
+    fail "The keys in \`authorized_keys\` on gull do not match the key that desk uses, \`${key/#$HOME_L/\~}\`. If you have created a new key pair, copy its public key to gull too, with \`ssh-copy-id gull\`."
   fi
 
-  stage "gull: nobody else can change who may log in"
+  stage "gull: other users cannot change \`authorized_keys\`"
   [[ -z $OPEN ]] || fail "On gull, $OPEN"
 
-  stage "desk: \`~/.ssh/config\` has an entry for gull"
+  stage "desk: \`~/.ssh/config\` contains an entry for gull"
   # Does ssh do anything for gull that it would not do for another name?
   value=$(as "$L" ssh -G no-such-name 2> /dev/null | sed 's/no-such-name/gull/g')
   if [[ $(grep -v ^controlpath <<< "$settings") == "$(grep -v ^controlpath <<< "$value")" ]]; then
-    [[ -s $config ]] || fail "learner on desk has no \`~/.ssh/config\`."
+    [[ -s $config ]] || fail "The file \`~/.ssh/config\` does not exist on desk yet, or it is empty. Write an entry for \`gull\` into it."
     value=$(awk 'tolower($1) == "host" { $1 = ""; print }' "$config" | xargs)
-    fail "\`ssh gull\` gets no setting of its own from \`~/.ssh/config\`. The entries there are for \`${value:-nobody}\`."
+    fail "The file \`~/.ssh/config\` on desk has no entry that begins with \`Host gull\`. It contains entries for these names: \`${value:-none}\`. The name after \`Host\` has to be the one that you type after \`ssh\`."
   fi
-  [[ $(of identityfile "$settings") != "$(of identityfile "$plain")" ]] || fail "The entry for \`gull\` does not say which key to use."
+  [[ $(of identityfile "$settings") != "$(of identityfile "$plain")" ]] || fail "The entry for \`gull\` in \`~/.ssh/config\` does not say which key \`ssh\` should use. Add a line that begins with \`IdentityFile\`."
   value=$(of user "$settings")
-  [[ $value == "$L" ]] || fail "\`ssh gull\` logs in as $value. A value that stands further up in the file comes first."
+  [[ $value == "$L" ]] || fail "With your settings, \`ssh gull\` uses the user name $value, and not learner. Look for \`User\` in \`~/.ssh/config\`. If there are several values, \`ssh\` uses the first one."
   value=$(of hostname "$settings")
   line=$(as "$L" getent ahostsv4 "$value" | awk 'NR == 1 { print $1 }')
-  [[ $line == 10.20.0.2 ]] || fail "\`ssh gull\` goes to \`$value\`, and desk finds ${line:-no address} for that name. gull is at 10.20.0.2."
+  [[ $line == 10.20.0.2 ]] || fail "With your settings, \`ssh gull\` connects to the name \`$value\`. desk finds ${line:-no address} for this name, but gull has the address 10.20.0.2. The value after \`HostName\` should be \`gull.station.internal\`."
 
-  stage "desk: an agent holds the key"
+  stage "desk: an agent has your key"
   value=
   while read -r file; do
     [[ $(stat -c %U "$file" 2> /dev/null) == "$L" ]] || continue
@@ -104,8 +104,8 @@ check_key() {
     [[ $value != *"$sum"* ]] || { sock=$file; break; }
   done < <(ss -xlpH | awk '/"ssh-agent"/ { print $5 }')
   if [[ -z $sock ]]; then
-    [[ -n $value ]] || fail "No agent of yours runs on desk. None outlives a reload of the page."
-    fail "An agent runs on desk, but it does not hold this key. It says: \`$(head -n 1 <<< "$value")\`"
+    [[ -n $value ]] || fail "No SSH agent is running on desk. (An agent also ends when you reload this page.) Start one with \`eval \$(ssh-agent)\`, and then run \`ssh-add\`."
+    fail "An agent is running on desk, but it does not have your key. \`ssh-add -l\` says: \`$(head -n 1 <<< "$value")\` Add the key with \`ssh-add\`."
   fi
 
   stage "\`ssh gull\` logs in without a question"
@@ -115,8 +115,8 @@ check_key() {
   case $value in
     *"learner on gull"*) ;;
     *"Host key verification failed"*)
-      fail "desk does not know the host key of \`$(of hostname "$settings")\` yet. \`ssh\` wants to ask about it, and in this check nobody answers." ;;
-    *"Permission denied"*) fail "gull does not let the key in, although it is in \`authorized_keys\`. gull's journal says why." ;;
-    *) fail "The login does not work. \`ssh\` says: \`$(tail -n 1 <<< "$value")\`" ;;
+      fail "desk has no host key for the name \`$(of hostname "$settings")\` yet, so \`ssh\` still asks about it. Run \`ssh gull\` once on desk, and answer the question with \`yes\`." ;;
+    *"Permission denied"*) fail "gull does not accept your key, although it is in \`authorized_keys\`. Look for the reason in the journal of gull with \`sudo journalctl -u ssh -n 5\`." ;;
+    *) fail "The login from desk to gull does not work. \`ssh\` says: \`$(tail -n 1 <<< "$value")\`" ;;
   esac
 }

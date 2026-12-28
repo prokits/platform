@@ -1,4 +1,4 @@
-# fails at: desk: `~/bin/fetch-readings` can run by itself
+# fails at: desk: `~/bin/fetch-readings` can run without you
 # The script is right, and nobody may run it.
 # on: desk
 as "$L" rsync -ac --delete gull:/var/lib/station/readings/ "$HOME_L/readings/"

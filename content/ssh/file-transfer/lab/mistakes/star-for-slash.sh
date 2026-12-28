@@ -1,4 +1,4 @@
-# fails at: desk: the script repairs the copy
+# fails at: desk: the script updates the copy
 # A star in place of the slash. The files are copied one by one, and --delete works only on whole directories.
 # on: desk
 as "$L" rsync -ac --delete gull:/var/lib/station/readings/ "$HOME_L/readings/"

@@ -1,4 +1,4 @@
-# fails at: desk: `~/bin/fetch-readings` can run by itself
+# fails at: desk: `~/bin/fetch-readings` can run without you
 # A key with a passphrase, and no agent. The learner types the passphrase each time, and the check cannot.
 # on: desk
 as "$L" rsync -ac --delete gull:/var/lib/station/readings/ "$HOME_L/readings/"

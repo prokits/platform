@@ -17,9 +17,9 @@ const SIZE = 8;
 const COLUMNS = 24;
 
 const changes = [
-  { id: "front", label: "One put in at the front", file: `#${OLD}` },
-  { id: "middle", label: "One replaced", file: OLD.replace("temp_c", "temp_f") },
-  { id: "end", label: "Some added at the end", file: `${OLD},wave_m` },
+  { id: "front", label: "One character is added at the beginning", file: `#${OLD}` },
+  { id: "middle", label: "One character is replaced", file: OLD.replace("temp_c", "temp_f") },
+  { id: "end", label: "Some characters are added at the end", file: `${OLD},wave_m` },
 ] as const;
 type Change = (typeof changes)[number]["id"];
 
@@ -166,24 +166,25 @@ export function SameBlocks() {
     if (to >= places.length && change === "front") setArrived(true);
   };
 
-  const letter = place && (file[place.at] === "," ? "the comma" : `\`${file[place.at]}\``);
+  const letter = place && (file[place.at] === "," ? "the comma" : `the character \`${file[place.at]}\``);
+  const [cost, fixedCost] = [toSend(file, places), toSend(file, fixed)];
   const says =
-    guess === null ? "gull has the new file. Suppose it cuts it like desk, every 8 characters. How many of desk's six blocks turn up again?"
-    : !sliding ? `${guess === back ? `Right, ${back || "none"}` : `You said ${guess}, and it is ${back || "none"}`}. ${plural(toSend(file, fixed), "character")} of ${file.length} would have to be sent.${back === 0 ? " Every cut is one character off." : ""} Now slide.`
-    : ended ? `gull sends ${plural(toSend(file, places), "character")} and ${plural(numbers, "block number")}. With fixed cuts it would have been ${plural(toSend(file, fixed), "character")}.`
-    : place!.block < 0 ? `This window has the sum \`${place!.sum}\`, and desk's list has no such block. So gull sends ${letter}, and slides on by one.`
-    : `The sum \`${place!.sum}\` is in the list, and the second checksum agrees. gull sends the number ${place!.block + 1}, and slides on by a whole block.`;
+    guess === null ? "Suppose that gull also cuts its new file into blocks of 8 characters. How many of the 6 blocks from desk does it find again? Choose a number."
+    : !sliding ? `${guess === back ? "That is right: gull" : "No, gull"} finds ${back === 0 ? "none" : back} of the 6 blocks${back === 0 ? ", because every block has moved by one character" : ""}. It would have to send the orange characters: ${fixedCost === file.length ? "all" : `${fixedCost} of`} ${file.length}. Now let gull search with a window instead.`
+    : ended ? `gull has reached the end of the file. It sends ${plural(cost, "character")} and the numbers of ${plural(numbers, "block")}. Without the window, it would ${cost === fixedCost ? "send the same" : `have to send ${plural(fixedCost, "character")}`}.`
+    : place!.block < 0 ? `The checksum of this window is \`${place!.sum}\`. desk has no block with this checksum. So gull sends ${letter}, and the window moves by one character.`
+    : `The checksum \`${place!.sum}\` belongs to block ${place!.block + 1} from desk, and the second checksum is the same too. So gull only sends the number ${place!.block + 1}, and the window moves by a whole block.`;
 
   return (
     <div className="min-w-0" data-enter-passthrough>
-      <Gate done={arrived} hint="With one character put in at the front: guess, and slide to the end." />
-      <Stage title="Found or sent?" aspect="auto" backdrop="plain" controlColumns={1}
-        status={ended ? { tone: "green", text: `${toSend(file, places)} of ${file.length} sent` } : null}
+      <Gate done={arrived} hint="Choose “One character is added at the beginning”, make a guess, and let gull search until the end of the file." />
+      <Stage title="Search for blocks" aspect="auto" backdrop="plain" controlColumns={1}
+        status={ended ? { tone: "green", text: `Sent: ${cost} of ${file.length}` } : null}
         onReset={guess === null ? undefined : () => begin(change)}
-        readouts={<div role="status" className="min-h-[7.5rem] px-4 py-3.5 text-[0.9375rem] leading-relaxed sm:min-h-[5.5rem] sm:px-5"><CodeText text={says} /></div>}
+        readouts={<div role="status" className="min-h-[9.5rem] px-4 py-3.5 text-[0.9375rem] leading-relaxed sm:min-h-[6.5rem] sm:px-5"><CodeText text={says} /></div>}
         controls={
           <div className="grid gap-4">
-            <div role="group" aria-label="Blocks that turn up again" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div role="group" aria-label="Number of blocks that gull finds" className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span aria-hidden className="text-sm font-bold">Your guess</span>
               <div className="flex gap-1.5">
                 {Array.from({ length: blocks.length + 1 }, (_, n) => (
@@ -195,11 +196,11 @@ export function SameBlocks() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2.5">
-              <Button size="sm" className="h-10" variant="primary" disabled={guess === null || ended} onClick={() => move(step + 1)}>Slide</Button>
-              <Button size="sm" className="h-10" disabled={guess === null || ended} onClick={() => move(places.length)}>To the end</Button>
+              <Button size="sm" className="h-10" variant="primary" disabled={guess === null || ended} onClick={() => move(step + 1)}>Next position</Button>
+              <Button size="sm" className="h-10" disabled={guess === null || ended} onClick={() => move(places.length)}>Go to the end</Button>
             </div>
-            <div role="group" aria-label="What has changed on gull" className="grid gap-1.5 border-t-2 border-line pt-4">
-              <p aria-hidden className="text-sm font-bold">What has changed on gull</p>
+            <div role="group" aria-label="What is different in the new file" className="grid gap-1.5 border-t-2 border-line pt-4">
+              <p aria-hidden className="text-sm font-bold">What is different in the new file</p>
               <div className="flex flex-wrap gap-1.5">
                 {changes.map(({ id, label }) => (
                   <button key={id} type="button" aria-pressed={id === change} onClick={() => begin(id)}
@@ -212,7 +213,7 @@ export function SameBlocks() {
           </div>
         }>
         <div className="grid gap-2 px-3 pt-3.5 pb-4 sm:px-5">
-          <p className="text-sm font-bold">desk: the old file, in blocks of 8, and their sums</p>
+          <p className="text-sm font-bold">desk: the old file in blocks of 8 characters, with their checksums</p>
           <OldFile lit={place ? place.block : -1} />
           <p className="pt-2 text-sm font-bold">gull: the new file</p>
           <NewFile file={file} cuts={guess !== null && !sliding} found={owners(file, sliding ? places.slice(0, step) : fixed)}

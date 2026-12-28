@@ -1,4 +1,4 @@
-# fails at: desk: a private key with a passphrase
+# fails at: desk: your private key has a passphrase
 # Enter twice at the question for a passphrase. Everything works, and even without an agent.
 # on: desk
 as "$L" ssh-keygen -q -t ed25519 -N '' -C learner@desk -f "$HOME_L/.ssh/id_ed25519"

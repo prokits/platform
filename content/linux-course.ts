@@ -173,14 +173,14 @@ export const course: Course = {
     {
       slug: "ssh",
       title: "SSH and remote administration",
-      summary: "Administer the server from another machine: how SSH protects a session, keys and agents, tunnels and jump hosts, SSH certificates, and copying files with rsync.",
-      outcome: "After this chapter you can log in with keys, verify host keys, forward ports, sign keys with an SSH certificate authority, and copy files efficiently between machines.",
+      summary: "Work on a server from your own computer: log in with SSH and with keys, reach services through tunnels, let a certificate authority sign your keys, and copy files with rsync.",
+      outcome: "After this chapter you can check the host key of a server, log in with a key, reach a service that is not open to the network, sign SSH keys with a certificate authority, and keep a copy of a directory up to date.",
       lessons: [
-        { slug: "ssh-basics", title: "How SSH works", summary: "Log in to another machine, check its host key, and see what SSH encrypts and why it replaced telnet.", minutes: 14 },
-        { slug: "ssh-keys", title: "Keys, agents and client configuration", summary: "Log in with an Ed25519 key, use an agent, and write an ssh config that saves typing.", minutes: 15, kind: "lab" },
+        { slug: "ssh-basics", title: "How SSH works", summary: "Log in to a server over the network, check its host key before you trust it, and see what SSH encrypts and what an attacker on the way can do.", minutes: 20 },
+        { slug: "ssh-keys", title: "Keys, agents and client configuration", summary: "Log in with a key instead of a password, let an agent remember it, find out why a server does not accept a key, and save the settings for each server in a file.", minutes: 20, kind: "lab" },
         { slug: "ssh-tunnels", title: "Port forwarding and jump hosts", summary: "Reach a service that listens only on localhost through a tunnel, and hop through a bastion with ProxyJump.", minutes: 15, kind: "lab" },
         { slug: "ssh-certificates", title: "SSH certificates", summary: "Run a small SSH certificate authority, sign user and host keys, and see why certificates scale where authorized_keys does not.", minutes: 14, kind: "lab" },
-        { slug: "file-transfer", title: "Copying files: scp, sftp and rsync", summary: "Copy files between machines, and use rsync to send only what changed.", minutes: 13, kind: "lab" },
+        { slug: "file-transfer", title: "Copying files: scp, sftp and rsync", summary: "Copy files between computers with scp, keep a copy of a directory up to date with rsync, and write a script that does this without asking a question.", minutes: 20, kind: "lab" },
       ],
     },
     {
@@ -198,15 +198,15 @@ export const course: Course = {
     {
       slug: "security",
       title: "Security and hardening",
-      summary: "Learn from the 1988 worm, read the attacks in the server's logs, write a firewall in nftables, harden SSH and accounts, apply least privilege, and pass an audit.",
-      outcome: "After this chapter you can read attacks in the logs, write and test an nftables firewall, harden SSH and accounts without locking yourself out, and audit a server against a checklist.",
+      summary: "Find an attack in the logs of the server, and then protect it: write a firewall, allow only keys and certain people for SSH, give everybody only the rights that they need, and check the result with an audit.",
+      outcome: "After this chapter you can recognise an attack in the logs, write and test a firewall with nftables, protect SSH and the accounts without locking yourself out, write safe sudo rules, and audit a server.",
       lessons: [
         { slug: "morris-worm", title: "The Morris worm and what it taught", summary: "In 1988, one program spread to thousands of computers in a single night. This article explains the four weaknesses that it used, and shows where you still find them on a server today.", minutes: 13, kind: "article" },
-        { slug: "reading-attacks", title: "Reading attacks in the logs", summary: "Count failed logins by address and user name, see what an attacker can reach, and decide what to close.", minutes: 14, kind: "lab" },
-        { slug: "nftables", title: "Firewalls with nftables", summary: "Write a default-deny firewall by hand with nftables, test it from outside, and keep a way back in.", minutes: 15, kind: "lab" },
-        { slug: "ssh-hardening", title: "Hardening SSH and accounts", summary: "Turn off password and root logins safely, limit who may log in, lock old accounts and slow down guessing.", minutes: 14, kind: "lab" },
-        { slug: "least-privilege", title: "Least privilege: sudo rules and service accounts", summary: "Give a colleague exactly one command through sudo, close the ways out of it, and run each service as its own user.", minutes: 14, kind: "lab" },
-        { slug: "hardening-project", title: "Project: harden and audit the server", summary: "Bring the server up to a hardening checklist and pass an outside audit without locking yourself out.", minutes: 30, kind: "project" },
+        { slug: "reading-attacks", title: "Reading attacks in the logs", summary: "Find out from the journal who has tried to log in, notice that one attempt was successful, and save the evidence before you remove what the attacker left.", minutes: 20, kind: "lab" },
+        { slug: "nftables", title: "Firewalls with nftables", summary: "Close what nobody needs, write firewall rules that only allow what is necessary, and load them without locking yourself out.", minutes: 20, kind: "lab" },
+        { slug: "ssh-hardening", title: "Hardening SSH and accounts", summary: "Switch off passwords for SSH, allow only certain people to log in, and close an account completely.", minutes: 20, kind: "lab" },
+        { slug: "least-privilege", title: "Least privilege: sudo rules and service accounts", summary: "Give a colleague exactly the rights that they need with a sudo rule, and find out whether a rule allows more than it says.", minutes: 20, kind: "lab" },
+        { slug: "hardening-project", title: "Project: harden and audit the server", summary: "Protect a whole server on your own, and prove with an audit that nothing is open and that everybody can still work.", minutes: 30, kind: "project" },
       ],
     },
     {
@@ -217,7 +217,7 @@ export const course: Course = {
       lessons: [
         { slug: "backup-failures", title: "Backups that failed", summary: "GitLab had five kinds of backups, and none of them was ready when it was needed. This article looks at real cases in which backups failed, and ends with the questions that you should ask about your own.", minutes: 13, kind: "article" },
         { slug: "tar-and-rsync", title: "Backups with tar and rsync", summary: "Make archives that keep owners, permissions and ACLs, and daily snapshots with rsync and hard links.", minutes: 15, kind: "lab" },
-        { slug: "restic", title: "Encrypted, deduplicated backups with restic", summary: "You learn to make backups with restic that are encrypted, take little space and are stored on a second computer. You set them up so that somebody who breaks into the server cannot delete them.", minutes: 15, kind: "lab" },
+        { slug: "restic", title: "Encrypted, deduplicated backups with restic", summary: "Make encrypted backups that take little space and are stored on a second computer, so that somebody who breaks into the server cannot delete them.", minutes: 20, kind: "lab" },
         { slug: "restore", title: "Restoring files, directories and settings", summary: "Restore a deleted file, a directory with its owners and a broken configuration, and prove the restore is right.", minutes: 15, kind: "lab" },
         { slug: "scheduled-backups", title: "Scheduled backups that report failure", summary: "Run backups from a timer, raise an alert when one fails, and copy data that is being written without catching it half-written.", minutes: 15, kind: "lab" },
       ],

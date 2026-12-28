@@ -1,5 +1,5 @@
-# gull says what a right copy looks like, and all stages are on desk. The learner's script runs there twice, each time on a
-# layer over the home directory that is thrown away afterwards. So whatever a script does, the learner's own files stay.
+# gull only tells what a correct copy looks like, and all stages are on desk. The learner's script runs there twice, each time
+# in a temporary layer over the home directory. So the learner's own files do not change, whatever the script does.
 check_copy() {
   cd "$READINGS" || return
   # Name, size, time and checksum of every day. The archives are links, and of those the names are enough.
@@ -27,9 +27,9 @@ compare() {
   find . -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | grep -vxF "$NAMES" | sed 's/^/extra /'
 }
 
-# The first line of one kind, without the word for the kind, and how many more there are: " and 3 more".
+# The first line of one kind, without the word for the kind, and a sentence about how many more there are.
 first() { sed -n "s/^$1 //p" <<< "$2" | head -n 1; }
-more() { local n; n=$(grep -c "^$1 " <<< "$2"); ((n < 2)) || echo " The same goes for $((n - 1)) more."; }
+more() { local n; n=$(grep -c "^$1 " <<< "$2"); ((n < 2)) || { ((n == 2)) && echo " One more file has the same problem." || echo " $((n - 1)) more files have the same problem."; }; }
 at() { date -u -d "@$1" '+%-d %B %H:%M'; }
 
 # Run the learner's script on a fresh layer: `run_on_layer SECONDS CHANGE [SSH_SETTING...]`. CHANGE is done to the copy
@@ -58,7 +58,7 @@ run_on_layer() {
   status=$(cat "$layer/status") after=$(cat "$layer/after") asked=$(sed 's/[[:space:]]*$//; 1q' "$layer/asked" | cut -c 1-120)
   said=$(tr '\r' '\n' < "$layer/out" | grep . | tail -n 1 | cut -c 1-160)
   rm -rf "$layer"
-  [[ -n $status ]] || { echo "The script could not be tried on desk."; exit 1; }
+  [[ -n $status ]] || { echo "The check could not run your script on desk."; exit 1; }
 }
 
 check_copy() {
@@ -69,63 +69,63 @@ check_copy() {
 
   now=$(compare "$copy")
 
-  stage "desk: \`~/readings\` has the names that gull has"
-  [[ $now != gone ]] || fail "There is no directory \`~/readings\` on desk."
-  [[ ! -d $copy/readings ]] || fail "In \`~/readings\` there is another \`readings\`: a copy inside the copy, with $(ls "$copy/readings" | wc -l) names in it."
+  stage "desk: \`~/readings\` has the same file names as gull"
+  [[ $now != gone ]] || fail "There is no directory \`~/readings\` on desk. Copy it from gull with \`rsync\`, as in the third step of this lesson."
+  [[ ! -d $copy/readings ]] || fail "There is a second copy of the readings inside your copy, in \`~/readings/readings\`. This happens when the slash after the first path is missing. Delete it with \`rm -r ~/readings/readings\`."
   name=$(first missing "$now")
-  [[ -z $name ]] || fail "\`$name\` is on gull, and not in \`~/readings\`.$(more missing "$now")"
+  [[ -z $name ]] || fail "The file \`$name\` is on gull, but it is missing in \`~/readings\` on desk.$(more missing "$now") Copy the readings again with \`rsync -a\`."
   name=$(first extra "$now")
-  [[ -z $name ]] || fail "\`$name\` is in \`~/readings\`, and gull has nothing of that name.$(more extra "$now")"
+  [[ -z $name ]] || fail "The file \`$name\` is in \`~/readings\` on desk, but gull does not have it.$(more extra "$now") \`rsync\` only removes such files with the option \`--delete\`."
 
-  stage "desk: every file has gull's contents"
+  stage "desk: the files have the same contents as on gull"
   read -r name size time <<< "$(first other "$now")"
   if [[ -n $name ]]; then
     value=$(stat -c %s "$copy/$name")
-    [[ $value == "$size" ]] || fail "\`$name\` has $value bytes on desk, and $size on gull.$(more other "$now")"
-    [[ $(stat -c %Y "$copy/$name") == "$time" ]] || fail "\`$name\` is as long as gull's, but its contents are different, and so is its time.$(more other "$now")"
-    fail "\`$name\` has the size and the time of gull's, and different contents. Whoever compares only those two finds nothing.$(more other "$now")"
+    [[ $value == "$size" ]] || fail "The file \`$name\` has $value bytes on desk, but $size bytes on gull.$(more other "$now") Copy the readings again with \`rsync -a\`."
+    [[ $(stat -c %Y "$copy/$name") == "$time" ]] || fail "The file \`$name\` has the same size as on gull, but its contents and its time are different.$(more other "$now") Copy the readings again with \`rsync -a\`."
+    fail "The file \`$name\` has the same size and the same time as on gull, but its contents are different.$(more other "$now") \`rsync\` only notices this if it compares the checksums. Run it once by hand with the options \`-aic\`."
   fi
 
-  stage "desk: and gull's times"
+  stage "desk: the files have the same times as on gull"
   read -r name time <<< "$(first time "$now")"
   [[ -z $name ]] ||
-    fail "\`$name\` has the right contents, and the time $(at "$(stat -c %Y "$copy/$name")"). On gull it is $(at "$time"). The next comparison takes it for changed.$(more time "$now")"
+    fail "The file \`$name\` has the right contents, but the time of its last change is $(at "$(stat -c %Y "$copy/$name")"), and on gull it is $(at "$time").$(more time "$now") So \`rsync\` would think that it has changed. The option \`-a\` also copies the times."
 
-  stage "desk: \`~/bin/fetch-readings\` can run by itself"
+  stage "desk: \`~/bin/fetch-readings\` can run without you"
   if [[ ! -f $script ]]; then
     value=$(find "$HOME_L" -maxdepth 2 -name 'fetch*' -printf '~/%P\n' | head -n 1)
-    fail "There is no \`~/bin/fetch-readings\` on desk.${value:+ There is a \`$value\`.}"
+    fail "There is no script \`~/bin/fetch-readings\` on desk yet.${value:+ But there is a file \`$value\`. Move it to \`~/bin/fetch-readings\`.}"
   fi
-  as "$L" test -x "$script" || fail "\`~/bin/fetch-readings\` has the mode $(mode "$script") and belongs to $(stat -c %U "$script"). So learner may not run it."
-  key_opens || fail "Your key has a passphrase, and no agent of yours holds it. So every login asks for it, and nobody can answer in this check."
+  as "$L" test -x "$script" || fail "The script \`~/bin/fetch-readings\` has the mode $(mode "$script") and belongs to $(stat -c %U "$script"), so learner cannot run it. Make it executable with \`chmod 755 ~/bin/fetch-readings\`."
+  key_opens || fail "Your key has a passphrase, but no agent on desk has this key. So \`ssh\` would ask for the passphrase, and nobody can type it during this check. Start an agent with \`eval \$(ssh-agent)\`, and then run \`ssh-add\`."
   agent=$(agent_socket)
 
-  stage "desk: the script repairs the copy"
+  stage "desk: the script updates the copy"
   taken=$(sed -n '10s/ .*//p' <<< "$FILES")
   run_on_layer 15 "rm readings/$taken; echo 'a day that never was' > readings/$stray; chown $L readings/$stray"
-  [[ -z $asked ]] || fail "The script did not get to gull. \`ssh\` had a question: \`$asked\` When the script runs alone, nobody answers."
-  [[ $status != 124 ]] || fail "The script was still running after 15 seconds."
-  [[ $after != gone ]] || fail "After the script there is no \`~/readings\` any more."
+  [[ -z $asked ]] || fail "The script could not log in to gull, because \`ssh\` asked a question: \`$asked\` When the script runs at night, nobody can answer."
+  [[ $status != 124 ]] || fail "The check stopped the script after 15 seconds, because it had not ended. Run it yourself, and see whether it waits for something."
+  [[ $after != gone ]] || fail "After the script had run, the directory \`~/readings\` did not exist any more."
   value=$(grep -c '^missing ' <<< "$after")
-  ((value < 2)) || fail "Afterwards $value of the $(wc -l <<< "$FILES") files were missing in the copy, and not only the one that the check had taken away. What the script copies from does not have them."
-  grep -qx 'extra readings' <<< "$after" && fail "The script has put gull's files into \`~/readings/readings\`."
-  ((value == 0)) || fail "The check had taken away \`$taken\`, and the script has not brought it back.${said:+ It said: \`$said\`}"
-  grep -qx "extra $stray" <<< "$after" && fail "The check had put \`$stray\` into the copy. gull has no such file, and after the script it was still there."
+  ((value < 2)) || fail "After the script had run, $value of the $(wc -l <<< "$FILES") files were missing in the copy, although the check had removed only one. So the script copies from a directory that does not contain the readings. Look at the path after \`gull:\`."
+  grep -qx 'extra readings' <<< "$after" && fail "The script has copied the files into \`~/readings/readings\`. There has to be a slash at the end of the path on gull."
+  ((value == 0)) || fail "The check had removed \`$taken\` from the copy, but the script has not copied it again.${said:+ The last line of its output was: \`$said\`}"
+  grep -qx "extra $stray" <<< "$after" && fail "The check had added the file \`$stray\` to the copy. gull does not have this file, but the script has not deleted it. For this, \`rsync\` needs the option \`--delete\`, and the path on gull has to be a directory that ends with a slash, without a \`*\`."
   name=$(first extra "$after")
-  [[ -z $name ]] || fail "The script has put \`$name\` into the copy, and gull has nothing of that name."
-  [[ $after != *behind* ]] || fail "The script has not fetched what gull has written today."
+  [[ -z $name ]] || fail "The script has created \`$name\` in the copy, but gull does not have a file with this name."
+  [[ $after != *behind* ]] || fail "The script has not copied the readings that gull has added to today's file."
   read -r name _ <<< "$(first other "$after")"
-  [[ -z $name ]] || fail "After the script \`$name\` had different contents than on gull."
+  [[ -z $name ]] || fail "After the script had run, the file \`$name\` had other contents than on gull."
   read -r name time <<< "$(first time "$after")"
-  [[ -z $name ]] || fail "The script has brought \`$name\` back, but not its time, $(at "$time"). So the next run takes it for changed."
-  [[ $status == 0 ]] || fail "The copy was right again, but the script ended with the status $status, which means a failure.${said:+ It said: \`$said\`}"
+  [[ -z $name ]] || fail "The script has copied \`$name\` again, but the file does not have the same time as on gull, $(at "$time"). So the next run would copy it once more. The option \`-a\` also copies the times."
+  [[ $status == 0 ]] || fail "The script has updated the copy, but it ended with the exit status $status, which stands for an error.${said:+ The last line of its output was: \`$said\`}"
 
-  stage "desk: when gull refuses the login, the script says so and ends"
+  stage "desk: the script ends with an error if it cannot log in"
   run_on_layer 10 : 'PubkeyAuthentication no'
-  [[ -z $asked ]] || fail "gull did not take the key, and then the script wanted an answer: \`$asked\` At night nobody types one."
-  [[ $status != 124 ]] || fail "The script was still running after 10 seconds."
+  [[ -z $asked ]] || fail "When gull did not accept the key, \`ssh\` asked a question: \`$asked\` At night, nobody can answer. Use \`-e 'ssh -o BatchMode=yes'\` in the script, so that \`ssh\` never asks."
+  [[ $status != 124 ]] || fail "When gull did not accept the key, the script did not end. The check stopped it after 10 seconds. It should end with an error immediately."
   value=$(grep -c '^missing ' <<< "$after")
   [[ $after != gone ]] || value="all"
-  [[ $value == 0 ]] || fail "The script could not log in to gull, and afterwards $value files of the copy were gone. A bad night would cost you the copy."
-  [[ $status != 0 ]] || fail "The script could not log in to gull, and ended with the status 0, as if it had fetched everything."
+  [[ $value == 0 ]] || fail "The script could not log in to gull, and afterwards $value of the files in the copy were gone. It should not delete anything before the new files have arrived."
+  [[ $status != 0 ]] || fail "The script could not log in to gull, but it ended with the exit status 0, as if everything had worked. The exit status of a script is the one of its last command. So \`rsync\` should be the last command, or you add \`|| exit\` after it."
 }

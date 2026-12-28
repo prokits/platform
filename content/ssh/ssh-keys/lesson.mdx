@@ -2,9 +2,19 @@
 
 <Step>
 
-gull reads your password at every login. If somebody has changed gull's `sshd`, they read it too. And if you use it on five other servers, those are open to them as well.
+In the last lesson, you logged in to gull with a password. It was encrypted on the way, but gull received it at every login. This has two disadvantages. If an attacker takes over gull, they can read the passwords of all users who log in. And many people use the same password on several servers, so the attacker can log in there too.
 
-With a <Term def="Two halves that belong together: the private one makes signatures, the public one checks them.">key pair</Term> it is different. What arrives at gull proves that you have a secret, and is not the secret. Make a pair on **desk**:
+With a key pair of your own, you do not have to send a secret any more. You already know the idea from the host key: gull proved that it has a private key, and it did not have to show it to you. Now you do the same in the other direction. Create a key pair on **desk**:
+
+<CommandParts
+  parts={[
+    { text: "ssh-keygen", label: "Command", note: "Creates a new key pair." },
+    { text: "-t ed25519", label: "Type", note: "`t` stands for type. `ed25519` is a modern kind of key, and its keys are short." },
+    { text: "-C learner@desk", label: "Comment", note: "A short text for people. Later, it tells you where this key comes from." },
+  ]}
+/>
+
+`ssh-keygen` asks you three questions:
 
 ```console
 learner@desk:~$ ssh-keygen -t ed25519 -C learner@desk
@@ -12,48 +22,29 @@ Generating public/private ed25519 key pair.
 Enter file in which to save the key (/home/learner/.ssh/id_ed25519): 
 Enter passphrase for "/home/learner/.ssh/id_ed25519" (empty for no passphrase): 
 Enter same passphrase again: 
-Your identification has been saved in /home/learner/.ssh/id_ed25519
-Your public key has been saved in /home/learner/.ssh/id_ed25519.pub
 [...]
 ```
 
-Press `Enter` at the first question. For the passphrase take a few words that you will remember, and type them twice. Nothing appears while you type.
+At the first question, press Enter to use the normal file name. Then choose a <Term def="A password for the file that contains your private key. The file is encrypted with it.">passphrase</Term>. The file with your private key is encrypted with it, so somebody who copies this file cannot use it. Take a few words that you can remember, because you will need them again. You do not see anything while you type them.
 
-<Quiz>
+<Reveal label="What to do if ssh-keygen says that the file already exists">
 
-Before gull can let you in, it needs one of the two files. Which one, and what if somebody copies it on the way?
-
-<Option feedback="Then gull would have your secret, as it has your password now, and could log in as you elsewhere. This file never leaves desk.">`id_ed25519`. So nobody may see it on the way</Option>
-<Option feedback="The public half can check a proof, but it cannot make one. Whoever has only that gets in nowhere.">`id_ed25519.pub`. Whoever copies it can log in to gull too</Option>
-<Option correct>`id_ed25519.pub`. Anybody may have a copy</Option>
-<Option feedback="They do belong together, but each computer uses its own half: desk makes the proof, and gull checks it.">Both, because one is of no use without the other</Option>
-
-<Explain>
-
-The file without an ending is the private half. It stays on desk, encrypted with your passphrase. The one that ends in `.pub` is the public half, and no secret.
-
-</Explain>
-
-</Quiz>
-
-<Reveal label="If ssh-keygen says that the file already exists">
-
-Then you have been here before, or a later lesson has made a key for you. The page keeps both home directories. To do it all again, answer `n`, put the old things aside, and make a new pair:
+Then you have done this lesson before, or a later lesson has created a key for you. If you want to start again, answer `n`. Then move the old files to another directory, and run `ssh-keygen` again:
 
 ```bash
 mkdir ~/.ssh/old
 mv ~/.ssh/id_ed25519* ~/.ssh/config ~/.ssh/old
 ```
 
-On a computer that you use, think before you answer `y`. Without the old private half you no longer get into any server that has its public half.
+On your own computer, do not answer `y` too quickly. This deletes the old private key, and then you cannot log in to the servers that know this key any more.
 
 </Reveal>
 
-<Reveal label="Do not use this key anywhere else">
+<Reveal label="Why you should not use this key outside of this course">
 
-Every page starts from the same saved machine, and so from the same state of its random numbers. On two pages the same commands, typed within ten seconds of the start, made the same key. Later the kernel has taken in new randomness, and the keys differ. The same can happen to anybody who copies a virtual machine and makes keys in both copies.
+A key is only safe if nobody can guess the random numbers from which it was made. But in this course, everybody starts with a copy of the same computer, so the random numbers are the same at the beginning too. In a test, two copies created the same key, because the same commands were typed in the first ten seconds. The same can happen if you copy a virtual machine and then create keys in both copies.
 
-Debian had this for real. From September 2006 to May 2008 a change to its OpenSSL left only 32,768 private keys that it could make at all. {/* F-A78 */} That is few enough to try them all.
+Debian once had a similar problem. From September 2006 to May 2008, a mistake in its version of OpenSSL limited the number of possible private keys to 32,768. {/* F-A78 */} An attacker could try all of them.
 
 </Reveal>
 
@@ -61,9 +52,46 @@ Debian had this for real. From September 2006 to May 2008 a change to its OpenSS
 
 <Step>
 
-## The public half goes to gull
+## The two files of a key pair
 
-Still on **desk**:
+Look at the new files in the directory `~/.ssh`:
+
+```console
+learner@desk:~$ ls -l ~/.ssh
+total 12
+-rw------- 1 learner [...] id_ed25519
+-rw-r--r-- 1 learner [...] id_ed25519.pub
+[...]
+```
+
+- **`id_ed25519`** contains your private key. Its permissions allow only you to read it.
+- **`id_ed25519.pub`** contains your public key. Everybody may read it, as the `r` for the other users shows.
+
+You know from the last lesson what the two keys can do. With the private key, you can create a signature. With the public key, everybody can check whether a signature was made with your private key.
+
+<Quiz>
+
+gull should be able to check who you are. Which file does it need for this?
+
+<Option feedback="With this file, gull could create signatures in your name and log in to other servers as you. The private key should never leave desk.">`id_ed25519`</Option>
+<Option correct>`id_ed25519.pub`</Option>
+<Option feedback="The two keys belong together, but each computer only needs one of them. desk creates the signature, and gull checks it.">Both files</Option>
+
+<Explain>
+
+gull only has to check your signature, and the public key is enough for this. You do not have to hide this file. If somebody copies it, they can check your signatures too, but they cannot create any.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Copy the public key to gull
+
+The `ssh-copy-id` command copies your public key to another computer. It has to log in with your password for this, `gull-lab`. Run it on **desk**:
 
 ```console
 learner@desk:~$ ssh-copy-id gull
@@ -74,83 +102,76 @@ Number of key(s) added: 1
 [...]
 ```
 
-It has logged in with your password and added one line to a file. Look at it on **gull**:
+On gull, your key is now in the file `~/.ssh/authorized_keys`. Go to **gull** and look at it:
 
-```console
-learner@gull:~$ cat ~/.ssh/authorized_keys
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIISEHWF/[...] learner@desk
-```
-
-<CommandParts
-  parts={[
-    { text: "ssh-ed25519", label: "Type", note: "The kind of signature. An RSA key works too, but its line is six times as long." },
-    { text: " " },
-    { text: "AAAAC3NzaC1l[...]PHCoc", label: "Public half" },
-    { text: " " },
-    { text: "learner@desk", label: "Comment", note: "For people only. It tells you later which line to delete." },
-  ]}
+<AnnotatedOutput
+  command="cat ~/.ssh/authorized_keys"
+  output={`«type:ssh-ed25519» «key:AAAAC3NzaC1lZDI1NTE5AA[...]» «comment:learner@desk»`}
+  parts={{
+    type: { label: "Type", note: "The kind of key." },
+    key: { label: "Public key", note: "The key itself, written with letters and digits. Yours is different from the one in this picture." },
+    comment: { label: "Comment", note: "The text that you have written after `-C`. It helps you to find the right line when you want to delete a key." },
+  }}
 />
 
-Every line is a key that opens this account. You could have pasted it with an editor. It has to stay one line.
+Every line in this file is a key that may log in to this account. You can also add a line with an editor, if `ssh-copy-id` is not available. But a key must always be on one single line.
 
-<Quiz>
+<Try>Now run `ssh gull` on desk. Read the question carefully before you answer it. Then leave gull with `exit`.</Try>
 
-You have not logged in with the key yet. What will `ssh gull` on desk ask you for?
+```console
+learner@desk:~$ ssh gull
+Enter passphrase for key '/home/learner/.ssh/id_ed25519': 
+```
 
-<Option feedback="gull will be content with the key. But on desk the private half is encrypted, and `ssh` cannot use it like that.">Nothing. gull knows the key now</Option>
-<Option feedback="gull has one line, and no passphrase stands in it. It does not know that there is one.">The passphrase, and gull compares it</Option>
-<Option feedback="gull is content with one proof. It wants the password only if no key has convinced it.">The passphrase, and then the password</Option>
-<Option correct>The passphrase, and gull hears nothing of it</Option>
-
-<Explain>
-
-Try it: `ssh gull`, and then `exit`. The question names a file on desk, `Enter passphrase for key '/home/learner/.ssh/id_ed25519'`. The passphrase opens that file, and goes nowhere.
-
-</Explain>
-
-</Quiz>
+`ssh` did not ask for the password of gull, but for the passphrase of a file on desk. The passphrase only opens this file. It is not sent to gull, and gull does not even know that your key has a passphrase.
 
 </Step>
 
 <Step>
 
-## What gull gets in place of a secret
+## How gull checks your key
 
-After that login, ask **gull** how you came in. The password for `sudo` is `gull-lab`.
+After this login, there is a new line in the journal of **gull**. The option `-g` searches for a word (the password for `sudo` is `gull-lab`):
 
 ```console
 learner@gull:~$ sudo journalctl -u ssh -g Accepted -n 1 -o cat --no-pager
-Accepted publickey for learner from 10.20.0.3 port 60304 ssh2: ED25519 SHA256:/YriVe4D[...]
+Accepted publickey for learner from 10.20.0.3 port 39046 ssh2: ED25519 SHA256:MKJRhyTr[...]
 ```
 
-`publickey`, and the fingerprint of your key. The film shows what passed between the two before gull wrote that line. Its session identifiers are invented. {/* F-A79 */}
+Now it says `publickey` instead of `password`. At the end of the line, you see the fingerprint of your key. This is how gull checked it:
 
-<Video src="/media/video/linux-public-key-login.mp4" poster="/media/video/linux-public-key-login.jpg" caption="A login from desk to gull with a key. Silent, 75 seconds." label="desk makes a key pair, and the public half is copied to authorized_keys on gull. At the login gull signs first, and desk checks that with the host key. Both ends then have the same session identifier. desk sends the user name and the public half, and gull finds it in authorized_keys. The private half signs the identifier and the name, and only this signature travels. gull checks it with the public half and opens the account. A stranger who sends the old signature in a new connection is refused, because the identifier is another one." />
+1. desk sent your user name and your public key.
+2. gull found this public key in `authorized_keys`.
+3. desk used your private key to sign the user name and a number that is different for each connection. It sent only the signature. {/* F-A79 */}
+4. gull checked the signature with the public key.
+
+The film shows these steps. The numbers in it are invented.
+
+<Video src="/media/video/linux-public-key-login.mp4" poster="/media/video/linux-public-key-login.jpg" caption="A login from desk to gull with a key. The film has no sound and takes 75 seconds." label="desk creates a key pair, and the public key is copied to authorized_keys on gull. At the login, gull signs first, and desk checks the signature with the host key. Now both computers have the same session identifier. desk sends the user name and the public key, and gull finds this key in authorized_keys. The private key on desk signs the identifier and the user name, and only this signature is sent. gull checks it with the public key and starts a shell. A stranger who sends the old signature in a new connection is refused, because the new connection has another identifier." />
 
 <Quiz>
 
-Somebody has become root on gull. They read `authorized_keys`, and everything that `sshd` gets while you log in with your key. Your public half is on five other servers too. What do they have for those?
+An attacker has taken over gull, and can read everything that gull receives during your logins. You use the same key for five other servers. Can the attacker log in to them as you?
 
-<Option feedback="With it they can check your signatures. To make one they need the private half, and that cannot be worked out from the public one.">The public half, which opens all five</Option>
-<Option correct>Nothing</Option>
-<Option feedback="It was made for the identifier of the connection to gull. Each of the five would have another one.">Your signature. It is good until you make a new key</Option>
-<Option feedback="You typed it on desk, for a file on desk. gull never got it.">The passphrase, because you typed it at the login</Option>
+<Option feedback="With your public key, they can only check your signatures. To log in, they would have to create a new signature, and for this they need your private key.">Yes, with your public key</Option>
+<Option feedback="This signature contains the number of your connection to gull. Each new connection has another number, so the other servers do not accept it.">Yes, with the signature from your last login</Option>
+<Option correct>No, nothing on gull helps the attacker to do this</Option>
 
 <Explain>
 
-With a password they would have all six servers. Now they have gull and no more. But what you type **on** gull they still read, your password for `sudo` as well.
+If you had used the same password on all servers, the attacker could log in to all of them now. With a key, the other five servers are still safe. But be careful: the attacker can still read everything that you type on gull itself, for example your password for `sudo`.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="How many keys, and what a line can forbid">
+<Reveal label="How many keys do you need?">
 
-Make one pair on each device that you log in from, and put its public half on all your servers. If the laptop is stolen, delete its line on each of them. A pair for every server gives you more files, and they would all be stolen together.
+Create one key pair for each device from which you log in, and copy its public key to all your servers. If your laptop is stolen, you delete its line from `authorized_keys` on each server, and your other devices still work. A separate key pair for each server is not safer, because all these files would be stolen together.
 
-In front of the type a line can have options. `from="10.20.0.3"` takes the key from this address only. `restrict,command="uptime"` runs this one command, whatever was asked for. <See item="backups/restic" start /> has a use for that.
+You can also write options at the beginning of a line in `authorized_keys`. With `from="10.20.0.3"`, the key is only accepted from this address. With `restrict,command="uptime"`, the key can only run this one command. You will use this in <See item="backups/restic" />.
 
-A key of the type `ed25519-sk` needs a FIDO device, which you plug in and touch at every login. Its part of the secret cannot be read out of it, so a copy of the file alone is useless.
+There are also keys of the type `ed25519-sk`. They need a small device that you connect to your computer and touch at every login (a FIDO2 token). The secret part cannot be copied from this device.
 
 </Reveal>
 
@@ -158,51 +179,52 @@ A key of the type `ed25519-sk` needs a FIDO device, which you plug in and touch 
 
 <Step>
 
-## A file that others can change
+## When gull does not accept your key
 
-`ssh-copy-id` has given the file on gull the mode 600. Loosen it on **gull**, so that everybody there may write to it:
+Sometimes `ssh` asks for the password although you have copied your key. To see how you can find the reason, make a typical mistake on purpose. On **gull**, allow all users to write to `authorized_keys`:
 
 ```console
 learner@gull:~$ chmod 666 ~/.ssh/authorized_keys
 ```
 
-You can afford this here: gull's terminal in this page does not come over the network, so nothing can lock you out. On a real server a second session that you leave open plays this part. Never change anything about logins without one.
+Now log in from **desk**. Your key is still in the file, but gull asks for the password, and you do not see a reason:
 
-<Quiz>
+```console
+learner@desk:~$ ssh gull
+learner@gull's password: 
+```
 
-Your key is still in the file. What will desk say to the next `ssh gull`?
-
-<Option feedback="That would help you, and a stranger who is trying things out as well. So gull keeps it to itself.">That the file on gull is not safe</Option>
-<Option correct>It asks for gull's password, without a reason</Option>
-<Option feedback="gull has only refused the key. There is still another way in, and `ssh` tries it next.">`Permission denied`, and it ends</Option>
-<Option feedback="Whoever can write to this file can add a key of their own. So `sshd` looks at the mode before it looks at the keys.">Nothing new. The right key is in the file</Option>
-
-<Explain>
-
-Try it on desk, and log in with the password. Leave the file on gull as it is for one more step.
-
-</Explain>
-
-</Quiz>
-
-</Step>
-
-<Step>
-
-## Where the reason stands
-
-If you have logged in, leave with `exit`. The reason is in **gull's own** terminal:
+Log in with the password, and leave gull again with `exit`. You find the reason in the journal of **gull**:
 
 ```console
 learner@gull:~$ sudo journalctl -u ssh -n 5 -o cat --no-pager
 [...]
 Authentication refused: bad ownership or modes for file /home/learner/.ssh/authorized_keys
-Accepted password for learner from 10.20.0.3 port 50280 ssh2
+Accepted password for learner from 10.20.0.3 port 50890 ssh2
 [...]
+```
+
+If other users can write to this file, they can add their own key and then log in as you. So `sshd` does not use the file any more. It does not tell desk about this, because it could also be an attacker who is trying to log in. So when a server does not accept your key, always look into its journal.
+
+Now correct the permissions on gull again:
+
+```console
 learner@gull:~$ chmod 600 ~/.ssh/authorized_keys
 ```
 
-Now loosen the private half on **desk**. Compare what `ssh` says, leave with `Ctrl+C`, and put the mode right again:
+<Callout tone="warning" title="Keep a second session open">
+
+You cannot lock yourself out here, because the tab gull does not use the network. On a real server, always keep a second SSH session open while you change something about logins. If the new login does not work, you can repair your mistake in the old session.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## When ssh does not use your private key
+
+The private key on desk needs the right permissions too. Try what happens if other users on **desk** can read it. Press `Ctrl+C` when `ssh` asks for the password, and then correct the permissions:
 
 ```console
 learner@desk:~$ chmod 644 ~/.ssh/id_ed25519
@@ -216,35 +238,36 @@ learner@gull's password:
 learner@desk:~$ chmod 600 ~/.ssh/id_ed25519
 ```
 
-This time desk objects itself, and says why. You own that file. What gull refuses, it tells only its own administrator.
+This time, `ssh` on desk has found the problem itself, and it tells you the reason immediately.
 
 <Quiz>
 
-On another server you have entered your public half, and `ssh` asks for the password all the same. What do you do first?
+You have copied your public key to another server. But when you log in, `ssh` asks for the password, and there is no other message. What do you do first?
 
-<Option feedback="It gets you in, and the fault stays. You meet it again on the day when passwords are turned off there.">Type the password. The key will do next time</Option>
-<Option feedback="The server would treat the new one like the old one. Nothing says yet that something is wrong with the key.">Make a new key and copy that over</Option>
-<Option feedback="Then others can surely write to it, and `sshd` surely refuses.">Give `authorized_keys` the mode 777, so that `sshd` can read it</Option>
-<Option correct>Read the journal of `ssh` on that server</Option>
+<Option correct>I log in with the password and read the journal of `ssh` on the server</Option>
+<Option feedback="The server would probably treat the new key in the same way. So far, you do not know that something is wrong with the old key.">I create a new key pair and copy it to the server</Option>
+<Option feedback="Then all users can write to the file, and sshd will certainly ignore it.">I run `chmod 777` on `authorized_keys`, so that `sshd` can read it</Option>
 
 <Explain>
 
-If it says nothing about your key, `sshd` has not found it: the line is missing, or broken in two. `sshd` does not complain about that.
+The server does not tell you the reason, but it writes most reasons into its journal. If there is no message about your key, `sshd` has not found it in the file. Then check `authorized_keys`: perhaps the line is missing, or there is a line break in the middle of the key.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="What ssh -v adds, from desk">
+<Reveal label="What can you find out with ssh -v?">
+
+With `-v`, you see on desk which keys `ssh` has tried:
 
 ```console
 learner@desk:~$ ssh -v gull true 2>&1 | grep -E 'Offering|accepts'
-debug1: Offering public key: /home/learner/.ssh/id_ed25519 ED25519 SHA256:/YriVe4D[...]
-debug1: Server accepts key: /home/learner/.ssh/id_ed25519 ED25519 SHA256:/YriVe4D[...]
+debug1: Offering public key: /home/learner/.ssh/id_ed25519 ED25519 SHA256:MKJRhyTr[...]
+debug1: Server accepts key: /home/learner/.ssh/id_ed25519 ED25519 SHA256:MKJRhyTr[...]
 Enter passphrase for key '/home/learner/.ssh/id_ed25519': 
 ```
 
-desk asks for the passphrase only when gull has said that it takes this key. If there is an offer and no `accepts`, look on the server. If there is no offer, look on desk.
+The first line means that desk has offered your key. The second line means that gull knows this key and wants to see a signature. If the second line is missing, look for the mistake on the server. If the first line is missing too, look for it on desk.
 
 </Reveal>
 
@@ -252,49 +275,38 @@ desk asks for the passphrase only when gull has said that it takes this key. If 
 
 <Step>
 
-## An agent keeps the key open
+## An agent remembers your key
 
-A passphrase at every login is tiresome. Without one, whoever copies the file has your key. An <Term def="A process that keeps opened private keys in memory and makes signatures with them for ssh.">SSH agent</Term> is the way between: a process on desk that keeps the opened key in memory. It signs for `ssh`, and does not hand the key out.
+It is tiresome to type the passphrase at every login. But a key without a passphrase is dangerous, because everybody who gets a copy of the file can use it. An <Term def="A program that runs in the background and keeps your opened private keys in memory. It creates the signatures for ssh.">SSH agent</Term> solves this problem. It is a program in the background to which you give the passphrase only once. It keeps the opened key in memory, and when `ssh` needs a signature, it asks the agent.
+
+Start an agent on desk, and give it your key:
 
 ```console
 learner@desk:~$ eval $(ssh-agent)
-Agent pid 753
+Agent pid 728
 learner@desk:~$ ssh-add
 Enter passphrase for /home/learner/.ssh/id_ed25519: 
 Identity added: /home/learner/.ssh/id_ed25519 (learner@desk)
 learner@desk:~$ ssh gull uptime
- 14:00:37 up 1 min,  2 users,  load average: 1.74, 0.64, 0.23
+ 14:00:47 up 1 min,  2 users,  load average: 1.48, 0.61, 0.22
 ```
 
-`ssh-agent` prints two assignments, and `eval` runs them in your shell. One of them is `SSH_AUTH_SOCK`, the socket at which the agent listens. `ssh-add -l` lists what it holds.
+- `ssh-agent` starts the agent. It prints a few commands for your shell, and `eval` runs them. They set the variable `SSH_AUTH_SOCK`, which tells `ssh` where it can find the agent.
+- `ssh-add` gives your key to the agent. `ssh-add -l` lists the keys that the agent has.
+- The last command shows that `ssh` can now log in without asking you anything.
 
-<Quiz>
+Only the shell in which you have started the agent knows this variable. If you close this shell or reload this page, run the first two commands again. On computers with a desktop, an agent is usually started when you log in, and all your windows can use it.
 
-Leave desk's shell with `exit`. The terminal logs you in again at once. What does `ssh gull` ask for there?
+<Reveal label="Should you take your agent with you to gull? (ssh -A)">
 
-<Option feedback="It does run: `pgrep -a ssh-agent` shows it. But `SSH_AUTH_SOCK` was a variable of the old shell, and nobody has told the new one.">Nothing. The agent still runs</Option>
-<Option feedback="The agent had an opened copy. The file is where it was, and so is the line on gull.">gull's password. The key was in the agent</Option>
-<Option correct>The passphrase</Option>
-<Option feedback="gull remembers nobody. Every connection has a new identifier, and needs a new signature.">Nothing. gull remembers desk</Option>
-
-<Explain>
-
-Try it. Then start another agent with `eval` and `ssh-add`, because you need one for the task. After a reload of this page there is none either. On a desktop one is usually started with your session, and every window knows it. An agent does not end by itself: `eval $(ssh-agent -k)` ends it.
-
-</Explain>
-
-</Quiz>
-
-<Reveal label="Taking the agent along: ssh -A">
-
-With `ssh -A gull` you can go on from gull to a third computer, and the signature is still made on desk. For that `sshd` puts a socket on gull that leads to your agent. As long as you are logged in, root on gull can use it as well:
+If you log in with `ssh -A gull`, you can use your agent on gull too. Then you can continue from gull to a third computer, although your key is still on desk. This is called agent forwarding, but it has a risk. As long as you are logged in, root on gull can also use your agent:
 
 ```console
 learner@gull:~$ sudo sh -c 'SSH_AUTH_SOCK=$(ls /tmp/ssh-*/agent.*) ssh-add -l'
 256 SHA256:/YriVe4D[...] learner@desk (ED25519)
 ```
 
-They do not get the key. But they can log in with it wherever you can. <See item="ssh/ssh-tunnels" start /> goes on from gull without giving gull anything.
+root cannot copy your key from the agent. But root can log in with it to all servers that accept your key. In <See item="ssh/ssh-tunnels" />, you will learn a better way to reach a third computer.
 
 </Reveal>
 
@@ -302,28 +314,36 @@ They do not get the key. But they can log in with it wherever you can. <See item
 
 <Step>
 
-## One entry for each server
+## Save the settings for each server
 
-Not every server has a short name and your account. `ssh -i ~/.ssh/id_ed25519 learner@www.station.internal` is long already. `~/.ssh/config` on **desk** can remember that. For `www`, gull's second name, it would look like this:
+Many administrators work with dozens of servers, and each of them may have another name, another user or another key. Then the command gets long. For example, this command uses the web server's full name, and `-i` chooses the key:
 
-```text
-Host www
-    HostName www.station.internal
-    User learner
-    IdentityFile ~/.ssh/id_ed25519
-    IdentitiesOnly yes
-    ControlMaster auto
-    ControlPath ~/.ssh/%C
-    ControlPersist 10m
+```bash
+ssh -i ~/.ssh/id_ed25519 learner@www.station.internal
 ```
 
-- `Host` is what you type. The next three say what `ssh` makes of it.
-- `IdentitiesOnly`: offer this key, and not all that the agent has. gull hangs up after six wrong ones.
-- The last three share a connection. Later logins go through the first one, until ten minutes after the last use.
+You can save these settings in the file `~/.ssh/config` on your own computer. An entry for `www` looks like this:
+
+<AnnotatedOutput
+  output={`Host «host:www»
+      HostName «name:www.station.internal»
+      User «user:learner»
+      IdentityFile «key:~/.ssh/id_ed25519»
+      IdentitiesOnly «only:yes»`}
+  parts={{
+    host: { label: "Short name", note: "The name that you type after `ssh`. You can choose it freely." },
+    name: { label: "Real name", note: "The name or the address to which `ssh` really connects." },
+    user: { label: "Account", note: "The user name on the server." },
+    key: { label: "Key", note: "The file with the private key." },
+    only: { label: "Only this key", note: "`ssh` offers only this key to the server, and not all the keys that are in the agent. This is useful because a server ends the connection after several wrong keys." },
+  }}
+/>
+
+With this entry, `ssh www` does the same as the long command above. If you want to know which settings `ssh` uses for a name, run `ssh -G www`. It prints them without connecting.
 
 <Quiz>
 
-As whom does `ssh www` log in with this file?
+The name `*` in an entry matches every server. This is the whole file `~/.ssh/config`. Which user name does `ssh www` use?
 
 ```text
 Host *
@@ -333,14 +353,13 @@ Host www
     User learner
 ```
 
-<Option feedback="`ssh` does not weigh the entries against each other. `*` fits `www` too, and it comes first.">As learner. The entry with the exact name counts</Option>
-<Option correct>As pat. The first value counts</Option>
-<Option feedback="It is the other way round. What has a value already keeps it.">As learner. What stands further down replaces what stands above</Option>
-<Option feedback="Several entries may fit. `ssh` takes a user from one and a key from another.">Not at all. Two entries fit, and that is an error</Option>
+<Option feedback="ssh does not look for the best entry. Both entries match the name www, and ssh reads the file from top to bottom.">`learner`, because the second entry has the exact name</Option>
+<Option correct>`pat`, because this value comes first</Option>
+<Option feedback="Several entries may match the same name. ssh can take the user name from one entry and the key from another.">None. Two entries match, so `ssh` reports an error</Option>
 
 <Explain>
 
-`ssh` reads from the top and keeps the first value for each setting. So `Host *` belongs at the end. `ssh -G www` prints what would be in force, without connecting.
+`ssh` reads the file from top to bottom, and for each setting it keeps the first value that it finds. So an entry with `Host *` belongs at the end of the file. There, it only sets what the other entries have not set.
 
 </Explain>
 
@@ -350,17 +369,13 @@ Host www
 
 <Step>
 
-## An entry for gull
+## Your turn: log in to gull without a question
 
-Now put it together, on **desk**, with `nano ~/.ssh/config`.
+Now put everything together, so that you can always log in to gull with `ssh gull` and without typing a password or a passphrase.
 
-<TaskCheck lab="key">
-
-`ssh gull` on desk logs in without a question: with your key, which has a passphrase, and an agent that holds it. `~/.ssh/config` has an entry for `gull` with its full name `gull.station.internal`, your account and your key. The two modes that you loosened are right again.
-
-</TaskCheck>
-
-The first login with the entry may ask about the host key:
+1. On desk, open the file `~/.ssh/config` with `nano`. Write an entry for `gull` like the one for `www`. The full name of gull is `gull.station.internal`.
+2. Check with `ssh-add -l` that your agent has your key.
+3. Run `ssh gull`. The first time, it asks a question:
 
 ```console
 learner@desk:~$ ssh gull
@@ -371,19 +386,33 @@ This host key is known by the following other names/addresses:
 [...]
 ```
 
-The name is new to desk, and the key is not. It is the one that you compared in <See item="ssh/ssh-basics" />, so `yes` is a good answer here.
+desk does not know the name `gull.station.internal` yet. But the fourth line says that it already knows this host key under another name. You have checked this key in the last lesson, so you can answer `yes`.
+
+<TaskCheck lab="key">
+
+On desk, `ssh gull` logs you in without a question. It uses the settings from `~/.ssh/config` and your key from the agent. The key has a passphrase, and the permissions that you have changed in this lesson are right again.
+
+</TaskCheck>
 
 <Hints>
 
-<Hint>Follow the login from desk to gull: the entry, the agent, the file on gull. `ssh -G gull` and `ssh-add -l` show the first two.</Hint>
+<Hint>The entry has the same five lines as the one for `www`. Only the first two values are different. After you have saved the file, `ssh -G gull | head -n 3` shows you whether `ssh` uses the right name.</Hint>
 
-<Hint>What is `ssh gull` asking for? The passphrase: this terminal has no agent, or the agent does not hold the key. gull's password: gull does not take the key, and its journal says why. The host key: answer it once.</Hint>
+<Hint>Read what `ssh gull` asks for. If it asks for the passphrase, the agent does not have your key, or this terminal does not know the agent. If it asks for the password of gull, gull has not accepted your key, and the reason is in its journal. If it asks about the host key, answer with `yes`.</Hint>
 
 <Hint>
 
-The entry is the one for `www` from the last step, with `Host gull` and `HostName gull.station.internal`. Then `eval $(ssh-agent)`, `ssh-add` and `ssh gull`.
+Write these lines into `~/.ssh/config`:
 
-A key without a passphrase gets one with `ssh-keygen -p`. If you have forgotten yours, make a new pair, and run `ssh-copy-id gull` again.
+```text
+Host gull
+    HostName gull.station.internal
+    User learner
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+```
+
+Then run `eval $(ssh-agent)`, `ssh-add` and `ssh gull`. If your key has no passphrase, `ssh-keygen -p` adds one. If you have forgotten your passphrase, create a new key pair, and run `ssh-copy-id gull` again.
 
 </Hint>
 
@@ -393,59 +422,74 @@ A key without a passphrase gets one with `ssh-keygen -p`. If you have forgotten 
 
 <Step>
 
-## What a copy is worth
+## Use one connection for several logins
 
-If your entry has the last three lines too, end the shared connection, and log in:
+At every login, both computers calculate a new secret, and they check the keys. If you run many short commands on a server, this takes more time than the commands themselves. For this reason, several logins can share one connection. Add these three lines to your entry for gull:
+
+```text
+    ControlMaster auto
+    ControlPath ~/.ssh/%C
+    ControlPersist 10m
+```
+
+- `ControlMaster auto`: the first login opens the connection, and all later logins use it.
+- `ControlPath`: the later logins find the connection through this file. `ssh` replaces `%C` with a checksum, so that each server gets its own file.
+- `ControlPersist 10m`: the connection stays open for ten minutes after the last login.
+
+Now run the same command twice, and measure the time:
+
+```console
+learner@desk:~$ time ssh gull true
+
+real	0m1.803s
+[...]
+learner@desk:~$ time ssh gull true
+
+real	0m0.121s
+[...]
+```
+
+The second login is much faster. But it also has a disadvantage: gull only checked your key at the first login. Suppose that you change something about the logins on gull, and then you test it with `ssh gull`. The test uses the old connection, so it works even if nobody can log in any more. Before such a test, end the shared connection:
 
 ```console
 learner@desk:~$ ssh -O exit gull
 Exit request sent.
-learner@desk:~$ time ssh gull true
-
-real	0m1.365s
-[...]
 ```
 
-And again:
+</Step>
 
-```console
-learner@desk:~$ time ssh gull true
+<Step>
 
-real	0m0.068s
-[...]
-```
-
-The second time there was no handshake and no signature. So `ssh` would not notice if gull no longer took your key. After a change on a server run `ssh -O exit gull` first, or you test the old connection.
+## What you have to protect
 
 <Sort
-  buckets={["Yes", "No"]}
+  buckets={["Yes, this is enough", "No, this is not enough"]}
   items={[
-    { text: "authorized_keys, copied from gull", bucket: "No" },
-    { text: "A private half without a passphrase", bucket: "Yes" },
-    { text: "The signature of your last login", bucket: "No" },
-    { text: "Root's rights on desk, while your agent runs", bucket: "Yes" },
-    { text: "Your id_ed25519, but not the passphrase", bucket: "No" },
-    { text: "gull's password", bucket: "Yes" },
+    { text: "The file authorized_keys from gull", bucket: "No, this is not enough" },
+    { text: "A private key without a passphrase", bucket: "Yes, this is enough" },
+    { text: "The signature from your last login", bucket: "No, this is not enough" },
+    { text: "The rights of root on desk, while your agent has your key", bucket: "Yes, this is enough" },
+    { text: "Your file id_ed25519, but not its passphrase", bucket: "No, this is not enough" },
+    { text: "Your password for gull", bucket: "Yes, this is enough" },
   ]}
-  explain="The passphrase protects the file against whoever copies it. It does not protect the opened key in the agent against root on desk. And the password still opens gull: the key is a second door, and has not closed the first."
+  explain="The passphrase protects your private key if somebody copies the file. But it does not protect the opened key in the agent from root on desk. And your password still works too: the key is only a second way to log in. In chapter 14, you will turn off logins with a password."
 >
 
-Somebody has got hold of this one thing. Can they log in to gull as you?
+An attacker has got one of these things. Can they log in to gull as you?
 
 </Sort>
 
-<See item="security/ssh-hardening" start /> closes the first door.
-
 <Recap>
 
-- The private half stays on your device and signs. The public half stands in `authorized_keys` on the server and checks.
-- The passphrase opens the file on desk. The agent keeps the opened key, for the shells that know its socket.
-- The server tells the client little. Its journal has the reason.
-- In `~/.ssh/config` the first value counts. An open shared connection hides what has changed on the server.
+- `ssh-keygen` creates a key pair. The private key stays on your computer and creates signatures. The public key is in `authorized_keys` on the server and checks them.
+- The passphrase protects the file with the private key. An agent keeps the opened key in memory, so that you type the passphrase only once.
+- If a server does not accept your key, it does not tell you why. The reason is in its journal.
+- `~/.ssh/config` stores the settings for each server. For each setting, `ssh` uses the first value that it finds.
+- Several logins can share one connection. End it with `ssh -O exit` before you test a change on the server.
 
 </Recap>
 
-The station's API answers on gull at 127.0.0.1:8080 and nowhere else. Sometimes you want to read it from desk, and for that no port has to be opened to everybody: you have a login. <See item="ssh/ssh-tunnels" start /> goes through it.
+The API of the station only listens on 127.0.0.1, so you cannot reach it from desk. But you can log in to gull, and this is enough. In <See item="ssh/ssh-tunnels" />, you will reach the API through your SSH connection, without opening a port for everybody.
 
 </Step>
 
