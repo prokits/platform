@@ -1,4 +1,4 @@
-# fails at: With --check it names the address and the port
+# fails at: It prints the address and the port
 # %s twice. The compiler warns that the port is a number, builds it all the same, and the program crashes.
 as learner cp -r /usr/local/src/station "$HOME_L/station"
 cd "$HOME_L/station"

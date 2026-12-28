@@ -1,5 +1,4 @@
-# The number of the update that broke sudo for some, from the list of changes in the package that waits. Its newest entry
-# names it.
+# The number of the update that broke sudo on some computers. The newest entry in the list of changes names it.
 answer_regression() {
   local version
   version=$(dpkg-deb --fsys-tarfile /srv/mirror/pool/sudo_*.deb |
@@ -8,13 +7,8 @@ answer_regression() {
   printf '%s\n' "${version#*+}" "$version" "+${version#*+}" "${version##*deb13}" "${version##*deb13u}"
 }
 
-# The processes that have the C library in memory.
-answer_clib() {
-  grep -ls 'libc\.so\.6' /proc/[0-9]*/maps | wc -l
-}
-
-# Every process that still works with a program or library whose file has been replaced: its number and the file's name.
-# "x" is memory with code in it. What programs delete themselves is elsewhere, in /tmp, /var or /run.
+# Every process that still uses a program or a library whose file has been replaced: its number and the name of the file.
+# "x" marks memory that contains code. Files that programs delete themselves are in other places, in /tmp, /var or /run.
 outdated() {
   grep -sE '^[^ ]+ ..x. .* /(usr|lib|bin|sbin|opt)/.* \(deleted\)$' /proc/[0-9]*/maps |
     sed -E 's|^/proc/([0-9]+)/maps:.*/([^/]+) \(deleted\)$|\1 \2|' | sort -un -k1,1
@@ -75,94 +69,94 @@ check_updates() {
   local value waiting held old pid file list waits key unit next line
   local -A is
 
-  stage "No package waits for an update"
+  stage "All packages are up to date"
   value=$(apt-config dump 2>&1 > /dev/null | grep -m 1 '^E: ')
   [[ -z $value ]] ||
-    fail "\`apt\` cannot read its own settings, so nothing can be installed or updated on gull. It says: \`${value#E: }\`"
+    fail "\`apt\` cannot read one of its settings, so at the moment it cannot install anything. This is its error message: \`${value#E: }\`"
   value=$(pgrep -x 'apt|apt-get|dpkg' | head -n 1)
-  [[ -z $value ]] || fail "\`$(ps -o comm= -p "$value")\` is still at work, as process $value."
+  [[ -z $value ]] || fail "\`$(ps -o comm= -p "$value")\` is still working, as the process $value. Wait until it has finished, and check again."
   value=$(dpkg-query -W -f '${db:Status-Abbrev}|${Package}\n' | awk -F '|' '$1 !~ /^(ii|hi|rc|un|pn) *$/ { print $2 }')
   [[ -z $value ]] ||
-    fail "An installation was interrupted. $(wc -l <<< "$value") packages are only half set up, \`$(head -n 1 <<< "$value")\` among them."
+    fail "An installation was interrupted, so $(wc -l <<< "$value") packages are not completely installed. One of them is \`$(head -n 1 <<< "$value")\`. Run \`sudo dpkg --configure -a\` to finish the work."
   apt-cache policy | grep -q /srv/mirror ||
-    fail "\`apt\` has no list of what gull's source offers, so it cannot say what is new."
+    fail "\`apt\` has no list of the packages in the source, so it does not know which updates there are. Run \`sudo apt update\`."
   waiting=$(apt list --upgradable 2>/dev/null | sed -n 's|/.*||p' | sort)
   held=$(apt-mark showhold | sort)
   value=$(comm -12 <(echo "$held") <(echo "$waiting") | head -n 1)
   if [[ -n $waiting && $(comm -13 <(echo "$held") <(echo "$waiting")) ]]; then
     line=$(grep -m 1 -xE 'openssl|sudo|openssh-server' <<< "$waiting" || head -n 1 <<< "$waiting")
     value=$(wc -l <<< "$waiting")
-    ((value > 1)) && line="$value, \`$line\` among them" || line="\`$line\`"
-    fail "\`apt list --upgradable\` still names $line.$(
-      grep -qs '^Upgrade:' /var/log/apt/history.log || echo " So far no upgrade has run: \`/var/log/apt/history.log\` has none.")"
+    ((value > 1)) && line="$value packages, and one of them is \`$line\`" || line="the package \`$line\`"
+    fail "There are still updates for $line. Run \`sudo apt upgrade\`, and wait until it has finished.$(
+      grep -qs '^Upgrade:' /var/log/apt/history.log || echo " If you have already done this, you have probably reloaded the page since then. This brings gull back to the state at the beginning of the lesson.")"
   elif [[ -n $waiting ]]; then
-    fail "\`$value\` is held at \`$(dpkg-query -W -f '${Version}' "$value")\`, and gull's source has a newer one. Neither an upgrade of yours nor an automatic one touches a package that is held."
+    fail "There is an update for \`$value\`, but this package is still on hold, so nobody installs the update. Release it with \`sudo apt-mark unhold $value\`, and then start the automatic update with \`sudo systemctl start apt-daily-upgrade\`."
   fi
-  [[ -z $held ]] || fail "\`$(head -n 1 <<< "$held")\` is up to date, but it is still held. Its next update will not come."
+  [[ -z $held ]] || fail "\`$(head -n 1 <<< "$held")\` is up to date, but it is still on hold. So it would not get its next update. Release it with \`sudo apt-mark unhold $(head -n 1 <<< "$held")\`."
 
-  stage "No program works with a file that was replaced"
+  stage "No program uses an old file any more"
   old=$(outdated)
   while read -r pid file; do
     # Its process may have ended since.
     [[ -n $pid && -e /proc/$pid ]] || continue
     case $(ps -o comm= -p "$pid") in
       systemd-logind) waits=$pid ;;
-      sshd-*) fail "A login by SSH, process $pid, is from before the upgrade and still has the old \`$file\` in memory. It keeps it until it ends." ;;
+      sshd-*) fail "Somebody is logged in over SSH since before the upgrade. The process $pid of this connection still uses the old \`$file\`. Log out and in again." ;;
       *) [[ $pid == 1 ]] || list+="${list:+, }$(called "$pid")" ;;
     esac
   done <<< "$old"
   file=$(awk 'NR == 1 { print $2 }' <<< "$old")
   if [[ $list == '`(sd-pam)`'* && $list != *,* ]]; then
-    fail "$list still has the old \`$file\` in memory. It is the second process of \`user@1000.service\`, the systemd that looks after your login."
+    fail "The process $list still uses the old \`$file\`. It belongs to the \`systemd\` of your login. Run \`sudo systemctl restart user@1000\`."
   elif [[ -n $list ]]; then
-    fail "These have been running since before the upgrade and still have files in memory that no longer exist, such as the old \`$file\`: $list$(
-      grep -q '^1 ' <<< "$old" && echo ", and \`systemd\` itself (1)").$(
-      [[ ! -x /usr/sbin/needrestart ]] || echo " \`needrestart\` is there and finds them too, but to list them restarts nothing.")"
+    fail "These processes were started before the upgrade, and they still use old files, for example the old \`$file\`: $list$(
+      grep -q '^1 ' <<< "$old" && echo ", and \`systemd\` itself (1)"). Restart their services, or restart the whole computer with \`sudo reboot\`.$(
+      [[ ! -x /usr/sbin/needrestart ]] || echo " \`sudo needrestart -r l\` shows you the commands, but it does not run them.")"
   elif grep -q '^1 ' <<< "$old"; then
-    fail "The services have the new files, but process 1 has not: \`systemd\` itself still works with the old \`$file\`. Its number and its age are those of the start of gull."
+    fail "The services use the new files now, but the process 1, which is \`systemd\` itself, still uses the old \`$file\`. Run \`sudo systemctl daemon-reexec\`."
   fi
 
-  stage "The settings ask for updates every day"
+  stage "The settings of apt ask for updates every day"
   value=$(dpkg-query -W -f '${db:Status-Abbrev}' unattended-upgrades 2>/dev/null)
-  [[ $value == ?i* ]] || fail "The package \`unattended-upgrades\` is not installed any more. It has the program that does the work."
+  [[ $value == ?i* ]] || fail "The package \`unattended-upgrades\` is not installed any more. It contains the program that installs the updates. Install it with \`sudo apt install unattended-upgrades\`."
   value=$(setting APT::Periodic::Enable)
-  [[ ${value:-1} != 0 ]] || fail "\`APT::Periodic::Enable\` is \`0\`. That switches off everything that \`apt\` does by itself."
+  [[ ${value:-1} != 0 ]] || fail "The setting \`APT::Periodic::Enable\` is \`0\`. This switches off everything that \`apt\` does by itself. Look for it in the files in \`/etc/apt/apt.conf.d\`."
   for key in Update-Package-Lists Unattended-Upgrade; do
     value=$(setting APT::Periodic::$key)
     next=$(seconds "$value")
-    ((next > 0)) || fail "\`APT::Periodic::$key\` is \`${value:-not set}\`. For \`apt\` that means never."
-    ((next <= 86400)) || fail "\`APT::Periodic::$key\` is \`$value\`: once in $((next / 86400)) days."
+    ((next > 0)) || fail "The setting \`APT::Periodic::$key\` is \`${value:-(not set)}\`, which means never. It should be \`1\`, which means every day."
+    ((next <= 86400)) || fail "The setting \`APT::Periodic::$key\` is \`$value\`, so this happens only every $((next / 86400)) days. It should be \`1\`, which means every day."
   done
 
-  stage "Both timers are on, now and after the next start"
+  stage "Both timers are running"
   for unit in apt-daily.timer apt-daily-upgrade.timer; do
     while IFS='=' read -r key value; do is[$key]=$value; done < <(systemctl show -p ActiveState -p UnitFileState -p NextElapseUSecRealtime $unit)
     if [[ ${is[ActiveState]} != active ]]; then
-      line="\`$unit\` is \`${is[ActiveState]}\`, so nothing starts \`${unit%.timer}.service\`."
+      line="The timer \`$unit\` is \`${is[ActiveState]}\`, so nobody starts \`${unit%.timer}.service\`."
       [[ $(systemctl is-enabled unattended-upgrades.service 2>/dev/null) != enabled ]] ||
-        line+=" \`unattended-upgrades.service\` is enabled, but its description is \`$(systemctl show -p Description --value unattended-upgrades.service)\`: it waits for gull to be switched off."
-      [[ ${is[UnitFileState]} != enabled ]] || line+=" It is enabled for the next start of gull, and nobody has started it now."
-      fail "$line"
+        line+=" You have enabled \`unattended-upgrades.service\`, but in spite of its name this service does something else: it waits until the computer is switched off, so that a running update is not interrupted."
+      [[ ${is[UnitFileState]} != enabled ]] || line+=" It is enabled, so it will start with the computer, but it is not running now."
+      fail "$line Run \`sudo systemctl enable --now $unit\`."
     fi
-    [[ ${is[UnitFileState]} == enabled ]] || fail "\`$unit\` is on now, but its unit file is \`${is[UnitFileState]}\`. After the next start of gull it is off."
-    # Empty while the service is at work: then the timer has no next run yet.
+    [[ ${is[UnitFileState]} == enabled ]] || fail "The timer \`$unit\` is running now, but it would not start with the computer, because it is \`${is[UnitFileState]}\`. Run \`sudo systemctl enable $unit\`."
+    # Empty while the service is working. Then the timer has no next time yet.
     next=${is[NextElapseUSecRealtime]}
     next=$(date -d "${next:-now}" +%s)
-    ((next - $(date +%s) <= 2 * 86400)) || fail "\`$unit\` is on, but its next run is only on $(date -d "@$next" '+%-d %B %Y at %H:%M')."
+    ((next - $(date +%s) <= 2 * 86400)) || fail "The timer \`$unit\` is running, but its next start is only on $(date -d "@$next" '+%-d %B %Y at %H:%M'). It should start every day."
   done
 
-  stage "Updates from gull's source are allowed"
+  stage "Updates from the source of gull are allowed"
   value=$(allowed)
   case $value in
-    broken*) fail "\`unattended-upgrade\` stops with an error at the pattern \`${value#broken }\`. Each part of a pattern has the form \`keyword=value\`." ;;
+    broken*) fail "\`unattended-upgrade\` cannot read the pattern \`${value#broken }\` and stops with an error. Each part of a pattern has the form \`keyword=value\`, for example \`origin=Course\`." ;;
     no*)
       line=$(apt-config dump 2>&1 | sed -n "s/^N: Ignoring file '\([^']*\)'.*/\1/p" | head -n 1)
-      [[ -z $line ]] || fail "\`apt\` passes over \`/etc/apt/apt.conf.d/$line\`. It reads names without a dot, and names that end in \`.conf\`."
+      [[ -z $line ]] || fail "\`apt\` ignores the file \`/etc/apt/apt.conf.d/$line\` because of its name. The name should have no dot, or it should end in \`.conf\`."
       line=$(grep -lis '^[^/#]*course' /etc/apt/apt.conf.d/* /etc/apt/apt.conf | head -n 1)
-      fail "In gull's source stands \`Origin: $(sed -n 's/^Origin: //p' /srv/mirror/InRelease)\`, and none of these fits it: ${value#no }.${line:+ \`$line\` has something about it, but not in a way that fits.}"
+      fail "The origin of the source of gull is \`$(sed -n 's/^Origin: //p' /srv/mirror/InRelease)\`, but the program accepts only these patterns: ${value#no }.${line:+ There is something similar in \`$line\`, but it is not exactly the same. Capital letters matter here.}"
       ;;
   esac
 
-  [[ -z $waits ]] || note "\`systemd-logind\` ($waits) still has the old library. It gets the new one when gull starts the next time."
-  note "The next upgrade starts by itself on $(date -d "@$next" '+%-d %B at %H:%M')."
+  [[ -z $waits ]] || note "\`systemd-logind\` (process $waits) still uses the old library. This is all right. It gets the new one when gull is restarted the next time."
+  note "The next automatic update starts on $(date -d "@$next" '+%-d %B at %H:%M')."
 }

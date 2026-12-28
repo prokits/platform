@@ -1,4 +1,4 @@
-# fails at: Your station-api is in ~/.local/bin
+# fails at: Your own program is installed in ~/.local/bin
 # The right place, and root as the owner.
 as learner cp -r /usr/local/src/station "$HOME_L/station"
 cd "$HOME_L/station"

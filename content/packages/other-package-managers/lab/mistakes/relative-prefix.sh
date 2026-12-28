@@ -1,4 +1,4 @@
-# fails at: Your station-api is in ~/.local/bin
+# fails at: Your own program is installed in ~/.local/bin
 # A PREFIX that is not a path from /, so it is taken from the directory of the source.
 as learner cp -r /usr/local/src/station "$HOME_L/station"
 cd "$HOME_L/station"

@@ -1,4 +1,4 @@
-# fails at: With --check it names the address and the port
+# fails at: It prints the address and the port
 # The address is typed into the text. It is right until somebody changes the settings.
 as learner cp -r /usr/local/src/station "$HOME_L/station"
 cd "$HOME_L/station"

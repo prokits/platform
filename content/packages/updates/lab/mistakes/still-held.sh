@@ -1,4 +1,4 @@
-# fails at: No package waits for an update
+# fails at: All packages are up to date
 # One package was held for the test at the end, and nobody has let go of it.
 apt-mark hold tzdata
 # The upgrade in half the time, as in reference.sh. The next part has a time limit of its own.

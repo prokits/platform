@@ -8,10 +8,10 @@ export type FamilyId = "debian" | "redhat" | "alpine" | "arch";
 
 export const jobs: { id: Job; label: string }[] = [
   { id: "search", label: "Find a package" },
-  { id: "install", label: "Install it" },
-  { id: "owner", label: "Whose file is this?" },
-  { id: "files", label: "What is in a package?" },
-  { id: "remove", label: "Remove it" },
+  { id: "install", label: "Install a package" },
+  { id: "owner", label: "Find the package of a file" },
+  { id: "files", label: "List the files of a package" },
+  { id: "remove", label: "Remove a package" },
   { id: "upgrade", label: "Update everything" },
 ];
 
@@ -24,7 +24,7 @@ export const families: Family[] = [
     label: "Debian",
     tools: "apt, dpkg",
     where: "gull, Debian 13",
-    grammar: "`apt` works with the source, `dpkg` with what is installed.",
+    grammar: "`apt` finds and installs packages. `dpkg` answers questions about the packages that are installed.",
     jobs: {
       search: {
         command: "apt search NAME",
@@ -64,7 +64,7 @@ jq: /usr/bin/jq`,
       },
       remove: {
         command: "apt remove NAME",
-        note: "The two libraries stay until `apt autoremove`.",
+        note: "The two libraries that jq needed stay on the computer. `apt autoremove` removes them.",
         output: `learner@gull:~$ sudo apt remove jq
 The following packages were automatically installed and are no longer required:
   libjq1  libonig5
@@ -93,7 +93,7 @@ Summary:
     label: "Red Hat",
     tools: "dnf, rpm",
     where: "Fedora 45",
-    grammar: "`dnf` works with the source, `rpm` with what is installed.",
+    grammar: "`dnf` finds and installs packages, like `apt`. `rpm` answers questions about the packages that are installed, like `dpkg`.",
     jobs: {
       search: {
         command: "dnf search NAME",
@@ -108,7 +108,7 @@ Matched fields: name, summary
       },
       install: {
         command: "dnf install NAME",
-        note: "`-y` answers the question before it is asked.",
+        note: "`-y` answers yes to all questions.",
         output: `# dnf -y install jq
 [...]
 Installing:
@@ -148,7 +148,7 @@ Complete!`,
       },
       upgrade: {
         command: "dnf upgrade",
-        note: "Only the question was recorded, for two packages.",
+        note: "This recording only shows for which of two packages there is a newer version.",
         output: `# dnf -q check-upgrade openssl-libs curl
 Upgrades
 curl.x86_64         8.21.0-13.fc45 updates
@@ -161,11 +161,11 @@ openssl-libs.x86_64 1:4.0.4-1.fc45 updates`,
     label: "Alpine",
     tools: "apk",
     where: "Alpine 3.25",
-    grammar: "One tool for everything. It does not ask before it starts.",
+    grammar: "There is only one program, `apk`, for everything. It does not ask you before it starts.",
     jobs: {
       search: {
         command: "apk search NAME",
-        note: "`-e` takes the exact name only.",
+        note: "With `-e`, it finds only packages with exactly this name.",
         output: `# apk search -e jq
 jq-1.8.2-r0`,
       },
@@ -218,7 +218,7 @@ real	0m 0.59s
     label: "Arch",
     tools: "pacman",
     where: "Arch",
-    grammar: "`-S` goes to the source, `-Q` to what is installed, `-R` removes. The small letters say what to do there: `s` search, `o` owner, `l` list.",
+    grammar: "The capital letter says what you want to work with: `-S` the packages in the source, `-Q` the installed ones, and `-R` removes. The small letters say what to do: `s` searches, `o` finds the owner of a file, and `l` lists files.",
     jobs: {
       search: {
         command: "pacman -Ss NAME",
@@ -228,7 +228,7 @@ extra/jq 1.8.2-1
       },
       install: {
         command: "pacman -S NAME",
-        note: "`--noconfirm` answers the question before it is asked.",
+        note: "`--noconfirm` answers yes to all questions.",
         output: `# pacman -S --noconfirm jq
 [...]
 Package (2)      New Version  Net Change  Download Size
@@ -259,7 +259,7 @@ jq /usr/share/man/man1/jq.1.gz`,
       },
       remove: {
         command: "pacman -Rs NAME",
-        note: "Without the `s`, oniguruma would stay.",
+        note: "The `s` also removes the library oniguruma, which only jq needed.",
         output: `# pacman -Rs --noconfirm jq
 [...]
 oniguruma    6.9.10-3      -0.87 MiB
@@ -271,7 +271,7 @@ removing oniguruma...
       },
       upgrade: {
         command: "pacman -Syu",
-        note: "Written to a file, and only the totals printed.",
+        note: "The output is very long, so this recording shows only the last lines.",
         output: `# pacman -Syu --noconfirm > /tmp/up.log 2>&1; grep -E '^Packages|^Total|^Net' /tmp/up.log | cut -c1-150; tail -3 /tmp/up.log
 Total Download Size:    24.23 MiB
 Total Installed Size:  107.89 MiB
@@ -282,28 +282,28 @@ Net Upgrade Size:        2.39 MiB
   },
 ];
 
-/** The lines that the learner finds a family for. All of them can be looked up above. */
+/** The lines for which the learner has to find the family. All of them can be found in the table above. */
 export const lines: { text: string; from: FamilyId; why: string }[] = [
   {
     text: "/usr/bin/jq is owned by jq-1.8.2-r0",
     from: "alpine",
-    why: "`apk info -W`. Alpine counts its own editions of a version with `r0`, `r1` and so on.",
+    why: "This is Alpine, with the command `apk info -W`. You can see it at the end of the version: Alpine writes `r0`, `r1` and so on for its own packages of one version.",
   },
   {
     text: "jq-1.8.2-5.fc45.x86_64",
     from: "redhat",
-    why: "`rpm -qf`. An RPM says which release it was made for, here Fedora 45, and which processor.",
+    why: "This is Red Hat, with the command `rpm -qf`. The version also contains the release for which the package was made, `fc45` for Fedora 45, and the type of processor.",
   },
   {
     text: "/usr/bin/jq is owned by jq 1.8.2-1",
     from: "arch",
-    why: "`pacman -Qo`. The sentence is the same as Alpine's. Arch puts a space before the version, and there is no `r`.",
+    why: "This is Arch, with the command `pacman -Qo`. The sentence is nearly the same as in Alpine. But there is a space between the name and the version, and there is no `r`.",
   },
   {
     text: `The following packages were automatically installed and are no longer required:
   libjq1  libonig5`,
     from: "debian",
-    why: "`apt remove`. The commands of the other three took jq's library along. `apt` only tells you about it.",
+    why: "This is Debian, with the command `apt remove`. In the other three families, the library was removed together with jq. `apt` only tells you that it is not needed any more.",
   },
 ];
 

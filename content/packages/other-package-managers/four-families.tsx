@@ -30,11 +30,11 @@ function CopySheet() {
     <>
       <Button size="sm" variant="ghost" className="px-2.5" onClick={() => void copy()}>
         {said === "copied" ? <Check className="size-4 text-green" strokeWidth={2.75} aria-hidden /> : <Copy className="size-4" strokeWidth={2.25} aria-hidden />}
-        {said === "copied" ? "Copied" : said === "failed" ? "The browser refused" : "Copy all 24"}
+        {said === "copied" ? "Copied" : said === "failed" ? "Your browser did not allow it" : "Copy all 24 commands"}
       </Button>
       {/* Outside the button: a status inside would leave the button without a name. */}
       <span role="status" className="sr-only">
-        {said === "copied" ? "All 24 commands copied" : said === "failed" ? "The browser refused" : ""}
+        {said === "copied" ? "All 24 commands have been copied" : said === "failed" ? "Your browser did not allow it" : ""}
       </span>
     </>
   );
@@ -45,7 +45,7 @@ function WhoseLine() {
   const [round, setRound] = useState(0);
   const [answer, setAnswer] = useState<FamilyId | null>(null);
   const question = useRef<HTMLDivElement>(null);
-  const gate = useGate({ hint: "Find the family for all four lines." });
+  const gate = useGate({ hint: "Find the right family for all four outputs." });
   const line = lines[round];
   const last = round === lines.length - 1;
 
@@ -64,7 +64,7 @@ function WhoseLine() {
     <div className="px-4 py-4 sm:px-5">
       <div ref={question} tabIndex={-1} className="outline-none">
         <p id="whose-line" className="font-bold">
-          Which family printed this?
+          Which family does this output come from?
           <span className="tabular ml-2.5 text-sm font-semibold whitespace-nowrap text-ink-3">{`${round + 1} of ${lines.length}`}</span>
         </p>
         <pre className="mt-2.5 rounded-md bg-sunken px-4 py-3 font-mono text-[0.8125rem] leading-[1.65] wrap-anywhere whitespace-pre-wrap">{line.text}</pre>
@@ -97,7 +97,7 @@ function WhoseLine() {
       </div>
       {answer && !last && (
         <Button size="sm" variant="primary" className="mt-3" onClick={next}>
-          Next line
+          Next output
         </Button>
       )}
     </div>
@@ -112,7 +112,7 @@ export function FourFamilies() {
   const { command, output, note } = family.jobs[job];
 
   return (
-    <Stage title="Six jobs, four families" aspect="auto" backdrop="plain" toolbar={<CopySheet />} readouts={<WhoseLine />}>
+    <Stage title="Six tasks in four families" aspect="auto" backdrop="plain" toolbar={<CopySheet />} readouts={<WhoseLine />}>
       <div className="px-3 pt-3.5 pb-4 sm:px-5">
         <Segmented
           aria-label="Family"
@@ -124,7 +124,7 @@ export function FourFamilies() {
         <p className="mt-3 min-h-12 px-1 text-sm leading-relaxed text-ink-2">
           <CodeText text={family.grammar} />
         </p>
-        <ToggleGroup.Root type="single" orientation="vertical" value={job} onValueChange={(value) => value && setJob(value as Job)} aria-label="Job" className="mt-1.5 grid gap-0.5">
+        <ToggleGroup.Root type="single" orientation="vertical" value={job} onValueChange={(value) => value && setJob(value as Job)} aria-label="Task" className="mt-1.5 grid gap-0.5">
           {jobs.map(({ id, label }) => (
             <ToggleGroup.Item
               key={id}

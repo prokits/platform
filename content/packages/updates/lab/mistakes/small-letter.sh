@@ -1,4 +1,4 @@
-# fails at: Updates from gull's source are allowed
+# fails at: Updates from the source of gull are allowed
 # Large and small letters count.
 # The upgrade in half the time, as in reference.sh. The next part has a time limit of its own.
 printf '%s\n' 'Dir::Etc::parts "/dev/null";' 'DPkg::Options:: "--force-unsafe-io";' > /run/apt-quick.conf

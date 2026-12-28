@@ -1,4 +1,4 @@
-# fails at: Both timers are on, now and after the next start
+# fails at: Both timers are running
 # A unit with the right name and another job: it waits for gull to be switched off.
 # The upgrade in half the time, as in reference.sh. The next part has a time limit of its own.
 printf '%s\n' 'Dir::Etc::parts "/dev/null";' 'DPkg::Options:: "--force-unsafe-io";' > /run/apt-quick.conf

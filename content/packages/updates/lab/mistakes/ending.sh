@@ -1,4 +1,4 @@
-# fails at: Updates from gull's source are allowed
+# fails at: Updates from the source of gull are allowed
 # apt passes over a file with an ending that it does not know, and says so only in passing.
 # The upgrade in half the time, as in reference.sh. The next part has a time limit of its own.
 printf '%s\n' 'Dir::Etc::parts "/dev/null";' 'DPkg::Options:: "--force-unsafe-io";' > /run/apt-quick.conf
