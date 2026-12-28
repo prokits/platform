@@ -1,0 +1,422 @@
+import { WhichLocation } from "./which-location";
+
+<Lesson machine>
+
+<Step>
+
+Open the station's page in desk's browser. In the list below the page, one request has gone wrong. Select it, and read gull's answer:
+
+<DeskBrowser url="http://gull/" />
+
+<Quiz>
+
+Who has written this 404?
+
+<Option feedback="It does not know the path `/api/latest`, that is true. But nobody has asked it: it listens on gull's 127.0.0.1 alone, and the browser is on desk.">The station's API</Option>
+<Option feedback="The script runs in the browser and shows what it gets. A code comes from a server.">The page's script, `status.js`</Option>
+<Option correct>nginx, because it has no such file</Option>
+<Option feedback="Then there would be no code at all. A 404 means that a web server has answered.">Nobody: the request did not get through</Option>
+
+<Explain>
+
+nginx took `/api/latest` for the name of a file. On **gull**:
+
+```console
+learner@gull:~$ sudo tail -n 1 /var/log/nginx/error.log
+[...] open() "/var/www/station/api/latest" failed (2: No such file or directory), [...]
+```
+
+So the page works, the API works, and nginx does not know that they belong together.
+
+</Explain>
+
+</Quiz>
+
+For every request nginx decides, by the name in `Host` and by the path, whether a file answers or another program. At the end of this lesson you can say which, before you ask.
+
+<Reveal label="Why does the script not ask port 8080?">
+
+A browser on desk does not get there: the API listens on 127.0.0.1. You could open the port. But then the network would have a second door to gull, and somebody would have to guard it. The browser would object too. A page may read only from where it came from, with the same name and the same port, unless the other side permits more.
+
+If nginx passes the question on, there is one name and one open port.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A name, then a path
+
+On **gull**, `sudo nginx -T | less` shows every file that nginx reads its settings from. Go to the end with `G`:
+
+```nginx
+server {
+    listen 80;
+    server_name _;
+    root /var/www/station;
+    index index.html;
+}
+```
+
+A `server` is one site. The path of a request is added to `root`, and that is the file. `index` is for a path that ends with `/`. A second site, `try`, lies ready. Read it, and switch it on:
+
+```console
+learner@gull:~$ cat /etc/nginx/sites-available/try
+learner@gull:~$ sudo ln -s /etc/nginx/sites-available/try /etc/nginx/sites-enabled/
+learner@gull:~$ sudo nginx -t && sudo systemctl reload nginx
+```
+
+Both listen on port 80. nginx compares `Host` with each `server_name`. On **desk**:
+
+```console
+learner@desk:~$ curl -H 'Host: try' http://gull/
+This is the site try.
+```
+
+<Quiz>
+
+What does desk get with `Host: nonsense`, a name that neither site has?
+
+<Option feedback="Some site has to look for a file before it can miss one. Which would that be?">A 404</Option>
+<Option correct>The station's page</Option>
+<Option feedback="That was for a request with no `Host` at all. This one has a name, and nginx does not know it.">A 400, as without `Host`</Option>
+<Option feedback="When you switched it on does not matter. nginx reads the files in `sites-enabled` in the order of their names.">The site `try`, because it came last</Option>
+
+<Explain>
+
+If no name fits, the first `server` that nginx has read answers, and `station` comes before `try`. The `_` has nothing to do with it: it is a name that nobody asks for. With `listen 80 default_server;` you choose the site yourself.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The slash at the end
+
+In the site `try`, two locations pass requests on to the API:
+
+```nginx
+location /a/ {
+    proxy_pass http://127.0.0.1:8080;
+}
+location /b/ {
+    proxy_pass http://127.0.0.1:8080/;
+}
+```
+
+nginx then asks the API itself and hands the visitor the answer. A server that does this is a <Term def="A server that takes requests for other programs, passes them on and returns their answers. The visitor sees only this server.">reverse proxy</Term>. The API knows `/latest`, and nothing that begins with `/a` or `/b`.
+
+<Quiz>
+
+Which path gives desk a reading?
+
+<Option feedback="Here nothing stands after the port, so the path goes on as it came. The API is asked for `/a/latest`.">`/a/latest`</Option>
+<Option correct>`/b/latest`</Option>
+<Option feedback="The two differ in one character, and it decides which path the API is asked for.">Both</Option>
+<Option feedback="One of the two does take the front part of the path away.">Neither</Option>
+
+<Explain>
+
+If there is a path after the port, even a single `/`, it takes the place of what the location has matched: `/b/latest` becomes `/latest`. Without one, the path stays as it is. Try both on **desk**:
+
+```console
+learner@desk:~$ curl -i -H 'Host: try' http://gull/b/latest
+learner@desk:~$ curl -i -H 'Host: try' http://gull/a/latest
+HTTP/1.1 404 Not Found
+Server: nginx
+[...]
+Content-Type: text/plain
+[...]
+not found
+```
+
+`Server` says `nginx`, and yet this 404 is the API's: nginx puts its own name on every answer. Look at the words. nginx's own 404 is a page in HTML, and it leaves an `open()` in `error.log`. This one is plain text, and leaves nothing there.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Which location answers
+
+Several locations can fit the same path. Then nginx goes by these rules:
+
+1. `= /health` is for exactly this path, and wins at once.
+2. `/` and `/api/` are prefixes: they fit every path that begins with them. nginx keeps the longest in mind. If that one has `^~` in front, it wins now.
+3. Regular expressions have a `~`. nginx tries them in the order of the file, and the first that fits wins.
+4. If none fits, the prefix from rule 2 wins.
+
+<Try>Say for each path which location answers. Then switch on `^~`: one path ends somewhere else.</Try>
+
+<WhichLocation />
+
+<Reveal label="root, alias and try_files">
+
+`root` gets the whole path added to it. `alias` takes the place of what the location has matched, like the path in `proxy_pass`:
+
+```nginx
+location /days/ {
+    alias /var/lib/station/readings/;
+}
+```
+
+`/days/2026-12-25.csv` is then the file `/var/lib/station/readings/2026-12-25.csv`. With `root` nginx would look for `days/2026-12-25.csv` in that directory.
+
+`try_files $uri $uri/ =404;` says what to try, one after the other: the file, the directory, and then a 404. In many sites `/index.html` stands at the end in place of `=404`. Then every mistyped path gets the first page, and the code 200.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A mistake in the file
+
+nginx is two processes. On **gull**:
+
+```console
+learner@gull:~$ ps -o pid,user,cmd -C nginx
+  PID USER     CMD
+  742 root     nginx: master process /usr/sbin/nginx [...]
+  783 www-data nginx: worker process
+```
+
+The master is root. It opens port 80 and reads the settings. The worker answers visitors, and may do no more than `www-data`. At a `reload` the master starts a new worker, and the old one finishes what it has begun.
+
+Now take a semicolon out of the site `try`, and leave `nginx -t` out this once:
+
+```console
+learner@gull:~$ sudo sed -i 's/server_name try;/server_name try/' /etc/nginx/sites-available/try
+learner@gull:~$ sudo systemctl reload nginx
+```
+
+<Quiz>
+
+What does desk get from `http://gull/` after this?
+
+<Option feedback="A `reload` does not end nginx. The master reads the files first, while the old worker goes on.">Nothing: nginx has ended</Option>
+<Option feedback="nginx takes all of its files or none. It does not leave one site out.">The page, but the site `try` is gone</Option>
+<Option correct>The page, as before</Option>
+<Option feedback="A code of 500 comes with a request that fails. Here no request fails.">A 500, until the mistake is mended</Option>
+
+<Explain>
+
+`systemctl` says that the job has failed, and the old worker goes on with the old settings. Now a `restart`, which ends nginx first:
+
+```console
+learner@gull:~$ sudo systemctl restart nginx
+Job for nginx.service failed [...]
+learner@desk:~$ curl http://gull/
+curl: (7) Failed to connect to gull port 80 [...]
+```
+
+Nobody gets the page now. `nginx -t` names the file and the line. Put the semicolon back, and **start** nginx:
+
+```console
+learner@gull:~$ sudo sed -i 's/server_name try$/server_name try;/' /etc/nginx/sites-available/try
+learner@gull:~$ sudo nginx -t && sudo systemctl start nginx
+```
+
+With `nginx -t &&` in front, neither can happen.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="One worker for everybody">
+
+Web servers used to keep one process or thread for each connection. In 1999 Dan Kegel coined the term C10k for what comes after that, and his page asks: "It's time for web servers to handle ten thousand clients simultaneously, don't you think? After all, the web is a big place now." Igor Sysoev began nginx in 2002 to solve this, and published it in 2004: a few workers, each with thousands of connections. {/* F-A82 */} gull has one worker, and Debian allows it 768: `grep worker_ /etc/nginx/nginx.conf`.
+
+In April 2025 a third of all websites ran on nginx, more than on any other server. Of the million busiest it had a fifth in November 2026, behind Cloudflare. {/* F-A83 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## In the API's place
+
+What does nginx ask the API? Stop the API, and let `nc` listen in its place. On **gull**:
+
+```console
+learner@gull:~$ sudo systemctl stop station-api
+learner@gull:~$ nc -dl 127.0.0.1 8080 &
+```
+
+Then ask on **desk**:
+
+```console
+learner@desk:~$ curl -i -H 'Host: try' http://gull/b/latest
+```
+
+desk waits. Let it, and look at **gull**'s terminal:
+
+```text
+GET /latest HTTP/1.0
+Host: 127.0.0.1:8080
+Connection: close
+User-Agent: curl/8.14.1
+Accept: */*
+```
+
+Nothing here says that desk has asked. For the API, every visitor is nginx, at 127.0.0.1. Two lines beside `proxy_pass` change that:
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+```
+
+The second adds the visitor's address to the header `X-Forwarded-For`, after whatever stands there already.
+
+<Quiz>
+
+With these lines in place, desk sends a header of its own: `X-Forwarded-For: 127.0.0.1`. What does the API get?
+
+<Option feedback="nginx adds the address that it sees itself, whatever the visitor claims.">`127.0.0.1`</Option>
+<Option feedback="So it would be with `$remote_addr` in the second line. This one keeps what the visitor has sent, and adds to it.">`10.20.0.3`</Option>
+<Option correct>`127.0.0.1, 10.20.0.3`</Option>
+<Option feedback="nginx does not check what the header says.">Nothing: nginx refuses the request</Option>
+
+<Explain>
+
+Anybody can write anything into this header. Only the last entry is from your own nginx, so only that one is worth as much as the address in nginx's log. And if visitors could reach the API without nginx, even the last entry would be theirs.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## 502 and 504
+
+After a minute desk has an answer:
+
+```text
+HTTP/1.1 504 Gateway Time-out
+```
+
+`nc` took the question and said nothing. nginx has given up, and `nc` has ended with that. Now nobody listens on port 8080. On **desk**, ask again, and then for the page:
+
+```console
+learner@desk:~$ curl -i -H 'Host: try' http://gull/b/latest
+HTTP/1.1 502 Bad Gateway
+[...]
+learner@desk:~$ curl http://gull/
+```
+
+Both times nginx is well: it has answered you. The program behind it is ill, and nginx's word for that one is `upstream`. `sudo grep upstream /var/log/nginx/error.log` gives both reasons.
+
+| What you see | Where to look |
+| --- | --- |
+| 502 | Does the program behind nginx run? Its state, its journal |
+| 504 | It runs. What keeps it from answering? |
+| 404, nginx's page | `error.log`: which file did nginx look for? |
+| 404, other words | Which path does the program get? |
+| 403 | May `www-data` read the file? Has the directory an index? |
+| No code | nginx itself, or the way to it |
+
+<Quiz>
+
+Visitors see `no data` on the station's page, and `/api/latest` gives a 502. What do you do first?
+
+<Option feedback="nginx has answered, so it runs. A restart of nginx does not start the API.">Restart nginx</Option>
+<Option correct>`systemctl status station-api`</Option>
+<Option feedback="If nginx were looking for a file, the code would be 404.">Look for the file in `/var/www/station`</Option>
+<Option feedback="A code has come back from gull, so the way there and back is good.">`ping gull`</Option>
+
+<Explain>
+
+502: nobody takes the question, or the connection breaks off without an answer. The unit's state and its journal say why.
+
+</Explain>
+
+</Quiz>
+
+Tidy up on **gull** before you go on:
+
+```console
+learner@gull:~$ sudo systemctl start station-api
+learner@gull:~$ sudo rm /etc/nginx/sites-enabled/try
+learner@gull:~$ sudo nginx -t && sudo systemctl reload nginx
+```
+
+</Step>
+
+<Step>
+
+## Give the page its wind
+
+Now the station's own site, `/etc/nginx/sites-available/station` on **gull**.
+
+When everything else is right, the check stops the API for a moment to see that the page stays. Then it starts it again.
+
+<TaskCheck lab="wind">
+
+On desk, `http://gull/` shows the wind. Every path below `/api/` goes to the API, and a wrong one gets the API's own `not found`. Everything else still comes from the files. The API listens on 127.0.0.1 alone.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The site has no `location` yet. Which beginning of a path is for the API? And what should be left of `/api/latest` when it arrives there?</Hint>
+
+<Hint>On desk, `curl -i http://gull/api/latest` tells you how far you are. A 404 in HTML: nginx still looks for a file. `not found` in plain text: the API is asked for the wrong path. If nothing has changed at all, has nginx read the file again?</Hint>
+
+<Hint>
+
+Open the file with `sudoedit /etc/nginx/sites-available/station`, and put this after the line with `index`, before the last brace:
+
+```nginx
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+```
+
+Then `sudo nginx -t && sudo systemctl reload nginx`.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## The harbour reads the wind
+
+Open the page on desk again. This time the script gets its answer:
+
+<DeskBrowser url="http://gull/" gate="reading" />
+
+<Reveal label="Who still reads no data">
+
+Try a browser for the terminal, on **desk**: `w3m -dump http://gull/`. It shows the text of the page and runs no scripts, so `no data` is all it finds. Other programs that only fetch the page see the same.
+
+</Reveal>
+
+<Recap>
+
+- The name in `Host` chooses the `server`, the path chooses the `location`, and that says which file or which program answers.
+- With a path at the end of `proxy_pass`, even only `/`, what the location has matched is replaced. Without one, nothing is.
+- `nginx -t && systemctl reload`: a mistake never reaches the visitors.
+- 502 and 504 come from a healthy nginx. The program behind it is down, or silent.
+
+</Recap>
+
+The harbour can read the wind now, and so can everybody on the way there: the page and the readings travel in clear text. And how does the harbour know that it is gull's page, and not one that somebody in between has written? <See item="web-and-tls/tls" start /> is about both.
+
+</Step>
+
+</Lesson>
