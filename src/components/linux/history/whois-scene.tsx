@@ -9,12 +9,12 @@ import { Block, Process, Slab, Words } from "./scene";
 
 /** The calls of whois.c in 4.2BSD, in its order, and what each one does. F-U52 */
 const STEPS = [
-  { code: "hp = gethostbyname(host);", said: "Find the machine called sri-nic. The library looks the name up in a file, /etc/hosts, and returns its address." },
-  { code: "s = socket(hp->h_addrtype, SOCK_STREAM, 0, 0);", said: "Ask the kernel for one end of a connection. What comes back is a file descriptor, a small number, as if whois had opened a file." },
-  { code: 'sp = getservbyname("whois", "tcp");', said: "Find the port. The service’s name is in another file, /etc/services, and its number is 43." },
-  { code: "connect(s, &sin, sizeof (sin), 0)", said: "Reach the other machine. The two kernels make the connection, and from here on they number, check and resend what is lost." },
-  { code: 'fprintf(sfo, "%s\\r\\n", *argv);', said: "Send one line, the name to look for, with the same function that writes to a file or to the terminal." },
-  { code: "while ((c = getc(sfi)) != EOF)", said: "Read characters until the end. The server closes its side when it has answered, and whois sees the end of a file." },
+  { code: "hp = gethostbyname(host);", said: "The program wants to talk to a computer with the name sri-nic, so it needs its address. In 1983, all names and addresses are in the file /etc/hosts. This call looks there and returns the address." },
+  { code: "s = socket(hp->h_addrtype, SOCK_STREAM, 0, 0);", said: "The program asks the kernel for a socket, which is one end of a connection. It gets back a small number, here 3, as if it had opened a file. The other end does not exist yet." },
+  { code: 'sp = getservbyname("whois", "tcp");', said: "A computer can offer several services, so each of them has a number, which is called a port. The numbers are in the file /etc/services. The service whois has the number 43." },
+  { code: "connect(s, &sin, sizeof (sin), 0)", said: "Now the kernel connects the socket with port 43 of the other computer. From here on, the two kernels look after the connection. If something gets lost on the way, they send it again." },
+  { code: 'fprintf(sfo, "%s\\r\\n", *argv);', said: "The program sends its question. This is one line with the name of the person. It uses fprintf, the same function that writes into a file." },
+  { code: "while ((c = getc(sfi)) != EOF)", said: "The program reads the answer, one character after the other. When the server has sent everything, it closes the connection. For whois, this looks like the end of a file." },
 ];
 const [HOSTS, SOCKET, SERVICES, CONNECT, WRITE, READ] = [0, 1, 2, 3, 4, 5];
 
@@ -28,7 +28,7 @@ export function WhoisScene() {
 
   return (
     <Stage
-      title="A question for another machine, 1983"
+      title="A program asks another computer, 1983"
       aspect={640 / 390}
       aspectMobile={640 / 390}
       onReset={() => setStep(HOSTS)}
@@ -50,7 +50,7 @@ export function WhoisScene() {
               </li>
             ))}
           </ol>
-          <p className="min-h-24 text-[0.9375rem] leading-relaxed text-ink-2 sm:min-h-12">{STEPS[step].said}</p>
+          <p className="min-h-32 text-[0.9375rem] leading-relaxed text-ink-2 sm:min-h-18">{STEPS[step].said}</p>
           <div className="flex gap-3">
             <Button disabled={step === 0} onClick={() => setStep(step - 1)}>
               <ArrowLeft className="size-4" strokeWidth={2.5} aria-hidden />
@@ -63,7 +63,7 @@ export function WhoisScene() {
           </div>
         </div>
       }
-      caption="The calls in whois.c of 4.2BSD, in order. The program’s checks for errors, and a call to bind, are left out. The address is the one RFC 954 gives for sri-nic in 1985."
+      caption="These are the important lines of whois.c in 4.2BSD, in the right order. The tests for errors and one call, bind, are left out. The address of sri-nic is from a document of 1985, RFC 954."
     >
       <svg viewBox="0 0 640 390" className="block size-full" role="img" aria-label={`Step ${step + 1} of ${STEPS.length}. ${STEPS[step].said}`}>
         <Words lines={["Your machine"]} x={160} y={26} size={20} fill="var(--ink-2)" />

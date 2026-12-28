@@ -2,7 +2,11 @@ import { DocumentFile, DocumentPage, PipeScene } from "@/components/linux/histor
 
 <Article>
 
-{/* F-U08 */}
+Much of what you type at a Linux prompt is older than Linux. The sign `|`, the directory `/dev` and the command `cd` were all invented between 1969 and 1973 by a handful of people at one company. Their system was called Unix, and Linux was later written to behave like it.
+
+This article tells how Unix began. You do not need to remember the names or the dates. But when you know which problem somebody wanted to solve, many things on your screen stop looking strange.
+
+The story begins five years before Unix, with this page. Doug McIlroy, who worked at Bell Labs, the research laboratory of the American telephone company AT&T, wrote it in 1964. It is the last page of a memo about how computers should work. {/* F-U08 */}
 
 <DocumentPage
   title="Page 10 of a memo"
@@ -31,49 +35,57 @@ switching.
                               Oct. 11, 1964
 `}
   marks={[
-    { text: "coupling programs like garden hose", note: "Join small programs end to end, so that what one puts out is what the next takes in." },
-    { text: "the way of IO also", note: "Input and output should work like this too: a program should not care what is at the other end." },
-    { text: "private system components", note: "Anyone should be able to try their own version of a part of the system." },
+    { text: "coupling programs like garden hose", note: "You can screw two pieces of garden hose together. In the same way, it should be possible to connect two programs, so that the second one receives what the first one produces." },
+    { text: "the way of IO also", note: "IO stands for input and output. It should work in the same way: a program should not need to know what is at the other end." },
+    { text: "private system components", note: "Everybody should be able to try their own version of a part of the system." },
   ]}
-  caption="Typed as the original is, with its slips. Dennis Ritchie kept this page on his office wall."
+  caption="Typed as the original is, with its mistakes. Dennis Ritchie, whom you will meet in a moment, kept this page on the wall of his office."
   source="https://9p.io/who/dmr/mdmpipe.pdf"
 />
 
-When Doug McIlroy typed this, using a computer at Bell Labs mostly meant handing in a deck of punched cards and collecting a printout later. {/* F-U08 */} Point 1 asks for something quite different. It took eight years to get it, and today it is a single character: `sort names | uniq`.
+The first point is the important one. Today you can connect two programs with a single character. For example, `sort names | uniq` sorts a list and then removes the names that appear twice. In 1964 this was only a wish, and it took eight years until it came true. {/* F-U08 */}
 
-In between came a very ambitious operating system, the decision to abandon it, and a small replacement that nobody had asked for. This article is about what the small one took from the big one, what it left out, and how a pipe works inside.
+## Multics: one computer for everybody
 
-## A computer like the power company
+At that time, a computer filled a whole room, and most people never touched it. They punched their program into cards, handed in the cards, and collected a printed result some hours later. {/* F-U08 */}
 
-In November 1964, a month after the memo, Bell Labs joined MIT and General Electric in a project called Multics, the Multiplexed Information and Computing Service. {/* F-U33 */} Its designers wanted computing to be a utility. You would reach it from a terminal, as you reach the power station from a socket, and it "must run continuously and reliably 7 days a week, 24 hours a day in a way similar to telephone or power systems". One system should be "capable of meeting almost all of the present and near-future requirements of a large computer utility". {/* F-U33 */}
+In 1964, Bell Labs joined a project that wanted to change this. Its partners were the university MIT and the company General Electric. The project was called Multics, and its idea was that computing should become something like electricity or the telephone. You would have a terminal at your place, connect to a big central computer, and use as much computing as you need. The system "must run continuously and reliably 7 days a week, 24 hours a day in a way similar to telephone or power systems", as its designers wrote. {/* F-U33 */}
 
-Many of its ideas are now so ordinary that it is hard to see them as ideas. Files lived in directories inside other directories, in one tree. The program that reads your commands was an ordinary program, not part of the system's core. The system itself would be written in a high-level language, PL/I, when most operating systems were written in assembly language. {/* F-U33, F-U46 */}
+Multics had several ideas that everybody takes for granted today:
 
-It was also very large. The General Electric 645 it ran on took up "as much space as an average home, cost millions of dollars, and ran at 435 KIPS", which is 435,000 instructions a second. The machine reached MIT only in 1967. {/* F-U33 */} Sam Morgan, who directed computing research at Bell Labs, said later: "It was becoming clear to people that Multics was an attempt to climb too many trees at once." {/* F-U34 */} In spring 1969 Bell Labs left. {/* F-U34 */}
+- Files are stored in directories, and directories can contain other directories, so that everything forms one tree.
+- The shell, which reads your commands, is an ordinary program. It is not a part of the core of the system.
+- The system is written in a programming language that people can read. Most systems were written in **assembly language**, where each line is one tiny instruction for one certain type of processor. {/* F-U33, F-U46 */}
 
-Multics was not a failure for everyone. MIT offered it as a service from that October, and other sites ran it for many years. {/* F-U33 */} But for one small group at Bell Labs the withdrawal meant losing something they used daily. Ken Thompson, Dennis Ritchie, McIlroy and Joe Ossanna had been "among the last Bell Laboratories holdouts actually working on Multics". It could not yet support many users, but it could support them, "albeit at exorbitant cost". Ritchie described what they would miss: {/* F-U01, F-U35 */}
+But the project was very large, and it took much longer than planned. The computer for it needed as much space as a house, cost millions of dollars, and arrived at MIT only in 1967. {/* F-U33 */} Sam Morgan, a director at Bell Labs, said later: "It was becoming clear to people that Multics was an attempt to climb too many trees at once." In the spring of 1969, Bell Labs left the project. {/* F-U34 */}
 
-> What we wanted to preserve was not just a good environment in which to do programming, but a system around which a fellowship could form. We knew from experience that the essence of communal computing, as supplied by remote-access, time-shared machines, is not just to type programs into a terminal instead of a keypunch, but to encourage close communication.
+Multics itself went on without them, and several places used it for many years. {/* F-U33 */} But a small group at Bell Labs had lost something that they liked very much. Ken Thompson, Dennis Ritchie, Doug McIlroy and Joe Ossanna had used Multics every day. {/* F-U01 */} It was not only a good place to write programs. Because all of them used the same computer at the same time, they could see each other's work and help each other. Ritchie wrote later what they wanted to keep: {/* F-U35 */}
 
-All through 1969 they asked the lab to buy a computer, and promised to write an operating system for it. The answer was never quite no and never yes. In retrospect, Ritchie wrote, it was "perfectly obvious" why: "we were asking the Labs to spend too much money on too few people with too vague a plan." {/* F-U35 */}
+> What we wanted to preserve was not just a good environment in which to do programming, but a system around which a fellowship could form.
 
-## A little-used PDP-7
+So in 1969 they asked Bell Labs several times to buy a computer, and offered to write a new system for it. The laboratory always refused. Years later, Ritchie understood why: "we were asking the Labs to spend too much money on too few people with too vague a plan." {/* F-U35 */}
 
-While they waited, they designed. Thompson, Ritchie and Rudd Canaday worked out a file system "on blackboards and scribbled notes". {/* F-U36 */} Thompson was also writing a game. Space Travel simulated the solar system, and you flew a ship around it and tried to land. On the lab's big computer the picture was jerky, and a game "cost about $75 for CPU time". So he found "a little-used PDP-7 computer with an excellent display processor", and he and Ritchie rewrote the game for that. {/* F-U02 */}
+## An old computer in a corner
 
-<Figure src="/media/linux/unix-history/multics-to-unix/pdp-7.webp" alt="A row of blue steel cabinets taller than a person, with a control panel of switches and lamps in the middle, two tape drives, a white desk and a separate teletype." caption="A PDP-7, this one in Oslo in 2005. The teletype on the right is its terminal. Photograph by Toresbe, CC SA 1.0." credit="https://commons.wikimedia.org/wiki/File:Pdp7-oslo-2005.jpeg" width={1201} height={949} maxWidth={560} />
+While they were waiting, Thompson, Ritchie and their colleague Rudd Canaday designed a file system on paper and on blackboards. {/* F-U36 */} A **file system** is the part of an operating system that decides how files and directories are stored on a disk.
 
-The PDP-7 had 8K words of memory, each of 18 bits: about 18 kilobytes. {/* F-U36 */} There was no software on it that Thompson wanted. Every line was written on the big computer and carried across on paper tape. Doing that for a game taught him the machine, and then he began to build the file system from the blackboard.
+At the same time, Thompson was working on a game. It was called Space Travel. You flew a spaceship through the solar system and tried to land on planets and moons. On the big computer of the laboratory, the picture was jerky, and one game cost about 75 dollars of computing time. So he looked for something cheaper and found an older computer that hardly anybody used, a PDP-7. It had a very good screen, and he and Ritchie wrote the game again for this machine. {/* F-U02 */}
 
-It is often said that Unix was written to play Space Travel. The order of events is right and the reason is not. What grew into Unix was the file system, and Ritchie explains how: "A file system without a way to exercise it is a sterile proposition". To test it, Thompson needed processes. To use those he needed programs "to copy, print, delete, and edit files, and of course a simple command interpreter (shell)". Once there was an assembler too, the paper tape stopped: "the system was able to support itself". {/* F-U03, F-U36 */} In 1970 Brian Kernighan suggested a name for it, "a somewhat treacherous pun on 'Multics'": Unix. {/* F-U05 */}
+<Figure src="/media/linux/unix-history/multics-to-unix/pdp-7.webp" alt="A row of blue steel cabinets taller than a person, with a control panel of switches and lamps in the middle, two tape drives, a white desk and a separate teletype." caption="A PDP-7. This one was photographed in Oslo in 2005. The machine on the right is its terminal, which printed on paper. Photograph by Toresbe, CC SA 1.0." credit="https://commons.wikimedia.org/wiki/File:Pdp7-oslo-2005.jpeg" width={1201} height={949} maxWidth={560} />
+
+The PDP-7 had about 18 kilobytes of memory. {/* F-U36 */} A single photo from your phone is more than a hundred times as large. There was hardly any software for it, so they wrote every line on the big computer and carried it over on paper tape. By writing the game, Thompson learned how the machine worked. Then he began to build the file system from the blackboard.
+
+You may read that Unix was written so that somebody could play Space Travel. The game did come first, but it is not what became Unix. The file system is. To test it, Thompson needed programs that work with files: programs to copy, print, delete and edit them. To start these programs, he needed a shell. And when he also had a program that translated his code on the PDP-7 itself, he did not need the big computer any more. Step by step, the test had become a complete operating system. {/* F-U03, F-U36 */}
+
+In 1970, their colleague Brian Kernighan suggested a name for it. It was a joke about the name "Multics", which begins with "multi", and "multi" means many. The new name sounds similar, but it begins with "uni", which means one: Unix. {/* F-U05 */}
 
 <Columns>
 
 <div>
 
-That file system would look familiar to you. Each file had an i-node, a small record of its size, its permissions and where its blocks were. A directory was a file that held names and i-node numbers. <See item="filesystem/inodes-and-links" start /> shows both on the lab machine, where they still work this way.
+You would recognise some parts of this first file system. For each file, it stored a small record with the size of the file, its permissions and its place on the disk. This record was called an i-node, and Linux still uses it under the same name. You will look at one in <See item="filesystem/inodes-and-links" start />.
 
-There were no paths like `/home/learner` yet, only plain names in the current directory. New directories could not be made while the system ran. {/* F-U36 */}
+Other parts were missing. There were no paths such as `/home/learner`. You could only use the names in your current directory. {/* F-U36 */}
 
 </div>
 
@@ -81,11 +93,18 @@ There were no paths like `/home/learner` yet, only plain names in the current di
 
 </Columns>
 
-### How to start a program, in 27 lines
+### How one program starts another
 
-At first there were exactly two processes, one for each terminal. {/* F-U17 */} To run a command, the shell loaded it over itself, and when the command ended the system loaded a fresh shell. That left no way to run two things at once from one terminal.
+At first, the system could run only two programs at the same time, one for each of its two terminals. {/* F-U17 */} When you typed a command, the program replaced the shell in the memory. When the program had finished, the system loaded the shell again.
 
-The new design took "a couple of days". At its centre was a call that makes a copy of the running process, `fork`. "In fact, the PDP-7's fork call required precisely 27 lines of assembly code." {/* F-U17 */} The source has survived on paper, and you can count them:
+Then the two found a better way, and needed only a few days to build it. The new method has two steps:
+
+1. The running program asks the system for a copy of itself. This is called **fork**, as in a fork in a road. Now there are two copies of the shell.
+2. The copy replaces itself with the new program. This is called **exec**.
+
+The first shell stays in the memory and waits, so it is there immediately when the command has finished. Linux still starts every program in exactly this way, and you will watch it in <See item="processes/process-basics" />.
+
+Ritchie was proud that `fork` needed only 27 lines of assembly language. {/* F-U17 */} The code has survived on paper. You do not have to understand it, but you can count the lines, and the four notes show you what the most important ones do:
 
 {/* F-U37 */}
 
@@ -124,44 +143,42 @@ The new design took "a couple of days". At its centre was a call that makes a co
    jmp sysexit
 `}
   marks={[
-    { text: "jms lookfor; 0", note: "Find a free place in the table of processes. If there is none, the next lines return an error." },
-    { text: "isz uniqpid", note: "Add 1 to a counter: the new process's number." },
-    { text: "jms dskswap; 07000", note: "Write the whole process out to disk. That copy is the parent. The one still in memory becomes the child." },
-    { text: "isz u.rq+8", note: "Make the child come back one instruction further on than the parent. That is how a program knows which of the two it is." },
+    { text: "jms lookfor; 0", note: "Look for a free place in the list of running programs. If there is none, the next two lines report an error." },
+    { text: "isz uniqpid", note: "Add 1 to a counter. The result is the number of the new process." },
+    { text: "jms dskswap; 07000", note: "Write the whole program from the memory to the disk. Now it exists twice: once on the disk and once in the memory." },
+    { text: "isz u.rq+8", note: "Let the copy continue one instruction later than the original. In this way, each of the two knows which one it is." },
   ]}
-  caption="Typed in from a paper listing. The label is line 0 here, so the last instruction is number 27. The transcribers' comments are left out."
+  caption="Copied from a paper listing. The first line is only a name, so it is line 0, and the last instruction is number 27."
   source="https://www.tuhs.org/cgi-bin/utree.pl?file=PDP7-Unix/sys/s3.s"
 />
 
-A new process therefore begins as a copy of the old one, and only then does it load a different program, with a second call, `exec`. Ritchie was frank about why they are separate. It was not a principle. Swapping a process out to disk already worked, so a copy was cheap to get, while a combined call "would have been considerably more complicated". {/* F-U17 */} Every command you run on Linux still starts in these two steps, and <See item="processes/process-basics" /> takes them one at a time.
+The new method had a surprising side effect: the command that changes the current directory did not work any more. It ran without an error, but afterwards the shell was still in the old directory. The reason was the copy. The command changed the directory of the copy, and then the copy ended. The shell itself had not moved. {/* F-U38 */} Ritchie described the solution:
 
-It broke one thing. "In the midst of our jubilation, it was discovered that the chdir (change current directory) command had stopped working." The command ran, changed directory perfectly, and ended. It had changed the directory of the copy: {/* F-U38 */}
+> It was necessary to make chdir a special command, executed internally within the shell.
 
-> this process promptly terminated and had no effect whatsoever on its parent shell! It was necessary to make chdir a special command, executed internally within the shell.
+This is still true today. Nearly every command that you type is a program in a file of its own, but `cd` is a part of the shell.
 
-This is why `cd` is not a program on any Unix system. It is part of the shell, and it has to be.
+## The patent department pays the bill
 
-## A word processor for the patent department
+The PDP-7 was old, and it was only borrowed. In 1970, the group asked for a new computer again, but this time they had learned something. They did not ask for money for an operating system. They promised a system "specifically designed for editing and formatting text", which the laboratory could really use, and the computer for it was much cheaper: a new model called PDP-11, for about 65,000 dollars. This time the answer was yes. {/* F-U39 */}
 
-The PDP-7 was borrowed and out of date. In early 1970 the group asked again for a computer, and this time the request was modest and concrete: a new PDP-11, for about $65,000, to make "a system specifically designed for editing and formatting text". {/* F-U39 */} It worked. The machine was ordered in May, but its disk came only in December. Until then it mostly "sat in a corner, enumerating all the closed Knight's tours on a 6×8 chess board". {/* F-U39 */}
+The new computer had 24 kilobytes of memory, and its disk had room for 512 kilobytes. {/* F-U06 */} Unix was written again for it, and now it had complete paths, with a `/` between the names, as you know them. {/* F-U39 */}
 
-The PDP-11 had 24K bytes of memory, 16K for the system and 8K for the program that was running, and a disk of 512K. {/* F-U06 */} The version written for it had what the first had lacked: full path names, with a `/` between the parts. By spring 1971 "no one had the slightest interest in scrapping Unix" for a mere word processor. {/* F-U39 */} To keep their promise, the group offered the lab's patent department a service for typing patent applications.
+To keep their promise, they looked for somebody who had to write a lot of text. The patent department of the laboratory wrote long applications in which every line needed a number. Unix could print these numbers, and the commercial system that the department wanted to buy could not. In the second half of 1971, three typists of this department began to use Unix. They were the first users who had not built it themselves. {/* F-U07, F-U39 */}
 
-Three typists moved in during the second half of 1971. The machine could number the lines of a page, as the Patent Office required, and the commercial system on offer could not. {/* F-U07, F-U39 */} It had no memory protection, so any program could overwrite the system, and the typists shared it with people who were writing one: "every test of a new program required care and boldness, because it could easily crash the system". {/* F-U39 */} The patent department stayed, and its approval helped pay for a bigger computer.
+It was a brave decision. The computer had no protection between programs, so a mistake in one program could stop everybody's work. "Every test of a new program required care and boldness", Ritchie remembered. {/* F-U39 */} But the patent department was happy, and its support helped the group to get a bigger computer.
 
-A system with users needs a manual. The first is dated 3 November 1971, {/* F-U26 */} and its pages have the headings `man` still prints: name, synopsis, description, bugs. The section on bugs was honest. Time was counted in sixtieths of a second in a 32-bit number, and the page remarks that this "is only about 2.5 years". {/* F-U18 */}
+A system with users needs a manual. The first one is dated 3 November 1971. {/* F-U26 */} Each command had a page with the same headings that you still see when you use the command `man`: name, synopsis, description, and even a section about known mistakes, called "bugs". {/* F-U18 */}
 
-### Devices with names
+### Why there is a directory `/dev`
 
-The tree of files held more than files. Ritchie takes credit for one idea in the design, "the idea of device files", {/* F-U47 */} and the paper of 1974 calls them "the most unusual feature of the UNIX file system": {/* F-U21, F-U47 */}
+One idea in this manual was unusual. A printer, a terminal or a tape drive had a name in the directory tree, just like a file. These names were collected in the directory `/dev`, which stands for devices. If a program wrote into such a file, the text did not go to the disk. It went to the device. Thompson and Ritchie called this "the most unusual feature of the UNIX file system". {/* F-U21, F-U47 */}
 
-> Special files are read and written just like ordinary disk files, but requests to read or write result in activation of the associated device.
+The advantage is that a program does not need to know anything about devices. For example, `cp` could copy a file to paper tape, although nobody had ever written a line about paper tape into `cp`. For the program, it was only another file name. This was the second half of McIlroy's first point: "the way of IO also".
 
-They were kept in a directory called `/dev`. "To punch paper tape, one may write on the file /dev/ppt." So `cp` could copy a file to paper tape although it had no code for that, and a file's permissions could protect a disk as they protect a letter. This is McIlroy's "way of IO": the program does not know what is on the other end.
+## How the pipe was invented
 
-## A hose for programs
-
-If a program does not know, somebody else can decide. Multics already allowed that. To send a listing to a file instead of the terminal, you typed: {/* F-U25 */}
+If a program does not know where its output goes, somebody else can decide it. On Multics, this was already possible, but it needed three commands. To write a list of files into the file `xx` instead of showing it on the terminal, you typed: {/* F-U25 */}
 
 ```text
 iocall attach user_output file xx
@@ -169,25 +186,37 @@ list
 iocall attach user_output syn user_i/o
 ```
 
-The same thing on Unix: {/* F-U25 */}
+The first line connects the output with the file, the second line prints the list, and the third line connects the output with the terminal again. On Unix, the same thing looks like this: {/* F-U25 */}
 
 ```text
 ls >xx
 ```
 
-Why did nobody do this on Multics? Ritchie's explanation is about people. The input and output system was written at Bell Labs and the shell at MIT, so "we didn't consider making changes to the shell (it was *their* program)". On Unix one person wrote both, and "when the right idea finally surfaced, it was a matter of an hour or so to implement it". {/* F-U40 */}
+You may ask why nobody had this idea for Multics. Ritchie thought that the reason was not technical. The shell of Multics was written at MIT, and the part for input and output was written at Bell Labs. Nobody wanted to change a program that belonged to the others. On Unix, Thompson had written both parts, so he could try the idea immediately. "It was a matter of an hour or so", wrote Ritchie. {/* F-U40 */}
 
-McIlroy still wanted his hose. For years he had argued that commands should be written like operators, with files on each side: `input sort paginate offprint`. The others found it interesting and did nothing. "What a failure of imagination!" wrote Ritchie. {/* F-U41 */} McIlroy did not give up, and he remembers how it ended: {/* F-U09 */}
+McIlroy still wanted his garden hose. For years he told the others that commands should be connected with each other, and he even suggested a notation for it. They found the idea interesting, but they did nothing. Later, Ritchie was annoyed about this: "What a failure of imagination!" {/* F-U41 */} But McIlroy did not give up, and this is how he remembers the end of the story: {/* F-U09 */}
 
-> In one feverish night Ken wrote and installed the pipe system call, added pipes to the shell, and modified several utilities, such as pr and ov [...], to be usable as filters. The next day saw an unforgettable orgy of one-liners as everybody joined in the excitement of plumbing.
+> In one feverish night Ken wrote and installed the pipe system call, added pipes to the shell, and modified several utilities [...] to be usable as filters. The next day saw an unforgettable orgy of one-liners as everybody joined in the excitement of plumbing.
 
-Ritchie dates that to 1972, and the oldest manual page for `pipe` to 15 January 1973. {/* F-U09, F-U42 */} Eight years after the memo, its first point was a system call.
+A "one-liner" is a single line in which several small programs work together. The next morning, everybody in the group was trying to build one. Ritchie says that this happened in 1972. {/* F-U09, F-U42 */}
 
-What did Thompson install? A pipe is a file with no name. The kernel makes it, and gives one program an end to write to and the other an end to read from. It is also small, so the two programs have to wait for each other, and the kernel sees to that. Here are the rules, from the kernel of 1973: {/* F-U43 */}
+### What happens inside a pipe
+
+A pipe is a small storage area that the kernel looks after. The **kernel** is the core of the operating system, which has control over the computer. One program writes into the pipe at one end, and another program reads from it at the other end. Both run at the same time.
+
+But what happens if one of them is faster? The pipe is small, so it can be full, and then the program that writes has to wait. If the pipe is empty, the program that reads has to wait. The kernel takes care of both cases. You can try it here:
 
 <PipeScene />
 
-This is the part of `writep` that keeps a quick writer from running away: {/* F-U43 */}
+The most important point is that the two programs know nothing about this. `ls` writes its output as always, and it does not notice that the kernel sometimes makes it sleep for a moment. This is why every program that reads and writes text can be used in a pipe, even if its author never thought of it. {/* F-U43 */}
+
+Before there were pipes, people used a temporary file: the first program wrote its complete output into a file, and then the second program read the file. This was slower, because the second program had to wait until the first one had finished. The complete output needed space on a very small disk, and somebody had to delete the file afterwards.
+
+You will use pipes a lot in <See item="text-processing/pipes" start />.
+
+<Reveal label="The code that makes a program wait">
+
+This is the part of the kernel of 1973 that deals with a full pipe. It is written in the language C: {/* F-U43 */}
 
 ```c
 if(ip->i_size1 == PIPSIZ) {
@@ -198,63 +227,65 @@ if(ip->i_size1 == PIPSIZ) {
 }
 ```
 
-If the file is at its full size, note that a writer is waiting, unlock the file, and sleep. When it wakes, try again. The reader has the mirror image, and neither program contains a word about waiting. `ls` writes and `pr` reads, as they would with a file on disk or a terminal. Compare the alternative, a temporary file: the second command could start only when the first had finished, the whole output would have to fit on a disk of 512K, and somebody would have to delete it.
+The first line asks whether the pipe has reached its full size. If it has, the kernel makes a note that somebody is waiting to write, and lets the program sleep. When the other program has read something, the kernel wakes the first one, and `goto loop` tries again from the beginning.
 
-The size has grown since then, and Linux keeps the data in memory and not on a disk. The rules are the same. <See item="text-processing/pipes" start /> watches them in a pipeline of your own.
+</Reveal>
 
-### From `>pr>` to `|`
+### Where the sign `|` comes from
 
-The notation took longer than the mechanism. The first version reused the signs for redirection. This is from the manual of the Third Edition: {/* F-U42 */}
+In the first version, a pipe looked different. People wrote it with the same sign as a redirection into a file: {/* F-U42 */}
 
 ```text
 ls >pr>
-ls >"pr -h 'My directory'">
 ```
 
-The first line lists the directory through `pr`, which adds page headings. The last `>` means "and then to the terminal", and without it you would make a file called `pr`. Arguments needed quotes. McIlroy says that the description took almost a page, and that Thompson changed it "to avoid the embarrassment of describing it in a big public talk". He proposed `|`, and "pipelines became describable in just four sentences". {/* F-U10 */}
+This line sent the list of files to the program `pr`, which prints page headings. The second `>` meant "and then to the terminal". If you forgot it, you got a file with the name `pr` instead. This was hard to explain, and the description in the manual filled almost a page. When Thompson had to present Unix in a big public talk, he did not want to explain it to the audience in this way. So he chose a sign of its own, `|`, and after that four sentences were enough. {/* F-U10 */}
 
-The same manual lists a bug: error messages "tend to be sent down the pipe and are sometimes lost altogether". {/* F-U42 */} That was fixed some years later, with a second output for errors only, and it is why you will one day type `2>`. <See item="text-processing/streams-and-redirection" start /> covers it.
+Pipes also changed the way in which people wrote programs. Before, a very small program was hardly worth the work. Now it was useful, because you could combine it with others. McIlroy said that this turned a practical trick into "a philosophy": write programs that do one thing, and that work together. {/* F-U11 */} Many of the small programs that you will use in this course were written in these years.
 
-Pipes changed what people wrote. A program that reads its input and writes its output, and does one thing in between, was now worth having even if it was tiny. McIlroy: pipes "elevated standard-in-standard-out design to the status of a 'philosophy'". {/* F-U11 */} And they came from the difference in size that Ritchie saw between the two systems. Multics could splice processing modules into a stream, but they had to be written specially. "The genius of the Unix pipeline is precisely that it is constructed from the very same commands used constantly in simplex fashion." {/* F-U41 */}
+## Unix in a language that people can read
 
-## A kernel in C
+One idea from Multics was still missing. Unix was written in assembly language, so nearly every line was made for one certain type of computer. Thompson had made a small programming language called B, and from 1971 on, Ritchie developed it further. The result was the language **C**. In the summer of 1973, they wrote the kernel again in C. {/* F-U15, F-U45 */}
 
-One idea of the Multics designers was put off: a high-level language. Unix was written in assembly language, first the PDP-7's and then the PDP-11's. Meanwhile Thompson made a small language called B, and from 1971 Ritchie turned it into C, with types that suited the PDP-11's bytes. In summer 1973 the kernel was rewritten in it. {/* F-U15, F-U45 */}
+The new kernel was about one third larger than the old one. But it was much easier to read and to change, and it could do more. "We consider this increase in size quite acceptable", they wrote. {/* F-U45 */}
 
-It came out about one third larger. In return it was easier to read and change, and it could now keep several programs in memory at once. "We consider this increase in size quite acceptable." {/* F-U45 */} The rewrite had a second effect that nobody had planned. Assembly language belongs to one make of computer, and most of a C program does not. When Unix met other machines, it could move to them. The same thing later let Linux leave the 386, as <See item="unix-history/linux-1991" /> tells.
+There was another advantage, which became really important only later. A program in assembly language runs on one type of computer. A program in C can be translated for many types. So Unix could move to other computers, and twenty years later the same was true for Linux, as you can read in <See item="unix-history/linux-1991" />.
 
-In July 1974 the journal of the Association for Computing Machinery printed "The UNIX Time-Sharing System", by Ritchie and Thompson. About 40 installations were running it. It could "run on hardware costing as little as $40,000, and less than two man years were spent on the main system software". The authors had an explanation: {/* F-U44 */}
+In July 1974, Ritchie and Thompson described Unix in a scientific journal. At that time, about 40 computers were running it. They wrote that it needed only a cheap computer, and that the most important parts were written in less than two years of work by one person. They also said why they thought that it was successful: {/* F-U44 */}
 
-> Perhaps paradoxically, the success of UNIX is largely due to the fact that it was not designed to meet any predefined objectives. [...] We have not been faced with the need to satisfy someone else's requirements, and for this freedom we are grateful.
+> Perhaps paradoxically, the success of UNIX is largely due to the fact that it was not designed to meet any predefined objectives.
 
-It is tempting to end there, with small as good and big as bad. The record is less tidy. Here is what came from Multics, by Ritchie's own account, next to what Unix did with it: {/* F-U46, F-U25 */}
+In other words: nobody had told them what to build. They built the system that they wanted to use themselves.
 
-| From Multics | In Unix |
+### What Unix owes to Multics
+
+It would be easy to say that the small project was good and the big one was bad. But this would not be fair, because most of the ideas came from the big one. This list follows what Ritchie himself wrote about it: {/* F-U46, F-U25 */}
+
+| Idea from Multics | What Unix did with it |
 |---|---|
-| A tree of files | Kept, once there were path names |
-| The process as the unit of work | Kept, and made cheap enough to start one for every command |
-| The shell as an ordinary program | Kept, "pared back to basics to fit in an 8K user space" |
-| Devices reached like files | Kept, as names in `/dev` |
-| Redirected output | Kept, and three commands became one character |
-| One way to address both memory and files | Left out |
-| A system written in a high-level language | Put off until 1973 |
+| Files in a tree of directories | It took over the idea. |
+| Every program runs as a process | It took over the idea, and made it so cheap that every command could have its own process. |
+| The shell is an ordinary program | It took over the idea, in a much smaller form. |
+| Devices are used like files | It took over the idea, with names in `/dev`. |
+| Output can go to another place | It replaced three commands by one character. |
+| The system is written in a readable language | It did this later, in 1973. |
 
-The big project had most of the ideas. The small one found out which of them could be had for 24K bytes, and its authors could change any part of it without asking another laboratory.
+The people of Unix knew these ideas from Multics. They chose the ones that would fit into 24 kilobytes, and because only a few people worked on the system, they could try every idea on the same day.
 
-What AT&T was allowed to do with such a system, and what happened when Berkeley got a copy, is the subject of <See item="unix-history/bsd-and-the-unix-wars" />.
+Soon, other people wanted to have Unix too. But a telephone company was not allowed to sell it, and this had consequences for many years. You can read about them in <See item="unix-history/bsd-and-the-unix-wars" />.
 
 <CourseTimeline title="1964 to 1974" item="unix-history/multics-to-unix" />
 
-## At your prompt
+## What you can still find on Linux
 
-- **One tree.** Everything on the lab machine is under `/`, as it was on the PDP-11. <See item="filesystem/the-tree" start /> walks through it.
-- **Devices.** `/dev` is still there, and `/dev/tty` still means the terminal you are typing in.
-- **The shell.** It is a program like any other, in a file, so you can start another one inside it. `cd` is part of it for the reason Ritchie gives.
-- **Pipes.** The character Thompson chose for a talk is the one you type.
+- **One tree.** All files on your Linux computer are below `/`, as they were on the PDP-11. You will walk through this tree in <See item="filesystem/the-tree" start />.
+- **Devices.** The directory `/dev` still exists. For example, `/dev/tty` is the terminal in which you are typing.
+- **The command `cd`.** It is still a part of the shell, for the reason that you have read here.
+- **Pipes.** You still write them with the sign that Thompson chose for his talk.
 
 <Callout tone="tip" title="Try it">
 
-Ask the shell what two commands are, on the lab machine:
+The command `type` tells you what kind of command a word is. Ask it about `cd` and about `uniq`, which removes repeated lines:
 
 ```console
 learner@gull:~$ type cd
@@ -265,7 +296,7 @@ learner@gull:~$ ls /dev | wc -l
 148
 ```
 
-One is part of the shell and the other is a file. The last line counts the devices, with two programs and a pipe.
+A "shell builtin" is a part of the shell. `uniq`, on the other hand, is a program in the file `/usr/bin/uniq`. The last line counts the names in the directory `/dev`: `ls` lists them, and `wc -l` counts the lines. So you have used one of the first pipes in this course.
 
 {/*
 Read on gull (snapshot core-start) with lab/session.mjs on 27 December 2026.
@@ -275,19 +306,19 @@ Read on gull (snapshot core-start) with lab/session.mjs on 27 December 2026.
 
 </Callout>
 
-## Check yourself
+## Check what you remember
 
 <Quiz>
 
-Why is `cd` part of the shell, and not a program of its own?
+Why is `cd` a part of the shell, and not a program of its own?
 
-<Option feedback="Speed has nothing to do with it. Most commands are separate programs, and they start quickly enough.">It would be too slow to start a program for it</Option>
-<Option correct>A program can change only its own current directory</Option>
-<Option feedback="Multics had a command for it too. The reason came with fork.">Multics did it that way</Option>
+<Option feedback="Speed is not the reason. Most commands are separate programs, and they start fast enough.">It would take too long to start a program for it</Option>
+<Option correct>A program can change only its own current directory, and not that of the shell</Option>
+<Option feedback="This problem appeared only when Unix began to start programs with fork.">The authors copied it from Multics</Option>
 
 <Explain>
 
-The shell runs a command in a new process. If `cd` were a separate program, it would change the directory of that process and end, and the shell would be where it was before.
+The shell starts a program as a new process. If `cd` were a program, it would change the directory of this new process and then end. Your shell would still be in the old directory.
 
 </Explain>
 
@@ -295,15 +326,15 @@ The shell runs a command in a new process. If `cd` were a separate program, it w
 
 <Quiz>
 
-In `ls | pr`, what happens if `pr` is much slower than `ls`?
+You connect two programs with a pipe, as in `ls | pr`. What happens if `pr` is much slower than `ls`?
 
-<Option feedback="The kernel never drops data in a pipe.">Some of the output of `ls` is lost</Option>
-<Option correct>`ls` sleeps when the pipe is full, until `pr` has caught up</Option>
-<Option feedback="That is how it would work with a temporary file. With a pipe both run at the same time.">`pr` starts when `ls` has finished</Option>
+<Option feedback="The kernel never throws away data in a pipe.">A part of the output of `ls` is lost</Option>
+<Option correct>When the pipe is full, `ls` has to wait until `pr` has read something</Option>
+<Option feedback="This is how it worked with a temporary file. With a pipe, both programs run at the same time.">`pr` starts when `ls` has finished</Option>
 
 <Explain>
 
-The pipe holds a fixed number of bytes. The kernel stops a writer that finds it full and wakes it when there is room again, and neither program has any code for it.
+A pipe has a fixed size. When it is full, the kernel lets the writing program sleep, and wakes it when there is space again. The programs do not need any code for this.
 
 </Explain>
 
@@ -311,15 +342,15 @@ The pipe holds a fixed number of bytes. The kernel stops a writer that finds it 
 
 <Quiz>
 
-Which of these did Unix *not* have from the start?
+Unix began in 1969. Which of these things came only later?
 
 <Option feedback="The shell was one of the first programs on the PDP-7.">A shell that is an ordinary program</Option>
-<Option feedback="The i-node was there on the PDP-7. Paths came later.">Files described by i-nodes</Option>
-<Option correct>A kernel written in C</Option>
+<Option feedback="The first file system already had i-nodes. The paths came later.">An i-node for each file</Option>
+<Option correct>A kernel in the language C</Option>
 
 <Explain>
 
-Unix began in 1969 in assembly language. C did not exist yet, and the kernel was rewritten in it in summer 1973.
+The first Unix was written in assembly language, because C did not exist yet. The kernel was written again in C in the summer of 1973. Because of this, Unix could later move to other types of computers.
 
 </Explain>
 

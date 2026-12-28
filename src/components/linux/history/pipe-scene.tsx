@@ -35,9 +35,9 @@ type Pipe = {
 function write(p: Pipe): Pipe {
   const now = { ...p, turn: p.turn + 1, who: "writer" as const };
   if (p.written === TOTAL) {
-    return { ...now, writer: "gone", reader: "running", line: "closef(fp);", said: "The writer has finished, and the kernel closes its end of the pipe." };
+    return { ...now, writer: "gone", reader: "running", line: "closef(fp);", said: "The writer has written everything and ends. The kernel closes its end of the pipe." };
   }
-  if (p.size === PIPSIZ) return { ...now, writer: "asleep", line: "sleep(ip+1, PPIPE);", said: "The pipe is full, so the kernel puts the writer to sleep." };
+  if (p.size === PIPSIZ) return { ...now, writer: "asleep", line: "sleep(ip+1, PPIPE);", said: "The pipe is full. The writer cannot write any more, so the kernel lets it sleep." };
   const woke = p.reader === "asleep";
   return {
     ...now,
@@ -45,15 +45,15 @@ function write(p: Pipe): Pipe {
     written: p.written + CHUNK,
     reader: "running",
     line: woke ? "wakeup(ip+2);" : "writei(ip);",
-    said: woke ? `The writer adds ${CHUNK} bytes and wakes the reader.` : `The writer adds ${CHUNK} bytes at the end.`,
+    said: woke ? `The writer puts ${CHUNK} bytes into the pipe, and the kernel wakes the reader.` : `The writer puts ${CHUNK} more bytes into the pipe.`,
   };
 }
 
 /** One call of `readp`. */
 function read(p: Pipe): Pipe {
   const now = { ...p, turn: p.turn + 1, who: "reader" as const };
-  if (p.offset < p.size) return { ...now, offset: p.offset + CHUNK, line: "readi(ip);", said: `The reader takes the next ${CHUNK} bytes.` };
-  if (p.writer === "gone") return { ...now, reader: "gone", line: "return;", said: "Nothing is left and nobody can write more. The reader gets 0 bytes: the end of the file." };
+  if (p.offset < p.size) return { ...now, offset: p.offset + CHUNK, line: "readi(ip);", said: `The reader takes the next ${CHUNK} bytes out of the pipe.` };
+  if (p.writer === "gone") return { ...now, reader: "gone", line: "return;", said: "The pipe is empty and the writer has ended. The reader gets 0 bytes, so it knows that nothing more will come." };
   const waiting = p.writer === "asleep";
   return {
     ...now,
@@ -62,7 +62,7 @@ function read(p: Pipe): Pipe {
     writer: "running",
     reader: "asleep",
     line: waiting ? "wakeup(ip+1);" : "sleep(ip+2, PPIPE);",
-    said: waiting ? "All read. The kernel empties the file, wakes the writer, and the reader sleeps." : "Nothing to read yet, so the kernel puts the reader to sleep.",
+    said: waiting ? "The reader has read everything. The kernel empties the pipe, wakes the writer, and lets the reader sleep." : "There is nothing to read yet, so the kernel lets the reader sleep.",
   };
 }
 
@@ -74,7 +74,7 @@ function step(p: Pipe, quicker: Quicker): Pipe {
   return who === "writer" ? write(p) : read(p);
 }
 
-const EMPTY: Pipe = { size: 0, offset: 0, written: 0, writer: "running", reader: "running", turn: 0, who: "writer", line: "pipe()", said: "The shell has made a pipe and started both programs." };
+const EMPTY: Pipe = { size: 0, offset: 0, written: 0, writer: "running", reader: "running", turn: 0, who: "writer", line: "pipe()", said: "The shell has created a pipe and has started both programs." };
 const after = (steps: number, quicker: Quicker) => Array.from({ length: steps }).reduce<Pipe>((p) => step(p, quicker), EMPTY);
 /** It opens with the pipe filling up and some of it read. */
 const START = after(9, "writer");
@@ -118,7 +118,7 @@ export function PipeScene() {
               <span className={cn("mr-2.5 rounded-xs px-1.5 py-0.5", pipe.who === "writer" ? "bg-accent-soft text-accent" : "bg-cyan-soft text-cyan")}>{pipe.line === "pipe()" ? "shell" : pipe.writer === "gone" && pipe.who === "writer" ? "exit" : pipe.who === "writer" ? "writep" : "readp"}</span>
               {pipe.line}
             </p>
-            <p className="mt-1.5 min-h-11 text-[0.9375rem] leading-snug text-ink-2 sm:min-h-0">{pipe.said}</p>
+            <p className="mt-1.5 min-h-16 text-[0.9375rem] leading-snug text-ink-2 sm:min-h-11">{pipe.said}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Button
@@ -141,9 +141,9 @@ export function PipeScene() {
               One step
             </Button>
             <div className="flex items-center gap-2.5 sm:ml-auto">
-              <span className="text-sm font-semibold text-ink-2">Quicker</span>
+              <span className="text-sm font-semibold text-ink-2">Faster program</span>
               <Segmented
-                aria-label="Which program is quicker"
+                aria-label="Which program is faster"
                 value={quicker}
                 onChange={setQuicker}
                 options={[
@@ -155,7 +155,7 @@ export function PipeScene() {
           </div>
         </div>
       }
-      caption={`The rules of dmr/pipe.c in the Fourth Edition. The pipe holds ${PIPSIZ.toLocaleString("en")} bytes. Here both programs move ${CHUNK} at a time, and the quicker one gets three turns to the other's one.`}
+      caption={`This is how the pipe worked in the Fourth Edition of Unix. It has room for ${PIPSIZ.toLocaleString("en")} bytes. In this scene, each step moves ${CHUNK} bytes, and the faster program gets three turns while the other one gets one.`}
     >
       <svg viewBox="0 0 640 400" className="block size-full" role="img" aria-label={`A pipe in the kernel holds ${pipe.size - pipe.offset} bytes that wait to be read. The writer is ${pipe.writer}, the reader is ${pipe.reader}.`}>
         <Slab x={30} y={196} w={580} h={172} />

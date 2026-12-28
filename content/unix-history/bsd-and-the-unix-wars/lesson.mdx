@@ -2,7 +2,7 @@ import { DocumentPage, SettledFiles, WhoisScene } from "@/components/linux/histo
 
 <Article>
 
-{/* F-U48 */}
+Unix was built at Bell Labs, which belonged to the American telephone company AT&T. You would expect that AT&T sold it. For more than ten years it did not, because it was not allowed to. The reason is the following sentence from 1956, which is thirteen years older than Unix. It is from an agreement between AT&T and the American government, which a court had confirmed: {/* F-U48 */}
 
 <DocumentPage
   title="Section V of a consent decree"
@@ -17,36 +17,38 @@ services incidental to the furnishing by AT & T or such
 subsidiaries of common carrier communications services.
 `}
   marks={[
-    { text: "enjoined and restrained", note: "Forbidden by a court. AT&T had agreed to it, to end a case about its monopoly without being split up." },
-    { text: "common carrier communications services", note: "Telephone and telegraph services whose prices the government regulates. An operating system is not one." },
+    { text: "enjoined and restrained", note: "This means: the court forbids it. AT&T had agreed to this in order to end a case in which the government accused the company of having a monopoly." },
+    { text: "common carrier communications services", note: "Telephone and telegraph services. AT&T was allowed to offer these, and nothing else. An operating system is something else." },
   ]}
-  caption="United States v. Western Electric, as a court quoted it in 1982. The gaps are that court’s."
+  caption="From the case United States v. Western Electric, as a court quoted it in 1982. The dots are in that quotation."
   source="https://law.justia.com/cases/federal/district-courts/FSupp/552/131/1525975/"
 />
 
-This sentence is older than Unix by thirteen years, and it shaped Unix as much as any line of code. AT&T owned Bell Labs, and so it owned the system that Thompson and Ritchie had built. {/* F-U48 */} It could use it, and it could license it. It could not go into the business of selling it.
+So AT&T could use Unix, and it could allow others to use it. But it could not build a business with it. This article tells what followed from this rule: how a university improved Unix and passed it on, how AT&T later wanted it back, and how the two sides met in court. In the same years, people at this university also invented the way in which programs talk to the internet, and every computer still uses it.
 
-This article follows the copies that went out under that rule. Berkeley got one, improved it, and sent it on. When the rule ended, AT&T wanted a product, and the two versions met first in the market and then in court. The same years produced the network interface that every program on your machine still uses.
+## A tape without any help
 
-## A telephone company with an operating system
+After Ritchie and Thompson had described Unix in public, many people asked for a copy. Bell Labs sent them a magnetic tape, and they paid only for the tape and the postage. {/* F-U22 */} Universities could have it from 1973. Two years later, companies could have it too, but they had to pay 20,000 dollars. {/* F-U22 */}
 
-People heard about Unix from the paper and asked for it. Bell Labs "shipped the system for the cost of media and shipping". {/* F-U22 */} Universities had licences from 1973. Companies could have one too, for US\$20,000. {/* F-U22 */} It is often said that Unix was given away. It was not: each copy came with a contract. What was unusual was the contents of the tape. Licensees "only received the source code, on an as-is basis". {/* F-U22 */} There was no support and no promise that it worked, but there was everything you needed to repair it.
+People often say that Unix was given away for free. This is not quite right, because everybody who got a copy had to sign a contract, which is called a **licence**. A licence says what you may do with a program. The unusual thing was something else. The tape contained the **source code**, which is the text that the programmers had written, and not only the finished programs. There was no help and no guarantee that anything would work. But everybody who had the source code could read how the system worked, and could repair it. {/* F-U22 */}
 
-So the users repaired it, and told each other how. The film shows the next twenty years in a minute, and the rest of the article takes them slowly.
+And this is what they did. The users repaired Unix, improved it, and told each other how. This short film shows what happened with Unix in the following twenty years. After that, the article goes through the story step by step.
 
-<Video src="/media/video/linux-unix-spreads.mp4" poster="/media/video/linux-unix-spreads.jpg" caption="How Unix spread, 1956 to 1994. Silent, 75 seconds." label="Tapes with Unix leave Bell Labs for universities. Berkeley stacks its own programs on top and sends tapes out too. AT&T is broken up and sells System V. Berkeley rewrites AT&T’s code, a lawsuit follows in 1992 and is settled in 1994, and in the meantime Linux has grown." />
+<Video src="/media/video/linux-unix-spreads.mp4" poster="/media/video/linux-unix-spreads.jpg" caption="How Unix spread, 1956 to 1994. The film has no sound and takes 75 seconds." label="Tapes with Unix leave Bell Labs for universities. Berkeley stacks its own programs on top and sends tapes out too. AT&T is broken up and sells System V. Berkeley rewrites AT&T’s code, a lawsuit follows in 1992 and is settled in 1994, and in the meantime Linux has grown." />
 
 ## Tapes from Berkeley
 
-Bob Fabry, a professor at the University of California at Berkeley, was in the room when Unix was first presented in 1973, and asked for a copy. "In January 1974, a Version 4 tape was delivered". {/* F-U49 */} It went onto a computer that three departments had bought together. Unix got eight hours, then the others got sixteen for a different system, and the shifts moved every day.
+One of the first people who asked was Bob Fabry, a professor at the University of California in Berkeley. His tape arrived in January 1974. Three departments of the university had bought a computer together, and Unix was allowed to run on it for eight hours each day. {/* F-U49 */}
 
-It crashed. Berkeley had a modem that could not answer the telephone by itself, so Ken Thompson would ring the machine room from New Jersey and have the student there "insert the phone into the modem; in this way Thompson was able to remotely debug crash dumps". {/* F-U49 */} The fault was a disk controller that did not do what its manual said. McKusick calls it the first example of the cooperation between the two places, and that cooperation is worth remembering when we come to the lawyers.
+At first it crashed again and again. Ken Thompson helped from the other side of the country. He called the computer room by telephone, and a student there put the telephone on the modem, which connected it with the computer. So Thompson could look for the mistake from New Jersey. It turned out that a part of the disk did not work as its manual said. {/* F-U49 */} At this time, the two places worked together as friends. Remember this when the lawyers appear.
 
 <Columns>
 
 <div>
 
-In 1975 Thompson came to Berkeley for a year to teach, and two new graduate students began to work on the system he installed: Chuck Haley and Bill Joy. {/* F-U49 */} Terminals with screens were replacing teletypes, and Unix's editor still worked a line at a time. "Really, what started it all was that we got some ADM-3As to do screen editing", Joy said later. {/* F-T05 */} The result was `vi`, and <See item="filesystem/editors" /> shows what that keyboard did to it.
+In 1975, Thompson came to Berkeley for a year as a teacher. Two new students, Chuck Haley and Bill Joy, began to work on the system that he had installed. {/* F-U49 */} At that time, terminals with a screen were replacing the old ones that printed on paper. But the text editor of Unix still showed only one line at a time. "Really, what started it all was that we got some ADM-3As to do screen editing", said Joy later. The ADM-3A was one of these terminals with a screen. {/* F-T05 */}
+
+The result was the editor `vi`. It is still used today, and in <See item="filesystem/editors" /> you will see how the keyboard of this terminal decided which keys it uses.
 
 </div>
 
@@ -54,33 +56,40 @@ In 1975 Thompson came to Berkeley for a year to teach, and two new graduate stud
 
 </Columns>
 
-Others wanted these programs, so in 1978 Joy made a tape: the Berkeley Software Distribution, or BSD. {/* F-U27, F-U49 */} It was an addition to Version 6, not a system of its own. He "single-handedly put together distributions, answered the phone, and incorporated user feedback into the system". About thirty copies went out, then about seventy-five of the second. {/* F-U49, F-U27 */}
+Other universities wanted to have these programs too. So in 1978, Joy put them on a tape and called it the Berkeley Software Distribution, in short **BSD**. {/* F-U27, F-U49 */} It was not a complete system. You needed a Unix from Bell Labs, and you added the programs from Berkeley to it. Joy did everything himself: he made the tapes, answered the telephone, and added what users sent him. About thirty copies of the first tape were sent out, and about seventy-five of the second. {/* F-U49, F-U27 */}
 
-The third, at the end of 1979, was a whole system. It was built on 32/V, Bell Labs' version of Unix for the VAX, a new and larger computer, and it added what 32/V lacked: virtual memory, written by the graduate student Özalp Babaoğlu. {/* F-U50, F-U27 */} Remember that name, 32/V. A court would be reading it thirteen years later.
+The third BSD, at the end of 1979, was a complete system. It was made for a new and larger computer, the VAX. Bell Labs had a version of Unix for this machine, called **32/V**, and Berkeley built its system on top of it. {/* F-U50, F-U27 */} Please remember the name 32/V. Thirteen years later, a judge had to decide how much of it was still in the system from Berkeley.
 
-## A network in the kernel
+## How programs learned to use a network
 
-The American defence research agency, DARPA, had a problem that was not about Unix at all. Its laboratories had different computers with different systems, and could not share their programs. It decided to unify them "at the operating systems level", and chose Unix "because of its proven portability". {/* F-U50 */} From April 1980 it paid a group at Berkeley to supply it. One item on the list was that the machines "could easily participate in the ARPAnet", the network that became the internet. {/* F-U50 */}
+At about the same time, the research agency of the American military, DARPA, had a problem. Its laboratories used many different computers with different systems, so they could not exchange their programs. DARPA decided that all of them should use the same operating system, and chose Unix, because it ran on several types of computers. From 1980 on, it paid a group in Berkeley to develop this system. One requirement was that the computers could take part in the ARPAnet, the network from which the internet developed. {/* F-U50 */}
 
-A company, BBN, wrote the first version of the network protocols, TCP and IP. Joy fitted it into the kernel and made it fast. {/* F-U50 */} That left a question of design. How should a program ask for a connection? Unix had an answer for files, devices and pipes: you get a small number, a file descriptor, and you `read` and `write` it. Berkeley made network connections into the same thing and called them *sockets*. The manual of 1983 is explicit about the family: "Sockets of type SOCK_STREAM are full-duplex byte streams, similar to pipes." {/* F-U52 */}
+A network needs rules for how computers send data to each other. These rules are called TCP and IP, and the internet still uses them. A company called BBN had written the first version for Unix, and Joy built it into the kernel and made it fast. {/* F-U50 */}
 
-Here is one of the first programs to use them. `whois` asked a computer in California for a person's address and telephone number, because in 1983 the whole network still had one directory. {/* F-U52 */} Take its calls one at a time.
+Then there was one question left. How should a program tell the kernel that it wants to talk to another computer? For files, devices and pipes, Unix already had an answer. The program asks the kernel to open something, and gets back a small number, the **file descriptor**. After that, it reads from this number and writes to it. The group in Berkeley decided that a network connection should work in the same way. They called it a **socket**. In the manual of 1983, you can read that a socket is "similar to pipes". {/* F-U52 */}
+
+This was one of the first programs that used sockets. It is called `whois`. In 1983, the addresses and telephone numbers of the people who used the network were stored on one computer in California. With `whois`, you could ask this computer for a person. {/* F-U52 */} Click through the program and look at what each line does:
 
 <WhoisScene />
 
-Look at what the last two calls are. `fprintf` and `getc` were in the C library long before there was a network, and they do not know that there is one now. All that is new happens between a name and a descriptor. After that, it is a file.
+Look at the last two lines again. They use the functions `fprintf` and `getc`, which had been used for years to write into files and to read from them. These functions do not know that there is a network. Only the lines before them are new. When the connection exists, the program treats it like a file.
 
-The system came out in August 1983 as 4.2BSD, and more than 1,000 sites licensed it in eighteen months. {/* F-U51 */} The calls outlived it. A program on your machine that opens a web page still calls `socket`, `connect`, `write` and `read`, and <See item="networking/ports-and-sockets" /> watches them do it.
+The system was published in August 1983 under the name 4.2BSD, and in the following eighteen months more than 1,000 places ordered it. {/* F-U51 */} These calls are still in use. When your browser opens a page, it does the same steps: `socket`, `connect`, write, read. You will watch them in <See item="networking/ports-and-sockets" />.
 
-## Consider it standard
+## Two versions of Unix
 
-By then the rule of 1956 had fallen. The government had sued AT&T again, and in January 1982 the two sides agreed to break up the telephone company. In exchange, wrote the court, "AT & T would be free to enter the computer market". {/* F-U48 */} It did not wait for the breakup itself, on 1 January 1984. System V, Unix as a commercial product, was announced in January 1983. {/* F-U28 */}
+In the meantime, the rule of 1956 had come to an end. The government had taken AT&T to court again, and in January 1982 both sides agreed on a solution. The telephone company was divided into several companies, and in return AT&T was allowed to sell computers and software. {/* F-U48 */} In January 1983, it announced its own commercial Unix, called **System V**. The V is the Roman number five. {/* F-U28 */}
 
-Now there were two. Kirk McKusick, who worked on BSD through all of this, remembers who won the first round: "Most of the Unix vendors shipped a 4.2BSD system rather than the commercial System V from AT&T. The reason was that System V had neither networking nor the Berkley Fast filesystem." {/* F-U51 */} At conferences AT&T's staff wore buttons: "System V: Consider it Standard". The other side had posters: "4.2 > V". {/* F-U53 */}
+So now there were two families, System V from AT&T and BSD from Berkeley. The companies that built computers had to choose, and at first most of them chose BSD. Kirk McKusick, who worked in the group in Berkeley, explained why: System V could not use a network, and its file system was slower. {/* F-U51 */} At conferences, the people from AT&T wore buttons with the words "System V: Consider it Standard". The other side put up posters with "4.2 > V". {/* F-U53 */}
 
-For people who wrote software it was less amusing. Every maker of computers sold its own mixture, and one database company supported more than 100 of them. {/* F-U53 */} When AT&T and Sun, the leading maker on the BSD side, set out to merge the two families, the other makers feared for their business and founded the Open Software Foundation. AT&T's side founded Unix International. Both said that they stood for *open* systems. An analyst found it an improvement: "Two Unixes are a lot better than 225 -- which is what we have had until now". {/* F-U53 */}
+This may sound funny, but for people who wrote programs it was a serious problem. Every company sold its own mixture of the two families, with its own small differences. One company that made a database had to support more than 100 versions of Unix. {/* F-U53 */}
 
-Peace came in March 1993. {/* F-U53 */} What the wars left behind is useful. POSIX, a standard first published in 1988, describes the C functions that both families could provide, and Linux was written with that standard at hand. {/* F-U53, F-L26 */} The other remains are odd. Ask `ps` for every process, and you can still do it in either dialect. System V's options have a dash, and BSD's have none:
+In 1987, AT&T and the company Sun decided to join both families in one system. The other companies were afraid that these two would control the market. So they founded their own group, the Open Software Foundation, and AT&T and its friends founded another one, Unix International. {/* F-U53 */} People later called these years the "Unix wars". They ended only in March 1993. {/* F-U53 */}
+
+Two results of this time are still with us:
+
+- **POSIX.** This is a standard from 1988. It describes what a program can expect from every Unix, no matter which family it belongs to. When Linux was written, its author had this standard in mind. {/* F-U53, F-L26 */}
+- **Two ways to write options.** Commands from the System V family have options with a hyphen, and commands from BSD often have options without one. The command `ps`, which lists the running programs, understands both on Linux:
 
 ```console
 learner@gull:~$ ps -ef
@@ -92,59 +101,66 @@ F-U60
 Both commands were run on gull (snapshot core-start) on 27 December 2026. Their output is long, so the block shows none.
 */}
 
-## Six files short
+## A free Unix, with six files missing
 
-By the late 1980s an AT&T source licence cost around \$200,000. {/* F-U56 */} Everybody who wanted BSD needed one, even if all they cared about was the network code, which was not AT&T's at all. In June 1989 the group therefore released that part alone. A tape cost \$1,000, and anyone who had one was free to copy it. {/* F-U54 */}
+BSD had a problem of its own. It still contained code from Bell Labs. So everybody who wanted to use it needed a licence from AT&T, and by the end of the 1980s this licence cost about 200,000 dollars. {/* F-U56 */} Many people only wanted the part for the network, and this part was written completely in Berkeley. In June 1989, the group published this part alone. A tape cost 1,000 dollars, but everybody who had one was allowed to copy it and give it away. {/* F-U54 */}
 
-Keith Bostic wanted to release the rest. His colleagues thought it hopeless. There were hundreds of programs and a large C library with AT&T's code in them. Bostic asked for volunteers, at conferences and over the network, "to rewrite the Unix utilities from scratch based solely on their published descriptions". {/* F-U54 */} The only pay was a name in the credits. In eighteen months nearly all of it was done. Then Bostic, McKusick and Mike Karels went through the kernel "file by file, removing code that had originated in the 32/V release". {/* F-U54 */}
+Keith Bostic, who worked in the group, wanted to publish the rest too. The others thought that this was impossible, because hundreds of programs contained code from AT&T. Bostic asked for volunteers. They should write the programs again, without looking at the old code, only from the descriptions in the manual. They did not get any money for it, only their name in a list. After eighteen months, nearly all the programs were finished. In the meantime, Bostic, McKusick and their colleague Mike Karels had gone through the kernel file by file, and had removed everything that came from 32/V. {/* F-U54 */}
 
-Six files were left that they could not easily replace. They shipped without them, in June 1991, and called it Networking Release 2, or Net/2, because that way the lawyers only had to look at an old licence again. {/* F-U54 */} Bill Jolitz wrote the six missing files within six months and gave the result away as 386/BSD: a complete Unix, for an ordinary PC, for nothing. {/* F-U54 */} Two groups of its users went on to found NetBSD and FreeBSD in 1993. {/* F-U30 */}
+At the end, six files were left that they could not replace easily. In June 1991 they published everything without these six files. The name of this version was Networking Release 2, or **Net/2**. {/* F-U54 */}
 
-A new company, BSDI, did the same and sold it, with source, for \$995. It advertised a discount of 99% against System V. Its telephone number was 1-800-ITS-UNIX. {/* F-U55 */}
+Six months later, Bill Jolitz had written the six missing files himself. He gave the result away for free, under the name 386/BSD. Now there was a complete Unix for normal PCs. {/* F-U54 */} In 1993, two groups of its users started projects that still exist: NetBSD and FreeBSD. {/* F-U30 */}
 
-## 56 lines
+A new company, BSDI, had the same idea, but it sold its system for 995 dollars. In its advertisements, it said that this was 99% cheaper than System V. Its telephone number was 1-800-ITS-UNIX. {/* F-U55 */}
 
-AT&T's Unix company, Unix System Laboratories (USL), sued BSDI in April 1992, at first over the telephone number and the advertisements. In July it added the code, and the University: {/* F-U55 */}
+## The lawsuit
 
-> Substantial portions of the Networking Release 2 software are based upon, substantially copied from, or derived from proprietary UNIX(R) system software, including UNIX/32V software, disclosed to the Regents under restrictive licensee agreements.
+This telephone number was too much for AT&T. In April 1992, the part of AT&T that owned Unix took BSDI to court. The name of this company was Unix System Laboratories, in short **USL**. At first, the lawsuit was only about the telephone number and the advertisements. In July, USL added a much bigger accusation, and now it was also directed against the university: {/* F-U55 */}
 
-BSDI called it "a move with chilling overtones for the computer software industry". {/* F-U55 */} USL asked the judge to stop both from distributing Net/2 until the case was decided. So both sides had to do something rare in an argument about copying, and count.
+> Substantial portions of the Networking Release 2 software are based upon, substantially copied from, or derived from proprietary UNIX(R) system software, including UNIX/32V software.
 
-McKusick and Bostic compared Net/2 with 32/V and swore to the result: "I have found only 56 lines of code in five kernel files that appear to match lines of code in 32V." That was 56 out of 230,995. {/* F-U57 */} USL's expert, Professor John Carson, had spent 400 hours on the same files and saw something else: eighty files "littered with textual references", such as names, comments and the order of steps, that were the same as in 32/V or close to it. {/* F-U56 */} One program, `cpio`, was AT&T's from the first line to the last. BSDI answered that AT&T's own people had urged Berkeley to include it. {/* F-U57 */}
+In simpler words: a large part of Net/2 was copied from our Unix. USL asked the judge to stop BSDI and the university from giving Net/2 to anybody until the case was decided.
 
-Judge Dickinson Debevoise ruled on 3 March 1993, and he did not think that counting settled it: {/* F-U56 */}
+So now both sides had to show how much was really copied. McKusick and Bostic compared Net/2 with 32/V, line by line. In the kernel, they found 56 lines that were the same, out of 230,995. {/* F-U57 */} The expert of USL, Professor John Carson, had worked on the same files for 400 hours, and he came to a different result. He did not only look for equal lines. He found eighty files in which names, comments or the order of the steps were very similar. {/* F-U56 */} There was also one program that came completely from AT&T. BSDI answered that people from AT&T had asked Berkeley to include it. {/* F-U57 */}
+
+In March 1993, the judge, Dickinson Debevoise, wrote his decision. He said that the number of lines was not the most important point: {/* F-U56 */}
 
 > However, as both sides argue (but to different effect), the nature of the overlap is more significant than its size.
 
-He refused the injunction all the same, for two reasons. AT&T had sent 32/V "without notice, to literally thousands of licensees", and under the law of the time a work published without a copyright notice could lose its protection. USL had therefore "failed to demonstrate a likelihood that it can successfully defend its copyright in 32V". {/* F-U56 */} It also claimed trade secrets, and there he found "a great deal of uncertainty". What he was sure of matters to anyone who writes a compatible program: file names, function names and header files "are not trade secrets". {/* F-U56 */}
+But he did not stop Net/2, and he gave two reasons: {/* F-U56 */}
 
-This was not a verdict. It said who was likely to win, not who had won, and a trial was still to come. The University meanwhile sued back in California. System V contained a great deal of BSD, and USL had left out the credit that Berkeley's licence asked for. {/* F-U58 */}
+- **The copyright on 32/V was doubtful.** AT&T had sent 32/V to thousands of places without a line that said who owned the copyright. Under the law of that time, a work without such a line could lose its protection.
+- **It was not clear which secrets were in the code.** USL had said that Net/2 contained trade secrets. The judge was not convinced. He was certain about one thing that is important for everybody who writes a compatible program: the names of files and functions are not secrets.
 
-## What was settled
+This was not the end of the case. The judge had only said what would probably happen. Then the university started a lawsuit of its own, because System V contained a lot of code from Berkeley, and USL had not mentioned this, although the licence of Berkeley required it. {/* F-U58 */}
 
-There was no trial. AT&T sold USL to Novell in 1993, whose head, Ray Noorda, said that he would rather compete in the market than in court. {/* F-U53, F-U58 */} The parties signed on 4 February 1994. Nobody admitted anything, and the terms were confidential. {/* F-U58 */} The agreement can be read now, and its first exhibit is what all of this had been about:
+## The agreement
+
+There was never a final judgment. In 1993, AT&T sold USL to the company Novell. The head of Novell, Ray Noorda, said that he would rather compete in the market than in court. {/* F-U53, F-U58 */} On 4 February 1994, both sides signed an agreement. Nobody admitted that they had done anything wrong, and the text was kept secret. {/* F-U58 */} Today everybody can read it. This is the list of files that Berkeley had to take out:
 
 {/* F-U58 */}
 
 <SettledFiles />
 
-Another 68 files stayed in, with a line that credited USL. {/* F-U58 */} That is where the usual summary comes from: three files removed and about 70 changed. The traffic went the other way too. Exhibit C lists files in USL's own System V that, according to Berkeley, came from BSD. It runs to 17 pages, and USL agreed to put the University's notice on them. {/* F-U58 */}
+Another 68 files could stay, but they needed a line that named USL. {/* F-U58 */} In return, USL had to do the same: a list of 17 pages names the files in System V that, according to Berkeley, came from the university, and USL promised to add a note about this. {/* F-U58 */}
 
-In June 1994 Berkeley released 4.4BSD-Lite, a Unix that both sides agreed anyone may copy. FreeBSD, NetBSD and BSDI had to start again from it. {/* F-U58 */} A year later the group at Berkeley published its last changes and closed. {/* F-U29 */}
+In June 1994, Berkeley published a new version, 4.4BSD-Lite. Both sides had agreed that everybody may copy it. FreeBSD, NetBSD and BSDI had to begin again from this version. {/* F-U58 */} One year later, the group in Berkeley published its last changes and closed. {/* F-U29 */}
 
-### Who gained?
+### Did the lawsuit help Linux?
 
-It is a good story that the lawsuit made Linux: free BSD was better, the lawyers froze it for two years, and people took the other thing. Andrew Tanenbaum, who wrote MINIX, believes it. The delay "gave Linux the breathing space it needed to catch on". {/* F-L10 */}
+You will often read this story: BSD was better than Linux, but for two years nobody knew whether it was legal, so everybody took Linux. Andrew Tanenbaum, whom you will meet in a later article, believes this. He wrote that the delay "gave Linux the breathing space it needed to catch on". {/* F-L10 */}
 
-Torvalds was asked about 386/BSD in November 1993, while the case was still open. He did say this: {/* F-L47 */}
+What did the author of Linux say? Linus Torvalds was asked about it in November 1993, before the case was over: {/* F-L47 */}
 
 > If 386BSD had been available when I started on Linux, Linux would probably never had happened.
 
-But that is about 1991, before anyone had sued. And when he explained why 386/BSD was struggling, he named "the lack of co-ordination" and a "long release cycle", and not the court. {/* F-L47 */} The dates fit both accounts. The case ran from April 1992 to February 1994, and those are the years in which Linux went from 0.96 to nearly 1.0. Nobody can run it again without the lawsuit, so we leave it there.
+But he was talking about 1991, when there was no lawsuit yet. When he explained why 386/BSD had problems, he did not mention the court at all. He said that its developers did not work together well, and that they published new versions too slowly. {/* F-L47 */}
 
-## A licence in a few lines
+The dates fit both explanations. During the lawsuit, Linux developed from a small experiment into a system that many people used. Nobody can say what would have happened without it.
 
-What Berkeley had done to be able to give code away is short enough to read. This stood at the top of Berkeley's files in Net/2: {/* F-U59 */}
+## A licence that allows nearly everything
+
+The code from Berkeley was free because of its licence. This text was at the beginning of the files in Net/2: {/* F-U59 */}
 
 <DocumentPage
   title="The BSD licence"
@@ -168,31 +184,38 @@ are met:
    without specific prior written permission.
 `}
   marks={[
-    { text: "are permitted", note: "You may use it, change it and sell it. It does not say that you must show your changes to anyone, so a company may keep them." },
-    { text: "All advertising materials", note: "With one university this is a line of small print. When other projects copied the licence and put in their own names, an advertisement had to name them all. Stallman counted 75 such sentences in NetBSD in 1997. Berkeley dropped the condition on 22 July 1999." },
+    { text: "are permitted", note: "You may use the program, change it and even sell it. The licence does not say that you have to show your changes to anybody, so a company may keep them for itself." },
+    { text: "All advertising materials", note: "Everybody who advertised a product with this code had to name the university. Then other projects copied the licence and put their own names into it. Richard Stallman counted 75 such sentences in a version of NetBSD from 1997. Berkeley removed this condition on 22 July 1999." },
   ]}
-  caption="From the top of whois.c. The disclaimer of warranty that follows is left out."
+  caption="From the beginning of whois.c. The last part, which says that there is no guarantee, is left out here."
   source="https://www.tuhs.org/cgi-bin/utree.pl?file=Net2/usr/src/usr.bin/whois/whois.c"
 />
 
-Because of the first sentence, BSD went to places that its authors never see. Apple's macOS and iOS are built on Darwin, which is "based on 4.4BSD-Lite2 and FreeBSD". {/* F-U31 */} Whether a licence *should* allow a company to take the code and keep its changes was the other great argument of these years. The other answer came from Richard Stallman, and <See item="unix-history/gnu-and-free-software" /> tells it.
+Because of this licence, code from Berkeley is in many products whose users have never heard of it. The systems of Apple, macOS and iOS, are partly based on 4.4BSD-Lite and on FreeBSD. {/* F-U31 */}
+
+Is it good if a company may take free code, change it, and keep the changes for itself? Some people think so, because the code is used everywhere. Others think that this is wrong. The most important person on this other side was Richard Stallman, and the next article is about him: <See item="unix-history/gnu-and-free-software" />.
 
 <CourseTimeline title="1956 to 1999" item="unix-history/bsd-and-the-unix-wars" />
 
-## At your prompt
+## What you can still find on Linux
 
-- **`vi`.** The command is on nearly every Linux system. Today's is a later program, Vim, that kept Joy's keys.
-- **Sockets.** Every network connection on the machine is one, and `ss` lists them.
-- **`/etc/services`.** The file that `whois` read is still there, and so is its line.
-- **The licence.** `/usr/share/common-licenses/BSD` has the text you have read, without its third condition. The file is dated August 1999, a month after Berkeley's letter. {/* F-G20 */}
+- **The editor `vi`.** Nearly every Linux system has this command. Today it starts a newer program called Vim, which uses the same keys.
+- **Sockets.** Every network connection of your computer is one. The command `ss` lists them.
+- **The file `/etc/services`.** The program `whois` looked into this file in 1983 to find the right number for its service. The file still exists, and so does the line for `whois`.
+- **The licence.** Debian keeps the text in the file `/usr/share/common-licenses/BSD`. The condition about advertising is not in it any more. {/* F-G20 */}
 
 <Callout tone="tip" title="Try it">
 
-On the lab machine, look for the line from 1983, and for the end of the lawsuit:
+Look for the line that `whois` used in 1983. The command `grep` prints the lines of a file that contain a certain word:
 
 ```console
 learner@gull:~$ grep whois /etc/services
 whois		43/tcp		nicname
+```
+
+The number 43 is the same as in the program that you have clicked through. The second command asks Debian for the description of a small collection of programs that is installed on gull:
+
+```console
 learner@gull:~$ dpkg -s bsdutils | grep Description
 Description: basic utilities from 4.4BSD-Lite
 ```
@@ -202,25 +225,25 @@ F-U52, F-U60
 Read on gull (snapshot core-start) with lab/session.mjs on 27 December 2026. The date in the list above too.
 */}
 
-`bsdutils` holds `wall`, `script` and `logger`, which you will meet later. The release that both sides approved in 1994 is still in the name.
+4.4BSD-Lite is the version from 1994 that both sides agreed on. Some of its programs are still a part of Linux.
 
 <Terminal />
 
 </Callout>
 
-## Check yourself
+## Check what you remember
 
 <Quiz>
 
-Why could Bell Labs not sell Unix as a product in the 1970s?
+Why did Bell Labs not sell Unix as a product in the 1970s?
 
-<Option feedback="Unix was licensed, and the licences were contracts. AT&T kept its rights.">Unix had been put in the public domain</Option>
-<Option correct>AT&T had agreed in 1956 to stay out of any business but communications</Option>
-<Option feedback="Universities had nothing to do with the rule. They profited from it.">Its licences with universities forbade it</Option>
+<Option feedback="Unix always belonged to AT&T, and everybody who got a copy had to accept a licence.">Unix did not belong to anybody</Option>
+<Option correct>AT&T had agreed in 1956 to offer only telephone and telegraph services</Option>
+<Option feedback="The universities had nothing to do with this rule. They had an advantage from it.">The universities did not allow it</Option>
 
 <Explain>
 
-The consent decree of 1956 ended an antitrust case and kept AT&T to regulated telephone and telegraph services. The settlement of 1982 removed that limit, and System V was announced a year later.
+The agreement of 1956 ended a case about the monopoly of AT&T. It was replaced in 1982. One year after that, AT&T announced its commercial Unix, System V.
 
 </Explain>
 
@@ -228,15 +251,15 @@ The consent decree of 1956 ended an antitrust case and kept AT&T to regulated te
 
 <Quiz>
 
-In `whois.c`, what does `socket` give back to the program?
+In the program `whois`, what does the program get back from the call `socket`?
 
-<Option feedback="That comes from gethostbyname, one call earlier.">The address of the other machine</Option>
-<Option feedback="Nothing has been sent yet. That happens after connect.">The server's answer</Option>
-<Option correct>A file descriptor, a small number to read from and write to</Option>
+<Option feedback="The address of the other computer comes from the call before, gethostbyname.">The address of the other computer</Option>
+<Option feedback="At this point, nothing has been sent yet. The answer arrives only at the end.">The answer of the other computer</Option>
+<Option correct>A small number, with which it can read and write</Option>
 
 <Explain>
 
-A socket is used like an open file or a pipe. That is why `whois` can send its question with `fprintf` and read the answer with `getc`.
+This number is a file descriptor, and it works in the same way as for an open file. So the program can send its question and read the answer with the same functions that it would use for a file.
 
 </Explain>
 
@@ -246,13 +269,13 @@ A socket is used like an open file or a pipe. That is why `whois` can send its q
 
 What did the judge decide in March 1993?
 
-<Option correct>Not to stop the distribution of Net/2 while the case went on</Option>
-<Option feedback="He quoted the small number, and then said that the nature of the overlap mattered more than its size.">That 56 lines are too few to matter</Option>
-<Option feedback="There was never a judgment on that. The case was settled in 1994.">That Berkeley had not copied anything</Option>
+<Option correct>Net/2 could still be given to others while the case went on</Option>
+<Option feedback="He mentioned the small number of lines, but he said that the kind of similarity was more important than the number.">56 equal lines are too few to be important</Option>
+<Option feedback="Nobody ever decided this. The case ended with an agreement in 1994.">Berkeley had not copied anything</Option>
 
 <Explain>
 
-It was a ruling on a preliminary injunction. He doubted that USL could defend its copyright in 32/V, and found that it had not shown which trade secrets Net/2 contained.
+This was only a decision for the time until the end of the case. The judge doubted that USL still had a copyright on 32/V, and USL had not shown clearly which secrets were in Net/2.
 
 </Explain>
 

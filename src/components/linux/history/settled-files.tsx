@@ -34,16 +34,16 @@ export function SettledFiles() {
         <ul className="grid gap-x-8 gap-y-2 border-t-2 border-line px-4 py-5 text-[0.9375rem] leading-relaxed text-ink-2 sm:grid-cols-2 sm:px-7">
           <li className="flex gap-3">
             <span className="mt-1.5 size-3.5 shrink-0 rounded-xs border-2 border-line-strong bg-sunken" aria-hidden />
-            <span>23 files with an approved replacement of the same name in 4.4BSD-Lite.</span>
+            <span>For these 23 files, Berkeley had written new versions with the same names. They are in 4.4BSD-Lite.</span>
           </li>
           <li className="flex gap-3">
             <span className="mt-1.5 size-3.5 shrink-0 rounded-xs bg-orange" aria-hidden />
-            <span>3 files with none: shared memory in the style of System V, its header, and an archiver.</span>
+            <span>For these 3 files there was no new version. Two of them belong to a feature of System V, shared memory. The third is the program cpio, which packs files into an archive.</span>
           </li>
         </ul>
       </div>
       <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">
-        Exhibit A of the settlement: the 26 files of Net/2 that the University agreed to stop distributing. Source:{" "}
+        These are the 26 files of Net/2 that the university was not allowed to give away any more, sorted by directory. Source:{" "}
         <a href={SOURCE} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-ink-2">
           {factSources[SOURCE].title}
         </a>
