@@ -38,6 +38,47 @@ main_pid() { systemctl show -p MainPID --value "$1"; }
 http_code() { curl -s -o /dev/null -m 5 -w '%{http_code}' "$1"; }
 wait_for() { local n=$1; shift; while [ "$n" -gt 0 ]; do "$@" >/dev/null 2>&1 && return 0; sleep 1; n=$((n - 1)); done; return 1; }
 
+# For the parts on desk after 12.2. A learner who did that lesson has a key with a passphrase, and whoever skipped it has one
+# without. So a login from a script goes through the learner's agent if one holds a key, and otherwise uses the file.
+#   agent_socket                    the socket of such an agent, or nothing
+#   with_agent COMMAND...           run a command as learner that may log in: ssh, scp, rsync, ansible
+#   log_in [OPTIONS] HOST COMMAND   ssh as learner, without questions, over a connection of its own: a shared one that is still
+#                                   open would hide what has changed on the server
+#   key_opens                       is there a way to use the key with nobody at the keyboard?
+agent_socket() {
+  local path
+  while read -r path; do
+    [ "$(stat -c %U "$path" 2> /dev/null)" = "$L" ] || continue
+    as "$L" env SSH_AUTH_SOCK="$path" ssh-add -l > /dev/null 2>&1 && { echo "$path"; return 0; }
+  done < <(ss -xlpH | awk '/"ssh-agent"/ { print $5 }')
+  return 1
+}
+with_agent() { local at; at=$(agent_socket); as "$L" env ${at:+SSH_AUTH_SOCK="$at"} "$@"; }
+log_in() {
+  with_agent timeout 20 ssh -o BatchMode=yes -o ControlMaster=no -o ControlPath=none -o ClearAllForwardings=yes \
+    -o ConnectTimeout=8 "$@" < /dev/null
+}
+key_opens() { agent_socket > /dev/null || as "$L" ssh-keygen -y -P '' -f "$HOME_L/.ssh/id_ed25519" > /dev/null 2>&1; }
+
+# For reference.sh, which cannot type a passphrase either. On desk `key_for_reference` leaves the key alone if it opens, and
+# otherwise puts it aside and makes one without a passphrase. Then `tell PUBLIC "$(cat "$HOME_L/.ssh/id_ed25519.pub")"`, and on
+# gull `let_in "$PUBLIC"`.
+key_for_reference() {
+  local key=$HOME_L/.ssh/id_ed25519
+  key_opens && return 0
+  if [ -e "$key" ]; then
+    mv "$key" "$key.yours"; [ ! -e "$key.pub" ] || mv "$key.pub" "$key.yours.pub"
+    echo "Your key has a passphrase that only you know, and no agent holds it. It is in ~/.ssh/id_ed25519.yours now, and a key without a passphrase lies in its place."
+  fi
+  as "$L" ssh-keygen -q -t ed25519 -N '' -C learner@desk -f "$key"
+}
+let_in() {
+  local file=$HOME_L/.ssh/authorized_keys
+  [ -d "${file%/*}" ] || install -d -o "$L" -g "$L" -m 700 "${file%/*}"
+  [ -e "$file" ] || install -o "$L" -g "$L" -m 600 /dev/null "$file"
+  grep -qF "$(cut -d ' ' -f 1,2 <<< "$1")" "$file" || { [ -z "$(tail -c 1 "$file")" ] || echo; echo "$1"; } >> "$file"
+}
+
 # For setup.sh: put a file in place only if the learner has not got one, and give it to them.
 #   give ~/name [MODE] < content
 give() {

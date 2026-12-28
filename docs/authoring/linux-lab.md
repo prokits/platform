@@ -173,6 +173,13 @@ All of them run as root under `bash`, after `lab/agent/lib.sh`, which gives `sta
   the variable `NAME`: a public key, a checksum, a count. In `checks.sh` a check may have a function of the same name in both
   parts; gull's stages come first if its part does, and desk's are only looked at when those pass. A lesson that needs desk and
   nothing else puts one line, `# on: desk`, in its `setup.sh`.
+- **Logging in from desk (after 12.2).** `leaves.sh` of 12.2 gives whoever skipped it a key without a passphrase. Whoever did it
+  has a key with one, and after a reload no agent holds it: `ssh gull` then asks. So a lesson that logs in says once, near its
+  first login: if it asks for your passphrase, `eval $(ssh-agent)` and `ssh-add`. In checks use `log_in gull 'COMMAND'` and
+  `with_agent COMMAND…` from `lib.sh`. They take the learner's agent if there is one, never ask, and never go through a shared
+  connection that is still open. If a check needs a login and `key_opens` says no, let it fail with that as the reason. In
+  `reference.sh` begin with `key_for_reference` on desk, `tell PUBLIC …`, and `let_in "$PUBLIC"` on gull. Try both cases:
+  `lab/session.mjs --after=ssh/ssh-keys` is a learner who has a passphrase.
 - **A stranger's packet.** `probe tcp 22 silent "MESSAGE"` in a check has the page send a packet from 10.20.0.66 to this machine
   when the part is over. The stage above it fails with the message if the answer is not the one wanted: `answered`, `refused` or
   `silent`. Put it last.

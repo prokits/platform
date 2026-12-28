@@ -32,7 +32,8 @@ filter of your own for the tunnel in 12.3. One to a step.
 | 12.5 | ssh-basics, ssh-keys | nothing |
 
 The key that `leaves.sh` of 12.2 makes has **no passphrase**, so that later lessons can log in without an agent; a comment in the script
-says so, and the later lessons say "the key from 12.2 is in place". A key of the learner's own, with a passphrase, stays as it is.
+says so, and the later lessons say "the key from 12.2 is in place". A key of the learner's own, with a passphrase, stays as it is. It needs an agent then, and none
+outlives a reload: linux-lab.md, "Logging in from desk", says what the texts, checks and references of later lessons do about that.
 
 **Being locked out** cannot happen here: both terminals of the page are the machines' own. Say it once, and say that on a real server
 the second open session plays this part. 14.4 makes much of it.
