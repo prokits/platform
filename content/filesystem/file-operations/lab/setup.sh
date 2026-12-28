@@ -1,4 +1,4 @@
-# Lab 3.2. ~/incoming: eleven exports, one or two hours of readings each, three that were never finished, and a note.
+# Lab 3.2. ~/incoming: nine exports, one or two hours of readings each, two older ones, three that were never finished, and a note.
 # The originals are built here first, where only root can read them, so that the checks have something to compare with.
 
 originals=/usr/local/lib/course/items/filesystem/file-operations/originals

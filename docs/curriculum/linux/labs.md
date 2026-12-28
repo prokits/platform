@@ -415,7 +415,7 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 1.3 | | No check | |
 | 1.4 | | As `learner`, a new interactive bash has a `HISTTIMEFORMAT` with a date and a time in it, read with `bash -ic`, and `.bashrc` still has its other settings | |
 | 2.1 to 2.6 | `core-start` for "Try it" | None | |
-| 3.1 | | No check | |
+| 3.1 | | No check; a machine answer: the month of the oldest readings, found through FILES in the manual page | |
 | 3.2 | `~/incoming/` with readings exports, three `.tmp` files and pat's hidden handover note | The copies in `~/archive/` match their originals byte for byte, the originals are untouched, the `.tmp` files are in `~/incoming/bad/`, and `~/found.txt` names the handover note | |
 | 3.3 | | A symbolic link and a hard link the task names, by target, inode and link count; a machine answer on what `rm` left | |
 | 3.4 | | No check; machine answers from `/proc` and `/sys` | `serial` |

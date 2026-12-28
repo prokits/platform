@@ -87,7 +87,7 @@ export function TreeMap() {
   return (
     <div ref={ref}>
       <Stage
-        title="The top of the tree"
+        title="Top directories"
         aspect="auto"
         status={{ tone: text === undefined ? "ink" : "accent", text: text === undefined ? "Recorded example" : "Live" }}
         toolbar={
@@ -99,7 +99,7 @@ export function TreeMap() {
         readouts={
           <>
             <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b-2 border-line px-4 py-2.5 text-sm font-semibold text-ink-2">
-              <li>Who writes there:</li>
+              <li>The colour shows who writes there:</li>
               {Object.values(WRITERS).map(({ name, edge }) => (
                 <li key={name} className="flex items-center gap-1.5">
                   <span aria-hidden className="size-3 rounded-xs" style={{ background: edge }} />
@@ -117,7 +117,7 @@ export function TreeMap() {
           <div className="relative rounded-lg bg-(--wall) px-4 py-1 text-center text-bg shadow-[0_6px_0_var(--wall-edge)]">
             {here === "" && cwd !== "" && <Shell />}
             <p>
-              <span className="font-mono text-lg font-bold">/</span> <span className="text-sm font-semibold">the root of the tree</span>
+              <span className="font-mono text-lg font-bold">/</span> <span className="text-sm font-semibold">the root directory</span>
             </p>
           </div>
           <div className="mt-[1.375rem]">
@@ -128,13 +128,13 @@ export function TreeMap() {
                   {links.map((entry) => (
                     <Link key={entry.name} entry={entry} selected={entry.name === chosen} onSelect={() => setChoice({ name: entry.name, cwd })} />
                   ))}
-                  <span>are links into /{[...new Set(links.map((entry) => top(entry.link)))].join(", /")}</span>
+                  <span>are links to directories in /{[...new Set(links.map((entry) => top(entry.link)))].join(", /")}</span>
                 </div>
               )}
             </Mat>
           </div>
           <div className="mt-[1.375rem]">
-            <Mat title="Not on the disk" note="made new at every start">
+            <Mat title="Not on the disk" note="created again at every start">
               <div className={cn(GRID, "@md:grid-cols-5")}>{draw(memory)}</div>
             </Mat>
           </div>
@@ -148,26 +148,26 @@ function Details({ entry }: { entry: Entry | undefined }) {
   if (!entry)
     return (
       <p>
-        Your shell is at <Code>/</Code>. Every absolute path starts here.
+        Your shell is in the root directory, <Code>/</Code>. Every absolute path starts here.
       </p>
     );
   if (entry.link)
     return (
       <p>
-        <Code>/{entry.name}</Code> is a link to <Code>{entry.link}</Code>: the same directory under a second name.
+        <Code>/{entry.name}</Code> is a symbolic link. It is a second name for the directory <Code>{entry.link}</Code>.
       </p>
     );
   const { holds, writes, restart, backup, look } = about(entry.name);
   return (
     <>
       <p>
-        <Code>/{entry.name}</Code>: <CodeText text={holds} />
+        <Code>/{entry.name}</Code> <CodeText text={holds} />
       </p>
       <dl className="mt-2.5 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
         {[
           ["Who writes there", writes],
           ["After a restart", restart],
-          ["In the backup", backup],
+          ["Needs a backup", backup],
         ].map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="font-semibold text-ink-3">{label}</dt>
@@ -176,7 +176,7 @@ function Details({ entry }: { entry: Entry | undefined }) {
             </dd>
           </div>
         ))}
-        <dt className="font-semibold text-ink-3">Look</dt>
+        <dt className="font-semibold text-ink-3">Try this</dt>
         <dd>
           <Code>{look}</Code>
         </dd>

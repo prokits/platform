@@ -17,7 +17,7 @@ the error messages away") and a link to 4.2.
 - **What lives where.** `/etc` settings, `/var/lib` data that programs keep, `/var/log` logs, `/usr/bin` programs from packages, `/usr/local/bin` programs installed by hand (here: the station's), `/home`, `/root`, `/tmp` and `/run` (gone at restart), `/boot`, `/srv`, `/opt`. Teach the reasoning, not a list: who writes there, may it be deleted, does it belong in a backup? The Filesystem Hierarchy Standard names the rule. `man hier` is on the machine.
 - **Twist.** `ls -ld /bin /lib /sbin`: links to `usr/…`. The split of `/bin` and `/usr/bin` came from a full disk at Bell Labs (facts: F-U14, F-U06; read them, and the myths in section 9). One short history note, or tell the other story that belongs here: when `fork` arrived, `chdir` stopped working, because it now ran in a child (F-U38).
 - **Interactive.** A map of this machine's top level, fed from the machine, that follows the shell's current directory live (the learner's shell is the `bash` on `ttyS0`; `readlink /proc/PID/cwd` as root). Selecting a directory says who writes there, whether it survives a restart and whether it goes into a backup, with one command to try. It is local to the lesson.
-- **Task** (a small `TaskCheck`): "Find where the collector keeps its program, its settings and its data, and write the three absolute paths, one to a line, into `~/paths.txt`."
+- **Task** (a `MachineAnswer`): how far back do the readings go? The manual page of `station-collect` names the directory of the readings under FILES; `cd` there, `ls`, and the first name is the oldest month.
 
 ## 3.2 Creating, copying, moving and finding files (`file-operations`, lab, 15 min)
 

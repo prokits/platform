@@ -1,8 +1,2 @@
-# The quotes keep the pattern for find, which also looks in older/. cp -p keeps the times.
-as learner sh -c '
-  cd ~/incoming
-  mkdir -p ~/archive bad
-  find . -name "*.csv" -exec cp -p -t ~/archive {} +
-  mv -- *.tmp bad/
-  find ~/incoming -name "*handover*" > ~/found.txt
-'
+# Both patterns are replaced by the shell, and the last argument is a directory, so all files go into it.
+as learner sh -c 'cd ~/incoming; mkdir ~/archive bad; cp -p *.csv ~/archive; mv *.tmp bad'

@@ -3,7 +3,7 @@ export type Writer = "people" | "packages" | "programs" | "kernel";
 
 export type About = {
   writer: Writer;
-  /** What it holds. Backticks are set as code. */
+  /** What it is for: the sentence that begins with its name. Backticks are set as code. */
   holds: string;
   writes: string;
   restart: string;
@@ -11,13 +11,13 @@ export type About = {
   look: string;
 };
 
-const KEPT = "Kept";
+const KEPT = "The files are still there";
 
 /** The top level of a Debian machine, in the order the map draws it. */
 export const DIRECTORIES: Record<string, About> = {
   etc: {
     writer: "people",
-    holds: "settings for the whole machine, as text files.",
+    holds: "contains the settings of the whole computer and of its programs. They are text files.",
     writes: "Administrators. A package puts the first version there.",
     restart: KEPT,
     backup: "Yes. Somebody had to work these settings out.",
@@ -25,15 +25,15 @@ export const DIRECTORIES: Record<string, About> = {
   },
   home: {
     writer: "people",
-    holds: "one directory for each person with an account.",
-    writes: "Each user, in their own",
+    holds: "contains one home directory for each user.",
+    writes: "Each user, in their own directory",
     restart: KEPT,
     backup: "Yes",
     look: "ls -l /home",
   },
   root: {
     writer: "people",
-    holds: "the home directory of the administrator's account, which is called `root`. It is not the root of the tree.",
+    holds: "is the home directory of the administrator, whose user name is `root`. It is not the same as the root directory `/`.",
     writes: "The user `root`",
     restart: KEPT,
     backup: "Yes",
@@ -41,7 +41,7 @@ export const DIRECTORIES: Record<string, About> = {
   },
   srv: {
     writer: "people",
-    holds: "files that this machine serves to others.",
+    holds: "contains files that this server offers to other computers.",
     writes: "Administrators",
     restart: KEPT,
     backup: "Yes",
@@ -49,7 +49,7 @@ export const DIRECTORIES: Record<string, About> = {
   },
   var: {
     writer: "programs",
-    holds: "what programs keep and change: their data in `/var/lib`, logs in `/var/log`, copies they can fetch again in `/var/cache`.",
+    holds: "contains what programs write while they run: their data in `/var/lib`, their logs in `/var/log`, and downloads that they can fetch again in `/var/cache`.",
     writes: "Programs, while they run",
     restart: KEPT,
     backup: "`/var/lib` yes, `/var/cache` no",
@@ -57,89 +57,89 @@ export const DIRECTORIES: Record<string, About> = {
   },
   usr: {
     writer: "packages",
-    holds: "programs, their libraries and their manual pages. `/usr/local` has the same layout, for what was installed by hand.",
-    writes: "The package manager. Administrators in `/usr/local`.",
+    holds: "contains the installed programs, their libraries and their manual pages. `/usr/local` is for programs that were installed by hand.",
+    writes: "The package manager. Administrators write in `/usr/local`.",
     restart: KEPT,
-    backup: "`/usr/local` only. Packages can be installed again.",
+    backup: "Only `/usr/local`. The rest can be installed again from packages.",
     look: "ls /usr/local/bin",
   },
   boot: {
     writer: "packages",
-    holds: "the kernel, and what it needs to start.",
+    holds: "contains the kernel and the other files that the computer needs to start.",
     writes: "The package manager",
     restart: KEPT,
-    backup: "No. It comes from a package.",
+    backup: "No. The files come from packages.",
     look: "ls -lh /boot",
   },
   opt: {
     writer: "packages",
-    holds: "software from outside the distribution, each piece in a directory of its own. gull has none.",
-    writes: "That software's installer",
+    holds: "contains software that does not come from the distribution. Each program has its own directory. There is none on gull.",
+    writes: "The installer of that software",
     restart: KEPT,
     backup: "Only what you could not install again",
     look: "ls -la /opt",
   },
   media: {
     writer: "people",
-    holds: "where USB sticks and other removable disks are attached.",
-    writes: "Whoever attaches one",
+    holds: "contains the places where USB sticks and other removable disks are mounted.",
+    writes: "Whoever mounts a disk",
     restart: KEPT,
-    backup: "What you see here would be on another disk",
+    backup: "No. These files are on another disk.",
     look: "ls -la /media",
   },
   mnt: {
     writer: "people",
-    holds: "an empty place for attaching a disk by hand for a while.",
-    writes: "Whoever attaches one",
+    holds: "is an empty directory where you can mount a disk for a short time.",
+    writes: "Whoever mounts a disk",
     restart: KEPT,
-    backup: "What you see here would be on another disk",
+    backup: "No. These files are on another disk.",
     look: "ls -la /mnt",
   },
   "lost+found": {
     writer: "programs",
-    holds: "pieces of files that a disk check found and could not put a name to.",
-    writes: "`fsck`, when it repairs the disk",
+    holds: "contains parts of files that were found when the disk was repaired and whose names were lost. It is normally empty.",
+    writes: "The program `fsck`, when it repairs the disk",
     restart: KEPT,
     backup: "No",
     look: "ls -ld /lost+found",
   },
   dev: {
     writer: "kernel",
-    holds: "the hardware, as files: the disk, the terminal, the weather sensor.",
+    holds: "contains a file for each piece of hardware, for example the disk, the terminal and the weather sensor.",
     writes: "The kernel",
-    restart: "Made again at every start",
+    restart: "The kernel creates it again",
     backup: "No",
     look: "ls -l /dev/ttyS1",
   },
   proc: {
     writer: "kernel",
-    holds: "the kernel's answers about running processes and about itself.",
-    writes: "Nobody. The kernel makes up the text when you read it.",
-    restart: "Made again at every start",
+    holds: "shows information about the running processes and about the kernel. The files are not stored anywhere.",
+    writes: "The kernel. It creates the text when you read the file.",
+    restart: "The kernel creates it again",
     backup: "No",
     look: "cat /proc/uptime",
   },
   sys: {
     writer: "kernel",
-    holds: "the kernel's view of the hardware and its drivers.",
-    writes: "Nobody. The kernel makes up the text when you read it.",
-    restart: "Made again at every start",
+    holds: "shows information about the hardware and its drivers. The files are not stored anywhere.",
+    writes: "The kernel. It creates the text when you read the file.",
+    restart: "The kernel creates it again",
     backup: "No",
     look: "ls /sys/class/net",
   },
   run: {
     writer: "programs",
-    holds: "what running programs leave for each other: their process IDs, and sockets to talk through.",
+    holds: "contains small files that running programs need, for example the number of their process.",
     writes: "Programs, while they run",
-    restart: "Gone",
+    restart: "The files are gone",
     backup: "No",
     look: "ls /run",
   },
   tmp: {
     writer: "programs",
-    holds: "scratch files.",
-    writes: "Anybody",
-    restart: "Gone",
+    holds: "contains temporary files.",
+    writes: "Every user and every program",
+    restart: "The files are gone",
     backup: "No",
     look: "ls -ld /tmp",
   },
@@ -147,10 +147,10 @@ export const DIRECTORIES: Record<string, About> = {
 
 const UNKNOWN: About = {
   writer: "people",
-  holds: "not one of the usual directories. Somebody made it on this machine.",
-  writes: "Whoever made it",
+  holds: "is not one of the usual directories. Somebody created it on this machine.",
+  writes: "Probably the person who created it",
   restart: KEPT,
-  backup: "Ask whoever made it",
+  backup: "Ask the person who created it",
   look: "ls -ld /",
 };
 
