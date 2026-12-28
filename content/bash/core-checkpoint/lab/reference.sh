@@ -1,7 +1,5 @@
-# The scheduled shell has no /usr/local/bin on its search path.
-as learner chmod u+x dispatch/post
-as learner sed -i 's|$(station-label |$(/usr/local/bin/station-label |' \
-  dispatch/post
-
-# Once, as administrator, give the job's account its output directory.
-chown learner dispatch/out
+as learner chmod u+x nightly/save-summary
+# cron does not look into /usr/local/bin.
+as learner sed -i 's|^day-summary |/usr/local/bin/day-summary |' nightly/save-summary
+# Once, as root: the job runs as learner and has to write into this directory.
+chown learner nightly/out

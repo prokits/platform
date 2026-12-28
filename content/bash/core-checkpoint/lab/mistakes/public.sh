@@ -1,4 +1,4 @@
-# fails at: No public write access
-as learner chmod u+x dispatch/post
-as learner sed -i '2i PATH=/usr/local/bin:$PATH' dispatch/post
-chmod 777 dispatch/out
+# fails at: No other user can change the job
+as learner chmod u+x nightly/save-summary
+as learner sed -i "s|^day-summary |/usr/local/bin/day-summary |" nightly/save-summary
+chmod 777 nightly/out

@@ -433,19 +433,19 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 5.4 | `erik` exists, with two files in `/srv/erik` | `tomas` exists with a home directory, bash, group `devs`, a password set and a change forced at first login; `erik` has an expiry date in the past and still owns both files | |
 | 5.5 | `/srv/team` exists, group `devs`, 775; `/usr/local/lib/catalogue` is a setuid copy of `find` that only root can run | Two checks: no setuid program outside the packages; `/srv/charts` is group `devs` with setgid and sticky bits: files that `amara` and `tomas` create there (made by the check, then removed) are group `devs`, and neither can delete the other's | |
 | 5.6 | `/var/log/station` (pat, 700) with `old.log`; `/srv/notice` for practice | `tomas` can read and `amara` can change the old log and a new one that the check creates as `pat`; the files still belong to `pat`; nobody else has access | |
-| 6.1 | the collector has exited on a malformed sensor line (section 4.4) | No check; finds the collector gone and `pat`'s `@reboot` line | |
-| 6.2 | a runaway `pat` process the chapter file defines | It is gone; station-api answers with metric fields and was started before the lab began (reloaded with `SIGHUP`, not restarted); the collector runs again | |
-| 6.3 | | The long job the task names runs with no controlling terminal or inside tmux, and survives the end of the learner's login session | |
+| 6.1 | the collector has ended and nobody has restarted it | No task; machine answers from `ps` | |
+| 6.2 | pat's `map.py` uses the processor, and `watch.py` ignores `TERM` | Both have ended, `map.lock` and `map.part` are gone, `station-api` was not interrupted and gives the wind in knots | |
+| 6.3 | the collector has ended | It runs again as `pat` in a session of its own, exactly once, and a new reading arrives; its messages are in `~/collect.log` | |
 | 6.4 | a parent that does not reap its children | No zombie processes; the parent is gone or reaped them | |
 | 6.5 | | No check; machine answers from `top`, `/proc/loadavg` and `free` | |
-| 7.1 | | No check | |
-| 7.2 | | `~/bin` is on `PATH` in login and non-login shells; `EDITOR` is exported; read as `learner` with `bash -lc` and `bash -ic` | |
-| 7.3 | | `~/bin/station-today`, run by the check with a valid date, a missing date and a bad argument, prints what the task specifies and exits 0, 1 and 2 | |
-| 7.4 | | The script the task names, run on test input, gives the machine's results | |
-| 7.5 | | No check | |
-| 7.6 | | The script the task names produces the expected comparison through process substitution, run on two test days | |
-| 7.7 | | Announced attacks on `~/bin/station-maint`: names with spaces, newlines and leading dashes, two runs at once (it must lock), a full test file system (it must fail loudly), a second run (it must change nothing) | |
-| 7.8 | | Machine answers across the level | |
+| 7.1 | `~/quoting` | Copies of readings with a name of three words, made by a loop-free script with the right quotation marks | |
+| 7.2 | | `EDITOR` is exported in `~/.profile`; the function `today` in `~/.bashrc` works in a new shell | |
+| 7.3 | `~/interpreters` | `~/bin/station-today` prints one line for a day, for `yesterday` and for today; status 1 without measurements, 2 with a wrong date | |
+| 7.4 | `~/coast`: files from six other stations, four of them with a fault | `~/bin/check-readings` finds an empty file, a missing header and an incomplete line, goes on to the end, counts the files and returns 1 | |
+| 7.5 | `~/robust` with four scripts | `count-lines` passes ShellCheck, works with a space in a name, and stops without its directory | |
+| 7.6 | `~/redirect`: a package list, and a loop that stops after the first round | `send-all` reaches every station of a list that the check supplies | |
+| 7.7 | `~/old-readings`, `~/bin/reset-practice` | Two checks of `~/bin/archive-old`: a normal day (30 days, second run, `-n`, other files, wrong use) and a bad day (full disk, copies that exist, a wrong copy, two runs at once, `TERM`) | |
+| 7.8 | `~/dispatch/attempts.csv`, `~/nightly` with a job that fails only under cron | Machine answers across the level; `save-summary` runs as cron runs it, without `sudo`, from every directory | |
 
 ### Administration
 

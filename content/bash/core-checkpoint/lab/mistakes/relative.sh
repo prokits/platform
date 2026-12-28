@@ -1,5 +1,4 @@
-# fails at: The same job from another directory
-as learner chmod u+x dispatch/post
-as learner sed -i '2i PATH=/usr/local/bin:$PATH
-s|$HOME/dispatch|dispatch|' dispatch/post
-chown learner dispatch/out
+# fails at: It works in every directory
+as learner chmod u+x nightly/save-summary
+as learner sed -i "s|^day-summary |/usr/local/bin/day-summary |; s|~/nightly|nightly|" nightly/save-summary
+chown learner nightly/out

@@ -5,10 +5,10 @@ import { useStored, writeStored } from "@/components/codelab/replay-run";
 import { StepApiContext, useStepStatus } from "@/components/lesson/context";
 import { findCourse } from "@/lib/course";
 
-const key = "setpoint:linux:core-checkpoint:first";
+const key = "setpoint:linux:core-checkpoint:first-2";
 const chapters = findCourse("linux")!.chapters;
 // One primary chapter per step, in the order of the questions.
-const topics = ["command-line", "bash", "filesystem", "permissions", "processes", "text-processing", "text-processing", "processes", "bash", "bash"];
+const topics = ["command-line", "filesystem", "permissions", "text-processing", "text-processing", "processes", "processes", "bash", "bash", "bash"];
 
 export function FirstAttempt() {
   const step = useContext(StepApiContext)?.index;

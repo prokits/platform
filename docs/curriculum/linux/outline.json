@@ -295,7 +295,7 @@
         {
           "slug": "process-basics",
           "title": "Processes and the process tree",
-          "summary": "List processes, read their IDs, parents and owners, and see how fork and exec create every one of them.",
+          "summary": "Learn how to list the processes on a computer, what the columns of ps mean, and how to find out who started a program. You also see how the shell starts a program in three steps.",
           "minutes": 15,
           "kind": "lesson",
           "hardware": false
@@ -303,7 +303,7 @@
         {
           "slug": "signals",
           "title": "Signals and kill",
-          "summary": "Stop, pause and reload programs with signals, and know when kill -9 is the wrong answer.",
+          "summary": "Learn how to pause a program, how to ask it to end so that it can tidy up, and what to do if it does not react. You also give a running program new settings without interrupting it.",
           "minutes": 14,
           "kind": "lab",
           "hardware": false
@@ -311,7 +311,7 @@
         {
           "slug": "jobs-and-sessions",
           "title": "Jobs, sessions and terminals",
-          "summary": "Run jobs in the background, see why they die when the terminal closes, and keep them alive with nohup, setsid and tmux.",
+          "summary": "Learn how to run programs in the background, and how to start a program that goes on when you log out or your connection breaks. At the end you bring the readings of the station back.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false
@@ -337,13 +337,13 @@
     {
       "slug": "bash",
       "title": "Bash scripting",
-      "summary": "Learn exactly what bash does to a line before running it, then write scripts with arguments, tests, loops, functions and arrays that stop safely when something goes wrong. The chapter ends with a check on the whole Core level.",
-      "outcome": "After this chapter you can predict how bash expands and quotes a command, write scripts that handle arguments, files and errors correctly, and check them with shellcheck.",
+      "summary": "Learn how bash reads a command line, and write your own tools with it: scripts that accept arguments, check files, repeat work and stop safely when something goes wrong. The chapter ends with a checkpoint for the whole first level.",
+      "outcome": "After this chapter you can write scripts that other people can rely on, and you can find out why a script does something different from what you expected.",
       "lessons": [
         {
           "slug": "expansion-and-quoting",
           "title": "How bash reads a command line",
-          "summary": "Watch bash split, expand and glob a line before it runs it, and learn the quoting rules that control each step.",
+          "summary": "Learn what bash does with a line before it starts a command, and why quotation marks matter. A tool shows you each stage of your own command lines.",
           "minutes": 15,
           "kind": "lesson",
           "hardware": false
@@ -351,7 +351,7 @@
         {
           "slug": "environment-and-path",
           "title": "Variables, the environment and PATH",
-          "summary": "Set shell and environment variables, follow PATH to the program a name runs, and make settings that last.",
+          "summary": "Learn how variables work, how bash finds the program that belongs to a name, and how to write settings that are still there after the next login.",
           "minutes": 14,
           "kind": "lab",
           "hardware": false
@@ -359,7 +359,7 @@
         {
           "slug": "first-scripts",
           "title": "Scripts, arguments and exit codes",
-          "summary": "Write scripts that take arguments, test conditions and report success or failure with exit codes.",
+          "summary": "Turn a long command into a tool of your own. It accepts a date, checks it, and tells other programs whether it was successful.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false
@@ -367,7 +367,7 @@
         {
           "slug": "loops-functions-arrays",
           "title": "Loops, functions and arrays",
-          "summary": "Loop over files and lines safely, organise scripts into functions, and use indexed and associative arrays.",
+          "summary": "Write a script that checks any number of files from other stations. You learn how to repeat commands, how to give a group of commands a name, and how to collect results in a list.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false
@@ -375,7 +375,7 @@
         {
           "slug": "robust-scripts",
           "title": "Robust scripts: errors, traps and locks",
-          "summary": "Use set -euo pipefail and know where it fails, clean up with trap, take locks, and catch bugs with shellcheck.",
+          "summary": "See how one empty variable deleted all the files of a computer, and learn how to write scripts that stop in time, tidy up after themselves and never leave a half finished file.",
           "minutes": 15,
           "kind": "lesson",
           "hardware": false
@@ -383,7 +383,7 @@
         {
           "slug": "advanced-redirection",
           "title": "Here-documents, process substitution and descriptors",
-          "summary": "Feed commands from here-documents, compare outputs with process substitution, and open file descriptors of your own.",
+          "summary": "Compare two servers without creating any files, write texts of several lines from a script, and find out why a loop stops after the first round.",
           "minutes": 14,
           "kind": "lab",
           "hardware": false
@@ -391,7 +391,7 @@
         {
           "slug": "maintenance-script",
           "title": "Project: a maintenance script",
-          "summary": "Write a script that archives old readings safely, then survive the faults the checker throws at it.",
+          "summary": "Plan and build a tool that compresses old readings and deletes the originals. Then a check tests it with a full disk, a wrong copy, two runs at once and an interruption.",
           "minutes": 30,
           "kind": "project",
           "hardware": false
@@ -399,7 +399,7 @@
         {
           "slug": "core-checkpoint",
           "title": "Checkpoint: the command line",
-          "summary": "Mixed questions and short tasks on everything in the Core level, checked on the machine.",
+          "summary": "Nine small situations from the work on a server and one task, with something from every chapter so far. At the end you see which chapters are worth a second look.",
           "minutes": 15,
           "kind": "checkpoint",
           "hardware": false

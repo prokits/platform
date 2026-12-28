@@ -1,39 +1,53 @@
-desk=$HOME_L/dispatch
-give "$desk/attempts.csv" <<'DATA'
-batch,route,result
-31,radio,sent
-32,radio,retry
-33,cable,sent
-34,radio,retry
-32,radio,sent
-35,cable,retry
-36,radio,retry
-34,radio,retry
-37,radio,sent
-38,radio,retry
-34,cable,sent
-36,radio,sent
-38,radio,retry
-39,cable,retry
-40,radio,sent
-41,radio,retry
+give "$HOME_L/dispatch/attempts.csv" <<'DATA'
+station,route,result
+west,radio,sent
+east,radio,failed
+north pier,cable,sent
+harbour,radio,failed
+east,radio,sent
+lighthouse,cable,failed
+ferry,radio,failed
+harbour,radio,failed
+island,radio,sent
+bridge,radio,failed
+harbour,cable,sent
+ferry,radio,sent
+bridge,radio,failed
+old mole,cable,failed
+buoy,radio,sent
+south pier,radio,failed
 DATA
 
-give "$desk/post" <<'SCRIPT'
+job=$HOME_L/nightly
+give "$job/save-summary" <<'SCRIPT'
 #!/bin/bash
-label=$(station-label "$1") || exit
-dir=${2:-"$HOME/dispatch/out"}
-printf '%s\n' "$label" > "$dir/$1.txt"
+# Writes the summary of one day into a file. Without a date, it takes yesterday.
+day=${1:-$(date -d yesterday +%F)}
+day-summary "$day" > ~/nightly/out/"$day".txt
 SCRIPT
 
-# The spool and its ownership survive a reload. The local tool does not.
-if [[ ! -e $desk/out && ! -L $desk/out ]]; then
-  install -d -o root -g root -m 755 "$desk/out"
-fi
-if [[ ! -e /usr/local/bin/station-label ]]; then
-  cat > /usr/local/bin/station-label <<'SCRIPT'
-#!/bin/sh
-printf '%s %s %s\n' "$(hostname)" "$LOGNAME" "$1"
+give "$job/like-cron" 755 <<'SCRIPT'
+#!/bin/bash
+# Starts the nightly job in the same way as cron does: with a short PATH and without your settings.
+cd ~ || exit 1
+env -i HOME="$HOME" LOGNAME="$USER" SHELL=/bin/sh PATH=/usr/bin:/bin \
+  /bin/sh -c '$HOME/nightly/save-summary'
 SCRIPT
-  chmod 755 /usr/local/bin/station-label
+
+# The home directory survives a reload, and so does the owner of this directory. /usr/local does not.
+if [[ ! -e $job/out && ! -L $job/out ]]; then
+  install -d -o root -g root -m 755 "$job/out"
+fi
+if [[ ! -e /usr/local/bin/day-summary ]]; then
+  cat > /usr/local/bin/day-summary <<'SCRIPT'
+#!/bin/bash
+# Prints one line about a day at the weather station.
+file=/var/lib/station/readings/${1:?Usage: day-summary DATE}.csv
+[[ -f $file ]] || { echo "There are no measurements for $1." >&2; exit 1; }
+awk -F, -v day="$1" '
+  NR > 1 { sum += $2; n++; if ($3 > gust) gust = $3 }
+  END { printf "%s: average %.1f kn, strongest gust %.1f kn\n", day, sum / n, gust }
+' "$file"
+SCRIPT
+  chmod 755 /usr/local/bin/day-summary
 fi
