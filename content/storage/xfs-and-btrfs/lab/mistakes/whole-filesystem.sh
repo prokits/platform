@@ -1,5 +1,5 @@
-# fails at: readings-before is a read-only snapshot of it
-# A snapshot of all that is mounted, it seems. What is in a subvolume of its own is not in it.
+# fails at: readings-before is a read-only snapshot of readings
+# A snapshot of the whole filesystem does not include the files of its subvolumes.
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u /dev/sdb && udevadm settle
 mkdir -p /srv/pool

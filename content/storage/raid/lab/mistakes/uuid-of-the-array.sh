@@ -1,5 +1,5 @@
-# fails at: `/etc/fstab` brings it back, under whatever name
-# fstab wants the UUID of the filesystem. This one is that of the array, from mdadm --detail.
+# fails at: gull mounts the mirror at every start
+# fstab needs the UUID of the filesystem, but this is the UUID of the array from `mdadm --detail`.
 printf "3: size=64M, name=left\n4: size=64M, name=right\n" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u --nr 3:4 /dev/sdb && udevadm settle
 mdadm --create /dev/md0 --run --level=1 --raid-devices=2 --bitmap=internal /dev/sdb3 /dev/sdb4

@@ -1,5 +1,5 @@
-# fails at: Both halves are in it
-# A half has failed, and everything works, so it stays like that.
+# fails at: Both halves of the mirror are working
+# One half has failed, and nobody has replaced it, because everything still works.
 printf "3: size=64M, name=left\n4: size=64M, name=right\n" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u --nr 3:4 /dev/sdb && udevadm settle
 mdadm --create /dev/md0 --run --level=1 --raid-devices=2 --bitmap=internal /dev/sdb3 /dev/sdb4

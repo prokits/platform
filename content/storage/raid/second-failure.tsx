@@ -21,14 +21,14 @@ const START = { disks: 0, rate: 2, hours: 3 };
 const random = createRng(1988);
 const moments = Array.from({ length: 300 }, () => random.next());
 
-/** Two digits are all that these numbers can bear. */
+/** The numbers are only estimates, so two digits are enough. */
 function rough(value: number): string {
   if (value >= 999_500) return `${Number((value / 1e6).toPrecision(2))} million`;
   return Number(value.toPrecision(2)).toLocaleString("en-GB");
 }
 function often(perYear: number): string {
-  if (perYear >= 1.45) return `${rough(perYear)} a year`;
-  return perYear > 0.75 ? "about one a year" : `one every ${rough(1 / perYear)} years`;
+  if (perYear >= 1.45) return `${rough(perYear)} times a year`;
+  return perYear > 0.75 ? "about once a year" : `once in ${rough(1 / perYear)} years`;
 }
 
 function Answer({ what, value, sum }: { what: string; value: string; sum: string }) {
@@ -41,7 +41,7 @@ function Answer({ what, value, sum }: { what: string; value: string; sum: string
   );
 }
 
-/** How often a disk fails, and how often its partner goes before the mirror is whole again. */
+/** How often a disk fails, and how often the other disk of its mirror fails before the new disk is complete. */
 export function SecondFailure() {
   const [set, setSet] = useState(START);
   const disks = DISKS[set.disks];
@@ -50,14 +50,13 @@ export function SecondFailure() {
   const fail = (disks * rate) / 100;
   const both = (fail * rate * hours) / 100 / YEAR;
 
-  const gate = useGate({ hint: "Bring the second number to one in 100, or worse." });
+  const gate = useGate({ hint: "Change the settings until a mirror loses both disks once in 100 years or more often." });
   const reached = both >= 0.01;
   useEffect(() => {
     if (reached && !gate.passed) gate.pass();
   }, [reached, gate]);
 
   const shown = moments.slice(0, Math.round(fail));
-  const oneIn = both < 0.3 ? `one in ${1 / both < 10 ? Math.round(1 / both) : rough(1 / both)} per year` : often(both);
   const slider = (key: keyof typeof START, label: string, list: readonly unknown[], text: string) => (
     <Slider label={label} value={set[key]} min={0} max={list.length - 1} step={1} format={() => text} onChange={(value) => setSet((old) => ({ ...old, [key]: value }))} />
   );
@@ -65,45 +64,45 @@ export function SecondFailure() {
   return (
     <div data-enter-passthrough>
       <Stage
-        title="Disks in mirrored pairs"
+        title="How often does a mirror fail?"
         aspect="auto"
         backdrop="plain"
         onReset={() => setSet(START)}
-        caption="An example year. The sum takes every disk to have nothing to do with the others."
+        caption="The picture shows an example of one year. The calculation assumes that a failure of one disk has no influence on the other disks."
         readouts={
           <div role="status" className="grid gap-4 px-4 py-4 sm:grid-cols-2 sm:px-5">
-            <Answer what="Disks that fail" value={often(fail)} sum={`${disks.toLocaleString("en-GB")} × ${rate} % = ${Number(fail.toPrecision(2))} a year`} />
+            <Answer what="A disk fails" value={often(fail)} sum={`${disks.toLocaleString("en-GB")} disks × ${rate} % = ${Number(fail.toPrecision(2))} per year`} />
             <Answer
-              what={disks > 2 ? "Some pair loses both" : "The pair loses both"}
-              value={oneIn}
-              sum={`${Number(fail.toPrecision(2))} × ${rate} % × ${hours.toLocaleString("en-GB")} h / 8,760 h`}
+              what={disks > 2 ? "One of the mirrors loses both disks" : "The mirror loses both disks"}
+              value={often(both)}
+              sum={`${Number(fail.toPrecision(2))} × ${rate} % × ${hours.toLocaleString("en-GB")} of 8,760 h`}
             />
           </div>
         }
         controlColumns={1}
         controls={
           <>
-            {slider("disks", "Disks", DISKS, disks.toLocaleString("en-GB"))}
-            {slider("rate", "Fail within a year", RATES, `${rate} %${rate === 1.3 ? " (2026)" : rate === 29.2 ? " (1988)" : ""}`)}
-            {slider("hours", "Until the mirror is whole again", HOURS, spans[set.hours])}
+            {slider("disks", "Number of disks", DISKS, disks.toLocaleString("en-GB"))}
+            {slider("rate", "Disks that fail within a year", RATES, `${rate} %${rate === 1.3 ? " (2026)" : rate === 29.2 ? " (1988)" : ""}`)}
+            {slider("hours", "Time until the new disk is complete", HOURS, spans[set.hours])}
           </>
         }
       >
         <div className="px-4 pt-4 pb-3 sm:px-5">
-          <div role="img" aria-label={`A year with ${shown.length} failed disks, each followed by ${spans[set.hours]} in which its partner is alone`} className="relative h-16 overflow-hidden rounded-md bg-sunken">
+          <div role="img" aria-label={`A year in which ${shown.length} disks fail. After each failure, the other disk of the mirror is alone for ${spans[set.hours]}.`} className="relative h-16 overflow-hidden rounded-md bg-sunken">
             {shown.map((at, i) => (
               <span key={i} className="absolute inset-y-0 border-l-2 border-orange" style={{ left: `${at * 100}%`, width: `max(2px, ${(hours / YEAR) * 100}%)` }}>
                 <span className="absolute inset-x-0 bottom-0 h-1/2 bg-red/40" />
               </span>
             ))}
-            {shown.length === 0 && <span className="absolute inset-0 grid place-items-center px-3 text-center text-sm font-semibold text-ink-2">In most years nothing happens</span>}
+            {shown.length === 0 && <span className="absolute inset-0 grid place-items-center px-3 text-center text-sm font-semibold text-ink-2">In most years, no disk fails</span>}
           </div>
           <div aria-hidden className="mt-1.5 grid grid-cols-4 text-[13px] font-semibold text-ink-3">
             {["January", "April", "July", "October"].map((month) => <span key={month}>{month}</span>)}
           </div>
           <p className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[13px] font-semibold text-ink-2">
             <span className="flex items-center gap-1.5"><span aria-hidden className="h-3.5 w-0.5 bg-orange" />A disk fails</span>
-            <span className="flex items-center gap-1.5"><span aria-hidden className="h-2 w-4 bg-red/40" />Its partner is alone</span>
+            <span className="flex items-center gap-1.5"><span aria-hidden className="h-2 w-4 bg-red/40" />The other disk is alone</span>
           </p>
         </div>
       </Stage>

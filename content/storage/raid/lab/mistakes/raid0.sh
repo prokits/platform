@@ -1,5 +1,5 @@
 # fails at: A mirror is mounted at `/srv/pair`
-# Level 0 in place of 1: twice the room, and nothing is there twice.
+# Level 0 in place of level 1: there is twice as much space, but every block is stored only once.
 printf "3: size=64M, name=left\n4: size=64M, name=right\n" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u --nr 3:4 /dev/sdb && udevadm settle
 mdadm --create /dev/md0 --run --level=0 --raid-devices=2 /dev/sdb3 /dev/sdb4

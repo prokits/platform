@@ -1,5 +1,5 @@
-# fails at: The archives are in it, whole, and under their old names
-# The new filesystem took the old one's place while it was still empty, and then the old one was wiped.
+# fails at: The archives are complete, and they are in the volume
+# The new filesystem was mounted at `/srv/archive` while it was still empty, and then the old one was overwritten.
 export LVM_SUPPRESS_FD_WARNINGS=1
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb
 partx -u /dev/sdb

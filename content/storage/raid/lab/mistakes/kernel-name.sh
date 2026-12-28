@@ -1,5 +1,5 @@
-# fails at: `/etc/fstab` brings it back, under whatever name
-# Works until the next start, when the array may be /dev/md127.
+# fails at: gull mounts the mirror at every start
+# This works until the next start. After that, the array may be called /dev/md127.
 printf "3: size=64M, name=left\n4: size=64M, name=right\n" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u --nr 3:4 /dev/sdb && udevadm settle
 mdadm --create /dev/md0 --run --level=1 --raid-devices=2 --bitmap=internal /dev/sdb3 /dev/sdb4

@@ -1,5 +1,5 @@
-# fails at: The volume and its filesystem have 400 MB or more
-# The volume has grown without -r, and nobody has told the filesystem.
+# fails at: The volume and its filesystem have at least 400 MB
+# The volume was made larger without `-r`, and the filesystem in it still has its old size.
 export LVM_SUPPRESS_FD_WARNINGS=1
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb
 partx -u /dev/sdb

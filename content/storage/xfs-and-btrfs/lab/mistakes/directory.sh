@@ -1,5 +1,5 @@
-# fails at: readings is a subvolume with the daily files
-# mkdir works, and Btrfs then refuses the snapshot. A copy takes its place.
+# fails at: The subvolume readings contains the daily files
+# mkdir creates an ordinary directory, and Btrfs refuses to make a snapshot of it. So somebody makes a copy with cp.
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u /dev/sdb && udevadm settle
 mkdir -p /srv/pool
@@ -9,3 +9,4 @@ cp /var/lib/station/readings/20??-??-??.csv readings/
 btrfs subvolume snapshot -r readings readings-before
 cp -a readings readings-before
 rm readings/2026-12-24.csv
+cp readings-before/2026-12-24.csv readings/

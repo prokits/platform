@@ -1,5 +1,5 @@
-# fails at: The volume and its filesystem have 400 MB or more
-# The new room went into a second volume, and not into the first.
+# fails at: The volume and its filesystem have at least 400 MB
+# The new space was used for a second volume, and the first one still has its old size.
 export LVM_SUPPRESS_FD_WARNINGS=1
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb
 partx -u /dev/sdb

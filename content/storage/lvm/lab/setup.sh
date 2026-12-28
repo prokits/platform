@@ -1,8 +1,9 @@
 # after: systemd/writing-a-service systemd/the-journal systemd/timers-and-cron storage/disk-space storage/filesystems-and-mounts
-# The learner makes the partition, the group and the volumes. Whatever is on the second disk already stays as it is.
+# The learner creates the partition, the volume group and the volumes. This script does not change anything on the second disk.
 
-# The checksum, the size and the name of each monthly archive, as lesson 10.3 keeps them, so that the check can say after the
-# move whether it is still the same. Only the first time: from then on the learner may have moved them.
+# Store the checksum, the size and the name of each monthly archive, as lesson 10.3 does. With them, the check can find out
+# whether the archives are still the same after the move. This is done only the first time, because later the learner may have
+# moved the files already.
 sums=/var/lib/course/archives
 if [[ ! -s $sums ]]; then
   mkdir -p "${sums%/*}"

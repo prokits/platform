@@ -4,19 +4,29 @@ import { TreeOfBlocks } from "./tree-of-blocks";
 
 <Step>
 
-A disk is asked for a block. It hands the block back with one bit wrong and reports no error. `e2fsck` looks at names, inodes and lists of blocks, as <See item="storage/ext4-internals" /> has shown. So who notices?
+In the last lesson, `e2fsck` found the damage on a memory card, because the parts of the filesystem did not fit together any more. But what if the damage is in the contents of a file? Disks can make mistakes. It is rare, but it happens that a disk returns a block in which one bit is different from what was written, and does not report an error.
 
-You are going to try it, first with ext4, then with XFS, then with Btrfs. For that you need a partition of your own, and `sdb` has room behind `sdb1`:
+In this lesson, you change one bit of a file on the disk and find out who notices it. You do this with three filesystems: ext4, XFS and Btrfs. For this you need a new partition behind `sdb1`, the partition of the archive. With the option `--append`, `sfdisk` adds a partition to a table that already exists. But the first attempt fails:
 
 ```console
 learner@gull:~$ echo 'size=384M, name=pool' | sudo sfdisk --append /dev/sdb
 Checking that no-one is using this disk right now ... FAILED
-
-This disk is currently in use - repartitioning is probably a bad idea.
 [...]
 ```
 
-The archive on `sdb1` is mounted, and `sfdisk` is right to be careful. But `--append` leaves the other entries as they are, so here you may insist:
+The archive is mounted, so the disk is in use. This is a useful warning, because a mistake in the table can damage the other partitions. Here you can continue, because `--append` does not change the entry of `sdb1`:
+
+<CommandParts
+  parts={[
+    { text: "sudo sfdisk", label: "Command", note: "Reads from its standard input what the new partition should look like." },
+    { text: "--append", label: "Add", note: "Adds a partition, and does not change the others." },
+    { text: "--no-reread", label: "In use", note: "Does not check whether the disk is in use." },
+    { text: "--force", label: "Continue", note: "Writes the table, although the disk is in use." },
+    { text: "/dev/sdb", label: "Disk", note: "The second disk of gull." },
+  ]}
+/>
+
+As long as the disk is in use, the kernel does not read the whole table again. The second command, `partx -u`, tells the kernel about the new partition:
 
 ```bash
 echo 'size=384M, name=pool' |
@@ -24,15 +34,13 @@ echo 'size=384M, name=pool' |
 sudo partx -u /dev/sdb
 ```
 
-The kernel does not read a table again while one of its partitions is in use. `partx` hands it the new entry instead.
+<Try>Run `lsblk /dev/sdb` after each of the two commands. After which one does `sdb2` appear?</Try>
 
-<Try>Ask `lsblk /dev/sdb` between the two commands, and again after them.</Try>
+<Reveal label="If sdb2 exists already, or if it has disappeared">
 
-<Reveal label="If sdb2 is there already, or gone again">
-
-- You have made it before: keep it, and leave out both commands. If something is mounted at `/srv/pool`, unmount it. `mkfs.ext4` asks before it writes over what is there.
-- `lsblk` shows a volume below `sdb2`: you have been in <See item="storage/lvm" />, and your archive lies on it. Reload the page first. That empties the second disk, and gull puts the archive back on `sdb1`.
-- After any reload `sdb2` is gone. The two commands make it again.
+- **`lsblk` shows `sdb2` already.** Then you have created it before. Keep it, and do not run the two commands again. If a filesystem is mounted at `/srv/pool`, unmount it with `sudo umount /srv/pool`.
+- **`lsblk` shows a volume below `sdb2`.** Then you have already worked on <See item="storage/lvm" />, and your archive is in this partition. Reload the page before you continue. This deletes your changes on the second disk, and puts the archive back on `sdb1`.
+- **You have reloaded the page.** Then `sdb2` is gone. Create it again with the two commands.
 
 </Reveal>
 
@@ -40,9 +48,9 @@ The kernel does not read a table again while one of its partitions is in use. `p
 
 <Step>
 
-## ext4
+## An experiment with ext4
 
-One day of readings goes onto the new partition, and the original stays in your home directory.
+Create an ext4 filesystem in the new partition, and mount it at `/srv/pool`. Then copy the readings of one day to it. The file `~/day.csv` in your home directory is the original, so that you can compare the two files later.
 
 ```bash
 sudo mkfs.ext4 -L pool /dev/sdb2
@@ -52,29 +60,31 @@ cp /var/lib/station/readings/2026-12-25.csv ~/day.csv
 sudo cp ~/day.csv /srv/pool/
 ```
 
-In your home directory there is also a script, `flip`. It looks up on which block of the disk the file has its wind at noon, unmounts the filesystem, changes one bit there and mounts it again. It touches nothing outside of `/srv/pool`.
+Now you need a disk that makes a mistake. The script `~/flip` was written for this lesson, and it plays this part. It finds the block on the disk that contains the wind speed at 12:00, and changes one bit in it. While it does this, the filesystem is unmounted, so the filesystem does not see the change. The script never changes anything outside `/srv/pool`.
 
-<Try>Read it with `less ~/flip`, then run it.</Try>
+<Try>Read the script with `less ~/flip`, and then run it.</Try>
 
 ```console
 learner@gull:~$ sudo ~/flip /srv/pool/day.csv
-Block 16608 of /dev/sdb2: a 1 is now a 5
+Block 16608 of /dev/sdb2: the digit 1 is now a 5
 learner@gull:~$ grep T12:00:00 /srv/pool/day.csv
 2026-12-25T12:00:00Z,51.2,15.4,211,5.5,1005.1,1.0,ok
 ```
 
+The wind had a speed of 11.2 knots. Now the file says 51.2 knots, which would be a violent storm. A single bit makes the difference between the digits 1 and 5.
+
 <Quiz>
 
-51 knots, on a day with 11. Suppose you had no original to compare with. What would give it away?
+Suppose that `~/day.csv` did not exist, so you had no original for a comparison. How could you find out that the file has changed?
 
-<Option feedback="It still shows the minute in which you copied the file. A change of the content sets that time only if it goes through the filesystem.">The time of the last change, in `ls -l`</Option>
-<Option feedback="ext4 has checksums for its own structures, `metadata_csum`. A changed inode would be in `dmesg`. For the content it has none.">The kernel, in `dmesg`, as soon as somebody reads the file</Option>
-<Option correct>Nothing on this machine</Option>
-<Option feedback="Try it: `sudo umount /srv/pool`, then `sudo e2fsck -fn /dev/sdb2`. Five passes, no fault, and status 0.">`e2fsck -f`</Option>
+<Option feedback="The file still has the time at which you copied it. This time changes only when a program writes to the file through the filesystem.">With `ls -l`, because the time of the last change is new</Option>
+<Option feedback="ext4 has checksums, but only for its own structures, for example for the inodes. It has none for the contents of files, so the kernel does not notice anything.">With `dmesg`, because the kernel prints an error when somebody reads the file</Option>
+<Option correct>You could not find it out on this computer</Option>
+<Option feedback="You can try it with sudo umount /srv/pool and sudo e2fsck -fn /dev/sdb2. The program checks everything and finds no error, because all parts of the filesystem still fit together.">With `e2fsck -f`, which checks the whole filesystem</Option>
 
 <Explain>
 
-`cmp ~/day.csv /srv/pool/day.csv` finds byte 229050. Without `~/day.csv` there is nothing to ask. In one of the station's own files, tonight's backup would take the 51.2 along, and after a week all seven backups would have it.
+With the original, it is easy: `cmp ~/day.csv /srv/pool/day.csv` finds the difference in byte 229050. Without the original, nothing on gull tells you that the 5 is wrong. And if this happened to a real file of the station, the next backup would contain the wrong number too. After a week, it would be in all seven backups.
 
 </Explain>
 
@@ -84,9 +94,11 @@ learner@gull:~$ grep T12:00:00 /srv/pool/day.csv
 
 <Step>
 
-## XFS
+## The same experiment with XFS
 
-Now the same with XFS. Without `-f`, `mkfs.xfs` refuses, because it finds your ext4 filesystem. Here it may go.
+The company SGI created XFS in 1993 for its own Unix. Since June 2014, it has been the default on Red Hat Enterprise Linux. {/* F-A58 */} So you will meet it if you work with servers from Red Hat.
+
+`mkfs.xfs` refuses to work if there is already a filesystem in the partition, because this could be a mistake. The option `-f` stands for "force" and overwrites the old filesystem. Here this is what you want:
 
 ```bash
 sudo umount /srv/pool
@@ -95,46 +107,38 @@ sudo mount /dev/sdb2 /srv/pool
 sudo cp ~/day.csv /srv/pool/
 ```
 
-`mkfs.xfs` prints what it has made. The third line begins with `crc=1`:
+`mkfs.xfs` prints a long description of the new filesystem. These are the most interesting parts:
 
-```console
-meta-data=/dev/sdb2              isize=512    agcount=4, agsize=24576 blks
-         =                       sectsz=512   attr=2, projid32bit=1
-         =                       crc=1        finobt=1, sparse=1, rmapbt=1
+<AnnotatedOutput
+  output={`meta-data=/dev/sdb2 [...] «groups:agcount=4»
 [...]
-```
+           = [...] «crc:crc=1»
+[...]
+data     = [...] «block:bsize=4096»
+[...]
+log      =«log:internal log»
+[...]`}
+  parts={{
+    groups: { label: "Groups", note: "The filesystem has four allocation groups. Each group has its own lists of free blocks and inodes, so several programs can write at the same time without waiting for each other." },
+    crc: { label: "Checksums", note: "XFS stores checksums on the disk. But for what?" },
+    block: { label: "Block size", note: "The size of a block in bytes." },
+    log: { label: "Journal", note: "XFS calls its journal \"log\". It is in the same partition." },
+  }}
+/>
 
-That means that this filesystem keeps checksums. Of what, `man mkfs.xfs` says.
+A <Term def="A short number that is calculated from data. If the data change, the calculation gives a different number, so you can see that something is wrong.">checksum</Term> could help here, because it would not match the changed block any more.
 
-<Quiz>
+<Try>Change the bit with `sudo ~/flip /srv/pool/day.csv`. Then compare the files with `cmp ~/day.csv /srv/pool/day.csv`, and look at the last messages of the kernel with `sudo dmesg | tail`.</Try>
 
-Make your guess, then flip the bit and compare again. What will XFS do about it?
-
-<Option feedback="It would have to know that the block is wrong. Which of its blocks have a checksum?">Refuse the file: `cmp` ends with `Input/output error`</Option>
-<Option feedback="Look with `sudo dmesg | tail`. There are lines about the mount, and none about the block.">Give out the wrong byte and complain in `dmesg`</Option>
-<Option feedback="For that it would need the right content from somewhere, and it is on this disk only once.">Correct the byte</Option>
-<Option correct>Nothing. `cmp` finds the difference, and nobody else does</Option>
-
-<Explain>
-
-`crc=1` stands for checksums "in all metadata objects": inodes, directories, lists of free blocks. It is what `metadata_csum` is in ext4. Unmount the filesystem and run `sudo xfs_repair -n /dev/sdb2`, and it goes through its phases and finds no fault.
-
-</Explain>
-
-</Quiz>
+`cmp` finds the wrong byte again, and the kernel has not printed any error. The checksums of XFS are only for its metadata, which means for the inodes, the directories and the lists of free blocks. ext4 does the same. So XFS does not notice a mistake in the contents of a file either.
 
 </Step>
 
 <Step>
 
-## What XFS is good at
+## When a copy is not a second copy
 
-SGI made XFS in 1993, for its own Unix. Linux has had it since 2.6, and in June 2014 Red Hat Enterprise Linux 7 made it the default. {/* F-A58 */}
-
-- **Many writers.** `agcount=4`: four allocation groups, each with its own lists of free blocks and inodes. Programs that write at the same time need not wait for each other.
-- **Inodes when they are needed.** `mkfs` does not fix their number.
-- **Growing.** `xfs_growfs` does it while the filesystem is mounted. There is no way back to a smaller one that you could rely on. {/* F-A58 */}
-- **Copies without copying.** Mount the filesystem again if you have unmounted it. Put the good file back, copy it within the pool, and flip the bit of the first one only:
+XFS can do something that ext4 cannot do. To see it, make a copy of the file **inside** `/srv/pool`, and then change the bit of the first file only:
 
 ```bash
 sudo cp ~/day.csv /srv/pool/
@@ -142,31 +146,37 @@ sudo cp /srv/pool/day.csv /srv/pool/copy.csv
 sudo ~/flip /srv/pool/day.csv
 ```
 
+The first line replaces the damaged file with the original.
+
 <Quiz>
 
-Which of the two files has 51.2 now?
+Which file contains the wrong wind speed now? Make a guess, and then check it with `grep T12:00:00 /srv/pool/*.csv`.
 
-<Option feedback="So it would be if `cp` had copied the blocks. Ask with `grep T12:00:00 /srv/pool/*.csv`.">`day.csv`. That is the one you named</Option>
-<Option correct>Both</Option>
-<Option feedback="XFS does not compare the two. It does not even know that something has happened.">Neither. XFS takes the block that is right</Option>
+<Option feedback="This would be true if cp had written the contents to the disk a second time. But the output of grep shows the 51.2 in both files.">Only `day.csv`</Option>
+<Option correct>Both files</Option>
+<Option feedback="XFS does not compare the two files, and it does not know that something is wrong.">None of them, because XFS uses the copy to repair the file</Option>
 
 <Explain>
 
-`sudo filefrag -v /srv/pool/*.csv` shows the same `physical_offset` for both, and the word `shared`. `cp` has asked XFS for a second inode with the same extents, a <Term def="A copy that shares its blocks with the original. A block becomes separate when one of the two files is changed there.">reflink</Term>. If a program changes one of the files, XFS writes that block to a new place, and the other file keeps the old one. `flip` did not go through XFS.
+`cp` has not copied the contents. It has asked XFS for a second inode that leads to the same blocks. This is called a <Term def="A copy that uses the same blocks as the original. If a program changes one of the two files later, the changed blocks are written to a new place.">reflink</Term>. It is fast, and it uses almost no space. You can see it with `sudo filefrag -v /srv/pool/*.csv`: both files have the same `physical_offset`, and the word `shared` is at the end of the line.
 
-So a copy on the same filesystem may be no second copy. `cp --reflink=never` makes a real one.
+If a program changes one of the files, XFS writes the changed block to a new place, and the other file keeps the old block. So normally you do not notice that the blocks are shared. But a mistake of the disk changes the block itself, and so it changes both files.
 
 </Explain>
 
 </Quiz>
 
+So a copy in the same filesystem does not protect you from a bad disk. If you really need a second copy on XFS, use `cp --reflink=never`.
+
 </Step>
 
 <Step>
 
-## Btrfs
+## Btrfs checks everything that it reads
 
-Chris Mason began Btrfs at Oracle in 2007. {/* F-A59 */} It has a checksum for every 4096 bytes of content, and keeps them in a place of their own.
+Chris Mason began to write Btrfs in 2007 at the company Oracle. {/* F-A59 */} There is one important difference from ext4 and XFS: Btrfs also stores checksums for the contents of files, one for every 4096 bytes. When a program reads a file, Btrfs calculates the checksum of each block again and compares it with the stored one.
+
+Repeat the experiment with Btrfs:
 
 ```bash
 sudo umount /srv/pool
@@ -178,36 +188,23 @@ sudo ~/flip /srv/pool/day.csv
 
 <Quiz>
 
-Guess before you run it: what will `cmp ~/day.csv /srv/pool/day.csv` print?
+What will `cmp ~/day.csv /srv/pool/day.csv` print this time? Make a guess before you run it.
 
-<Option feedback="Then `cmp` would have been given a wind that never blew. Btrfs compares first, and gives it to nobody.">`differ: byte 229050`, as before</Option>
+<Option feedback="Then cmp would have received the wrong number. But Btrfs compares the checksum before it gives the block to a program.">`differ: byte 229050`, as before</Option>
 <Option correct>`Input/output error`</Option>
-<Option feedback="The checksum has 4 bytes for 4096. Btrfs learns from it that something is wrong, and not what was there before.">Nothing. Btrfs puts the bit right with the checksum</Option>
-<Option feedback="The mount works. Btrfs looks at the checksum of a block of content when somebody reads that block.">Nothing at all: the filesystem cannot be mounted any more</Option>
+<Option feedback="A checksum has only 4 bytes for a block of 4096 bytes. It shows that something is wrong, but it does not say what the block contained before.">Nothing, because Btrfs uses the checksum to repair the block</Option>
+<Option feedback="flip has mounted the filesystem again without a problem. Btrfs checks the contents of a file only when somebody reads it.">`No such file or directory`, because the filesystem cannot be mounted</Option>
 
 <Explain>
 
 ```console
 learner@gull:~$ cmp ~/day.csv /srv/pool/day.csv
-[  121.366558] BTRFS error (device sdb2): bdev /dev/sdb2 errs: wr 0, rd 0, flush 0, corrupt 1, gen 0
+[...] BTRFS error (device sdb2): [...] corrupt 1, gen 0
 [...]
 cmp: /srv/pool/day.csv: Input/output error
 ```
 
-The kernel writes its lines into your terminal, and more of them to `dmesg`. Btrfs gives nothing rather than something wrong.
-
-That only happens when somebody reads the block. A <Term def="A run through all blocks in use that reads each one and compares it with its checksum.">scrub</Term> reads them all, and on a server it should run regularly:
-
-```console
-learner@gull:~$ sudo btrfs scrub start -B /srv/pool
-[...]
-Error summary:    csum=1
-  Corrected:      0
-  Uncorrectable:  1
-[...]
-```
-
-`sudo dmesg | grep path:` has the name of the file, the one to fetch from the backup.
+The first lines come from the kernel, which counts the damaged blocks that it has found. The last line comes from `cmp`, which could not read the file to the end. This looks worse than before, but it is better: you know that the file is damaged, and no program continues to work with a wrong number.
 
 </Explain>
 
@@ -217,9 +214,45 @@ Error summary:    csum=1
 
 <Step>
 
-## Two copies
+## Checking the whole filesystem
 
-`mkfs.btrfs` has printed that it keeps its own trees twice (`Metadata: DUP`), and content once (`Data: single`). With `-d dup` it keeps content twice too:
+Btrfs checks a block only when somebody reads it. So if nobody opens a file for a year, it can be damaged for a year without being noticed. This is why Btrfs has a command that reads all blocks that are in use and checks each of them. This is called a <Term def="A check of a whole filesystem that reads every block in use and compares it with its checksum.">scrub</Term>. On a server, it should run regularly, for example once a month.
+
+The option `-B` makes the command wait until the scrub has finished. Otherwise it would run in the background.
+
+<AnnotatedOutput
+  prompt="$"
+  command="sudo btrfs scrub start -B /srv/pool"
+  output={`[...]
+Status:           «status:finished»
+[...]
+Error summary:    «csum:csum=1»
+    Corrected:      «ok:0»
+    Uncorrectable:  «bad:1»
+[...]`}
+  parts={{
+    status: { label: "Status", note: "The scrub has read everything." },
+    csum: { label: "Errors", note: "The contents of one block did not match the checksum. `csum` stands for checksum." },
+    ok: { label: "Repaired", note: "How many blocks Btrfs could repair." },
+    bad: { label: "Not repaired", note: "How many blocks it could not repair, because it does not know the right contents." },
+  }}
+/>
+
+The most important question is which file is damaged, because you have to get this file from the backup. The kernel writes its path into the log:
+
+<MachineAnswer compute="damaged" kind="text" hint="Run the scrub first, and then `sudo dmesg | grep path:`. The path is at the end of the line, in brackets." explain="The path starts at the top directory of the filesystem, so this is the file `/srv/pool/day.csv`. On a real server, you would copy this one file from your last good backup. You also know that this disk should be replaced soon.">
+
+Run the scrub, and then `sudo dmesg | grep path:`. Which file is damaged?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## With two copies, Btrfs can repair a block
+
+Btrfs could not repair the block because it had only one copy of it. With the option `-d dup`, it stores the contents of every file twice. The `d` stands for data, and `dup` stands for duplicate:
 
 ```bash
 sudo umount /srv/pool
@@ -229,152 +262,186 @@ sudo cp ~/day.csv /srv/pool/
 sudo ~/flip /srv/pool/day.csv
 ```
 
-`flip` changes the first of the two copies.
+The script changes only the first of the two copies on the disk.
 
 <Quiz>
 
-What does `cmp` find this time, and what is on the disk afterwards?
+Now compare the files once more with `cmp`. What is the result, and what is on the disk afterwards?
 
-<Option feedback="If the two copies were all it had, Btrfs could not tell which is right. But it has the checksum, and only one of them fits.">`Input/output error`. The copies differ, and Btrfs cannot know which is right</Option>
-<Option feedback="The first half is true. For the second, look at the last line of `sudo dmesg`.">No difference. One of the copies stays wrong until somebody repairs it</Option>
-<Option correct>No difference. Both copies are right again</Option>
+<Option feedback="From the two copies alone, Btrfs could not know which one is right. But it also has the checksum, and only one of the copies matches it.">`Input/output error`, because the two copies are different</Option>
+<Option feedback="The first part is true. But Btrfs also repairs the damaged copy, as you can see in the last line of sudo dmesg.">There is no difference, but the first copy on the disk stays damaged</Option>
+<Option correct>There is no difference, and both copies are right again</Option>
 
 <Explain>
 
+`cmp` prints no difference. The last line in `sudo dmesg` tells you what Btrfs has done:
+
 ```console
-learner@gull:~$ sudo dmesg | tail -n 3
-[...] csum failed root 5 ino 257 off 225280 csum 0x4a3215f2 expected csum 0x2b5d69b4 mirror 1
-[...] bdev /dev/sdb2 errs: wr 0, rd 0, flush 0, corrupt 1, gen 0
-[...] read error corrected: ino 257 off 225280 (dev /dev/sdb2 sector 207288)
+[...] BTRFS info (device sdb2): read error corrected: [...]
 ```
 
-It takes both. A checksum alone says that a block is wrong, and has nothing to put in its place. Two copies alone, as in a RAID 1 of <See item="storage/raid" />, have a spare, and nobody knows which of them is the good one.
+The first copy did not match the checksum, so Btrfs read the second one. Then it wrote the right contents over the damaged copy.
 
-The price is half of the room. And both copies are on one disk: they help against a bad block, not against a dead disk.
+For this, it needs both parts. A checksum shows which block is wrong, and the second copy contains the right contents. In <See item="storage/raid" /> you will use two copies without a checksum, and you will see what is missing there.
 
 </Explain>
 
 </Quiz>
 
+The two copies need twice as much space. They are also on the same disk, so they help against single bad blocks, but not if the whole disk fails.
+
 </Step>
 
 <Step>
 
-## Never over the old block
+## Btrfs never overwrites a block that is in use
 
-If a program changes something in the middle of a file, ext4 writes over the old block. Btrfs takes a free one. But then whatever led to the old block has to change as well.
+When a program changes something in the middle of a file, ext4 writes the new contents over the old block. Btrfs writes them to a free block instead. But another block contains the information where the contents of the file are, so this block has to change too. Btrfs writes a new version of it as well, and so on, up to a block at the very top. This method is called <Term def="A method in which a change is written to a new place. The old block is not touched, and it becomes free only when nothing needs it any more.">copy on write</Term>. It has two advantages:
 
-<Try>Change some content and follow the numbers. Then take a snapshot, and change content once more.</Try>
+- **After a power cut, the filesystem is still in order.** If the new top block has not reached the disk yet, the old one is still there, and it leads to the complete old state.
+- **It is easy to keep an old state.** Btrfs only has to keep the old top block and all the blocks that it leads to. This is called a <Term def="The state of a filesystem, or of a part of it, at a certain moment. It shares its blocks with the current state until something changes.">snapshot</Term>.
+
+The picture shows a very small filesystem with two files. Each number is a place on the disk.
+
+<Try>Change the contents of one block, and look which blocks Btrfs writes. Then take a snapshot, and change a block again. Which of the old blocks are kept now?</Try>
 
 <TreeOfBlocks />
 
-This is <Term def="A change goes to a new place, and the old block stays untouched until nobody needs it.">copy on write</Term>. If the power fails before the new top is on the disk, the old one is there, with all that it leads to. And a snapshot costs next to nothing: it holds on to an old top.
-
 </Step>
 
 <Step>
 
-## A snapshot of the readings
+## Preparing a directory for snapshots
 
-Your pool keeps two copies of each block now. Btrfs makes snapshots of <Term def="A part of a Btrfs filesystem that looks like a directory and has a tree of its own.">subvolumes</Term>. In `ls` one looks like a directory, but `mkdir` does not make it.
+Btrfs does not make snapshots of ordinary directories. It makes a snapshot of a <Term def="A part of a Btrfs filesystem with its own tree of blocks. It looks like a directory, but it is created with btrfs subvolume create.">subvolume</Term>. A subvolume looks like a directory, and you use it in the same way. The difference is that it has a tree of blocks of its own.
 
-```bash
-sudo btrfs subvolume create NAME
-sudo btrfs subvolume snapshot -r FROM TO
-```
-
-With `-r` the snapshot is read-only, and not even root can change a file in it.
-
-<TaskCheck lab="snapshot">
-
-In `/srv/pool` there is a subvolume `readings` with a copy of the station's daily files, and beside it `readings-before`, a read-only snapshot of it. Then a file has been deleted from `readings`, and the snapshot still has it.
-
-</TaskCheck>
-
-The daily files are `/var/lib/station/readings/20??-??-??.csv`. The check ends with a scrub that corrects nothing. It takes a second or two.
-
-<Hints>
-
-<Hint>The order matters. A snapshot has what was in the subvolume when it was made, and nothing that came later. `sudo btrfs subvolume list /srv/pool` shows which subvolumes there are.</Hint>
-
-<Hint>`mkdir` makes a directory, and Btrfs cannot make a snapshot of that. If a subvolume went wrong, `sudo btrfs subvolume delete` with its path removes it. Whether a snapshot is read-only says `sudo btrfs property get` with its path.</Hint>
-
-<Hint>
-
-If you have reloaded the page, make `sdb2`, the filesystem and the mount again first. Then:
+Create a subvolume `readings`, and copy the daily files of the station to it. In the pattern, each `?` stands for one character, so it matches the daily files but not the monthly archives.
 
 ```bash
 cd /srv/pool
 sudo btrfs subvolume create readings
-sudo cp /var/lib/station/readings/20??-??-??.csv readings/
+sudo cp /var/lib/station/readings/20??-??-??.csv \
+  readings/
+```
+
+<Try>Run the commands, and look at the result with `ls -l`. Then run `sudo btrfs subvolume list /srv/pool`, which shows only the subvolumes.</Try>
+
+This is the command that makes a snapshot. You will use it in the next step:
+
+<CommandParts
+  parts={[
+    { text: "sudo btrfs", label: "Command", note: "The program for everything that is special about Btrfs." },
+    { text: "subvolume snapshot", label: "Action", note: "Makes a snapshot of a subvolume." },
+    { text: "-r", label: "Read-only", note: "Nobody can change a file in the snapshot, not even `root`. Without this option, the snapshot can be changed like any other directory." },
+    { text: "readings", label: "From", note: "The subvolume that you want to keep." },
+    { text: "readings-before", label: "To", note: "The name of the snapshot. It will appear as a directory next to `readings`." },
+  ]}
+/>
+
+The snapshot contains the files that are in the subvolume at this moment. Files that you add later are not in it. Btrfs makes the snapshot in less than a second. At first, the snapshot needs almost no space, because it shares all its blocks with `readings`.
+
+</Step>
+
+<Step>
+
+## Your turn: get a deleted file back
+
+A snapshot is useful before you do something that can go wrong, for example before you clean up a directory. Try it with the readings.
+
+<TaskCheck lab="snapshot">
+
+1. In `/srv/pool`, make a read-only snapshot of `readings` with the name `readings-before`.
+2. Delete the file `2026-12-24.csv` in `readings`, as if this was a mistake.
+3. Check with `ls` that the file is still in the snapshot.
+4. Copy the file from the snapshot back to `readings`.
+
+</TaskCheck>
+
+At the end, the check runs a scrub that only reads and does not repair anything. This takes a few seconds.
+
+<Hints>
+
+<Hint>The order is important. Make the snapshot first, and delete the file afterwards. The command `sudo btrfs subvolume list /srv/pool` shows you which subvolumes and snapshots exist. All files here belong to `root`, so you need `sudo` for `rm` and `cp` too.</Hint>
+
+<Hint>If something has gone wrong with the snapshot, delete it and make a new one. A snapshot is deleted with `sudo btrfs subvolume delete readings-before`. If `readings` is an ordinary directory because you created it with `mkdir`, delete it with `sudo rm -r readings`, and create it with `sudo btrfs subvolume create readings`.</Hint>
+
+<Hint>
+
+These are all the commands:
+
+```bash
+cd /srv/pool
 sudo btrfs subvolume snapshot -r readings readings-before
 sudo rm readings/2026-12-24.csv
+ls readings-before/2026-12-24.csv
+sudo cp readings-before/2026-12-24.csv readings/
 ```
+
+If you have reloaded the page, the second disk does not have the partition `sdb2` any more. Create it again as in the first step. Then create the filesystem with `sudo mkfs.btrfs -L pool -d dup /dev/sdb2` and the directory with `sudo mkdir -p /srv/pool`, mount it, and continue with the step before this one.
 
 </Hint>
 
 </Hints>
 
-When the check has passed, take the file back out of the snapshot with `sudo cp`. It needs no room: `cp` makes a reflink here too.
-
 </Step>
 
 <Step>
 
-## Which one
+## Which filesystem should you choose?
 
-| | Take it if | Because |
+| Filesystem | Choose it if | What you should know |
 |---|---|---|
-| ext4 | Nothing speaks against it | It can shrink as well as grow, and you know how to repair it |
-| XFS | Files are large and many programs write at once | It has allocation groups. But give it little room at first, because it only grows |
-| Btrfs | You want to hear of bad blocks, or go back to yesterday | It has checksums and snapshots |
-
-<Reveal label="What Btrfs costs">
-
-- **Databases and disks of virtual machines** change a little in the middle of a large file, all the time. With copy on write such a file ends up in thousands of pieces. `chattr +C` on an empty directory switches it off for the files to come, and the checksums with it: `flip` such a file, and nobody notices.
-- **`df`** can only estimate, because Btrfs decides late what a free block will be used for. `sudo btrfs filesystem usage /srv/pool` says more.
-- **RAID 5 and 6** are "unstable" in the project's own table, which means "do not use for other than testing purposes". {/* F-A59 */}
-
-</Reveal>
-
-<Reveal label="And ZFS?">
-
-ZFS did all of this first. Sun began it in 2001 for Solaris: checksums for everything, copy on write, snapshots, and a RAID that knows from the checksum which copy is right. On large file servers it is widely trusted. Its source has been open since 2005, but its licence and Linux's do not allow the two in one program. So it is no part of the kernel. Ubuntu delivers it as a finished module, and Debian builds it on your machine (`zfs-dkms`, in the section `contrib`). {/* F-A108 */}
-
-</Reveal>
+| ext4 | you have no special wishes | It is the usual choice on Debian. It can grow, and it can also shrink. |
+| XFS | the files are large and many programs write at the same time | It can grow while it is mounted, but it cannot shrink. {/* F-A58 */} |
+| Btrfs | you want to find damaged blocks, or go back to an older state | It needs regular scrubs, and it is slow with some kinds of files. |
 
 <Quiz>
 
-On a Btrfs with one copy of each block, `readings` and its read-only snapshot both have `2026-12-20.csv`. A bit of it flips on the disk. What does the snapshot give you?
+A Btrfs filesystem stores each block once. The file `2026-12-20.csv` is in `readings` and also in the read-only snapshot. Now the disk damages a block of this file. What do you get when you read the file in the snapshot?
 
-<Option feedback="Read-only binds everybody who goes through Btrfs. A disk that goes bad does not.">The file, whole. Nobody can write to a read-only snapshot</Option>
-<Option feedback="It was made before, but it was never written anywhere. It is an old top that leads to the same blocks.">The file, whole. The snapshot was made before the bit flipped</Option>
-<Option correct>`Input/output error`, as `readings` does</Option>
+<Option feedback="Read-only means that no program can change the file through Btrfs. But the disk has changed the block itself.">The complete file, because nobody can change a read-only snapshot</Option>
+<Option feedback="The snapshot is older, but its contents were never written to a second place. It leads to the same blocks.">The complete file, because the snapshot was made before the damage</Option>
+<Option correct>An `Input/output error`, as in `readings`</Option>
 
 <Explain>
 
-Both lead to the same block, like the two files on XFS. A snapshot helps after a wrong `rm` or a script that has spoilt a file. A disk that dies takes the snapshots with it. A backup is somewhere else: <See item="backups/backup-failures" />.
+Both files lead to the same block, like the two files on XFS. A snapshot helps you if somebody deletes or changes a file by mistake. It does not help if the disk fails. For this you need a backup in a different place, which is the subject of <See item="backups/backup-failures" />.
 
 </Explain>
 
 </Quiz>
 
-<Callout tone="note" title="On Fedora and RHEL">
+<Reveal label="The disadvantages of Btrfs">
 
-XFS is the default on Red Hat Enterprise Linux, which has come without Btrfs since version 8. On Fedora's desktops Btrfs has been the default since Fedora 33, in 2020. {/* F-A59 */}
+- **Databases and the disks of virtual machines** are large files in which small parts change all the time. With copy on write, such a file is soon spread over thousands of places on the disk, and this makes it slow. You can switch copy on write off for a directory with `chattr +C`, while the directory is still empty. But then its files have no checksums either.
+- **The free space in `df` is only an estimate**, because Btrfs decides late what it uses a free block for. `sudo btrfs filesystem usage /srv/pool` shows more details.
+- **RAID 5 and RAID 6**, which you meet in <See item="storage/raid" />, are called "unstable" by the project itself. This means "do not use for other than testing purposes". {/* F-A59 */}
+
+</Reveal>
+
+<Reveal label="What is ZFS?">
+
+ZFS had all of these ideas before Btrfs: checksums for everything, copy on write and snapshots. The company Sun began it in 2001 for its Unix, Solaris. Its source code has been open since 2005. But the licence of ZFS and the licence of Linux do not allow anybody to put both into one program, so ZFS is not a part of the Linux kernel. You can still use it as an additional module. Ubuntu delivers this module ready to use, and on Debian the package `zfs-dkms` builds it on your own computer. {/* F-A108 */}
+
+</Reveal>
+
+<Callout tone="note" title="On Fedora and Red Hat">
+
+Red Hat Enterprise Linux uses XFS by default, and it has not contained Btrfs since version 8. Fedora has used Btrfs by default on its desktop versions since Fedora 33 in 2020. {/* F-A59 */}
 
 </Callout>
 
 <Recap>
 
-- ext4 and XFS have checksums for their own structures. A changed byte of content passes through both.
-- Btrfs has checksums for content too. With one copy it refuses a bad block, with two it repairs it.
-- `cp` on XFS or Btrfs shares the blocks, and so does a snapshot. Neither is a second copy.
-- Copy on write puts a change in a new place. A snapshot keeps what led to the old one.
+- ext4 and XFS have checksums for their own structures, but not for the contents of files. If the disk changes a byte in a file, they do not notice it.
+- Btrfs also has checksums for the contents. It refuses to return a damaged block, and it can repair the block if there is a second copy.
+- `btrfs scrub start` checks all blocks that are in use.
+- On XFS and Btrfs, a copy made with `cp` shares its blocks with the original, and so does a snapshot. Neither of them protects you from a bad disk.
+- With copy on write, a change goes to a new place. This is why a snapshot is made quickly and needs little space.
 
 </Recap>
 
-Back to the archive. It has a partition of 128 MB, and right behind it `sdb2` begins now. When the archive is full, it cannot grow. <See item="storage/lvm" start /> takes away that limit.
+The archive of the station still has a problem. Its partition has only 128 MB, and `sdb2` begins directly behind it, so the partition cannot grow. In <See item="storage/lvm" /> you learn how to solve this.
 
 </Step>
 

@@ -1,6 +1,6 @@
-# fails at: `/etc/fstab` brings it back
-# Mounted by hand, and the line in fstab still has the UUID of the filesystem that vgextend has wiped. It works until the
-# next start.
+# fails at: gull mounts the volume at every start
+# The volume was mounted by hand, and the line in fstab still has the UUID of the old filesystem, which `vgextend` has deleted.
+# This works only until the next start.
 export LVM_SUPPRESS_FD_WARNINGS=1
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb
 partx -u /dev/sdb

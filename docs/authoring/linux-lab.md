@@ -166,6 +166,9 @@ All of them run as root under `bash`, after `lab/agent/lib.sh`, which gives `sta
   `leaves.sh` twice and requires every check of its own lesson to pass afterwards. If some of the work takes too long for that
   and no later lesson needs it, leave it out and say so in a line `# only a part: without the upgrade`: the test then does not
   ask the check.
+- **A lesson that breaks something (15.4)** writes a file on gull once it has done the damage, and names it in a line of `setup.sh`:
+  `# once: /var/lib/course/restore/begun`. While that file is there, the scripts of `# after:` do not run again. They would repair
+  what the learner is meant to repair. Its own `leaves.sh` puts everything right, and later lessons name it **first** in `# after:`.
 - **A check is a function made of stages.** It asks questions and changes nothing. It stops at the first `fail`. A message
   says what is wrong on the machine, never what to type. Accept every correct route: one line or three, any editor,
   letters or octal.

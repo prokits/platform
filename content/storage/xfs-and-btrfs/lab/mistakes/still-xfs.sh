@@ -1,5 +1,5 @@
-# fails at: A Btrfs filesystem of the second disk is at /srv/pool
-# The pool is as the first half of the lesson left it.
+# fails at: A Btrfs filesystem is mounted at /srv/pool
+# The filesystem is still the one from the first half of the lesson.
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u /dev/sdb && udevadm settle
 mkdir -p /srv/pool

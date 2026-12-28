@@ -1,5 +1,5 @@
-# fails at: The volume and its filesystem have 400 MB or more
-# The snapshot from the exercise is still there, and LVM does not change the size of a volume that has one.
+# fails at: The volume and its filesystem have at least 400 MB
+# The snapshot from the experiment still exists, and LVM does not change the size of a volume that has a snapshot.
 export LVM_SUPPRESS_FD_WARNINGS=1
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb
 partx -u /dev/sdb

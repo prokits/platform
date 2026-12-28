@@ -1,5 +1,5 @@
-# fails at: The daily readings are on it
-# The first half has a wrong byte. repair takes it for the right one and copies it onto the good half.
+# fails at: The daily files are on the mirror
+# The first half contains a wrong byte. `repair` copies it over the right byte on the second half.
 printf "3: size=64M, name=left\n4: size=64M, name=right\n" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u --nr 3:4 /dev/sdb && udevadm settle
 mdadm --create /dev/md0 --run --level=1 --raid-devices=2 --bitmap=internal /dev/sdb3 /dev/sdb4

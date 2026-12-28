@@ -1,5 +1,6 @@
 # fails at: A mirror is mounted at `/srv/pair`
-# The line in fstab has /dev/md0, and mdadm.conf has none. After a restart the array has another name, and nofail keeps quiet.
+# The line in fstab contains /dev/md0, and mdadm.conf has no line. After a restart the array has a different name, and because of
+# nofail there is no error message.
 printf "3: size=64M, name=left\n4: size=64M, name=right\n" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u --nr 3:4 /dev/sdb && udevadm settle
 mdadm --create /dev/md0 --run --level=1 --raid-devices=2 --bitmap=internal /dev/sdb3 /dev/sdb4

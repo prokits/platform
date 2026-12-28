@@ -1,5 +1,5 @@
-# fails at: The archive job can go on with them
-# Copied without -a, as root: every file belongs to root now, and so does the directory.
+# fails at: The archive job can use the volume
+# The files were copied by root and without `-a`, so all files and the top directory belong to root now.
 export LVM_SUPPRESS_FD_WARNINGS=1
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb
 partx -u /dev/sdb

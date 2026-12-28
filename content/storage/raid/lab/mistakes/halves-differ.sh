@@ -1,5 +1,5 @@
-# fails at: Without one half, every reading is still there
-# The second half has a wrong byte. Nobody notices while the first one answers.
+# fails at: All files can be read from the second half alone
+# The second half contains a wrong byte. Nobody notices this as long as md reads from the first half.
 printf "3: size=64M, name=left\n4: size=64M, name=right\n" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u --nr 3:4 /dev/sdb && udevadm settle
 mdadm --create /dev/md0 --run --level=1 --raid-devices=2 --bitmap=internal /dev/sdb3 /dev/sdb4

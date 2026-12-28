@@ -1,14 +1,14 @@
 place=/srv/pair
 
-# Two partitions. The table is in use because of the archive, so the kernel has to be told about the new entries.
+# Create two partitions. The disk is in use because of the archive, so the kernel has to be told about the new entries.
 if [[ ! -b /dev/sdb4 ]]; then
   printf '3: size=64M, name=left\n4: size=64M, name=right\n' | sfdisk -q --append --no-reread --force /dev/sdb
   partx -u --nr 3:4 /dev/sdb
   udevadm settle
 fi
 
-# The mirror. Something else that was made of the two partitions goes: it holds nothing but copies. With --run mdadm does
-# not ask, and makes no bitmap unless it is told to.
+# Create the mirror. If the two partitions are used for a different array, delete this array, because it contains only copies.
+# With --run, mdadm does not ask any questions, and it creates a bitmap only with the option --bitmap.
 array=$(lsblk -nro PATH,TYPE /dev/sdb3 | awk '$2 ~ /^raid/ { print $1; exit }')
 if [[ -n $array && $(mdadm --detail --export "$array") != *MD_LEVEL=raid1*MD_DEVICES=2* ]]; then
   ! findmnt "$array" > /dev/null || umount "$array" || exit 1
@@ -24,7 +24,8 @@ mkdir -p $place
 mountpoint -q $place || mount "$array" $place || exit 1
 cp /var/lib/station/readings/20??-??-??.csv $place/
 
-# A half fails, and a new one comes in for it. The old notes on it have to go, or md takes it for the one that it knows.
+# Let one half fail, and replace it. The old information about the array has to be deleted from the partition. Otherwise md
+# recognises it as the old half.
 whole() { [[ $(cat "/sys/block/${array##*/}/md/degraded") == 0 && $(cat "/sys/block/${array##*/}/md/sync_action") == idle ]]; }
 if whole || wait_for 30 whole; then
   mdadm "$array" --fail /dev/sdb4
@@ -36,15 +37,15 @@ mdadm --zero-superblock $half && mdadm "$array" --add $half || exit 1
 wait_for 30 whole
 cat /proc/mdstat
 
-# The filesystem by its own UUID, whatever the array is called after a start.
+# Mount the filesystem by its UUID, because the array may have a different name after the next start.
 cp /etc/fstab /etc/fstab.old
 sed -i "\|^[^#]*[[:space:]]$place[[:space:]]|d" /etc/fstab
 echo "UUID=$(blkid -p -s UUID -o value "$array") $place ext4 defaults,nofail 0 2" >> /etc/fstab
 systemctl daemon-reload
 findmnt --verify || exit 1
 
-# And the array by the UUID of the array, which is another one. For the start itself to know this line, `update-initramfs -u`
-# has to follow. It takes about a minute, so it is left to you.
+# Write the array to mdadm.conf. This line contains the UUID of the array, which is different from the UUID of the filesystem.
+# The initramfs knows this line only after `update-initramfs -u`. This takes about a minute, so it is not done here.
 sed -i '/^ARRAY/d' /etc/mdadm/mdadm.conf
 mdadm --detail --scan >> /etc/mdadm/mdadm.conf
 tail -n 1 /etc/mdadm/mdadm.conf

@@ -1,5 +1,5 @@
-# fails at: One of them has come in for a half that failed
-# All is in order, and nobody has tried what it is for.
+# fails at: A half has failed and was replaced
+# Everything works, but the learner has never tried what happens when a half fails.
 printf "3: size=64M, name=left\n4: size=64M, name=right\n" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u --nr 3:4 /dev/sdb && udevadm settle
 mdadm --create /dev/md0 --run --level=1 --raid-devices=2 --bitmap=internal /dev/sdb3 /dev/sdb4

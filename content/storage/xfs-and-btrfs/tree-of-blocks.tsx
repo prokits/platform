@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
 /*
- * A filesystem that never writes over a block in use: one top, a tree block for each of two files, two blocks of content
- * for each file. A version is the seven places on the disk where these lie. Index 0 is the top, 1 and 2 are the tree
- * blocks, 3 to 6 the content.
+ * A filesystem that never overwrites a block in use: one top block, a list block for each of two files, and two blocks of
+ * contents for each file. A version is the seven places on the disk where these are. Index 0 is the top, 1 and 2 are the
+ * lists, 3 to 6 the contents.
  */
 type Version = readonly number[];
 type State = { now: Version; kept: Version | null; fresh: readonly number[]; said: string };
@@ -23,12 +23,12 @@ const START: State = {
   now: [1, 2, 3, 4, 5, 6, 7],
   kept: null,
   fresh: [],
-  said: "Each number is a place on the disk. The top knows where the tree blocks are, and a tree block knows where the content of its file is.",
+  said: "Each number is a place on the disk. The top block says where the two lists are. Each list says where the contents of its file are.",
 };
 
 const list = (places: readonly number[]) => (places.length < 2 ? places.join("") : `${places.slice(0, -1).join(", ")} and ${places[places.length - 1]}`);
 
-/** New content goes to the next free place. What leads to it has to name that place, so it is written anew as well. */
+/** New contents go to the next free place. The blocks that lead to them have to name that place, so they get a new version too. */
 function change({ now, kept, fresh }: State, content: number): State {
   const next: number[] = [...now];
   const written: number[] = [];
@@ -44,26 +44,26 @@ function change({ now, kept, fresh }: State, content: number): State {
   const free = old.filter((p) => !kept?.includes(p));
   const [first, second, top] = written;
   const after = [
-    stay.length && `${list(stay)} ${stay.length > 1 ? "stay" : "stays"}, because the snapshot leads there.`,
-    free.length && `${list(free)} ${free.length > 1 ? "are" : "is"} free again.`,
+    stay.length && `The old ${stay.length > 1 ? "blocks" : "block"} ${list(stay)} ${stay.length > 1 ? "are" : "is"} kept, because the snapshot still leads to ${stay.length > 1 ? "them" : "it"}.`,
+    free.length && `The old ${free.length > 1 ? "blocks" : "block"} ${list(free)} ${free.length > 1 ? "are" : "is"} free now.`,
   ].filter(Boolean);
-  return { now: next, kept, fresh: written, said: `The new content is in ${first}. The tree block has to name that place, so it was written anew too, in ${second}, and the top in ${top}. ${after.join(" ")}` };
+  return { now: next, kept, fresh: written, said: `The new contents are in ${first}. The list of the file has to name this place, so there is a new list in ${second}. The top block has to name the new list, so there is a new top block in ${top}. ${after.join(" ")}` };
 }
 
 function snapshot(state: State): State {
   const { now, kept } = state;
-  if (!kept) return { ...state, kept: now, fresh: [], said: `The snapshot holds on to the top in ${now[0]}, and with it to all that this top leads to. No content was copied.` };
+  if (!kept) return { ...state, kept: now, fresh: [], said: `The snapshot keeps the top block ${now[0]}, and so it also keeps all the blocks that this one leads to. No contents were copied.` };
   const free = kept.filter((p) => !now.includes(p));
-  return { ...state, kept: null, fresh: [], said: free.length ? `Nothing leads to ${list(free)} any more. Only now ${free.length > 1 ? "are they" : "is it"} free.` : "The snapshot is gone. It had no block of its own." };
+  return { ...state, kept: null, fresh: [], said: free.length ? `The snapshot is deleted. Nothing leads to the ${free.length > 1 ? "blocks" : "block"} ${list(free)} any more, so ${free.length > 1 ? "they are" : "it is"} free now.` : "The snapshot is deleted. It had no blocks of its own, so no block has become free." };
 }
 
 type Whose = "now" | "kept" | "both";
 const whose = ({ now, kept }: State, place: number): Whose | undefined =>
   now.includes(place) ? (kept?.includes(place) ? "both" : "now") : kept?.includes(place) ? "kept" : undefined;
 const looks: Record<Whose, { face: string; edge: string; ink: string; tile: string; name: string }> = {
-  now: { face: "var(--accent)", edge: "var(--accent-edge)", ink: "var(--on-accent)", tile: "bg-accent text-on-accent", name: "Now" },
+  now: { face: "var(--accent)", edge: "var(--accent-edge)", ink: "var(--on-accent)", tile: "bg-accent text-on-accent", name: "Current state" },
   both: { face: "var(--line-strong)", edge: "var(--ink-4)", ink: "var(--ink)", tile: "bg-line-strong text-ink", name: "Both" },
-  kept: { face: "var(--violet)", edge: "var(--ink-3)", ink: "var(--bg)", tile: "bg-violet text-bg", name: "Only the snapshot" },
+  kept: { face: "var(--violet)", edge: "var(--ink-3)", ink: "var(--bg)", tile: "bg-violet text-bg", name: "Only in the snapshot" },
 };
 const ring = "outline-2 outline-offset-1 outline-ink";
 
@@ -80,11 +80,11 @@ function Tree({ state, choose }: { state: State; choose: (content: number) => vo
           stroke={tone === "both" ? "var(--ink-4)" : tone === "now" ? "var(--accent)" : "var(--violet)"} />
       ))}
       <Words lines={["Top"]} x={8} y={at[0].y + 14} size={13} fill="var(--ink-2)" anchor="start" />
-      <Words lines={["Tree"]} x={8} y={at[1].y + 14} size={13} fill="var(--ink-2)" anchor="start" />
+      <Words lines={["Lists"]} x={8} y={at[1].y + 14} size={13} fill="var(--ink-2)" anchor="start" />
       {files.map((name, i) => <Words key={name} lines={[name]} x={[90, 270][i]} y={226} size={13} fill="var(--ink)" mono />)}
       {!kept || kept[0] === now[0]
-        ? <Words lines={[kept ? "now and snapshot" : "now"]} x={180} y={20} size={13} fill="var(--ink)" />
-        : <><Words lines={["now"]} x={155} y={20} size={13} fill="var(--accent)" anchor="end" /><Words lines={["snapshot"]} x={205} y={20} size={13} fill="var(--violet)" anchor="start" /></>}
+        ? <Words lines={[kept ? "current state and snapshot" : "current state"]} x={180} y={20} size={13} fill="var(--ink)" />
+        : <><Words lines={["current state"]} x={155} y={20} size={13} fill="var(--accent)" anchor="end" /><Words lines={["snapshot"]} x={205} y={20} size={13} fill="var(--violet)" anchor="start" /></>}
       {at.flatMap(({ y }, i) => [...new Set([now[i], ...(kept ? [kept[i]] : [])])].map((place) => {
         const look = looks[whose(state, place) ?? "now"];
         const left = x(i, place) - 19;
@@ -101,11 +101,11 @@ function Tree({ state, choose }: { state: State; choose: (content: number) => vo
   );
 }
 
-/** Change content and see which blocks are new. Take a snapshot and see which of the old ones stay. */
+/** Change a block and see which blocks are new. Take a snapshot and see which of the old blocks are kept. */
 export function TreeOfBlocks() {
   const [state, setState] = useState(START);
   const { now, kept, fresh, said } = state;
-  const gate = useGate({ hint: "Take a snapshot, then change a block." });
+  const gate = useGate({ hint: "Take a snapshot, and then change the contents of a block." });
   const reached = kept !== null && kept.some((place) => !now.includes(place));
   useEffect(() => {
     if (reached && !gate.passed) gate.pass();
@@ -115,15 +115,15 @@ export function TreeOfBlocks() {
   return (
     <div data-enter-passthrough>
       <Stage
-        title="Where a change goes"
+        title="Copy on write"
         aspect="auto"
         backdrop="plain"
         onReset={() => setState(START)}
-        caption="Drawn small. A real tree block has room for hundreds of entries, and Btrfs writes the tree once for all changes of some seconds. A snapshot also gets a copy of the top block."
+        caption="This is a simplified picture. In a real filesystem, a list has space for hundreds of entries, and Btrfs collects the changes of several seconds before it writes new lists. A snapshot also gets its own copy of the top block."
         readouts={
           <div className="grid gap-3 px-4 py-4 sm:px-5">
-            <p role="status" className="min-h-[7.5em] text-[0.9375rem] leading-normal sm:min-h-[4.5em]">{said}</p>
-            <div className="grid grid-cols-9 gap-1.5" role="img" aria-label={`The disk: ${now.length} places in use now, ${kept ? kept.filter((p) => !now.includes(p)).length : 0} only for the snapshot, of ${PLACES}`}>
+            <p role="status" className="min-h-[10.5em] text-[0.9375rem] leading-normal sm:min-h-[7.5em]">{said}</p>
+            <div className="grid grid-cols-9 gap-1.5" role="img" aria-label={`The disk has ${PLACES} places. ${now.length} are used by the current state, and ${kept ? kept.filter((p) => !now.includes(p)).length : 0} only by the snapshot.`}>
               {Array.from({ length: PLACES }, (_, i) => i + 1).map((place) => {
                 const user = whose(state, place);
                 return <span key={place} className={cn("tabular grid h-7 place-items-center rounded-xs text-[13px] font-bold", user ? looks[user].tile : "bg-sunken text-ink-3", fresh.includes(place) && ring)}>{place}</span>;
@@ -138,8 +138,8 @@ export function TreeOfBlocks() {
         }
         controls={
           <>
-            <div role="group" aria-label="Change content" className="grid gap-2">
-              <p className="text-sm font-bold">Change the content in</p>
+            <div role="group" aria-label="Change the contents of a block" className="grid gap-2">
+              <p className="text-sm font-bold">Change the contents of block</p>
               <div className="flex gap-2">
                 {[3, 4, 5, 6].map((i) => <Button key={i} size="sm" className="tabular h-10 min-w-12 max-sm:flex-1" aria-label={`Change block ${now[i]} of ${files[i < 5 ? 0 : 1]}`} onClick={() => choose(i)}>{now[i]}</Button>)}
               </div>

@@ -559,24 +559,24 @@
         {
           "slug": "xfs-and-btrfs",
           "title": "XFS and Btrfs",
-          "summary": "Make an XFS filesystem, the Red Hat default, and a Btrfs filesystem with subvolumes and snapshots, and compare them with ext4.",
-          "minutes": 14,
+          "summary": "Change one bit of a file on the disk and find out which filesystem notices it, compare ext4 with XFS and Btrfs, and bring a deleted file back from a snapshot.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "lvm",
           "title": "LVM: volumes that can grow",
-          "summary": "Build physical volumes, a volume group and logical volumes, grow a filesystem while it is mounted, and take a snapshot.",
-          "minutes": 15,
+          "summary": "Combine partitions into a volume that can grow while it is in use, move its data away from a failing disk, and go back to an older state with a snapshot.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "raid",
           "title": "Software RAID with mdadm",
-          "summary": "Mirror two disks with mdadm, fail one, rebuild the array, and see why RAID is not a backup.",
-          "minutes": 15,
+          "summary": "Build a mirror of two partitions, let one half fail and replace it, make sure that the server finds the mirror after a restart, and learn why a mirror does not replace a backup.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         }
@@ -807,8 +807,8 @@
         {
           "slug": "restore",
           "title": "Restoring files, directories and settings",
-          "summary": "Restore a deleted file, a directory with its owners and a broken configuration, and prove the restore is right.",
-          "minutes": 15,
+          "summary": "Find out what an accident has destroyed, choose the right backup for each file, and bring back a file, a directory with its owners and permissions, and the settings of a website.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },

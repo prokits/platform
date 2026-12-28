@@ -1,5 +1,6 @@
-# fails at: The group `data` has both partitions
-# The volume was mounted on top of the old filesystem, so sdb1 is still in use under it, and vgextend refuses it.
+# fails at: The volume group `data` contains both partitions
+# The volume was mounted while the old filesystem was still mounted at the same place. So `sdb1` is still in use, and
+# `vgextend` refuses it.
 export LVM_SUPPRESS_FD_WARNINGS=1
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb
 partx -u /dev/sdb

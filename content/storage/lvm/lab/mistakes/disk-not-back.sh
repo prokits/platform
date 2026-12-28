@@ -1,6 +1,6 @@
-# fails at: The group `data` has both partitions
-# As the lesson leaves it before the task: sdb1 was moved off and taken out of the group, and the volume grew on the other
-# partition alone, as far as that goes.
+# fails at: The volume group `data` contains both partitions
+# This is the state before the task: `sdb1` was emptied and removed from the group, and the volume has grown as far as this is
+# possible on the other partition alone.
 export LVM_SUPPRESS_FD_WARNINGS=1
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb
 partx -u /dev/sdb

@@ -1,5 +1,5 @@
-# fails at: A file is deleted from readings, and the snapshot has it
-# Everything is ready, and the accident has not happened.
+# fails at: The deleted file is back in readings
+# The snapshot is there, but no file has been deleted yet.
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u /dev/sdb && udevadm settle
 mkdir -p /srv/pool

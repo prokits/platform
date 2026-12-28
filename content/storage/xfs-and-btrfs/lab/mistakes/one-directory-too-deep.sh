@@ -1,5 +1,5 @@
-# fails at: readings is a subvolume with the daily files
-# cp -r puts the directory into the subvolume, and not its files.
+# fails at: The subvolume readings contains the daily files
+# cp -r copies the directory itself into the subvolume, and not only its files.
 echo "size=384M, name=pool" | sfdisk -q --append --no-reread --force /dev/sdb 2> /dev/null
 partx -u /dev/sdb && udevadm settle
 mkdir -p /srv/pool
