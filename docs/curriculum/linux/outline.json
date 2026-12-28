@@ -983,8 +983,8 @@
         {
           "slug": "kernel-development",
           "title": "How the kernel is made",
-          "summary": "How the kernel is developed and released every nine weeks, what is in its source tree, and how to build your own.",
-          "minutes": 15,
+          "summary": "Every nine weeks, there is a new version of the Linux kernel. This article follows one repair from the first email to the servers that used it, and explains why it destroyed files. At the end, you can build your own kernel.",
+          "minutes": 18,
           "kind": "article",
           "hardware": false
         }
@@ -1023,8 +1023,8 @@
         {
           "slug": "selinux",
           "title": "SELinux: labels, types and denials",
-          "summary": "How SELinux labels every file and process on Red Hat systems, how to read a denial, and how to fix one without turning SELinux off.",
-          "minutes": 12,
+          "summary": "On Fedora and Red Hat Enterprise Linux, SELinux decides what each program may do. This article explains how it works, how to read its messages, and how to solve the most common problems without turning it off.",
+          "minutes": 16,
           "kind": "article",
           "hardware": false
         },
@@ -1079,8 +1079,8 @@
         {
           "slug": "docker-and-kubernetes",
           "title": "What Docker and Kubernetes add",
-          "summary": "Images, layers, registries and orchestration: what the tools add on top of what you built by hand.",
-          "minutes": 14,
+          "summary": "Docker does much of what you have already done by hand. This article shows what one Docker command does on gull, what images are for, what to know before you install Docker on a server, and when you need Kubernetes.",
+          "minutes": 16,
           "kind": "article",
           "hardware": false
         }
@@ -1159,8 +1159,8 @@
         {
           "slug": "linux-today",
           "title": "Where Linux runs, and where to go next",
-          "summary": "From supercomputers and phones to a helicopter on Mars: where Linux runs today, and what to learn after this course.",
-          "minutes": 14,
+          "summary": "Linux runs on phones, on all of the fastest supercomputers, and even on Mars. This last article looks at where it is used today, explains your very first command once more, and suggests what you can learn next.",
+          "minutes": 13,
           "kind": "article",
           "hardware": false
         }

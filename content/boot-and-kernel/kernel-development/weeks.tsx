@@ -1,6 +1,6 @@
 /* Linux 7.4, commits that are no merges, from tag to tag. Counted with git, F-L77. */
 const parts = [
-  { name: "Merging", weeks: 2, changes: 18591 },
+  { name: "Merge window", weeks: 2, changes: 18591 },
   { name: "rc2", weeks: 1, changes: 913 },
   { name: "rc3", weeks: 1, changes: 779 },
   { name: "rc4", weeks: 1, changes: 908 },
@@ -31,7 +31,7 @@ export function Weeks() {
         </div>
         <div className="mt-2 flex justify-between text-xs font-semibold text-ink-3 sm:text-sm"><span>18 October</span><span>20 December</span></div>
       </div>
-      <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">Changes that came into Linux 7.4 between one version and the next, one bar for each week and a wide one for the first two.</figcaption>
+      <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">The number of changes that were added to Linux 7.4. The wide bar shows the two weeks of the merge window. Each of the other bars shows one week with repairs.</figcaption>
     </figure>
   );
 }

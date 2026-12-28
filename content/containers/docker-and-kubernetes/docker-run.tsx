@@ -16,50 +16,50 @@ type Part = {
 const PARTS: Part[] = [
   {
     text: "-d --name api",
-    title: "In the background, under a name",
-    says: "The program docker asks for this and ends. The process belongs to a supervisor, as it does with systemd.",
+    title: "Run in the background, with a name",
+    says: "The option -d starts the container in the background. The command docker ends immediately, and another program looks after the process. In your own container, systemd did this.",
     found: ["systemd(1)---containerd-shim(1459)---station-api(1484)"],
     own: ["systemctl start box"],
   },
   {
     text: "--hostname box",
-    title: "Namespaces",
-    says: "Only the name of this one is on the line. Docker makes the other five without being asked.",
+    title: "Create the namespaces",
+    says: "The option only sets the name of the computer inside the container. But Docker always creates six namespaces, also without any option.",
     found: ["mnt uts ipc pid net cgroup", "NSpid: 1484 1"],
     own: ["unshare --mount --uts --ipc --pid --fork", "hostname box"],
   },
   {
     text: "-p 8088:8080",
-    title: "A bridge, a veth pair and NAT",
-    says: "The bridge is called docker0. Of the rules in nftables, these two do the work, and you know both.",
+    title: "Connect the container to the network",
+    says: "Docker creates a bridge with the name docker0, a veth pair, and some nftables rules. These are the two most important rules. Yours look nearly the same.",
     found: ["ip saddr 172.17.0.0/16 oifname != \"docker0\" masquerade", "tcp dport 8088 dnat to 172.17.0.2:8080"],
     own: ["ip saddr 172.20.0.0/24 oifname != \"br0\" masquerade", "tcp dport 8088 dnat to 172.20.0.2:8080"],
   },
   {
     text: "--memory 16m --cpus 0.2 --pids-limit 20",
-    title: "A control group",
-    says: "Three numbers in three files. Without the options there is no limit at all.",
+    title: "Set the limits",
+    says: "Docker creates a control group, and writes the three numbers into three files. If you do not use these options, there are no limits.",
     found: ["memory.max  16777216", "cpu.max     20000 100000", "pids.max    20"],
     own: ["MemoryMax=16M", "CPUQuota=20%", "TasksMax=20"],
   },
   {
     text: "--user 988 --cap-drop ALL",
-    title: "Not root",
-    says: "Without them it is user 0 with 14 of the 41 capabilities. Yours has none either, and it cannot get any.",
+    title: "Run without the rights of root",
+    says: "The program runs as the user 988, without any capabilities. Without these options, it would run as root with 14 of the 41 capabilities. Your own container has no capabilities either.",
     found: ["Uid:    988", "CapEff: 0000000000000000", "CapBnd: 0000000000000000"],
     own: ["su -s /bin/sh station -c …", "NoNewPrivileges=yes"],
   },
   {
     text: "-v /var/lib/station:/var/lib/station:ro",
-    title: "A directory from outside",
-    says: "The readings are gull's. What is to outlive the container has to lie outside of it.",
+    title: "Use a directory of gull",
+    says: "The container can read the readings of gull, but ro means that it cannot change them. When a container is deleted, its own files are lost too. So important data should always be in a directory outside of it.",
     found: ["/var/lib/station /var/lib/station ro"],
     own: ["mount --bind /var/lib/station …", "mount -o remount,bind,ro …"],
   },
   {
     text: "station-api",
-    title: "The image",
-    says: "This is the only part that you have not built yourself. The directory is the same, 4.7 MB of it. How it got there is new.",
+    title: "Use an image",
+    says: "This is the only part that is new. The image contains the same directory as your own container, with a size of 4.7 MB. The next sections explain how Docker creates and stores it.",
     found: ["overlay on / (lowerdir=…, upperdir=…)"],
     own: ["mount --bind . .", "pivot_root . old"],
   },
@@ -107,12 +107,12 @@ export function DockerRun() {
             {part.says}
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Lines title="On gull, after Docker" lines={part.found} tone="bg-accent" />
-            <Lines title="Yours" lines={part.own} tone="bg-green" />
+            <Lines title="What Docker has done" lines={part.found} tone="bg-accent" />
+            <Lines title="Your own lines" lines={part.own} tone="bg-green" />
           </div>
         </div>
       </div>
-      <figcaption className="mt-2 px-1 text-sm text-ink-2">The names of the network&apos;s parts and the addresses are different. The kernel&apos;s side is the same.</figcaption>
+      <figcaption className="mt-2 px-1 text-sm text-ink-2">Some names and addresses are different, but both containers use the same functions of the kernel.</figcaption>
     </figure>
   );
 }

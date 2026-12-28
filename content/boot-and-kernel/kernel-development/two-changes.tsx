@@ -8,10 +8,10 @@ import { cn } from "@/lib/cn";
 /* F-L74, F-L76. 6.1.64 and a kernel with both changes were tried on gull; what a kernel without Kara's change does is in Kara's text. */
 type Kernel = "6.1.63" | "6.1.64" | "6.1.66" | "6.7";
 const kernels: Record<Kernel, { hellwig: boolean; kara: boolean; file: string[]; dd: string; says: string }> = {
-  "6.1.63": { hellwig: false, kara: false, file: ["A", "B", "C"], dd: "The file is right. If the power fails a moment later, it may be shorter than the kernel has promised.", says: "The old fault" },
-  "6.1.64": { hellwig: false, kara: true, file: ["C"], dd: "Each block was written to the beginning, over the one before. dd reports success.", says: "Data are lost" },
-  "6.1.66": { hellwig: true, kara: true, file: ["A", "B", "C"], dd: "The file is right, and it stays so when the power fails.", says: "Repaired" },
-  "6.7": { hellwig: true, kara: true, file: ["A", "B", "C"], dd: "The file is right, and it stays so when the power fails. This is the kernel that Kara tried it on.", says: "Repaired" },
+  "6.1.63": { hellwig: false, kara: false, file: ["A", "B", "C"], dd: "The file is complete. But if the power fails immediately after the write, it can be too short. This is the problem that Kara wanted to repair.", says: "The old problem" },
+  "6.1.64": { hellwig: false, kara: true, file: ["C"], dd: "The kernel wrote every block to the beginning of the file, so each block replaced the one before. Only C is left, and dd reports no error.", says: "Two blocks are lost" },
+  "6.1.66": { hellwig: true, kara: true, file: ["A", "B", "C"], dd: "The file is complete, also after a power failure. Now this kernel has both changes.", says: "Everything works" },
+  "6.7": { hellwig: true, kara: true, file: ["A", "B", "C"], dd: "The file is complete, also after a power failure. Kara wrote the repair for this kernel, and Hellwig's change was already in it.", says: "Everything works" },
 };
 const tones: Record<string, string> = { A: "bg-accent text-on-accent", B: "bg-violet text-bg", C: "bg-orange text-bg" };
 
@@ -41,11 +41,11 @@ export function TwoChanges() {
         </div>
         <div className="grid gap-3 border-y-2 border-line bg-stage p-3 sm:grid-cols-[1fr_1.1fr] sm:p-4">
           <ul className="grid content-start gap-2">
-            <Change who="June, Hellwig" what="moves the position later" there={hellwig} />
-            <Change who="October, Kara" what="saves the length in time" there={kara} />
+            <Change who="Hellwig, June" what="moves the line for the position" there={hellwig} />
+            <Change who="Kara, October" what="repairs the length of the file" there={kara} />
           </ul>
           <div className="grid content-start gap-1.5 rounded-lg bg-surface p-3">
-            <p className="flex justify-between font-bold"><span>Written: A, B, C</span><span className="tabular text-ink-2">12288 bytes</span></p>
+            <p className="flex justify-between font-bold"><span>dd writes A, B and C</span><span className="tabular text-ink-2">12288 bytes</span></p>
             <div className="grid grid-cols-3 gap-1 rounded-md bg-sunken p-1 text-base font-bold" role="img" aria-label={`In the file: ${file.join(", ")}`}>
               {[0, 1, 2].map((i) => (
                 <span key={i} className={cn("grid h-12 place-items-center rounded-sm", file[i] ? tones[file[i]] : "border-2 border-dashed border-line-strong")}>{file[i]}</span>
@@ -59,7 +59,7 @@ export function TwoChanges() {
           {dd}
         </p>
       </div>
-      <figcaption className="mt-2.5 px-1 leading-snug text-ink-3">Three blocks of 4096 bytes, written with <code className="font-mono">oflag=direct</code>, one after the other.</figcaption>
+      <figcaption className="mt-2.5 px-1 leading-snug text-ink-3">The program <code className="font-mono">dd</code> writes three blocks of 4,096 bytes with the option <code className="font-mono">oflag=direct</code>. The picture shows what is in the file at the end.</figcaption>
     </figure>
   );
 }

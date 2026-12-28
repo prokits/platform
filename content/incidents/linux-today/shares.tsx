@@ -6,13 +6,13 @@ import { useState } from "react";
 const rows = [
   { name: "The 500 fastest computers", linux: 100, kernel: 100, more: "" },
   { name: "Web servers", linux: 65.1, kernel: 65.1, more: "" },
-  { name: "Everything that opens web pages", linux: 2.26, kernel: 47.41, more: "with Android" },
+  { name: "Devices that open web pages", linux: 2.26, kernel: 47.41, more: "with Android" },
   { name: "Desktops and laptops", linux: 6.12, kernel: 7.91, more: "with ChromeOS" },
-  { name: "Computers that play on Steam", linux: 4.18, kernel: 4.18, more: "" },
+  { name: "Gaming computers with Steam", linux: 4.18, kernel: 4.18, more: "" },
 ];
 const views = [
-  { id: "name", label: "Called Linux" },
-  { id: "kernel", label: "With Linux's kernel" },
+  { id: "name", label: "Systems called Linux" },
+  { id: "kernel", label: "With the Linux kernel" },
 ] as const;
 
 /** How many computers of a kind run Linux: by the name of the system, or by its kernel. */
@@ -55,7 +55,7 @@ export function Shares() {
           })}
         </ul>
       </div>
-      <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">How many run Linux, in November 2026. For web servers: those of which it is known for certain, checked in December.</figcaption>
+      <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">The share of computers that use Linux, in November 2026. The number for web servers is from December, and it only includes servers that certainly use Linux.</figcaption>
     </figure>
   );
 }

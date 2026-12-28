@@ -2,46 +2,50 @@ import { Shares } from "./shares";
 
 <Article>
 
-On 19 April 2021 something weighing 1.8 kilograms rose from the ground, hung in the air for a while, and came down again. It was the first flight on another planet. {/* F-L14 */}
+This is the last article of the course. It shows where Linux is used today, and then it goes back to the very first command that you typed. After that, you find some suggestions for what you can learn next.
 
-<Figure src="/media/linux/incidents/linux-today/ingenuity.webp" alt="A small helicopter with four thin legs, two pairs of rotor blades and a solar panel on top stands on reddish ground strewn with stones. Its shadow falls to the left." caption="Ingenuity on Mars, photographed by the rover that had brought it. NASA/JPL-Caltech/ASU/MSSS." credit="https://commons.wikimedia.org/wiki/File:Mastcam-Z_Gives_Ingenuity_a_Close-up.jpg" width={1600} height={1193} maxWidth={620} />
+It begins on another planet. On 19 April 2021, a small helicopter with a weight of 1.8 kilograms took off on Mars, stayed in the air for a moment, and landed again. This was the first flight of an aircraft on another planet. {/* F-L14 */}
 
-Its computer had to correct the rotors 500 times a second and look at the ground at the same time. It was a Snapdragon 801, a chip for telephones, and it still had something like a hundred times the computing power of the rover's. On it ran Linux. {/* F-L14 */}
+<Figure src="/media/linux/incidents/linux-today/ingenuity.webp" alt="A small helicopter with four thin legs, two pairs of rotor blades and a solar panel on top stands on reddish ground strewn with stones. Its shadow falls to the left." caption="The helicopter Ingenuity on Mars. The rover that had brought it took this photo. NASA/JPL-Caltech/ASU/MSSS." credit="https://commons.wikimedia.org/wiki/File:Mastcam-Z_Gives_Ingenuity_a_Close-up.jpg" width={1600} height={1193} maxWidth={620} />
+
+The computer of the helicopter had to correct the rotors 500 times per second, and look at the ground at the same time. Its processor was a Snapdragon 801, which was made for phones. But it was still about a hundred times faster than the computer of the rover. The operating system was Linux. {/* F-L14 */} Tim Canham, who led the development of the software at NASA's Jet Propulsion Laboratory, said:
 
 > It's kind of an open-source victory, because we're flying an open-source operating system and an open-source flight software framework and flying commercial parts that you can buy off the shelf if you wanted to do this yourself someday.
 
-That was Tim Canham, who led the work on the helicopter's software at NASA's Jet Propulsion Laboratory. Ingenuity was meant to fly five times. It flew 72 times, and what ended it was a broken rotor. {/* F-L14 */}
+The helicopter was built for five flights. In the end, it flew 72 times, until one of its rotors broke. {/* F-L14 */}
 
-Thirty years earlier a student in Helsinki had written about the same system that it would "probably never" run with disks other than his own, "as that's all I have :-(". {/* F-L02 */} How far has it come since then?
+Thirty years earlier, a student in Helsinki had written about the same operating system. He said that it would "probably never" work with other disks than his own, "as that's all I have :-(". {/* F-L02 */} You know from chapter 2 that this student was Linus Torvalds.
 
-## Everywhere, and hardly anywhere
+## Where Linux is used today
 
-It depends on what you count.
+This picture shows how many computers use Linux. The answer depends on what you call Linux, so there are two views:
 
 {/* F-C11, F-C12, F-C13, F-C14, F-C19, F-C21 */}
 <Shares />
 
-Choose **With Linux's kernel** and look at the third bar. Most of the devices that open web pages are telephones, and most telephones run Android. Its kernel is Linux. Nearly everything above the kernel is not what you know: no bash that you would see, no `apt`, no systemd. Is that Linux? You met the question in <See item="command-line/kernel-and-distribution" />, and now it is worth 45 percent. {/* F-C14, F-L38 */}
+**Supercomputers.** In June 1998, only one of the 500 fastest computers in the world used Linux. Since November 2017, all 500 of them have used it. {/* F-C11 */} People who build such a computer often have to adapt the kernel to it. With Linux, they are allowed to do this, and they have the source code.
 
-The first bar needs no such question. Of the 500 fastest computers in the world, one ran Linux in June 1998. Since November 2017 it has been all of them, on every list. {/* F-C11 */} Whoever builds such a machine wants to change the kernel to suit it, and here they may.
+**Web servers.** Nobody knows the exact number here, because you can only see what a server says about itself. 65 percent certainly use Linux. Another 27 percent use some kind of Unix, and most of these are probably Linux too. {/* F-C12 */}
 
-With web servers nobody knows exactly. From outside you see only what a server says about itself. Another 27 percent are some kind of Unix, and most of these are probably Linux too. {/* F-C12 */}
+**Phones.** Most devices that open web pages are phones, and most phones use Android. Android has the kernel of Linux, but nearly everything else is different: there is no `apt` and no systemd, and you do not see a shell. Is this still Linux? You read about this question in <See item="command-line/kernel-and-distribution" />. In the picture, you can see how important it is. Choose **With the Linux kernel**, and the number for this group grows by 45 percentage points. {/* F-C14, F-L38 */}
 
-And the desktop? Six percent. {/* F-C13 */} It has been going to be "the year of Linux on the desktop" for as long as there have been desktops with Linux. Do not wait for it. You have learned the system where it already is.
+**Desktops.** Only about six percent of the desktops and laptops use Linux. {/* F-C13 */} For many years, people have said that the next year will be "the year of Linux on the desktop". But as you can see, Linux is important even without this.
 
-## Why they took it
+## Why people choose Linux
 
-In 2013 the laptops on the International Space Station were changed over from Windows to Debian. Keith Chuvala, who was in charge of it, gave the reason: {/* F-L111 */}
+In 2013, the laptops on the International Space Station were changed from Windows to Debian. Keith Chuvala, who was responsible for this, explained the reason: {/* F-L111 */}
 
 > We migrated key functions from Windows to Linux because we needed an operating system that was stable and reliable -- one that would give us in-house control. So if we needed to patch, adjust, or adapt, we could.
 
-It does not say that Linux was free of charge. It does not say that it was better in every way. It says: we can look inside, and we can change it. That is what the argument was about in <See item="unix-history/gnu-and-free-software" />, and it is why you could take gull apart down to its system calls. In this course nobody ever had to tell you "it just does that".
+It is interesting that Chuvala does not mention the price. The reason was control: the people who run the space station wanted to be able to change the system themselves. This is the idea from <See item="unix-history/gnu-and-free-software" />: everybody may read the source code, change it and pass it on.
 
-## Four letters
+It was also useful for you in this course. You could look at every part of gull, down to the system calls. There was no point at which we had to say: "Nobody outside the company knows how this works."
 
-The first thing you typed in this course was `hostname`, and the answer was `gull`. What happened in between?
+## Your first command, once more
 
-You could have said: the computer told me its name. Now read this. It is the same command under `strace`, with everything left out that you can do without: {/* F-L112 */}
+The first command that you typed in this course was `hostname`, and the computer answered with `gull`. In the first lesson, we said that the command prints the name of the computer. Now you can explain much more precisely what happens.
+
+This is the same command under `strace`. We have only kept the most important lines: {/* F-L112 */}
 
 ```text
 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|...|SIGCHLD) = 810
@@ -54,69 +58,97 @@ clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|...|SIGCHLD) = 810
 <... wait4 resumed> ... = 810
 ```
 
-Go through it slowly. There is a lesson behind every line.
+You learned about every step of this in one of the lessons:
 
-1. Your keys went to a **terminal**, a program that behaves as if it still had paper in it (<See item="command-line/terminals-and-shells" />).
-2. **bash** read the line, found no variables and no stars in it, and looked for the word in the directories of `PATH` (<See item="bash/expansion-and-quoting" />).
-3. It made a **copy of itself**, and the copy turned into another program (<See item="processes/process-basics" />).
-4. The kernel found that program through a directory, an **inode** and its extents, on a disk that `/etc/fstab` names (<See item="storage/ext4-internals" />).
-5. It looked at the **permission bits**: may this user run it? (<See item="permissions/permission-bits" />)
-6. The **loader** fetched the C library (<See item="syscalls/executables-and-libraries" />). It was in memory already, because every other program uses it too (<See item="memory/virtual-memory" />).
-7. One **system call** asked for the name. The answer comes from the namespace the process is in; in your box it would have been `box` (<See item="containers/namespaces" />).
-8. Five bytes went to **descriptor 1**. The program did not know that it was a screen, so it would have worked in a pipe as well (<See item="text-processing/streams-and-redirection" />).
-9. It ended with **0**. bash collected it, so that no zombie was left (<See item="processes/process-states" />), and printed the prompt.
+1. The **terminal** received your keys, and passed them on to the shell. It behaves like the machines with paper that people used in the 1970s (<See item="command-line/terminals-and-shells" />).
+2. The shell, **bash**, read the line. There were no variables and no stars to replace, so it searched for the program `hostname` in the directories of `PATH` (<See item="bash/expansion-and-quoting" />).
+3. bash created a **copy of itself** with `clone`. The copy then started the program with `execve` (<See item="processes/process-basics" />).
+4. To find the program, the kernel read the directory, the **inode** and the blocks of the file from the disk (<See item="storage/ext4-internals" />).
+5. The kernel checked the **permissions**, to see whether you may run this program (<See item="permissions/permission-bits" />).
+6. The **loader** opened the C library, which the program needs (<See item="syscalls/executables-and-libraries" />). The library was already in memory, because nearly all other programs use it too (<See item="memory/virtual-memory" />).
+7. With the **system call** `uname`, the program asked the kernel for the name. The answer depends on the namespace of the process. In the container that you built, it was another name (<See item="containers/namespaces" />).
+8. The program wrote five bytes to **file descriptor 1**. It did not have to know whether this was a screen, a file or a pipe (<See item="text-processing/streams-and-redirection" />).
+9. The program ended with the **exit status** 0. bash was waiting for this with `wait4`, so no zombie was left. Then it printed the next prompt (<See item="processes/process-states" />).
 
-And the name itself? Somebody had to put it there. **systemd** read it from `/etc/hostname` at the start, a file with five bytes. You counted them in your first lesson.
+And how did the kernel know the name? When gull started, systemd read it from the file `/etc/hostname` and gave it to the kernel. In your first lesson, you found out that this file has a size of five bytes.
 
-It took about a hundredth of a second. You know what happened in it. That is what you have learned: there is no step in this list that is magic, and if one of them fails, you know where to look.
+All of this takes about a hundredth of a second. When you began this course, you only saw the result. Now you know what happens in between, and if one of these steps fails, you know where to look.
 
-<Callout tone="tip" title="Look for yourself">
+<Callout tone="tip" title="Try it yourself">
+
+This command shows the complete output, and you can scroll through it with `less`:
 
 ```bash
 strace -f bash -c 'hostname; true' 2>&1 | less
 ```
 
-It is 261 lines long. {/* F-L112 */} You will not know every one of them. You will know how to find out: `man 2` and the name before the bracket.
+It has 261 lines. {/* F-L112 */} You do not have to know all the system calls in it. If you want to look one up, write its name after `man 2`, for example `man 2 mmap`.
 
 <Terminal />
 
 </Callout>
 
-## What was left out
+## What this course did not cover
 
-A good deal. These are the things you will meet first, and how each begins.
+Linux is much bigger than one course. These are the subjects that you will probably meet first when you work with servers. For each of them, we suggest a first step:
 
-- **Monitoring**, for example with Prometheus. In the last project a `watchman` asked gull four questions. With a hundred servers you need graphs, and a history to compare with. Start with its `node_exporter`: it publishes mostly what is in `/proc`.
-- **Logs in one place.** An intruder deletes the log of the server they are on, but not the one on another. `rsyslog` can send them there, and so can the journal.
-- **Databases.** They do for your data what ext4 does with its journal. Install PostgreSQL, then restore a backup of it. The second half is the lesson.
-- **IPv6.** The same rules with more room: 128 bits in place of 32. gull has had such an address all along: `ip -6 addr`.
-- **Encrypted disks**, against the thief who takes the whole computer. `cryptsetup`, on a volume of LVM.
-- **Kubernetes and the clouds:** many machines, most of them somebody else's. <See item="containers/docker-and-kubernetes" start /> says when you need that.
-- **`bpftrace`:** what `strace` does for a program, for the inside of the kernel, and on a server that is hard at work. For this you need a 64-bit machine.
+- **Monitoring.** In the last project, the script `watchman` asked gull four questions again and again. With a hundred servers, you need a system that collects such values, draws graphs, and sends you a message. A widely used one is Prometheus. Begin with its program `node_exporter`, which mostly publishes the values from `/proc`.
+- **Collecting logs on another server.** An attacker who has taken over a server can delete its logs. If you also send the logs to another server, there is a copy that the attacker cannot reach. You can do this with `rsyslog` or with the journal.
+- **Databases.** Install PostgreSQL, create a small database, and make a backup of it. Then try to restore this backup, because this is the more important part.
+- **IPv6.** It works with the same ideas as IPv4, but an address has 128 bits instead of 32. gull already has such an address. You can see it with `ip -6 addr`.
+- **Encrypted disks.** They protect your data if somebody steals the whole computer. The program for this is called `cryptsetup`, and you can try it with an LVM volume.
+- **Kubernetes and cloud providers.** You need them if you have many computers, or if you rent them from somebody else. <See item="containers/docker-and-kubernetes" start /> explains how to find out whether this is the case.
+- **Looking into a running kernel.** The program `bpftrace` can show you what happens inside the kernel, also on a server that has a lot of work to do. For this, you need a 64-bit computer, so it does not work on gull.
 
-## Where to go from here
+## What you can do next
 
-**A server that somebody needs.** This is the best next step, whichever way you go afterwards. Put Debian on an old computer or into a virtual machine; this time you will be the one who answers the installer's questions. Then give it a job that would annoy somebody if it stopped: the family's photographs, the club's page. gull waited for you when you went to lunch. A real one does not, and the most useful things you will ever learn begin with a message that says "is it just me, or".
+### Look after a server that somebody needs
 
-**A job as an administrator.** If an employer asks for a certificate: Red Hat's RHCSA and the Linux Foundation's LFCS sit you down at a real machine and look at whether it works afterwards. LPIC-1 is made of questions, 60 in each of two exams. {/* F-C20 */} There is a sentence in the rules of the RHCSA that will sound familiar: "configurations must persist after reboot without intervention." {/* F-C20 */} The checks on this site have been asking for that since <See item="systemd/writing-a-service" />.
+This is the best next step for everybody. Install Debian on an old computer or in a virtual machine. Then give this server a job that is useful for other people, for example the photos of your family or the web page of a club. In this course, gull waited for you whenever you took a break. A real server does not wait. Sooner or later, somebody will ask you why it does not work, and you learn a lot from finding the answer.
 
-**Programs close to the system.** Read *The Linux Programming Interface* by Michael Kerrisk, who looked after the manual pages for seventeen years. It has 1,552 pages, {/* F-A113 */} and you have the machine to try them on. Write a small shell: `fork`, `execve`, `wait`, then a pipe. It takes a weekend, and nothing shows better whether you have understood the list above.
+### Work as a system administrator
 
-**Robots.** ROS 2, which a great many robots run on, has Ubuntu as its first platform. {/* F-C10 */} A robot is a Linux computer with services that must not stop, serial lines on which two programs can get in each other's way, permissions on `/dev/ttyUSB0`, and a network. You have repaired each of these. The course [Robotics](/courses/robotics) on this site is about everything else in it.
+Some employers ask for a certificate. There are two kinds of exam:
 
-**The kernel.** <See item="boot-and-kernel/kernel-development" start /> shows the way a change takes. The first one of nearly everybody corrects a comment or a driver for a device they own.
+- In the exams **RHCSA** from Red Hat and **LFCS** from the Linux Foundation, you work on a real system, and at the end somebody checks whether it does what it should.
+- **LPIC-1** has two exams with 60 questions each. {/* F-C20 */}
 
-## How to ask
+One of the rules of the RHCSA is that "configurations must persist after reboot without intervention". {/* F-C20 */} This means that your changes must still work after a restart. You already know this from the tasks in this course.
 
-One day you will not get any further, and you will write to somebody who knows more. Simon Tatham, who wrote PuTTY, has put down how it is done, and the most important sentence is this: {/* F-A114 */}
+### Write programs that are close to the system
+
+Read the book *The Linux Programming Interface* by Michael Kerrisk, who looked after the manual pages of Linux for seventeen years. The book has 1,552 pages, {/* F-A113 */} so you do not have to read it from the first page to the last.
+
+A good first project is a small shell of your own. Begin with `fork`, `execve` and `wait`, and then add a pipe. You can do this on a weekend, and it shows you very well whether you have understood the nine steps from above.
+
+### Build robots
+
+Many robots use ROS 2, and the most important platform for ROS 2 is Ubuntu. {/* F-C10 */} So the computer of a robot is a Linux computer. It has services that must not stop, devices such as `/dev/ttyUSB0` with their permissions, and a network. You have worked with all of these. In the course [Robotics](/courses/robotics) on this site, you learn the other things that a robot needs.
+
+### Work on the kernel
+
+<See item="boot-and-kernel/kernel-development" start /> explains how a change gets into the kernel. Most people begin with a small change. They correct a mistake in a comment, or they repair the driver of a device that they own.
+
+## How to ask for help
+
+At some point, you will have a problem that you cannot solve alone. Then you write to somebody who knows more, for example in a forum. The programmer Simon Tatham, who wrote PuTTY, has written a guide for this. The most important sentence in it is: {/* F-A114 */}
 
 > State what you saw, and also state what you expected to see.
 
-What you typed, word for word. What came back, all of it, as text and not as a picture. Which version. It is the first step of <See item="incidents/troubleshooting-method" />, and when you have written it down properly you often need not send it any more.
+So write down these things:
 
-Before that there is the manual. `man`, `/usr/share/doc`, the documentation of your distribution. In the first lesson it was a wall. Open `man bash` once more, anywhere, and see how much of it you can read.
+- the exact command that you typed,
+- the complete output, as text and not as a picture,
+- the version of the program and of your system,
+- what you expected to happen.
 
-Then somebody will ask you. Take the time. Nearly everything you have used in this course was written by people who then gave it away, with the source and a manual. That is the only reason why there was anything here to take apart.
+This is also the first step of the method from <See item="incidents/troubleshooting-method" />. While you write this down, you often find the answer yourself.
+
+Before you ask, look into the manual. Open `man bash` once more, and read a few lines somewhere in the middle. At the beginning of this course, most of it would have been hard to understand. How much of it can you read now?
+
+One day, somebody will ask you for help. Take your time for them. Nearly all the programs in this course were written by people who gave them away, together with the source code and a manual. Because of these people, you could look inside everything here.
+
+Thank you for taking this course. There is one last command:
 
 ```console
 learner@gull:~$ exit

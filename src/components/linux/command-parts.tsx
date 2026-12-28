@@ -33,7 +33,7 @@ export function CommandParts({ parts, caption }: { parts: CommandPart[]; caption
       <div className="flex flex-wrap items-start gap-x-1.5 gap-y-4 px-5 pt-6 pb-5 font-mono text-[1.0625rem] font-semibold sm:px-6 sm:text-xl">
         {shown.map((part, i) => (
           <span key={i} className="flex min-w-0 flex-col items-stretch">
-            <code className={cn("rounded-md px-1.5 py-1 text-center break-all whitespace-pre-wrap", part.tone ? part.tone.text : "px-0 text-ink-3")}>{part.text}</code>
+            <code className={cn("rounded-md px-1.5 py-1 text-center [overflow-wrap:anywhere] whitespace-pre-wrap", part.tone ? part.tone.text : "px-0 text-ink-3")}>{part.text}</code>
             {part.tone && (
               <>
                 <span aria-hidden className={cn("mt-1.5 h-1 rounded-full", part.tone.bar)} />

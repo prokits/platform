@@ -2,7 +2,13 @@ import { Decision } from "./decision";
 
 <Article>
 
-This is not gull. It is a new Fedora 45 called `puffin`, with the web server Apache on it. Every line below was printed there. {/* F-L73 */} Somebody writes a page at home, and moves it to where Apache looks for pages:
+In the last lesson, you worked with AppArmor, which limits what a program can do on Debian and Ubuntu. Fedora, Red Hat Enterprise Linux and similar systems use another tool for this. It is called <Term def="Security-Enhanced Linux: a part of the kernel. It decides with labels what a process may do, and it does not matter which user the process runs as.">SELinux</Term>. If you ever look after such a server, you will meet it soon, usually because something does not work and you cannot see why. This article explains how SELinux thinks, and how you solve the most common problems without turning it off.
+
+gull cannot show you this, because it uses Debian. So we installed a new Fedora 45 with the web server Apache, and called it `puffin`. All examples on this page come from there. {/* F-L73 */}
+
+## A typical problem
+
+Somebody writes a web page in their home directory. Then they move the file to the directory where Apache looks for its pages, and open the page:
 
 ```console
 [learner@puffin ~]$ echo '<h1>Wind today: 23 kn</h1>' > today.html
@@ -11,57 +17,71 @@ This is not gull. It is a new Fedora 45 called `puffin`, with the web server Apa
 <title>403 Forbidden</title>
 ```
 
-You know where to look. Everybody may read the file:
+Apache answers with the error 403, so it is not allowed to read the file. You know what to check now: the permissions of the file. But they are right, because every user may read it:
 
 ```console
 [learner@puffin ~]$ ls -l /var/www/html/today.html
 -rw-r--r--. 1 learner learner 27 Dec 27 18:33 /var/www/html/today.html
 ```
 
-And so may the user that Apache runs as:
+Apache runs as the user `apache`. This user can read the file too, if you try it with `cat`:
 
 ```console
 [learner@puffin ~]$ sudo -u apache cat /var/www/html/today.html
 <h1>Wind today: 23 kn</h1>
 ```
 
-The same user, the same file, and `cat` may read it while Apache may not. Apache's own log is no help. It says `file permissions deny server access`, and they do not.
+So the same user can read the same file with `cat`, but not with Apache. The log of Apache does not help you either. It says `file permissions deny server access`, although the permissions are right.
 
-People who come from Debian lose an afternoon here. The usual advice on the web ends it with one command, `setenforce 0`, which turns the whole thing off. After this page you will need a different one, and it takes a second.
+Many people who come from Debian lose hours with a problem like this. If you search for it on the internet, you often find the advice to run `setenforce 0`. This command turns off the whole protection. At the end of this article, you will know a better command, which only takes a second.
 
-## A label on everything
+## Every file and every process has a label
 
-The dot behind the mode is the only trace so far. It says that the file has a label. `-Z` shows it, in `ls` and in `ps`:
+There is a small sign in the output of `ls -l`: the dot after the permissions. It means that this file has a label from SELinux. The option `-Z` shows the label, and it works with `ls` and with `ps`. This is the label of our page:
+
+<AnnotatedOutput
+  prompt="[learner@puffin ~]$"
+  command="ls -Z /var/www/html/today.html"
+  output={`«user:unconfined_u»:«role:object_r»:«type:user_home_t»:«level:s0» [...]`}
+  parts={{
+    user: { label: "User", note: "A user of SELinux. This is not the same as a normal user, and you can usually ignore it." },
+    role: { label: "Role", note: "Files always have the role `object_r`. You can ignore this part too." },
+    type: { label: "Type", note: "This is the important part. `user_home_t` means that the file belongs to the home directory of a user." },
+    level: { label: "Level", note: "Containers use this part. You see an example later." },
+  }}
+/>
+
+And this is the label of the process of Apache:
 
 ```console
-[learner@puffin ~]$ ls -Z /var/www/html/today.html
-unconfined_u:object_r:user_home_t:s0 /var/www/html/today.html
 [learner@puffin ~]$ ps -eZ | grep httpd | head -n 1
 system_u:system_r:httpd_t:s0       1592 ?        00:00:02 httpd
 ```
 
-There are four parts between the colons, and nearly always the third is the one to read. It is called the **type**. The file has the type `user_home_t`: something from somebody's home. Apache's process has the type `httpd_t`.
+The process has the type `httpd_t`. (The program of Apache is called `httpd` on Fedora.)
 
-<Term def="Security-Enhanced Linux: a part of the kernel that decides by labels what a process may do, whoever runs it.">SELinux</Term> compares the two. It has a list of what is allowed, and this is the line that lets Apache read its pages:
+When a process wants to open a file, SELinux compares the two types. It has a long list of rules that say which type of process may do what with which type of file. This is the rule that allows Apache to read its web pages:
 
 ```text
 allow httpd_t httpd_content_type:file { getattr ioctl lock map open read };
 ```
 
-A process of the type `httpd_t` may open and read files of a type that belongs to `httpd_content_type`, a group with the types for web pages in it. There is no such line for `user_home_t`. On puffin the list has 67,928 lines and 5,296 types. {/* F-L73 */} **What is not on it is forbidden.** There is no list of what is forbidden, and nobody has to think of everything that an intruder might try.
+It says: a process with the type `httpd_t` may open and read files with a type from the group `httpd_content_type`. This group contains all types for web pages. There is no such rule for the type `user_home_t`, and for this reason, Apache cannot read our file.
 
-So each time a program opens a file, two questions are asked. The first is the one from <See item="permissions/permission-bits" />: owner, group, mode. The second is asked only if the first one is answered with yes.
+On puffin, the list contains 67,928 rules and 5,296 types. {/* F-L73 */} All rules in it allow something. **Everything that is not in the list is forbidden.** This is a big advantage, because the authors of the rules do not have to think of every possible attack. They only have to know what each program needs.
 
-<Try>Let Apache run as root, as it might after a break-in. Which of the answers change, and what has the intruder gained?</Try>
+So the kernel now asks two questions when a program opens a file. First, it checks the owner, the group and the permissions, as you know it from <See item="permissions/permission-bits" />. If the answer is yes, it also asks SELinux. The program can only open the file if both answers are yes.
+
+<Try>First look at the answers for Apache. Then turn on "Runs as root", as if an attacker had taken over Apache and become root. Which answers change, and what can the attacker open now?</Try>
 
 {/* F-L73 */}
 <Decision />
 
-Nothing. All marks on the left turn green, and the result is the same as before. That is the point of it.
+For root, the permissions always say yes, so there are more green marks in the first column. But the attacker still cannot open more files than before, because SELinux does not ask which user it is. It only looks at the type of the process.
 
-## Root has a type too
+## SELinux also limits root
 
-It sounds like a claim, so here is the test. `httpd-cat` is a copy of `cat`. This starts it as root, with the type that Apache has:
+You can test this on a real system. For this test, we made a copy of the program `cat` and called it `httpd-cat`. The following command starts it as root, but with the type of Apache. It should print two files:
 
 ```console
 [learner@puffin ~]$ sudo systemd-run --quiet --pipe --wait \
@@ -71,16 +91,22 @@ puffin
 httpd-cat: /etc/shadow: Permission denied
 ```
 
-It is user 0, and it has all 41 of the capabilities from <See item="access-control/capabilities" />. It may not read `/etc/shadow`, because no line in the list says that `httpd_t` may. {/* F-L73 */}
+It prints the first file, but not the second. The process runs as root, and it has all 41 capabilities that you know from <See item="access-control/capabilities" />. But no rule allows the type `httpd_t` to read `/etc/shadow`. {/* F-L73 */}
 
-This is what **mandatory** means in "mandatory access control". The owner of a file can give it mode 666, and that changes the first answer and not the second. In <See item="access-control/apparmor" /> you had the same idea with a list of paths for each program. Here it is a list of types, and paths are not in it. Then who decides that a file is a web page?
+This is called **mandatory access control**. "Mandatory" means that nobody can choose to ignore it. The owner of a file can give it the mode 666, so that everybody may read and write it. But this only changes the first answer, and not the answer of SELinux.
 
-## Where a label comes from
+AppArmor, from <See item="access-control/apparmor" />, follows the same idea. But an AppArmor profile contains paths, and the rules of SELinux only contain types. So the important question is now: how does a file get its type?
 
-A new file gets its type from the directory in which it is made, unless a rule says otherwise. After that the type belongs to the file, as its owner and its mode do: it is kept in the inode. Now compare two commands that everybody takes for nearly the same.
+## Where does a file get its label from?
 
-- `cp` makes a new file in `/var/www/html`. It gets the type of a web page.
-- `mv` gives the old file a new name. It is the same inode, with the same label, and that says `user_home_t`.
+When a program creates a new file, the file usually gets its type from the directory. After that, the label belongs to the file, like its owner and its permissions. The filesystem stores it in the inode.
+
+This explains why it is important whether you copy a file or move it:
+
+- **`cp`** creates a new file in `/var/www/html`. So this file gets the type for web pages.
+- **`mv`** only gives a new name to the old file. The inode stays the same, and so does the label. In our example, it still says `user_home_t`.
+
+You can see the difference if you do both:
 
 ```console
 [learner@puffin ~]$ sudo cp copy.html /var/www/html/
@@ -89,7 +115,7 @@ unconfined_u:object_r:httpd_sys_content_t:s0 copy.html
         unconfined_u:object_r:user_home_t:s0 today.html
 ```
 
-What should it be? For that there is a second list, with a pattern of paths for each type. `restorecon` looks a file up in it and puts the label right:
+SELinux also has a second list. It says which type the files in each directory should have. The command `restorecon` looks into this list and corrects the label of a file. ("con" stands for context, which is another word for the label.)
 
 ```console
 [learner@puffin ~]$ sudo restorecon -v /var/www/html/today.html
@@ -98,22 +124,29 @@ Relabeled /var/www/html/today.html from unconfined_u:object_r:user_home_t:s0 to 
 <h1>Wind today: 23 kn</h1>
 ```
 
-This is the command that you need. Nothing was turned off, and nothing is allowed that was not allowed before. `mv -Z` does both in one go.
+This is the better command from the beginning. Now the page works, and the protection is still on. If you use `mv -Z` instead of `mv`, the file gets the right label immediately.
 
-The list knows the usual places. If you keep your pages in one of your own, tell it so, and then have the files looked up again:
+The list only knows the usual directories. If your web pages are in another directory, for example in `/srv/station`, you have to add it to the list. After this, `restorecon` can correct the labels there:
 
 ```bash
-sudo semanage fcontext -a -t httpd_sys_content_t '/srv/station(/.*)?'
+sudo semanage fcontext -a -t httpd_sys_content_t \
+  '/srv/station(/.*)?'
 sudo restorecon -Rv /srv/station
 ```
 
-You will also meet `chcon`, which writes a label on a file without telling the list. The next `restorecon` takes it off again. It is good for a quick test and for nothing else.
+- `semanage fcontext -a` adds an entry to the list, and `-t` sets the type.
+- The pattern at the end is a regular expression. It stands for the directory and everything in it.
+- With `-R`, `restorecon` also corrects all files in the subdirectories.
 
-## The same mistake in other clothes
+There is also the command `chcon`, which changes the label of a file but not the list. The next `restorecon` removes this change. So only use `chcon` for a quick test.
 
-Web pages are only one place where this happens. These two were made on puffin as well. {/* F-L73 */}
+## The same problem in other places
 
-**A service that does not start.** Somebody writes `station-api` at home and moves it to `/usr/local/bin`. The mode is 755, the unit is right:
+You can meet the same problem with things that are not web pages. We tried two more examples on puffin. {/* F-L73 */}
+
+### A service that does not start
+
+Somebody writes the program `station-api` in their home directory, and moves it to `/usr/local/bin`. The mode of the file is 755, and there is no mistake in the unit. But the service does not start:
 
 ```console
 [learner@puffin ~]$ systemctl status station-api | grep status=
@@ -121,9 +154,11 @@ Web pages are only one place where this happens. These two were made on puffin a
    Main PID: 2838 (code=exited, status=203/EXEC)
 ```
 
-In the journal it says `Permission denied`. On gull, 203 meant a wrong path or a missing `x`. Here it is `user_home_t` again: systemd may not start programs that come from somebody's home. `restorecon`, and it runs.
+On gull, you have seen the status 203 when the path was wrong or when the permission `x` was missing. Here, the reason is the label again. The file still has the type `user_home_t`, and systemd is not allowed to start programs from home directories. After `sudo restorecon -v /usr/local/bin/station-api`, the service starts.
 
-**A port that is refused.** Ports have types too. Apache is to listen on 8081 as well, and does not start any more:
+### A port that Apache cannot use
+
+Ports have types too. Suppose that Apache should also listen on port 8081. After you have changed its configuration, it does not start any more:
 
 ```console
 [learner@puffin ~]$ sudo journalctl -u httpd -o cat | grep 8081
@@ -135,43 +170,55 @@ http_port_t                    udp      80, 443
 transproxy_port_t              tcp      8081
 ```
 
-8081 is taken, by a type for a kind of proxy that this machine does not have. `sudo semanage port -m -t http_port_t -p tcp 8081` gives it to Apache.
+The second command prints the types of the ports. A web server may only use the ports with the type `http_port_t`, and 8081 has another type. This command gives the port the right type:
 
-## Read the refusal
+```bash
+sudo semanage port -m -t http_port_t -p tcp 8081
+```
 
-Whatever is refused gets a line in the log. Ask for the newest ones with `sudo ausearch -m avc -ts recent`. This is the line of our page:
+`-m` stands for modify, because the port already has a type. For a port that has no type yet, you use `-a`.
+
+## How to read a message from SELinux
+
+When SELinux refuses something, it writes a message into the audit log. This command prints the newest of these messages:
+
+```bash
+sudo ausearch -m avc -ts recent
+```
+
+This is the message about our page. It is one very long line:
 
 ```text
 type=AVC msg=audit(1798396407.577:750): avc:  denied  { read } for  pid=1616 comm="httpd" name="today.html" dev="vda2" ino=2539 scontext=system_u:system_r:httpd_t:s0 tcontext=unconfined_u:object_r:user_home_t:s0 tclass=file permissive=0
 ```
 
-It looks worse than it is. Five parts tell the story:
+You only need five parts of it:
 
 <CommandParts
   parts={[
-    { text: "denied { read }", label: "What", note: "What was asked for and refused." },
-    { text: 'comm="httpd"', label: "Who", note: "The name of the program." },
-    { text: "httpd_t", label: "Its type", note: "From `scontext`, the context of the source." },
-    { text: "user_home_t", label: "The type of the thing", note: "From `tcontext`, the context of the target. Here you see what is wrong: why should a web page be something from a home?" },
-    { text: "tclass=file", label: "What kind of thing", note: "`file`, `dir`, `tcp_socket` and 130 more." },
+    { text: "denied { read }", label: "Action", note: "What the process wanted to do. Here it wanted to read." },
+    { text: 'comm="httpd"', label: "Program", note: "The name of the program." },
+    { text: "httpd_t", label: "Type of the process", note: "You find it in `scontext`. The `s` stands for source." },
+    { text: "user_home_t", label: "Type of the target", note: "You find it in `tcontext`. The `t` stands for target. Here you see the problem: a web page should not have the type of a home directory." },
+    { text: "tclass=file", label: "Kind of target", note: "For example `file` for a file, `dir` for a directory, or `tcp_socket` for a network connection." },
   ]}
 />
 
-The two types nearly always say which of these you have:
+In most cases, these parts already tell you what to do:
 
-| The line says | What is wrong | What to do |
+| What the message says | What is wrong | What you do |
 |---|---|---|
-| A type that does not fit the place | The label came along with `mv`, or out of an archive | `restorecon` |
-| The type of the directory, as `var_t` in `/srv` | The list does not know your directory | `semanage fcontext`, then `restorecon` |
+| The type of the file does not fit its directory | The file was moved with `mv`, or it comes from an archive | `restorecon` |
+| The file has a general type, for example `var_t` in `/srv` | SELinux does not know that this directory contains web pages | `semanage fcontext`, then `restorecon` |
 | `tcp_socket` and `name_bind` | The port has another type | `semanage port` |
-| Types that are right, for something you want | It is allowed only on request | A switch: `setsebool -P` |
-| None of these | The program does what it should not, or nobody has thought of it | Find out which, before you write a rule |
+| Both types are right, and you want to allow the action | This action is only allowed if you turn it on | `setsebool -P` |
+| Nothing of this | The program does something that it should not do, or the rules are not complete | First find out which of the two it is |
 
-The switches are called **booleans**, and puffin has 368 of them. One example: if Apache is to hand requests on to a program of yours, as nginx does on gull, it has to open a connection, and most web servers have no reason to, except when somebody has broken in. So it is off.
+The command `setsebool` in the fourth line changes a **boolean**. This is a switch for a group of rules, and puffin has 368 of them. For example, a web server can pass requests on to another program, as nginx does on gull. For this, it has to open a network connection. Most web servers never do this, but an attacker who has taken over a web server often does. So this switch is off by default, and you turn it on only if you need it.
 
-## The advice that opens too much
+## Be careful with automatic advice
 
-There is a program that reads such a line and says what to do. This is what it says about our page:
+The program `audit2why` reads the messages of SELinux and suggests a solution. This is its answer for our page:
 
 ```console
 [learner@puffin ~]$ sudo ausearch -m avc -ts recent | audit2why
@@ -185,40 +232,49 @@ There is a program that reads such a line and says what to do. This is what it s
 	# setsebool -P httpd_read_user_content 1
 ```
 
-It works. The page appears, and from then on Apache may read what is in everybody's home, wherever the mode allows it. The label of one file was wrong, and the advice is to change the rule for all of them.
+If you follow this advice, the page works. But from then on, Apache may read the files in the home directories of all users, if their permissions allow it. Only one file had a wrong label, but this solution changes the rules for all files.
 
-The program cannot know better. It is asked which rule would have let this pass, and it finds one. Its sister `audit2allow` goes further and writes new rules out of whatever has been refused, an intruder's attempts included. You have met this in <See item="access-control/apparmor" />: `aa-logprof` offers to allow everything that is in the log. **The log says what was tried. Whether it should be allowed is for you to say.**
+`audit2why` cannot know this. It only looks for a rule that would have allowed the action. Another program, `audit2allow`, even writes new rules from the messages in the log. If an attacker has tried something, it also writes a rule that allows the attack. In <See item="access-control/apparmor" />, you had the same problem with `aa-logprof`. The log only shows what a program has tried. You have to decide whether it should be allowed.
 
-So look at the two types first. Only if both are what they ought to be is it the rule that has to change. And if there are two switches, take the smaller one. For Apache's connection to a program on port 8080 the choice is between `httpd_can_network_connect`, for all ports of all machines, and `httpd_can_network_relay`, for a handful of ports. Both make it work. {/* F-L73 */}
+So always look at the two types first. Change the rules only if both types are right. And if there are several switches for the same problem, choose the one that allows less. For example, two switches allow Apache to connect to a program on port 8080. With `httpd_can_network_connect`, Apache may connect to all ports on all computers. With `httpd_can_network_relay`, it may only use a few ports. The second one is enough here. {/* F-L73 */}
 
-## If you have to turn it off
+## If you want to know whether SELinux is the reason
 
-SELinux has two modes in which it runs. In **enforcing** mode it refuses. In **permissive** mode it lets everything pass, and writes down what it would have refused, with `permissive=1` at the end of the line.
+SELinux can run in two modes:
 
-That makes permissive a good question and a bad answer. "Is it SELinux at all?" is settled in ten seconds: `sudo setenforce 0`, try again, `sudo setenforce 1`. If it still fails, you can stop reading denials. If it works now, you have the lines in the log, all of them at once and not one after the other. `setenforce` lasts until the next start.
+- In **enforcing** mode, it refuses everything that no rule allows.
+- In **permissive** mode, it allows everything, but it still writes a message about each action that it would have refused. At the end of such a message, you see `permissive=1`.
 
-When a single program needs days to be sorted out, take only that one out: `sudo semanage permissive -a httpd_t`. Everything else stays guarded, and `-d` in place of `-a` ends it.
+So permissive mode is useful for a short test. Run `sudo setenforce 0`, try again what did not work, and then run `sudo setenforce 1` immediately. If it still does not work in permissive mode, SELinux is not the reason, and you can look somewhere else. If it works, the messages in the log show you all the actions that need a solution. The change with `setenforce` only lasts until the next restart.
 
-What stays is set in `/etc/selinux/config`. When you take over a server and read `SELINUX=permissive` there, somebody has once had your afternoon and never came back to it.
+Sometimes it takes several days to find the solution for one program. Then you can use permissive mode for this program only, while everything else stays protected:
 
-## What it does not guard
+```bash
+sudo semanage permissive -a httpd_t
+```
 
-Look at the station's own program, once it runs:
+With `-d` instead of `-a`, you end this again.
+
+The permanent setting is in the file `/etc/selinux/config`. If you take over a server and find `SELINUX=permissive` there, somebody probably had a problem with SELinux, turned it off, and never came back to it.
+
+## What SELinux does not protect
+
+SELinux only limits the programs for which somebody has written rules. Look at the station's own program, after we had started it on puffin:
 
 ```console
 [learner@puffin ~]$ ps -eZ | grep station-api
 system_u:system_r:unconfined_service_t:s0 2857 ? 00:00:01 station-api
 ```
 
-`unconfined_service_t` is the type for services that the list does not know, and it may do nearly everything. So does `unconfined_t`, the type of your shell. The policy that Fedora uses is called `targeted`: it guards the services that came with it, and leaves alone what you bring. If the station's file server with its hole ran here, SELinux would let it hand out `/etc/passwd` without a word.
+Its type is `unconfined_service_t`. All services that the rules do not know get this type, and it allows nearly everything. The shell of a normal user has a similar type, `unconfined_t`. So if there is a security hole in your own program, SELinux does not help you.
 
-You can write a policy for a program of your own. It is a good deal more work than an AppArmor profile, and few people do it. The sandbox that systemd builds for a service, from <See item="systemd/service-sandboxing" />, works on both.
+You can write rules for your own program, but this is much more work than an AppArmor profile, and only few people do it. The sandbox of systemd, from <See item="systemd/service-sandboxing" />, is easier, and you can use it on both kinds of system.
 
-## Containers
+## SELinux and containers
 
-There is one place where most people get this protection without knowing it. On a machine with SELinux every container runs with the type `container_t`, and that may use little of what belongs to the host.
+Many people use SELinux for containers and do not know it. On a system with SELinux, every container runs with the type `container_t`. With this type, it can use only a few files of the host.
 
-You notice it the first time you hand a directory to a container and it cannot read what is in there. `:Z` behind the path has it labelled for this container:
+You notice this when you give a directory of the host to a container, because the container cannot read it at first. If you write `:Z` after the path, the directory gets a new label, and then this container can use it:
 
 ```console
 [learner@puffin ~]$ podman run --rm -v ~/pages:/pages alpine:3.25 cat /pages/index.html
@@ -229,38 +285,37 @@ cat: can't open '/pages/index.html': Permission denied
 system_u:object_r:container_file_t:s0:c356,c895 index.html
 ```
 
-Now the last part of the label is of use, too. Each container gets two numbers of its own, here 356 and 895, and the next one gets others. Both have the type `container_t`, and still neither can read the files of the other.
+Here you see what the last part of the label is for. Every container gets two numbers of its own, in this case 356 and 895. Two containers have the same type, but different numbers. So a container cannot read the files of another container.
 
-In February 2019 it turned out that a program in a container could write over `runc`, the program on the host that starts containers, and so get out as root. {/* F-L71 */} That is the last row of the table with the marks. Dan Walsh of Red Hat showed what happened on a machine with SELinux when somebody tried:
+In February 2019, this protection was very important. Somebody had found a serious security hole in `runc`, the program on the host that starts containers. A program in a container could overwrite `runc`, and in this way become root on the host. {/* F-L71 */} Dan Walsh from Red Hat showed what happens if somebody tries this on a system with SELinux:
 
 ```text
 avc: denied { write } for pid=1727 comm="copy" name="runc" dev="sda3" ino=135490239 scontext=system_u:system_r:container_t:s0:c43,c93 tcontext=system_u:object_r:container_runtime_exec_t:s0 tclass=file permissive=0
 ```
 
-Nobody had known of this hole when the rule was written. There was no rule against it. There was only none for it.
+You can read this message now: a process with the type `container_t` wanted to write to a file with the type `container_runtime_exec_t`, and SELinux refused it. When the rules were written, nobody knew about this security hole. But no rule allowed a container to write to this file, and this was enough. (The last line in the picture with the two answers shows the same case.)
 
-## Two ways to the same place
+## SELinux or AppArmor?
 
 | | AppArmor | SELinux |
 |---|---|---|
-| Decides by | the path of a file | the label in its inode |
-| Is written | per program, one file each | for the whole system |
-| A hard link in the right place | is let through | keeps its label, is refused |
-| A program that nobody has described | runs free | runs free |
-| Goes wrong when | a program is moved or gets a new path | a file is moved and keeps its label |
-| You will find it on | Debian, Ubuntu | Fedora, Red Hat and its relatives, openSUSE Tumbleweed since 2025, Android |
+| The rules contain | the paths of files | the types of files |
+| The rules are written for | one program, in a file of its own | the whole system |
+| A program without rules | can do everything | can do nearly everything |
+| A typical problem | a program or file has a new path | a file was moved and still has its old label |
+| Used by | Debian, Ubuntu | Fedora, Red Hat Enterprise Linux and similar systems, openSUSE Tumbleweed since 2025, Android |
 
 {/* F-L70, F-L41 */}
 
-SELinux is the older of the two in the kernel, and the reason why there are two. The NSA, an American intelligence service, wrote it and gave it away in December 2000. In 2001 it proposed to have it built into Linux. Linus Torvalds said no: the people who work on security did not agree among themselves which model was the right one, and he would not choose for them. He asked for an interface into which any of them could be plugged. {/* F-L40 */} It is called Linux Security Modules. SELinux came in through it in 2003, and AppArmor later.
+Why does Linux have two tools for the same job? SELinux was written by the NSA, an American intelligence agency, which published it as free software in December 2000. In 2001, the NSA suggested that it should become a part of the Linux kernel. Linus Torvalds refused. The security experts did not agree which method was the best one, and Torvalds did not want to decide this for them. Instead, he asked for an interface that every security tool could use. {/* F-L40 */} This interface is called Linux Security Modules. SELinux became a part of the kernel in 2003, and AppArmor followed later.
 
-So it is not a matter of taste. Each distribution has chosen one and written the policy for it, and the policy is nine tenths of the work. Learn the one that is on your servers, and never turn it off to put in the other.
+You do not have to choose between them yourself. Each distribution has chosen one, and has written the rules for its own packages. This is most of the work. So learn the tool that is installed on your servers, and do not replace it with the other one.
 
-If you have an Android phone, by the way, SELinux is running in your pocket. Since version 5.0 it refuses there as well. {/* F-L70 */}
+You probably use SELinux yourself every day, if you have an Android phone. Since Android 5.0, it runs in enforcing mode there. {/* F-L70 */}
 
 <Callout tone="tip" title="Try it on gull">
 
-The kernel names the modules that are switched on. And Debian has built in more than it uses:
+The first command shows which security modules the kernel of gull is using. The second one shows whether the kernel also contains SELinux:
 
 ```bash
 cat /sys/kernel/security/lsm
@@ -271,9 +326,9 @@ grep SELINUX= /boot/config-*
 
 </Callout>
 
-`capability` in the first line is the lesson before last, and `apparmor` the last one. SELinux is in gull's kernel, and asleep.
+In the first output, you find `capability` and `apparmor`, the subjects of the last lessons. The second output ends with `=y`. So SELinux is in the kernel of gull too, but Debian does not turn it on.
 
-These lines about refusals came from a log that writes down more than refusals. <See item="access-control/auditd" start /> asks it who has changed a file.
+The messages of SELinux are in the audit log, and this log can record much more. In <See item="access-control/auditd" />, you use it to find out who has changed a file.
 
 <Sources ids={["F-L73", "F-L71", "F-L40", "F-L70", "F-L41"]} />
 

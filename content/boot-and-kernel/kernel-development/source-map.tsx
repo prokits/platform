@@ -6,36 +6,36 @@ import { cn } from "@/lib/cn";
 /* Lines in the source of Linux 7.4, counted from the archive on kernel.org. F-L79. */
 type Part = { path: string; lines: number; tone: "drivers" | "arch" | "core" | "rest"; note: string };
 const PARTS: Part[] = [
-  { path: "drivers/gpu", lines: 8796537, tone: "drivers", note: "Graphics cards. A large part was written by programs: lists of the registers of AMD's chips." },
-  { path: "other drivers", lines: 7668605, tone: "drivers", note: "More than a hundred other directories: disks, sensors, buses, batteries, keyboards." },
-  { path: "drivers/net", lines: 5390977, tone: "drivers", note: "Network cards and WiFi. gull uses one of them, virtio_net." },
-  { path: "drivers/media", lines: 1594919, tone: "drivers", note: "Cameras, tuners, video hardware." },
-  { path: "drivers/scsi", lines: 1076568, tone: "drivers", note: "Controllers for disks. gull's disks go through this directory." },
-  { path: "drivers/clk", lines: 884364, tone: "drivers", note: "The clocks inside chips for phones and boards." },
-  { path: "drivers/pinctrl", lines: 615799, tone: "drivers", note: "What each pin of such a chip is used for." },
-  { path: "drivers/usb", lines: 587498, tone: "drivers", note: "USB, its controllers and some devices." },
-  { path: "drivers/infiniband", lines: 445409, tone: "drivers", note: "Fast networks inside computing centres." },
-  { path: "arch/arm64", lines: 1522124, tone: "arch", note: "What is special about 64-bit ARM: phones, a Raspberry Pi, servers." },
-  { path: "arch/arm", lines: 1123387, tone: "arch", note: "32-bit ARM, with descriptions of many hundred boards." },
-  { path: "arch/powerpc", lines: 526455, tone: "arch", note: "IBM's processors, and old Macs." },
-  { path: "arch/x86", lines: 483430, tone: "arch", note: "PCs, with 32 bits and 64. The system calls enter here." },
-  { path: "other arch", lines: 1299138, tone: "arch", note: "The other kinds of processor, RISC-V and IBM's mainframes among them." },
-  { path: "fs", lines: 1730540, tone: "core", note: "All filesystems. ext4, with its two repairs, is a small part of it." },
-  { path: "net", lines: 1320766, tone: "core", note: "TCP, IP and the other protocols, and nftables." },
-  { path: "kernel", lines: 598708, tone: "core", note: "Processes, signals, the scheduler, cgroups, locks: what chapters 6 and 17 are about." },
-  { path: "mm", lines: 236604, tone: "core", note: "Memory: page faults, the page cache, the OOM killer. All of chapter 18 is in here." },
-  { path: "tools", lines: 2619613, tone: "rest", note: "Programs that come along and are no part of the kernel, such as perf, and tests." },
-  { path: "Documentation", lines: 1737568, tone: "rest", note: "The kernel's manual." },
-  { path: "sound", lines: 1729434, tone: "rest", note: "Sound cards." },
-  { path: "include", lines: 1493230, tone: "rest", note: "Headers: what the other parts have to know of each other." },
-  { path: "everything else", lines: 1119045, tone: "rest", note: "lib, scripts, rust, security, crypto, block and some more." },
+  { path: "drivers/gpu", lines: 8796537, tone: "drivers", note: "Graphics cards. A large part of this code was created automatically. It consists of long lists that describe the chips of AMD." },
+  { path: "other drivers", lines: 7668605, tone: "drivers", note: "More than a hundred other directories, for example for disks, sensors, batteries and keyboards." },
+  { path: "drivers/net", lines: 5390977, tone: "drivers", note: "Network cards and WiFi adapters. gull uses one of these drivers, which is called virtio_net." },
+  { path: "drivers/media", lines: 1594919, tone: "drivers", note: "Cameras, TV receivers and other devices for video." },
+  { path: "drivers/scsi", lines: 1076568, tone: "drivers", note: "Controllers for disks. The kernel uses this code for the disks of gull." },
+  { path: "drivers/clk", lines: 884364, tone: "drivers", note: "The clocks inside the chips of phones and small computers. They give the parts of a chip their speed." },
+  { path: "drivers/pinctrl", lines: 615799, tone: "drivers", note: "Many pins of a chip can be used for different things. This code sets what each pin does." },
+  { path: "drivers/usb", lines: 587498, tone: "drivers", note: "USB controllers, and some of the devices that you can connect to them." },
+  { path: "drivers/infiniband", lines: 445409, tone: "drivers", note: "Very fast networks that connect the computers inside a data centre." },
+  { path: "arch/arm64", lines: 1522124, tone: "arch", note: "Everything that is special about 64-bit ARM processors. They are in phones, in the Raspberry Pi and in some servers." },
+  { path: "arch/arm", lines: 1123387, tone: "arch", note: "Older ARM processors with 32 bits, and descriptions of many hundred small computers." },
+  { path: "arch/powerpc", lines: 526455, tone: "arch", note: "Processors of IBM, which are also in old Macs." },
+  { path: "arch/x86", lines: 483430, tone: "arch", note: "Processors of normal PCs, with 32 and 64 bits. The code that receives a system call is also here." },
+  { path: "other arch", lines: 1299138, tone: "arch", note: "All other kinds of processor, for example RISC-V and the mainframes of IBM." },
+  { path: "fs", lines: 1730540, tone: "core", note: "All filesystems. The code of ext4, from our story, is a small part of it." },
+  { path: "net", lines: 1320766, tone: "core", note: "TCP, IP and other network protocols, and the firewall nftables." },
+  { path: "kernel", lines: 598708, tone: "core", note: "Processes, signals, the scheduler and cgroups. You learned about them in chapters 6 and 17." },
+  { path: "mm", lines: 236604, tone: "core", note: "The memory: page faults, the page cache and the OOM killer. Chapter 18 was about this part." },
+  { path: "tools", lines: 2619613, tone: "rest", note: "Tests, and programs such as perf. They come with the kernel, but they do not run inside it." },
+  { path: "Documentation", lines: 1737568, tone: "rest", note: "The documentation of the kernel." },
+  { path: "sound", lines: 1729434, tone: "rest", note: "Drivers for sound cards." },
+  { path: "include", lines: 1493230, tone: "rest", note: "Header files. They describe the functions and data that the other parts of the kernel share." },
+  { path: "everything else", lines: 1119045, tone: "rest", note: "The smaller directories, for example lib, scripts, rust, security, crypto and block." },
 ];
 const TOTAL = PARTS.reduce((sum, { lines }) => sum + lines, 0);
 const tones = {
   drivers: { box: "bg-accent text-on-accent", dot: "bg-accent", name: "Drivers", share: 0 },
-  arch: { box: "bg-violet text-bg", dot: "bg-violet", name: "Kinds of processor", share: 0 },
-  core: { box: "bg-green text-bg", dot: "bg-green", name: "The core of it", share: 0 },
-  rest: { box: "bg-orange text-bg", dot: "bg-orange", name: "The rest", share: 0 },
+  arch: { box: "bg-violet text-bg", dot: "bg-violet", name: "Processors", share: 0 },
+  core: { box: "bg-green text-bg", dot: "bg-green", name: "Core", share: 0 },
+  rest: { box: "bg-orange text-bg", dot: "bg-orange", name: "Other", share: 0 },
 };
 for (const { tone, lines } of PARTS) tones[tone].share += lines / TOTAL;
 
@@ -104,7 +104,7 @@ export function SourceMap() {
           <p className="mt-1">{part.note}</p>
         </div>
       </div>
-      <figcaption className="mt-2.5 px-1 leading-snug text-ink-3">The {(TOTAL / 1e6).toFixed(1)} million lines of Linux 7.4. A part&apos;s area is its number of lines.</figcaption>
+      <figcaption className="mt-2.5 px-1 leading-snug text-ink-3">The {(TOTAL / 1e6).toFixed(1)} million lines of Linux 7.4. The larger the area of a part, the more lines it has.</figcaption>
     </figure>
   );
 }
