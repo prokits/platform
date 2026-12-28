@@ -458,7 +458,7 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 8.6 | | A timer for the archive job, enabled, next run at 00:05 UTC, `Persistent=true`; its service succeeds when the check starts it (announced; the job is idempotent); the crontab line is gone | |
 | 8.7 | | `timedatectl` reports NTP on, synchronised, server 10.20.0.1; the hardware clock in UTC | |
 | 9.1 | | No check; reads the signed local source | |
-| 9.2 | | `nginx` installed from the local source, active and enabled; the station site enabled and the default site disabled; `curl http://127.0.0.1/` returns the status page; the practice package removed | |
+| 9.2 | `cowsay`, installed by root, for a question about the log of `apt` | `nginx` installed from the local source, active and enabled; the station site enabled and the default site disabled; `curl http://127.0.0.1/` returns the status page | |
 | 9.3 | packages one point release behind (section 1.2) | No upgradable packages; no running process uses a deleted library or binary (sshd restarted); unattended-upgrades enabled for the course source | |
 | 9.4 | | None | |
 | 9.5 | | Small check: GNU `hello` (or the station's source) built and installed under `/usr/local` | `gcc` |

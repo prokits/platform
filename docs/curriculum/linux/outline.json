@@ -487,8 +487,8 @@
         {
           "slug": "apt",
           "title": "Installing, inspecting and removing software",
-          "summary": "Install nginx with apt, find which package owns a file, and remove software cleanly, settings included.",
-          "minutes": 14,
+          "summary": "Install the web server nginx with apt, let it show the page of the station, and learn what happens to the settings when a package is updated or removed.",
+          "minutes": 18,
           "kind": "lab",
           "hardware": false
         },

@@ -1,7 +1,7 @@
-# Look first: what would come, and would anything go?
+# First see what would be installed, and whether anything would be removed.
 apt-get install -s nginx | grep -E '^(Inst|Remv)'
 
-# In a script it is apt-get, and nobody is there to answer questions.
+# In a script, use apt-get. Nobody is there to answer questions.
 export DEBIAN_FRONTEND=noninteractive
 apt-get install -y nginx
 
@@ -10,8 +10,5 @@ cp /usr/local/share/station/nginx-site.conf /etc/nginx/sites-available/station
 ln -sf ../sites-available/station /etc/nginx/sites-enabled/station
 rm -f /etc/nginx/sites-enabled/default
 
-# Test the files before the running server depends on them. Then start it anew, because it has read the old ones.
+# Check the files for mistakes, and then restart nginx, because it reads its files only when it starts.
 nginx -t && systemctl restart nginx
-
-# cowsay has no settings of its own, so "remove" would do as well. Nothing else came with it.
-apt-get purge -y cowsay

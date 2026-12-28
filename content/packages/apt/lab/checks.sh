@@ -1,9 +1,9 @@
-# The package that apt would take away to make room for chrony.
+# The package that apt would remove if somebody installed chrony.
 answer_lost() {
   apt-get install -s chrony | awk '/^Remv/ { print $2; found = 1 } END { if (!found) print "systemd-timesyncd" }'
 }
 
-# When cowsay was installed, from apt's own log. The time to the minute will do as well.
+# When cowsay was installed. The log of apt has the answer. Hours and minutes are enough.
 answer_arrived() {
   grep -B 3 '^Install:.*cowsay' /var/log/apt/history.log |
     awk '$1 == "Start-Date:" { print $3; print substr($3, 1, 5) }'
@@ -12,24 +12,24 @@ answer_arrived() {
 # The two letters that dpkg has for a package, "ii" if it is installed. Nothing if dpkg does not know it.
 letters() { dpkg-query -W -f '${db:Status-Abbrev}' "$1" 2>/dev/null | tr -d ' '; }
 
-# The title of the page that somebody gives out at an address, or of nginx's own answer when there is none.
+# The title of the page that nginx sends for an address.
 title() { curl -s -m 5 "http://$1/" | sed -n 's|.*<title>\(.*\)</title>.*|\1|p' | head -n 1; }
 
-# Is that the station's page, byte for byte as it is on the disk?
+# Does nginx send the page of the station for this address, exactly as it is on the disk?
 is_page() { curl -s -m 5 "http://$1/" | cmp -s - /var/www/station/index.html; }
 
-# If nginx goes on with older settings, say since when, and what its log has about that. A reload that works starts new
-# workers, so the age of a worker is the age of the settings.
+# nginx reads its files only when it starts. If they have changed since then, this explains it, and it also shows the last
+# error from the log of nginx. A reload that works starts new workers, so the age of a worker is the age of the settings.
 why() {
   local loaded changed last
   loaded=$(date -d "$(ps -C nginx -o lstart=,args= | sed -n 's/ *nginx: worker.*//p' | head -n 1)" +%s)
   changed=$(stat -c %Z /etc/nginx/sites-enabled /etc/nginx/sites-enabled/station /etc/nginx/sites-available/station 2>/dev/null | sort -n | tail -n 1)
   ((changed >= loaded)) || return
-  printf ' The nginx that is running has its settings from %(%T)T, and the sites have changed since, at %(%T)T.' "$loaded" "$changed"
+  printf ' nginx read its files at %(%T)T, but the files of the sites were changed after that, at %(%T)T. So nginx does not know the changes yet. Run `sudo systemctl restart nginx`.' "$loaded" "$changed"
   last=$(grep -F '[emerg]' /var/log/nginx/error.log | grep -v 'still could not' | tail -n 1)
-  # A new attempt after the change that failed.
+  # There was an attempt after the change, and it failed.
   if [[ -n $last ]] && (($(date -d "$(cut -d' ' -f1,2 <<< "${last//\//-}")" +%s) >= changed)); then
-    printf ' It has tried to take them since then. In `/var/log/nginx/error.log`: `%s`' "${last#*: }"
+    printf ' It has already tried to read them once, and it wrote this error into `/var/log/nginx/error.log`: `%s`' "${last#*: }"
   fi
 }
 
@@ -37,59 +37,53 @@ check_site() {
   local enabled=/etc/nginx/sites-enabled available=/etc/nginx/sites-available
   local is state fault file root address shown
 
-  stage "nginx is installed, runs and starts with gull"
+  stage "nginx is running, and it starts with the computer"
   is=$(letters nginx)
-  [[ -n $is && $is != un ]] || fail "The package \`nginx\` is not installed.$([[ $(letters nginx-common) == rc ]] && echo " Of \`nginx-common\` the settings are left: \`dpkg -l\` has it as \`rc\`.")"
+  [[ -n $is && $is != un && $is != rc ]] || fail "The package \`nginx\` is not installed. Run \`sudo apt install nginx\`."
   state=$(systemctl is-active nginx)
   fault=$(nginx -t 2>&1 | grep -m 1 -F '[emerg]')
-  [[ $state == active ]] || fail "\`nginx.service\` is \`$state\`.${fault:+ \`nginx -t\` finds: \`${fault#*\[emerg\] }\`}"
-  [[ $is == ii ]] || fail "\`dpkg -l\` has \`nginx\` as \`$is\`: it is not completely installed."
+  [[ $state == active ]] || fail "nginx is installed, but it is not running. The state of \`nginx.service\` is \`$state\`.${fault:+ There is a mistake in its settings, and \`sudo nginx -t\` describes it: \`${fault#*\[emerg\] }\`}"
+  [[ $is == ii ]] || fail "The installation of \`nginx\` was not finished. \`dpkg -l nginx\` shows the letters \`$is\`, and they should be \`ii\`. Run \`sudo dpkg --configure -a\` to finish it."
   state=$(systemctl is-enabled nginx)
-  [[ $state == enabled ]] || fail "nginx is running now. After the next start of gull it will not be: \`nginx.service\` is \`$state\`."
+  [[ $state == enabled ]] || fail "nginx is running now, but it would not start with the computer, because \`nginx.service\` is \`$state\`. Run \`sudo systemctl enable nginx\`."
 
-  stage "The station's site is enabled"
+  stage "The site of the station is enabled"
   if [[ -L $enabled/station && ! -e $enabled/station ]]; then
-    fail "\`sites-enabled/station\` is a link to \`$(readlink $enabled/station)\`. Seen from \`sites-enabled\`, there is no such file."
+    fail "The link \`station\` in \`sites-enabled\` leads to \`$(readlink $enabled/station)\`, and there is no such file. If a link contains a short path, this path begins at the directory of the link, and not at the directory in which you were. Delete the link with \`sudo rm $enabled/station\`, and create it again with both paths written out completely."
   elif [[ ! -e $enabled/station ]]; then
     file=$(grep -lsE '^[[:space:]]*root[[:space:]]+"?/var/www/station/?"?;' $enabled/* | head -n 1)
-    [[ -z $file ]] || fail "The station's directory is served by \`sites-enabled/${file##*/}\`. The site should have the name \`station\`, because later lessons look for it."
-    [[ ! -e $available/station ]] || fail "\`sites-available\` has a file \`station\`, but nothing in \`sites-enabled\` leads to it. nginx reads only what is in \`sites-enabled\`."
+    [[ -z $file ]] || fail "The page of the station is in the site \`${file##*/}\`. Please give this site the name \`station\`, in \`sites-available\` and in \`sites-enabled\`, because later lessons use this name."
+    [[ ! -e $available/station ]] || fail "The file \`station\` is in \`sites-available\`, but there is no link to it in \`sites-enabled\`. nginx reads only the sites in \`sites-enabled\`, so it does not know this one."
     if is_page 127.0.0.1; then
-      fail "The page that nginx gives out is a copy of the station's page in another directory. A change in \`/var/www/station\` will not reach it. nginx has no site \`station\`."
+      fail "nginx sends a copy of the page from another directory. When somebody changes the page in \`/var/www/station\`, the copy stays as it is. Give nginx a site with the name \`station\` that uses the original directory."
     fi
-    fail "Neither \`sites-available\` nor \`sites-enabled\` in \`/etc/nginx\` has a site \`station\`."
+    fail "There is no site with the name \`station\` yet. Copy the file \`/usr/local/share/station/nginx-site.conf\` to \`$available/station\`, and create a link to the copy in \`$enabled\`."
   fi
-  [[ -z $fault ]] || fail "\`nginx -t\` finds a fault: \`${fault#*\[emerg\] }\`"
+  [[ -z $fault ]] || fail "There is a mistake in the settings of nginx. \`sudo nginx -t\` describes it: \`${fault#*\[emerg\] }\`"
   root=$(sed -nE 's/^[[:space:]]*root[[:space:]]+"?([^";]+)"?;.*/\1/p' $enabled/station | head -n 1)
-  [[ ${root%/} -ef /var/www/station ]] || fail "The site \`station\` takes its files from \`${root:-nowhere}\`, and the page is in \`/var/www/station\`."
-  [[ -L $enabled/station ]] || note "\`sites-enabled/station\` is a file of its own and not a link. A change to the one in \`sites-available\` will not reach nginx."
+  [[ ${root%/} -ef /var/www/station ]] || fail "The line \`root\` in your site names the directory \`${root:-(none)}\`, but the page of the station is in \`/var/www/station\`."
+  [[ -L $enabled/station ]] || note "\`station\` in \`sites-enabled\` is a file and not a link. This works, but if you change the file in \`sites-available\` later, nginx will not notice it."
 
   stage "No other site is enabled"
   if [[ -e $enabled/default ]]; then
     for address in $(hostname -I) 127.0.0.1; do
       shown=$(title "$address")
-      [[ $shown == *nginx* ]] && fail "\`sites-enabled/default\` is there too, and it answers whoever comes to \`$address\`: “$shown”"
+      [[ $shown == *nginx* ]] && fail "The site \`default\` is still enabled. Everybody who opens the address \`$address\` sees its page with the title \"$shown\". Delete the link \`default\` in \`sites-enabled\`."
     done
-    fail "\`sites-enabled/default\` is there too, the site that came with the package."
+    fail "The site \`default\`, which came with the package, is still enabled. Delete the link \`default\` in \`sites-enabled\`."
   fi
-  # Every file that nginx reads and that has a server in it.
+  # Every file that nginx reads and that contains a server.
   file=$(nginx -T 2>/dev/null | awk '/^# configuration file / { file = $4 } /^[ \t]*server[ \t]*({|$)/ { print file }' | sed 's/:$//' | grep -vxF $enabled/station | head -n 1)
-  [[ -z $file ]] || fail "nginx reads another site as well, from \`$file\`."
+  [[ -z $file ]] || fail "nginx reads one more site, from the file \`$file\`. Only the site of the station should be enabled."
 
-  stage "The nginx that is running serves the station's page"
+  stage "nginx sends the page of the station"
   if ! curl -s -o /dev/null -m 5 http://127.0.0.1/; then
-    fail "Nobody answers at \`127.0.0.1\`, port 80.$(why)"
+    fail "nginx is running, but nobody answers at the address \`127.0.0.1\` on port 80.$(why)"
   fi
   for address in 127.0.0.1 $(hostname -I); do
     shown=$(title "$address")
-    # Nobody at gull's other address: that is how the station's file has it.
+    # Nobody answers at the other address of gull. The file of the station is written like that.
     [[ -n $shown ]] || curl -s -o /dev/null -m 5 "http://$address/" || continue
-    is_page "$address" || fail "Whoever comes to \`$address\` gets another page: “${shown:-without a title}”.$(why)"
+    is_page "$address" || fail "The files are right, but nginx still sends a different page for the address \`$address\`. Its title is \"${shown:-(none)}\".$(why)"
   done
-
-  stage "cowsay is gone"
-  if [[ $(letters cowsay) == ii ]]; then
-    [[ -e /usr/games/cowsay ]] || fail "The program is deleted, but \`dpkg\` still has \`cowsay\` as \`ii\`, with $(dpkg -L cowsay | wc -l) paths in its list."
-    fail "\`cowsay\` is still installed: \`dpkg -l\` has it as \`ii\`."
-  fi
 }

@@ -1,4 +1,4 @@
-# fails at: The nginx that is running serves the station's page
+# fails at: nginx sends the page of the station
 # systemctl says nothing, and nginx goes on as before: the old address is in the way of the new one.
 export DEBIAN_FRONTEND=noninteractive
 apt-get install -y nginx > /dev/null 2>&1
@@ -7,4 +7,3 @@ ln -s ../sites-available/station /etc/nginx/sites-enabled/
 rm /etc/nginx/sites-enabled/default
 nginx -t && systemctl reload nginx
 sleep 1
-apt-get remove -y cowsay
