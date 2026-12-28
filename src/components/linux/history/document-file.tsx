@@ -12,7 +12,7 @@ export function DocumentFile({ path, about, text, from = 1, marks = [], caption,
         <span className="font-mono font-semibold">{path}</span>
         {about && <span className="ml-auto text-ink-3">{about}</span>}
       </p>
-      <pre tabIndex={0} className="scroll-quiet overflow-x-auto py-4 pr-5 font-mono text-[0.8125rem] leading-[1.8] [tab-size:8] sm:text-[0.9375rem]">
+      <pre tabIndex={0} className="overflow-x-auto py-4 pr-5 font-mono text-[0.8125rem] leading-[1.8] [tab-size:8] sm:text-[0.9375rem]">
         {lines.map((line, i) => (
           <div key={i} className="flex">
             <span className="tabular w-12 shrink-0 select-none pr-4 text-right text-ink-3 sm:w-14 sm:pr-5" aria-hidden>

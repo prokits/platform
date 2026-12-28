@@ -435,6 +435,13 @@ for (const { id, dir } of lessonDirs) {
       checkMedia(where, src, "video");
       checkMedia(where, attrValue(node, "poster"), "video poster");
     }
+    if (node.name === "AnnotatedOutput") {
+      const marked = new Set([...String(attrValue(node, "output") ?? "").matchAll(/«([\w-]+):/g)].map((m) => m[1]));
+      const named = new Set([...String(attrValue(node, "parts") ?? "").matchAll(/["']?([\w-]+)["']?:\s*\{/g)].map((m) => m[1]));
+      if (marked.size === 0) error(where, "<AnnotatedOutput> marks nothing. Put each part of `output` between guillemets: «size:4096»");
+      for (const name of marked) if (!named.has(name)) error(where, `<AnnotatedOutput> marks "${name}", which is not in \`parts\``);
+      for (const name of named) if (!marked.has(name)) error(where, `<AnnotatedOutput> explains "${name}", which is not marked in \`output\``);
+    }
     if (node.name === "Term") {
       let text = "";
       walk(node, (n) => void (n.type === "text" && (text += n.value)));
@@ -449,13 +456,15 @@ for (const { id, dir } of lessonDirs) {
   });
 
   if (!isArticle && questions === 0) warn(rel, "the lesson asks no questions. Every lesson should make the learner predict or work something out");
-  if (!isArticle && interactives === 0) warn(rel, "the lesson has no interactive of its own (no imported component)");
+  const onMachine = attr(lessonNode, "machine") !== undefined;
+  if (!isArticle && !onMachine && interactives === 0) warn(rel, "the lesson has no interactive of its own (no imported component)");
 
   // Per step
   for (const [i, step] of stepNodes.entries()) {
     const where = `${rel}:${step.position?.start.line ?? "?"} (step ${i + 1})`;
     const words = proseWords(step);
-    if (words > 170) warn(where, `${words} words of prose. Keep a step under about 120; split it or move depth into <Reveal>`);
+    const [most, about] = onMachine ? [230, 180] : [170, 120];
+    if (words > most) warn(where, `${words} words of prose. Keep a step under about ${about}; split it or move depth into <Reveal>`);
     let q = 0;
     walk(step, (n) => void (isJsx(n) && ["Quiz", "NumericAnswer", "Order", "Sort", "PredictPanel", "ClipQuiz"].includes(n.name) && q++));
     if (q > 1) warn(where, `${q} questions in one step. One question per step keeps the lesson bar honest`);

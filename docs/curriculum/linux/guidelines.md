@@ -6,14 +6,15 @@ Rules for writers of Linux lessons, labs, articles and projects. They add to [do
 
 ## 1. The reader and the voice
 
-**Write for a capable adult who is new to Linux.** They are comfortable with a computer and can follow a precise explanation. They have not used a terminal much, or have pasted commands without knowing what they did. Do not talk down to them and do not pad.
+**[docs/authoring/linux-language.md](../../authoring/linux-language.md) is the standard for the language of this course.** It was written after the owner had read the first lesson, and it wins over anything below that sounds different. In short: complete, connected sentences that name what they talk about, every new command and every new kind of output explained, a patient and friendly tone, and the full technical depth.
 
-- **Name the real thing.** Say "inode", "file descriptor", "system call", "unit file", "TCP handshake", define it once with `<Term>`, and then use it without apology. A title or a heading says the topic a Linux person would search for.
-- **Show the mechanism, not a metaphor.** If the machine can show it, show it: `stat` for an inode, `ls -l /proc/$$/fd` for descriptors, `strace` for system calls, `systemctl cat` for a unit, `tcpdump` for a packet. A metaphor may bridge one sentence; the next sentence shows the real thing.
-- **Precise and plain.** Short sentences, present tense, "you". Exact words for exact things: "the kernel refuses the `open` call with `EACCES`", not "Linux won't let you". British spelling, as in the rest of the site.
-- **Words to leave out:** "simply", "just", "easy", "obviously", "magic", "under the hood", "behind the scenes", "powerful", "robust" as praise. No em dashes; use a full stop, a colon or a comma.
-- **No story.** The course has a running example (section 2), not characters. State problems as facts on the machine: "The collector is not running. `systemctl status station-collect` says `inactive (dead)`." Nobody speaks, worries or sends emails.
-- **Respect the learner's time.** Say what a thing is for before how it works. Cut any sentence that does not help them do or understand something.
+- **The reader** is an adult who is new to Linux, comfortable with a computer, and willing to work. They have not used a terminal much, or have pasted commands without knowing what they did.
+- **Name the real thing.** Say "inode", "file descriptor", "system call", "unit file", "TCP handshake", define it once with `<Term>` and in a full sentence, and then use the name. A title or a heading says the topic a Linux person would search for.
+- **Show the mechanism.** If the machine can show it, show it: `stat` for an inode, `ls -l /proc/$$/fd` for descriptors, `strace` for system calls, `systemctl cat` for a unit, `tcpdump` for a packet. A comparison with everyday life may introduce it. The next sentence shows the real thing.
+- **Exact words for exact things**: "the kernel refuses the `open` call with `EACCES`", not "Linux won't let you". British spelling, as in the rest of the site.
+- **Words to leave out:** "simply", "just", "easy", "obviously", "of course", "magic", "under the hood", "behind the scenes", "powerful", "robust" as praise. No em dashes; use a full stop, a colon or a comma.
+- **No story.** The course has a running example (section 2), not characters. State problems as facts on the machine: "The collector is not running. The command `systemctl status station-collect` says `inactive (dead)`." Nobody speaks, worries or sends emails.
+- **Say what a thing is for before how it works.** Leave out side remarks, but never an explanation the learner needs.
 
 ---
 
@@ -61,7 +62,7 @@ The arc in lesson-authoring.md, with one Linux addition: a **mechanism** step af
 
 ### 3.2 Lab
 
-A lab is built around one task with a state the machine can prove. Its plan has: the **starting state** (what is true on the machine when the lab opens), the **task** in one or two sentences, **steps** in which the learner does the work and the page explains what just happened, the **check** stage by stage, **hints**, **common mistakes**, **recall questions**, and a **recap**. Explanation is interleaved with doing: no step longer than about 120 words before the learner types something. The lab's last step is gated on its `<TaskCheck>`.
+A lab is built around one task with a state the machine can prove. Its plan has: the **starting state** (what is true on the machine when the lab opens), the **task** in one or two sentences, **steps** in which the learner does the work and the page explains what just happened, the **check** stage by stage, **hints**, **common mistakes**, **recall questions**, and a **recap**. Explanation is interleaved with doing: no step longer than about 180 words before the learner types something. The lab's last step is gated on its `<TaskCheck>`.
 
 ### 3.3 Article
 
@@ -102,8 +103,8 @@ learner@gull:~$ stat -c '%i %h %n' /var/lib/station/readings/2026-12-25.csv
 - **Placeholders** are capital letters in backticks, as in the manual's synopsis: `ssh USER@HOST`, `chmod MODE FILE`. Never `<file>`: MDX reads `<` as a tag.
 - **Options.** Introduce an option in its long form where one exists (`--human-readable`), then use the short form (`-h`) as people do at a prompt. Scripts and unit files use long forms.
 - **Keys** are written `Ctrl+C`, `Ctrl+D`, `Tab`, `Up`. Say what each sends the first time (`Ctrl+C` sends SIGINT through the terminal's line discipline, 1.2).
-- **Files** are shown with their path as the caption and their real contents. When lines need explaining, annotate the lines (section 10) instead of writing a paragraph under the block.
-- **Error messages** are quoted exactly, in the order the machine prints them, and explained in one plain sentence each: "`Permission denied` is how `bash` reports the kernel's `EACCES`."
+- **Files** are shown with their path as the caption and their real contents. When the parts of a line need explaining, use `<AnnotatedOutput>` instead of a paragraph under the block.
+- **Error messages** are quoted exactly, in the order the machine prints them, and explained in plain, complete sentences: "`Permission denied` is how `bash` reports the kernel's `EACCES`."
 
 ---
 
@@ -183,6 +184,7 @@ The shared interactives and the proposed Linux components are defined in [media.
 | `<Terminal />` | In an article: a button that opens the same machine. |
 | `<TaskCheck lab="...">` | Runs the item's checks (stored beside the lesson in `lab/checks.sh`) and shows each stage. Gates its step. |
 | `<MachineAnswer compute="..." tolerance={...}>question</MachineAnswer>` | A question whose answer is computed on the learner's machine. |
+| `<AnnotatedOutput output parts />` | Output with its parts coloured, an arrow from a name to each one, and what each one means. For the first time the learner sees a kind of output. |
 | `<FileView path="..." annotate={...} />` | A real file from the machine, with numbered notes on chosen lines. For unit files, configuration and scripts. |
 | `<Hints>` with `<Hint>` children | The three-level hints of section 7. |
 | `<Sources ids={[...]} />` | The list of sources at the end of an article, built from facts.md. |
@@ -216,7 +218,8 @@ Items marked "Own" in the course plan end with an optional last step titled **"O
 
 ## 13. What to avoid
 
-- Talking down: "Don't worry!", "This might seem scary", "Linux is easy once you get used to it".
+- Talking down ("Linux is easy once you get used to it"), and its opposite: clipped, clever sentences that the reader has to decode.
+- Output that nobody explains, and exercises that are work for the checker instead of a question a person would ask.
 - Metaphors that stand in for the mechanism (a file descriptor is "like a ticket") without the real thing next to them.
 - Lists of options copied from the manual. Teach the five that matter and show where the rest are.
 - Invented output, invented flags, output from another distribution or a 64-bit machine passed off as the lab's.

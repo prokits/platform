@@ -155,12 +155,11 @@ export async function runCheck(files: LabFiles, name: string, run: Run, probe: (
   return all;
 }
 
-/** The right answer to a question about the machine, worked out on it, and the function that did. */
-export async function runAnswer(files: LabFiles, name: string, run: Run): Promise<{ value: string; code: string }> {
+/** The right answer to a question about the machine, worked out on it. */
+export async function runAnswer(files: LabFiles, name: string, run: Run): Promise<{ value: string }> {
   const call = functionName("answer", name);
   const [on] = having(files, call);
-  const answer = on && (await run(on, `${load(files)}; ${call}; printf '\\n\\001'; declare -f ${call}`));
+  const answer = on && (await run(on, `${load(files)}; ${call}; true`));
   if (!answer || answer.code !== 0) throw new Error("This question is not available on this machine.");
-  const [value, code = ""] = answer.text.split("\n\u0001");
-  return { value: value.trim(), code: code.trim() };
+  return { value: answer.text.trim() };
 }

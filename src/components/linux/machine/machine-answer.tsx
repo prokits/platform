@@ -47,7 +47,6 @@ export function MachineAnswer({ compute, children, kind = "number", tolerance = 
   const [text, setText] = useState("");
   const [state, setState] = useState<"answering" | "asking" | "wrong" | "solved">("answering");
   const [misses, setMisses] = useState(0);
-  const [how, setHow] = useState("");
   const [trouble, setTrouble] = useState("");
   const row = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -64,9 +63,8 @@ export function MachineAnswer({ compute, children, kind = "number", tolerance = 
     setState("asking");
     setTrouble("");
     try {
-      const { value, code } = await machine.answer(compute);
+      const { value } = await machine.answer(compute);
       if (matches(text, value, kind, tolerance, exact)) {
-        setHow(code);
         setState("solved");
         setFeedback({ tone: "correct", text: misses === 0 ? "Correct" : "That's it" });
         gate.pass();
@@ -75,7 +73,6 @@ export function MachineAnswer({ compute, children, kind = "number", tolerance = 
       const n = misses + 1;
       setMisses(n);
       if (n >= 3) {
-        setHow(code);
         const [first] = value.split("\n");
         setText(first);
         setState("solved");
@@ -140,12 +137,6 @@ export function MachineAnswer({ compute, children, kind = "number", tolerance = 
       </div>
       {trouble && <p className="text-sm font-medium text-ink-2">{trouble}</p>}
       {solved && explain && <Explanation>{typeof explain === "string" ? <CodeText text={explain} /> : explain}</Explanation>}
-      {solved && how && (
-        <details className="group text-[0.9375rem]">
-          <summary className="cursor-pointer font-bold text-ink-2 hover:text-ink">How the machine worked it out</summary>
-          <pre className="mt-2 overflow-x-auto rounded-lg bg-panel px-4 py-3 font-mono text-[0.8125rem] leading-relaxed text-panel-ink">{how}</pre>
-        </details>
-      )}
     </div>
   );
 }

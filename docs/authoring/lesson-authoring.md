@@ -49,7 +49,7 @@ A lesson is 5 to 8 steps and takes the minutes its outline entry promises. The a
 Rules that keep lessons good:
 
 - **One idea per lesson, one move per step.** If a step needs a second heading, it is two steps.
-- **About 120 words of prose per step at most.** Depth that not everyone needs goes in `<Reveal>`.
+- **About 120 words of prose per step at most** (180 in the Linux course). Depth that not everyone needs goes in `<Reveal>`.
 - **One question per step.** The lesson bar shows one "Check answer" at a time.
 - **Every interactive has a job.** Say what to do with it (`<Try>`) and what to notice. A demo nobody is asked
   to use is decoration.
@@ -2696,7 +2696,8 @@ what words cannot. Use them where they teach, not as decoration. A lesson usuall
 
 ## 8. Voice
 
-Write the way a good lab instructor talks to one student.
+Write the way a good lab instructor talks to one student. The Linux course has a page of its own about this,
+[linux-language.md](linux-language.md), and its rules about clear, complete sentences hold everywhere.
 
 - Second person, present tense, short sentences. "Drag the target. The arm follows."
 - Plain words first; the technical term arrives after the learner has seen the thing it names.

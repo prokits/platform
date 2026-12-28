@@ -31,6 +31,7 @@ import { RouteTable } from "@/components/linux/route-table";
 import { TlsChain } from "@/components/linux/tls-chain";
 import { WireView } from "@/components/linux/wire-view";
 import { ExpansionView } from "@/components/linux/expansion-view";
+import { AnnotatedOutput } from "@/components/linux/annotated-output";
 import { CommandParts } from "@/components/linux/command-parts";
 import { Hint, Hints } from "@/components/linux/machine/hints";
 import { MachineAnswer } from "@/components/linux/machine/machine-answer";
@@ -113,6 +114,8 @@ const components: MDXComponents = {
   Hint,
   // One line from a terminal, taken apart and labelled.
   CommandParts,
+  // Output with its columns coloured, arrows to their names, and what each one means.
+  AnnotatedOutput,
   // A keypress model with live terminal settings.
   KeyPath,
   // Names and open descriptors tied to inodes in a live directory.

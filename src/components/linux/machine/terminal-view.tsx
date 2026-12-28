@@ -30,6 +30,10 @@ const COLOURS = {
   brightMagenta: "#dcc6ff",
   brightCyan: "#8ce8f5",
   brightWhite: "#ffffff",
+  scrollbarSliderBackground: "#3a4584",
+  scrollbarSliderHoverBackground: "#5866ad",
+  scrollbarSliderActiveBackground: "#5866ad",
+  overviewRulerBorder: "#00000000",
 };
 
 export type TerminalHandle = { focus: () => void };
@@ -61,6 +65,8 @@ export function TerminalView({ on = "gull", className, handle, autoFocus = false
         lineHeight: 1.25,
         cursorBlink: true,
         scrollback: 5000,
+        // The width of the scrollbar, which xterm has no plainer name for. It shows while there is something to scroll.
+        overviewRuler: { width: 10 },
         theme: COLOURS,
         allowTransparency: true,
         // A command's output is content: let screen readers have it.

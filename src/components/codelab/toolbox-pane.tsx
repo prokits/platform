@@ -54,7 +54,7 @@ export function ToolboxPane({
   const { entries, missing } = toolbox;
   return (
     <div className={cn("relative min-h-0 min-w-0", className)} data-lab-toolbox={entries.length}>
-      <div className="scroll-quiet absolute inset-0 overflow-y-auto" role="tabpanel" aria-label="Toolbox">
+      <div className="absolute inset-0 overflow-y-auto" role="tabpanel" aria-label="Toolbox">
         <p className="px-3 pb-1 pt-3 text-[0.8125rem] leading-snug text-ink-3">
           <CodeText text={entries.length > 0 ? `Functions from earlier labs. Bring one in with \`from toolbox import ${entries[0].name}\`.` : "Functions from earlier labs will be listed here."} />
         </p>

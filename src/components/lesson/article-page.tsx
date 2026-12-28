@@ -101,7 +101,7 @@ export function ArticlePage({ sections, children }: { sections: Section[]; child
           </div>
           {sections.length > 2 && (
             <nav aria-labelledby="on-this-page" className="hidden lg:block">
-              <div className="scroll-quiet sticky top-24 max-h-[calc(100dvh-7.5rem)] overflow-y-auto pb-4">
+              <div className="sticky top-24 max-h-[calc(100dvh-7.5rem)] overflow-y-auto pb-4">
                 <p id="on-this-page" className="mb-2 pl-4 text-sm font-bold">
                   In this article
                 </p>

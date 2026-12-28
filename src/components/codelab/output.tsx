@@ -74,7 +74,7 @@ export function Console({ lab, onGoToLine, shown, timed = true }: { lab: LabCont
         const el = event.currentTarget;
         pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
       }}
-      className="scroll-quiet absolute inset-0 overflow-y-auto py-2 font-mono text-[0.8125rem] leading-[1.6]"
+      className="absolute inset-0 overflow-y-auto py-2 font-mono text-[0.8125rem] leading-[1.6]"
       tabIndex={0}
       role="log"
       aria-label="Console output"

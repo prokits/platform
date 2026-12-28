@@ -221,13 +221,15 @@ export function Lesson({ children, labs, machine = false }: { children: ReactNod
     if (info) progress.resetLesson(lessonId);
     setFinished(false);
     setCurrent(0);
+    // Beside a terminal the lesson scrolls in its own half (globals.css), elsewhere with the page.
     window.scrollTo({ top: 0 });
+    document.body.scrollTo({ top: 0 });
   };
 
   const shown = finished || previewAll ? count : current + 1;
 
   return (
-    <div className="flex min-h-dvh flex-col pr-[var(--dock-right,0px)]">
+    <div className="flex min-h-full flex-1 flex-col" data-all-steps={previewAll || undefined}>
       {machine && <MachineDock />}
       <LessonTopBar count={count} reached={finished ? count : current} backHref={info?.backHref ?? "/#courses"} title={info?.title} />
 

@@ -24,7 +24,7 @@ export function VariantChips({ lab, worlds }: { lab: LabController; worlds: LabW
   const shown = useLab(lab, (l) => l.shown);
   const verdicts = useLab(lab, (l) => l.verdicts);
   return (
-    <div className="scroll-quiet flex h-11 shrink-0 items-center gap-1.5 overflow-x-auto border-t border-line bg-surface px-3" role="group" aria-label="The cases this program is run in" data-lab-variants>
+    <div className="flex h-11 shrink-0 items-center gap-1.5 overflow-x-auto border-t border-line bg-surface px-3" role="group" aria-label="The cases this program is run in" data-lab-variants>
       {worlds.map((world, i) => {
         const verdict = verdicts[i] === "p" ? "pass" : verdicts[i] === "f" ? "fail" : "pending";
         const selected = i === shown;

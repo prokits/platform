@@ -43,6 +43,24 @@ export function MachineDock() {
     return () => window.removeEventListener("setpoint:terminal", show);
   }, []);
 
+  // On a wide screen the lesson scrolls in its own half (globals.css). As long as nothing in it has the focus, browsers send
+  // the keys that scroll to the page as a whole, which has nowhere to go.
+  useEffect(() => {
+    const scroll = (event: KeyboardEvent) => {
+      const { body } = document;
+      if (event.target !== body || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (getComputedStyle(body).overflowY !== "auto") return;
+      const page = (event.key === " " && event.shiftKey ? -0.85 : 0.85) * body.clientHeight;
+      const top = { " ": page, PageDown: page, PageUp: -page, ArrowDown: 48, ArrowUp: -48, Home: -body.scrollHeight, End: body.scrollHeight }[event.key];
+      if (top === undefined) return;
+      event.preventDefault();
+      const still = event.repeat || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      body.scrollBy({ top, behavior: still ? "auto" : "smooth" });
+    };
+    window.addEventListener("keydown", scroll);
+    return () => window.removeEventListener("keydown", scroll);
+  }, []);
+
   // On a phone the drawer stands on the lesson's bar, which grows when it has something to say.
   useEffect(() => {
     const bar = document.querySelector(".lesson-bar");

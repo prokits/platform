@@ -410,7 +410,7 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 
 | Item | Start, and what it adds | Check | Needs |
 |---|---|---|---|
-| 1.1 | `core-start` | `~/largest.txt` names the three largest daily readings files, largest first, as `ls -S` on the machine orders them | |
+| 1.1 | `core-start` | No check. The wind in the newest reading, asked with `<MachineAnswer>` | |
 | 1.2 | | No check. `ssh localhost` (with `learner`'s password) gives a second session on `/dev/pts/0` | |
 | 1.3 | | No check | |
 | 1.4 | | As `learner`, a new interactive bash has the history settings the task asks for (size, `histappend`, ignoring duplicates), read with `bash -ic` | |

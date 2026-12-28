@@ -34,7 +34,7 @@ export async function CodeBlock({ children }: { children?: ReactNode }) {
   const code = textOf(child ? child.props.children : children).replace(/\n$/, "");
   if (language === "console") return <ConsoleBlock code={code} />;
   const html = await highlight(code, language);
-  const block = "scroll-quiet overflow-x-auto px-5 py-4 font-mono text-[0.875rem] leading-[1.7] has-[pre:focus-visible]:outline-[2.5px] has-[pre:focus-visible]:outline-offset-2 has-[pre:focus-visible]:outline-accent [&_pre]:!bg-transparent [&_pre]:outline-none";
+  const block = "overflow-x-auto px-5 py-4 font-mono text-[0.875rem] leading-[1.7] has-[pre:focus-visible]:outline-[2.5px] has-[pre:focus-visible]:outline-offset-2 has-[pre:focus-visible]:outline-accent [&_pre]:!bg-transparent [&_pre]:outline-none";
   if (language !== "bash") return <div className={`${block} rounded-lg bg-sunken`} dangerouslySetInnerHTML={{ __html: html }} />;
   return (
     <div className="not-prose flex items-start rounded-lg bg-sunken">

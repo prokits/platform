@@ -317,8 +317,8 @@ export const machine = {
     return result;
   },
 
-  /** The right answer to a question about this machine, worked out on it, and the function that did. */
-  async answer(name: string): Promise<{ value: string; code: string }> {
+  /** The right answer to a question about this machine, worked out on it. */
+  async answer(name: string): Promise<{ value: string }> {
     await machine.start();
     if (!lab) throw new Error("This question is not available on this machine.");
     if (gull.engine?.away) throw new Error(AWAY);

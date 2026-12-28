@@ -67,7 +67,7 @@ export function Demo({ lib }: { lib: string }) {
   const info = useMemo(() => ({ lab: { ...LABS[which], lib } }) as LessonInfo, [which, lib]);
   return (
     <LessonInfoProvider info={info}>
-      <main className="mr-(--dock-right) pb-24">
+      <main className="pb-24">
         <div className="mx-auto grid max-w-[720px] gap-8 px-5 py-8 sm:px-6">
           <div className="flex flex-wrap gap-3">
             {Object.keys(LABS).map((name) => (
