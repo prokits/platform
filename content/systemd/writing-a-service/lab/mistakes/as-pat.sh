@@ -1,4 +1,4 @@
-# fails at: Both run as station
+# fails at: Both programs run with the account station
 crontab -u pat -l | sed '/^@reboot/d' | crontab -u pat -
 pkill -u pat station-
 for name in station-collect station-api; do

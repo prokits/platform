@@ -10,38 +10,38 @@ const jobs = {
   Start: {
     script: [22, 23, 30, 68, 69],
     unit: [7, 8],
-    before: "The helper gets the PID file as well as the program. It has to check whether cron is already running.",
-    after: "Both read the options from the same file. With -f the process the manager starts stays in the foreground.",
+    before: "A helper starts the program. It also gets the name of the PID file, because it first has to check whether cron is already running.",
+    after: "systemd runs this command itself. With the option -f, cron stays in the foreground, so it stays a child of systemd. Both files take more options from /etc/default/cron.",
   },
   Status: {
     script: [23, 85, 86],
     unit: [],
-    before: "A fresh copy of the script has to find the process. It returns the status it gets from the helper.",
-    after: "No status command in the unit. The manager can report on the process it started, including how it exited.",
+    before: "A helper looks for the process, using the PID file and the name of the program. The script passes the answer on.",
+    after: "The unit has no line for this. systemd has started the process itself, so it knows whether the process is running and how it has ended.",
   },
   Stop: {
     script: [72, 73, 74, 75],
     unit: [10],
-    before: "Save the result of killproc before doing anything else. Remove a leftover PID file only on success.",
-    after: "The manager already knows how to send a signal. This line tells it to stop only the main process.",
+    before: "A helper ends the process, and line 73 keeps the result. Only if the helper was successful does the script delete the PID file.",
+    after: "systemd knows how to end a process. This line says that it should end only cron itself, and not the jobs that cron has started.",
   },
   Restart: {
     script: [77, 78, 79],
     unit: [11],
-    before: "Run this script twice more. There is no test of the result of stop before start.",
-    after: "The manager handles a requested restart anyway. This line asks for another start after a failure, even if nobody asks.",
+    before: "The script runs itself twice, first with stop and then with start. It does not check whether stop was successful.",
+    after: "systemd can restart every service when you ask for it. This line is for the case that nobody asks: if cron fails, systemd starts it again.",
   },
   Reload: {
     script: [81, 82, 83],
     unit: [],
-    before: "The script reports success without sending a signal. The comment says why.",
-    after: "The unit offers no reload operation. Cron still notices changes to its schedules itself.",
+    before: "The script does nothing here and reports success. The comment says why: cron notices changes by itself.",
+    after: "The unit has no line for this. cron still notices by itself when its lists of jobs have changed.",
   },
   Boot: {
     script: [6, 10],
     unit: [4, 15],
-    before: "The header names prerequisites and the runlevels in which cron should start.",
-    after: "After sets an order. WantedBy says which target should ask for cron when you enable it.",
+    before: "These comments say what has to be ready before cron starts, and in which runlevels cron should run.",
+    after: "Line 4 says what comes before cron. Line 15 says which target asks for cron when the computer starts, if you have enabled the unit.",
   },
 };
 
@@ -71,10 +71,10 @@ export function CronComparison() {
     { name: "cron.service", file: unit, numbers: task.unit, note: task.after },
   ];
   return (
-    <DocumentCard source="https://packages.debian.org/trixie/cron" caption="Cron on gull. The numbers are the lines in each file.">
+    <DocumentCard source="https://packages.debian.org/trixie/cron" caption="The two descriptions of cron on gull. The numbers in front of the lines are the line numbers in each file.">
       <div className="@container">
         <Segmented
-          aria-label="Compare cron by task"
+          aria-label="Task to compare"
           className="grid! grid-cols-3 gap-1 rounded-none! p-2! @min-[30rem]:grid-cols-6"
           value={job}
           onChange={setJob}

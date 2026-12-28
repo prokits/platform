@@ -2,60 +2,103 @@
 
 <Step>
 
-It is Tuesday 5 January 2027. A week has passed on gull since the last chapter, and the station's API still answers. **systemd** is PID 1 here. It starts the machine's services and keeps track of them, and `systemctl` is how you talk to it. Ask about the API:
+On a server, many programs work in the background all the time. They answer requests, collect data or start jobs at fixed times. Such a program is called a **service**.
+
+Somebody has to start the services when the computer starts, and somebody should notice when one of them fails. On gull, and on most Linux servers, the program `systemd` does this. You met it in <See item="processes/process-basics" />: it is the first process, with the number 1.
+
+In this lesson you learn how to ask `systemd` about the services of a computer, and how it decides what to start and in which order. The command for this is `systemctl`.
+
+A week has passed on gull since the last chapter. It is now Tuesday, 5 January 2027. Begin with the program `station-api`, which answers questions about the weather readings.
+
+<Try>Ask `systemd` for the status of `station-api`. Then ask the program itself for the latest reading, as you did in the lesson about signals.</Try>
 
 ```console
 learner@gull:~$ systemctl status station-api
 Unit station-api.service could not be found.
-learner@gull:~$ curl -s 127.0.0.1:8080/latest
-{"time":"2027-01-05T09:00:00Z","wind_kn":17.1,"gust_kn":22.5,"dir_deg":211,"temp_c":4.0,"pressure_hpa":1014.3,"wave_m":2.0,"flag":"ok"}
+learner@gull:~$ curl localhost:8080/latest
+{"time":"2027-01-05T09:00:00Z","wind_kn":17.1,"gust_kn":22.5, [...]
 ```
 
-systemd does not know the program that has just answered you. In <See item="processes/process-basics" /> its ancestors led to `cron`. Ask about that.
+The program is running, because it has sent you a reading. But `systemd` does not know a service with this name. (You can leave out the ending `.service`. `systemctl` adds it for you.)
 
-<Try>Run `systemctl status cron`. If `(END)` stands at the bottom, you are in `less`. Press `q` to leave.</Try>
-
-```console
-learner@gull:~$ systemctl status cron
-● cron.service - Regular background program processing daemon
-[...]
-   Main PID: 428 (cron)
-[...]
-     CGroup: /system.slice/cron.service
-             ├─428 /usr/sbin/cron -f
-             ├─432 /usr/sbin/CRON -f
-             ├─433 /usr/sbin/CRON -f
-             ├─442 /bin/sh -c /usr/local/bin/station-collect
-             ├─443 /bin/sh -c /usr/local/bin/station-api
-             ├─444 /usr/local/bin/station-api
-             └─445 /usr/local/bin/station-collect
-```
-
-For systemd the whole weather station is a part of `cron`.
-
-<Quiz>
-
-You are about to kill the collector, PID 445 above. What will systemd say about `cron.service` afterwards?
-
-<Option feedback="systemd does see that a process has gone from the list. It judges the service by the main one, PID 428, and that one is well.">`failed`, because one of its processes was killed</Option>
-<Option feedback="A crontab line with `@reboot` runs once, when the machine starts. systemd can start a service again, but only when its main process has ended.">`active`, and a new collector is in the list</Option>
-<Option correct>`active`, and nothing has failed</Option>
-
-<Explain>
-
-`Main PID` names the one process that stands for the service. That is `cron` itself, and `cron` is well. No service on gull stands for the collector.
-
-</Explain>
-
-</Quiz>
+So who started `station-api`? You found the answer in chapter 6: it was `cron`. In the next step you ask `systemd` about `cron`.
 
 </Step>
 
 <Step>
 
-## All is well, says the machine
+## How to read `systemctl status`
 
-<Try>Kill the collector and ask. `-x` matches the whole name.</Try>
+<Try>Run `systemctl status cron`. If you see `(END)` at the bottom, the text was opened in `less`. Leave it with `q`.</Try>
+
+The most important lines are marked here. The numbers and times on your machine are different.
+
+<AnnotatedOutput
+  command="systemctl status cron"
+  output={`«name:● cron.service» - Regular background [...]
+     Loaded: loaded ([...]; «start:enabled»; [...])
+     Active: «active:active (running)» since [...]
+[...]
+   Main PID: «main:430 (cron)»
+[...]
+     CGroup: /system.slice/cron.service
+             ├─«procs:430 /usr/sbin/cron -f»
+[...]
+             ├─«procs:447 /usr/local/bin/station-collect»
+             └─«procs:448 /usr/local/bin/station-api»`}
+  parts={{
+    name: { label: "Service", note: "The name of the service. The dot is green if the service is active. A red cross means that it has failed." },
+    start: { label: "At the start", note: "`enabled` means that `systemd` starts this service when the computer starts. If it does not, you see `disabled` here." },
+    active: { label: "State", note: "What the service is doing now, and since when. `active (running)` means that its main process exists." },
+    main: { label: "Main process", note: "The PID and the name of the most important process. `systemd` watches this one." },
+    procs: { label: "All processes", note: "All processes that belong to this service." },
+  }}
+/>
+
+The list of processes contains `station-collect`, which stores the readings, and `station-api`. `cron` has started both of them, so for `systemd` they are parts of the service `cron`.
+
+<Quiz>
+
+Suppose the process `station-collect` ends. What does `systemctl status cron` say about the state of the service after that?
+
+<Option feedback="Processes come and go in many services, so systemd does not worry when one of them ends. It looks at the main process, and here this is cron itself.">`failed`, because one of its processes has ended</Option>
+<Option feedback="systemd can start a program again when it has ended. But it does this only for the main process of a service, and only if the service asks for it.">`active`, and it has started `station-collect` again</Option>
+<Option correct>`active`, as if nothing had happened</Option>
+
+<Explain>
+
+`systemd` judges a service by its main process. `cron` is still running, so the service is active. There is no service on gull for the collector itself, so nobody notices that it is missing. In the next step you test this.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="What the other lines mean">
+
+| Line | What it tells you |
+|---|---|
+| `Loaded` | The file that describes the service, and whether `systemd` has understood it. The word after `preset` is what Debian recommends: `enabled` or `disabled`. |
+| `Docs` | The manual page of the program. |
+| `Process` | A command that ran before the main process. You see one with `systemctl status ssh`: `sshd -t` tests the settings before the server starts. |
+| `Tasks`, `Memory`, `CPU` | How many processes and threads the service has, and how much memory and processor time they use together. |
+
+Below these lines you find the latest messages of the service. As an ordinary user you see only a warning there, because you are not allowed to read all messages. With `sudo systemctl status cron` you see them.
+
+</Reveal>
+
+<Reveal label="Why such a program is called a daemon">
+
+The description of `cron.service` ends with the word "daemon", and the `d` in `systemd` and `sshd` stands for the same word. A daemon is a program that works in the background and has no terminal. Fernando Corbató said that his team in Project MAC at MIT was the first to use the word in this sense, around 1963. They took it from Maxwell's demon, an imaginary being in a thought experiment about physics. {/* F-A02 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Nobody notices when the collector ends
+
+<Try>End the collector with `pkill`. The option `-x` finds only programs with exactly this name. Then ask `systemd` two questions. If you are asked for a password, it is `gull-lab`.</Try>
 
 ```console
 learner@gull:~$ sudo pkill -x station-collect
@@ -67,22 +110,24 @@ learner@gull:~$ systemctl --failed
 0 loaded units listed.
 ```
 
-Both answers are true, and gull has stopped measuring the weather. Nobody has told systemd that the collector matters. This chapter does. Until then start it by hand, as in <See item="processes/jobs-and-sessions" />. After ten seconds there is a new reading:
+`systemctl is-active` prints only the state of a service, and `systemctl --failed` lists everything that has failed. Both answers are correct. But gull has stopped storing the weather, and nobody tells you, because `systemd` does not know that the collector is important. You change this in <See item="systemd/writing-a-service" />. Until then, start the collector by hand, as you did in <See item="processes/jobs-and-sessions" />:
 
 ```bash
-sudo -u pat setsid -f station-collect
-tail -n 1 /var/lib/station/readings/$(date +%F).csv
+sudo -u pat setsid -f station-collect \
+  < /dev/null >> ~/collect.log 2>&1
 ```
 
-Every program on gull belongs to something systemd knows. Give `status` a PID in place of a name and it shows you what:
+How does `systemd` know which processes belong together? The kernel keeps processes in groups, which are called <Term def="A set of processes that the kernel keeps together. A new process starts in the group of its parent.">control groups</Term>. `systemd` gives each service a group of its own, and a new process always starts in the group of its parent. So the programs that `cron` starts are in the group of `cron`.
+
+You can also give `systemctl status` a PID instead of a name. Then it shows you where this process belongs:
 
 ```bash
 systemctl status $(pgrep -x station-collect)
 ```
 
-<MachineAnswer compute="home" kind="text" hint="It is the first word after the dot on the first line. If pgrep finds nothing, no collector is running: start one first." explain="A scope holds processes that systemd did not start itself. This one is your login and everything you started from it. If the collector dies here, nobody starts it again either.">
+<MachineAnswer compute="home" kind="text" hint="Run the command above. The answer is the first word after the dot on the first line, and it ends in .scope. If pgrep finds nothing, no collector is running, so start one first." explain="The collector is in the group of your login now, because you started it from your shell. A scope is a group of processes that `systemd` did not start itself. If the collector ends here, nobody starts it again either.">
 
-What does the collector belong to now?
+What does the new collector belong to?
 
 </MachineAnswer>
 
@@ -90,72 +135,81 @@ What does the collector belong to now?
 
 <Step>
 
-## `status`, line by line
+## Every service is described in a file
 
-<Try>Run `systemctl status ssh` and keep it on the screen.</Try>
+How does `systemd` know what it has to do for `cron`? It reads this from a text file. The path of this file was in the line `Loaded:` of the status. You can print the file with `systemctl cat`:
 
-The second line says whether systemd knows the service, and whether it starts with the machine:
-
-<CommandParts
-  parts={[
-    { text: "Loaded:" },
-    { text: "loaded", label: "Known", note: "systemd has found the service's file and understood it. For the API there was none." },
-    { text: "(" },
-    { text: "/usr/lib/systemd/system/ssh.service", label: "File", note: "Where that file is." },
-    { text: ";" },
-    { text: "enabled", label: "At the start", note: "It is started with the machine. `disabled` says that it is not." },
-    { text: ";" },
-    { text: "preset: enabled", label: "Preset", note: "What the distribution recommends. The word before it is what counts." },
-    { text: ")" },
-  ]}
+<AnnotatedOutput
+  command="systemctl cat cron"
+  output={`«path:# /usr/lib/systemd/system/cron.service»
+«unit:[Unit]»
+«unit:Description=Regular background [...]»
+[...]
+«service:[Service]»
+[...]
+«exec:ExecStart=/usr/sbin/cron -f [...]»
+[...]
+«restart:Restart=on-failure»
+[...]
+«install:[Install]»
+«install:WantedBy=multi-user.target»`}
+  parts={{
+    path: { label: "Path", note: "Where the file is. `systemctl cat` adds this line." },
+    unit: { label: "About it", note: "The section `[Unit]` says what this is, and how it is related to others." },
+    service: { label: "Service", note: "The section `[Service]` says how the program is started and watched." },
+    exec: { label: "Command", note: "The command that starts the program. With `-f`, `cron` stays in the foreground, so that `systemd` can watch it." },
+    restart: { label: "After a failure", note: "If `cron` ends because of an error, `systemd` starts it again." },
+    install: { label: "When to start", note: "The section `[Install]` says when the service should start. You learn more about it later in this lesson." },
+  }}
 />
 
-| Line | What it says |
-|---|---|
-| `Active` | What it is doing, and since when |
-| `Process` | A command that ran first. `sshd -t` tested the settings and ended with 0 |
-| `Main PID` | The process that stands for the service |
-| `Tasks`, `Memory` | Added up over all its processes |
-| `CGroup` | Those processes |
+Such a file consists of sections. The name of a section is in square brackets, and below it there are settings of the form `Name=value`.
 
-The last one is the service's <Term def="A set of processes that the kernel keeps together. A new process starts in the group of its parent.">control group</Term>. A child starts in its parent's, which is how the station came to be in `cron`'s.
+There are two important directories for these files:
 
-Below that come the last lines of its log. You see a warning in their place, unless you use `sudo`. <See item="systemd/the-journal" start /> is about that log.
+- `/usr/lib/systemd/system` contains the files that came with the packages of the system. You should not change them, because the next update would overwrite your changes.
+- `/etc/systemd/system` is for your own files. If both directories contain a file with the same name, `systemd` uses the one in `/etc`.
 
-<Reveal label="Why is it called a daemon?">
-
-`cron.service` calls itself a daemon, and so does the `d` in `sshd`. It is a program that works in the background, without a terminal. Fernando Corbató recalled that his team at MIT's Project MAC first used the word, in about 1963, after Maxwell's demon in physics. {/* F-A02 */}
-
-</Reveal>
+Notice the line `Restart=on-failure`. `systemd` can start a program again when it fails. The station does not profit from this, because this line protects only `cron` itself.
 
 </Step>
 
 <Step>
 
-## The file behind it
+## Services are not the only kind of unit
 
-<Try>Run `systemctl cat ssh`. It prints the file that `Loaded:` named.</Try>
+`systemd` looks after other things too, not only services. Each thing that it looks after is called a <Term def="One thing that systemd looks after, for example a service, a timer or a mounted filesystem. Most units are described by a file with the same name.">unit</Term>. The ending of the name tells you which type of unit it is. There are eleven types. You will meet these six on gull:
 
-`[Unit]` says what it is and how it stands to others, `[Service]` what to run. `[Install]` is for `systemctl enable`, which comes later.
-
-Each thing that systemd looks after is a <Term def="One thing systemd looks after, such as a service, a mount or a timer. Most are described by a file of the same name.">unit</Term>. The ending of its name is its type. Six of the eleven types matter on gull:
-
-| Type | What it is |
+| Ending | What the unit stands for |
 |---|---|
-| `.service` | A program to run |
-| `.timer` | When to start one |
-| `.socket` | Where systemd listens for one |
-| `.mount` | A filesystem in the tree |
-| `.target` | A name for a state |
-| `.slice` | A branch of control groups |
+| `.service` | a program that `systemd` starts and watches |
+| `.timer` | a time at which a service should start |
+| `.socket` | an address at which `systemd` waits for connections. It starts the service when the first one arrives |
+| `.mount` | a filesystem that is mounted in the tree of directories |
+| `.target` | a state of the computer, for example "the network is set up" |
+| `.slice` | a part of the tree of control groups, for example all services together |
 
-`systemctl list-units --type=timer` lists one type. Packages put their files in `/usr/lib/systemd/system`. Yours go in `/etc/systemd/system` and win over a file of the same name.
+The command `systemctl list-units` lists the units that `systemd` is using at the moment. The option `--type` selects one type. This picture shows three of the lines:
 
-Some unit files are written afresh at every start, in `/run/systemd`. Give `systemctl` a path and it finds the mount: run `systemctl cat /`.
+<AnnotatedOutput
+  command="systemctl list-units --type=service"
+  output={`«unit:UNIT              » «load:LOAD  » «active:ACTIVE» «sub:SUB    » DESCRIPTION
+«unit:cron.service      » «load:loaded» «active:active» «sub:running» Regular [...]
+«unit:networking.service» «load:loaded» «active:active» «sub:exited » Raise [...]
+«unit:ssh.service       » «load:loaded» «active:active» «sub:running» OpenBSD [...]`}
+  parts={{
+    unit: { label: "Name", note: "The name of the unit." },
+    load: { label: "File", note: "`loaded` means that `systemd` has found the file and understood it." },
+    active: { label: "State", note: "Whether the unit is active, in one word. This is the same for all types of units." },
+    sub: { label: "Details", note: "The state in more detail. `running` means that the program is there. `exited` means that the program has done its work and ended, which is normal for a program that only sets something up." },
+  }}
+/>
 
-<MachineAnswer compute="source" kind="path" hint="The first two lines say where the unit is and who wrote it. SourcePath= says what it was written from." explain="You knew this file as the list of what to mount. At every start a small program translates each line of it into a unit, and from then on a mount can wait for others and others for it.">
+Some units are not written by a person. When gull starts, a small program reads the list of filesystems and writes a unit for each of them. To look at such a unit, give `systemctl` the directory of the filesystem.
 
-Which file was this unit made from?
+<MachineAnswer compute="source" kind="path" hint="Run systemctl cat /. Look for the line that begins with SourcePath=. The answer is the path after the equals sign." explain="The file `/etc/fstab` lists the filesystems that should be mounted when the computer starts. Because each of them becomes a unit, a service can wait until its filesystem is there. You will edit this file in the chapter about storage.">
+
+Run `systemctl cat /`. It prints the unit of the root filesystem. From which file was this unit made?
 
 </MachineAnswer>
 
@@ -163,44 +217,48 @@ Which file was this unit made from?
 
 <Step>
 
-## Two units to try things on
+## Two small units for experiments
 
-How does one unit get another to start? Two small ones are in `~/units`. Copy them to where systemd looks. Nothing in `/run` outlives a restart, so you need not tidy up.
+Services often need each other. A web site, for example, needs its database. You can find out how `systemd` handles this with two small units. They are in the directory `units` in your home directory, and they only pretend to do something:
 
-```bash
-cd /run/systemd/system
-sudo cp ~/units/*.service .
-head *.service
-```
-
-```text
-==> a.service <==
+```console
+learner@gull:~$ cat ~/units/db.service
+# Stands for a database that needs three seconds to start.
 [Service]
 Type=oneshot
 ExecStart=/bin/sleep 3
+learner@gull:~$ cat ~/units/web.service
+# Stands for a web site that needs the database.
+[Unit]
+Wants=db.service
 
-==> b.service <==
 [Service]
 Type=oneshot
 ExecStart=/bin/true
-
-[Unit]
-Wants=a.service
 ```
 
-With `Type=oneshot` a unit counts as started when its command has **finished**. So `a` takes three seconds, and `b` next to nothing.
+- `Type=oneshot` means that the command runs once and ends. For `systemd`, such a unit has started when its command has **finished**. So `db` needs three seconds to start, and `web` is ready almost immediately.
+- `Wants=db.service` in the file of `web` asks `systemd` for the database.
+
+`systemd` does not look into your home directory, so copy the files. The directory `/run/systemd/system` is the right place for an experiment, because everything in it disappears when the computer restarts.
+
+<Try>Copy the two files, but do not start anything yet.</Try>
+
+```bash
+sudo cp ~/units/*.service /run/systemd/system
+```
 
 <Quiz>
 
-`b` wants `a`. You run `sudo systemctl start b`. What happens?
+In the next step you will run `sudo systemctl start web`. What do you think will happen?
 
-<Option feedback="Many people read it that way. But `Wants=` only says what else to start. It says nothing about the order.">`a` runs for three seconds, then `b` starts</Option>
-<Option correct>Both start at the same moment, and `b` is finished first</Option>
-<Option feedback="`Wants=` is a request that systemd carries out. Its weak side is another one: if `a` fails, `b` runs all the same.">Only `b` starts. To want something is not to need it</Option>
+<Option feedback="Many people read the line in this way. But Wants= only says what else should be started. It says nothing about the order.">`db` starts and needs three seconds, and then `web` starts</Option>
+<Option correct>Both start at the same time, and `web` does not wait for `db`</Option>
+<Option feedback="Wants= is a request to systemd, and systemd fulfils it. So db is started too.">Only `web` starts, because you did not write `db` in the command</Option>
 
 <Explain>
 
-systemd collects everything that `b` asks for and starts it all at once, unless something says who has to wait.
+`systemd` collects all units that are needed and starts them at the same time, because this is faster. One unit waits for another one only if its file says so. `Wants=` does not say that. For a real web site this would be a problem, because the database is not ready yet when the site starts.
 
 </Explain>
 
@@ -210,62 +268,94 @@ systemd collects everything that `b` asks for and starts it all at once, unless 
 
 <Step>
 
-## What to start, and who waits
+## What to start, and in which order
 
-<Try>Start `b`, count to three, and read what systemd wrote down.</Try>
+Now check your prediction. `systemd` writes a message into the journal, the log of the system, whenever it starts something.
 
-```bash
-sudo systemctl start b
-sudo journalctl -u a -u b -o short-monotonic
-```
+<Try>Run `sudo systemctl start web`, and wait for three seconds. Then print the messages about the two units with the command in the picture.</Try>
 
-`-u` picks a unit from the log. This format counts the seconds since gull started.
+The option `-u` of `journalctl` selects the messages about one unit. With `-o short-monotonic`, each line begins with the seconds since gull was switched on, so you can compare the times.
 
-```console
-[   46.850253] gull systemd[1]: Starting a.service...
-[   46.938977] gull systemd[1]: Starting b.service...
-[   47.307239] gull systemd[1]: b.service: Deactivated successfully.
-[   47.316335] gull systemd[1]: Finished b.service.
-[   50.266565] gull systemd[1]: a.service: Deactivated successfully.
-[   50.279205] gull systemd[1]: Finished a.service.
-```
+<AnnotatedOutput
+  prompt="$"
+  command="sudo journalctl -u db -u web -o short-monotonic"
+  output={`[   72.78] [...] «dbstart:Starting db.service...»
+[   72.84] [...] «webstart:Starting web.service...»
+[   73.08] [...] web.service: Deactivated successfully.
+[   73.09] [...] «webend:Finished web.service.»
+[   76.08] [...] db.service: Deactivated successfully.
+[   76.09] [...] «dbend:Finished db.service.»`}
+  parts={{
+    dbstart: { label: "db begins", note: "`systemd` starts the database, because `web` wants it." },
+    webstart: { label: "web begins", note: "Less than a tenth of a second later, `systemd` starts `web` too." },
+    webend: { label: "web is ready", note: "`web` has finished, although the database is not ready." },
+    dbend: { label: "db is ready", note: "Three seconds later the database is ready. This is too late for `web`." },
+  }}
+/>
 
-Now make `b` wait:
+So there are two different questions, and each of them has its own settings:
 
-```bash
-echo After=a.service | sudo tee -a b.service
-sudo systemctl start b
-```
-
-This time the prompt stays away for three seconds. Ask for the last six lines of the log, with `-n 6` at the end. `b` starts once `a` has finished.
+- **What should be started as well?** `Wants=db.service` answers this. It says nothing about the order.
+- **Who has to wait?** `After=db.service` answers this. If both units are started, this one waits until `db` has started.
 
 <Quiz>
 
-You take the `Wants=` line out and leave `After=a.service`. What does `start b` do now?
+Suppose the file of `web` contained only the line `After=db.service`, and no line with `Wants=`. What would `sudo systemctl start web` do?
 
-<Option correct>It starts `b` at once, and `a` not at all</Option>
-<Option feedback="`After=` settles the order of units that are being started anyway. Nobody has asked for `a` now.">It starts `a`, waits for it, and then starts `b`</Option>
-<Option feedback="`After=` does not need the other unit. `ssh.service` has `After=auditd.service`, and `auditd` is not running on gull.">It reports an error, because `a` has not run</Option>
+<Option correct>It would start `web` immediately, and `db` not at all</Option>
+<Option feedback="After= sets the order only for units that are started anyway. In this case nobody has asked for db.">It would start `db`, wait for it, and then start `web`</Option>
+<Option feedback="systemd does not complain about this. The file of ssh, for example, contains After=auditd.service, and this service is not running on gull.">It would print an error, because `db` is not running</Option>
 
 <Explain>
 
-Try it: `sudo sed -i /Wants/d b.service`, then start `b`. The log has three new lines, all about `b`. `Wants=` says what to start and `After=` who waits. "First `a`, then `b`" takes both. When the machine shuts down, the order is reversed.
+`After=` does not start anything. It only says who waits if both units are started. For "start the database first, and then the web site" you need both lines.
+
+When the computer is switched off, `systemd` uses the opposite order. So the web site stops before its database does.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="Stronger than Wants">
+</Step>
 
-What `b` does, if it has one of these lines and `After=a.service`:
+<Step>
 
-| Line | `a` fails | `a` ends later |
+## Your turn: let the web site wait for its database
+
+At the moment `web` starts too early. Change its file, so that starting `web` also starts `db`, and `web` waits until `db` is ready.
+
+<TaskCheck lab="order">
+
+1. Open the copy with `sudoedit /run/systemd/system/web.service`.
+2. Add one line to the section `[Unit]`. Leave the line with `Wants=` as it is.
+3. Save the file, leave the editor, and run `sudo systemctl start web`. This time the prompt should come back after about three seconds.
+4. Look at the messages again, with `-n 6` at the end of the command, so that you see only the last six.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>In the step before this one you learned a setting that says who has to wait. It belongs in the file of the unit that waits, which is `web`.</Hint>
+
+<Hint>If the messages still look the same, check that you changed the file in `/run/systemd/system`, and not the one in `~/units`. The new line has to be above `[Service]`, because each setting belongs to the section above it.</Hint>
+
+<Hint>Write the line `After=db.service` directly below `Wants=db.service`. In nano, save with `Ctrl+O` and Enter, and leave with `Ctrl+X`. Then run `sudo systemctl start web`, and after that `sudo journalctl -u db -u web -o short-monotonic -n 6`. The line `Finished db.service` should now be above `Starting web.service`.</Hint>
+
+</Hints>
+
+<Reveal label="Requests that are stronger than Wants">
+
+`Wants=` is a weak request. If the database fails, the web site starts anyway. There are two stronger settings. This table shows what happens to `web` if its file contains one of these settings together with `After=db.service`:
+
+| Setting | `db` fails at the start | `db` ends later |
 |---|---|---|
-| `Wants=` | Starts | Stays |
-| `Requires=` | Does not start | Stops if somebody stopped `a`. Stays if `a` ended by itself |
-| `BindsTo=` | Does not start | Stops |
+| `Wants=` | `web` starts anyway | `web` continues |
+| `Requires=` | `web` does not start | `web` stops if somebody has stopped `db`, and continues if `db` has ended by itself |
+| `BindsTo=` | `web` does not start | `web` stops |
 
-Without `After=`, `Requires=` is of little use: `b` has already started by the time `a` fails. `Conflicts=` is the opposite of them all. Starting one unit stops the other.
+`Requires=` also needs the line with `After=`. Without it, `web` has already started when `db` fails.
+
+The setting `Conflicts=` does the opposite. If one of the two units starts, the other one is stopped.
 
 </Reveal>
 
@@ -273,19 +363,21 @@ Without `After=`, `Requires=` is of little use: `b` has already started by the t
 
 <Step>
 
-## Who brings up the network?
+## The same two questions for a real service
 
-The file of `ssh.service` has the line `After=network.target`. Nothing in it asks for that target. If nobody else did, `ssh` would wait for nothing.
+With `ssh`, you log in over the network. So the service `ssh` should start after the network has been set up. Its file contains the line `After=network.target`. The unit `network.target` stands for the state in which the network is set up.
 
-This graph asks gull the same two questions about real units: what pulls a unit in, and what comes before it.
+But you know now that `After=` does not start anything. If nobody asked for `network.target`, `ssh` would not wait at all. So which unit asks for it?
 
-<Try>Open **Start order** and select `network.target`. Then switch to **What it pulls in**.</Try>
+The picture shows the units around `ssh.service` on your machine. It can answer both questions: who asks for whom, and who starts first.
+
+<Try>Choose "Who starts first", and select `network.target`. This unit is now in the middle. Then choose "Who asks for whom".</Try>
 
 <UnitGraph unit="ssh.service" />
 
-<MachineAnswer compute="network" kind="text" hint="Put network.target in the middle and look at the units above it. Two want it. One of them is not active." explain="It wants the target and has `Before=network.target`. Without it `ssh` would start and wait for no network.">
+<MachineAnswer compute="network" kind="text" hint="Put network.target in the middle and choose Who asks for whom. Two units are listed above it. The answer is the one that is active." explain="The service `networking` sets up the network. Its file contains `Wants=network.target` and also `Before=network.target`, which is the opposite of `After=`. So the target is reached only when `networking` has finished, and `ssh` starts after that.">
 
-Which active unit pulls `network.target` in?
+Two units ask for `network.target`, but one of them is not used on gull. What is the name of the other one, which is active?
 
 </MachineAnswer>
 
@@ -293,29 +385,35 @@ Which active unit pulls `network.target` in?
 
 <Step>
 
-## Targets, and what `enable` does
+## What starts when the computer starts
 
-A target runs nothing. It is a name that other units hang from. `multi-user.target` is the running server, with its services up and logins open. See what hangs from it:
+A target does not run a program. It is a name for a state, and other units can be attached to it. The target `multi-user.target` stands for a server that is ready: all services are running, and users can log in. When gull starts, `systemd` starts this target and everything that the target wants.
 
-```bash
-ls -l /etc/systemd/system/multi-user.target.wants
+What the target wants is not written in its file. There is a directory for it, which contains a link for each unit:
+
+```console
+learner@gull:~$ ls -l /etc/systemd/system/multi-user.target.wants
+[...]
+[...] cron.service -> /usr/lib/systemd/system/cron.service
+[...]
+[...] ssh.service -> /usr/lib/systemd/system/ssh.service
 ```
 
-Each link there counts as one more `Wants=` of the target. Making such a link is all that `systemctl enable` does. The line `WantedBy=multi-user.target` under `[Install]` tells it where, and nothing else reads that line.
+Each link has the same effect as a line with `Wants=`. The command `systemctl enable` creates such a link, and `systemctl disable` removes it. The line `WantedBy=multi-user.target` in the file of a service tells `enable` in which directory the link belongs.
 
-Timers hang from `timers.target` in the same way. One of them, `logrotate.timer`, is active and enabled. Tonight it starts a program that puts old logs away.
+There are targets for other purposes too. The target `timers.target`, for example, is there for the timers. One of them is `logrotate.timer`. Every night it starts a program that puts old log files away.
 
 <Quiz>
 
-You run `sudo systemctl disable logrotate.timer`. What becomes of the timer?
+The timer `logrotate.timer` is active. You run `sudo systemctl disable logrotate.timer`. What happens to the timer?
 
-<Option feedback="That would be two commands in one. `disable --now` does it: it takes the link away and stops the unit.">It stops now and stays off after a restart</Option>
-<Option feedback="That is what `stop` does. It leaves the link alone.">It stops now and is back after a restart</Option>
-<Option correct>It goes on running, and is off after a restart</Option>
+<Option feedback="disable does not stop anything. If you want both, there is a form for it: systemctl disable --now.">It stops now, and it does not start after a restart of the computer</Option>
+<Option feedback="This is what systemctl stop does. It does not touch the link.">It stops now, but it starts again after a restart of the computer</Option>
+<Option correct>It stays active now, but it does not start after a restart of the computer</Option>
 
 <Explain>
 
-Try it, and put the link back:
+`disable` only removes the link, and `systemd` needs the link only when the computer starts. You can check it. The last command creates the link again:
 
 ```bash
 sudo systemctl disable logrotate.timer
@@ -324,15 +422,15 @@ systemctl is-enabled logrotate.timer
 sudo systemctl enable logrotate.timer
 ```
 
-A message from `systemd-ssh-generator` may turn up in between. It looks for a direct line to the computer that gull runs on, and there is none. It has nothing to do with the timer.
+You may see a message from `systemd-ssh-generator`. It has nothing to do with the timer, and you can ignore it.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="Which target does gull start with?">
+<Reveal label="The target with which gull starts">
 
-`systemctl get-default` says `graphical.target`, on a server without a screen. That target requires `multi-user.target` and wants `display-manager.service`, which is not installed. So the two come to the same thing here.
+`systemctl get-default` prints the target that is started with the computer. On gull this is `graphical.target`, although there is no screen. This target requires `multi-user.target` and also wants a service for a graphical login, which is not installed. So on gull the two targets lead to the same result.
 
 </Reveal>
 
@@ -340,19 +438,19 @@ A message from `systemd-ssh-generator` may turn up in between. It looks for a di
 
 <Step>
 
-## Now, or at the next start
+## Now, or after the next restart
 
-| Command | Now | At the next start |
+Many people confuse `start` with `enable`. This table shows the difference:
+
+| Command | Changes something now | Changes the next start of the computer |
 |---|---|---|
-| `start`, `stop` | Yes | No |
-| `enable`, `disable` | No | Yes |
-| `enable --now`, `disable --now` | Yes | Yes |
+| `start`, `stop` | yes | no |
+| `enable`, `disable` | no | yes |
+| `enable --now`, `disable --now` | yes | yes |
 
-If something else still wants a disabled unit, it is started all the same. `mask` prevents that.
+<Reveal label="How to prevent a unit from starting at all">
 
-<Reveal label="A unit that nobody can start">
-
-`mask` puts a link to `/dev/null` in the place where your own file would win.
+A disabled unit can still be started, by a person or by another unit that wants it. `systemctl mask` prevents this. It creates a link to `/dev/null` in `/etc/systemd/system`, and this link replaces the real file:
 
 ```console
 learner@gull:~$ sudo systemctl mask sysstat
@@ -367,23 +465,22 @@ Removed '/etc/systemd/system/sysstat.service'.
 
 </Reveal>
 
-<Reveal label="What a script can ask">
+<Reveal label="Using systemctl in a script">
 
-`systemctl status` ends with 0 if the unit is running, 3 if it is not and 4 if there is no such unit. To `start` an unknown one gives 5. `systemctl is-active --quiet cron` prints nothing and is made for an `if`.
+A script can look at the exit status. `systemctl status` returns 0 if the unit is running, 3 if it is not running, and 4 if there is no such unit. If you try to start a unit that does not exist, you get 5.
+
+For an `if`, use `systemctl is-active --quiet cron`. It prints nothing and returns 0 only if the unit is active.
 
 </Reveal>
 
-<Reveal label="Where did the start-up time go?">
+<Reveal label="Why does a computer need so long to start?">
+
+`systemd-analyze` prints how long the last start took. `systemd-analyze critical-chain` shows which units had to wait for each other. It needs about ten seconds on gull:
 
 ```console
 learner@gull:~$ systemd-analyze
 Startup finished in 11.045s (kernel) + 20.153s (userspace) = 31.198s
 graphical.target reached after 20.151s in userspace.
-```
-
-`systemd-analyze critical-chain` shows who waited for whom. It takes about ten seconds here. `@` is when a unit was ready and `+` how long it took.
-
-```console
 learner@gull:~$ systemd-analyze critical-chain
 [...]
 graphical.target @20.151s
@@ -396,21 +493,23 @@ graphical.target @20.151s
 [...]
 ```
 
-`ssh` waited for the network, and that for `ifupdown-pre.service`, which waits until every device is set up. `systemd-analyze blame` sorts all units by their time, but many of them ran side by side. The first in that list, `dev-sda.device`, is not in the chain at all.
+The number after `@` says when a unit began to start, and the number after `+` says how long it needed. A target has only the first number, because it runs nothing. Read the chain from the bottom to the top. `ssh` waited for the network, and the network waited for `ifupdown-pre.service`, which waits until all devices are ready.
+
+There is also `systemd-analyze blame`, which sorts all units by the time that they took. But many units start at the same time, so a slow unit in this list does not always delay the others.
 
 </Reveal>
 
 <Quiz>
 
-On another server `web.service` has `After=db.service`, and it is enabled. After a restart it runs without its database. `systemctl status db` says `disabled` and `inactive (dead)`. Why?
+On another server, a shop runs as `shop.service`. Its file contains `After=postgresql.service`, because it needs this database. After a restart of the server, the shop cannot reach its database. `systemctl status postgresql` shows the words `disabled` and `inactive (dead)`. What is the reason?
 
-<Option feedback="Then the database would be running by now, or `status` would say `failed`. `inactive (dead)` says that nobody has started it.">`web` was started before `db` had finished</Option>
-<Option correct>Nothing asked for `db`</Option>
-<Option feedback="`disabled` does not lock a unit. A `Wants=db.service` in `web.service` would have started it. Only `mask` keeps everybody out.">`db` is disabled, so `web` was not allowed to start it</Option>
+<Option feedback="Then the database would be running by now. The word inactive says that it was never started.">The shop was started before the database was ready</Option>
+<Option correct>Nobody has asked `systemd` to start the database</Option>
+<Option feedback="Another unit can start a unit that is disabled. A line with Wants= in shop.service would be enough. Only mask prevents every start.">A unit that is disabled cannot be started by another unit</Option>
 
 <Explain>
 
-`After=` alone starts nothing. Enable `db`, or put `Wants=db.service` or `Requires=db.service` beside the `After=`.
+`After=` sets only the order, and the database is not enabled, so nothing has started it. There are two good solutions: run `sudo systemctl enable --now postgresql`, or add `Wants=postgresql.service` to the file of the shop. Before the restart somebody had probably started the database by hand, so nobody noticed the mistake.
 
 </Explain>
 
@@ -418,13 +517,15 @@ On another server `web.service` has `After=db.service`, and it is enabled. After
 
 <Recap>
 
-- In `status`, `Loaded:` names the unit's file, `Active:` says what it is doing now and `CGroup:` lists its processes.
-- `Wants=` and `Requires=` say what else to start. `After=` says who waits. Neither does the other's work.
-- `enable` makes a link in a target's `.wants` directory for the next start. `start` acts now.
+- `systemd` is the first process. It starts the services of a computer and watches them. You talk to it with `systemctl`.
+- `systemctl status NAME` shows whether a service is running, whether it starts with the computer, and which processes belong to it.
+- A unit is described in a file, which you print with `systemctl cat NAME`. Your own files belong in `/etc/systemd/system`.
+- `Wants=` says what should be started as well. `After=` says who has to wait. Often you need both.
+- `start` and `stop` have an effect now. `enable` and `disable` have an effect when the computer starts the next time.
 
 </Recap>
 
-`systemctl list-units --type=service | grep station` still prints nothing. <See item="systemd/writing-a-service" start /> puts that right.
+There is still no unit for the station: `systemctl list-units --type=service | grep station` prints nothing. In <See item="systemd/writing-a-service" /> you write one.
 
 </Step>
 

@@ -1,4 +1,4 @@
-# fails at: Both come back after a crash
+# fails at: Both services come back after a crash
 crontab -u pat -l | sed '/^@reboot/d' | crontab -u pat -
 pkill -u pat station-
 useradd --system --shell /usr/sbin/nologin station

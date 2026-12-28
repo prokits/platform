@@ -13,7 +13,7 @@ last_message() {
   local text
   text=$(journalctl -u "$1.service" -t "$1" -n 1 -o cat 2>/dev/null)
   [[ -n $text ]] || text=$(journalctl -u "$1.service" -n 1 -o cat 2>/dev/null)
-  [[ -z $text ]] || echo " Its last message: \`$text\`"
+  [[ -z $text ]] || echo " Its last message was: \`$text\`"
 }
 
 # The time of the last reading, in seconds since 1970.
@@ -23,59 +23,59 @@ check_service() {
   local name unit pid state uid shell id began last tries groups path
   local -A main
 
-  stage "Each program runs once, under its own unit"
+  stage "Each program runs once, as a service of its own"
   for name in station-collect station-api; do
     unit=$name.service
     state=$(property $unit LoadState)
     case $state in
       loaded) ;;
-      not-found) fail "systemd knows no \`$unit\`." ;;
-      *) fail "\`$unit\` cannot be used: its load state is \`$state\`. $(property $unit LoadError)" ;;
+      not-found) fail "There is no service \`$unit\` yet. Write the file \`/etc/systemd/system/$unit\`. If the file exists, run \`sudo systemctl daemon-reload\`, so that systemd reads it." ;;
+      *) fail "systemd cannot use the file of \`$unit\`. Its state is \`$state\`. Run \`systemd-analyze verify /etc/systemd/system/$unit\`, which shows you the wrong line. $(property $unit LoadError)" ;;
     esac
     for pid in $(copies $name); do
       grep -q "/$name\.service\$" "/proc/$pid/cgroup" ||
-        fail "A \`$name\` runs outside \`$unit\`: PID $pid, user \`$(ps -o user= -p "$pid")\`. Two collectors store every reading twice, and only one API can have port 8080."
+        fail "A process \`$name\` is running that does not belong to \`$unit\`. Its PID is $pid, and its user is \`$(ps -o user= -p "$pid")\`. With two collectors, every reading is stored twice, and only one API can use port 8080. End this process with \`sudo kill $pid\`."
     done
     state=$(property $unit ActiveState)
-    [[ $state == active ]] || fail "\`$unit\` is \`$state\`.$(last_message $name)"
+    [[ $state == active ]] || fail "The service \`$unit\` is not running. Its state is \`$state\`. Start it with \`sudo systemctl start $name\`, and look at its status if it does not stay active.$(last_message $name)"
     main[$name]=$(property $unit MainPID)
     [[ $(property $unit NeedDaemonReload) == no ]] ||
-      fail "The files of \`$unit\` have changed on disk since systemd read them. It still works from the older version."
+      fail "You have changed the file of \`$unit\`, but systemd still uses the old version. Run \`sudo systemctl daemon-reload\`, and then \`sudo systemctl restart $name\`."
   done
 
-  stage "Both run as station"
-  id=$(id -u station 2>/dev/null) || fail "There is no account \`station\`."
+  stage "Both programs run with the account station"
+  id=$(id -u station 2>/dev/null) || fail "The account \`station\` does not exist yet. Create it with \`sudo useradd --system --shell /usr/sbin/nologin station\`."
   shell=$(getent passwd station | cut -d: -f7)
   [[ $id -gt 0 && $id -lt 1000 && $shell == */@(nologin|false) ]] ||
-    fail "\`station\` has the ID $id and the shell \`${shell:-/bin/sh}\`. A system account has an ID under 1000, and nobody can log in to it."
+    fail "The account \`station\` has the number $id and the shell \`${shell:-/bin/sh}\`. A system account should have a number below 1000 and the shell \`/usr/sbin/nologin\`, so that nobody can log in with it. Stop both services, delete the account with \`sudo userdel station\`, and create it again with \`sudo useradd --system --shell /usr/sbin/nologin station\`."
   for name in station-collect station-api; do
     for pid in $(copies $name); do
-      uid=$(stat -c %U "/proc/$pid") || fail "\`$name\` ended during the check. Does it stay up?"
+      uid=$(stat -c %U "/proc/$pid") || fail "\`$name\` ended while the check was running. Look at its status, and read its last message."
       [[ $uid == station ]] ||
-        fail "\`$name\` (PID $pid) runs as \`$uid\`. For its unit, systemd has \`User=$(property $name User)\`."
+        fail "\`$name\` (PID $pid) runs as \`$uid\`, but it should run as \`station\`. In the version of the unit file that systemd uses, the setting is \`User=$(property $name User)\`. Correct the file, and run \`daemon-reload\` and \`restart\`."
     done
   done
 
-  stage "cron leaves them alone"
+  stage "cron does not start them any more"
   if crontab -u pat -l 2>/dev/null | grep -q '^[[:space:]]*@reboot.*station-'; then
-    fail "pat's crontab still has an \`@reboot\` line for the station. After the next restart there are two copies again."
+    fail "The crontab of pat still contains a line with \`@reboot\` for the station. After the next restart of gull, there would be two copies of the program. Delete the line with \`sudo crontab -u pat -e\`."
   fi
 
-  stage "Both start with the machine"
+  stage "Both services start with the computer"
   for name in station-collect station-api; do
     state=$(property $name UnitFileState)
     [[ $state == enabled ]] ||
-      fail "\`$name.service\` runs now, but its unit file is \`$state\`. No target pulls it in when gull starts."
+      fail "The service \`$name\` is running now, but it would not start with the computer, because its state is \`$state\`. The unit file needs the line \`WantedBy=multi-user.target\` in the section \`[Install]\`. Then run \`sudo systemctl enable $name\`."
   done
 
   # A reading newer than the collector's own start can only come from this collector. They are ten seconds apart.
-  stage "Readings arrive, and tomorrow's can"
+  stage "The collector can store readings, today and tomorrow"
   began=$(systemctl show --timestamp=unix -p ExecMainStartTimestamp --value station-collect)
   for ((tries = 13; ; tries--)); do
     last=$(last_reading)
     (( ${last:-0} > ${began#@} && $(date +%s) - last < 25 )) && break
     ((tries > 0)) ||
-      fail "\`station-collect\` is active, but the last reading in today's file is from $(date -ud "@${last:-0}" +%T).$(last_message station-collect)"
+      fail "The service \`station-collect\` is active, but it does not store readings. The last reading in the file of today is from $(date -ud "@${last:-0}" +%T). The account \`station\` needs the permission to write in \`$READINGS\`.$(last_message station-collect)"
     sleep 1
   done
   # Ask with the rights that the running process has, its extra groups included.
@@ -83,14 +83,14 @@ check_service() {
   path=$(setpriv --reuid=station --regid="$(stat -c %g "/proc/${main[station-collect]}")" --groups="$(tr -s ' ' , <<< "${groups% }")" \
     find "$READINGS" ! -writable -print -quit 2>/dev/null)
   [[ -z $path ]] ||
-    fail "\`station-collect\` can write today's file, but \`$path\` belongs to \`$(owner "$path")\` and is closed to it. At midnight it needs a new file in \`$READINGS\`."
+    fail "The collector can write into the file of today, but not into \`$path\`, which belongs to \`$(owner "$path")\`. At midnight it has to create a new file in \`$READINGS\`. Give the directory and everything in it to the account: \`sudo chown -R station:station $READINGS\`."
   wait_for 4 curl -fsS -m 2 http://127.0.0.1:8080/latest ||
-    fail "The API is active, but \`/latest\` on port 8080 gives no reading."
+    fail "The service \`station-api\` is active, but it does not answer. Try \`curl localhost:8080/latest\` yourself, and look at the status of the service.$(last_message station-api)"
 
-  stage "Both come back after a crash"
+  stage "Both services come back after a crash"
   state=$(property station-api Restart)
   [[ $state == @(always|on-failure|on-abnormal|on-abort) ]] ||
-    fail "\`station-api.service\` has \`Restart=$state\`. After a crash it stays down."
+    fail "The service \`station-api\` has the setting \`Restart=$state\`, so systemd would not start it again after a crash. Write \`Restart=always\` in its file, and run \`daemon-reload\` and \`restart\`."
   pid=${main[station-collect]}
   kill -KILL "$pid"
   for ((tries = 20; ; tries--)); do
@@ -98,9 +98,11 @@ check_service() {
     state=$(systemctl show -p ActiveState -p MainPID station-collect)
     [[ $state == *ActiveState=active* && $state != *MainPID=$pid* && $state != *MainPID=0* ]] && break
     ((tries > 0)) ||
-      fail "The check ended the collector (PID $pid) with KILL. Ten seconds later \`station-collect.service\` is \`$(property station-collect ActiveState)\`, with \`Restart=$(property station-collect Restart)\`."
+      fail "The check ended the collector (PID $pid) with the signal \`KILL\`. Ten seconds later the service is not back: its state is \`$(property station-collect ActiveState)\`, and its setting is \`Restart=$(property station-collect Restart)\`. Write \`Restart=always\` and \`RestartSec=2\` in its file, and run \`daemon-reload\` and \`restart\`."
   done
-  note "The collector was PID $pid. systemd started it again as PID $(property station-collect MainPID)."
+  note "The check ended the collector, which had the PID $pid. systemd started it again, and now it has the PID $(property station-collect MainPID)."
+  [[ -n $(property station-api ExecReload) ]] ||
+    note "The file of \`station-api\` has no line with \`ExecReload=\`, so \`sudo systemctl reload station-api\` does not work yet. Add the line \`ExecReload=/bin/kill -HUP \$MAINPID\`."
   crontab -u pat -l 2>/dev/null | grep -q '^[^#]*--archive' ||
-    note "pat's crontab has lost its archive line as well. Nothing puts old readings away until there is a timer for it."
+    note "The line with \`--archive\` is not in the crontab of pat any more. This is not a problem for this task. In a later lesson you write a timer that puts the old readings away."
 }

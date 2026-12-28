@@ -1,4 +1,4 @@
-# fails at: Each program runs once, under its own unit
+# fails at: Each program runs once, as a service of its own
 crontab -u pat -l | sed '/^@reboot/d' | crontab -u pat -
 pkill -u pat station-
 useradd --system --shell /usr/sbin/nologin station

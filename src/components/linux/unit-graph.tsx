@@ -14,6 +14,15 @@ type Props = { unit?: string; gate?: boolean };
 type View = "pull" | "order";
 type Graph = ReturnType<typeof readUnit>;
 
+/** What systemctl calls the state of a unit's file, in words. */
+const fileStates: Record<string, string> = {
+  enabled: "Yes (enabled)",
+  disabled: "Only if another unit asks for it (disabled)",
+  static: "Only if another unit asks for it (static)",
+  generated: "Yes (systemd writes the file at each start)",
+  masked: "No (masked)",
+};
+
 function Name({ unit }: { unit: UnitState }) {
   const label = stateLabel(unit);
   const tone = label.startsWith("active") ? "text-green" : label === "inactive" ? "text-ink-2" : "text-orange";
@@ -39,9 +48,11 @@ function Connections({ edges, select }: { edges: Edge[]; select: (name: string) 
             className={`grid min-w-0 gap-0.5 rounded-md border-l-4 bg-raised px-2.5 py-1.5 text-left shadow-[0_2px_0_var(--mat-edge)] hover:bg-accent-soft motion-safe:active:scale-[0.98] ${
               order ? "border-orange" : weak ? "border-dashed border-cyan" : "border-accent"
             }`}>
-            <span className={`text-[13px] font-bold ${order ? "text-orange" : weak ? "text-cyan" : "text-accent"}`}>
-              {relation}{!order && (weak ? " (weak)" : " (strong)")}
-            </span>
+            {!order && (
+              <span className={`text-[13px] font-bold ${weak ? "text-cyan" : "text-accent"}`}>
+                {relation}, {weak ? "a weak request" : "a strong request"}
+              </span>
+            )}
             <Name unit={unit} />
             {link && (
               <span className="mt-1 flex items-start gap-1.5 text-[13px] text-ink-2">
@@ -74,33 +85,33 @@ function Diagram({ graph, view, select }: { graph: Graph; view: View; select: (n
   return (
     <div className="px-3 pb-3">
       <p className="mb-3 font-medium text-ink-2">
-        {order ? "If both units start, which starts first? Ordering alone never starts another unit."
-          : "Both Wants and Requires pull in another unit. Neither says which starts first."}
+        {order ? "If both units are started, one of them waits for the other. The order does not start anything."
+          : "If a unit asks for another one, systemd starts both. This says nothing about the order. If the request is weak, the unit that asks starts even if the other one fails."}
       </p>
       <div className="mx-2 border-l-2 border-ink-4 pb-3 pl-3">
-        <p className="mb-1 font-bold">{order ? "Starts earlier" : "Pulls this unit in"}</p>
-        {top.length ? <Connections edges={top} select={select} /> : <p className="text-ink-2">None shown</p>}
+        <p className="mb-1 font-bold">{order ? <>Starts before <code>{centre.name}</code></> : <>Asks for <code>{centre.name}</code></>}</p>
+        {top.length ? <Connections edges={top} select={select} /> : <p className="text-ink-2">No other unit</p>}
       </div>
       <div className="grid gap-1 rounded-lg border-2 border-accent bg-surface px-3 py-2" role="region" aria-label="Unit in the middle">
         <div role="status" className="text-accent"><Name unit={centre} /></div>
         <p className="font-semibold">{props.Description}</p>
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px] [&_dt]:font-semibold [&_dt]:text-ink-2">
-          <dt>Unit file</dt><dd><code>{props.FragmentPath || "No file"}</code></dd>
-          <dt>Drop-ins</dt><dd><code>{props.DropInPaths || "None"}</code></dd>
-          <dt>File state</dt><dd>{props.UnitFileState || "No file state"}</dd>
-          <dt>Main PID</dt><dd>{Number(props.MainPID) ? props.MainPID : "None"}</dd>
+          <dt>File</dt><dd>{props.FragmentPath ? <code>{props.FragmentPath}</code> : "This unit has no file."}</dd>
+          {props.DropInPaths && <><dt>Added lines</dt><dd><code>{props.DropInPaths}</code></dd></>}
+          {props.UnitFileState && <><dt>Starts with gull</dt><dd>{fileStates[props.UnitFileState] ?? props.UnitFileState}</dd></>}
+          {Number(props.MainPID) > 0 && <><dt>Main process</dt><dd>{props.MainPID}</dd></>}
         </dl>
       </div>
       <div className="mx-2 border-l-2 border-ink-4 pt-3 pl-3">
-        <p className="mb-1 font-bold">{order ? "Starts later" : "This unit pulls in"}</p>
-        {bottom.length ? <Connections edges={bottom} select={select} /> : <p className="text-ink-2">None shown</p>}
+        <p className="mb-1 font-bold">{order ? <>Starts after <code>{centre.name}</code></> : <><code>{centre.name}</code> asks for</>}</p>
+        {bottom.length ? <Connections edges={bottom} select={select} /> : <p className="text-ink-2">No other unit</p>}
       </div>
       {automatic.length > 0 && (
         <div className="mt-2">
           <button type="button" aria-expanded={defaults} onClick={() => setDefaults(!defaults)}
             className="flex items-center gap-1 rounded-sm text-left font-bold text-ink-2 hover:text-ink">
             {defaults ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-            Added by systemd to every service ({automatic.length})
+            Added by systemd for every service ({automatic.length})
           </button>
           {defaults && <Connections edges={automatic} select={select} />}
         </div>
@@ -138,13 +149,13 @@ function Explorer({ unit = "station-api.service", gate }: Props) {
   }
   return (
     <div ref={ref} className="min-w-0 text-sm [overflow-wrap:anywhere]" data-enter-passthrough>
-      {gate && <Gate done={seen.moved && seen.order && seen.pull} hint="Put another unit in the middle and look at both views." />}
-      <Stage title="Unit graph" aspect="auto" className={labControls}
-        status={live ? { tone: "accent", text: pending ? "Reading" : "Live" } : { tone: "ink", text: "Recorded selection" }}
+      {gate && <Gate done={seen.moved && seen.order && seen.pull} hint="Put another unit in the middle, and look at both views." />}
+      <Stage title="Units and their neighbours" aspect="auto" className={labControls}
+        status={live ? { tone: "accent", text: pending ? "Reading" : "Live" } : { tone: "ink", text: "Recorded" }}
         caption={<>
           {phase === "failed" && `${machineFailed} `}
           Select a unit to put it in the middle. {view === "pull" &&
-            "For a WantedBy entry, systemctl enable creates a link in the target's .wants directory. It does not start the service."}
+            "Some units show the path of a link. This link exists because somebody has enabled the unit."}
         </>}>
         <div ref={controls} tabIndex={-1} className="grid scroll-mt-20 grid-cols-1 gap-3 p-3 focus-visible:-outline-offset-2">
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); select(query.trim()); }}>
@@ -157,12 +168,12 @@ function Explorer({ unit = "station-api.service", gate }: Props) {
             <Button size="sm" type="submit" variant="primary" disabled={!query.trim() || pending}>Find</Button>
           </form>
           <Segmented<View> aria-label="Unit relationships" value={view} className="w-full [&_button]:flex-1"
-            options={[{ value: "pull", label: "What it pulls in" }, { value: "order", label: "Start order" }]}
+            options={[{ value: "pull", label: "Who asks for whom" }, { value: "order", label: "Who starts first" }]}
             onChange={setView} />
         </div>
         {found ? <Diagram key={graph.centre.name + view} graph={graph} view={view} select={select} /> : (
           <p role="status" className="p-4 pt-0 font-semibold">
-            {live ? `Systemd cannot find a unit file for ${name}.` : `${name} is not in this recording.`} Check the name or try another unit.
+            {live ? `gull has no unit with the name ${name}. Check the spelling, or try another name.` : `${name} is not in the recorded example. Try again when gull has started.`}
           </p>
         )}
       </Stage>

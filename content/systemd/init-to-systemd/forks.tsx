@@ -4,8 +4,8 @@ import { Process, Slab, Words } from "@/components/linux/history/scene";
 export function Forks() {
   return (
     <figure className="not-prose">
-      <svg viewBox="0 0 500 302" className="mx-auto w-full max-w-[33rem] rounded-xl bg-stage" role="img" aria-label="After two forks, A is the parent of B and B of C. When A and B exit, PID 1 adopts C. C stays in the service's control group.">
-        {["After two forks", "After A and B exit"].map((label, i) => (
+      <svg viewBox="0 0 500 302" className="mx-auto w-full max-w-[33rem] rounded-xl bg-stage" role="img" aria-label="After the double fork, A is the parent of B, and B is the parent of C. When A and B have ended, process 1 is the parent of C. C is still in the control group of the service.">
+        {["After the double fork", "After A and B have ended"].map((label, i) => (
           <g key={label} transform={`translate(0 ${i * 144})`}>
             <Words lines={[label]} x={18} y={25} size={19} anchor="start" fill="var(--ink)" />
             <Slab x={142} y={45} w={340} h={82} />
@@ -21,7 +21,7 @@ export function Forks() {
         ))}
       </svg>
       <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">
-        Each line joins a parent to its child. The block beneath A, B and C is the control group. Only C is left in it.
+        Each line connects a parent with its child. The large block is the control group of the service. A, B and C are in it, and C stays in it after A and B have ended.
       </figcaption>
     </figure>
   );

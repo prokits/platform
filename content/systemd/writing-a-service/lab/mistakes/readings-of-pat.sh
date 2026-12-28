@@ -1,4 +1,4 @@
-# fails at: Readings arrive, and tomorrow's can
+# fails at: The collector can store readings, today and tomorrow
 # Green in systemctl status, and nothing is stored.
 crontab -u pat -l | sed '/^@reboot/d' | crontab -u pat -
 pkill -u pat station-

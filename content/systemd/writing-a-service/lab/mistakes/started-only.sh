@@ -1,4 +1,4 @@
-# fails at: Both start with the machine
+# fails at: Both services start with the computer
 crontab -u pat -l | sed '/^@reboot/d' | crontab -u pat -
 pkill -u pat station-
 useradd --system --shell /usr/sbin/nologin station

@@ -1,4 +1,4 @@
-# fails at: Each program runs once, under its own unit
+# fails at: Each program runs once, as a service of its own
 # The crontab is right for the next start. Until then the copies that cron started go on.
 crontab -u pat -l | sed '/^@reboot/d' | crontab -u pat -
 useradd --system --shell /usr/sbin/nologin station

@@ -415,24 +415,24 @@
         {
           "slug": "units-and-targets",
           "title": "Units, targets and systemctl",
-          "summary": "Read systemctl status line by line, and see how units, dependencies and targets decide what runs at boot.",
-          "minutes": 15,
+          "summary": "Ask systemd which services are running, read the file that describes a service, and decide what starts and in which order.",
+          "minutes": 20,
           "kind": "lesson",
           "hardware": false
         },
         {
           "slug": "init-to-systemd",
           "title": "From init scripts to systemd",
-          "summary": "How Unix machines started their services for decades, why systemd replaced that, and the fight it caused.",
-          "minutes": 14,
+          "summary": "Read how Unix started its services for forty years, which problem this left, and why systemd replaced the old programs after a long dispute.",
+          "minutes": 18,
           "kind": "article",
           "hardware": false
         },
         {
           "slug": "writing-a-service",
           "title": "Writing a service unit",
-          "summary": "Turn the collector into a service that starts at boot, restarts when it fails and runs as its own user.",
-          "minutes": 15,
+          "summary": "Write a service for each program of the weather station, give the programs an account of their own, and make systemd start them again after a crash.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },

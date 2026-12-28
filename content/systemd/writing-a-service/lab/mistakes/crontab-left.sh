@@ -1,4 +1,4 @@
-# fails at: cron leaves them alone
+# fails at: cron does not start them any more
 pkill -u pat station-
 useradd --system --shell /usr/sbin/nologin station
 chown -R station:station "$READINGS"

@@ -1,4 +1,4 @@
-# fails at: Readings arrive, and tomorrow's can
+# fails at: The collector can store readings, today and tomorrow
 # Works until midnight, when the collector has to make a new file.
 crontab -u pat -l | sed '/^@reboot/d' | crontab -u pat -
 pkill -u pat station-

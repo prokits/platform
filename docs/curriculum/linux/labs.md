@@ -288,7 +288,7 @@ The build writes the exact times of every gale, gap and retry to `history.json` 
 - Appends the line to today's file (UTC date) with `O_APPEND`, creating the file with its header at midnight.
 - If the write fails it prints, for example, `station-collect: cannot write /var/lib/station/readings/2026-12-29.csv: No space left on device` and carries on, so readings stop while the disk is full and start again when there is space.
 - If it cannot open the sensor it prints `station-collect: open /dev/ttyS1: Permission denied` (or the error it got) and exits with status 1. This is the message guidelines.md section 7 uses in its hint example.
-- **Its one bug:** a line from the sensor that does not have six numbers makes it print `station-collect: bad line from sensor: "LINE"` and exit with status 2. Nothing restarts it while `pat`'s crontab starts it; 8.3's unit with `Restart=on-failure` does. The bug is never fixed: supervising a program you cannot change is the lesson.
+- **Its one bug:** a line from the sensor that does not have six numbers makes it print `station-collect: bad line from sensor: "LINE"` and exit with status 2. Nothing restarts it while `pat`'s crontab starts it; 8.3's unit with `Restart=always` does. The bug is never fixed: supervising a program you cannot change is the lesson.
 - `station-collect --archive` appends every daily file older than `keep_days` to its month's `.csv.gz` and deletes it.
 - Messages go to standard error, which systemd puts in the journal from 8.3 on. Before that, cron sends them nowhere, which 6.1 points out.
 
@@ -451,7 +451,7 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 
 | Item | Start, and what it adds | Check | Needs |
 |---|---|---|---|
-| 8.1 | `admin-start` | No check | |
+| 8.1 | `admin-start`, two small units in `~/units` | Starting `web` also starts `db`, and `web` waits until `db` is ready | |
 | 8.3 | | Units for both programs in `/etc/systemd/system`, enabled and active, `User=station`; the `station` system account exists; `pat`'s `@reboot` lines are gone; the readings belong to `station`; announced restart test: the collector is killed with `SIGKILL` and is active again within 10 s; new lines keep arriving | |
 | 8.4 | | Machine answers on the 03:00 events from the journal; a drop-in in `/etc/systemd/journald.conf.d/` sets the size limit the task asks for, and journald has applied it | |
 | 8.5 | | `systemd-analyze security` gives each station unit at most the exposure the task sets; the API still answers and the collector still writes | |

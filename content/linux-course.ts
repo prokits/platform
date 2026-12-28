@@ -120,9 +120,9 @@ export const course: Course = {
       summary: "Turn the station's collector into a proper service: units and targets, a unit file that restarts and runs as its own user, the journal, sandboxing, timers, and the clock every log depends on.",
       outcome: "After this chapter you can write, run, debug and sandbox systemd services, schedule jobs with timers and cron, and find the log lines that explain a failure.",
       lessons: [
-        { slug: "units-and-targets", title: "Units, targets and systemctl", summary: "Read systemctl status line by line, and see how units, dependencies and targets decide what runs at boot.", minutes: 15 },
-        { slug: "init-to-systemd", title: "From init scripts to systemd", summary: "How Unix machines started their services for decades, why systemd replaced that, and the fight it caused.", minutes: 14, kind: "article" },
-        { slug: "writing-a-service", title: "Writing a service unit", summary: "Turn the collector into a service that starts at boot, restarts when it fails and runs as its own user.", minutes: 15, kind: "lab" },
+        { slug: "units-and-targets", title: "Units, targets and systemctl", summary: "Ask systemd which services are running, read the file that describes a service, and decide what starts and in which order.", minutes: 20 },
+        { slug: "init-to-systemd", title: "From init scripts to systemd", summary: "Read how Unix started its services for forty years, which problem this left, and why systemd replaced the old programs after a long dispute.", minutes: 18, kind: "article" },
+        { slug: "writing-a-service", title: "Writing a service unit", summary: "Write a service for each program of the weather station, give the programs an account of their own, and make systemd start them again after a crash.", minutes: 20, kind: "lab" },
         { slug: "the-journal", title: "The journal and log files", summary: "Filter the journal by unit, boot, priority, time and field, and know which logs are still plain files.", minutes: 15, kind: "lab" },
         { slug: "service-sandboxing", title: "Sandboxing a service", summary: "Shrink what a service can touch with systemd's sandboxing options, and measure it with systemd-analyze security.", minutes: 15, kind: "lab" },
         { slug: "timers-and-cron", title: "Timers and cron", summary: "Schedule jobs with cron and with systemd timers, and see why a cron job's errors often go nowhere.", minutes: 15, kind: "lab" },
