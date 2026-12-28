@@ -25,16 +25,16 @@ function LiveTable({ pid, gate }: { pid: string | number; gate?: boolean }) {
   const more = rows.some((row) => row.fd > 2 && row.fd !== 255);
   return (
     <div ref={ref}>
-      {gate && <Gate done={text !== undefined && more} hint="Open another descriptor on the process." />}
+      {gate && <Gate done={text !== undefined && more} hint="Open one more file in this process to continue." />}
       <Stage
         aspect="auto"
         title="Open descriptors"
         status={{ tone: text === undefined ? "ink" : "accent", text: text === undefined ? "Recorded shell" : "Live" }}
-        caption={phase === "failed" ? machineFailed : "The offset is the current position in bytes. Access comes from the flags in /proc."}
+        caption={phase === "failed" ? machineFailed : "Position is the place in the file, in bytes, where the process will read or write next."}
       >
         {!id ? (
           <p className="px-4 py-7 text-sm font-semibold" role="status">
-            No process matches <code className="break-all">{pid}</code> yet.
+            There is no process <code className="break-all">{pid}</code> yet.
           </p>
         ) : (
           <>
@@ -46,9 +46,9 @@ function LiveTable({ pid, gate }: { pid: string | number; gate?: boolean }) {
               <table className="w-full table-fixed text-left text-[13px]">
                 <thead className="text-ink-2">
                   <tr>
-                    <th className="w-9">Fd</th>
-                    <th>Target</th>
-                    <th className="w-12 text-right">Offset</th>
+                    <th className="w-9">No.</th>
+                    <th>Connected to</th>
+                    <th className="w-16 text-right">Position</th>
                     <th className="w-28 pl-3">Access</th>
                   </tr>
                 </thead>
@@ -78,10 +78,10 @@ function Results({ result, recorded, input }: { result: ReturnType<typeof readRu
     <div className="grid min-w-0 gap-2.5 text-sm">
       <strong>
         {recorded
-          ? "Recorded on gull with ls /etc/station /etc/staton > out.txt"
+          ? "This is what ls /etc/station /etc/staton > out.txt prints on gull"
           : result.status === 124
-            ? "Stopped after 10 seconds."
-            : `The command finished with status ${result.status}.`}
+            ? "The command was stopped after 10 seconds."
+            : "This is what the command printed:"}
       </strong>
       {Object.entries(result.files).map(([name, content]) =>
         name === "in.txt" && !input ? null : (
@@ -139,7 +139,7 @@ function Builder({ command = exampleCommand, pieces = choices, start = [], gate 
   }
   return (
     <div data-enter-passthrough>
-      {gate && <Gate done={Boolean(shown && order.length && shown.status !== 124)} hint="Add a redirection and run the command." />}
+      {gate && <Gate done={Boolean(shown && order.length && shown.status !== 124)} hint="Choose a redirection and run the command to continue." />}
       <Stage
         title="Where the streams go"
         className={labControls}
@@ -153,7 +153,7 @@ function Builder({ command = exampleCommand, pieces = choices, start = [], gate 
                 <ChevronLeft size={16} />
                 Back
               </Button>
-              <span className="tabular text-sm font-bold">{order.length ? `Step ${step} of ${order.length}` : "Add a piece"}</span>
+              <span className="tabular text-sm font-bold">{order.length ? `Step ${step} of ${order.length}` : "Choose a redirection"}</span>
               <Button size="sm" className="px-2" disabled={step === order.length || working} onClick={() => setStep(step + 1)}>
                 Next
                 <ChevronRight size={16} />
@@ -180,7 +180,7 @@ function Builder({ command = exampleCommand, pieces = choices, start = [], gate 
               ))}
             </div>
             <div className="flex items-center gap-2">
-              <IconButton label="Undo last piece" disabled={working || !placed.length} onClick={() => change(placed.slice(0, -1))}>
+              <IconButton label="Remove the last one" disabled={working || !placed.length} onClick={() => change(placed.slice(0, -1))}>
                 <Undo2 />
               </IconButton>
               <Button size="sm" variant="ghost" disabled={working || !placed.length} onClick={() => change([])}>
@@ -203,7 +203,7 @@ function Builder({ command = exampleCommand, pieces = choices, start = [], gate 
         caption={
           phase === "failed"
             ? machineFailed
-            : "Each run starts in a private directory. The file out.txt starts with one line of earlier output. The terminal here shows the captured streams."
+            : "The command runs on gull, in an empty directory of its own. The file out.txt already contains one line from before."
         }
       >
         <div className="flex flex-wrap items-center gap-1.5 border-b-2 border-line bg-surface px-4 py-3 font-mono text-sm">
@@ -220,7 +220,7 @@ function Builder({ command = exampleCommand, pieces = choices, start = [], gate 
             );
           })}
         </div>
-        <FdScene name={command.split(/\s+/)[0]} fds={frame.fds} extra={extra} before={shown ? undefined : frame.emptied ? "Empty" : "Earlier output"} />
+        <FdScene name={command.split(/\s+/)[0]} fds={frame.fds} extra={extra} before={shown ? undefined : frame.emptied ? "Empty" : "Old line"} />
       </Stage>
     </div>
   );

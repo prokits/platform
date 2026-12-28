@@ -23,7 +23,7 @@ export function redirects(pieces: readonly Piece[]): Snapshot[] {
   const steps: Snapshot[] = [
     {
       fds: [screen, screen, screen],
-      note: "All three descriptors start at the terminal. The shell sets them up before the command starts.",
+      note: "At the beginning, all three streams are connected to the terminal. The shell changes this from left to right, before it starts the command.",
       emptied: false,
     },
   ];
@@ -36,30 +36,30 @@ export function redirects(pieces: readonly Piece[]): Snapshot[] {
     switch (piece) {
       case pipe:
         fds[1] = pipe;
-        note = "The shell connects 1 to the pipe first. Then it applies the redirections from left to right.";
+        note = "The shell connects standard output (1) to the pipe first. After that, it goes through the redirections from left to right.";
         break;
       case "> out.txt":
         fds[1] = "out.txt";
-        note = "The shell opens out.txt and empties it now, before the command runs. It connects 1 to the file.";
+        note = "The shell opens the file out.txt and deletes its old contents. From now on, standard output (1) goes into this file.";
         break;
       case ">> out.txt":
         fds[1] = "out.txt";
-        note = "The shell opens out.txt for appending. Writes on 1 go at the end of the file.";
+        note = "The shell opens the file out.txt and keeps its old contents. From now on, standard output (1) is added at the end of this file.";
         break;
       case "2> err.txt":
         fds[2] = "err.txt";
-        note = "The shell creates or empties err.txt and connects 2 to it.";
+        note = "The shell creates the file err.txt, or deletes its old contents. From now on, error messages (2) go into this file.";
         break;
       case "< in.txt":
         fds[0] = "in.txt";
-        note = "The shell opens in.txt for reading. The program can read it through 0.";
+        note = "The shell opens the file in.txt. From now on, the program reads its input (0) from this file.";
         break;
       case "2>&1":
       case "1>&2": {
         const [to, from] = piece === "2>&1" ? [2, 1] : [1, 2];
         fds[to] = fds[from];
         const where = fds[to] === screen ? "the terminal" : fds[to] === pipe ? "the pipe" : fds[to];
-        note = `The shell copies ${from} to ${to}. Both now point to ${where}. Redirecting ${from} later does not change ${to}.`;
+        note = `The shell looks where ${from} goes at this moment, and connects ${to} to the same place. Both now go to ${where}. If ${from} is changed later, ${to} stays as it is.`;
         break;
       }
     }
@@ -85,7 +85,7 @@ runuser -u learner -- bash -c '
   trap "rm -rf -- $dir" EXIT
   cd -- "$dir" || exit 1
   printf "Input from in.txt\n" > in.txt
-  printf "Earlier output\n" > out.txt
+  printf "Old line\n" > out.txt
   ulimit -f 256
   env --default-signal=PIPE timeout -k 1 10 bash -c -- "$plan" bash "$cmd" </dev/null > screen 2>&1
   printf "%s\0" "$?"

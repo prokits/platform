@@ -2,9 +2,50 @@
 
 <Step>
 
-What is in the station's settings directory? Save the listing so you can check it later.
+Until now, every command has printed its output on the screen. But often you want to keep the output, for example to read it later or to send it to somebody. In this lesson you learn how to send the output of a command into a file, and how to deal with error messages at the same time.
 
-<Try>Go home with `cd`. Run this line with both spellings. Look at the terminal before you open the file.</Try>
+You write the sign `>` and the name of a file after the command. This is called **redirection**. The output goes into the file, and nothing appears on the screen.
+
+<Try>Save the current date in a file, and then look into the file.</Try>
+
+```console
+learner@gull:~$ date > log.txt
+learner@gull:~$ cat log.txt
+Tue Dec 29 09:00:03 AM UTC 2026
+```
+
+If the file does not exist, the shell creates it. If the file exists already, there is an important difference between two signs:
+
+- `>` deletes the old contents of the file first.
+- `>>` keeps the old contents and adds the new output at the end.
+
+<Try>Run `date >> log.txt` two times and print the file. Then run `date > log.txt` once and print the file again.</Try>
+
+<Quiz>
+
+The file `log.txt` contains the messages of the whole last year, and you want to add one more line. By mistake you type `date > log.txt`. What does the file contain now?
+
+<Option feedback="This would be the result with two signs, >>. A single sign starts with an empty file.">All the old messages and the new line</Option>
+<Option correct>Only the new line</Option>
+<Option feedback="The shell does not ask. It assumes that you want to replace the file.">Only the old messages, because the shell refuses to overwrite a file</Option>
+
+<Explain>
+
+A single `>` deletes the old contents without asking you. Many people have lost a file in this way. When you want to add something to a file, check that you have typed two signs.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Why an error message still appears on the screen
+
+Now try the same with a command that has a problem. The directory `/etc/station` exists. The directory `/etc/staton` does not, because a letter is missing.
+
+<Try>List both directories, and send the output into a file.</Try>
 
 ```console
 learner@gull:~$ ls /etc/station /etc/staton > out.txt
@@ -15,51 +56,29 @@ api.d
 station.conf
 ```
 
-The second name lacks an `i`. Why did the message reach the screen when you sent the output to a file?
+The list is in the file, but the error message appeared on the screen. The reason is that a program has two separate ways to write something. It uses one for its results, and the other for messages about problems. Together with a third one for reading, they are called the **standard streams**, and each of them has a number:
 
-`ls` writes to two separate streams. The listing goes to **standard output** (`stdout`), the diagnostic to **standard error** (`stderr`). `>` changes only the first.
-
-</Step>
-
-<Step>
-
-## Three numbers in the kernel
-
-Each process has a table of open files. A <Term def="A number a process uses to refer to an entry in its table of open files.">file descriptor</Term> is an index into that table. The first three have agreed jobs:
-
-| Number | Stream | Use |
+| Number | Name | What it is for |
 |---|---|---|
-| 0 | Standard input (`stdin`) | Read data |
-| 1 | Standard output | Write results |
-| 2 | Standard error | Report problems |
+| 0 | standard input, `stdin` | The program reads from here. Usually this is your keyboard. |
+| 1 | standard output, `stdout` | The program writes its results here. |
+| 2 | standard error, `stderr` | The program writes error messages here. |
 
-<Try>Ask `ls` to list its own table. Find the name at the end of the line for 1.</Try>
+The sign `>` redirects only number 1, the standard output. This is useful, because you notice immediately that something went wrong. It also keeps error messages out of your results.
 
-```bash
-ls -l /proc/self/fd > ~/fds.txt
-cat ~/fds.txt
-```
+<Callout tone="note" title="Why there are two outputs">
 
-`self` means the process looking in `/proc`, here `ls`. Descriptor 1 points at `/home/learner/fds.txt`, the very file you are reading. Both 0 and 2 still refer to your terminal, `/dev/ttyS0`. The extra entry, 3, is the directory `ls` opened to make the listing.
+In the first years of Unix, programs wrote their error messages into the same output as their results. The messages ended up in the middle of the data, and nobody noticed them. Dennis Ritchie added the standard error around 1975. {/* F-U13 */}
+
+</Callout>
 
 </Step>
 
 <Step>
 
-## A file name the program never sees
+## Redirecting the error messages
 
-<Try>Count the lines twice. Which time does `wc` know the file's name?</Try>
-
-```console
-learner@gull:~$ wc -l out.txt
-3 out.txt
-learner@gull:~$ wc -l < out.txt
-3
-```
-
-In the first command `wc` opens `out.txt` itself. In the second, bash opens it on descriptor 0. `wc` gets only `-l` and reads standard input.
-
-That change is a <Term def="A change the shell makes to a command's file descriptors before running it.">redirection</Term>. Write the number against the operator, without a space. `>` means `1>`. Try `2>`:
+To redirect the error messages, write their number directly in front of the sign, without a space: `2>`. The number 2 stands for the standard error.
 
 ```console
 learner@gull:~$ ls /etc/station /etc/staton 2> err.txt
@@ -69,35 +88,57 @@ learner@gull:~$ cat err.txt
 ls: cannot access '/etc/staton': No such file or directory
 ```
 
-<Callout tone="note" title="Why give diagnostics a file of their own?">
+Now it is the other way round: the list is on the screen, and the error message is in the file.
 
-Early Unix programs wrote diagnostics to standard output. Doug McIlroy recalls that mixing them into a file was troublesome, but sending them to another program was worse. Dennis Ritchie introduced standard error around 1975 to 1976. {/* F-U13 */} You can see the problem here. If the diagnostic went into `out.txt`, `wc` would count it as another line of the listing.
+This is very useful together with `find`. As an ordinary user you are not allowed to look into every directory, and `find` prints an error message for each of them. Suppose you want to know which files on this server belong to the weather station. You can send the messages to `/dev/null`, where they disappear.
 
-</Callout>
+<Try>Run `find /etc -name 'station*'` and look at the output. Then run it again with `2> /dev/null` at the end.</Try>
+
+<MachineAnswer compute="station-files" hint="Run find /etc -name 'station*' 2> /dev/null and count the lines." explain="There are three: the directory `/etc/station`, the settings file `station.conf` in it, and the file `/etc/cron.d/station-backup`, which starts the backup every night. Without `2> /dev/null` they were hard to see between the error messages.">
+
+How many files and directories in `/etc` have a name that begins with `station`?
+
+</MachineAnswer>
 
 </Step>
 
 <Step>
 
-## Which way round?
+## Sending both streams into one file
 
-`2>&1` tells bash to copy descriptor 1 onto descriptor 2. You want a single record of the listing and the error. Compare two endings for `ls /etc/station /etc/staton`:
+Sometimes you want to have everything in one file, for example when a program runs at night and you want to read in the morning what it printed. For this you need two redirections:
 
-1. `> out.txt 2>&1`
-2. `2>&1 > out.txt`
+<CommandParts
+  parts={[
+    { text: "ls /etc/station /etc/staton", label: "Command", note: "Any command that writes results and error messages." },
+    { text: "> all.txt", label: "First", note: "The standard output goes into the file `all.txt`." },
+    { text: "2>&1", label: "Second", note: "The standard error goes to the same place as number 1. The sign `&` tells the shell that `1` is the number of a stream. Without it, the shell would create a file with the name `1`." },
+  ]}
+/>
+
+The order is important. The shell reads the redirections from left to right, and `2>&1` means: look where number 1 goes **at this moment**, and send number 2 there as well.
+
+<Try>Press "Run" and look at the result. Then select "Clear", choose the same two redirections in the opposite order, and run the command again. With "Back" and "Next" you can follow what the shell does.</Try>
+
+<FdTable start={["> out.txt", "2>&1"]} pieces={["> out.txt", "2>&1", "2> err.txt", ">> out.txt"]} gate />
+
+</Step>
+
+<Step>
 
 <Quiz>
 
-Which ending puts both streams in `out.txt`?
+Which command writes the results **and** the error messages of `backup` into the file `night.log`?
 
-<Option feedback="That would work if 2 kept following 1. A copy records the destination at one instant.">Both. In each case 2 follows 1</Option>
-<Option correct>Only the first</Option>
-<Option feedback="In the second command, 1 still refers to the terminal when bash copies it. The last redirection changes only 1.">Only the second, because the file comes last</Option>
-<Option feedback="Two descriptors can refer to the same open file. Writes through either one advance the same file position.">Neither. One stream overwrites the other</Option>
+<Option correct>`backup > night.log 2>&1`</Option>
+<Option feedback="When the shell reads 2>&1, number 1 still goes to the screen. So the error messages go to the screen, and only after that is number 1 sent into the file.">`backup 2>&1 > night.log`</Option>
+<Option feedback="This redirects only the error messages. The results appear on the screen.">`backup 2> night.log`</Option>
 
 <Explain>
 
-bash works from left to right. In the first line, 1 already refers to the file when bash copies it. In the second, 2 gets a copy of the terminal descriptor and keeps it.
+First number 1 has to go into the file, and then number 2 can follow it. If you want to keep the output of the nights before, use `>>` instead of `>`.
+
+In bash there is also a short form, `backup &> night.log`, which does the same as the first answer. You will see both forms in scripts.
 
 </Explain>
 
@@ -107,43 +148,95 @@ bash works from left to right. In the first line, 1 already refers to the file w
 
 <Step>
 
-## Follow descriptor 2
+## Reading the input from a file
 
-<Try>Add `2>&1` and press Run. Clear the pieces, add the same two in reverse order and run again. Use Back and Next to find the instant when 2 gets its destination.</Try>
+The sign `<` works in the other direction. It connects the standard input, number 0, to a file. Compare these two commands, which count the lines of the same file:
 
-<FdTable start={["> out.txt"]} pieces={["> out.txt", "2>&1", "2> err.txt", ">> out.txt"]} gate />
+```console
+learner@gull:~$ wc -l out.txt
+3 out.txt
+learner@gull:~$ wc -l < out.txt
+3
+```
 
-In bash, `&> out.txt` is short for `> out.txt 2>&1`. To keep an earlier run, try `>> out.txt` followed by `2>&1`. `>>` opens the file for appending. Each write goes to the end.
+In the first command, `out.txt` is an argument. The program `wc` receives the name, opens the file by itself and prints the name next to the number.
+
+In the second command, the shell opens the file and connects it to the standard input of `wc`. So `wc` only sees that some text arrives, and it does not know which file the text comes from. This is why it prints only the number.
+
+You will not need `<` very often, because most programs can open files by themselves. But it is useful in scripts, for example when you want the number without the name.
+
+<Quiz>
+
+You type only `wc -l` and press Enter. The prompt does not come back. What is `wc` doing?
+
+<Option feedback="There is no error. wc works without a file name, but then it reads from somewhere else.">It has stopped because of an error</Option>
+<Option correct>It is waiting for text from your keyboard</Option>
+<Option feedback="wc does not look for files by itself. If you give it no name, it reads the standard input.">It is counting the lines of all files in the directory</Option>
+
+<Explain>
+
+If a program such as `wc`, `cat`, `sort` or `grep` gets no file name, it reads its standard input, and this is your keyboard. You can type a few lines and end the input with `Ctrl+D`, or stop the program with `Ctrl+C`. If a command seems to hang, a missing file name is often the reason.
+
+</Explain>
+
+</Quiz>
 
 </Step>
 
 <Step>
 
-## Who opens the file?
+## The shell prepares everything before the program starts
 
-`strace` shows requests a program makes to the kernel. Ask it to follow child processes (`-f`) and show three kinds of request (`-e trace=...`). The backslash continues the command on the next line. `bash -c` runs the quoted command. Save the trace from standard error.
+When you type a command with a redirection, the shell does two things in this order:
 
-```bash
-strace -f \
-  -e trace=openat,dup2,execve \
-  bash -c 'ls > /tmp/x' 2> trace
-grep -e /tmp/x -e dup2 -e /ls trace
+1. It opens the files and connects the streams. A file after `>` is emptied at this point.
+2. It starts the program. The program receives the connected streams, but it does not know about the redirection.
+
+You can see the connections, because the kernel shows them in `/proc`. The directory `/proc/self/fd` contains one link for each open file of the program that looks at it. The letters `fd` stand for <Term def="The number that a process uses for an open file or stream. The numbers 0, 1 and 2 are the standard streams.">file descriptor</Term>, which is the correct name for these numbers.
+
+<AnnotatedOutput
+  prompt="$"
+  command="ls -l /proc/self/fd > fds.txt; cat fds.txt"
+  output={`total 0
+[...] «zero:0 -> /dev/ttyS0»
+[...] «one:1 -> /home/learner/fds.txt»
+[...] «two:2 -> /dev/ttyS0»
+[...] «three:3 -> /proc/687/fd»`}
+  parts={{
+    zero: { label: "Input", note: "The standard input is connected to `/dev/ttyS0`, which is your terminal." },
+    one: { label: "Output", note: "The standard output is connected to the file `fds.txt`, because of the redirection." },
+    two: { label: "Errors", note: "The standard error still goes to your terminal." },
+    three: { label: "The directory", note: "`ls` has opened the directory that it is listing. The next free number was 3." },
+  }}
+/>
+
+<Reveal label="Watching the shell with strace">
+
+With `strace` you can see how the shell does this. The option `-f` also follows the processes that the shell starts:
+
+```console
+learner@gull:~$ strace -f -e trace=openat,dup2,execve bash -c 'ls > /tmp/x' 2> trace
+learner@gull:~$ grep -e /tmp/x -e dup2 -e /ls trace
+[...]
+openat(AT_FDCWD, "/tmp/x", O_WRONLY|O_CREAT|O_TRUNC|O_LARGEFILE, 0666) = 3
+dup2(3, 1)                  = 1
+execve("/usr/bin/ls", ["ls"], 0x87bdb0 /* 17 vars */) = 0
 ```
 
-`grep` looks for any of the three strings. Read the last three matches in order:
+The shell opens the file `/tmp/x` and gets the number 3. `O_TRUNC` means that the file is emptied. The call `dup2(3, 1)` connects number 1 to the same file. Only then does `execve` start the program `ls`. Its list of arguments contains only `ls`, so it never learns the name of the file.
 
-1. `openat` opens `/tmp/x`. `O_TRUNC` empties it. The call returns 3 here.
-2. `dup2(3, 1)` makes 1 a copy of 3.
-3. `execve` starts `ls`. Its argument list is `["ls"]`.
+</Reveal>
 
 <Reveal label="Why sudo does not help with a redirection">
+
+This explains a message that surprises many people:
 
 ```console
 learner@gull:~$ sudo echo x > /etc/f
 -bash: /etc/f: Permission denied
 ```
 
-The message comes from bash. You cannot create a file in `/etc`, so bash stops before it even starts `sudo`. When a file really needs root privileges, `echo x | sudo tee FILE` runs the program that opens it as root. `tee` replaces the contents, so leave this as an example. <See item="text-processing/pipes" start /> shows how to use it on your own files.
+`sudo` would start `echo` as the administrator. But the file is opened before that, by your own shell, and your shell is not allowed to create a file in `/etc`. The usual solution is `echo x | sudo tee /etc/f`. Here the program `tee`, which runs as the administrator, opens the file. The next lesson explains the sign `|` and the command `tee`.
 
 </Reveal>
 
@@ -151,80 +244,75 @@ The message comes from bash. You cannot create a file in `/etc`, so bash stops b
 
 <Step>
 
-## Sorting a file into itself
+## Never write into the file that you are reading
 
-<Try>Use a scratch file called `sample`. The second sort will destroy its contents.</Try>
+The order from the last step has a consequence that you should see once on a file that nobody needs. The `sort` command sorts the lines of a file and prints them.
+
+<Try>Create a file with two lines, and then try to sort it into itself.</Try>
 
 ```console
 learner@gull:~$ echo gust > sample
 learner@gull:~$ echo gale >> sample
-learner@gull:~$ sort < sample
+learner@gull:~$ sort sample
 gale
 gust
 learner@gull:~$ sort sample > sample
-learner@gull:~$ wc -l < sample
-0
+learner@gull:~$ cat sample
+learner@gull:~$ 
 ```
-
-By the time `sort` opens its argument, bash has already shortened the file to zero bytes. Even `sort < sample > sample` loses the data. Opening a file for reading does not make a copy of its contents.
-
-Write to a different file, check it, then replace the original if you mean to.
-
-</Step>
-
-<Step>
-
-## Keep a record of a partial count
-
-Go to `/var/lib/station/readings`. Try counting two daily files:
-
-```bash
-wc -l 2026-12-12.csv 2026-11-29.csv
-```
-
-Only one is there. The total still prints, so a file of counts alone gives no warning that a day is missing.
-
-<TaskCheck lab="streams">
-
-Save this command's standard output in `~/counts` and standard error in `~/errors`. Run it again and save both in `~/audit`, in the order `wc` writes them.
-
-</TaskCheck>
-
-<Hints>
-
-<Hint>Which lines are counts? Where among them does the message appear?</Hint>
-
-<Hint>Inspect each file with `cat`. The message comes before the total, so joining the two files afterwards gives the wrong order.</Hint>
-
-<Hint>Add `> ~/counts 2> ~/errors` to the command. Bring it back with Up and replace that ending with `> ~/audit 2>&1` so descriptor 2 copies the open file.</Hint>
-
-</Hints>
-
-</Step>
-
-<Step>
 
 <Quiz>
 
-You refill `sample` and make a hard link to it called `copy`. What does `sort sample > copy` leave?
+Why is the file `sample` empty now?
 
-<Option feedback="A hard link is another name for the same inode. There is no second set of contents to sort into.">The original in `sample`, sorted lines in `copy`</Option>
-<Option feedback="Both names do share the data. But bash empties the file before sort can read a line.">Sorted lines under both names</Option>
-<Option correct>Both names still exist, and both read as empty</Option>
+<Option feedback="sort never deletes a file. It only reads it. Think about what happens before sort starts.">`sort` deletes a file after it has read it</Option>
+<Option correct>The shell emptied the file before `sort` started to read it</Option>
+<Option feedback="Reading and writing at the same time is not an error, so there is no message. The result is just empty.">The shell noticed the conflict and stopped the command</Option>
 
 <Explain>
 
-Opening `copy` with `O_TRUNC` changes the size of the shared file. Neither directory entry changes. <See item="filesystem/inodes-and-links" start /> shows how both names refer to one inode.
+First the shell opens `sample` for writing and empties it. Then it starts `sort`, which finds an empty file and prints nothing. The same happens with every other command.
+
+Write the result into a new file instead, and rename it afterwards: `sort sample > sorted` and then `mv sorted sample`.
 
 </Explain>
 
 </Quiz>
 
+</Step>
+
+<Step>
+
+## Your turn: a list of all settings files
+
+You want to have an overview of the settings files on this server. Most of them are in `/etc`, and their names end in `.conf`. You are not allowed to look into all directories, and you also want to know which directories are missing from your list.
+
+<TaskCheck lab="list">
+
+Use one `find` command that looks for all names in `/etc` that end in `.conf`.
+
+- The paths that it finds should go into the file `conf-files.txt` in your home directory.
+- The error messages should go into the file `problems.txt` in your home directory.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Start with the search itself and look at the output on the screen: `find /etc -name '*.conf'`. You see paths and error messages.</Hint>
+
+<Hint>You can write two redirections after one command. `>` is for the results, and `2>` is for the error messages.</Hint>
+
+<Hint>The complete command is `find /etc -name '*.conf' > ~/conf-files.txt 2> ~/problems.txt`. Then look at both files with `cat` or `less`.</Hint>
+
+</Hints>
+
 <Recap>
 
-- A command reads standard input on 0, writes results on 1 and reports errors on 2.
-- bash sets up `<`, `>` and `2>` before the program starts. `>` empties an existing file. `>>` appends.
-- `2>&1` copies the destination of 1 **at that point**. Put `> FILE` first to send both streams there.
+- `>` writes the output of a command into a file and deletes the old contents. `>>` adds the output at the end.
+- A program writes results to standard output (1) and error messages to standard error (2). `2>` redirects the error messages.
+- `> FILE 2>&1` sends both into one file. The order is important.
+- `2> /dev/null` makes error messages disappear.
+- The shell opens the files before the program starts. So never write into a file that the same command reads.
 
 </Recap>
 

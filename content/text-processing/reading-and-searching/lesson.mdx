@@ -153,13 +153,14 @@ If you find an interesting line in a log, you often want to know what happened d
 <AnnotatedOutput
   command="grep -n -m 1 -C 1 gale 2026-12-19.csv"
   prompt="$"
-  output={`8384-2026-12-19T23:17:00Z,22.9,32.3,244,4.2,999.0,2.5,ok
-«number:8385»«sign::»2026-12-19T23:17:10Z,23.5,34.1,246,4.2,999.0,2.5,«found:gale»
-8386-2026-12-19T23:17:20Z,23.2,32.7,245,4.2,999.0,2.5,ok`}
+  output={`«number:8384»«sign:-»2026-12-19T23:17:00Z,22.9,«gust:32.3»,[...],«found:ok»
+«number:8385»«sign::»2026-12-19T23:17:10Z,23.5,«gust:34.1»,[...],«found:gale»
+«number:8386»«sign:-»2026-12-19T23:17:20Z,23.2,«gust:32.7»,[...],«found:ok»`}
   parts={{
-    number: { label: "Line number", note: "This is line 8385 of the file." },
-    sign: { label: "Found or not", note: "A colon after the number means that this line contains the text. A hyphen means that the line is shown only because it is next to such a line." },
-    found: { label: "The text", note: "This is what `grep` was looking for." },
+    number: { label: "Line number", note: "The number of the line in the file." },
+    sign: { label: "Found or not", note: "A colon means that this line contains the text. A hyphen means that the line is shown only because it is next to such a line." },
+    gust: { label: "Gust", note: "The strongest gust, in knots. This is the third value of each line." },
+    found: { label: "Status", note: "Only the line in the middle contains `gale`, the text that `grep` was looking for." },
   }}
 />
 

@@ -421,7 +421,8 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 3.4 | | No check; machine answers from `/proc` and `/sys`, and the wind speed that the sensor sent while the learner watched `station-collect` with `strace` | `serial` |
 | 3.5 | | `~/station.conf.new` differs from `/etc/station/station.conf` only in the `units` line; no swap file is left in `~` | |
 | 4.1 | | `~/gales.txt` holds every `gale` line of the daily files in time order, compared with `grep` on the machine; machine answers | |
-| 4.2, 4.3 | | No check | |
+| 4.2 | | `~/conf-files.txt` holds exactly the paths that `find /etc -name '*.conf'` prints for the learner, and `~/problems.txt` the error messages of the same command | |
+| 4.3 | | No check | |
 | 4.4 | | The pattern in `~/gust-pattern.txt`, run with `grep -E` over the daily files, selects exactly the lines whose gust is 34.0 or more | |
 | 4.5 | | `~/daily-max-gust.csv`: one line per day with its maximum gust, sorted by date, compared with `awk` on the machine | |
 | 4.6 | | `~/summary.csv` (mean wind and maximum gust per day, from awk) within 0.05 of the machine's values; `~/metric/` holds sed-converted copies | |
