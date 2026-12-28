@@ -73,11 +73,19 @@ function Requests({ entries }: { entries: Entry[] }) {
   useEffect(() => {
     if (box.current && open === undefined) box.current.scrollTop = box.current.scrollHeight;
   }, [last, open]);
+  // The answer of a request near the end would open below the edge of the list.
+  useEffect(() => {
+    const list = box.current;
+    const item = list?.querySelector<HTMLElement>('[aria-expanded="true"]')?.parentElement;
+    if (!list || !item) return;
+    const hidden = item.offsetTop + item.offsetHeight - list.scrollTop - list.clientHeight;
+    if (hidden > 0) list.scrollTop = Math.min(item.offsetTop, list.scrollTop + hidden);
+  }, [open]);
   if (!last) return null;
   return (
     <div className="border-t-2 border-line bg-surface">
       <p className="px-3 pt-2 text-[13px] font-bold text-ink-2 sm:px-4">What it asked for</p>
-      <ol ref={box} className="max-h-44 overflow-y-auto px-1.5 pb-2 sm:px-2.5">
+      <ol ref={box} className="relative max-h-44 overflow-y-auto px-1.5 pb-2 sm:px-2.5">
         {entries.map(({ id, reply }) => {
           const { pathname, search } = new URL(reply.asked);
           return (
