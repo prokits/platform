@@ -2,50 +2,140 @@
 
 <Step>
 
-Can you bring the collector back and leave it running? Try from a second login on gull. Run `ssh localhost`. On the first connection to this lab machine, answer `yes` at the host key prompt. Wait for the password prompt and enter `gull-lab`.
+The weather station has no new readings, because the program `station-collect` has ended and nobody has started it again. In this lesson you start it yourself. It has to run as the user `pat`, because pat may use the weather sensor and owns the files with the readings.
 
-Run `sudo -v` and enter the password again if asked. That avoids a password prompt in the background. Run `sudo -u pat station-collect &`. Wait for the start message.
+First check that no collector is running. Two of them would write every reading twice.
 
-```bash
-ps -C sudo,station-collect \
-  -o pid,ppid,sid,tty,comm
-f=/var/lib/station/readings/$(date +%F).csv
-tail -1 "$f"
+<Try>Run the two commands. If you are asked for the password, it is `gull-lab`. Wait for about ten seconds, and then press `Ctrl+C`.</Try>
+
+```console
+learner@gull:~$ pgrep -a station-collect
+learner@gull:~$ sudo -u pat station-collect
+station-collect: started, device /dev/ttyS1, every 10 s
+^C
 ```
 
-<Try>Note the three PIDs. Repeat `tail` after ten seconds. Once the time advances, type `~.` at the fresh prompt to break the connection. Type it rather than pasting it. SSH recognises it only straight after `Enter`.</Try>
+The program works, but there is a problem. While it is running, you do not get a prompt, so you cannot type other commands. And as soon as you press `Ctrl+C` or leave, the readings stop again.
 
-Repeat `ps` at the original prompt. Which PIDs remain?
+So you need two things:
+
+1. The program should run, and you should still be able to use your terminal.
+2. The program should go on when you log out, or when your connection breaks.
+
+The first part takes one more character on the command line. The second part is harder, and many people have lost the work of a whole night because of it. You learn both of them with programs that do nothing important. At the end you start the collector again.
 
 </Step>
 
 <Step>
 
-## Two processes, one job
+## Running a command in the background
 
-Leave `sudo` out for a moment. Start a pipeline on the console. `&` gives you the prompt back. `$!` holds the PID of the last process in the most recent background pipeline.
+You have already used the sign `&` a few times. It starts a command in the **background**: the shell does not wait for it and gives you a new prompt immediately. A command without `&` runs in the **foreground**.
+
+The shell calls every command line that it has started a <Term def="A command line that the shell has started. It can consist of several processes, for example in a pipeline.">job</Term>. The command `jobs` lists the jobs that are not finished yet, and with the option `-l` it also shows the PID.
+
+<Try>Run `sleep 300 &`, and then `jobs -l`.</Try>
+
+<AnnotatedOutput
+  command="jobs -l"
+  output={`«number:[1]»«plus:+»   «pid:682» «state:Running»                 «cmd:sleep 300 &»`}
+  parts={{
+    number: { label: "Job number", note: "The shell counts its jobs. In a command you write a percent sign in front of this number, for example `%1`." },
+    plus: { label: "Last job", note: "The sign `+` marks the job that is used if you do not write a number." },
+    pid: { label: "PID", note: "The number of the process, which you can use in every terminal. The job number is known only to this shell." },
+    state: { label: "State", note: "`Running`, `Stopped` or `Done`." },
+    cmd: { label: "Command", note: "The command line of the job." },
+  }}
+/>
+
+You can use the job number instead of the PID when you send a signal:
 
 ```console
-learner@gull:~$ sleep 90 | cat &
-[1] 672
-learner@gull:~$ echo "$!"
-672
-learner@gull:~$ jobs -l
-[1]+   671 Running                 sleep 90
-       672                       | cat &
+learner@gull:~$ kill %1
+learner@gull:~$ jobs
+[1]+  Terminated              sleep 300
 ```
 
-Your numbers may differ. Bash calls this job `%1`. The kernel keeps its members together in a <Term def="Processes with a common group ID, which can receive a signal together.">process group</Term>.
+The shell tells you once that the job has ended, and then it forgets the job.
 
-```bash
-ps -o pid,pgid,sid,tpgid,tty,stat,cmd
+</Step>
+
+<Step>
+
+## Moving a job to the background and back
+
+You can also decide later where a job should run. These are the commands for it:
+
+| Command or key | What it does |
+|---|---|
+| `Ctrl+Z` | It pauses the job in the foreground, and you get your prompt back. |
+| `bg` | It lets a paused job continue in the background. |
+| `fg` | It brings a job into the foreground, so that you can use it again or stop it with `Ctrl+C`. |
+
+`bg` and `fg` stand for "background" and "foreground". If you have several jobs, write the number after them, for example `fg %2`.
+
+<Try>Start `sleep 300` without the sign `&`. Pause it with `Ctrl+Z`, and let it continue with `bg`. Then bring it back with `fg`, and end it with `Ctrl+C`.</Try>
+
+```console
+learner@gull:~$ sleep 300
+^Z
+[1]+  Stopped                 sleep 300
+learner@gull:~$ bg
+[1]+ sleep 300 &
+learner@gull:~$ jobs
+[1]+  Running                 sleep 300 &
+learner@gull:~$ fg
+sleep 300
+^C
 ```
 
-<Try>Match the two `PGID` values. `TPGID` identifies the terminal's one foreground group. While `ps` prints the list, which command has that group ID?</Try>
+<Quiz>
 
-<MachineAnswer compute="session" hint="Read the `SID` column on `ttyS0`. Compare it with the PID of the login shell." explain="The shell and both stages belong to the same session, even though the shell has its own process group.">
+You have started a long copy, and it has been running for ten minutes. Now you need the prompt for something else. What do you do?
 
-What session ID (`SID`) do the processes on your console share?
+<Option feedback="This ends the copy, and the ten minutes are lost.">Press `Ctrl+C`, and start the copy again with `&`</Option>
+<Option feedback="After this, the copy is paused. You get your prompt back, but the copy does not go on.">Press `Ctrl+Z`</Option>
+<Option correct>Press `Ctrl+Z`, and then run `bg`</Option>
+
+<Explain>
+
+`Ctrl+Z` only pauses the job. It needs `bg` to go on. Many people forget this and wonder the next day why the copy is not finished. If you are not sure, `jobs` shows you whether a job is `Running` or `Stopped`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Groups of processes and sessions
+
+A job can consist of several processes, because each command of a pipeline is a process of its own. The shell puts all processes of one job into a <Term def="The processes of one job. They have a common number, the PGID, and a signal from the keyboard goes to all of them.">process group</Term>. And everything that you start from one login belongs to the same <Term def="All processes that were started from one login. They have a common number, the SID, which is the PID of the login shell.">session</Term>. `ps` can show the numbers of both.
+
+<Try>Start a pipeline in the background with `sleep 90 | cat &`. Then run the command in the picture.</Try>
+
+<AnnotatedOutput
+  prompt="$"
+  command="ps -o pid,pgid,sid,tty,stat,cmd"
+  output={`«pid:  PID» «pgid: PGID» «sid:  SID» TT       «stat:STAT» CMD
+«pid:  525» «pgid:  525» «sid:  525» ttyS0    «stat:Ss  » -bash
+«pid:  700» «pgid:  700» «sid:  525» ttyS0    «stat:S   » sleep 90
+«pid:  701» «pgid:  700» «sid:  525» ttyS0    «stat:S   » cat
+«pid:  702» «pgid:  702» «sid:  525» ttyS0    «stat:R+  » ps -o [...]`}
+  parts={{
+    pid: { label: "PID", note: "Each process has a number of its own." },
+    pgid: { label: "Process group", note: "`sleep` and `cat` have the same number here, because they belong to one job." },
+    sid: { label: "Session", note: "All four processes have the same number, because they belong to one login." },
+    stat: { label: "State", note: "The sign `+` marks the group that is in the foreground. An `s` marks the first process of a session." },
+  }}
+/>
+
+There is only one group in the foreground at a time. If you press `Ctrl+C`, the signal `INT` goes to all processes of this group, and to nobody else. This is why `Ctrl+C` ends a complete pipeline, while your shell and your jobs in the background go on.
+
+<MachineAnswer compute="session" hint="Run ps -o pid,pgid,sid,tty,stat,cmd and look at the column SID. All lines have the same number there." explain="This is the PID of your login shell, because the shell was the first process of this session. The shell is called the leader of the session, and you will soon see why this is important.">
+
+Which number does your own session have?
 
 </MachineAnswer>
 
@@ -53,32 +143,87 @@ What session ID (`SID`) do the processes on your console share?
 
 <Step>
 
-## Who can read the terminal?
+## Only the foreground can read the keyboard
 
-<Try>Run `fg %1` to bring the pipeline to the foreground. Press `Ctrl+Z` to stop it. Use `bg %1` to resume it in the background, then `fg %1` again. Press `Ctrl+C`.</Try>
+If several jobs could read the keyboard at the same time, nobody would know which of them gets your next key. So the kernel allows this only for the group in the foreground. If a job in the background tries to read the keyboard, the kernel pauses it with a signal that is called `TTIN`. You can see this with `cat`, which reads the keyboard if you do not give it a file:
 
-The terminal sends TSTP, then INT, to **both** processes in the foreground group. Use your job number if it differs.
-
-In the pipeline, `cat` reads a pipe. What if it tries to read the terminal instead?
+<Try>Run the commands, and then remove the job with `kill %1`.</Try>
 
 ```console
 learner@gull:~$ cat &
-[1] 674
-learner@gull:~$ jobs -l
-[1]+   674 Stopped (tty input)     cat
+[1] 703
+learner@gull:~$ jobs
+[1]+  Stopped                 cat
 ```
 
-The terminal sends SIGTTIN to the background group. Here background writes are allowed. Run `fg`, then press `Ctrl+C` to end `cat`.
+A job in the background may write to the screen, though. So its output can appear in the middle of the command that you are typing. This looks confusing, but it does no harm. Press Enter to get a new prompt.
+
+<Quiz>
+
+You start `sudo -u pat station-collect &`. `sudo` asks for your password, but it does not get what you type, because it is in the background. `jobs` prints `Stopped`. How do you go on?
+
+<Option feedback="The job continues for a moment. But then it tries to read the password again, and the kernel pauses it once more.">Run `bg`, so that the job continues in the background</Option>
+<Option correct>Run `fg`, type the password, press `Ctrl+Z`, and run `bg`</Option>
+<Option feedback="The second job would be paused in the same way, and then you have two of them.">Start the same command a second time</Option>
+
+<Explain>
+
+In the foreground, `sudo` can read your password. After that you can move the job to the background again. There is an easier way if you think of it before: run `sudo -v` first. This command only asks for the password, and then `sudo` does not need it again for some minutes.
+
+</Explain>
+
+</Quiz>
 
 </Step>
 
 <Step>
 
-## Predict the result of a hangup
+## What happens to your jobs when the connection breaks?
 
-Run `ssh localhost` again. The login shell leads a <Term def="A set of process groups with a common session ID. The session leader's PID is that ID.">session</Term>. Its **controlling terminal** is the one that directs signals to the foreground group.
+Now to the second part of the problem. Suppose you are logged in to a server with `ssh`, and your network connection breaks. Then this happens on the server:
 
-Start these in order. Leave the last one in the foreground.
+1. The terminal of your login disappears.
+2. The kernel sends the signal `HUP` to the leader of the session, which is your shell. You know from the last lesson that `HUP` stands for "hang up".
+3. The shell sends `HUP` to all its jobs, and then it ends.
+4. Every program that does not ignore `HUP` or handle it ends too.
+
+There are three commands that protect a program from this. Each of them changes a different part of the chain:
+
+| Command line | What it changes |
+|---|---|
+| `sleep 501 &` | The job is in the background. Nothing else changes. |
+| `sleep 502 & disown` | `disown` removes the job from the list of the shell, so the shell does not send it a signal. |
+| `nohup sleep 503 &` | `nohup` stands for "no hang-up". It starts a program that ignores `HUP`. |
+| `setsid sleep 504 &` | `setsid` starts a program in a new session, which has no terminal. |
+| `sleep 505` | The job is in the foreground. |
+
+The different numbers of seconds only help you to tell the five programs apart.
+
+<Sort
+  buckets={["It ends", "It goes on"]}
+  items={[
+    { text: "sleep 501 &", bucket: "It ends" },
+    { text: "sleep 502 & disown", bucket: "It goes on" },
+    { text: "nohup sleep 503 &", bucket: "It goes on" },
+    { text: "setsid sleep 504 &", bucket: "It goes on" },
+    { text: "sleep 505", bucket: "It ends" },
+  ]}
+  explain="The shell sends HUP to all jobs in its list, and 501 and 505 end because of it. The shell has forgotten 502, so it does not send it anything. 503 gets the signal and ignores it. 504 belongs to another session. In the next step you check this on gull."
+>
+
+The connection breaks. What happens to each of these programs?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Breaking the connection on purpose
+
+Now check your prediction. You need a second login, so that you can break its connection and still have your first shell.
+
+<Try>Run `ssh localhost`, and log in with the password `gull-lab`. If you are asked whether you want to continue, type `yes`. Then start the five programs in the new login, one line after the other:</Try>
 
 ```bash
 sleep 501 &
@@ -88,56 +233,113 @@ setsid sleep 504 &
 sleep 505
 ```
 
-`disown` removes a job from bash's list. `nohup` sets HUP to be ignored. `setsid` runs the command in a new session without a controlling terminal.
+The last command runs in the foreground, so you do not get a prompt. This is what you want here.
 
-<Sort
-  buckets={["Gone", "Still running"]}
-  items={[
-    { text: "501: &", bucket: "Gone" },
-    { text: "502: disown", bucket: "Still running" },
-    { text: "503: nohup", bucket: "Still running" },
-    { text: "504: setsid", bucket: "Still running" },
-    { text: "505: foreground", bucket: "Gone" },
+<Try>Now press Enter once, and type `~.`, which is a tilde and a full stop. Directly after Enter, `ssh` understands these two characters as an order to break the connection. You are back in your first shell. Look at what is left:</Try>
+
+<AnnotatedOutput
+  prompt="$"
+  command="ps -C sleep -o pid,ppid,sid,tty,cmd"
+  output={`«pid:  PID» «ppid: PPID» «sid:  SID» «tty:TT»       CMD
+«pid:  705» «ppid:    1» «sid:  696» «tty:? »       sleep 502
+«pid:  706» «ppid:    1» «sid:  696» «tty:? »       sleep 503
+«pid:  708» «ppid:    1» «sid:  708» «tty:? »       sleep 504`}
+  parts={{
+    pid: { label: "PID", note: "The number of the process. It has not changed." },
+    ppid: { label: "Parent", note: "The old parent was the shell, and it has ended. The process 1, `systemd`, takes over all processes that lose their parent." },
+    sid: { label: "Session", note: "502 and 503 still have the number of the old session. 504 has a session of its own, so this number is the same as its PID." },
+    tty: { label: "Terminal", note: "None of them has a terminal any more." },
+  }}
+/>
+
+The option `-C sleep` shows only the processes with the name `sleep`. End the three programs with `pkill sleep`.
+
+<Reveal label="Why some people say that & is enough">
+
+You may hear that a job with `&` survives when you log out. This is also true, but only if you log out normally with `exit`. In this case, the shell of gull does not send `HUP` to its jobs. A setting of bash, which is called `huponexit`, decides this:
+
+```console
+learner@gull:~$ shopt huponexit
+huponexit      	off
+```
+
+You can try it: log in with `ssh localhost`, run `sleep 501 &`, and type `exit`. The program goes on. But a connection can break at any time, so do not rely on this.
+
+</Reveal>
+
+<Reveal label="Why the shell says that setsid is done">
+
+After `setsid sleep 504 &`, the shell prints `Done` for this job, although the program is running. A process that is already the leader of a group cannot start a new session. So `setsid` makes a copy of itself, and the original ends. The copy starts the session and becomes `sleep 504`. This is why its PID is different from the number that the shell has printed.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Where does the output go?
+
+A program that goes on without a terminal still needs a place for its output. After `disown`, its output is connected to a terminal that does not exist any more, so everything that it writes is lost. `nohup` is a little better: it writes the output into the file `nohup.out` in the current directory.
+
+The safest way is to start the program in a new session and to redirect all three streams yourself. Here is an example. Somebody at the station says that the network sometimes fails at night. The command `ping` asks another computer again and again whether it answers. `gw` is the name of the router of gull, and `-i 5` means every five seconds. You want to let this run until tomorrow:
+
+<CommandParts
+  parts={[
+    { text: "setsid -f", label: "New session", note: "Starts the program in a session of its own. With `-f`, the shell does not wait for it, so you do not need the sign `&`." },
+    { text: "ping -i 5 gw", label: "Program", note: "The program that should go on." },
+    { text: "< /dev/null", label: "Input", note: "The program has no keyboard any more. If it tries to read something, it gets an empty input." },
+    { text: "> ~/ping.log 2>&1", label: "Output", note: "The results and the error messages go into the file `ping.log` in your home directory." },
   ]}
-  explain="The shell still knows about 501 and 505. Both take the default action on HUP. The other three survive for different reasons."
->
+/>
 
-Place all five **before** cutting the connection. Which will still be running?
+<Try>Run the command, wait for ten seconds, and look into the file with `cat ~/ping.log`.</Try>
 
-</Sort>
-
-<Try>Now type `~.` straight after the `Enter` that started `sleep 505`. If you typed anything else, press `Enter` first. Compare your prediction with the listing before checking your answer.</Try>
-
-```bash
-ps -C sleep -o pid,ppid,sid,tty,cmd
-```
-
-</Step>
-
-<Step>
-
-## Who sent HUP?
-
-When the SSH terminal goes away, the kernel sends HUP to its session leader, bash. Before exiting, bash passes HUP to its jobs. That ends `sleep 501` despite `&`. Foreground `sleep 505` dies too.
-
-```text
+```console
+learner@gull:~$ ps -C ping -o pid,ppid,sid,tty,cmd
   PID  PPID   SID TT       CMD
-  738     1   730 ?        sleep 502
-  739     1   730 ?        sleep 503
-  741     1   741 ?        sleep 504
+  683     1   683 ?        ping -i 5 gw
+learner@gull:~$ pkill -INT ping
+learner@gull:~$ tail -n 2 ~/ping.log
+3 packets transmitted, 3 received, 0% packet loss, time 10009ms
+rtt min/avg/max/mdev = 0.502/0.620/0.808/0.134 ms
 ```
 
-Bash left 502 off its list. It sent HUP to 503, which ignored it. Both keep the old SID. For 504 the PID and SID match. `setsid` started a separate session leader. All three now have parent 1.
+The second command sends the same signal as `Ctrl+C`. `ping` then writes a summary and ends. A packet loss of 0% means that every question got an answer.
 
-<Reveal label="Why a normal logout gives a different answer">
+</Step>
 
-In another `ssh localhost` login, run `shopt huponexit`. Gull's bash reports `off`. Repeat the four background commands, wait a few seconds and type `exit` instead of cutting the connection. Check with the same `ps`. All four survive, including `sleep 501`. This time bash exits normally without sending HUP to those jobs.
+<Step>
 
-</Reveal>
+## Coming back to the same terminal with `tmux`
 
-<Reveal label="Why bash can report that setsid is done">
+A program with `setsid` goes on, but you cannot go back to it. Sometimes you want exactly this: start something in the evening, log out, and continue on the same screen the next day. The program `tmux` makes this possible. It keeps terminals on the server, and your login only shows them.
 
-An existing group leader cannot start a new session. Here bash made the background `setsid` process a group leader. It forks and exits. Its child creates the session and becomes `sleep 504`. Compare the PID bash printed at launch with the one in `ps`.
+<Try>Follow the table. In the third row, press `Ctrl` and `B` together, let go of both keys, and then press `d`.</Try>
+
+| What you type | What it does |
+|---|---|
+| `tmux new -s work` | It opens a new terminal in tmux and gives it the name `work`. A green line appears at the bottom of the screen. |
+| `top` | This is an example of a program that goes on. |
+| `Ctrl+B`, then `d` | You leave tmux, and you are back at your old prompt. `top` goes on. The letter stands for "detach". |
+| `tmux ls` | It lists the terminals that tmux keeps for you. |
+| `tmux attach -t work` | You are back, and `top` is still running. |
+
+Leave `top` with `q`. If you type `exit`, the shell in tmux ends, and tmux closes this terminal.
+
+This works because the shell in tmux is not a child of your login:
+
+```console
+learner@gull:~$ pstree -sp $$
+systemd(1)───tmux: server(684)───bash(685)───pstree(710)
+```
+
+If you often work on servers, make it a habit to start `tmux` directly after you have logged in. Then a broken connection costs you nothing.
+
+<Reveal label="Two things that are good to know about tmux">
+
+With `Ctrl+B` and then `%`, you divide the screen into two halves. `Ctrl+B` and then an arrow key takes you to the other half.
+
+Some systems are set up in such a way that everything ends when you log out, and tmux too. The setting for this is `KillUserProcesses` in the file `/etc/systemd/logind.conf`. On gull it is switched off.
 
 </Reveal>
 
@@ -145,83 +347,42 @@ An existing group leader cannot start a new session. Here bash made the backgrou
 
 <Step>
 
-## Which terminal did the collector lose?
+## Your turn: bring the readings back
 
-Compare your first three PIDs with this run. Follow `PPID` from the collector upwards.
-
-```text
-  PID  PPID   SID TT       COMMAND
-  700   688   688 pts/0    sudo
-  702   700   702 pts/1    sudo
-  703   702   702 pts/1    station-collect
-```
-
-Bash's job was the outer `sudo` on `pts/0`. A second `sudo` led a new session on `pts/1` and supervised the collector there. After this cut, `ps` returned only the header. Both `sudo` processes and the collector were gone.
-
-<Reveal label="What if all three are still there?">
-
-In another run the outer `sudo` lost its terminal and got parent 1. The inner `sudo` and collector kept theirs:
-
-```text
-  PID  PPID   SID TT       COMMAND
-  709     1   694 ?        sudo
-  711   709   711 pts/1    sudo
-  712   711   711 pts/1    station-collect
-```
-
-One successful run doesn't make `&` a guarantee. Check `pgrep -a -x station-collect` before starting another copy. Two collectors can record the same reading twice.
-
-</Reveal>
-
-<Try>Look at `ls -l /proc/PID/fd` for your surviving `sleep 502`. Here descriptor 1 still points to `/dev/pts/0 (deleted)`.</Try>
-
-`disown` leaves descriptors alone. `nohup` sends terminal output to `nohup.out`. For one unattended run, use `nohup` or `setsid` and redirect the output to a file.
-
-<Reveal label="A new session can still have the old descriptors">
-
-With `sudo -u pat setsid -f station-collect`, `-f` forces a fork. The child survives logout with no controlling terminal. In this run all three standard descriptors still pointed to `/dev/pts/1 (deleted)`. Use the redirections from <See item="text-processing/streams-and-redirection" /> to keep diagnostics.
-
-</Reveal>
-
-</Step>
-
-<Step>
-
-## Return to a running command
-
-Use `tmux` when you want to see the same terminal again. Run `tmux new -s work`. Inside it, run `pstree -sp $$`. A `tmux` server under PID 1 owns the terminal. Your login runs a client that displays it.
-
-<Try>Press `Ctrl+B`, release both keys, then press `d` to detach. Run `tmux ls`, then `tmux attach -t work`. Find the old listing. Press `Ctrl+B` then `%` for a second pane alongside it. Type `exit` in each pane to finish.</Try>
-
-None of these methods restarts a failed collector. For that you need a service, as in <See item="systemd/writing-a-service" />.
-
-<Reveal label="Optional: on your own Linux">
-
-Try detaching and attaching a `tmux` session with no important work in it. On systems with `KillUserProcesses=yes` in `logind.conf`, logout can end every process in the login session, including the `tmux` server. Gull has this setting off.
-
-</Reveal>
-
-</Step>
-
-<Step>
-
-## Keep the readings coming
+Now you know everything that you need. Start the collector so that it goes on when you log out.
 
 <TaskCheck lab="collector">
 
-Leave exactly one `station-collect` running as `pat`, with no login among its ancestors. Close your SSH connection and check that the latest reading is less than 25 seconds old.
+1. Check with `pgrep -a station-collect` that no collector is running.
+2. Start `station-collect` as the user `pat`, in a session of its own. Its messages should go into the file `~/collect.log`.
+3. Wait for ten seconds, and check with `tail` that a new reading has arrived in the file of today.
 
 </TaskCheck>
 
 <Hints>
 
-<Hint>Follow the collector's parents. Who owns the terminal, and where will the collector write its messages?</Hint>
+<Hint>In the step about the output you started `ping` in a new session. You need the same form here, with `station-collect` instead of `ping -i 5 gw`. To run something as pat, write `sudo -u pat` in front of it.</Hint>
 
-<Hint>Use `pgrep -a -x station-collect` to count collectors and `pstree -sp PID` for each one. A `login` or `sshd-session` above it still ties it to a login. For a background job protected by `disown` or `nohup`, leave the SSH shell before checking.</Hint>
+<Hint>If a wrong collector is running, end it with `sudo pkill station-collect`. To see where a collector belongs, run `pstree -sp $(pidof station-collect)`. If you see `login` or `sshd-session` in this line, it still depends on a login.</Hint>
 
-<Hint>After verifying their PIDs, end unwanted copies with `sudo kill PID`. If none remains, run `sudo -u pat setsid -f station-collect </dev/null >> ~/collect.log 2>&1`. This gives the child a new session and sends both output streams to a file. Leave SSH with `exit` if connected. Allow a full ten seconds for a reading.</Hint>
+<Hint>Run `sudo -u pat setsid -f station-collect < /dev/null >> ~/collect.log 2>&1`. `sudo` starts `setsid` as pat, and `setsid` starts the collector in a new session. The sign `>>` adds the messages at the end of the file. Your shell opens this file, so it belongs to you, although the collector runs as pat. After ten seconds, look at the last line with `tail -n 1 /var/lib/station/readings/2026-12-29.csv`.</Hint>
 
 </Hints>
+
+<Reveal label="Why & is not enough for the collector">
+
+If you start the collector with `sudo -u pat station-collect &` and the connection breaks, nobody can say what happens next. `sudo` starts a second `sudo` with a terminal of its own, and the collector belongs to this one:
+
+```text
+  PID  PPID   SID TT       CMD
+  711   696   696 pts/0    sudo -u pat station-collect
+  713   711   713 pts/1    sudo -u pat station-collect
+  714   713   713 pts/1    station-collect
+```
+
+This was tried several times on gull. After one broken connection, all three processes had ended. After another one, all three were still running. You should not depend on luck for a program that you need.
+
+</Reveal>
 
 </Step>
 
@@ -229,15 +390,15 @@ Leave exactly one `station-collect` running as `pat`, with no login among its an
 
 <Quiz>
 
-`sleep 501 &` survives when you type `exit` on gull. Why can the same command die when you lose the connection?
+You are logged in to a server with `ssh`. You want to start a program that asks you questions from time to time and needs about three hours. You would like to go home in the meantime and answer the questions from there. What do you use?
 
-<Option feedback="The job was in a separate process group in both runs. Neither run moved it to a new session.">`exit` moves background jobs to new sessions.</Option>
-<Option correct>Bash passes on a hangup it receives, but here a normal logout sends none.</Option>
-<Option feedback="The sleeping program does not need to read the terminal. Losing the terminal delivers a signal to the shell.">The next terminal read fails only after a broken connection.</Option>
+<Option feedback="A job in the background cannot read the keyboard. And if the connection breaks, it ends.">`&`</Option>
+<Option feedback="The program would go on without a terminal, so you could not answer its questions.">`setsid -f`, with the output in a file</Option>
+<Option correct>`tmux`</Option>
 
 <Explain>
 
-`&` leaves the shell in the foreground. The job stays on bash's list and still has its terminal descriptors.
+`tmux` keeps the terminal of the program on the server. At home you log in again, and `tmux attach` shows you the same screen, in which you can answer the questions. For a program that needs nobody, `setsid -f` or `nohup` is enough.
 
 </Explain>
 
@@ -245,11 +406,21 @@ Leave exactly one `station-collect` running as `pat`, with no login among its an
 
 <Recap>
 
-- The terminal sends keyboard signals to its foreground process group.
-- On a hangup, bash sends HUP to its jobs. `disown`, `nohup` and `setsid` change different parts of that sequence.
-- Redirect output for unattended work. Use `tmux` to return to the same terminal.
+- `&` starts a job in the background. `jobs` lists the jobs, `Ctrl+Z` pauses one, `bg` lets it continue, and `fg` brings it back.
+- `Ctrl+C` goes to all processes of the job in the foreground. A job in the background cannot read the keyboard.
+- When a connection breaks, the shell gets the signal `HUP` and passes it on to its jobs. `disown`, `nohup` and `setsid` protect a program from this.
+- A program without a terminal needs files for its input and output.
+- `tmux` keeps a terminal on the server, so that you can come back to it.
 
 </Recap>
+
+The collector is running again, but if it ends once more, nobody will start it. For this you need a service, which you write in <See item="systemd/writing-a-service" />.
+
+<Reveal label="Optional: try this on your own Linux computer">
+
+Install `tmux` if it is not there yet. Start it, run a program such as `top`, and close the terminal window without leaving tmux first. Open a new window and run `tmux attach`. Is the program still there? Use only programs in which you cannot lose anything.
+
+</Reveal>
 
 </Step>
 

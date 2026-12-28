@@ -1,5 +1,5 @@
-# fails at: No login in the parent chain
-# Give pat a login terminal and leave the shell at its prompt.
+# fails at: It does not depend on a login
+# A job in the background of a login: pat logs in at a terminal, starts the collector with & and stays at the prompt.
 (
   { wait_for 30 pgrep -u pat -x bash
     printf 'station-collect &\n'

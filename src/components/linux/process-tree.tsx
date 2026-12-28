@@ -11,14 +11,14 @@ import { recordedProcesses } from "./room/process-recording";
 
 type Props = { root?: string | number; gate?: boolean };
 const states: Record<string, string> = {
-  R: "Running or ready to run",
-  S: "Sleeping, waiting for something",
-  D: "Uninterruptible, waiting inside the kernel, usually for a disk",
-  T: "Stopped",
+  R: "Running, or ready and waiting for its turn on the processor",
+  S: "Sleeping, which means that it waits for something",
+  D: "Waiting inside the kernel, usually for a disk, and no signal can interrupt it",
+  T: "Stopped by a signal, and it can continue later",
   t: "Stopped by a debugger",
-  Z: "Zombie, ended and waiting for its parent to ask for its exit status",
-  X: "Dead",
-  I: "Idle",
+  Z: "Zombie, which means that it has ended and its parent has not asked for the exit status yet",
+  X: "Ended",
+  I: "Part of the kernel that has nothing to do",
 };
 
 function Details({ process: p, boot }: { process: Process; boot: number }) {
@@ -32,19 +32,19 @@ function Details({ process: p, boot }: { process: Process; boot: number }) {
       </div>
       <p className="font-semibold">{states[p.state] ?? p.state}.</p>
       <dl className="tabular grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 [&_dt]:font-semibold [&_dt]:text-ink-2">
-        <dt>Parent</dt><dd>{p.parent ? `PID ${p.parent}` : "No parent"}</dd>
+        <dt>Parent</dt><dd>{p.parent ? `PID ${p.parent}` : "None, because the kernel started it"}</dd>
         <dt>User</dt><dd>{p.user}</dd>
         <dt>Threads</dt><dd>{p.threads}</dd>
         <dt>Started</dt><dd>{started} UTC</dd>
-        {p.cwd && <><dt>Directory</dt><dd className="font-mono whitespace-pre-wrap">{p.cwd}</dd></>}
-        {p.exe && <><dt>Program</dt><dd className="font-mono whitespace-pre-wrap">{p.exe}</dd></>}
+        {p.cwd && <><dt>Current directory</dt><dd className="font-mono whitespace-pre-wrap">{p.cwd}</dd></>}
+        {p.exe && <><dt>Program file</dt><dd className="font-mono whitespace-pre-wrap">{p.exe}</dd></>}
       </dl>
       {p.state === "Z" ? (
-        <p>The kernel keeps the number and exit status, but no longer shows a working directory, program file or open descriptors.</p>
+        <p>The process has ended, so it has no memory, no current directory and no open files any more. The kernel keeps only its number and its exit status, until the parent asks for them.</p>
       ) : (
         <div>
-          <strong>Open descriptors{p.fds.length === 8 ? " (first eight)" : ""}</strong>
-          {!p.fds.length && <p>None visible.</p>}
+          <strong>Open files, with their file descriptors{p.fds.length === 8 ? " (the first eight)" : ""}</strong>
+          {!p.fds.length && <p>This process has no open files.</p>}
           {p.fds.map(([fd, path]) => (
             <div key={fd} className="mt-1 flex items-baseline gap-2">
               <span className="tabular min-w-7 rounded-xs bg-panel px-1 text-center text-xs font-bold text-panel-cyan">{fd}</span>
@@ -98,7 +98,7 @@ function Branch({ row, selected, toggle, select, shell }: {
   return (
     <>
       {branch ? (
-        <button type="button" aria-label={`Children of PID ${p.pid}`} aria-expanded={open} onClick={toggle}
+        <button type="button" aria-label={`Show or hide the children of PID ${p.pid}`} aria-expanded={open} onClick={toggle}
           className="flex h-10 w-8 shrink-0 items-center justify-center rounded-sm motion-safe:active:scale-95">
           <span className="rounded-full bg-panel text-panel-cyan shadow-[0_2px_0_var(--scene-shadow)]">
             {open ? <ChevronDown size={21} strokeWidth={3} /> : <ChevronRight size={21} strokeWidth={3} />}
@@ -107,7 +107,7 @@ function Branch({ row, selected, toggle, select, shell }: {
       ) : <span className="grid w-8 shrink-0 place-items-center" aria-hidden><span className="size-2.5 rounded-full bg-cyan" /></span>}
       <button
         type="button" title={p.command} aria-pressed={selected} onClick={select}
-        aria-label={`PID ${p.pid}, ${p.user}, ${states[p.state] ?? p.state}, ${p.command}. Parent ${p.parent || "none"}.${shell ? " Login shell." : ""}`}
+        aria-label={`PID ${p.pid}, ${p.user}, ${states[p.state] ?? p.state}, ${p.command}. Parent ${p.parent || "none"}.${shell ? " This is your login shell." : ""}`}
         className={`grid h-8 min-w-0 flex-1 grid-cols-[3rem_minmax(0,1fr)_4.5rem_1.75rem] items-center gap-1 rounded-md pr-1 text-left text-[13px] font-bold motion-safe:active:scale-[0.98] ${
           zombie ? "ring-2 ring-inset ring-orange" : "bg-raised shadow-[0_3px_0_var(--mat-edge),0_5px_0_var(--scene-shadow)] hover:bg-surface"
         } ${selected ? "outline-2 outline-offset-1 outline-accent" : ""}`}
@@ -146,21 +146,21 @@ function Picture({ root, gate, text, failed }: Props & { text?: string; failed: 
   const moved = delta.moved.find((p) => visible.has(p.pid));
   return (
     <>
-      {gate && <Gate done={live && started} hint="Start a process from your shell and watch it appear here." />}
+      {gate && <Gate done={live && started} hint="Start a new process from your shell, for example with sleep 60 &, and wait until it appears in the picture." />}
       <Stage
         title="Process tree" aspect="auto"
-        status={live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Recorded branch" }}
+        status={live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Recorded example" }}
         caption={
           <>
             {failed && `${machineFailed} `}
-            The tree leaves out {sample.kernel} kernel threads and the course agent. A process that starts and ends between checks will not appear.
+            The {sample.kernel} processes that belong to the kernel are not shown, and neither is the program that connects this page to gull. The picture is updated about once a second, so a process that ends very quickly may never appear.
           </>
         }
         readouts={
           selected ? <Details process={selected} boot={sample.boot} /> :
             <p className="px-4 py-3 text-sm font-semibold" role="status">
-              {selection && !sample.processes.some((p) => identity(p) === selection) ? "That process has ended. " : ""}
-              Select a process to see its details.
+              {selection && !sample.processes.some((p) => identity(p) === selection) ? "The process that you selected has ended. " : ""}
+              Select a process to see more about it.
             </p>
         }
       >
@@ -190,14 +190,14 @@ function Picture({ root, gate, text, failed }: Props & { text?: string; failed: 
               </AnimatePresence>
             </ol>
             <p role="status" className="px-2 pt-1 text-sm font-bold empty:hidden">
-              {moved && `PID ${moved.pid} now has PID ${moved.parent} as its parent.`}
+              {moved && `The process ${moved.pid} has a new parent now: PID ${moved.parent}.`}
               <span className="sr-only">
                 {delta.appeared.filter((p) => visible.has(p.pid)).map((p) => `PID ${p.pid} appeared. `)}
                 {delta.left.map((p) => `PID ${p.pid} ended. `)}
               </span>
             </p>
           </div>
-        ) : <p className="break-all p-4 text-sm font-semibold" role="status">No process matches {root} yet.</p>}
+        ) : <p className="break-all p-4 text-sm font-semibold" role="status">There is no process that fits {root} at the moment.</p>}
       </Stage>
     </>
   );

@@ -1,4 +1,5 @@
-# fails at: No lock or unfinished map
+# fails at: It has left no files behind
 wait_for 12 test -s /srv/pressure-map/map.part
-as pat pkill -KILL -x 'map\.py|watch\.py'
-as pat kill -HUP "$(pidof station-api)"
+pkill -KILL -u pat -x 'map\.py|watch\.py'
+kill -HUP "$(pidof station-api)"
+sleep 1
