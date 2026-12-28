@@ -2,7 +2,7 @@
 
 Every historical or current claim a Linux lesson makes comes from this file and cites its id. If a lesson needs a fact that is not here, add it here first, with a source, before the lesson uses it. Section 9 lists popular claims that turned out to be false, exaggerated or unconfirmable; lessons must not repeat them. Section 10 lists what is still open.
 
-All sources were read on **26 and 27 December 2026**. Current facts (section 8) must be checked again before each release, and lessons state them as "in December 2026" (or the month of the latest check), never as timeless.
+All sources were read on **26 to 28 December 2026**. Current facts (section 8) must be checked again before each release, and lessons state them as "in December 2026" (or the month of the latest check), never as timeless.
 
 ## 1. How to use this file
 
@@ -385,6 +385,8 @@ Anything weaker is not used and goes in section 9.
 - **F-A113** (2010, high). *The Linux Programming Interface* by Michael Kerrisk (No Starch Press, October 2010, 1552 pages). Kerrisk looked after Linux's manual pages from 2004 to 2021. Source: <https://man7.org/tlpi/>. Used in 23.4.
 - **F-A114** (1999, high). How to ask. Simon Tatham, who wrote PuTTY, in "How to Report Bugs Effectively": "State what you saw, and also state what you expected to see." Source: <https://www.chiark.greenend.org.uk/~sgtatham/bugs.html>. Used in 23.4.
 - **F-A115** (June 2022, high). HTTP/2 and HTTP/3. HTTP/2 (RFC 9113) is "an optimized expression of the semantics" of HTTP, in binary, "allowing multiple concurrent exchanges on the same connection". It does not demand TLS, but "currently no browser supports HTTP/2 unencrypted" (the working group's FAQ, no date). HTTP/3 (RFC 9114): "HTTP/3 supports the same semantics over a new transport protocol: QUIC", and "QUIC packets are carried in UDP datagrams" (RFC 9000, May 2021). Sources: <https://www.rfc-editor.org/rfc/rfc9113.html>; <https://http2.github.io/faq/>; <https://www.rfc-editor.org/rfc/rfc9114.html>; <https://www.rfc-editor.org/rfc/rfc9000>. Used in 13.1.
+- **F-A116** (current, high). How Let's Encrypt finds out whether a name is yours. HTTP-01: "your ACME client puts a file on your web server at `http://<YOUR_DOMAIN>/.well-known/acme-challenge/<TOKEN>`", and "can only be done on port 80". DNS-01: "your client will create a TXT record derived from that token and your account key". `certbot --nginx` "Automates obtaining and installing a certificate with Nginx", and "Most Certbot installations come with automatic renewals preconfigured." Sources: <https://letsencrypt.org/docs/challenge-types/>; <https://eff-certbot.readthedocs.io/en/stable/using.html>. Used in 13.4.
+- **F-A117** (current, high). The header `Strict-Transport-Security` (HSTS) "informs browsers that the host should only be accessed using HTTPS, and that any future attempts to access it using HTTP should automatically be upgraded to HTTPS", for the number of seconds in its `max-age`. "Browsers ignore the header if sent over HTTP", so the very first visit is not covered. Source: <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security>. Used in 13.4.
 
 ## 8. Current facts, checked 26 December 2026 (F-C)
 

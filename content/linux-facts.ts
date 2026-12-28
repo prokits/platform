@@ -19,7 +19,7 @@ export type Fact = {
 export type FactSource = { title: string; by: string };
 
 /** The day every source was read. */
-export const factsCheckedOn = "26 and 27 December 2026";
+export const factsCheckedOn = "26 to 28 December 2026";
 
 export const facts: Record<string, Fact> = {
   "F-U01": {"date":"1968 to 1969","confidence":"high","claim":"Bell Labs left the Multics project. Ritchie: \"For computer science at Bell Laboratories, the period 1968-1969 was somewhat unsettled. The main reason for this was the slow, though clearly inevitable, withdrawal of the Labs from the Multics project.\"","sources":["https://www.nokia.com/bell-labs/about/dennis-m-ritchie/hist.html"]},
@@ -368,6 +368,8 @@ export const facts: Record<string, Fact> = {
   "F-A113": {"date":"2010","confidence":"high","claim":"*The Linux Programming Interface* by Michael Kerrisk (No Starch Press, October 2010, 1552 pages). Kerrisk looked after Linux's manual pages from 2004 to 2021.","sources":["https://man7.org/tlpi/"]},
   "F-A114": {"date":"1999","confidence":"high","claim":"How to ask. Simon Tatham, who wrote PuTTY, in \"How to Report Bugs Effectively\": \"State what you saw, and also state what you expected to see.\"","sources":["https://www.chiark.greenend.org.uk/~sgtatham/bugs.html"]},
   "F-A115": {"date":"June 2022","confidence":"high","claim":"HTTP/2 and HTTP/3. HTTP/2 (RFC 9113) is \"an optimized expression of the semantics\" of HTTP, in binary, \"allowing multiple concurrent exchanges on the same connection\". It does not demand TLS, but \"currently no browser supports HTTP/2 unencrypted\" (the working group's FAQ, no date). HTTP/3 (RFC 9114): \"HTTP/3 supports the same semantics over a new transport protocol: QUIC\", and \"QUIC packets are carried in UDP datagrams\" (RFC 9000, May 2021).","sources":["https://www.rfc-editor.org/rfc/rfc9113.html","https://http2.github.io/faq/","https://www.rfc-editor.org/rfc/rfc9114.html","https://www.rfc-editor.org/rfc/rfc9000"]},
+  "F-A116": {"date":"current","confidence":"high","claim":"How Let's Encrypt finds out whether a name is yours. HTTP-01: \"your ACME client puts a file on your web server at `http://<YOUR_DOMAIN>/.well-known/acme-challenge/<TOKEN>`\", and \"can only be done on port 80\". DNS-01: \"your client will create a TXT record derived from that token and your account key\". `certbot --nginx` \"Automates obtaining and installing a certificate with Nginx\", and \"Most Certbot installations come with automatic renewals preconfigured.\"","sources":["https://letsencrypt.org/docs/challenge-types/","https://eff-certbot.readthedocs.io/en/stable/using.html"]},
+  "F-A117": {"date":"current","confidence":"high","claim":"The header `Strict-Transport-Security` (HSTS) \"informs browsers that the host should only be accessed using HTTPS, and that any future attempts to access it using HTTP should automatically be upgraded to HTTPS\", for the number of seconds in its `max-age`. \"Browsers ignore the header if sent over HTTP\", so the very first visit is not covered.","sources":["https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security"]},
   "F-C01": {"date":"","confidence":"high","claim":"Linux kernel versions on kernel.org: mainline 7.4 (released 20 December 2026); stable 7.3.11; longterm 6.18.71, 6.12.123, 6.6.166 and 6.1.196. 5.15 and 5.10 have reached end of life.","sources":["https://www.kernel.org/releases.json"]},
   "F-C02": {"date":"","confidence":"high","claim":"Ubuntu 26.04 LTS \"Resolute Raccoon\" was released on 23 April 2026, with standard support to 29 May 2031 and Expanded Security Maintenance to 23 April 2036.","sources":["https://wiki.ubuntu.com/Releases","https://endoflife.date/ubuntu"]},
   "F-C03": {"date":"","confidence":"high","claim":"Ubuntu 24.04 LTS has standard support to 31 May 2029 and Expanded Security Maintenance to 2034.","sources":["https://wiki.ubuntu.com/Releases","https://endoflife.date/ubuntu"]},
@@ -825,6 +827,9 @@ export const factSources: Record<string, FactSource> = {
   "https://http2.github.io/faq/": {"title":"HTTP/2 Frequently Asked Questions","by":"The HTTP working group"},
   "https://www.rfc-editor.org/rfc/rfc9114.html": {"title":"RFC 9114: HTTP/3","by":"M. Bishop, June 2022"},
   "https://www.rfc-editor.org/rfc/rfc9000": {"title":"RFC 9000: QUIC, A UDP-Based Multiplexed and Secure Transport","by":"J. Iyengar and M. Thomson, May 2021"},
+  "https://letsencrypt.org/docs/challenge-types/": {"title":"Challenge Types","by":"Let's Encrypt"},
+  "https://eff-certbot.readthedocs.io/en/stable/using.html": {"title":"Certbot user guide","by":"Electronic Frontier Foundation"},
+  "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security": {"title":"Strict-Transport-Security header","by":"MDN Web Docs"},
   "https://www.kernel.org/releases.json": {"title":"Kernel releases","by":"kernel.org"},
   "https://wiki.ubuntu.com/Releases": {"title":"Ubuntu releases","by":"Ubuntu wiki"},
   "https://endoflife.date/ubuntu": {"title":"Ubuntu: release and support dates","by":"endoflife.date"},
