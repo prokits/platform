@@ -29,7 +29,7 @@ runuser -u learner -- timeout -k 1 10 bash -c '
     IFS= read -r -d "" sample < <(head -n 8 -- "$file")
     [[ -n $sample ]] || { printf "This file is empty."; exit 0; }
   fi
-  [[ -n $sample ]] || { printf "There are no sample lines."; exit 0; }
+  [[ -n $sample ]] || { printf "There are no lines to search."; exit 0; }
   rows() { printf "%s" "$sample"; }
   hits=$(rows | grep -an "$syntax" -- "$pattern")
   (( $? <= 1 )) || exit 0
@@ -86,10 +86,10 @@ export function explain(pattern: string, syntax: Syntax) {
   const pieces: { token: string; meaning: string }[] = [];
   const extended = syntax === "extended";
   const operators: Record<string, string> = {
-    "+": "one or more",
-    "?": "zero or one",
-    "(": "start a group",
-    ")": "end a group",
+    "+": "one or more times",
+    "?": "zero times or once",
+    "(": "beginning of a group",
+    ")": "end of a group",
     "|": "or",
   };
   let i = 0;
@@ -99,7 +99,7 @@ export function explain(pattern: string, syntax: Syntax) {
       meaning = "";
     if (rest.startsWith("[^,]*,")) {
       token = "[^,]*,";
-      meaning = "a field and its comma";
+      meaning = "one column and its comma";
     } else if (rest.startsWith("[^,]")) {
       token = "[^,]";
       meaning = "any character except a comma";
@@ -108,24 +108,24 @@ export function explain(pattern: string, syntax: Syntax) {
       meaning = `one digit from ${token[1]} to ${token[3]}`;
     } else if (rest.startsWith("\\.")) {
       token = "\\.";
-      meaning = "a full stop";
-    } else if (token === "^" && i === 0) meaning = "start of the line";
+      meaning = "a real full stop";
+    } else if (token === "^" && i === 0) meaning = "beginning of the line";
     else if (token === "$" && i === pattern.length - 1) meaning = "end of the line";
-    else if (token === ".") meaning = "any one character";
-    else if (token === "*" && i > 0) meaning = "zero or more";
+    else if (token === ".") meaning = "any single character";
+    else if (token === "*" && i > 0) meaning = "any number of times";
     else if (extended && operators[token]) meaning = operators[token];
     else if (!extended && token === "\\" && operators[rest[1]]) {
       token = rest.slice(0, 2);
       meaning = operators[rest[1]];
     } else if ((extended ? /^\{\d+\}/ : /^\\\{\d+\\\}/).test(rest)) {
       token = rest.slice(0, rest.indexOf("}") + 1);
-      meaning = "repeat exactly " + token.replace(/\D/g, "") + " times";
-    } else if (!extended && operators[token]) meaning = "literal character";
+      meaning = "exactly " + token.replace(/\D/g, "") + " times";
+    } else if (!extended && operators[token]) meaning = "an ordinary character";
     else {
       const literal = /^[a-zA-Z0-9_, :/-]+/.exec(rest);
       if (!literal) break;
       token = literal[0];
-      meaning = "literal text";
+      meaning = "this text";
     }
     pieces.push({ token, meaning });
     i += token.length;

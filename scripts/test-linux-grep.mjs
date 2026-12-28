@@ -27,13 +27,13 @@ try {
   assert.equal(anchored.rows.length, 8);
   assert.equal(anchored.rows[0].wanted, false);
   assert.ok(anchored.rows.every((row) => row.matched && row.parts.length === 1));
-  await assert.rejects(search("^$", "extended", []), /no sample lines/);
+  await assert.rejects(search("^$", "extended", []), /no lines to search/);
   const blanks = await search("^$", "extended", ["", "x", "", ""]);
   assert.deepEqual(blanks.rows.map((row) => row.matched), [true, false, true, true]);
   await assert.rejects(search("["), /grep: /);
   assert.deepEqual(
     explain(String.raw`^[3-9]\.`, "extended").map((p) => p.meaning),
-    ["start of the line", "one digit from 3 to 9", "a full stop"],
+    ["beginning of the line", "one digit from 3 to 9", "a real full stop"],
   );
   console.log("GNU grep, awk, byte offsets, empty matches and syntax errors passed.");
 } finally {

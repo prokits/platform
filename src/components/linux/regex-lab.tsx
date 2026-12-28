@@ -7,7 +7,7 @@ import { useMachine } from "@/lib/machine/machine";
 import { explain, grepInput, grepQuery, readMatches, readings, type Syntax } from "./room/grep";
 import { Gate, labControls, machineFailed, useReading } from "./room/shared";
 
-type Props = { pattern?: string; syntax?: Syntax; file?: string; lines?: string[]; goal?: string; gate?: boolean };
+type Props = { pattern?: string; syntax?: Syntax; file?: string; lines?: string[]; goal?: string; goalText?: string; gate?: boolean };
 type Matches = ReturnType<typeof readMatches>;
 
 // Captured on gull with grep -Enbo 34, awk -F, '$3 >= 34' and grep -hc 34 *.csv.
@@ -68,7 +68,7 @@ function decode(text: string) {
   }
 }
 
-export function RegexLab({ pattern = "34", syntax = "extended", file, lines, goal, gate = false }: Props) {
+export function RegexLab({ pattern = "34", syntax = "extended", file, lines, goal, goalText, gate = false }: Props) {
   const [expression, setExpression] = useState(pattern);
   const [kind, setKind] = useState(syntax);
   const { phase } = useMachine();
@@ -92,7 +92,7 @@ export function RegexLab({ pattern = "34", syntax = "extended", file, lines, goa
   return (
     <div ref={ref} className="min-w-0" data-enter-passthrough>
       {gate && (
-        <Gate done={done} hint={goal ? "Change the pattern to select exactly the intended sample lines." : "Change the pattern to match a sample line."} />
+        <Gate done={done} hint={goal ? "Change the pattern until there is no missed line and no extra line." : "Change the pattern so that it matches at least one of the lines."} />
       )}
       <Stage
         title="Try a pattern"
@@ -108,21 +108,21 @@ export function RegexLab({ pattern = "34", syntax = "extended", file, lines, goa
             : waiting
               ? { tone: "ink", text: "Searching" }
               : done && goal
-                ? { tone: "green", text: "Exact sample" }
+                ? { tone: "green", text: "Exactly right" }
                 : null
         }
         caption={
           <>
             {phase === "failed" && `${machineFailed} `}
-            The count covers all daily CSV files.{" "}
+            The number at the top counts the lines in all daily files.{" "}
             {offline || (!file && !lines) ? (
-              "The samples are from 8 December 2026."
+              "The lines below it are from 8 December 2026."
             ) : file ? (
               <>
-                Showing up to eight lines from <code className="break-all">{file}</code>.
+                The lines below it are the first ones of <code className="break-all">{file}</code>.
               </>
             ) : (
-              "The samples are fixed."
+              "The lines below it are examples."
             )}
           </>
         }
@@ -152,7 +152,7 @@ export function RegexLab({ pattern = "34", syntax = "extended", file, lines, goa
             autoCapitalize="off"
             disabled={offline}
           />
-          {!patternShown && <p className="text-sm font-semibold">An empty pattern matches every line.</p>}
+          {!patternShown && <p className="text-sm font-semibold">The pattern is empty. An empty pattern matches every line.</p>}
           {help.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] font-semibold text-ink-2">
               {help.slice(0, 4).map(({ token, meaning }, i) => (
@@ -162,7 +162,7 @@ export function RegexLab({ pattern = "34", syntax = "extended", file, lines, goa
               ))}
               {help.length > 4 && (
                 <details className="w-full">
-                  <summary className="min-h-10 cursor-pointer py-2.5 font-bold text-accent">Remaining pieces</summary>
+                  <summary className="min-h-10 cursor-pointer py-2.5 font-bold text-accent">Show the other parts of the pattern</summary>
                   {help.slice(4).map(({ token, meaning }, i) => (
                     <div className="mt-1 [overflow-wrap:anywhere]" key={i}>
                       <code className="font-mono">{token}</code> {meaning}
@@ -175,12 +175,12 @@ export function RegexLab({ pattern = "34", syntax = "extended", file, lines, goa
         </div>
         {waiting ? (
           <p className="min-h-56 px-4 py-6 text-sm font-semibold" role="status">
-            Checking the sample and the daily files.
+            Searching the daily files.
           </p>
         ) : error ? (
           <div className="px-4 py-5 text-sm font-semibold" role="alert">
             <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] text-red">{error}</pre>
-            {error.startsWith("grep:") && <p className="mt-1">Check the pattern and the selected syntax.</p>}
+            {error.startsWith("grep:") && <p className="mt-1"><code>grep</code> cannot understand this pattern. Check that every bracket is closed, and that you have chosen the right form, Extended or Basic.</p>}
           </div>
         ) : (
           value && (
@@ -191,14 +191,14 @@ export function RegexLab({ pattern = "34", syntax = "extended", file, lines, goa
                   files
                 </span>
                 <span className="tabular">
-                  {matched} of {rows.length} samples
+                  {matched} of the {rows.length} lines below
                 </span>
               </div>
               <div className="mx-3 mt-3 rounded-lg bg-raised px-3 py-1 shadow-[0_5px_0_var(--mat-edge),0_9px_0_var(--scene-shadow)]">
                 {goalShown && (
                   <div className="flex flex-wrap justify-between gap-1 border-b border-line py-2 text-[13px] font-bold">
                     <span>
-                      Goal <code className="ml-1 break-all font-mono">{goalShown}</code>
+                      Goal: {goalText ?? <code className="break-all font-mono">{goalShown}</code>}
                     </span>
                     <span className={missed + extra ? "text-red" : "text-green"}>
                       {missed} missed, {extra} extra
