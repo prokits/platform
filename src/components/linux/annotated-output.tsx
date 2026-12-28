@@ -3,7 +3,7 @@
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CodeText } from "@/components/codelab/inline";
 import { cn } from "@/lib/cn";
-import { type Arrow, type Band, type Mark, bandsOf, columnsClear, place, readMarks } from "./annotate";
+import { type Arrow, type Band, type Mark, bandsOf, beside, columnsClear, lineEnds, place, readMarks } from "./annotate";
 
 const TONES = {
   accent: { band: "bg-accent-soft", solid: "bg-accent text-on-accent", dot: "bg-accent", line: "text-accent" },
@@ -24,6 +24,7 @@ export type OutputPart = {
 };
 
 type Drawn = { arrows: Arrow[]; height: number; numbers: boolean };
+type Beside = { arrows: Arrow[]; size: number };
 
 export type AnnotatedOutputProps = {
   /** The command that printed it, shown above with its prompt. */
@@ -51,7 +52,8 @@ const SMALLEST = 9.5;
  * For output a reader sees for the first time: the columns of `ls -l`, an error message, a line of a log.
  *
  * Where nothing stands under a part, its name is written below with an arrow, or its number if there is no room for the
- * names. Otherwise, and where a single line is too long for the screen, the numbers stand in front of the lines.
+ * names. Where each part ends a line of its own, the names are written beside the lines. Otherwise, and where a line is
+ * too long for the screen, the numbers stand in front of the lines.
  */
 export function AnnotatedOutput({ command, prompt = "learner@gull:~$", output, parts, caption }: AnnotatedOutputProps) {
   const { lines, marks: found } = useMemo(() => readMarks(output), [output]);
@@ -65,19 +67,23 @@ export function AnnotatedOutput({ command, prompt = "learner@gull:~$", output, p
 
   const cols = Math.max(...lines.map((line) => line.length));
   const arrows = columnsClear(lines, bands);
+  const ends = useMemo(() => (arrows ? null : lineEnds(lines, bands)), [arrows, lines, bands]);
   const box = useRef<HTMLDivElement>(null);
   const widths = useRef<Record<string, number>>({});
   const [drawn, setDrawn] = useState<Drawn | "lines" | null>(null);
+  // null until it has been measured, false when the names do not fit.
+  const [side, setSide] = useState<Beside | false | null>(null);
   const [hot, setHot] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el || !arrows) return;
+    if (!el || !(arrows || ends)) return;
     const measure = () => {
       const width = el.clientWidth;
       if (width === 0) return;
       const size = Math.min(15, width / (cols * ADVANCE));
       for (const label of el.querySelectorAll<HTMLElement>("[data-label]")) widths.current[label.dataset.label!] = label.offsetWidth;
+      if (ends) return setSide(beside(ends, cols, widths.current, width, LINE, ADVANCE) ?? false);
       if (size < SMALLEST && new Set(found.map((mark) => mark.row)).size === 1) return setDrawn("lines");
       const step = Math.max(size, SMALLEST) * ADVANCE;
       const room = Math.max(width, cols * step);
@@ -91,10 +97,11 @@ export function AnnotatedOutput({ command, prompt = "learner@gull:~$", output, p
     observer.observe(el);
     void document.fonts.ready.then(measure);
     return () => observer.disconnect();
-  }, [arrows, bands, cols, found]);
+  }, [arrows, ends, bands, cols, found]);
 
-  const inFront = !arrows || drawn === "lines";
-  const layout = drawn === "lines" ? null : drawn;
+  const behind = ends !== null && side !== false;
+  const inFront = !behind && (!arrows || drawn === "lines");
+  const layout = behind ? (side ? { ...side, height: 0, numbers: false } : null) : drawn === "lines" ? null : drawn;
   const numbered = inFront || (layout?.numbers ?? false);
   const faded = (name: string) => cn("transition-opacity duration-150", hot && hot !== name && "opacity-30");
   const point = (name: string) => ({
@@ -116,12 +123,12 @@ export function AnnotatedOutput({ command, prompt = "learner@gull:~$", output, p
           {inFront ? (
             <Numbered lines={lines} found={found} names={names} tone={tone} faded={faded} point={point} />
           ) : (
-            <div className="-mx-1 overflow-x-auto overflow-y-hidden px-1" tabIndex={0}>
+            <div className="-mx-1 overflow-x-auto overflow-y-hidden px-1" tabIndex={behind ? undefined : 0}>
               <div className="relative">
                 <pre
                   data-text
                   className="relative font-mono whitespace-pre text-ink-3"
-                  style={{ fontSize: `clamp(${SMALLEST}px, calc(100cqw / ${(cols * ADVANCE).toFixed(1)}), 15px)`, lineHeight: LINE, height: `${lines.length * LINE}em` }}
+                  style={{ fontSize: side ? side.size : behind ? 14 : `clamp(${SMALLEST}px, calc(100cqw / ${(cols * ADVANCE).toFixed(1)}), 15px)`, lineHeight: LINE, height: `${lines.length * LINE}em` }}
                 >
                   {bands.map((band) => (
                     <span key={`${band.name} ${band.top} ${band.from}`} aria-hidden className={cn("absolute rounded-[0.3em]", tone(band.name).band, faded(band.name))} style={bandStyle(band, bands)} {...point(band.name)} />
@@ -139,7 +146,7 @@ export function AnnotatedOutput({ command, prompt = "learner@gull:~$", output, p
                     ))}
                   </code>
                 </pre>
-                <div aria-hidden className={cn("relative", !layout && "invisible")} style={{ height: layout?.height ?? "6rem" }}>
+                <div aria-hidden className={cn(behind ? "pointer-events-none absolute inset-0" : "relative", !layout && "invisible")} style={behind ? undefined : { height: layout?.height ?? "6rem" }}>
                   <svg className="absolute inset-0 size-full overflow-visible" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                     {layout?.arrows.map((arrow, i) => (
                       <g key={arrow.name} className={cn(tone(arrow.name).line, faded(arrow.name))}>
@@ -154,7 +161,7 @@ export function AnnotatedOutput({ command, prompt = "learner@gull:~$", output, p
                       <span
                         key={name}
                         data-label={name}
-                        className={cn("font-hand absolute top-0 left-0 text-base leading-6 font-semibold whitespace-nowrap", tone(name).line, faded(name), layout?.numbers && "invisible")}
+                        className={cn("font-hand pointer-events-auto absolute top-0 left-0 text-base leading-6 font-semibold whitespace-nowrap", tone(name).line, faded(name), layout?.numbers && "invisible")}
                         style={arrow ? { transform: `translate(${arrow.left}px, ${arrow.top}px)` } : undefined}
                         {...point(name)}
                       >

@@ -10,14 +10,20 @@ export function readMarks(marked: string): { lines: string[]; marks: Mark[] } {
   const marks: Mark[] = [];
   const lines = marked.replace(/^\n|\n$/g, "").split("\n").map((text, row) => {
     let line = "";
+    // A tab goes to the next column that can be divided by eight, as it does in a terminal.
+    const add = (piece: string) => {
+      for (const char of piece) line += char === "\t" ? " ".repeat(8 - (line.length % 8)) : char;
+    };
     let at = 0;
     for (const hit of text.matchAll(/«([\w-]+):([^»]*)»/g)) {
-      line += text.slice(at, hit.index);
-      marks.push({ name: hit[1], row, from: line.length, to: line.length + hit[2].length });
-      line += hit[2];
+      add(text.slice(at, hit.index));
+      const from = line.length;
+      add(hit[2]);
+      marks.push({ name: hit[1], row, from, to: line.length });
       at = hit.index + hit[0].length;
     }
-    return line + text.slice(at);
+    add(text.slice(at));
+    return line;
   });
   return { lines, marks };
 }
@@ -40,6 +46,56 @@ export function columnsClear(lines: string[], bands: Band[]): boolean {
     const middle = Math.floor((band.from + band.to - 1) / 2);
     return lines.slice(band.bottom + 1).every((line) => line.slice(Math.max(0, middle - 1), middle + 2).trim() === "");
   });
+}
+
+/** For each part the place behind it where its name can stand, if every part ends its line and no two share one. */
+export function lineEnds(lines: string[], bands: Band[]): LineEnd[] | null {
+  const ends: LineEnd[] = [];
+  for (const name of new Set(bands.map((band) => band.name))) {
+    const band = bands.find((one) => {
+      const rest = lines.slice(one.top, one.bottom + 1).map((line) => line.slice(one.to).trim());
+      const row = (one.top + one.bottom) / 2;
+      return one.name === name && rest.every((text) => /^[")}\],;]{0,2}$/.test(text)) && !ends.some((other) => Math.abs(other.row - row) < 1);
+    });
+    if (!band) return null;
+    ends.push({ name, row: (band.top + band.bottom) / 2, end: Math.max(...lines.slice(band.top, band.bottom + 1).map((line) => line.trimEnd().length)) });
+  }
+  return ends;
+}
+
+export type LineEnd = { name: string; row: number; end: number };
+
+/** Room for the arrow between the end of a line and a name beside it. */
+const REACH = 40;
+/** Names beside shorter lines move this much to the right at most, to stand under each other. */
+const SLACK = 90;
+
+/** Names behind the lines, with an arrow back to each part. Tries smaller letters before it gives up. */
+export function beside(ends: LineEnd[], cols: number, widths: Record<string, number>, width: number, line: number, advance: number): { size: number; arrows: Arrow[] } | null {
+  for (const size of [15, 14, 13, 12.5]) {
+    const step = size * advance;
+    const longest = Math.max(...ends.map((one) => one.end)) * step;
+    if (cols * step > width || ends.some((one) => one.end * step + REACH + (widths[one.name] ?? 0) > width)) continue;
+    return {
+      size,
+      arrows: ends.map(({ name, row, end }, i) => {
+        const left = Math.min(longest + REACH, end * step + REACH + SLACK, width - (widths[name] ?? 0));
+        const y = (row + 0.5) * line * size;
+        return { name, left: Math.round(left), top: Math.round(y - 12), ...back(left - 7, end * step + 7, y, i) };
+      }),
+    };
+  }
+  return null;
+}
+
+/** A line from the right to the left, a little bent. */
+function back(x: number, tipX: number, y: number, nth: number): { line: string; head: string } {
+  const bend = Math.min(5, (x - tipX) * 0.14) * (nth % 2 === 0 ? 1 : -1);
+  const c1 = [x - (x - tipX) * 0.35, y + bend] as const;
+  const c2 = [tipX + (x - tipX) * 0.4, y + bend * 0.9] as const;
+  const along = Math.atan2(c2[1] - y, c2[0] - tipX);
+  const stroke = (turn: number, length: number) => `${n(tipX + Math.cos(along + turn) * length)} ${n(y + Math.sin(along + turn) * length)}`;
+  return { line: `M${n(x)} ${n(y)}C${c1.map(n).join(" ")} ${c2.map(n).join(" ")} ${n(tipX)} ${n(y)}`, head: `M${stroke(-0.6, 8)}L${n(tipX)} ${n(y)}L${stroke(0.55, 8.5)}` };
 }
 
 const FIRST = 32;
