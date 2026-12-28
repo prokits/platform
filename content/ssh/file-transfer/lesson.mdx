@@ -1,0 +1,402 @@
+import { SameBlocks } from "./same-blocks";
+
+<Lesson machine>
+
+<Step>
+
+gull writes a reading every ten seconds. You want all of them on desk as well, today and again tomorrow.
+
+For a single file there is `scp`. First comes what to copy, then where to. Take a small one for a try, on **desk**:
+
+```console
+learner@desk:~$ scp about-desk.txt gull
+```
+
+<Quiz>
+
+The line is done at once and says nothing. Where is the copy?
+
+<Option feedback="Then `ssh` would have had to log in, which takes a second or two here. Nothing in this line says that `gull` is a computer.">In your home directory on gull</Option>
+<Option feedback="It would have complained. For `scp` the line is complete: a file, and a name for its copy.">Nowhere, because the path on gull is missing</Option>
+<Option correct>On desk, in a file called `gull`</Option>
+<Option feedback="Like `cp`, it makes no directory for you. There was none of that name, so the copy itself got it.">On desk, in a new directory called `gull`</Option>
+
+<Explain>
+
+Look with `ls`, and delete it with `rm gull`. Only a colon makes the name a computer. `gull:` is your home directory there, and `gull:/srv` is a path from the root. Without a colon `scp` does what `cp` does.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="A star in the name, and sftp">
+
+Until OpenSSH 9.0, of April 2022, `scp` had a protocol of its own. A shell on the other computer worked out a `*` in it, and other characters in a file name "could be interpreted as shell commands on the remote side". Today `scp` speaks SFTP, and no shell is in between. {/* F-A77 */}
+
+`sftp gull` speaks it too, and lets you look around first, with `ls`, `cd`, `get` and `put`. With `-b` it takes these commands from a file.
+
+Both read `~/.ssh/config`, and so does `rsync` further down. With the entry from <See item="ssh/ssh-tunnels" />, `scp mast:/etc/hostname .` goes through gull.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Which files are different?
+
+With the colon, and in the other direction:
+
+```console
+learner@desk:~$ scp gull:/var/lib/station/readings/2027-01-04.csv /tmp
+2027-01-04.csv        100%  441KB   2.9MB/s   00:00
+```
+
+If it asks for your passphrase, press `Ctrl+C`, run `eval $(ssh-agent)` and `ssh-add`, and type the line again.
+
+`scp` always sends the whole file. The readings are 13 MB, and only today's file is still growing. `rsync` compares two places and sends what is different. For this lesson desk has a copy that somebody made yesterday morning, `~/readings`. This line would bring it up to date:
+
+<CommandParts
+  parts={[
+    { text: "rsync", },
+    { text: "-a", label: "Archive", note: "With subdirectories, links, modes and times. Also with owners, if root runs it." },
+    { text: "-v", label: "Verbose", note: "Print the name of each file that is taken." },
+    { text: "gull:/var/lib/station/readings/", label: "From" },
+    { text: "~/readings/", label: "To" },
+  ]}
+/>
+
+<Quiz multiple>
+
+Five files are not the same on both sides. Which ones does it take from gull?
+
+<Option feedback="gull has nothing to send here, and `rsync` deletes only if you ask for it.">`2026-12-06.csv`: only desk has it</Option>
+<Option feedback="To notice that, `rsync` would have to read the whole file on both sides. It looks at size and time, and both agree.">`2026-12-24.csv`: one wrong gust on desk, same size, same time</Option>
+<Option correct>`2026-12-30.csv`: one wrong gust on desk, same size, older time</Option>
+<Option correct>`2027-01-04.csv`: on desk it ends at 9:00</Option>
+<Option correct>`2027-01-05.csv`: only gull has it</Option>
+
+<Explain>
+
+Ask `rsync` itself. With `-n`, for a dry run, it says what it would do, and does nothing:
+
+```console
+learner@desk:~$ rsync -avn gull:/var/lib/station/readings/ ~/readings/
+receiving incremental file list
+./
+2026-12-30.csv
+2027-01-04.csv
+2027-01-05.csv
+[...]
+```
+
+Size and time decide. If either is different, the file is taken. It need not be newer on gull: had you changed one on desk a minute ago, gull's would replace it too.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="If your list is shorter">
+
+Then you have been here before, and the page has kept your `~/readings`. For yesterday's copy type `rm -r ~/readings`, and reload the page.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The slash at the end
+
+Three files. Now without the `n`:
+
+```console
+learner@desk:~$ rsync -av gull:/var/lib/station/readings/ ~/readings/
+[...]
+sent 5,340 bytes  received 552,585 bytes  [...]
+total size is 13,399,187 [...]
+```
+
+Half a megabyte has crossed the network, and 13 MB are up to date. The `speedup is 24.02` at the end is the one divided by the other. Do it again, and at most today's file is left.
+
+<Quiz>
+
+The path on gull ended in a slash. Here is a dry run without it. What will it announce?
+
+```console
+learner@desk:~$ rsync -avn gull:/var/lib/station/readings ~/readings/
+```
+
+<Option feedback="At the end of `~/readings/` it makes none, because that directory exists. Behind the source it says what you mean: the directory, or what is in it.">The same as before. The slash makes no difference</Option>
+<Option correct>All files again, for `~/readings/readings`</Option>
+<Option feedback="`cp` would do that without `-r`. Here `-a` includes directories.">An error, because this is a directory</Option>
+<Option feedback="It puts the directory into the one that you name, and not in its place.">All files again, in place of your `~/readings`</Option>
+
+<Explain>
+
+Try it. The list has everything on it, and each name begins with `readings/`:
+
+```console
+[...]
+readings/2027-01-04.csv
+readings/2027-01-05.csv
+[...]
+```
+
+With the slash you copy what is in the directory. Without it you copy the directory itself, under its name.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Whose files are they now?">
+
+```console
+learner@gull:~$ ls -l /var/lib/station/readings/2027-01-04.csv
+-rw-r--r-- 1 station station 451914 Jan  5 03:00 [...]
+```
+
+```console
+learner@desk:~$ ls -l ~/readings/2027-01-04.csv
+-rw-r--r-- 1 learner learner 451914 Jan  5 03:00 [...]
+```
+
+Mode and time are gull's, and the owner is you. Only root can give a file to somebody else, so `-a` leaves out what it may not do, and does not mention it. For readings that is no loss. A backup of `/etc` would be spoilt by it: <See item="backups/tar-and-rsync" />.
+
+</Reveal>
+
+<Reveal label="Names that lead nowhere">
+
+Your copy also has names like `2026-11.csv.gz -> /srv/archive/2026-11.csv.gz`. On gull these links lead to the archive. `-a` copies a link as a link, and desk has no `/srv/archive`.
+
+With `-L`, `rsync` takes the files that the links lead to, here 18 MB more. Leave that out in this lab. The page keeps a home directory only up to 20 MB, so do not leave a second copy in `~/readings` either.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A wrong gust with the right size and time
+
+`2026-12-24.csv` was not on the list, and is still wrong. With `-c`, `rsync` compares checksums in place of size and time. With `-i` it says in letters what is different:
+
+```console
+learner@desk:~$ rsync -ainc gull:/var/lib/station/readings/ ~/readings/
+>fc........ 2026-12-24.csv
+>fcst...... 2027-01-05.csv
+```
+
+The second is today's file, if gull has written to it since.
+
+<CommandParts
+  parts={[
+    { text: ">", label: "Direction", note: "To this computer." },
+    { text: "f", label: "File" },
+    { text: "c", label: "Checksum", note: "The contents are different. Only `-c` finds that out." },
+    { text: "s", label: "Size" },
+    { text: "t", label: "Time" },
+    { text: "......" },
+  ]}
+/>
+
+A file that desk does not have yet is `>f+++++++++`. A dot means: the same, or not compared. Run the line once more without the `n`, and the gust is right.
+
+<Quiz>
+
+Another server has 10 TB of files. A few of them change each day. What does `-c` cost there, every night?
+
+<Option feedback="The network has little to do. But somebody has to read a file before it has a checksum.">Next to nothing. Only checksums cross the network</Option>
+<Option feedback="Only their checksums do, and then the files that are different.">All 10 TB cross the network</Option>
+<Option correct>Both computers read all 10 TB</Option>
+<Option feedback="Which ones these are is only known when all have been read. That a time has changed does not count with `-c`.">Both computers read the few files that have changed</Option>
+
+<Explain>
+
+At 200 MB a second that is 14 hours. So size and time are the rule, and `-c` is for the day when you doubt a copy. A program that changes a file changes its time as well, but a failing disk does not.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The parts that are the same
+
+Of the file that ended at 9:00, `rsync` has sent only the rest. It had started a second `rsync` on gull, through `ssh`. Neither of the two sees both files: desk has the old one, gull the new one.
+
+Andrew Tridgell and Paul Mackerras announced `rsync` in June 1996. {/* F-A23 */} Their report says that it "only sends those parts which cannot be matched in this way". {/* F-A80 */} In which way? desk cuts its file into blocks, and sends gull two short checksums of each. gull looks for these blocks in its own file.
+
+<Try>gull's file has one more character at the front. Guess how many blocks turn up again, and then slide to the end.</Try>
+
+<SameBlocks />
+
+At each place gull needs the sum of a new window. It takes the old sum, subtracts the character that goes out, and adds the one that comes in. So it can try every place, in a file of any size.
+
+<Reveal label="The same with half a megabyte">
+
+On **gull**, put one character in front of a whole day, and on **desk** take the day as it was:
+
+```console
+learner@gull:~$ sed '1s/^/#/' /var/lib/station/readings/2027-01-01.csv > one.csv
+```
+
+```console
+learner@desk:~$ cp ~/readings/2027-01-01.csv one.csv
+learner@desk:~$ rsync -a --stats gull:one.csv . | grep data:
+Literal data: 1 bytes
+Matched data: 528,821 bytes
+```
+
+The checksums that desk sent for it were 4 kB.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Deleting as well
+
+`2026-12-06.csv` is still on desk. gull moved that day into its archive last night, and `rsync` leaves alone what only the copy has. `--delete` changes that:
+
+```console
+learner@desk:~$ rsync -ain --delete gull:/var/lib/station/readings/ ~/readings/
+*deleting   2026-12-06.csv
+```
+
+The `n` is there on purpose. With `--delete`, always read the list first.
+
+<Quiz>
+
+gull's archive is a volume of its own. One night it is not mounted, and `/srv/archive` is an empty directory. Then `rsync -a --delete gull:/srv/archive/ ~/archive/` runs on desk. What is in `~/archive` afterwards?
+
+<Option feedback="An empty directory is a source like any other. `rsync` cannot know that you expected more.">All that was there. `rsync` refuses an empty source</Option>
+<Option feedback="That would be so if `/srv/archive` did not exist. But the directory is there, mounted or not.">All that was there. gull reports an error</Option>
+<Option correct>Nothing</Option>
+<Option feedback="It deletes all that gull does not have. That night this is every file, whatever its age.">All but what was new since the last run</Option>
+
+<Explain>
+
+Try it in `/tmp`, where nothing is at stake:
+
+```console
+learner@desk:~$ mkdir /tmp/empty /tmp/copy
+learner@desk:~$ cp ~/readings/2027*.csv /tmp/copy
+learner@desk:~$ rsync -ai --delete /tmp/empty/ /tmp/copy/; echo $?
+*deleting   2027-01-05.csv
+[...]
+0
+```
+
+All gone, and 0 means that all went well. The other end can be wrong too. With `~/` in place of `~/readings/`, the list would have had `*deleting   .ssh/id_ed25519` on it.
+
+</Explain>
+
+</Quiz>
+
+Such a copy is a mirror, and no backup: whatever is lost on gull is lost here after the next run. <See item="backups/backup-failures" start /> tells what that has cost others.
+
+<Reveal label="A limit for the worst night">
+
+In a script, `--max-delete` limits the damage, and says so with its exit status:
+
+```console
+learner@desk:~$ cp ~/readings/2027*.csv /tmp/copy
+learner@desk:~$ rsync -ai --delete --max-delete=2 /tmp/empty/ /tmp/copy/; echo $?
+*deleting   2027-01-05.csv
+[...]
+Deletions stopped due to --max-delete limit (3 skipped)
+rsync error: the --max-delete limit stopped deletions (code 25) [...]
+25
+```
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Every night, without you
+
+Now a script is to keep the copy up to date. A timer may start it at night, and then nobody sits there. If `ssh` has a question, for a passphrase, a password or a new host key, the script must not wait for an answer. It has to end with an error, so that somebody notices.
+
+<TaskCheck lab="copy">
+
+`~/readings/` on desk has the same files as `/var/lib/station/readings/` on gull: names, contents and times, and nothing else. `~/bin/fetch-readings` is a script on desk that brings it up to date each time it runs. It asks nothing. If gull does not let it in, it ends with an error, and the copy stays.
+
+</TaskCheck>
+
+The check takes a file out of the copy, puts in one that gull does not have, and runs your script. Then it runs it again while gull refuses your key. For this it lays a second, empty layer over your home directory and throws it away afterwards, so your own copy stays as it is.
+
+<Hints>
+
+<Hint>Try the two halves by themselves. For the copy, a dry run with `-c`, `-i` and `--delete` lists what is still different. For the script, look at what it prints, and then at `echo $?`.</Hint>
+
+<Hint>A script needs a first line, `#!/bin/bash`, and the right to be run. If the check says that the script wanted an answer: `man ssh_config` describes a setting for "scripts and other batch jobs". `ssh` takes a setting after `-o`, and `rsync` takes the `ssh` command that it should use after `-e`.</Hint>
+
+<Hint>
+
+This goes into `~/bin/fetch-readings`. Make the directory with `mkdir -p ~/bin`, and then the script executable with `chmod 755`.
+
+```bash
+#!/bin/bash
+rsync -a --delete -e 'ssh -o BatchMode=yes' \
+  gull:/var/lib/station/readings/ ~/readings/
+```
+
+It compares size and time. If the gust of 24 December is still wrong, run the `rsync` once by hand with `-c`.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Which one when
+
+| You want | Take |
+|---|---|
+| one file, there or back | `scp FILE gull:` |
+| to look around first | `sftp gull` |
+| a directory, again and again | `rsync -a` |
+| no more in it than the source has | `rsync -a --delete`, first with `-n` |
+| a large file over a bad line | `rsync --partial`: the next run goes on from what has arrived |
+| text over a slow line | `rsync -z`: the 13 MB of readings cross as 1.9 MB. It gains nothing with `.gz` files |
+| many small files, and no `rsync` there | `tar -cz DIR \| ssh gull 'tar -xz'` |
+
+<Sort
+  buckets={["Taken from gull", "Left as it is", "Deleted"]}
+  items={[
+    { text: "Newer on desk than on gull", bucket: "Taken from gull" },
+    { text: "Same size, same time, other contents", bucket: "Left as it is" },
+    { text: "Only on desk", bucket: "Deleted" },
+    { text: "Longer on desk than on gull", bucket: "Taken from gull" },
+    { text: "The same, but station's on gull and yours on desk", bucket: "Left as it is" },
+    { text: "Only on gull", bucket: "Taken from gull" },
+  ]}
+  explain="Another size or another time is enough, whichever side is newer or longer. Contents count only with `-c`. And with `--delete`, what gull does not have goes."
+>
+
+You run `rsync -a --delete gull:data/ ~/data/` on desk. What happens to each of these files?
+
+</Sort>
+
+<Recap>
+
+- A colon makes a name a computer. A slash after the source means what is in the directory.
+- `rsync` takes a file if its size or its time is different. `-c` compares contents, and has to read everything for it.
+- Of such a file it sends only the blocks that the other side does not have, wherever they stand.
+- `--delete` makes the copy forget too. Read the list with `-n` first.
+
+</Recap>
+
+That was SSH. The host key proves who answers, and your key who you are. Through the connection goes a shell, a port, or the way to a computer behind it, and with `rsync` whole directories come over. But all of it is for people with an account. The station's page is for everybody, and <See item="web-and-tls/http" /> asks gull for it by hand.
+
+</Step>
+
+</Lesson>
