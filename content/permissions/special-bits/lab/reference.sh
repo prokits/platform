@@ -1,8 +1,7 @@
-# Root owns both paths. Keep group write and give others read and search.
-chgrp devs /srv/team
-chmod 3775 /srv/team
+# The program that belongs to no package. The installed programs stay as they are.
+chmod u-s /usr/local/lib/catalogue
 
-# The local copy has no package owner. Leave installed programs alone.
-if [[ -f /usr/local/lib/catalogue ]]; then
-  chmod u-s /usr/local/lib/catalogue
-fi
+# A shared directory: 2 for setgid and 1 for the sticky bit.
+mkdir -p /srv/charts
+chgrp devs /srv/charts
+chmod 3775 /srv/charts

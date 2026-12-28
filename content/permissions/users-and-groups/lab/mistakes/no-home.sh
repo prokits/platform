@@ -1,4 +1,3 @@
-# fails at: Each has a home and bash
+# fails at: Tomas has a home directory and bash
 groupadd devs
-useradd -s /bin/bash -G devs amara
-useradd -m -s /bin/bash -G devs tomas
+useradd -s /bin/bash -G devs tomas

@@ -1,20 +1,16 @@
-# Account administration runs as root. Keep any existing group memberships.
+# Account administration runs as root. An account that exists already keeps its other groups.
 getent group devs >/dev/null || groupadd devs
-for user in amara tomas; do
-  if getent passwd "$user" >/dev/null; then
-    usermod -aG devs -s /bin/bash "$user"
-    home=$(getent passwd "$user" | cut -d: -f6)
-    [[ -d $home ]] || install -d -o "$user" -g "$(id -gn "$user")" -m 700 "$home"
-  else
-    useradd -m -s /bin/bash -G devs "$user"
-  fi
-done
+if getent passwd tomas >/dev/null; then
+  usermod -aG devs -s /bin/bash tomas
+  home=$(getent passwd tomas | cut -d: -f6)
+  [[ -d $home ]] || install -d -o tomas -g "$(id -gn tomas)" -m 700 "$home"
+else
+  useradd -m -s /bin/bash -c Tomas -G devs tomas
+fi
 
-# Temporary passwords for these two lab accounts only.
-chpasswd <<'PASSWORDS'
-amara:temp-foam37
-tomas:temp-west28
-PASSWORDS
-chage -d 0 amara
+# A temporary password. The last command makes Tomas change it at the first login.
+echo 'tomas:start-gull-1' | chpasswd
 chage -d 0 tomas
-chage -E 0 erik
+
+# Erik has left. The account stays, so that the files keep their owner.
+chage -E 2026-12-01 erik

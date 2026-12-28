@@ -25,13 +25,13 @@
     {
       "slug": "command-line",
       "title": "The command line",
-      "summary": "Start at a real Debian server's prompt. Run commands, take them apart into options and arguments, find answers in the manual, and see what the terminal, the shell and the kernel each do.",
-      "outcome": "After this chapter you can run and read commands, find help for any command, explain the path from a keypress to the kernel and back, and name the kernel, tools and distribution of a Linux machine.",
+      "summary": "You start at the prompt of a real Debian server. You learn how a command is built, how to find help for it, and how to type faster. You also learn what the terminal, the shell and the kernel do when you press a key.",
+      "outcome": "After this chapter you can run commands and understand their parts, and you can find help for any command. You can explain what happens between a key press and the output, and which kernel and which distribution a Linux computer runs.",
       "lessons": [
         {
           "slug": "first-commands",
           "title": "Commands, options and the manual",
-          "summary": "Run your first commands on a real server, take a command line apart into command, options and arguments, and find answers in the manual.",
+          "summary": "You run your first commands on a real server. You learn what the parts of a command are called, how to read an error message, and how to look something up in the manual.",
           "minutes": 14,
           "kind": "lab",
           "hardware": false
@@ -39,7 +39,7 @@
         {
           "slug": "terminals-and-shells",
           "title": "Terminals, shells and the kernel",
-          "summary": "Follow a keypress from your keyboard through the terminal, the pseudo-terminal and the shell, and see which part does what.",
+          "summary": "You learn what the terminal, the shell and the kernel do. For this, you follow a single key press on its way from the keyboard to the program and back to the screen.",
           "minutes": 15,
           "kind": "lesson",
           "hardware": false
@@ -47,7 +47,7 @@
         {
           "slug": "kernel-and-distribution",
           "title": "Kernel, userland and distribution",
-          "summary": "Ask the machine what it runs: the Linux kernel, the GNU tools and the Debian distribution, with their versions and support dates.",
+          "summary": "You find out which Linux you have in front of you: which kernel, which tools and which distribution, how old they are, and how long they get updates.",
           "minutes": 12,
           "kind": "lesson",
           "hardware": false
@@ -55,7 +55,7 @@
         {
           "slug": "working-fast",
           "title": "Working fast: completion, history and keys",
-          "summary": "Use tab completion, history search and the editing keys that let experienced people type half as much.",
+          "summary": "You learn to let the shell complete names for you, to find earlier commands again, and to correct a long line without typing it once more.",
           "minutes": 12,
           "kind": "lab",
           "hardware": false
@@ -121,13 +121,13 @@
     {
       "slug": "filesystem",
       "title": "Files and the filesystem",
-      "summary": "Every file hangs from one tree. Learn where Linux keeps programs, settings, logs and data, manage files from the command line, look beneath file names at inodes and links, and read devices and the kernel through files.",
-      "outcome": "After this chapter you can navigate and manage files anywhere in the tree, explain inodes, hard links and symbolic links, read /dev, /proc and /sys, and edit files in nano and vim.",
+      "summary": "All files on a Linux computer are in one large tree of directories. You learn where programs, settings and logs are kept, and how to create, copy, find and edit files. You also learn what a file name really is, and why Linux shows even its devices as files.",
+      "outcome": "After this chapter you can find your way in the directory tree and manage files from the command line. You can explain inodes, hard links and symbolic links, read information about the computer in /dev, /proc and /sys, and edit files with nano and vim.",
       "lessons": [
         {
           "slug": "the-tree",
           "title": "The directory tree and where things live",
-          "summary": "Move around the single tree with absolute and relative paths, and learn what /etc, /var, /usr and the rest are for, and why.",
+          "summary": "You learn to move around in the directory tree with absolute and relative paths. You also learn what the most important directories, such as /etc, /var and /usr, are for.",
           "minutes": 15,
           "kind": "lesson",
           "hardware": false
@@ -135,7 +135,7 @@
         {
           "slug": "file-operations",
           "title": "Creating, copying, moving and finding files",
-          "summary": "Create, copy, move and delete files and directories, use wildcards and hidden files, and find anything with find.",
+          "summary": "You learn to create, copy, rename and delete files and directories, to choose many files at once with a pattern, and to search for files with find.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false
@@ -143,7 +143,7 @@
         {
           "slug": "inodes-and-links",
           "title": "Inodes, hard links and symbolic links",
-          "summary": "See what a directory entry really is, make hard and symbolic links, and find out why deleting a file does not always free its space.",
+          "summary": "You learn what a file name really is, and how one file can have several names. This also explains why a full disk sometimes stays full after you have deleted a large file.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false
@@ -151,7 +151,7 @@
         {
           "slug": "devices-proc-sys",
           "title": "Devices, /proc and /sys",
-          "summary": "Read a serial sensor, the kernel's view of memory and the machine's hardware through files that are not on any disk.",
+          "summary": "You read from a weather sensor as if it were a file. Then you use the files in /proc and /sys to ask the kernel about its memory, its programs and its hardware.",
           "minutes": 14,
           "kind": "lesson",
           "hardware": false
@@ -159,7 +159,7 @@
         {
           "slug": "editors",
           "title": "Editing files: nano and vim",
-          "summary": "Edit configuration files quickly in nano, and learn enough vim to work in it properly: modes, motions, search and replace.",
+          "summary": "You change a settings file with nano, which is easy to begin with. Then you learn the basics of vim, which you will find on nearly every server.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false
@@ -169,13 +169,13 @@
     {
       "slug": "text-processing",
       "title": "Text processing and pipelines",
-      "summary": "Answer real questions about weeks of sensor readings with small tools joined by pipes: grep and regular expressions, redirection and file descriptors, sort, cut and uniq, sed and awk.",
-      "outcome": "After this chapter you can answer questions about large text files with pipelines, control where output and errors go, write regular expressions, and use sed and awk for edits and calculations.",
+      "summary": "You have several weeks of measurements from a weather station, and people who ask questions about them. You learn small commands that search, sort, count and calculate, and you connect them so that they answer such questions in seconds.",
+      "outcome": "After this chapter you can answer questions about large text files with a line of commands. You can decide where the output and the error messages go, write regular expressions, and use sed and awk to change text and to calculate.",
       "lessons": [
         {
           "slug": "reading-and-searching",
           "title": "Reading and searching text",
-          "summary": "Page through files of thousands of lines with less, follow a growing file with tail, and search with grep.",
+          "summary": "You learn to read long files with less, to follow a file that is still growing with tail, and to search with grep. You use them to find a storm in weeks of measurements.",
           "minutes": 14,
           "kind": "lab",
           "hardware": false
@@ -183,7 +183,7 @@
         {
           "slug": "streams-and-redirection",
           "title": "Standard streams and redirection",
-          "summary": "Find out what file descriptors 0, 1 and 2 are, and send output and errors exactly where you want them.",
+          "summary": "You learn to send the output of a command into a file instead of to the screen, and to treat error messages separately from the normal output.",
           "minutes": 15,
           "kind": "lesson",
           "hardware": false
@@ -191,7 +191,7 @@
         {
           "slug": "pipes",
           "title": "Pipes and pipelines",
-          "summary": "See how the shell connects processes with a pipe, why every stage runs at once, and where xargs and tee fit in.",
+          "summary": "You learn to connect commands, so that the output of one becomes the input of the next. You build such a line step by step, and you see what happens inside it.",
           "minutes": 15,
           "kind": "lesson",
           "hardware": false
@@ -199,7 +199,7 @@
         {
           "slug": "regular-expressions",
           "title": "Regular expressions",
-          "summary": "Write basic and extended regular expressions for grep, from anchors and character classes to groups and back-references.",
+          "summary": "You learn to describe a pattern instead of an exact word, for example \"a line that begins with a date\". With such patterns, grep finds what a simple search cannot find.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false
@@ -207,7 +207,7 @@
         {
           "slug": "sort-cut-uniq",
           "title": "Sorting, columns and counting",
-          "summary": "Cut data into columns, sort by number and by key, count with uniq, and translate characters with tr.",
+          "summary": "You learn to take columns out of a table, to sort lines, and to count how often something occurs. With this you find out on which days the wind was strongest.",
           "minutes": 14,
           "kind": "lab",
           "hardware": false
@@ -215,7 +215,7 @@
         {
           "slug": "sed-and-awk",
           "title": "sed and awk",
-          "summary": "Edit streams with sed and compute with awk: substitutions, line ranges, fields, totals and group-by.",
+          "summary": "You learn to change text with sed, and to calculate with the columns of a table with awk. At the end you make a small table with the average and the strongest gust of each day.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false
@@ -223,7 +223,7 @@
         {
           "slug": "data-report",
           "title": "Project: a report from raw data",
-          "summary": "Write one program that reports on any directory of sensor files: totals, gales that cross midnight, gaps and broken lines. Then use it to find what nobody has noticed.",
+          "summary": "You write a program that reads a whole directory of measurements and prints a report: how strong the wind was, how long each gale lasted, and where readings are missing.",
           "minutes": 30,
           "kind": "project",
           "hardware": false
@@ -233,13 +233,13 @@
     {
       "slug": "permissions",
       "title": "Users, groups and permissions",
-      "summary": "Learn how the kernel decides who may read, change or run a file, change it with chmod and chown, use sudo safely, manage accounts, and go beyond the basic bits with setgid directories and ACLs.",
-      "outcome": "After this chapter you can explain any Permission denied error, set ownership, modes and ACLs, give limited sudo rights, and manage users and groups.",
+      "summary": "Many people and programs share one server, so every file has rules about who may use it. You learn how the kernel applies these rules, how to change them, how to work as the administrator with sudo, and how to look after user accounts.",
+      "outcome": "After this chapter you can find the reason for every \"Permission denied\". You can set owners, permissions and access control lists, allow somebody a single command with sudo, and create and close accounts.",
       "lessons": [
         {
           "slug": "permission-bits",
           "title": "Ownership and permission bits",
-          "summary": "Read the mode string, and learn exactly how the kernel decides whether a user may read, write or run a file.",
+          "summary": "You learn to read the permissions of a file character by character, and how the kernel decides whether you may use it. After this lesson you can find the reason for a \"Permission denied\".",
           "minutes": 15,
           "kind": "lesson",
           "hardware": false
@@ -247,7 +247,7 @@
         {
           "slug": "chmod-chown-umask",
           "title": "chmod, chown and umask",
-          "summary": "Change modes in letters and numbers, change owners and groups, and set the defaults new files get.",
+          "summary": "You learn to change the permissions, the owner and the group of a file, and to choose which permissions new files get. At the end you repair a package in which most of the permissions are wrong.",
           "minutes": 14,
           "kind": "lab",
           "hardware": false
@@ -255,7 +255,7 @@
         {
           "slug": "root-and-sudo",
           "title": "Root, su and sudo",
-          "summary": "See what root may do and what stops even root, run single commands with sudo, and read and write its rules safely.",
+          "summary": "You learn to run single commands as root with sudo, to give somebody the right to run one command, and to edit system files safely. At the end you change the units of the weather station.",
           "minutes": 14,
           "kind": "lesson",
           "hardware": false
@@ -263,7 +263,7 @@
         {
           "slug": "users-and-groups",
           "title": "Managing users and groups",
-          "summary": "Create accounts and groups, read /etc/passwd, /etc/shadow and /etc/group, and lock and remove accounts.",
+          "summary": "Two people need an account, and one person has left. You learn to create accounts and groups, to set a temporary password, and to close an account without losing its files.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false
@@ -271,7 +271,7 @@
         {
           "slug": "special-bits",
           "title": "setuid, setgid and the sticky bit",
-          "summary": "Use setgid directories for shared folders and the sticky bit for /tmp, and find every setuid program on the machine.",
+          "summary": "You learn why some programs run with the rights of root, no matter who starts them, and how to find such programs. Then you set up a directory in which several people can work together.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false
@@ -279,7 +279,7 @@
         {
           "slug": "acls",
           "title": "Access control lists",
-          "summary": "Give one more user or group access without changing ownership, with ACLs and default ACLs.",
+          "summary": "You learn to give single users their own permissions for a file, when the owner and one group are not enough. You use this to give two people different access to the same log files.",
           "minutes": 13,
           "kind": "lab",
           "hardware": false
@@ -799,7 +799,7 @@
         {
           "slug": "restic",
           "title": "Encrypted, deduplicated backups with restic",
-          "summary": "Back up to another machine with restic, list and check snapshots, and forget old ones by a retention policy.",
+          "summary": "You learn to make backups with restic that are encrypted, take little space and are stored on a second computer. You set them up so that somebody who breaks into the server cannot delete them.",
           "minutes": 15,
           "kind": "lab",
           "hardware": false

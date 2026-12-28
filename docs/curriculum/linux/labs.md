@@ -428,11 +428,11 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 4.6 | | `~/summary.csv` (date, average wind and strongest gust of each day, from awk) within 0.05 of the machine's values, in the order of the dates; machine answers | |
 | 4.7 | | The learner's `~/report/make-report.sh`, run by three checks on two short daily files of their own, prints days, readings, cut-off lines and the strongest gust, then the gaps over 60 s, then the gales; a machine answer for the hour of the nightly gaps | |
 | 5.1 | | No check; finds the readings owned by `pat` | |
-| 5.2 | | Owner, group and modes of `/var/lib/station/readings` as the chapter file sets them; the collector still writes a new line within 20 s; `learner`'s new files get the mode the task's umask gives | |
+| 5.2 | `~/release` with wrong permissions | Every file and directory of the package `~/release` has the permissions that the task names, tested as another user too | |
 | 5.3 | | Small check: `units = metric`; the file is still `root:root` 644 | |
-| 5.4 | | `amara` and `tomas` exist with home directories, bash, group `devs`, a password set and a change forced at first login | |
-| 5.5 | `/srv/team` exists, owned by root | `/srv/team` is group `devs` with setgid and sticky bits; a file `amara` creates there (made by the check as `amara`, then removed) is group `devs`; `tomas` cannot delete it | |
-| 5.6 | | The ACLs the task names, read with `getfacl`, and access tested as each user with `runuser` | |
+| 5.4 | `erik` exists, with two files in `/srv/erik` | `tomas` exists with a home directory, bash, group `devs`, a password set and a change forced at first login; `erik` has an expiry date in the past and still owns both files | |
+| 5.5 | `/srv/team` exists, group `devs`, 775; `/usr/local/lib/catalogue` is a setuid copy of `find` that only root can run | Two checks: no setuid program outside the packages; `/srv/charts` is group `devs` with setgid and sticky bits: files that `amara` and `tomas` create there (made by the check, then removed) are group `devs`, and neither can delete the other's | |
+| 5.6 | `/var/log/station` (pat, 700) with `old.log`; `/srv/notice` for practice | `tomas` can read and `amara` can change the old log and a new one that the check creates as `pat`; the files still belong to `pat`; nobody else has access | |
 | 6.1 | the collector has exited on a malformed sensor line (section 4.4) | No check; finds the collector gone and `pat`'s `@reboot` line | |
 | 6.2 | a runaway `pat` process the chapter file defines | It is gone; station-api answers with metric fields and was started before the lab began (reloaded with `SIGHUP`, not restarted); the collector runs again | |
 | 6.3 | | The long job the task names runs with no controlling terminal or inside tmux, and survives the end of the learner's login session | |

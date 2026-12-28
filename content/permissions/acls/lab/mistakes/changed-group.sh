@@ -1,3 +1,3 @@
-# fails at: The directory and old log still belong to pat:pat
+# fails at: The log files still belong to pat
 chgrp -R devs /var/log/station
 chmod -R g+rX /var/log/station

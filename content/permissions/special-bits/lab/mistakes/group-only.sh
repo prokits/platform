@@ -1,3 +1,5 @@
-# fails at: New files belong to devs
-chgrp devs /srv/team
-chmod +t /srv/team
+# fails at: New files belong to the group devs
+# check: charts
+mkdir /srv/charts
+chgrp devs /srv/charts
+chmod 1775 /srv/charts
