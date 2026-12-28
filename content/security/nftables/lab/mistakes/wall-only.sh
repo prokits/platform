@@ -1,4 +1,4 @@
-# fails at: gull: nobody listens on port 9100 any more
+# fails at: gull: the service on port 9100 is switched off
 # The firewall is up, and the forgotten program still runs behind it. The next mistake in the rules opens it again.
 sed -e 's/{ ____ }/{ 10.20.0.3 }/' -e 's/policy ____/policy drop/' \
   -e '/# 2\./{n;s/____/iif "lo" accept/}' \

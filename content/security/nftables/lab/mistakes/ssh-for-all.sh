@@ -1,4 +1,4 @@
-# fails at: 10.20.0.66: the page answers, SSH and port 9100 do not
+# fails at: 10.20.0.66: it can reach the page, but not SSH
 # The rule for port 22 does not ask who the sender is.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.3 }/' -e 's/policy ____/policy drop/' \

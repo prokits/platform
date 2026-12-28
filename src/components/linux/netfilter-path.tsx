@@ -30,7 +30,7 @@ type State = "waiting" | "no" | "on" | "accept" | "drop" | "unread";
 
 function Row({ state, children }: { state: State; children: ReactNode }) {
   const Icon = { waiting: null, unread: null, no: Minus, on: CornerDownRight, accept: Check, drop: X }[state];
-  const said = { waiting: "", unread: "not asked", no: "does not match", on: "matches, goes on", accept: "accepts", drop: "drops" }[state];
+  const said = { waiting: "", unread: "not checked", no: "does not match", on: "matches, but does not decide", accept: "accepts the packet", drop: "drops the packet" }[state];
   return (
     <li className={cn("flex items-start gap-2 rounded-sm px-2 py-1 transition-colors duration-150 motion-reduce:transition-none",
       state === "accept" && "bg-green-soft", state === "drop" && "bg-red-soft", state === "on" && "bg-accent-soft")}>
@@ -74,15 +74,15 @@ function Stop({ name, note, tone = "ink", children }: { name: ReactNode; note?: 
 function ending({ packet, heard, end, next }: Traced, program?: string): ReactNode {
   const who = names[packet.from];
   const one = end === "drop"
-    ? heard === "refused" ? <>A rule turned the packet away, and {who} was told.</> : <>The packet is dropped. {who} hears nothing and waits.</>
-    : packet.port === "ping" ? <>The kernel answers the ping itself.</>
-    : heard === "answered" ? <><strong>{program ?? "A program"}</strong> answers {who}.</>
-    : heard === "refused" ? <>The rules let it in, but no program listens there. {who} is refused.</>
-    : <>The rules let it in, and still {who} hears nothing.</>;
+    ? heard === "refused" ? <>A rule rejected the packet, and {who} got the answer that the connection was refused.</> : <>The packet was dropped. {who} does not get an answer.</>
+    : packet.port === "ping" ? <>The packet was accepted, and the kernel answers the ping.</>
+    : heard === "answered" ? <>The packet was accepted, and <strong>{program ?? "a program"}</strong> answers {who}.</>
+    : heard === "refused" ? <>The packet was accepted, but no program listens on this port. So {who} got the answer that the connection was refused.</>
+    : <>The packet was accepted, but {who} did not get an answer.</>;
   return (
     <>
       {one}
-      {next && end === "accept" && packet.port !== "ping" && <> The next packet of this connection was accepted by {next.first ? "the first rule" : "the rule"} <code className="font-semibold">{next.rule}</code>.</>}
+      {next && end === "accept" && packet.port !== "ping" && <> The next packet of this connection was accepted by {next.first ? "the first rule," : "the rule"} <code className="font-semibold">{next.rule}</code>.</>}
     </>
   );
 }
@@ -148,8 +148,8 @@ export function NetfilterPath({ ports = [22, 80, 8080], gate }: NetfilterPathPro
     <div ref={ref} className="min-w-0" data-enter-passthrough>
       {gate && <Gate done={over && (gate === "both" ? both : dropped)} hint={hints[gate]} />}
       <Stage title={<>A packet for <span className="font-mono">gull</span></>} aspect="auto" backdrop="plain" className={labControls}
-        status={sending ? { tone: "accent", text: "On its way" } : over && traced ? (traced.end === "drop" ? { tone: "red", text: "Dropped" } : { tone: "green", text: "Accepted" }) : live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Recorded example" }}
-        caption={<>{phase === "failed" && `${machineFailed} `}The rules are gull&apos;s own, read as they are now. A real packet is sent, and the kernel says which rules it met (<code>nft monitor trace</code>).</>}>
+        status={sending ? { tone: "accent", text: "Sending" } : over && traced ? (traced.end === "drop" ? { tone: "red", text: "Dropped" } : { tone: "green", text: "Accepted" }) : live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Recorded example" }}
+        caption={<>{phase === "failed" && `${machineFailed} `}These are the rules that gull uses now. The page sends a real packet, and the kernel reports which rules it has checked (<code>nft monitor trace</code>).</>}>
         <form className="grid gap-2.5 border-b-2 border-line p-3 sm:px-4" onSubmit={(e) => { e.preventDefault(); void go(); }}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <span className="w-10 text-sm font-bold">From</span>
@@ -171,24 +171,24 @@ export function NetfilterPath({ ports = [22, 80, 8080], gate }: NetfilterPathPro
           </div>
         </form>
         <ol className="px-3 py-3.5 sm:px-4">
-          <Stop name={<span className="font-mono">{card}</span>} note={packet ? <>{packet.port === "ping" ? "A ping" : <>The first packet to port {packet.port}</>} arrives from {names[from]}.</> : "Which port?"} />
-          <Stop name="prerouting" tone={early.length ? "ink" : "faint"} note={early.length ? undefined : "No chain hangs here."}>
+          <Stop name={<span className="font-mono">{card}</span>} note={packet ? <>{packet.port === "ping" ? "A ping" : <>The first packet to port {packet.port}</>} arrives from {names[from]}.</> : "Enter a port."} />
+          <Stop name="prerouting" tone={early.length ? "ink" : "faint"} note={early.length ? undefined : "There is no chain here."}>
             {early.map((chain) => <ChainCard key={chain.id} chain={chain} marks={shown} over={over} />)}
           </Stop>
           <Stop name="For this machine?" note={<>Yes, so the next hook is <strong className="text-ink">input</strong>.</>} />
-          <Stop name="input" tone={inside.length ? "ink" : "faint"} note={inside.length ? undefined : "No chain hangs here, so everything passes."}>
+          <Stop name="input" tone={inside.length ? "ink" : "faint"} note={inside.length ? undefined : "There is no chain here, so every packet passes."}>
             {inside.map((chain) => <ChainCard key={chain.id} chain={chain} marks={shown} over={over} />)}
           </Stop>
-          <Stop name={packet?.port === "ping" ? "The kernel" : (program ?? "Nobody")} tone={over && traced ? (traced.end === "drop" ? "red" : "green") : "ink"}
-            note={over && traced?.end === "drop" ? "never hears of it." : packet?.port === "ping" ? "answers pings." : program ? `listens on port ${port}.` : packet ? `listens on port ${port} here.` : ""} />
+          <Stop name={packet?.port === "ping" ? "The kernel" : (program ?? "No program")} tone={over && traced ? (traced.end === "drop" ? "red" : "green") : "ink"}
+            note={over && traced?.end === "drop" ? "does not receive the packet." : packet?.port === "ping" ? "answers pings." : program ? `listens on port ${port}.` : packet ? `listens on port ${port}.` : ""} />
         </ol>
         <div role="status" className="border-t-2 border-line bg-surface px-3 py-2.5 text-sm leading-snug sm:px-4">
-          {trouble ? "The packet could not be followed. Send it again." : over && traced ? ending(traced, program) : sending || traced ? "The packet is on its way." : live ? "Nothing has been sent yet." : "Packets can be sent once the machine is on."}
+          {trouble ? "The page could not follow the packet. Send it again." : over && traced ? ending(traced, program) : sending || traced ? "The packet is on its way." : live ? "Nothing has been sent yet." : "You can send packets when the machine has started."}
         </div>
         <p className="border-t-2 border-line px-3 py-2 text-[13px] leading-snug text-ink-2 sm:px-4">
           Other hooks: {others.map((hook, i) => {
             const chains = at(hook);
-            return <span key={hook}>{i > 0 && ", "}<strong>{hook}</strong> {chains.length ? chains.map((c) => `with ${c.table} ${c.name}, policy ${c.policy}`).join(" and ") : "empty"}</span>;
+            return <span key={hook}>{i > 0 && ", "}<strong>{hook}</strong> {chains.length ? chains.map((c) => `with ${c.table} ${c.name}, policy ${c.policy}`).join(" and ") : "without a chain"}</span>;
           })}.
         </p>
       </Stage>

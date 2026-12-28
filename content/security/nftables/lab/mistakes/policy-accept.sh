@@ -1,4 +1,4 @@
-# fails at: gull: a port that no rule mentions is closed
+# fails at: gull: all other ports are blocked
 # The other way round: whatever is known to be bad is forbidden, and the rest may come in.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.3 }/' -e 's/policy ____/policy drop/' \

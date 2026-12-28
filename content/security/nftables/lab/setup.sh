@@ -34,7 +34,7 @@ fi
 
 give "$HOME_L/firewall.nft" <<'RULES'
 #!/usr/sbin/nft -f
-# gull's firewall. Five gaps are left to fill: ____
+# The firewall of gull. Replace each ____ with the right text.
 
 flush ruleset
 
@@ -47,27 +47,27 @@ table inet filter {
   chain input {
     type filter hook input priority filter; policy ____;
 
-    # 1. What belongs to a connection that gull knows
+    # 1. Packets of connections that already exist
     ct state vmap { established : accept, related : accept,
                     invalid : drop }
 
-    # 2. What gull sends to itself
+    # 2. Packets that gull sends to itself
     ____
 
-    # 3. Ping, up to five a second
+    # 3. Ping, at most five times per second
     icmp type echo-request limit rate 5/second accept
 
-    # 4. How neighbours find each other in IPv6
+    # 4. Messages that IPv6 needs to find other computers
     icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert,
                   nd-router-advert } accept
 
-    # 5. SSH, for trusted computers only
+    # 5. SSH, only for the computers in the list trusted
     ____
 
-    # 6. The page, for everybody
+    # 6. The page of the station, for everybody
     ____
 
-    # 7. Write down what is left, five lines a minute
+    # 7. A message about each other packet, at most five per minute
     limit rate 5/minute log prefix "dropped: "
   }
 

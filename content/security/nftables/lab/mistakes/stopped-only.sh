@@ -1,4 +1,4 @@
-# fails at: gull: nobody listens on port 9100 any more
+# fails at: gull: the service on port 9100 is switched off
 # Stopped, and not disabled. At the next start of gull it is back.
 systemctl stop metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.3 }/' -e 's/policy ____/policy drop/' \

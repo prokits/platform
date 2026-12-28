@@ -1,4 +1,4 @@
-# fails at: gull: when the service loads the file anew, nothing changes
+# fails at: gull: the service can load the file
 # The file is a link to the one in the home directory. nft follows it, and the service may not.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.3 }/' -e 's/policy ____/policy drop/' \

@@ -1,4 +1,4 @@
-# fails at: desk: ping works, and the page has its reading
+# fails at: desk: ping works, and the page shows a reading
 # Ping was taken for something dangerous. Now nobody can ask whether gull is up.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.3 }/' -e 's/policy ____/policy drop/' \

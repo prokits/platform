@@ -1,4 +1,4 @@
-# fails at: gull: `nftables.service` loads the file whenever gull starts
+# fails at: gull: `nftables.service` is enabled
 # Everything works until gull starts again. Debian has the service switched off.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.3 }/' -e 's/policy ____/policy drop/' \

@@ -1,4 +1,4 @@
-# fails at: gull: the kernel has what the file says
+# fails at: gull: the kernel uses the rules from the file
 # The timer was not stopped, and has taken the rules back. The file is in place and enabled.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.3 }/' -e 's/policy ____/policy drop/' \

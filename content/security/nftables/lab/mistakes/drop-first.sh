@@ -1,4 +1,4 @@
-# fails at: gull: it gets answers to what it asks, and its programs reach each other
+# fails at: gull: it receives answers, and its programs reach each other
 # The rule for known connections stands below a `drop`, and is never asked.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.3 }/' -e 's/policy ____/policy drop/' \

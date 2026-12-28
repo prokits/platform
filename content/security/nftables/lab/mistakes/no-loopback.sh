@@ -1,4 +1,4 @@
-# fails at: gull: it gets answers to what it asks, and its programs reach each other
+# fails at: gull: it receives answers, and its programs reach each other
 # Without the rule for `lo` nginx cannot ask the API. The page opens and has no data.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.3 }/' -e 's/policy ____/policy drop/' \

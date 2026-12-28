@@ -1,4 +1,4 @@
-# fails at: desk: SSH lets a new connection in
+# fails at: desk: a new SSH connection works
 # One digit too many. The form is right, so nft takes it, and connections that were open go on.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.30 }/' -e 's/policy ____/policy drop/' \

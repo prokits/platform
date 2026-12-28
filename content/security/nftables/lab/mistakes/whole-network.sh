@@ -1,4 +1,4 @@
-# fails at: 10.20.0.66: the page answers, SSH and port 9100 do not
+# fails at: 10.20.0.66: it can reach the page, but not SSH
 # The whole network is trusted, and 10.20.0.66 is in it.
 systemctl disable --now metrics-test
 sed -e 's|{ ____ }|{ 10.20.0.0/24 }|' -e 's/policy ____/policy drop/' \

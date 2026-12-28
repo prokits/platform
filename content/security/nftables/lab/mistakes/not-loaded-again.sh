@@ -1,4 +1,4 @@
-# fails at: gull: the kernel has what the file says
+# fails at: gull: the kernel uses the rules from the file
 # The file was mended after it had been loaded. `enable --now` does nothing for a service that is active already.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.30 }/' -e 's/policy ____/policy drop/' \

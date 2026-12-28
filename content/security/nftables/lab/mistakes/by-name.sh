@@ -1,4 +1,4 @@
-# fails at: gull: `/etc/nftables.conf` has your rules, and can be loaded again and again
+# fails at: gull: `/etc/nftables.conf` contains your rules
 # Names in the rules. Loaded by hand it works, because gull can ask the name server then.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ desk.station.internal }/' -e 's/policy ____/policy drop/' \

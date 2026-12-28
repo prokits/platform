@@ -1,4 +1,4 @@
-# fails at: gull: `/etc/nftables.conf` has your rules, and can be loaded again and again
+# fails at: gull: `/etc/nftables.conf` contains your rules
 # One gap was overlooked, and the file copied without asking nft.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.3 }/' -e 's/policy ____/policy drop/' \

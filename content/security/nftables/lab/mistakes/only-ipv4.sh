@@ -1,4 +1,4 @@
-# fails at: gull: the rules hold for IPv6 too
+# fails at: gull: the rules also work for IPv6
 # `ip` in place of `inet`. For IPv6 there is no rule at all, and sshd listens there too.
 systemctl disable --now metrics-test
 sed -e 's/{ ____ }/{ 10.20.0.3 }/' -e 's/policy ____/policy drop/' \
