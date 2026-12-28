@@ -1,121 +1,53 @@
-answer_list() {
-  printf '%s\n' 08 12 19 | (
-    while read -r d; do
-      echo "$d"
-      cat >/dev/null
+answer_missing() {
+  comm -23 <(dpkg-query -W -f '${Package}\n' | sort) <(sort "$HOME_L/redirect/new-server.txt") | wc -l
+}
+
+answer_sent() {
+  # The script as it is at the beginning: `deliver` takes the rest of the list.
+  printf '%s\n' west east 'north pier' 'south pier' harbour | {
+    while read -r station; do
+      cat > /dev/null
+      echo "$station"
     done
-  ) | wc -l
+  } | wc -l
 }
 
-tmp_names() {
-  find /tmp -user "$L" -print0 | sort -z
-}
+check_send() {
+  local dir=$HOME_L/redirect tmp out err status=0 station missing=()
+  local list=(lighthouse 'west pier' ferry island 'old mole' bridge)
+  stage "The script runs"
+  [[ -f $dir/send-all ]] || fail "There is no file \`~/redirect/send-all\` any more. Reset the machine to get it back."
+  as "$L" test -x "$dir/send-all" ||
+    fail "You may not run the file \`~/redirect/send-all\`. Give it the permission with \`chmod u+x ~/redirect/send-all\`."
+  tmp=$(mktemp -d) || fail "The check could not create a directory for its test. Press the button again after a moment."
+  trap "rm -f -- '$tmp'/redirect/{send-all,deliver,stations.txt} '$tmp'/{out,err}; rmdir -- '$tmp/redirect' '$tmp'" EXIT
 
-run_days() {
-  local expected=$1 status=0
-  shift
-  as "$L" timeout --kill-after=1 20 "$script" "$@" </dev/null \
-    > "$work/out" 2> "$work/err" || status=$?
-  case $status in
-    124|137) fail "The run with \`$*\` did not finish in 20 seconds." ;;
-  esac
-  (( status == expected )) ||
-    fail "With \`$*\` the status was $status, expected $expected."
-  if (( expected )); then
-    [[ ! -s $work/out ]] ||
-      fail "With \`$*\` there was output on standard output."
-    [[ -s $work/err ]] ||
-      fail "With \`$*\` there was no message on standard error."
-  else
-    [[ -s $work/out ]] ||
-      fail "With \`$*\` there was nothing on standard output."
-    [[ ! -s $work/err ]] ||
-      fail "With \`$*\` there was a message on standard error."
-  fi
-}
+  # A home directory of its own, with another list and with the original `deliver`.
+  mkdir "$tmp/redirect"
+  cp "$dir/send-all" "$tmp/redirect/send-all"
+  printf '%s\n' "${list[@]}" > "$tmp/redirect/stations.txt"
+  cat > "$tmp/redirect/deliver" <<'SCRIPT'
+#!/bin/bash
+cat > /dev/null
+echo "The report was sent to $1."
+SCRIPT
+  chmod 755 "$tmp" "$tmp/redirect" "$tmp"/redirect/{send-all,deliver}
+  (cd "$tmp/redirect" && as "$L" env HOME="$tmp" timeout --kill-after=1 15 ./send-all) \
+    </dev/null >"$tmp/out" 2>"$tmp/err" || status=$?
+  out=$(<"$tmp/out")
+  err=$(<"$tmp/err")
+  ((status != 124 && status != 137)) ||
+    fail "The check started your script, and it was still running after 15 seconds. Perhaps a command in it waits for input."
+  [[ $out ]] ||
+    fail "The check started your script with a list of ${#list[@]} stations, and it did not send any report. The message was: \`${err:0:160}\`"
 
-compare_hours() {
-  local problem
-  stage "A row for every hour"
-  note "Comparing $1 with $2."
-  run_days 0 "$1" "$2"
-  problem=$(awk '
-    NF != 3 {
-      print "Line " NR " has " NF " fields, expected three."
-      bad=1; exit
-    }
-    $1 !~ /^[0-9][0-9]$/ || $1+0 != NR-1 {
-      printf "Line %d starts with `%s`, expected %02d.",NR,$1,NR-1
-      bad=1; exit
-    }
-    END {if (!bad && NR != 24) print "The report has " NR " lines."}
-  ' "$work/out") || fail "Cannot read the hourly report."
-  [[ -z $problem ]] || fail "$problem"
-
-  stage "Hourly means in argument order"
-  # Key by input number and hour, independently of the learner's join.
-  problem=$(awk -F, '
-    FNR == 1 {day++; next}
-    {
-      h=substr($1,12,2)+0
-      sum[day,h]+=$2
-      n[day,h]++
-    }
-    END {
-      for (h=0; h<24; h++) {
-        getline row < report
-        split(row,field," ")
-        for (d=1; d<=2; d++) {
-          got=field[d+1]
-          if (n[d,h]) {
-            want=sprintf("%.1f",sum[d,h]/n[d,h])
-            diff=got-want
-            if (got ~ /^[+]?[0-9]+([.][0-9]+)?$/ &&
-                diff>=-0.100001 && diff<=0.100001) continue
-          } else {
-            want="-"
-            if (got==want) continue
-          }
-          printf "Hour %02d, day %d: got `%s`, expected `%s`.",
-            h,d,got,want
-          exit
-        }
-      }
-    }
-  ' report="$work/out" "$READINGS/$1.csv" "$READINGS/$2.csv") ||
-    fail "The daily files could not be compared with the report."
-  [[ -z $problem ]] || fail "$problem"
-}
-
-check_compare() {
-  local script="$HOME_L/bin/compare-days" other extra
-  local days=(2026-12-{01..07} 2026-12-{09..11} 2026-12-{13..28})
-  other=${days[RANDOM % ${#days[@]}]}
-  stage "An executable in ~/bin"
-  [[ -f $script ]] || fail 'There is no file `~/bin/compare-days`.'
-  as "$L" test -x "$script" || fail 'Learner cannot run `compare-days`.'
-  cd /var/tmp || fail 'Cannot enter `/var/tmp`.'
-  work=$(mktemp -d /run/compare.XXXXXX) || fail "Cannot capture output."
-  trap 'rm -f -- "$work"/{out,err,before}; rmdir -- "$work"' EXIT
-  tmp_names > "$work/before"
-
-  stage "Help on standard output"
-  run_days 0 --help
-  grep -q '[[:alnum:]]' "$work/out" || fail "The help contains no text."
-
-  compare_hours "$other" 2026-12-12
-  compare_hours 2026-12-12 "$other"
-
-  stage "Wrong arguments and a missing daily file"
-  run_days 2 "$other"
-  run_days 2 2026-02-30 "$other"
-  run_days 1 "$other" 2026-11-29
-
-  stage "No new files in /tmp"
-  if IFS= read -r -d '' extra < <(
-    comm -z -13 "$work/before" <(tmp_names)
-  ); then
-    fail "The script left \`$extra\` in /tmp."
-  fi
-
+  stage "Every station gets the report"
+  for station in "${list[@]}"; do
+    grep -qxF "The report was sent to $station." <<< "$out" || missing+=("$station")
+  done
+  ((${#missing[@]} == 0)) ||
+    fail "The check used a list of its own with ${#list[@]} stations. These stations did not get a report: \`$(IFS=,; echo "${missing[*]}")\`. The script printed: \`${out:0:160}\`"
+  (($(wc -l <<< "$out") == ${#list[@]})) ||
+    fail "All the stations got the report, but some of them more than once. The script printed: \`${out:0:240}\`"
+  note "The check ran your script with a list of its own that contains six other stations."
 }
