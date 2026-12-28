@@ -1,4 +1,4 @@
-# fails at: gull: nothing else is in it
+# fails at: gull: the file contains no other packets
 # No filter. The ping before the visit is in the file, and the search for hardware addresses.
 tcpdump -ni eth0 -w "$HOME_L/http.pcap" > /dev/null < /dev/null 2> /run/capture.log &
 wait_for 20 grep -q 'listening on' /run/capture.log

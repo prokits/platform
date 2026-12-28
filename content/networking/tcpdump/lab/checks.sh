@@ -12,17 +12,8 @@ answer_port() {
   tcpdump -nr "$FILE" src host 10.20.0.3 and dst port 80 2> /dev/null | sed -E 's/.* 10\.20\.0\.3\.([0-9]+) > .*/\1/' | sort -u
 }
 
-# How many packets desk sent to gull.
-answer_sent() {
-  [[ -s $FILE ]] || { echo "there is no packet in ~/http.pcap on gull"; return; }
-  tcpdump -nr "$FILE" src host 10.20.0.3 and dst host 10.20.0.2 2> /dev/null | wc -l
-}
-
 # The packets of the file, one to a line. Something can follow: a filter, or options.
 packets() { tcpdump -nn -r "$FILE" "$@" 2> /dev/null; }
-
-# "1 packet", "3 packets"
-packets_of() { echo "$1 packet$( (($1 == 1)) || echo s)"; }
 
 # What kinds of packets come on standard input, and how many of each: "4 of DNS, 2 of ARP".
 kinds() {
@@ -43,69 +34,69 @@ kinds() {
 
 check_capture() {
   local about first other pid state all visits ports port ends text asked status sizes rest
-  stage "gull: \`~/http.pcap\` is a capture"
+  stage "gull: \`~/http.pcap\` contains packets"
   if [[ ! -e $FILE ]]; then
     # ping.pcap is the example in the lesson's text.
     other=$(find /home /root /tmp /var/tmp /srv -name '*.pcap*' ! -name ping.pcap 2> /dev/null | head -n 1)
-    [[ -z $other ]] || fail "gull has no file \`~/http.pcap\`. There is one called \`${other/#$HOME_L/\~}\`."
-    [[ -z $ON_DESK ]] || fail "gull has no file \`~/http.pcap\`. There is \`${ON_DESK/#$HOME_L/\~}\` on desk, and that is another computer with a home directory of its own."
-    fail "gull has no file \`~/http.pcap\`."
+    [[ -z $other ]] || fail "The file \`~/http.pcap\` does not exist on gull. But there is a file \`${other/#$HOME_L/\~}\`. If this is your recording, rename it with \`mv\`."
+    [[ -z $ON_DESK ]] || fail "The file \`~/http.pcap\` does not exist on gull. You have made a recording on desk, \`${ON_DESK/#$HOME_L/\~}\`, but it should be on gull. Run \`tcpdump\` in the tab gull, and \`curl\` in the tab desk."
+    fail "The file \`~/http.pcap\` does not exist on gull yet. Start \`sudo tcpdump -ni eth0 -w ~/http.pcap port 80\` there, and then get the page on desk."
   fi
-  [[ -f $FILE ]] || fail "\`~/http.pcap\` on gull is not a file."
+  [[ -f $FILE ]] || fail "On gull, \`~/http.pcap\` is not an ordinary file. Remove it, and make the recording again."
   if [[ ! -s $FILE ]]; then
     pid=$(pgrep -x tcpdump | head -n 1)
-    [[ -n $pid ]] || fail "\`~/http.pcap\` is empty: 0 bytes. tcpdump has not even written the beginning of a capture into it."
+    [[ -n $pid ]] || fail "The file \`~/http.pcap\` is completely empty. Make the recording again with \`tcpdump\` and the option \`-w\`."
     state=$(awk '/^State/ { print $2 }' "/proc/$pid/status")
-    [[ $state != T ]] || fail "\`~/http.pcap\` is still empty. tcpdump, process $pid, has been halted with \`Ctrl+Z\`. It has not ended, and what it has collected is still in its memory."
-    fail "\`~/http.pcap\` is still empty. tcpdump, process $pid, is still running, and what it has collected is in its memory."
+    [[ $state != T ]] || fail "The file \`~/http.pcap\` is still empty. You have stopped \`tcpdump\` with \`Ctrl+Z\`, so it is only sleeping, and the packets are still in its memory. Run \`fg\`, and then press \`Ctrl+C\`."
+    fail "The file \`~/http.pcap\` is still empty, because \`tcpdump\` is still running and keeps the packets in its memory. Press \`Ctrl+C\` in the terminal of gull, or run \`sudo pkill tcpdump\`."
   fi
   if ! about=$(tcpdump -nr "$FILE" -c 1 2>&1 > /dev/null); then
     first=$(head -c 300 "$FILE" | tr -d '\0' | head -n 1)
     [[ $first != *" IP"* && $first != *ARP* ]] ||
-      fail "\`~/http.pcap\` holds text: the lines that tcpdump shows to people. The packets themselves are not in it, and tcpdump cannot read it back."
-    fail "\`~/http.pcap\` is no capture. tcpdump says: \`${about##*tcpdump: }\`"
+      fail "The file \`~/http.pcap\` contains the text that \`tcpdump\` prints on the screen, and not the packets themselves. So \`tcpdump\` cannot read it again. Use the option \`-w\` instead of \`>\`."
+    fail "\`tcpdump\` cannot read the file \`~/http.pcap\`. It says: \`${about##*tcpdump: }\`. Make the recording again with the option \`-w\`."
   fi
   [[ $about == *EN10MB* ]] ||
-    fail "The packets in \`~/http.pcap\` do not come from \`eth0\`, but from \`any\`, all cards at once. tcpdump leaves the Ethernet header out there."
+    fail "The packets in \`~/http.pcap\` were not recorded on \`eth0\`, but on all interfaces together. Such a recording does not contain the Ethernet frames. Use \`-i eth0\` instead of \`-i any\`."
   all=$(packets)
   [[ -n $all ]] ||
-    fail "\`~/http.pcap\` is a capture without a packet. Nothing that fits the filter came by, or tcpdump was stopped before the kernel had handed it over."
+    fail "The recording \`~/http.pcap\` does not contain any packets. Either nobody opened the page while \`tcpdump\` was running, or you stopped it too early. Get the page on desk while it is running, and wait two seconds before you press \`Ctrl+C\`."
 
-  stage "gull: one visit from desk is in it"
+  stage "gull: the file contains one visit from desk"
   visits=$(packets 'src host 10.20.0.3 and dst host 10.20.0.2 and dst port 80 and tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn')
   ports=$(sed -E 's/.* 10\.20\.0\.3\.([0-9]+) > .*/\1/' <<< "$visits" | sort -un | paste -sd ' ')
   if [[ -z $visits ]]; then
     first=$(packets 'dst port 80 and tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn' | head -n 1 | awk '{ sub(/\.[0-9]+$/, "", $3); print $3 }')
     [[ $first != 127.* && $first != 10.20.0.2 ]] ||
-      fail "The visit in the file does not come from desk. It comes from $first, so from gull itself."
+      fail "The visit in the file comes from $first, so from gull itself. Run \`curl http://gull/\` in the tab desk."
     [[ -z $(packets 'host 10.20.0.3 and port 80') ]] ||
-      fail "The file begins in the middle of a visit: there are packets between desk and port 80, and no \`[S]\` from desk."
-    fail "There is no packet from desk to port 80 in the file. It has $(kinds <<< "$all")."
+      fail "The file begins in the middle of a visit, because the first packet with \`[S]\` from desk is missing. Start \`tcpdump\` first, and then run \`curl\` on desk."
+    fail "The file does not contain any packets from desk to port 80. It contains these packets: $(kinds <<< "$all"). Use the filter \`port 80\`, and get the page on desk while \`tcpdump\` is running."
   fi
   [[ $ports != *' '* ]] ||
-    fail "There are $(wc -w <<< "$ports") visits in the file, from desk's ports ${ports// /, }."
+    fail "The file contains $(wc -w <<< "$ports") visits, because desk has used the ports ${ports// /, }. Make the recording again, and run \`curl\` only once."
   port=$ports
 
-  stage "gull: the visit is whole, from the first \`SYN\` to the last \`FIN\`, with the page"
+  stage "gull: the visit is complete"
   text=$(packets -A "src host 10.20.0.2 and port $port" | tr -d '\0')
   status=$(grep -aoE -m 1 'HTTP/1\.[01] [0-9]{3} .*' <<< "$text" | tr -d '\r')
   asked=$(packets -A "src host 10.20.0.3 and port $port" | tr -d '\0' | grep -aoE -m 1 '[A-Z]{3,7} /[^ ]* HTTP/1\.[01]')
   # How many bytes of each packet were kept, if not all of them.
   sizes=$(sed -nE 's/.*capture length ([0-9]+).*|.*snapshot length ([0-9]+).*/\1\2/p' <<< "$about" | head -n 1)
   if [[ -n $sizes ]] && ((sizes < 600)); then
-    fail "tcpdump has kept only the first $sizes bytes of each packet. The page is not in the file."
+    fail "\`tcpdump\` has only saved the first $sizes bytes of each packet, so the page is not complete. Leave out the option \`-s\`."
   fi
   ends="$(packets "src host 10.20.0.3 and port $port and tcp[tcpflags] & tcp-fin != 0" | wc -l) $(packets "src host 10.20.0.2 and port $port and tcp[tcpflags] & tcp-fin != 0" | wc -l)"
   [[ -n $status ]] ||
-    fail "The file ends before gull has answered. Its last packet has the flags \`$(packets "port $port" | tail -n 1 | grep -oE '\[[^]]*\]' | head -n 1)\`."
-  [[ $asked != HEAD* ]] || fail "desk has asked with \`HEAD\`. That gets the header of the answer, and not the page."
-  [[ $status == *' 200 '* ]] || fail "desk has asked for \`${asked:-?}\`, and gull's answer is \`$status\`. That is not the page."
+    fail "The recording ends before gull has sent the page. Let \`tcpdump\` run until \`curl\` has printed the page, wait two seconds, and leave out the option \`-c\`. The last packet in the file has the flags \`$(packets "port $port" | tail -n 1 | grep -oE '\[[^]]*\]' | head -n 1)\`."
+  [[ $asked != HEAD* ]] || fail "desk has only asked for the header of the answer, with \`HEAD\`, and not for the page. Run \`curl http://gull/\` without the option \`-I\`."
+  [[ $status == *' 200 '* ]] || fail "desk has sent the request \`${asked:-?}\`, and gull has answered \`$status\`. This is not the page of the station. Run \`curl http://gull/\` on desk."
   [[ $text == *'</html>'* || $text == *'Content-Encoding: gzip'* ]] ||
-    fail "desk has asked for \`${asked:-?}\`. The answer in the file is not the station's page."
+    fail "desk has sent the request \`${asked:-?}\`, but the answer is not the page of the station. Run \`curl http://gull/\` on desk."
   [[ $ends != *0* ]] ||
-    fail "The file ends before the connection does. Its last packet has the flags \`$(packets "port $port" | tail -n 1 | grep -oE '\[[^]]*\]' | head -n 1)\`, and $([[ $ends == 0* ]] && echo desk || echo gull) has not sent its \`FIN\` yet."
+    fail "The recording ends before the connection is closed. Wait two seconds before you press \`Ctrl+C\`. The last packet in the file has the flags \`$(packets "port $port" | tail -n 1 | grep -oE '\[[^]]*\]' | head -n 1)\`, and $([[ $ends == 0* ]] && echo desk || echo gull) has not sent its \`FIN\` yet."
 
-  stage "gull: nothing else is in it"
+  stage "gull: the file contains no other packets"
   rest=$(packets "not (host 10.20.0.3 and host 10.20.0.2 and tcp port $port)")
-  [[ -z $rest ]] || fail "Besides the visit the file has $(packets_of "$(wc -l <<< "$rest")") that $( (($(wc -l <<< "$rest") == 1)) && echo does || echo do) not belong to it: $(kinds <<< "$rest")."
+  [[ -z $rest ]] || fail "The file also contains packets that do not belong to the visit: $(kinds <<< "$rest"). Use the filter \`port 80\`, so that \`tcpdump\` only records the packets of the web server."
 }
