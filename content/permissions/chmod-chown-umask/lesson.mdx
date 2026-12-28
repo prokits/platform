@@ -2,90 +2,42 @@
 
 <Step>
 
-An archive has unpacked into `~/release` with the wrong permissions. You own the documentation directory. Can you enter it?
+The directory `~/release` in your home directory contains a small package: a few sample readings, two scripts and a key. Later, the package will be copied to a place where everybody who works on gull can use it. But something went wrong when it was packed, and most of the permissions are not right.
 
-<Try>Try `cd`, then inspect the directory from its parent.</Try>
+In this lesson you learn the commands that change permissions, owners and groups. You use them to repair the package, one part after the other.
+
+<Try>Go to the package with `cd ~/release`, and list it with `ls -l`. Look at the permissions in the first column.</Try>
+
+<AnnotatedOutput
+  prompt="learner@gull:~/release$"
+  command="ls -l"
+  output={`total 20
+drw-r--r-- [...] «docs:docs»
+-rw-r--r-- [...] «first:first.sh»
+drwxr-xr-x [...] «keys:keys»
+-rw-r--r-- [...] «last:last.sh»
+-rw-rw-rw- [...] «readme:README.txt»`}
+  parts={{
+    docs: { label: "The readings", note: "This directory contains the file `sample.txt` with three readings." },
+    first: { label: "A script", note: "It should print the first reading, but nobody can run it at the moment." },
+    keys: { label: "A key", note: "This directory contains a private key. Such a key must be kept secret." },
+    last: { label: "Another script", note: "It should print the last reading." },
+    readme: { label: "A short text", note: "It says what the package contains." },
+  }}
+/>
+
+Now try to go into the directory `docs`:
 
 ```console
-learner@gull:~$ cd ~/release/docs
--bash: cd: /home/learner/release/docs: Permission denied
-learner@gull:~$ cd ~/release
-learner@gull:~/release$ stat -c '%A %a %U:%G %n' . docs
-drwxr-xr-x 755 learner:learner .
-drw-r--r-- 644 learner:learner docs
+learner@gull:~/release$ cd docs
+-bash: cd: docs: Permission denied
 ```
 
-In a `chmod` change, `u` selects the owner, `g` the group and `o` others. `+` adds a permission.
+You own the directory `docs`, and you still cannot go into it. The three characters for the owner are `rw-`, so the `x` is missing.
 
-<Quiz>
+<MachineAnswer compute="open_to_all" kind="text" hint="For all other users, the last three characters of the first column count. Look for the line that has a w among them." explain="The permissions of `README.txt` are `-rw-rw-rw-`, so everybody may change this file. Somebody could delete its contents or write something wrong into it. You will repair this in the next step.">
 
-You run `chmod u+x docs`. Who gains permission to enter?
-
-<Option feedback="A read bit is enough to list names, not to search the directory. `u+x` leaves both `r--` triples alone.">Everyone who can list it</Option>
-<Option correct>Only the owner</Option>
-<Option feedback="On a directory, execute means search. The shell needs that bit to enter it.">No one, because a directory cannot run</Option>
-
-<Explain>
-
-`u+x` changes `rw-` to `rwx` in the first triple. Both other triples stay `r--`.
-
-</Explain>
-
-</Quiz>
-
-</Step>
-
-<Step>
-
-## Change one bit
-
-<Try>Make the change, enter `docs` and come back. Read `first.sh` before running it. Watch its owner bits as you grant yourself execute permission.</Try>
-
-```bash
-chmod u+x docs
-cd docs; ls; cd ..
-cat first.sh
-chmod u+x first.sh
-./first.sh
-```
-
-<PermissionBits path="/home/learner/release/first.sh" people={["learner","pat"]} question={{ who: "learner", what: "execute" }} />
-
-The script prints the first sample reading. Check what else needs attention:
-
-```bash
-stat -c '%a %n' * docs/* keys/*
-```
-
-`README.txt` is writable by all three classes. Run `chmod go-w README.txt` to remove write from group and others. `=` replaces a triple: `chmod o= last.sh` clears all rights for others. Try it and repeat `stat`. Letters leave the classes you didn't name alone.
-
-</Step>
-
-<Step>
-
-## Set all nine bits
-
-Each digit of an <Term def="A number written with digits 0 to 7. Each digit represents three bits.">octal</Term> mode is a sum. Add `4` for read, `2` for write and `1` for execute. For `755`:
-
-| Owner | Group | Others |
-|---|---|---|
-| `rwx` | `r-x` | `r-x` |
-| 4 + 2 + 1 | 4 + 1 | 4 + 1 |
-
-<Try>Give everyone search on `docs` but keep write for yourself. Remove the stray execute bits from its text file.</Try>
-
-```bash
-chmod 755 docs
-chmod 644 docs/sample.txt
-stat -c '%a %n' docs docs/*
-stat -c %a ~
-```
-
-Use a number when you know the entire result. `644` means `rw-r--r--`, whatever was set before.
-
-<MachineAnswer compute="home-mode" hint="The last command inspects your home, not the current directory." explain="The path to the release matters. The check later starts inside `release` so you need not open your home to anyone.">
-
-What octal mode does your home directory have?
+One of these files may be changed by every user on gull. What is its name?
 
 </MachineAnswer>
 
@@ -93,41 +45,197 @@ What octal mode does your home directory have?
 
 <Step>
 
-## Directories and files in one pass
+## Changing permissions with letters
 
-`chmod --recursive`, or `-R`, visits the whole tree. Try it on `docs` alone. Capital `X` grants execute on directories and on files with at least one execute bit already set.
+You know `chmod` from the last lesson. The change that you write after it has three parts:
 
-<Try>Compare the two listings. Does `X` undo the damage after `755`?</Try>
+<CommandParts
+  parts={[
+    { text: "chmod" },
+    { text: "go", label: "Who", note: "`u` is the owner, `g` is the group, `o` stands for all others, and `a` for all three. You can write several letters together. Here the change is for the group and the others." },
+    { text: "-", label: "How", note: "`-` takes permissions away and `+` adds them. `=` gives exactly the permissions that you write, and takes away all others." },
+    { text: "w", label: "What", note: "One or more of the letters `r`, `w` and `x`." },
+    { text: "README.txt", label: "Which file", note: "You can write several files or directories here." },
+  ]}
+/>
 
-```bash
-chmod -R u=rwX,go=rX docs
-stat -c '%a %n' docs docs/*
-chmod -R 755 docs
-chmod -R u=rwX,go=rX docs
-stat -c '%a %n' docs docs/*
+With letters you change only what you name. Everything else stays as it was. For example, this command does not touch the `r` of anybody.
+
+<Try>Take the `w` away from the group and the others, so that only you can change `README.txt`. Then give yourself the `x` that is missing for `docs`.</Try>
+
+```console
+learner@gull:~/release$ chmod go-w README.txt
+learner@gull:~/release$ ls -l README.txt
+-rw-r--r-- 1 learner learner 203 Dec 29 09:00 README.txt
+learner@gull:~/release$ chmod u+x docs
+learner@gull:~/release$ ls -ld docs
+drwxr--r-- 2 learner learner 4096 Dec 29 09:00 docs
+learner@gull:~/release$ ls docs
+sample.txt
 ```
 
-The first pass leaves `sample.txt` at `644`. The blanket `755` marks it executable, so the next `X` keeps it executable. It cannot tell a text file from a script.
+<Quiz>
 
-To change directories alone, try `find docs -type d -exec chmod 755 {} +`. `find` supplies batches of directory names in place of `{}`.
+Who can go into the directory `docs` now?
 
-<Reveal label="What if chmod itself loses execute permission?">
+<Option feedback="Others have an r, so they can read the list of names. To go into a directory, they need an x.">Everybody who can list it</Option>
+<Option correct>Only you</Option>
+<Option feedback="For a directory, x does not mean that something is run. It means that you may go through the directory.">Nobody, because a directory cannot be run</Option>
 
-Try this on a **copy** in your home, never the installed command.
+<Explain>
 
-```bash
-mkdir -p ~/modes
-cd ~/modes
-cp /usr/bin/chmod mychmod
-chmod -x mychmod
-./mychmod +x mychmod
-/lib/ld-linux.so.2 \
-  ./mychmod +x mychmod
-ls -l mychmod
-cd ~/release
+The letter `u` in `u+x` stands for the owner. So only the first three characters changed, from `rw-` to `rwx`. For the group and for all others they are still `r--`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Making a script runnable
+
+The package contains two scripts. A script is a text file with commands. The first line of `first.sh` says which program should run these commands, here `/bin/sh`. The second line prints the first sample reading.
+
+To start a program in the current directory, you write `./` in front of its name. But this script does not start:
+
+```console
+learner@gull:~/release$ cat first.sh
+#!/bin/sh
+head -1 docs/sample.txt
+learner@gull:~/release$ ./first.sh
+-bash: ./first.sh: Permission denied
 ```
 
-Direct execution fails with `Permission denied`. On this 32-bit machine `/lib/ld-linux.so.2` is the program that loads dynamically linked executables. You run the loader and give it the readable copy as an argument. The copy restores its own execute bits.
+Linux does not decide by the ending `.sh` whether a file is a program. It looks at the permission `x`, and this file has none.
+
+<Try>Find the `x` of the owner in the tool below. Then run `chmod u+x first.sh` in the terminal, and watch how the tool changes. After that, start the script again.</Try>
+
+<PermissionBits path="/home/learner/release/first.sh" people={["learner","pat"]} question={{ who: "learner", what: "execute" }} />
+
+```console
+learner@gull:~/release$ chmod u+x first.sh
+learner@gull:~/release$ ./first.sh
+09:00  wind 12 kn
+```
+
+The tool reads the permissions of your real file every second. If you click on a letter in the tool, you see what would happen, but your file does not change.
+
+A user who wants to run a script needs `r` as well as `x`, because the program `/bin/sh` has to read the commands in it. A program that is not a text file, such as `/usr/bin/ls`, needs only `x`.
+
+</Step>
+
+<Step>
+
+## Writing permissions as a number
+
+In many instructions you see `chmod` with a number instead of letters, for example `chmod 755 docs`. Each digit stands for one set of three characters. To get the digit, you add up the numbers of the permissions: `r` is 4, `w` is 2 and `x` is 1.
+
+<CommandParts
+  parts={[
+    { text: "chmod" },
+    { text: "7", label: "Owner", note: "4 + 2 + 1 = 7, so the owner gets `rwx`." },
+    { text: "5", label: "Group", note: "4 + 1 = 5, so the group gets `r-x`." },
+    { text: "5", label: "Others", note: "4 + 1 = 5, so all others get `r-x` too." },
+    { text: "docs" },
+  ]}
+/>
+
+The largest possible sum is 7, so you never see an 8 or a 9 here. Numbers that use only the digits from 0 to 7 are called <Term def="Numbers that are written only with the digits 0 to 7. One such digit has room for exactly three permissions, which can each be given or missing.">octal numbers</Term>. In practice, you will need these four nearly all the time:
+
+| Number | Letters | Used for |
+|---|---|---|
+| `644` | `rw-r--r--` | files that everybody may read |
+| `755` | `rwxr-xr-x` | directories and programs that everybody may use |
+| `600` | `rw-------` | private files |
+| `700` | `rwx------` | private directories |
+
+A number sets all nine permissions at once, no matter what they were before. So use a number when you know the complete result, and letters when you want to change only one thing.
+
+The `stat` command can print the permissions as a number. After the option `-c` you write what you want to see: `%a` stands for the number and `%n` for the name.
+
+<Try>Let everybody go into `docs`, and look at the numbers.</Try>
+
+```console
+learner@gull:~/release$ chmod 755 docs
+learner@gull:~/release$ stat -c '%a %n' docs first.sh
+755 docs
+744 first.sh
+```
+
+<MachineAnswer compute="home_mode" hint="Run stat -c %a ~ in the terminal. The sign ~ stands for your home directory." explain="The number 700 means `rwx------`. You may do everything in your home directory, and all other users may do nothing. This is why pat could not read your note in the last lesson.">
+
+Which number do the permissions of your home directory have?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Changing a whole directory
+
+With the option `-R`, `chmod` changes a directory and everything in it. The letter stands for "recursive". This is useful, but it is also the reason for a common mistake. Somebody runs `chmod -R 755` on a whole package, and then every text file looks like a program. This is what happened to the file in `docs`:
+
+```console
+learner@gull:~/release$ ls -l docs
+total 4
+-rwxr-xr-x 1 learner learner 54 Dec 29 09:00 sample.txt
+```
+
+Directories need an `x`, and text files should not have one. For this there is the capital letter `X`. It gives an `x` to directories, and to files that already have an `x` for somebody. All other files stay without it.
+
+<Try>Repair the text file first. Then close `docs` for everybody except you, and open it again. In the command `stat`, `%A` stands for the permissions as letters.</Try>
+
+```console
+learner@gull:~/release$ chmod a-x docs/sample.txt
+learner@gull:~/release$ chmod -R go= docs
+learner@gull:~/release$ stat -c '%A %n' docs docs/*
+drwx------ docs
+-rw------- docs/sample.txt
+learner@gull:~/release$ chmod -R go=rX docs
+learner@gull:~/release$ stat -c '%A %n' docs docs/*
+drwxr-xr-x docs
+-rw-r--r-- docs/sample.txt
+```
+
+The last `chmod` gave an `r` to the directory and to the file. Only the directory also got an `x`.
+
+<Quiz>
+
+Suppose a colleague has run `chmod -R 755 docs`, so `sample.txt` has an `x` again. Now they run `chmod -R u=rwX,go=rX docs`. Which permissions does `sample.txt` have after that?
+
+<Option feedback="This would be right if the file had no x before. But X keeps the x of a file that has one already.">`rw-r--r--`</Option>
+<Option correct>`rwxr-xr-x`</Option>
+<Option feedback="The part go=rX gives the group and the others at least an r.">`rwx------`</Option>
+
+<Explain>
+
+`chmod` cannot know whether a file is a text or a program. If a file has an `x`, `X` assumes that this is right. So `X` helps only as long as the permissions were right before.
+
+To repair such a directory, you can treat files and directories separately with `find`: `find docs -type f -exec chmod 644 {} +` changes all files, and with `-type d` and `755` you change all directories.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="What if chmod itself has lost its x?">
+
+This is an old question from job interviews. If nobody can run `chmod`, how do you give it its `x` back? You can try it with a **copy** in your home directory. Never do this with the real command.
+
+```console
+learner@gull:~/release$ mkdir -p ~/modes
+learner@gull:~/release$ cd ~/modes
+learner@gull:~/modes$ cp /usr/bin/chmod mychmod
+learner@gull:~/modes$ chmod -x mychmod
+learner@gull:~/modes$ ./mychmod +x mychmod
+-bash: ./mychmod: Permission denied
+learner@gull:~/modes$ /lib/ld-linux.so.2 ./mychmod +x mychmod
+learner@gull:~/modes$ cd ~/release
+```
+
+The file `/lib/ld-linux.so.2` is a program that loads most of the other programs on this computer. If you start it yourself and write the name of a program after it, it loads this program. For this it only has to **read** the file, so `r` is enough. In this way the copy can give itself the `x` back.
 
 </Reveal>
 
@@ -135,153 +243,245 @@ Direct execution fails with `Permission denied`. On this 32-bit machine `/lib/ld
 
 <Step>
 
-## A program that refuses a readable file
+## Why `777` is not a good solution
 
-`777` lets anyone who can reach a file overwrite its contents. Even `644` is too open for an SSH private key. `keys/example` is a public course example, never for a real login.
+If you search the web for "Permission denied", you will find the advice to run `chmod 777`. This gives all permissions to all users. The message disappears, but now everybody on the computer can change the file or replace it with something else.
 
-<Try>Ask `ssh-keygen` to print the public half (`-y`) of the key in this file (`-f`).</Try>
+Some programs even refuse to work with a file that is too open. A good example is a private key, which people use to log in to other computers without a password. You will create your own in <See item="ssh/ssh-keys" />. Whoever can read the private key of another person can log in as this person.
 
-```bash
-ssh-keygen -y -f keys/example
+The key in this package is only an example for the course. The command `ssh-keygen -y` reads a private key and prints the public key that belongs to it. After the option `-f` you write the name of the file.
+
+<Try>Run `ssh-keygen -y -f keys/example` and read the answer.</Try>
+
+<AnnotatedOutput
+  prompt="$"
+  command="ssh-keygen -y -f keys/example"
+  output={`[...]
+@         «what:WARNING: UNPROTECTED PRIVATE KEY FILE!»          @
+[...]
+«why:Permissions 0644 for 'keys/example' are too open.»
+[...]
+«result:This private key will be ignored.»
+[...]`}
+  parts={{
+    what: { label: "The problem", note: "The private key is not protected." },
+    why: { label: "The reason", note: "The number 644 means that all other users may read the file." },
+    result: { label: "The result", note: "The program does not use the key. The kernel would allow it, because you may read the file. It is the program that refuses." },
+  }}
+/>
+
+Only you should be able to read this key, and only you should be able to go into its directory. These are the numbers for private files and directories from the last step:
+
+```console
+learner@gull:~/release$ chmod 700 keys
+learner@gull:~/release$ chmod 600 keys/example
+learner@gull:~/release$ ssh-keygen -y -f keys/example
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBCF[...]
 ```
 
-Look for `UNPROTECTED PRIVATE KEY FILE!` and `This private key will be ignored.` The kernel lets you read it. The program refuses because the mode also grants others read access.
-
-```bash
-chmod go= keys
-chmod 600 keys/example
-ssh-keygen -y -f keys/example
-```
-
-Now you get a line starting with `ssh-ed25519`. The directory and the key each need their own protection.
+Now the program accepts the key and prints a long line that begins with `ssh-ed25519`. This is the public key.
 
 </Step>
 
 <Step>
 
-## Who may change the owner?
+## Changing the owner and the group
 
-<Try>Use a scratch file outside the release. Try to give it to pat, then change its group to one of yours.</Try>
+The other two things that decide about access are the owner and the group of a file. There is a command for each of them: `chown` stands for "change owner", and `chgrp` stands for "change group".
+
+<Try>Create an empty file in a new directory, and try to give it to pat. Then give it to the group `sudo`, to which you belong.</Try>
 
 ```console
-learner@gull:~/release$ cd; mkdir -p modes; cd modes
+learner@gull:~/release$ mkdir -p ~/modes
+learner@gull:~/release$ cd ~/modes
 learner@gull:~/modes$ touch f
 learner@gull:~/modes$ chown pat f
 chown: changing ownership of 'f': Operation not permitted
 learner@gull:~/modes$ chgrp sudo f
-learner@gull:~/modes$ stat -c '%U:%G' f
-learner:sudo
+learner@gull:~/modes$ ls -l f
+-rw-rw-r-- 1 learner sudo 0 Dec 29 09:00 f
 ```
 
-You can assign your file to a group you belong to. Giving it to another user requires privilege. Otherwise you could charge your files against someone else's disk quota.
+You may give your file to a group that you belong to. But you may not give it to another user, although it is yours. One reason is that many servers limit how much disk space each user may use. If you could give your files away, you could fill the space of somebody else.
 
-Run `sudo chown pat:pat f` as root to change both fields. If prompted, enter your own lab password, `gull-lab`. Wait for the shell prompt, check the new owner and group, then restore both.
+Only the administrator can change the owner of a file. This is needed quite often, for example when a file was created with `sudo` and belongs to `root`, but should belong to a normal user. With `chown` you can change the owner and the group together:
 
-```bash
-stat -c '%U:%G' f
-sudo chown learner:learner f
+<CommandParts
+  parts={[
+    { text: "sudo", label: "As administrator", note: "Runs the command as `root`. It may ask for your password, which is `gull-lab`." },
+    { text: "chown" },
+    { text: "pat", label: "New owner", note: "The user who should own the file." },
+    { text: ":" },
+    { text: "pat", label: "New group", note: "The group comes after the colon. If you write only the user, the group stays the same." },
+    { text: "f", label: "File", note: "You can write several files here. The option `-R` works as with `chmod`." },
+  ]}
+/>
+
+<Try>Give the file to pat and to the group `pat`. Check the result with `ls -l f`. Then take the file back.</Try>
+
+```console
+learner@gull:~/modes$ sudo chown pat:pat f
+learner@gull:~/modes$ ls -l f
+-rw-rw-r-- 1 pat pat 0 Dec 29 09:00 f
+learner@gull:~/modes$ sudo chown learner:learner f
 ```
 
 </Step>
 
 <Step>
 
-## Where does 664 come from?
+## Where the permissions of a new file come from
 
-<Try>In `~/modes`, trace the creation of `g`. Look for the mode immediately before the closing parenthesis.</Try>
+You never told `touch` which permissions the new file should have. So who chose `rw-rw-r--`? There are two answers, and you can see both.
 
-```bash
-umask
-strace -e trace=openat \
-  touch g 2>&1 | grep O_CREAT
-stat -c %a g
+First, the program asks for some permissions when it creates the file. With `strace`, which you know from <See item="filesystem/devices-proc-sys" />, you can watch how `touch` does this:
+
+<AnnotatedOutput
+  prompt="$"
+  command="strace -e trace=openat touch g"
+  output={`[...]
+openat(AT_FDCWD, «name:"g"», [...]|«create:O_CREAT»|[...], «mode:0666») = 3
+[...]`}
+  parts={{
+    name: { label: "File", note: "The file that `touch` wants to open." },
+    create: { label: "Create it", note: "`O_CREAT` means: create the file if it does not exist." },
+    mode: { label: "Permissions", note: "The permissions that the program asks for. `666` means `rw-rw-rw-`. An ordinary new file is not a program, so nobody asks for an `x`." },
+  }}
+/>
+
+Second, your shell has a setting that takes some of these permissions away. This setting is called the <Term def="A setting of each process. It names the permissions that new files and directories should not get.">umask</Term>. The command with the same name prints it:
+
+```console
+learner@gull:~/modes$ umask
+0002
 ```
 
-`touch` asks for `0666`. The process's <Term def="A set of permission bits to clear when creating a file or directory.">umask</Term> of `0002` clears write for others. That leaves `664`. On gull you have a group to yourself, so group write admits no extra users. Root's shell uses `0022`, leaving `644` for the same request. Check with `sudo sh -c umask`.
+The first digit is for three special permissions, which you will meet later in this chapter. The other three digits are for the owner, the group and the others. The 2 means that others should not get a `w`.
 
-```bash
-(
-  umask 027
-  touch h
-  mkdir private
-)
-stat -c '%a %n' g h private
-umask
-```
+| | Number | Letters |
+|---|---|---|
+| The program asks for | `666` | `rw-rw-rw-` |
+| The umask takes away | `002` | `-------w-` |
+| The new file gets | `664` | `rw-rw-r--` |
 
-Children inherit the mask. Parentheses confine `027` to a subshell. It clears group write and all bits for others. `h` gets `640`, **not** `637`: removing an absent execute bit changes nothing. `mkdir` requests `777` and gets `750`. The existing `g` stays unchanged.
+For a new directory, `mkdir` asks for `777`, so the result is `775`. The shell of `root` uses the umask `0022`, which also takes the `w` away from the group. This is why most files of `root` have the number 644.
 
 </Step>
 
 <Step>
 
-## Repair the release
+## Choosing a different umask
 
-<TaskCheck lab="release">
+If you want your new files to be more private, you can change the umask. The new value is valid for your shell and for all programs that you start from it, until you close the shell.
 
-In `~/release`, let everyone enter `release` and `docs`, set both `.txt` files to `644` and make both scripts runnable by you. Use ordinary bits, grant nobody else write access, and reserve `keys` and its readable, non-executable key for yourself alone.
+<Try>Set the umask to `027`, and create a file and a directory. Compare them with the file `g`, which you created before.</Try>
 
-</TaskCheck>
-
-The check starts inside `release` as `nobody` to test both texts and the private directory. Leave your home permissions alone.
-
-<Hints>
-
-<Hint>Which files still have an unwanted permission? Which script have you not run yet?</Hint>
-
-<Hint>From `~/release`, run `stat -c '%A %a %n' . * docs/* keys/*`. Check each directory before its contents. A script needs both read and execute.</Hint>
-
-<Hint>
-
-Restore directory access first. Set the text and script modes separately because `X` keeps any stray execute bits.
-
-```bash
-cd ~
-chmod 755 release
-cd release
-chmod 755 docs
-chmod 700 keys
-chmod 600 keys/example
-chmod 644 README.txt
-chmod 644 docs/sample.txt
-chmod 755 first.sh last.sh
+```console
+learner@gull:~/modes$ umask 027
+learner@gull:~/modes$ touch h
+learner@gull:~/modes$ mkdir private
+learner@gull:~/modes$ stat -c '%a %n' g h private
+664 g
+640 h
+750 private
+learner@gull:~/modes$ umask 002
 ```
 
-</Hint>
+The digits `027` mean: take nothing away from the owner, take `w` away from the group, and take everything away from the others.
 
-</Hints>
+Notice that `h` has the number 640. If you calculate 666 minus 027, you get 639, which is not even an octal number. The umask is not a subtraction. It only takes away permissions that are there, and nobody had asked for an `x`.
 
-</Step>
-
-<Step>
+The last command sets the umask back to the value that it had before.
 
 <Quiz>
 
-With `umask 077`, you run `chmod u+x` on an existing file at `644`. What mode does it have afterwards?
+A file has the permissions `644`. You set the umask to `077`, and then you run `chmod u+x` on this file. Which permissions does it have after that?
 
 <Option correct>`744`</Option>
-<Option feedback="The mask restricts creation. It does not strip the existing group and other read bits.">`700`</Option>
-<Option feedback="That would add execute for every class. The `u` selects only the owner.">`755`</Option>
+<Option feedback="This would be right if the umask took permissions away from files that exist already. It is used only at the moment when a file is created.">`700`</Option>
+<Option feedback="Then everybody would have got an x. The letter u stands only for the owner.">`755`</Option>
 
 <Explain>
 
-The owner goes from `rw-` to `rwx`. The two `r--` triples stay as they were. A mask cannot make an existing file private.
+`u+x` adds an `x` for the owner, so the 6 becomes a 7. The umask is used only when a new file or directory is created. If a file is already there and should be private, you need `chmod`.
 
 </Explain>
 
 </Quiz>
 
+<Reveal label="Using a different umask for one command only">
+
+If you put commands between parentheses, bash runs them in a second shell. A new umask in there does not change the umask of your own shell:
+
+```console
+learner@gull:~/modes$ (umask 077; touch secret)
+learner@gull:~/modes$ ls -l secret
+-rw------- 1 learner learner 0 Dec 29 09:00 secret
+learner@gull:~/modes$ umask
+0002
+```
+
+This is useful for a password file, because the file is private from its first moment. If you create it first and run `chmod 600` afterwards, other users could open it in between.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your turn: repair the package
+
+The package will be copied to a public directory with `cp -a`, which also copies the permissions. So they have to be right before that. You have already repaired some of them on the way.
+
+<TaskCheck lab="release">
+
+Give the files and directories in `~/release` these permissions:
+
+- **The directories `~/release` and `docs`:** everybody may list them and go into them. Only you may change them.
+- **The texts `README.txt` and `docs/sample.txt`:** everybody may read them. Only you may change them, and they are not programs.
+- **The scripts `first.sh` and `last.sh`:** everybody may read and run them. Only you may change them.
+- **The directory `keys` and the file `keys/example`:** only you may use them. The key is not a program.
+
+</TaskCheck>
+
+Your home directory stays closed for others, and this is right. The check tests the package as if it were already in a public place.
+
+<Hints>
+
+<Hint>First look at what is there: run `cd ~/release` and then `ls -l . docs keys`. Compare each line with the list in the task. `last.sh` has not been changed yet, and `first.sh` can only be run by you.</Hint>
+
+<Hint>The four numbers from this lesson are enough: `755` for directories and scripts that everybody may use, `644` for texts that everybody may read, `700` for the private directory and `600` for the private file.</Hint>
+
+<Hint>
+
+In the directory `~/release`, run these four commands. They set the complete permissions, so it does not matter what you changed before.
+
+```bash
+chmod 755 . docs first.sh last.sh
+chmod 644 README.txt docs/sample.txt
+chmod 700 keys
+chmod 600 keys/example
+```
+
+The full stop in the first line is the current directory, so it stands for `~/release` itself.
+
+</Hint>
+
+</Hints>
+
 <Recap>
 
-- Use letters for a change and octal for a complete mode. `X` preserves the distinction between runnable and other files only if it was right to start with.
-- `chown` changes ownership. As owner you can use `chgrp` to choose one of your groups.
-- At creation the umask clears bits from the requested mode.
+- `chmod` with letters changes only what you name: who (`u`, `g`, `o`, `a`), how (`+`, `-`, `=`) and what (`r`, `w`, `x`).
+- `chmod` with a number sets everything at once. Add 4 for `r`, 2 for `w` and 1 for `x`.
+- `-R` changes a whole directory. With a capital `X`, only directories and programs get an `x`.
+- `chown USER:GROUP FILE` changes the owner and the group, and needs `sudo`. With `chgrp` you can give your file to one of your own groups.
+- The umask takes permissions away from new files. It does not change files that exist already.
 
 </Recap>
 
-<Reveal label="Optional: on your own Linux">
+<Reveal label="Optional: try this on your own Linux computer">
 
-Compare `umask`, `id` and `ls -ld ~` with gull. If your primary group includes other people, consider who could edit a new file at `664` in a directory they can enter.
+Run `umask`, `id` and `stat -c '%a %n' ~`, and compare the results with gull. If your main group has other members, think about who could change your new files with the umask that you see.
 
 </Reveal>
 

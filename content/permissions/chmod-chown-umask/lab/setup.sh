@@ -1,9 +1,11 @@
+# Lesson 5.2: a package that was packed with the wrong permissions. Finished work is left alone.
 tree=$HOME_L/release
 [[ ! -e $tree && ! -L $tree ]] || return 0
 
 give "$tree/README.txt" 666 <<'TEXT'
-Run ./first.sh and ./last.sh here to inspect the sample readings.
-The key is a public course example. Never use it for a login.
+This package contains a few sample readings of the weather station.
+To see the first or the last one, run ./first.sh or ./last.sh here.
+The key is only an example for a course. Never use it for a login.
 TEXT
 give "$tree/first.sh" 644 <<'SCRIPT'
 #!/bin/sh
@@ -20,7 +22,7 @@ give "$tree/docs/sample.txt" 755 <<'TEXT'
 TEXT
 chmod 644 "$tree/docs"
 
-# Generated once on gull for this course. Never used for access.
+# This key was made once, on gull, for this course. It opens nothing.
 give "$tree/keys/example" 644 <<'KEY'
 -----BEGIN OPENSSH PRIVATE KEY-----
 b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW

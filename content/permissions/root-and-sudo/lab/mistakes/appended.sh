@@ -1,2 +1,2 @@
-# fails at: One metric setting in the live file
+# fails at: The station's settings say metric
 echo 'units = metric' >> /etc/station/station.conf

@@ -1,2 +1,2 @@
-# fails at: Everyone can enter the public directories
+# fails at: Everybody can go into the public directories
 as learner chmod --recursive 777 release
