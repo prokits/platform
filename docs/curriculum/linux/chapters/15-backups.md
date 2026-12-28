@@ -23,10 +23,10 @@ takes longer than five.
 
 | Item | `# after:` | Leaves (`leaves.sh`) |
 |---|---|---|
-| 15.2 | storage/disk-space, storage/lvm | nothing |
-| 15.3 | ssh/ssh-basics | restic installed; account `backup-gull` on desk, sftp only; repository `/srv/backup/gull` there with two snapshots; `/root/restic.env`, `/root/restic.pass` |
-| 15.4 | ssh/ssh-basics, backups/restic | nothing |
-| 15.5 | ssh/ssh-basics, backups/restic | `station-backup.service` and `.timer`, `report-failure@.service` |
+| 15.2 | networking/dns | `/srv/team/alarm.txt` (amara's, 640, ACL `user:learner:r--`, `group::---`) and `/srv/team/on-call.txt`; no archive, no snapshots |
+| 15.3 | networking/dns, ssh/ssh-basics, backups/tar-and-rsync | restic installed; account `backup-gull` on desk, sftp only; repository `/srv/backup/gull` there with two snapshots; `/root/restic.env`, `/root/restic.pass` |
+| 15.4 | networking/dns, ssh/ssh-basics, backups/tar-and-rsync, backups/restic | nothing |
+| 15.5 | networking/dns, ssh/ssh-basics, backups/tar-and-rsync, backups/restic | `station-backup.service` and `.timer`, `report-failure@.service` |
 
 15.3's `leaves.sh` has to be quick, because two lessons and chapter 16 wait for it: `config` and `keys/` of a repository made once and
 kept in the item's `lab/` folder save the eleven seconds of `init`; `--compression off` for the first backup if it helps. Aim for under
