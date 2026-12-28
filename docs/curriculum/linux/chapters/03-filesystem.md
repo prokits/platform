@@ -1,5 +1,7 @@
 # Chapter 3: Files and the filesystem
 
+> **December 2026:** this chapter has been told again in the voice of `docs/authoring/linux-language.md`. Where a task or an example below differs from the lesson, the lesson is right.
+
 Briefs for the five items of `filesystem`. Read with [linux-lab.md](../../../authoring/linux-lab.md) (how labs work and how to
 capture real output), [guidelines.md](../guidelines.md), [facts.md](../facts.md) and the finished lessons of chapter 1, which set
 the voice and the depth: `content/command-line/`. Titles, summaries and minutes are in `content/linux-course.ts`.

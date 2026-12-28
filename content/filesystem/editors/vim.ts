@@ -25,39 +25,39 @@ export function vim(text: string): Vim {
 
 export const DRILLS = [
   {
-    task: "Remove the obsolete setting.",
+    task: "Delete the first line.",
     from: "units = imperial\nunits = metric",
     to: "units = metric",
     keys: [..."dd"],
-    hint: "Double the verb to delete a whole line.",
+    hint: "The letter d stands for delete. Typed twice, dd deletes the whole line.",
   },
   {
-    task: "Sample every ten seconds.",
+    task: "The interval should be 10 and not 100. Delete the last zero.",
     from: "interval_s = 100\nkeep_days = 30",
     to: "interval_s = 10\nkeep_days = 30",
     keys: [..."$x"],
-    hint: "Go to the last character and delete it.",
+    hint: "The $ key moves the cursor to the end of the line. Then x deletes the character under the cursor.",
   },
   {
-    task: "Put retention before the gale threshold.",
+    task: "Swap the two lines.",
     from: "gale_kn = 34\nkeep_days = 30",
     to: "keep_days = 30\ngale_kn = 34",
     keys: [..."ddp"],
-    hint: "A deleted line is available to put back below the cursor.",
+    hint: "dd deletes the first line and remembers it. Then p inserts it below the line that the cursor is on.",
   },
   {
-    task: "Enable both settings.",
+    task: "Switch on both settings by deleting the # signs.",
     from: "# sensor_baud = 9600\n# interval_s = 10",
     to: "sensor_baud = 9600\ninterval_s = 10",
     keys: [..."dwj."],
-    hint: "Delete up to the first word, move down and repeat the change.",
+    hint: "dw deletes everything up to the next word. Then j moves down one line, and the dot repeats the last change.",
   },
   {
-    task: "Switch the units to metric.",
+    task: "Change the word imperial to metric.",
     from: "units = imperial\napi_listen = 127.0.0.1:8080",
     to: "units = metric\napi_listen = 127.0.0.1:8080",
     keys: [..."wwcemetric", "Esc"],
-    hint: "Two word motions reach the value. Change to the end of the word, type metric and press Esc.",
+    hint: "Press w twice to move to the word imperial. Then ce deletes the word, and you can type the new one. Press Esc when you are finished.",
   },
 ];
 

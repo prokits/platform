@@ -18,7 +18,7 @@ export function VimDrill() {
   const [hint, setHint] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const help = useId();
-  const gate = useGate({ hint: "Finish the five Vim edits." });
+  const gate = useGate({ hint: "Finish the five rounds to continue." });
   const drill = DRILLS[round];
   const final = round === DRILLS.length - 1;
   const solved = state.text === drill.to && state.mode === "Normal" && !state.pending;
@@ -54,7 +54,7 @@ export function VimDrill() {
         <p>{drill.task}</p>
         <span className="tabular shrink-0 text-sm text-ink-2">{round + 1} of {DRILLS.length}</span>
       </div>
-      <p id={help} className="text-sm text-ink-2">Focus the buffer to type, or tap the keys. Esc belongs to Vim. Tab leaves the buffer.</p>
+      <p id={help} className="text-sm text-ink-2">Click the dark field and type, or use the buttons below it. Press Tab to leave the field.</p>
       <div className="relative rounded-lg bg-panel text-panel-ink outline-offset-2 focus-within:outline-3 focus-within:outline-accent">
         <div aria-hidden className="min-h-18 p-3 font-mono text-sm leading-6 break-all whitespace-pre-wrap">
           {text.slice(0, at)}
@@ -68,7 +68,7 @@ export function VimDrill() {
         </div>
         <input
           ref={input}
-          aria-label={`Vim buffer. ${drill.task} Target: ${drill.to}. Buffer: ${text}`}
+          aria-label={`Text in Vim. ${drill.task} It should look like this: ${drill.to}. The text now: ${text}`}
           aria-describedby={help}
           value=""
           autoCorrect="off"
@@ -96,24 +96,24 @@ export function VimDrill() {
       </div>
       <div className="sr-only" role="status" aria-atomic="true">
         {drill.task} {mode}. {status} Line {line}, column {column}, {text[at] === " " ? "space" : text[at] === "\n" || !text[at] ? "end of line" : text[at]}.
-        Buffer: {text || "empty"}. {solved && "Target reached."}
+        The text now: {text || "empty"}. {solved && "Correct."}
       </div>
       <div>
-        <p className="text-sm font-bold text-ink-2">Target</p>
+        <p className="text-sm font-bold text-ink-2">It should look like this</p>
         <p className="font-mono text-sm leading-6 break-all whitespace-pre-wrap">{drill.to}</p>
       </div>
       <div className="tabular flex flex-wrap items-baseline justify-between gap-x-3 border-t border-line pt-2 text-sm">
-        <span className="font-bold">Keys: {keys.length} <span className="font-normal text-ink-2">(aim for {drill.keys.length})</span></span>
+        <span className="font-bold">Keys pressed: {keys.length} <span className="font-normal text-ink-2">(it is possible with {drill.keys.length})</span></span>
         <span className="min-w-0 font-mono break-words">{keys.length > 18 && "... "}{show(keys.slice(-18))}</span>
       </div>
       {solved ? (
         <div className="space-y-3 rounded-md bg-green-soft p-3">
           <p className="flex gap-2 text-sm font-semibold" role="status">
             <Check className="size-5 shrink-0 text-green" aria-hidden />
-            {keys.length > drill.keys.length ? `A shorter way: ${show(drill.keys)}.` : final ? "All five edits match." : "Target reached within the key count."}
+            {keys.length > drill.keys.length ? `Correct. There is also a shorter way: ${show(drill.keys)}` : final ? "Correct. You have finished all five rounds." : "Correct, and with as few keys as possible."}
           </p>
           <div className="flex flex-wrap gap-2">
-            {!final && <Button size="sm" variant="ink" onClick={(e) => load(round + 1, e)}>Next edit</Button>}
+            {!final && <Button size="sm" variant="ink" onClick={(e) => load(round + 1, e)}>Next round</Button>}
             {keys.length > drill.keys.length && <Button size="sm" onClick={(e) => load(round, e)}>Try again</Button>}
             {final && <Button size="sm" onClick={(e) => load(0, e)}>Start again</Button>}
           </div>
@@ -121,11 +121,11 @@ export function VimDrill() {
       ) : (
         <>
           <div className="flex items-center justify-between">
-            <Button size="sm" variant="ghost" onClick={(e) => load(round, e)}><RotateCcw className="size-4" aria-hidden />Reset edit</Button>
+            <Button size="sm" variant="ghost" onClick={(e) => load(round, e)}><RotateCcw className="size-4" aria-hidden />Start this round again</Button>
             <Button size="sm" variant="ghost" aria-expanded={hint} onClick={() => setHint(!hint)}>{hint ? "Hide hint" : "Show hint"}</Button>
           </div>
           {hint && <p className="text-sm text-ink-2">{drill.hint}</p>}
-          {!pad.length && mode !== "Confirm" && <p className="text-sm text-ink-2">Tap the buffer to type on your keyboard.</p>}
+          {!pad.length && mode !== "Confirm" && <p className="text-sm text-ink-2">Tap the dark field to type on your keyboard.</p>}
           <div className="grid grid-cols-6 gap-1.5">
             {buttons.map((key) => (
               <Button

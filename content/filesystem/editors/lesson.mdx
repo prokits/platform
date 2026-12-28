@@ -4,58 +4,154 @@ import { VimDrill } from "./vim-drill";
 
 <Step>
 
-You run `crontab -e` to edit a schedule and find yourself in `vi`. How do you get out without changing the schedule? Git and `sudoedit` can open the same editor. On gull, `vi` runs Vim.
+Nearly all settings on a Linux server are stored in text files. To change a setting, you open the file in a text editor, change a line and save it. A server usually has no graphical desktop, so the editor runs inside the terminal, and you use the keyboard for everything.
 
-<Try>Run `vim` with no file. Press `i`, type `units = imperial`, then press `Esc`. Type `:q` and press Enter.</Try>
+In this lesson you learn two editors. **nano** is easy to use, because it shows its most important keys on the screen. **Vim** takes some practice, but it is faster, and you find it or its predecessor `vi` on nearly every server. You should be able to use both: nano for your daily work if you like it, and Vim because some programs open it without asking you.
+
+Let us begin with nano.
+
+<Try>Type `nano units.txt`. This opens a new, empty file. Type `units = imperial`.</Try>
+
+You can type and move with the cursor keys as in every other editor. The two lines at the bottom of the screen show what else you can do:
+
+<AnnotatedOutput
+  output={`^G Help       «save:^O Write Out»  ^F Where Is
+«exit:^X Exit»       ^R Read File  ^\\ Replace`}
+  parts={{
+    save: { label: "Save", note: "The sign `^` stands for the Ctrl key. So `^O` means: hold Ctrl and press the letter O. nano then shows the name of the file, and you confirm it with Enter." },
+    exit: { label: "Leave nano", note: "`Ctrl+X` closes the editor. If you have not saved your changes, nano asks you first." },
+  }}
+/>
+
+<Try>Save the file with `Ctrl+O` and Enter. Then leave nano with `Ctrl+X`, and print the file with `cat units.txt`.</Try>
 
 ```console
-E37: No write since last change (add ! to override)
+learner@gull:~$ cat units.txt
+units = imperial
 ```
 
-Vim keeps your edits in a <Term def="The text the editor holds in memory. Writing it saves a copy on disk.">buffer</Term>. You changed it without writing it. Press `Esc`, type `:q!` and press Enter to discard this attempt.
+Three more keys are useful in nano. `Ctrl+K` cuts out the line that the cursor is on, and `Ctrl+U` inserts it again at another place. `F6` searches for a word. Many instructions tell you to use `Ctrl+W` for this, but in a web browser this key closes the page.
 
 </Step>
 
 <Step>
 
-## Write a line in nano
+## How to leave Vim
 
-`nano` shows its commands at the bottom. `^O` means `Ctrl+O`, the letter O.
+Before you learn to use Vim, you should know how to get out of it. This is important, because you will meet Vim at moments when you did not plan to. For example, the programs `git` and `crontab` open an editor by themselves when they need some text from you, and on many servers this editor is Vim.
 
-<Try>Run `cd` to go home, then `nano units.txt`. Type `units = imperial`.</Try>
+You can always leave Vim in this way, no matter what has happened before:
 
-1. Press `F6` to search, type `units` and press Enter. The cursor returns to the `u`. Avoid `Ctrl+W`: on Windows and Linux the browser can close the tab.
-2. Type `#` and a space. In a station settings file that makes the line a comment.
-3. Press `Ctrl+O` to write, Enter to accept the name, then `Ctrl+X` to exit.
+1. Press `Esc`. This stops whatever you were doing.
+2. Type `:q!` and press Enter. The letter `q` stands for "quit". The exclamation mark means that Vim should throw away your changes.
 
-Check what reached the disk:
+<Try>Open your file with `vim units.txt`. Press `i` and type a few letters. Then leave Vim without saving.</Try>
+
+If you type only `:q`, without the exclamation mark, Vim does not let you go. It reminds you that you have changes that are not saved:
+
+<AnnotatedOutput
+  output="«code:E37»: «problem:No write since last change» «help:(add ! to override)»"
+  parts={{
+    code: { label: "Number", note: "The number of the message. You can use it to search for more information." },
+    problem: { label: "What is wrong", note: "You have changed the text since you saved it for the last time. In Vim, saving is called \"writing\"." },
+    help: { label: "What you can do", note: "If you add an exclamation mark, as in `:q!`, Vim quits anyway, and your changes are lost." },
+  }}
+/>
+
+<Callout tone="note" title="You are not alone">
+
+In 2017 the website Stack Overflow counted how many people had visited its page with the question "How do I exit the Vim editor?". There were more than a million of them. {/* F-T07 */}
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## The two modes that you need in Vim
+
+Many people are confused when they use Vim for the first time, because the letters they type do not appear on the screen. The reason is that Vim has several modes, and the keys have a different meaning in each of them. These two are the most important:
+
+- In **Normal mode**, each key is a command. For example, `x` deletes a character. Vim starts in this mode.
+- In **Insert mode**, you type text as in any other editor. The bottom line of the screen shows `-- INSERT --`.
+
+Press `i` to go to Insert mode, and `Esc` to go back to Normal mode. If you are not sure which mode you are in, press `Esc`. It never does any harm.
+
+You save and leave in Normal mode. These commands appear in the bottom line while you type them:
+
+| What you type | What it does |
+|---|---|
+| `:w` and Enter | saves the file. The letter stands for "write". |
+| `:q` and Enter | leaves Vim, if there is nothing to save |
+| `:wq` and Enter | saves the file and leaves Vim |
+| `:q!` and Enter | leaves Vim without saving |
+
+<Try>Open `vim units.txt`. Press `i`, type `# ` in front of the line, and press `Esc`. Then save the file and leave Vim with `:wq`.</Try>
 
 ```console
 learner@gull:~$ cat units.txt
 # units = imperial
 ```
 
+In most settings files, a line that starts with `#` is a comment. Programs ignore it, so this is a common way to switch off a setting without deleting it.
+
+<Quiz>
+
+You have opened a file in Vim and typed some text in Insert mode. Now you type `:wq` and press Enter, but the letters `:wq` appear in your text. What did you forget?
+
+<Option correct>To press `Esc` first</Option>
+<Option feedback="The colon is right. But in Insert mode, Vim treats it as a character that you want to insert.">To press Ctrl together with the keys</Option>
+<Option feedback="The file is open already. Vim did receive the keys, but it treated them as text.">To open the file for writing</Option>
+
+<Explain>
+
+You were still in Insert mode, where every key inserts a character. Press `Esc` to go back to Normal mode, delete the wrong characters, and type `:wq` again. This happens to everybody who learns Vim.
+
+</Explain>
+
+</Quiz>
+
 </Step>
 
 <Step>
 
-## Give Vim a verb and a motion
+## Moving around in Normal mode
 
-Open `vim units.txt`. Vim starts in **Normal mode**. Keys are commands. `i` enters **Insert mode** before the cursor, `a` after it, `o` on a new line below. `Esc` returns to Normal mode.
+In Normal mode you can move the cursor much faster than with the cursor keys. These are the commands that you will use most:
 
-<Try>From the `#`, press `w` to reach `units`, then `0` to return. Now type `dw`.</Try>
+| Key | Where the cursor goes |
+|---|---|
+| `h`, `j`, `k`, `l` | one character left, one line down, one line up, one character right. The cursor keys do the same. |
+| `w` | to the beginning of the next word. The letter stands for "word". |
+| `b` | back to the beginning of the word before |
+| `e` | to the end of the word |
+| `0` and `$` | to the beginning of the line, and to the end of the line |
+| `gg` and `G` | to the first line of the file, and to the last line |
+| `/text` and Enter | to the next place where `text` appears. `n` goes on to the one after that, as in the manual. |
 
-The verb (Vim calls it an **operator**) is `d` for delete. The <Term def="A command that moves the cursor. After an operator it sets the extent of the edit.">motion</Term> `w` goes to the next word. Here `dw` removes the `#` and space.
+<Try>Open a longer file with `vim /etc/station/station.conf`. Go to the last line with `G` and back to the first line with `gg`. Search for `/keep`. Then leave Vim with `:q`.</Try>
 
-Press `u` to undo, then `Ctrl+R` to redo. Type `:w` and press Enter to write, then `:q` and Enter to quit.
+You are not allowed to change this file, so Vim warns you with `readonly` in the bottom line. Looking at it is not a problem.
 
-<Reveal label="Why h, j, k, l and Esc?">
+<Quiz>
 
-{/* F-T05 */}
-Bill Joy designed `vi` on an ADM-3A terminal. It had no separate cursor keys. The direction symbols were printed on H, J, K and L, for left, down, up and right. Esc sat where Tab sits on a PC keyboard, within reach for the frequent return to Normal mode.
+The cursor is on the first letter of the line `keep_days = 30`. You press `w` twice. Where is the cursor now?
 
-{/* F-T07 */}
-The mode matters when you leave: in Insert mode `:q` adds two characters. In 2017 Stack Overflow reported that over a million developers had needed help getting out of Vim.
+<Option feedback="This is where the cursor is after the first w. The equals sign counts as a word of its own.">On the `=`</Option>
+<Option correct>On the `3` of `30`</Option>
+<Option feedback="Vim treats keep_days as one word, because the underscore belongs to the word.">On the `d` of `days`</Option>
+
+<Explain>
+
+For Vim, letters, digits and underscores belong together, so `keep_days` is one word. The equals sign is the next word, and `30` is the one after that.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Why does Vim use h, j, k and l to move?">
+
+The predecessor of Vim is called `vi`, and Bill Joy wrote it in the 1970s on a terminal called ADM-3A. This terminal had no separate cursor keys. Instead, the arrows were printed on the keys H, J, K and L. The Esc key was in the place where a modern keyboard has the Tab key, so it was easy to reach. {/* F-T05 */}
 
 </Reveal>
 
@@ -63,45 +159,44 @@ The mode matters when you leave: in Insert mode `:q` adds two characters. In 201
 
 <Step>
 
-## Choose the extent of the edit
+## Changing text: an action and a distance
 
-| Motion | Where it takes you |
-|---|---|
-| `h` `j` `k` `l` | Left, down, up, right. The cursor keys work too |
-| `w` `b` `e` | Next word start, previous start, word end |
-| `0` `$` | First character, last character |
-| `gg` `G` | First line, last line |
-| `/units` then Enter | Next `units`. `n` finds the next match |
+The strength of Vim is that you can combine its commands. First you type a letter for the action. Then you type one of the movements from the last step, and it tells Vim how far the action should go.
 
-`c` changes text: it deletes and enters Insert mode. `ce` includes the last character of the word. `y` yanks (copies) instead. `y$` copies through the end of the line.
+<CommandParts
+  parts={[
+    { text: "d", label: "Action", note: "`d` stands for delete. Another action is `c`, which stands for change: it deletes the text and goes to Insert mode, so that you can type something new." },
+    { text: "w", label: "Distance", note: "`w` is the movement to the next word. So `dw` deletes everything from the cursor to the beginning of the next word." },
+  ]}
+/>
 
-<Quiz>
+If you know the movements, you also know what these combinations do:
 
-On the `u` of `units = imperial`, where does `ww` take you?
+- `d$` deletes everything from the cursor to the end of the line.
+- `ce` deletes the rest of the word and lets you type a new one. When you are finished, press `Esc`.
 
-<Option feedback="That is the first stop. Vim treats the equals sign as a word.">The `=`</Option>
-<Option correct>The `i` of `imperial`</Option>
-<Option feedback="Both motions go to starts. Use e from the i to reach the last letter.">The `l` of `imperial`</Option>
+If you type the letter of the action twice, it applies to the whole line:
 
-<Explain>
+- `dd` deletes the line. Vim remembers it, and `p` inserts it again below the cursor. The letter stands for "put".
+- `yy` copies the line without deleting it. The letter stands for "yank". Then `p` inserts the copy.
 
-Vim groups letters, digits and underscores together. A run of punctuation forms a separate word, even without spaces.
+These three keys are useful all the time:
 
-</Explain>
+- `x` deletes the character under the cursor.
+- `u` takes back the last change. The letter stands for "undo".
+- `.` repeats the last change at the place where the cursor is now.
 
-</Quiz>
+<Try>Open `vim units.txt` and move the cursor to the beginning of the line with `0`. Delete the `#` with `dw`. Take it back with `u`. Then leave Vim with `:q!`.</Try>
 
 </Step>
 
 <Step>
 
-## Five edits in station.conf
+## Practise with five small changes
 
-Double a verb for a whole line: `dd` deletes it, `yy` copies it. Both keep that line for `p` to put below or `P` above. With part of a line, they put the text after or before the cursor.
+This is a small copy of Vim for practising. It is separate from gull, so you cannot damage any file. Each of the five rounds shows you a text and how it should look in the end.
 
-`x` deletes one character. `.` repeats the last change where you are now.
-
-<Try>Match each target in as few keys as you can. Finish in Normal mode. These practice buffers are separate from gull.</Try>
+<Try>Change each text so that it looks like the example below it. If you do not know how, select "Show hint". At the end of each round, you must be in Normal mode.</Try>
 
 <VimDrill />
 
@@ -109,25 +204,35 @@ Double a verb for a whole line: `dd` deletes it, `yy` copies it. Both keep that 
 
 <Step>
 
-## Check each replacement
+## Replacing a word in the whole file
 
-<Try>Run `vim units.txt`. Type `yyp` to duplicate the line. Then type `:%s/imperial/metric/gc` and press Enter. Answer `n` once and `y` once.</Try>
+Sometimes a word appears in many places, and you want to change all of them. Vim has a command for this. You type it in Normal mode, and it starts with a colon:
 
-`:s/imperial/metric/` substitutes the first match on the current line. `%` selects every line. `g` includes further matches **on each line**. `c` asks you to confirm each substitution: `y` accepts, `n` skips, `q` stops.
+<CommandParts
+  parts={[
+    { text: ":%", label: "Where", note: "The percent sign stands for all lines of the file. Without it, Vim changes only the line that the cursor is on." },
+    { text: "s", label: "Command", note: "The letter stands for \"substitute\", which means replace." },
+    { text: "/imperial", label: "Old text", note: "The text that Vim should look for." },
+    { text: "/metric", label: "New text", note: "The text that Vim should write instead." },
+    { text: "/gc", label: "Options", note: "`g` means that Vim replaces the word everywhere in a line, and not only the first time. `c` stands for \"confirm\": Vim asks you before each change." },
+  ]}
+/>
 
-The first line still says `imperial`. Leave with `:q!` and Enter so neither change reaches disk.
+With the option `c`, Vim shows you each place and waits for your answer. Press `y` to replace the word, `n` to leave it as it is, or `q` to stop.
+
+<Try>Open `vim units.txt`. Type `yyp` to copy the line. Then type `:%s/imperial/metric/gc`, press Enter, and answer `n` the first time and `y` the second time. Leave Vim with `:q!`.</Try>
 
 <Quiz>
 
-Which command changes the first `old` on each line, without asking?
+You want to change `old` to `new` everywhere in the file, and Vim should not ask you. Which command do you use?
 
-<Option correct>`:%s/old/new/`</Option>
-<Option feedback="The g includes every match, but only on the current line.">`:s/old/new/g`</Option>
-<Option feedback="The c asks about each match it finds.">`:%s/old/new/c`</Option>
+<Option correct>`:%s/old/new/g`</Option>
+<Option feedback="Without the percent sign, Vim changes only the line that the cursor is on.">`:s/old/new/g`</Option>
+<Option feedback="The option c makes Vim ask you before each change.">`:%s/old/new/gc`</Option>
 
 <Explain>
 
-The range goes before `s`. The flags at the end govern what happens within that range.
+The percent sign stands for all lines, and `g` for all places in each line. You will use the same way of writing a replacement in <See item="text-processing/sed-and-awk" start />, where the command `sed` changes files without an editor.
 
 </Explain>
 
@@ -137,53 +242,72 @@ The range goes before `s`. The flags at the end govern what happens within that 
 
 <Step>
 
-## When Vim finds a swap file
+## When Vim warns you about a swap file
 
-Vim keeps recovery data in a hidden <Term def="A temporary file Vim uses to recover unsaved work after an interruption.">swap file</Term>. Open the same file twice and you may see:
+While you edit a file, Vim stores your changes in a second, hidden file, which is called a <Term def="A hidden file in which Vim stores your changes while you edit. If the connection breaks, you can use it to get your work back.">swap file</Term>. If the connection to the server breaks, your work is not lost. Vim deletes the swap file when you leave the editor normally.
 
-```console
-E325: ATTENTION
-Found a swap file by the name ".station.conf.new.swp"
+If Vim finds a swap file when you open a file, it shows you this warning:
+
+<AnnotatedOutput
+  output={`E325: ATTENTION
+Found a swap file by the name "«file:.station.conf.new.swp»"
 [...]
-        process ID: 676 (STILL RUNNING)
+        process ID: «running:676 (STILL RUNNING)»
 [...]
-Swap file ".station.conf.new.swp" already exists!
-[O]pen Read-Only, (E)dit anyway, (R)ecover, (Q)uit, (A)bort:
-```
+[O]pen Read-Only, (E)dit anyway, «recover:(R)ecover», «quit:(Q)uit», (A)bort:`}
+  parts={{
+    file: { label: "Swap file", note: "The name of the swap file. It begins with a dot, so `ls` does not show it unless you use `-a`." },
+    running: { label: "Is it in use?", note: "`STILL RUNNING` means that the file is open in another Vim at this moment. If these words are missing, the other Vim has ended without cleaning up." },
+    recover: { label: "Get the work back", note: "Press `R` if the other Vim is not running any more. Vim then restores the changes that were not saved." },
+    quit: { label: "Leave", note: "Press `Q` if the file is still open somewhere else. Go to that window and finish your work there." },
+  }}
+/>
 
-Check the user, host and process ID. If the first editor is still running, press `Q` and return to it. Two editors can overwrite each other's work.
+There are two reasons for this warning. Either you, or somebody else, has the file open in another window. Or an earlier Vim was interrupted, for example because the connection broke.
 
-After a crash, once you know the editor has gone, choose `R` to recover. Press Enter when prompted. Write to a different name with `:w recovered.conf` and Enter. Compare it with the saved file before removing the old swap file. A normal exit removes Vim's own swap file.
+In the first case, do not edit the file a second time. The person who saves last would delete the changes of the other person. In the second case, recover the changes, save the file, and delete the swap file with `rm`.
 
 </Step>
 
 <Step>
 
-## Prepare a change for station-api
+## Your turn: change a setting safely
 
-The station reports imperial units. Prepare a change on a copy. You edit the live file in <See item="permissions/root-and-sudo" />.
-
-```console
-learner@gull:~$ cd
-learner@gull:~$ cp /etc/station/station.conf station.conf.new
-learner@gull:~$ diff -u /etc/station/station.conf station.conf.new
-```
-
-No output means the files match. After editing, run the same `diff -u` (`--unified`) again. Below the file headers, `-` marks an old line and `+` its replacement. Lines starting with a space give context.
+The weather station shows its values in imperial units, and the people at the station would like to have metric ones. The setting is in the file `/etc/station/station.conf`. Experienced administrators do not edit an important file directly. They make a copy, change the copy, and compare the two files. You will install the new file in chapter 5, when you know more about permissions.
 
 <TaskCheck lab="settings">
 
-Change `~/station.conf.new` to say `units = metric` with no other difference from `/etc/station/station.conf`. Save and close the editor, leaving no swap file for the copy.
+1. Copy `/etc/station/station.conf` to the file `station.conf.new` in your home directory.
+2. Open the copy in nano or in Vim. Change the line `units = imperial` to `units = metric`, and nothing else.
+3. Save the file and leave the editor.
 
 </TaskCheck>
 
+You can check your work with the command `diff -u`. It compares two files and shows only what is different:
+
+<AnnotatedOutput
+  command="diff -u /etc/station/station.conf station.conf.new"
+  output={`[...]
+ keep_days = 30
+ gale_kn = 34
+«old:-units = imperial»
+«new:+units = metric»
+ api_listen = 127.0.0.1:8080`}
+  parts={{
+    old: { label: "Only in the first file", note: "A line with a minus sign is in the original, but not in your copy." },
+    new: { label: "Only in the second file", note: "A line with a plus sign is in your copy, but not in the original." },
+  }}
+/>
+
+The lines without a sign are the same in both files. If `diff` shows any other line with a plus or a minus, you have changed something that you did not want to change.
+
 <Hints>
 
-<Hint>Which file did you open? Which one did the editor write?</Hint>
+<Hint>The first command is `cp /etc/station/station.conf ~/station.conf.new`. Then open the copy, not the original: `nano ~/station.conf.new` or `vim ~/station.conf.new`.</Hint>
 
-<Hint>Run `diff -u /etc/station/station.conf ~/station.conf.new`. Look for one removed line and one added line, not two settings. `ls -a ~` shows any swap file.</Hint>
+<Hint>In nano, go to the line with the cursor keys, delete the word `imperial` and type `metric`. Save with `Ctrl+O` and Enter, and leave with `Ctrl+X`.</Hint>
 
-<Hint>Open `vim ~/station.conf.new`. Type `/imperial` and press Enter. Type `cemetric`, press `Esc`, then type `:wq` and press Enter. `ce` changes through the end of the value. `:wq` writes and quits.</Hint>
+<Hint>In Vim, type `/imperial` and press Enter to go to the word. Then type `ce`, type `metric`, press `Esc`, and save with `:wq` and Enter.</Hint>
 
 </Hints>
 
@@ -191,31 +315,17 @@ Change `~/station.conf.new` to say `units = metric` with no other difference fro
 
 <Step>
 
-## Read the change
-
-Here is the end of the comparison, without the file names and times:
-
-```console
-@@ -7,5 +7,5 @@
- data_dir = /var/lib/station/readings
- keep_days = 30
- gale_kn = 34
--units = imperial
-+units = metric
- api_listen = 127.0.0.1:8080
-```
-
 <Quiz>
 
-You reopen the copy, change `keep_days`, run `:w`, delete a line and leave with `:q!`. What does the next comparison show?
+You open a settings file in Vim, change the first line, and save it with `:w`. Then you delete the last line by accident. You leave Vim with `:q!`. What is in the file now?
 
-<Option feedback="The earlier write saved the change to keep_days. Quitting cannot undo a write.">Only the change to `units`</Option>
-<Option feedback="The deletion happened after the last write. It never reached disk.">Both changed values and a deletion</Option>
-<Option correct>Both changed values, no deletion</Option>
+<Option feedback="You saved this change with :w, and :q! throws away only what you did after that.">The file is as it was before you opened it</Option>
+<Option correct>The first line is changed, and the last line is still there</Option>
+<Option feedback="You deleted the last line only in Vim. You did not save this change, and :q! threw it away.">The first line is changed, and the last line is gone</Option>
 
 <Explain>
 
-`diff` reads files on disk. `:q!` discards only the changes that are still unwritten.
+Vim changes the file on the disk only when you save. The command `:q!` throws away everything that you did since then. So if something goes wrong while you edit, `:q!` brings you back to the last version that you saved.
 
 </Explain>
 
@@ -223,10 +333,11 @@ You reopen the copy, change `keep_days`, run `:w`, delete a line and leave with 
 
 <Recap>
 
-- In nano, `F6` searches, `Ctrl+O` writes and `Ctrl+X` exits.
-- In Vim, press `Esc` for Normal mode. Combine `d`, `c` or `y` with a motion. `.` repeats a change.
-- `:wq` writes and quits. `:q!` abandons unwritten edits.
-- Keep an original and check `diff -u` before using the new settings.
+- In nano, `Ctrl+O` saves and `Ctrl+X` leaves the editor. The sign `^` in the help lines stands for Ctrl.
+- Vim starts in Normal mode, where each key is a command. `i` takes you to Insert mode, and `Esc` takes you back.
+- `:wq` saves and leaves Vim. `:q!` leaves without saving.
+- In Vim you combine an action with a distance: `dw` deletes to the next word, and `dd` deletes a line. `u` takes back a change.
+- Before you change an important file, make a copy. `diff -u` shows you exactly what is different.
 
 </Recap>
 
