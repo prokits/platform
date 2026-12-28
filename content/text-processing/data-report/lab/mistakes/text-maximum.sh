@@ -1,12 +1,47 @@
-# fails at: First occurrence of the strongest gust
+# fails at: The report names the strongest gust and its time
 # check: totals
 as learner mkdir -p report
-as learner tee report/make-report.sh >/dev/null <<'SCRIPT'
+as learner tee report/make-report.sh > /dev/null <<'SCRIPT'
 #!/bin/bash
 cd -- "$1" || exit
-awk -F, 'NF==8 && $3 ~ /^[0-9]/ {
+awk -F, '
+$1 == "time" { next }
+NF != 8 { print "bad", FILENAME, FNR; next }
+
+{
   n++
-  if (($3 "") > (peak "")) {peak=$3; when=$1}
-} END {print "days",ARGC-1; print "readings",n; print "gust",peak,when}' *.csv
+  if (($3 "") > (top "")) { top = $3; when = $1 }
+}
+
+{
+  t = $1
+  gsub(/[-T:Z]/, " ", t)
+  now = mktime(t)
+  if (last && now - last > 60)
+    print "gap", before, $1, now - last
+  last = now
+  before = $1
+}
+
+$8 == "gale" {
+  if (until && now - stop >= 1800) {
+    print "gale", from, until, stop - start
+    until = ""
+  }
+  if (until == "") {
+    from = $1
+    start = now
+  }
+  until = $1
+  stop = now
+}
+
+END {
+  if (until) print "gale", from, until, stop - start
+  print "days", ARGC - 1
+  print "readings", n
+  print "gust", top, when
+}
+' *.csv
 SCRIPT
 as learner chmod +x report/make-report.sh

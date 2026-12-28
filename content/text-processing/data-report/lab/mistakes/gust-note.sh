@@ -1,6 +1,47 @@
-# fails at: Investigation note names the hour or the gap
-# check: notes
+# fails at: The report names the strongest gust and its time
+# check: totals
 as learner mkdir -p report
-as learner tee report/notes.txt >/dev/null <<'NOTE'
-The peak gust is on 8 December. I would compare wind speeds on that date.
-NOTE
+as learner tee report/make-report.sh > /dev/null <<'SCRIPT'
+#!/bin/bash
+cd -- "$1" || exit
+awk -F, '
+$1 == "time" { next }
+NF != 8 { print "bad", FILENAME, FNR; next }
+
+{
+  n++
+  if ($3 > top) { top = $3; when = $1 }
+}
+
+{
+  t = $1
+  gsub(/[-T:Z]/, " ", t)
+  now = mktime(t)
+  if (last && now - last > 60)
+    print "gap", before, $1, now - last
+  last = now
+  before = $1
+}
+
+$8 == "gale" {
+  if (until && now - stop >= 1800) {
+    print "gale", from, until, stop - start
+    until = ""
+  }
+  if (until == "") {
+    from = $1
+    start = now
+  }
+  until = $1
+  stop = now
+}
+
+END {
+  if (until) print "gale", from, until, stop - start
+  print "days", ARGC - 1
+  print "readings", n
+  print "gust", top, "knots", when
+}
+' *.csv
+SCRIPT
+as learner chmod +x report/make-report.sh

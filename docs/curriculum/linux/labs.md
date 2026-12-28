@@ -426,7 +426,7 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 4.4 | | `~/strong-gusts.csv` holds exactly the lines of the daily files whose gust is 45.0 or more; machine answers | |
 | 4.5 | | `~/windy-days.csv`: the five days with the strongest gusts, the strongest first, compared with `awk` on the machine; machine answers | |
 | 4.6 | | `~/summary.csv` (date, average wind and strongest gust of each day, from awk) within 0.05 of the machine's values, in the order of the dates; machine answers | |
-| 4.7 | | The learner's `~/report/make-report.sh`, run by the check on the real files and on a test day the check supplies, reports days, lines, gaps over 60 s and gale periods as the machine computes them | |
+| 4.7 | | The learner's `~/report/make-report.sh`, run by three checks on two short daily files of their own, prints days, readings, cut-off lines and the strongest gust, then the gaps over 60 s, then the gales; a machine answer for the hour of the nightly gaps | |
 | 5.1 | | No check; finds the readings owned by `pat` | |
 | 5.2 | | Owner, group and modes of `/var/lib/station/readings` as the chapter file sets them; the collector still writes a new line within 20 s; `learner`'s new files get the mode the task's umask gives | |
 | 5.3 | | Small check: `units = metric`; the file is still `root:root` 644 | |
