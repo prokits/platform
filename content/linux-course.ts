@@ -219,7 +219,7 @@ export const course: Course = {
         { slug: "tar-and-rsync", title: "Backups with tar and rsync", summary: "Make archives with tar that keep owners, permissions and ACLs, test a backup by unpacking and comparing it, and make daily snapshots with rsync that store unchanged files only once.", minutes: 20, kind: "lab" },
         { slug: "restic", title: "Encrypted, deduplicated backups with restic", summary: "Make encrypted backups that take little space and are stored on a second computer, so that somebody who breaks into the server cannot delete them.", minutes: 20, kind: "lab" },
         { slug: "restore", title: "Restoring files, directories and settings", summary: "Find out what an accident has destroyed, choose the right backup for each file, and bring back a file, a directory with its owners and permissions, and the settings of a website.", minutes: 20, kind: "lab" },
-        { slug: "scheduled-backups", title: "Scheduled backups that report failure", summary: "Run backups from a timer, raise an alert when one fails, and copy data that is being written without catching it half-written.", minutes: 15, kind: "lab" },
+        { slug: "scheduled-backups", title: "Scheduled backups that report failure", summary: "Make a backup every night with a timer, report a backup that fails or hangs, and let a second computer check that a new one has arrived.", minutes: 20, kind: "lab" },
       ],
     },
     {

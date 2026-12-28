@@ -815,8 +815,8 @@
         {
           "slug": "scheduled-backups",
           "title": "Scheduled backups that report failure",
-          "summary": "Run backups from a timer, raise an alert when one fails, and copy data that is being written without catching it half-written.",
-          "minutes": 15,
+          "summary": "Make a backup every night with a timer, report a backup that fails or hangs, and let a second computer check that a new one has arrived.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         }

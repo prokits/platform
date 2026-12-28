@@ -1,0 +1,27 @@
+# fails at: The timer starts the backup every night
+# The service is enabled in the place of a timer, so it runs at each start of gull.
+units=/etc/systemd/system
+install -m 755 "$HOME_L/report/report-failure" /usr/local/sbin/
+install -m 644 "$HOME_L/report/report-failure@.service" $units/
+# A small backup is enough here to have one that has worked.
+printf '%s\n' '[Service]' Type=oneshot User=root EnvironmentFile=/root/restic.env 'ExecStart=/usr/bin/restic backup /srv/team' > $units/station-backup.service
+systemctl daemon-reload
+systemctl start station-backup
+cat > $units/station-backup.service <<'UNIT'
+[Unit]
+Description=Backup of gull on desk
+OnFailure=report-failure@%n.service
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/root/restic.env
+ExecStart=/usr/bin/restic backup --exclude=/srv/archive/backup /etc /srv/team /srv/archive /usr/local /var/lib/station
+ExecStart=/usr/bin/restic forget --prune --keep-daily 7 --keep-weekly 4 --keep-monthly 6
+TimeoutStartSec=30min
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --quiet station-backup.service
