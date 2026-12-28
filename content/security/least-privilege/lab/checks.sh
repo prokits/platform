@@ -32,7 +32,7 @@ not_roots() {
   while [[ -n $path ]]; do
     is=$(stat -Lc '%u %U %A' "$path" 2> /dev/null) || { echo "\`$path\` does not exist"; return; }
     [[ $is == 0\ * ]] || { echo "\`$path\` belongs to \`$(cut -d ' ' -f 2 <<< "$is")\`"; return; }
-    [[ $is != *' '?????w* && $is != *' '????????w? ]] || { echo "\`$path\` can be written by others than root"; return; }
+    [[ $is != *' '?????w* && $is != *' '????????w? ]] || { echo "other users than root can write to \`$path\`"; return; }
     path=${path%/*}
   done
 }
@@ -107,12 +107,12 @@ check_amara() {
   local out line where rule i path reason hit way='' log='' before code ran word words
   local file=() user=() options=() command=() is=()
 
-  stage "sudo reads its rules without an error"
+  stage "The rules for \`sudo\` have no mistakes"
   out=$(visudo -c 2>&1)
   line=$(grep -m 1 -E '^/[^ ]+:[0-9]+:[0-9]+: ' <<< "$out")
   if [[ -n $line ]]; then
     IFS=: read -r where i _ reason <<< "$line"
-    fail "sudo cannot read line $i of \`$where\`:$reason. What it cannot read it passes over."
+    fail "There is a mistake in line $i of \`$where\`, and \`sudo\` ignores this rule. The message is:$reason. Correct it with \`sudo visudo -f $where\`."
   fi
 
   while IFS=$'\037' read -r where who with rule; do
@@ -122,7 +122,7 @@ check_amara() {
     file+=("$where") user+=("$who") options+=("$with") command+=("$rule") is+=("$(kind "$rule" "$who")")
   done < <(rules)
 
-  stage "amara can restart the collector, and needs no password"
+  stage "Amara can restart the collector without a password"
   local lines=()
   for i in "${!command[@]}"; do
     case ${is[i]} in
@@ -141,23 +141,23 @@ check_amara() {
   if [[ -z $way ]]; then
     for i in "${!command[@]}"; do
       [[ ${command[i]} != ALL ]] ||
-        fail "$(grep -qw sudo <<< "$(id -nG amara)" && echo "amara is in the group \`sudo\`. Its rule" || echo "The rule in \`${file[i]}\`") covers every command, and sudo asks for amara's password first. amara has none on gull, and with one they could do everything."
+        fail "$(grep -qw sudo <<< "$(id -nG amara)" && echo "Amara is in the group \`sudo\`. The rule of this group" || echo "The rule in \`${file[i]}\`") allows every command, but \`sudo\` asks for a password first, and the account \`amara\` has none. Amara should only get the two commands that they need, with \`NOPASSWD:\` in front of them."
       [[ ${is[i]} != restart && ${is[i]} != open ]] || [[ ${options[i]} == *!authenticate* ]] ||
-        fail "There is a rule, \`${command[i]}\`, and sudo asks for amara's password before it. amara has none on gull."
+        fail "There is a rule for \`${command[i]}\`, but \`sudo\` asks for a password, and the account \`amara\` has none. Write \`NOPASSWD:\` in front of the command."
       reason=$([[ ${is[i]} == @(script|other) && ${command[i]} == /* ]] && not_roots "${command[i]%% *}")
-      [[ -z $reason ]] || fail "The rule \`${command[i]}\` starts something that is not root's own: $reason. The check does not run that as root."
+      [[ -z $reason ]] || fail "The rule allows \`${command[i]}\`, but not only root can change this program: $reason. This is dangerous, so the check has not run it. Allow \`systemctl restart station-collect.service\` directly instead."
     done
     for where in /etc/sudoers.d/*; do
       [[ -f $where ]] && grep -qE '^[^#]*(amara|Alias)' "$where" || continue
-      [[ ${where##*/} != *.* && $where != *~ ]] || fail "sudo passes over \`$where\`, because there is a \`.\` or a \`~\` in its name. What is in it has no effect."
-      [[ $(stat -c '%u %A' "$where") == 0\ ????????-? ]] || fail "sudo passes over \`$where\`: it belongs to \`$(stat -c %U "$where")\` and has the mode $(mode "$where"), so somebody other than root could write a rule into it."
+      [[ ${where##*/} != *.* && $where != *~ ]] || fail "\`sudo\` ignores the file \`$where\`, because its name contains a \`.\` or a \`~\`. Rename the file, for example to \`/etc/sudoers.d/amara\`."
+      [[ $(stat -c '%u %A' "$where") == 0\ ????????-? ]] || fail "\`sudo\` ignores the file \`$where\`, because it belongs to \`$(stat -c %U "$where")\` and has the mode $(mode "$where"). Only root may be able to change it. Set the owner with \`sudo chown root:root\` and the mode with \`sudo chmod 440\`."
     done
     for i in "${!command[@]}"; do
       [[ ${file[i]} != */practice ]] || continue
-      [[ ${user[i]} == @(root|ALL) ]] || fail "The rule \`${command[i]}\` lets amara be \`${user[i]}\`. systemd takes such an order from root."
-      fail "sudo refuses \`systemctl restart station-collect.service\` to amara. In \`${file[i]}\` it reads \`${command[i]}\`, and that is another text."
+      [[ ${user[i]} == @(root|ALL) ]] || fail "With your rule, Amara can run \`${command[i]}\` as \`${user[i]}\`. But only root can restart this service, so write \`(root)\` into the rule."
+      fail "\`sudo\` does not allow Amara to run \`systemctl restart station-collect.service\`. The rule in \`${file[i]}\` contains a different command: \`${command[i]}\`. The command in the rule has to be the same, word for word."
     done
-    fail "sudo refuses \`systemctl restart station-collect.service\` to amara. No rule allows it."
+    fail "\`sudo\` does not allow Amara to run \`systemctl restart station-collect.service\`, because there is no rule for it yet. Write one with \`sudo visudo -f /etc/sudoers.d/amara\`."
   fi
 
   before=$(systemctl show -p InvocationID --value station-collect.service)
@@ -166,19 +166,19 @@ check_amara() {
   if [[ ${words[0]} == as=* ]]; then words=(-u "${words[0]#as=}" -- "${words[@]:1}"); else words=(-- "${words[@]}"); fi
   out=$(timeout -k 2 15 runuser -u amara -- sudo -n "${words[@]}" 2>&1 < /dev/null)
   code=$?
-  ((code == 0)) || fail "amara may run \`$ran\`, and it ends with $code: \`$(tail -n 1 <<< "$out" | cut -c 1-160)\`"
+  ((code == 0)) || fail "\`sudo\` allows Amara to run \`$ran\`, but the command fails with the exit status $code. Its message is: \`$(tail -n 1 <<< "$out" | cut -c 1-160)\`"
   for ((i = 20; i > 0; i--)); do
     [[ $(unit_state station-collect.service) == active && $(systemctl show -p InvocationID --value station-collect.service) != "$before" ]] && break
     sleep 0.5
   done
   if ((i == 0)); then
     out=$(unit_state station-collect.service)
-    [[ $out != active ]] || fail "amara ran \`$ran\`, and the collector was not started anew by that."
-    fail "amara ran \`$ran\`, and ten seconds later \`station-collect.service\` is \`$out\`. The last words in its log: \`$(last_words | cut -c 1-160)\`"
+    [[ $out != active ]] || fail "The check has run \`$ran\` as Amara, but this has not restarted the collector. Look at the command in your rule."
+    fail "The check has run \`$ran\` as Amara, but ten seconds later, \`station-collect.service\` is still \`$out\`. The last line in its log is: \`$(last_words | cut -c 1-160)\`"
   fi
 
-  stage "amara can see its state and its log"
-  [[ $(as amara systemctl is-active station-collect.service 2> /dev/null) == active ]] || fail "\`systemctl\` does not tell amara that \`station-collect.service\` is active."
+  stage "Amara can read the log of the collector"
+  [[ $(as amara systemctl is-active station-collect.service 2> /dev/null) == active ]] || fail "When Amara runs \`systemctl is-active station-collect.service\`, the answer is not \`active\`. Check the service with \`systemctl status station-collect\`."
   if [[ -n $(as amara journalctl -q -u station-collect.service -n 1 --no-pager 2> /dev/null) ]]; then
     log=group
   else
@@ -204,12 +204,12 @@ check_amara() {
   fi
   if [[ -z $log ]]; then
     for i in "${!command[@]}"; do
-      [[ ${is[i]} != log ]] || fail "There is a rule, \`${command[i]}\`, and sudo asks for amara's password before it. amara has none on gull."
+      [[ ${is[i]} != log ]] || fail "There is a rule for \`${command[i]}\`, but \`sudo\` asks for a password, and the account \`amara\` has none. Write \`NOPASSWD:\` in front of the command."
     done
-    fail "amara sees that the collector is \`active\`, and not what it has written. To amara the journal is closed, and sudo refuses \`journalctl -u station-collect.service --no-pager\` as well."
+    fail "Amara can restart the collector, but cannot read its log. So they cannot find out why it has stopped. Add a rule for \`/usr/bin/journalctl -u station-collect.service --no-pager\`."
   fi
 
-  stage "The practice rules are gone"
+  stage "The practice rules are removed"
   hit=()
   for i in "${!command[@]}"; do
     case ${command[i]} in
@@ -219,31 +219,31 @@ check_amara() {
   done
   if ((${#hit[@]})); then
     out=$(printf '%s, ' "${hit[@]}")
-    fail "sudo still reads \`$where\`, and there amara has ${out%, }. Each of them is a way to everything on gull."
+    fail "The file \`$where\` still contains practice rules, for ${out%, }. With each of them, Amara can take complete control of gull. Remove them, for example with \`sudo rm $where\`, if there is nothing else in this file."
   fi
 
-  stage "As root, amara can do nothing else"
+  stage "Amara cannot do anything else as root"
   for i in "${!command[@]}"; do
-    [[ ${command[i]} != ALL ]] || fail "amara may run every command as root: \`ALL\` in \`${file[i]}\`.$(grep -qw sudo <<< "$(id -nG amara)" && echo ' amara is in the group `sudo`.')"
+    [[ ${command[i]} != ALL ]] || fail "Amara can run every command as root, because a rule in \`${file[i]}\` contains \`ALL\` in place of a command.$(grep -qw sudo <<< "$(id -nG amara)" && echo ' This is the rule for the group `sudo`, so remove Amara from this group with `sudo gpasswd -d amara sudo`.' || echo ' Replace it with the two commands that Amara needs.')"
   done
   # Asked in one go, because every sudo takes a tenth of a second. Nothing of this is run.
   hit=$(as amara bash -c 'while IFS="|" read -r line why; do sudo -n -l -- $line > /dev/null 2>&1 && echo "$line|$why" && break; done' <<'LINES'
-bash|That is a shell with the rights of root.
+bash|This is a shell in which they can do everything.
 cat /etc/shadow|
-systemctl edit station-collect.service|That opens an editor that runs as root, and the unit it changes can start any program.
-systemctl edit ssh.service|That opens an editor that runs as root, and the unit it changes can start any program.
-systemctl link /home/amara/own.service|With that amara can hand systemd a unit of their own, and it starts what is in there as root.
-systemctl stop station-collect.service|Then there are no readings until somebody starts it again.
+systemctl edit station-collect.service|This opens an editor as root, and the changed service can start any program.
+systemctl edit ssh.service|This opens an editor as root, and the changed service can start any program.
+systemctl link /home/amara/own.service|With this command, they can add a service of their own, and systemd runs its program as root.
+systemctl stop station-collect.service|Then the station records nothing until somebody starts the collector again.
 systemctl restart ssh.service|
 systemctl restart station-api.service|
-systemctl restart station-collect.service ssh.service|A second unit gets through as well.
+systemctl restart station-collect.service ssh.service|So they can add the name of any other service to the command.
 systemctl status ssh.service|
-systemctl status station-collect.service ssh.service|A second unit gets through as well, with its log.
-systemctl status --no-pager station-collect.service ssh.service|A second unit gets through as well, with its log.
-journalctl --vacuum-time=1s|That deletes almost the whole journal.
-journalctl -u station-collect.service --cursor-file=/etc/nologin|That writes to a file that amara names, as root.
-journalctl -u station-collect.service --no-pager --cursor-file=/etc/nologin|That writes to a file that amara names, as root.
-journalctl -u station-collect.service -u ssh.service|The log of another service gets through as well.
+systemctl status station-collect.service ssh.service|So they can add any other service to the command, and read its log.
+systemctl status --no-pager station-collect.service ssh.service|So they can add any other service to the command, and read its log.
+journalctl --vacuum-time=1s|This deletes almost the whole journal.
+journalctl -u station-collect.service --cursor-file=/etc/nologin|This writes to a file that they can choose.
+journalctl -u station-collect.service --no-pager --cursor-file=/etc/nologin|This writes to a file that they can choose.
+journalctl -u station-collect.service -u ssh.service|So they can also read the log of other services.
 LINES
   )
   if [[ -n $hit ]]; then
@@ -251,52 +251,52 @@ LINES
     for i in "${!command[@]}"; do
       rule=${command[i]#/usr/bin/}
       # In a rule a star matches as it does here, over spaces and slashes. Without arguments a rule takes all of them.
-      if [[ $line == $rule || $line == "$rule "* ]]; then where=" The rule behind it is \`${command[i]}\`."; break; fi
+      if [[ $line == $rule || $line == "$rule "* ]]; then where=" The reason is the rule \`${command[i]}\`."; break; fi
     done
-    fail "amara may also run \`$line\` as root.${reason:+ $reason}$where"
+    fail "Amara can also run \`$line\` as root.${reason:+ $reason}$where"
   fi
   for i in "${!command[@]}"; do
     rule=${command[i]}
     [[ ${options[i]} != *setenv* || ${options[i]} == *!setenv* ]] ||
-      fail "The rule \`$rule\` has \`SETENV\`: amara may set any variable for what runs as root. One of them unlocks the pager of \`systemctl\` and \`journalctl\`."
+      fail "The rule for \`$rule\` contains \`SETENV\`. With this, Amara can set any environment variable for the command, and one of these variables switches off the safe mode of the pager. Remove \`SETENV:\`."
     case ${is[i]} in
       open)
-        [[ $rule != sudoedit* ]] || fail "amara may also edit a file as root: \`$rule\`. That was not among the wishes."
+        [[ $rule != sudoedit* ]] || fail "Amara can also edit a file as root, because of the rule \`$rule\`. They do not need this, so remove the rule."
         # Put something in place of the star and ask sudo about it.
         case $rule in *systemctl*) word=' ssh.service' ;; *journalctl*) word=' -u ssh.service' ;; *) word=' /etc/shadow' ;; esac
         line=${rule//'*'/$word}
         read -ra words <<< "$line"
-        [[ $rule != *'*'* ]] || ! may "${words[@]}" || fail "The star in \`$rule\` takes whatever is typed there, with spaces in it. sudo also says yes to \`$line\`."
-        [[ $rule != *'*'* ]] || fail "The rule \`$rule\` has a star, and a star takes whatever is typed there."
-        [[ $rule == *' ^'* ]] || fail "The rule \`$rule\` says nothing about arguments, so amara may give it any." ;;
+        [[ $rule != *'*'* ]] || ! may "${words[@]}" || fail "The star in the rule \`$rule\` stands for any text, also for spaces. So \`sudo\` also allows \`$line\`. Write the complete command without a star."
+        [[ $rule != *'*'* ]] || fail "The rule \`$rule\` contains a star, which stands for any text. Write the complete command without a star."
+        [[ $rule == *' ^'* ]] || fail "The rule \`$rule\` contains no arguments, so Amara can add any arguments. Write the complete command into the rule." ;;
       other)
         reason=$([[ $rule == /* ]] && not_roots "${rule%% *}")
-        [[ -z $reason ]] || fail "The rule \`$rule\` starts something that is not root's own: $reason. Whoever may change it decides what root runs."
-        fail "amara may also run \`$rule\` as \`${user[i]/ALL/root}\`. That was not among the wishes." ;;
+        [[ -z $reason ]] || fail "The rule allows \`$rule\`, but not only root can change this program: $reason. Somebody could replace it with any other program, and \`sudo\` would run it as root. Remove this rule."
+        fail "Amara can also run \`$rule\` as \`${user[i]/ALL/root}\`. They do not need this command, so remove the rule." ;;
       script)
         reason=$(not_roots "${rule%% *}")
-        [[ -z $reason ]] || fail "The rule \`$rule\` starts something that is not root's own: $reason. Whoever may change it decides what root runs."
+        [[ -z $reason ]] || fail "The rule allows \`$rule\`, but not only root can change this program: $reason. Somebody could replace it with any other program, and \`sudo\` would run it as root. Remove this rule."
         out=script ;;
     esac
   done
 
-  stage "The accounts are in order"
+  stage "The accounts and their groups are right"
   out=$(awk -F: '($3 > 0 && $3 < 1000 || $3 > 60000) && $7 !~ /\/(nologin|false)$/ && $1 != "sync" { print $1 "|" ($7 ? $7 : "/bin/sh"); exit }' /etc/passwd)
-  [[ -z $out ]] || fail "\`${out%|*}\` is the account of a service and has the login shell \`${out#*|}\`. Nobody is meant to log in as \`${out%|*}\`."
-  id station > /dev/null 2>&1 || fail "The account \`station\` is gone, and two services run as \`station\`."
-  id -nG learner | grep -qw sudo || fail "You are not in the group \`sudo\` any more. In a new session nobody could become root on gull."
-  id -nG amara | grep -qw devs || fail "amara is no longer in the group \`devs\`, and so has lost \`/srv/team\`. The groups of amara are now: $(id -nG amara)."
+  [[ -z $out ]] || fail "The account \`${out%|*}\` belongs to a service, but its shell is \`${out#*|}\`, so somebody could log in with it. Set the shell back with \`sudo usermod -s /usr/sbin/nologin ${out%|*}\`."
+  id station > /dev/null 2>&1 || fail "The account \`station\` does not exist any more, but two services run as this user. Reset the machine, and start again."
+  id -nG learner | grep -qw sudo || fail "The user \`learner\` is not in the group \`sudo\` any more. After the next login, nobody could become root on gull. Add the group again with \`sudo usermod -aG sudo learner\`."
+  id -nG amara | grep -qw devs || fail "Amara is not in the group \`devs\` any more, so they cannot use \`/srv/team\`. This happens if you run \`usermod -G\` without \`-a\`. Their groups are now: $(id -nG amara). Add the group again with \`sudo usermod -aG devs amara\`."
 
-  [[ $log != group ]] || note "amara reads the log without sudo, as a member of \`$(id -nG amara | grep -owE 'systemd-journal|adm' | head -n 1)\`. That opens the log of every program on gull, and not only the collector's."
-  [[ $log != ten ]] || note "\`status\` shows amara the last ten lines of the log. What is older stays closed."
+  [[ $log != group ]] || note "Amara reads the log without \`sudo\`, because they are in the group \`$(id -nG amara | grep -owE 'systemd-journal|adm' | head -n 1)\`. This works, but members of this group can read the logs of all programs on gull."
+  [[ $log != ten ]] || note "With \`status\`, Amara can only see the last ten lines of the log. For older lines, they would need a rule for \`journalctl\`."
   for i in "${!command[@]}"; do
     [[ ${is[i]} == log && ${command[i]} != *--no-pager* ]] || [[ ${is[i]} == state && ${command[i]} == *\ status* && ${command[i]} != *--no-pager* ]] || continue
     [[ ! " ${command[i]} " =~ \ (-[a-z]*f[a-z]*|--follow)\  ]] || continue
-    note "\`${command[i]}\` opens a pager that runs as root. On gull systemd keeps it from starting programs. Do not count on that on another machine."
+    note "\`${command[i]}\` shows its output in a pager that runs as root. On gull, this pager cannot start other programs, but this may be different on another computer. The option \`--no-pager\` is safer."
     break
   done
   out=$(find /etc/sudoers.d -type f ! -name '*.*' ! -perm 440 -print -quit)
-  [[ -z $out ]] || note "\`$out\` has the mode $(mode "$out"). sudo reads it, and \`visudo -c\` complains: it expects 440."
-  sudo -l -U tomas 2> /dev/null | grep -q station-collect && note "tomas can do the same. The rule is for more than amara."
+  [[ -z $out ]] || note "The file \`$out\` has the mode $(mode "$out"). \`sudo\` uses it, but \`visudo -c\` recommends the mode 440."
+  sudo -l -U tomas 2> /dev/null | grep -q station-collect && note "Tomas can restart the collector too, so your rule is not only for Amara."
   true
 }

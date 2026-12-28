@@ -1,4 +1,4 @@
-# fails at: sudo reads its rules without an error
+# fails at: The rules for `sudo` have no mistakes
 # Written with an editor and not with visudo. The command has no path.
 cat > /etc/sudoers.d/amara <<'RULES'
 amara ALL=(root) NOPASSWD: systemctl restart station-collect.service

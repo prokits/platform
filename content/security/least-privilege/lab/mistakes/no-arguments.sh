@@ -1,4 +1,4 @@
-# fails at: As root, amara can do nothing else
+# fails at: Amara cannot do anything else as root
 # systemctl, and not a word about what it may be used for. So it may be used for everything.
 cat > /etc/sudoers.d/amara <<'RULES'
 amara ALL=(root) NOPASSWD: /usr/bin/systemctl

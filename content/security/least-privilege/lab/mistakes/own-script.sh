@@ -1,4 +1,4 @@
-# fails at: As root, amara can do nothing else
+# fails at: Amara cannot do anything else as root
 # The two rules are right. The third starts a script in the home of amara, who decides what is in it, today and tomorrow.
 cat > /etc/sudoers.d/amara <<'RULES'
 amara ALL=(root) NOPASSWD: /usr/bin/systemctl restart station-collect.service

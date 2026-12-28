@@ -23,22 +23,22 @@ const RULES: { command: string; recorded: string; why: ReactNode }[] = [
   {
     command: "systemctl restart station-collect.service",
     recorded: "yes no no no no no",
-    why: <>Only the line that is in the rule. Without <code>.service</code> systemctl would do the same, but sudo knows nothing about units. It compares text.</>,
+    why: <>This rule allows only the first command. In the second command, <code>.service</code> is missing. <code>systemctl</code> would do the same with both, but <code>sudo</code> only compares the text, and the text is different.</>,
   },
   {
     command: "systemctl restart station-*",
     recorded: "yes yes yes yes no no",
-    why: <>The star stands for any text, with spaces in it. So a second unit gets through, whatever its name, as long as the first begins with <code>station-</code>.</>,
+    why: <>The star stands for any text, and this text can contain spaces. So Amara can add a second service after the first one, for example <code>ssh</code>. Only the first name has to begin with <code>station-</code>.</>,
   },
   {
     command: "systemctl * station-collect.service",
     recorded: "yes no no no yes yes",
-    why: <>The name at the end looks like a fence. But the star takes every verb, and other units too. <code>edit</code> opens an editor that runs as root.</>,
+    why: <>The rule was meant for the collector only, because its name is at the end. But the star also stands for <code>edit</code>, which opens an editor as root, and for <code>stop ssh</code>, which stops another service.</>,
   },
   {
     command: "systemctl",
     recorded: "yes yes yes yes yes yes",
-    why: <>A command without arguments in the rule may have any arguments. That is all of systemd, <code>poweroff</code> included.</>,
+    why: <>If a rule contains only the program, the user can add any arguments. So Amara can control every service on gull, and also switch it off with <code>systemctl poweroff</code>.</>,
   },
 ];
 const ruleOf = (command: string) => `amara ALL=(root) NOPASSWD: /usr/bin/${command}`;
@@ -106,7 +106,7 @@ export function RuleMatch({ gate = false }: { gate?: boolean }) {
       const says = ready ? await askSudo(command, LINES) : recorded.split(" ").map((word) => word === "yes");
       if (mine === latest.current) setSeen((old) => ({ ...old, [rule]: { ticks, says, live: ready } }));
     } catch {
-      if (mine === latest.current) setTrouble("gull's sudo did not answer. Try again.");
+      if (mine === latest.current) setTrouble("sudo on gull did not answer. Please try again.");
     } finally {
       if (mine === latest.current) setAsking(false);
     }
@@ -123,7 +123,7 @@ export function RuleMatch({ gate = false }: { gate?: boolean }) {
       const [yes] = await askSudo(command, [line]);
       if (mine === latest.current) setHeard({ line, yes });
     } catch {
-      if (mine === latest.current) setTrouble("gull's sudo did not answer. Try again.");
+      if (mine === latest.current) setTrouble("sudo on gull did not answer. Please try again.");
     } finally {
       if (mine === latest.current) setAsking(false);
     }
@@ -131,14 +131,14 @@ export function RuleMatch({ gate = false }: { gate?: boolean }) {
 
   return (
     <div className="min-w-0" data-enter-passthrough>
-      {gate && <Gate done={Object.keys(seen).length >= 2} hint="Ask sudo about two of the four rules." />}
+      {gate && <Gate done={Object.keys(seen).length >= 2} hint="Ask sudo about at least two of the four rules." />}
       <Stage
         title="A rule for amara"
         aspect="auto"
         backdrop="plain"
         className={labControls}
-        status={known ? { tone: right === LINES.length ? "green" : "ink", text: `${right} of ${LINES.length} as you said` } : null}
-        caption={<>{phase === "failed" && `${machineFailed} `}{known && !known.live ? "These answers were recorded on gull. " : ""}sudo is only asked. Nothing is run, and the rules on gull stay as they are.</>}
+        status={known ? { tone: right === LINES.length ? "green" : "ink", text: `${right} of ${LINES.length} answers right` } : null}
+        caption={<>{phase === "failed" && `${machineFailed} `}{known && !known.live ? "These answers were recorded on gull earlier. " : ""}This only asks sudo. It does not run the commands, and it does not change the rules on gull.</>}
       >
         <div role="group" aria-label="Rule" className="grid gap-1.5 border-b-2 border-line p-3 sm:grid-cols-2 sm:px-4">
           {RULES.map(({ command: text }, i) => (
@@ -161,7 +161,7 @@ export function RuleMatch({ gate = false }: { gate?: boolean }) {
           <p className="rounded-md bg-sunken px-3 py-2 font-mono text-[13px] leading-5 [overflow-wrap:anywhere]">
             amara ALL=(root) NOPASSWD: <span className="inline-block font-bold">/usr/bin/{command}</span>
           </p>
-          <p id="rule-match-lines" className="text-sm font-bold">{known ? "What sudo says to each line" : "Tick what sudo lets amara do with this rule"}</p>
+          <p id="rule-match-lines" className="text-sm font-bold">{known ? "Does sudo allow it?" : "Which of these commands does this rule allow? Tick them."}</p>
           <ul aria-labelledby="rule-match-lines" className="grid gap-1.5">
             {LINES.map((line, i) => {
               const ticked = chosen.has(i);
@@ -187,7 +187,7 @@ export function RuleMatch({ gate = false }: { gate?: boolean }) {
                     {known && (
                       <span className="shrink-0 text-right leading-tight font-bold">
                         <span className={agreed ? "text-green" : "text-red"}>{yes ? "Yes" : "No"}</span>
-                        {!agreed && <span className="block text-xs font-semibold text-ink-2">you said {ticked ? "yes" : "no"}</span>}
+                        {!agreed && <span className="block text-xs font-semibold text-ink-2">your answer: {ticked ? "yes" : "no"}</span>}
                       </span>
                     )}
                   </button>
@@ -207,7 +207,7 @@ export function RuleMatch({ gate = false }: { gate?: boolean }) {
         </div>
         {known && (
           <form onSubmit={(event) => void askOwn(event)} className="grid gap-1.5 border-t-2 border-line p-3 sm:px-4">
-            <label htmlFor="rule-match-own" className="text-sm font-bold">A line of your own, with this rule</label>
+            <label htmlFor="rule-match-own" className="text-sm font-bold">Try another command with this rule</label>
             <div className="flex gap-2">
               <input
                 id="rule-match-own"
@@ -224,7 +224,7 @@ export function RuleMatch({ gate = false }: { gate?: boolean }) {
               <Button type="submit" size="sm" disabled={!ready || asking || !own.trim()}>Ask</Button>
             </div>
             <p role="status" className="min-h-5 text-sm leading-snug [overflow-wrap:anywhere]">
-              {heard ? <><strong className={heard.yes ? "text-green" : "text-red"}>{heard.yes ? "Yes" : "No"}</strong> to <code className="font-mono text-[13px]">sudo {heard.line}</code></> : !ready && "gull answers this once it is on."}
+              {heard ? <><strong className={heard.yes ? "text-green" : "text-red"}>{heard.yes ? "Yes" : "No"}</strong>, sudo {heard.yes ? "allows" : "does not allow"} <code className="font-mono text-[13px]">sudo {heard.line}</code></> : !ready && "You can use this as soon as gull has started."}
             </p>
           </form>
         )}

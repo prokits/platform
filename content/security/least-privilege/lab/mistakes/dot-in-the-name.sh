@@ -1,4 +1,4 @@
-# fails at: amara can restart the collector, and needs no password
+# fails at: Amara can restart the collector without a password
 # Right in every word, and sudo never reads it: a name with a dot is passed over without a message.
 cat > /etc/sudoers.d/amara.conf <<'RULES'
 amara ALL=(root) NOPASSWD: /usr/bin/systemctl restart station-collect.service

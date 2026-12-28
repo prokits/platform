@@ -1,4 +1,4 @@
-# fails at: As root, amara can do nothing else
+# fails at: Amara cannot do anything else as root
 # The line from half of all guides. It works, and it is root.
 cat > /etc/sudoers.d/amara <<'RULES'
 amara ALL=(ALL) NOPASSWD: ALL

@@ -1,4 +1,4 @@
-# fails at: As root, amara can do nothing else
+# fails at: Amara cannot do anything else as root
 # Everything about this one unit. `edit` is part of everything.
 cat > /etc/sudoers.d/amara <<'RULES'
 amara ALL=(root) NOPASSWD: /usr/bin/systemctl * station-collect.service

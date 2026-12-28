@@ -1,4 +1,4 @@
-# fails at: As root, amara can do nothing else
+# fails at: Amara cannot do anything else as root
 # One star, so that the API may be restarted too. A star also takes spaces, and with them every other unit.
 cat > /etc/sudoers.d/amara <<'RULES'
 amara ALL=(root) NOPASSWD: /usr/bin/systemctl restart station-*

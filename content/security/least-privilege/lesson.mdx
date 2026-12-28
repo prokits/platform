@@ -4,44 +4,68 @@ import { RuleMatch } from "./rule-match";
 
 <Step>
 
-When the station's collector hangs, somebody has to restart it. amara would like to be able to do that, on Sundays too, when nobody else is there. Two answers are quickly given: no, or `usermod -aG sudo amara`, which gives everything.
+Sometimes the collector of the station hangs, and then somebody has to restart it. Amara would like to be able to do this, also on a Sunday when nobody else is there.
 
-Jerome Saltzer and Michael Schroeder wrote down in 1975 what lies between the two: {/* F-A96 */}
+You could add Amara to the group `sudo`. But then they could do everything on gull, although they only need one small thing. In 1975, Jerome Saltzer and Michael Schroeder described a better principle: {/* F-A96 */}
 
 > Every program and every user of the system should operate using the least set of privileges necessary to complete the job.
 
-The name for this is least privilege. It begins with a question: what is missing?
+This is called the principle of least privilege: give everybody only the rights that they need for their work. In this lesson, you write a rule like this for Amara, and you learn how to find out whether a rule really gives only what it says.
+
+First, find out what Amara can already do. You can run commands as `amara` with `sudo -u amara`:
+
+```bash
+sudo -u amara systemctl is-active station-collect
+sudo -u amara systemctl restart station-collect
+sudo -u amara journalctl -u station-collect
+```
 
 <Quiz>
 
-amara wants to see whether the collector runs, read its log, and restart it. What does gull refuse today?
+Amara wants to see whether the collector is running, restart it, and read its log. Which of these does gull refuse at the moment?
 
-<Option feedback="Try the first: `sudo -u amara systemctl status --no-pager station-collect`. systemd tells everybody how a service is.">All three. The unit belongs to root</Option>
-<Option feedback="Looking is not all the same. The state is open to everybody. The journal holds the messages of all programs, and it is not.">Only the restart. Anybody may look</Option>
-<Option correct>The log and the restart</Option>
+<Option feedback="The first command prints `active`. Every user may ask systemd for the state of a service.">All three</Option>
+<Option feedback="Look at the output of the third command. The journal contains the messages of all programs, so not everybody may read it.">Only the restart</Option>
+<Option correct>The restart and the log</Option>
 
 <Explain>
 
-`sudo -u amara` lets you try it with amara's rights:
+The restart ends with `Access denied`, and the last command says `No journal files were opened due to insufficient permissions`.
 
-```console
-learner@gull:~$ sudo -u amara systemctl restart station-collect.service
-[...]
-Failed to restart station-collect.service: Access denied
-learner@gull:~$ sudo -u amara journalctl -u station-collect.service
-[...]
-No journal files were opened due to insufficient permissions.
-```
-
-Two things are missing. For the state amara needs no new right, and so there should be no rule for it.
+So Amara needs two new rights. They can already see the state of the service, so you do not need a rule for that.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="How does amara get in at all?">
+</Step>
 
-amara has an account on gull and no password, so today only root can become amara. A key in amara's `authorized_keys` changes that, as in <See item="ssh/ssh-keys" />, and <See item="security/ssh-hardening" /> has a list of those who may use one. What somebody may do once they are in is a question of its own. This lesson is about that one.
+<Step>
+
+## How `sudo` compares a command with a rule
+
+In <See item="permissions/root-and-sudo" />, you wrote a rule that allows one restart. The rule for Amara looks almost the same, but it contains one new word:
+
+<CommandParts
+  parts={[
+    { text: "amara", label: "Who" },
+    { text: "ALL=" },
+    { text: "(root)", label: "As whom" },
+    { text: "NOPASSWD:", label: "No password", note: "`sudo` does not ask for a password. Normally, it asks for the password of the user who runs it, but the account `amara` does not have a password on gull." },
+    { text: "/usr/bin/systemctl", label: "Program", note: "`sudo` checks whether this is the program that the user wants to run." },
+    { text: "restart station-collect.service", label: "Arguments", note: "`sudo` puts all arguments that the user has typed into one long text, and compares it with this text. It does not know what the words mean." },
+  ]}
+/>
+
+In the arguments, a rule can contain a star, which stands for any text. This is practical, but the star often allows more than the author of the rule expected.
+
+<Try>Choose a rule, and tick the commands that you think it allows. Then ask `sudo` on gull whether you are right. Do this for the first rule and for at least one of the others.</Try>
+
+<RuleMatch gate />
+
+<Reveal label="A program without any arguments">
+
+If a rule contains only the program and no arguments, the user can add any arguments. If you want to allow the program only without arguments, write two quotation marks after it, for example `/usr/bin/id ""`.
 
 </Reveal>
 
@@ -49,74 +73,79 @@ amara has an account on gull and no password, so today only root can become amar
 
 <Step>
 
-## One text against another
+## Four rules that look harmless
 
-You wrote a rule for one restart in <See item="permissions/root-and-sudo" />. The one below has a word more: `NOPASSWD:`. sudo asks for the password of whoever runs it, and amara has none.
+Your home directory contains the file `practice-rules`. It has four more rules for Amara, and each of them was written for a good reason:
 
-How much does such a rule give? sudo compares the path of the command, and then all arguments together, as one text.
+| Amara may run as root | What it was written for |
+|---|---|
+| `cat /var/log/*` | Reading the logs |
+| `find /var/log *` | Finding large log files |
+| `vim /etc/motd` | Changing the text that people see when they log in |
+| `sort` | Sorting a list |
 
-<Try>Choose a rule and tick the lines that it lets through. Then ask gull's sudo. Do this for the first rule and for at least one of the others.</Try>
+Now find out what somebody can really do with them. Check the file, copy it to the directory with the rules, and open a shell as `amara`:
 
-<RuleMatch gate />
+```bash
+sudo visudo -cf ~/practice-rules
+sudo install -m 440 ~/practice-rules \
+  /etc/sudoers.d/practice
+sudo -iu amara
+```
 
-A rule can also end in `""`. Then the command may have no arguments at all.
+The prompt now starts with `amara@gull`. Try the first rule. It should only allow files in the directory `/var/log`:
+
+```console
+amara@gull:~$ sudo cat /var/log/dpkg.log /etc/shadow | tail -n 3
+amara:!:20816:0:99999:7:::
+tomas:!:20816:0:99999:7:::
+station:!:20823::::::
+```
+
+These lines come from `/etc/shadow`, the file with the passwords, which only root should be able to read. The star also stands for spaces, so the text `dpkg.log /etc/shadow` fits the rule.
+
+The second rule has the same problem. The option `-exec` of `find` runs a program, in this case `id`. (With `-maxdepth 0`, `find` only looks at the directory itself, so the program runs once.)
+
+```console
+amara@gull:~$ sudo find /var/log -maxdepth 0 -exec id \;
+uid=0(root) gid=0(root) groups=0(root)
+```
+
+The program `id` ran as root. In the same way, Amara could run any other program as root, for example a shell.
 
 </Step>
 
 <Step>
 
-## Four harmless rules
+## A rule without a star can be dangerous too
 
-In your home directory is a file, `practice-rules`, with four more rules for amara. None of them mentions a shell:
+The third rule does not contain a star. It allows exactly one program with exactly one file. But like `less`, the editor `vim` can run other programs.
 
-| amara may run as root | It is meant for |
-|---|---|
-| `cat /var/log/*` | Reading the logs |
-| `find /var/log *` | Finding large logs |
-| `vim /etc/motd` | Changing the greeting at login |
-| `sort` | Putting a list in order |
+<Try>As `amara`, run `sudo vim /etc/motd`. Type `:!id` and press Enter. You see the output of `id`. Press Enter again to go back to the file, and leave the editor with `:q` and Enter. Then type `exit` to become `learner` again.</Try>
 
-Check the file, put it in place for this lesson, and become amara:
-
-```bash
-sudo visudo -cf ~/practice-rules
-sudo install -m 440 \
-  ~/practice-rules \
-  /etc/sudoers.d/practice
-sudo -iu amara
-```
-
-<Try>Now try the first three, one after the other. In `vim` type `:!id`, press Enter twice, and leave with `:q`.</Try>
-
-```bash
-sudo cat /var/log/dpkg.log /etc/shadow | tail -n 3
-sudo find /var/log -maxdepth 0 -exec id \;
-sudo vim /etc/motd
-```
-
-If sudo asks for amara's password, no rule fits what you typed. Leave with `Ctrl+C`.
+`id` printed `uid=0(root)` again. So all three rules give Amara complete control of gull.
 
 <Quiz>
 
-You have seen the file with the password hashes, and `uid=0(root)` twice. What will the journal show of all this?
+You have now used `sudo` as `amara` three times: with `cat`, with `find` and with `vim`. `sudo` writes every command into the journal. In how many of these lines can you see that `id` was run?
 
-<Option feedback="sudo writes a line for every command that it is asked for, allowed or not.">Nothing. All three were allowed</Option>
-<Option feedback="sudo gets `-exec id` as an argument, so that one is there. `:!id` was typed later, into `vim`.">Three commands, and `id` in none of them</Option>
-<Option correct>Three commands, and `id` in one of them</Option>
-<Option feedback="sudo sees what it starts itself. `vim` started the second `id`, and did not ask sudo.">Three commands, and `id` twice</Option>
+<Option feedback="In the command with `find`, `id` was one of the arguments. `sudo` writes down all arguments.">In none of them</Option>
+<Option correct>In one of them</Option>
+<Option feedback="`vim` started `id` itself, and it did not use `sudo` for that. So `sudo` does not know about it.">In two of them</Option>
 
 <Explain>
 
-Leave amara's shell with `exit`, and look:
+Look at the lines in the journal:
 
 ```console
-learner@gull:~$ sudo journalctl -t sudo -n 40 -o cat | grep -o 'COMMAND=/usr/bin/[cfv].*'
+learner@gull:~$ sudo journalctl -t sudo -n 40 -o cat |
+> grep -o 'COMMAND=/usr/bin/[cfv].*'
 COMMAND=/usr/bin/cat /var/log/dpkg.log /etc/shadow
 COMMAND=/usr/bin/find /var/log -maxdepth 0 -exec id ;
 COMMAND=/usr/bin/vim /etc/motd
 ```
 
-The third looks as harmless as its rule. With `:!bash` it would have been a shell, and sudo would have no line about anything done in there.
+The last line looks harmless. If somebody starts a shell from `vim`, you cannot see in this log what they do in it.
 
 </Explain>
 
@@ -126,34 +155,35 @@ The third looks as harmless as its rule. With `:!bash` it would have been a shel
 
 <Step>
 
-## Without a star
+## Which rules give complete control?
 
-The first two rules had a star. The third had none, and `vim` was a way out all the same. A rule gives everything that its command can be made to do.
+So a rule allows everything that somebody can do with the program, and not only what you had in mind when you wrote it. Try to judge some more rules in this way.
 
 <Sort
-  buckets={["Gives what it says", "Gives root"]}
+  buckets={["Only what it says", "Complete control"]}
   items={[
-    { text: "systemctl edit station-collect.service", bucket: "Gives root" },
-    { text: "journalctl -u station-collect.service --no-pager", bucket: "Gives what it says" },
-    { text: "tar -czf /srv/team/logs.tgz *", bucket: "Gives root" },
-    { text: "sudoedit /etc/motd", bucket: "Gives what it says" },
-    { text: "nano /etc/motd", bucket: "Gives root" },
-    { text: "/usr/local/sbin/station-backup \"\"", bucket: "Gives what it says" },
-    { text: "/home/amara/restart.sh", bucket: "Gives root" },
+    { text: "journalctl -u station-collect.service --no-pager", bucket: "Only what it says" },
+    { text: "nano /etc/motd", bucket: "Complete control" },
+    { text: "sudoedit /etc/motd", bucket: "Only what it says" },
+    { text: "systemctl edit station-collect.service", bucket: "Complete control" },
+    { text: "/home/amara/restart.sh", bucket: "Complete control" },
+    { text: "/usr/local/sbin/station-backup \"\"", bucket: "Only what it says" },
+    { text: "tar -czf /srv/team/logs.tgz *", bucket: "Complete control" },
   ]}
-  explain="`edit` and `nano` give amara an editor that runs as root. `nano` starts commands with `Ctrl+T` and opens any file. `tar` has an option that starts a program. The script is in amara's home, so tomorrow it can say something else. `sudoedit` runs the editor as amara, on a copy. The backup is a script that only root can change, and it takes no arguments."
+  explain="With `nano` and `systemctl edit`, an editor runs as root, and it can open other files or start programs. `sudoedit` is safer, because the editor runs as Amara and only changes a copy of the file. The script `restart.sh` is in Amara's home directory, so Amara can change what it does. The script `station-backup` belongs to root, and the rule allows no arguments. `tar` has an option that starts programs, and the star allows every option."
 >
 
-Seven more commands from rules for amara, with `(root)` before them. Sort them.
+Each of these commands is in a rule that allows Amara to run it as root. What does the rule give?
 
 </Sort>
 
-<Reveal label="The option of tar">
+<Reveal label="How can tar start a program?">
 
-With that rule amara can type this. A checkpoint is a place in the archive at which `tar` can report how far it is, or do something else:
+While `tar` creates an archive, it can do something at regular points, which it calls checkpoints. Normally, it prints a message there. But the option `--checkpoint-action=exec=` runs a program instead:
 
 ```console
-amara@gull:~$ sudo tar -czf /srv/team/logs.tgz /var/log/apt --checkpoint=1 --checkpoint-action=exec=id
+amara@gull:~$ sudo tar -czf /srv/team/logs.tgz /var/log/apt \
+> --checkpoint=1 --checkpoint-action=exec=id
 tar: Removing leading `/' from member names
 uid=0(root) gid=0(root) groups=0(root)
 [...]
@@ -165,38 +195,39 @@ uid=0(root) gid=0(root) groups=0(root)
 
 <Step>
 
-## A program you do not know
+## Three questions about a program
 
-No list of such programs is complete. For the next one, ask its manual page three questions:
+Nobody can remember every option of every program. So before you allow a program in a rule, open its manual page and look for the answers to three questions:
 
-- **Does it start other programs?** Then the rule gives root.
-- **Does it write to a file that you name?** Then it gives root too: a line in `/etc/sudoers.d` is a file.
-- **Does it read a file that you name?** Then it gives away every secret on the machine.
+1. **Can it start other programs?** Then the user can start a shell as root.
+2. **Can it write to a file that the user chooses?** Then the user can write a new rule into `/etc/sudoers.d`, and give themselves all rights.
+3. **Can it read a file that the user chooses?** Then the user can read every secret on the computer, for example private keys.
 
-The fourth practice rule allows `sort`, with any arguments. Who would think of a way out there?
+The last practice rule allows `sort` with any arguments. This program only sorts lines, so it seems safe. Check the first question for it.
 
-<MachineAnswer compute="program" kind="text" exact hint="Open `man sort`, type `/prog` and press Enter. `n` goes on to the next place." explain="It is meant for making temporary files smaller when a list is too long for the memory. The other two questions have a yes as well: `-o FILE` writes, and every file name on the line is read.">
+<MachineAnswer compute="program" kind="text" exact placeholder="--option" hint="Run `man sort`. Type `/program` and press Enter to search for this word. Press `n` to go to the next place where it appears. The option starts with two hyphens." explain="This option is useful for very long lists: `sort` then writes temporary files, and it can use a program to make them smaller. But the user chooses the program. The answer to the other two questions is also yes, because `sort -o FILE` writes to any file, and `sort FILE` reads any file.">
 
-Read `man sort`. With which option can you have it start a program of your own?
+Read the manual page with `man sort`. Which option makes `sort` start a program that the user can choose?
 
 </MachineAnswer>
 
-<Reveal label="The same as amara">
+<Reveal label="See how somebody would use this option">
 
-`-S 1k` leaves `sort` so little memory that even a short log needs temporary files. The program is a script of amara's:
+Amara writes a small script that runs `id`. The option `-S 1k` allows `sort` to use only very little memory, so that it needs temporary files and starts the script:
 
 ```console
 amara@gull:~$ printf '#!/bin/sh\nid >&2\ncat\n' > x; chmod +x x
-amara@gull:~$ sudo sort -S 1k --compress-program=./x /var/log/dpkg.log | tail -n 1
+amara@gull:~$ sudo sort -S 1k --compress-program=./x \
+> /var/log/dpkg.log | tail -n 1
 uid=0(root) gid=0(root) groups=0(root)
 [...]
 ```
 
 </Reveal>
 
-<Reveal label="A rule that lets somebody set the clock">
+<Reveal label="A surprising example: the date command">
 
-`date` can read its dates from a file. If it finds something else in there, it complains and says what:
+Suppose a rule allows somebody to set the clock with `date`. This program can read dates from a file. If a line in this file is not a date, `date` prints the line in its error message. So it can print secret files:
 
 ```console
 learner@gull:~$ sudo date -f /etc/shadow 2>&1 | head -n 2
@@ -210,28 +241,32 @@ date: invalid date ‘daemon:*:20161:0:99999:7:::’
 
 <Step>
 
-## Brakes
+## How to make a rule safer
 
-| In the rule | What it stops | What it leaves |
+You can limit what a rule allows. Each of these methods helps, but you should know what it does not prevent:
+
+| Method | What it prevents | What is still possible |
 |---|---|---|
-| Fixed arguments | Other options and files | All that can be typed into the program |
-| `--no-pager` | A `less` that runs as root | Nothing. amara can send the output to `less`, which then runs as amara |
-| `sudoedit FILE` | An editor that runs as root | The contents. A unit file names a program |
-| `NOEXEC:` | Starting other programs | See below |
+| Write all arguments into the rule | Other options and other files | Everything that the user can type while the program is running |
+| Add `--no-pager` | `less` running as root | Nothing more than the rule says |
+| Allow `sudoedit FILE` instead of an editor | An editor running as root | Every change to this one file |
+| Write `NOEXEC:` in front of the program | The program starting other programs | You find this out now |
 
-<Try>As yourself, run `sudo visudo -f /etc/sudoers.d/practice` and put `NOEXEC:` between `NOPASSWD:` and `/usr/bin/find`. Then run the line with `find` once more as amara.</Try>
+<Try>As `learner`, run `sudo visudo -f /etc/sudoers.d/practice`. In the rule for `find`, write `NOEXEC:` between `NOPASSWD:` and `/usr/bin/find`, and save the file. Then open a shell with `sudo -iu amara`, and run the command with `find` and `-exec id` again.</Try>
+
+`find` now prints `find: 'id': Permission denied`. So it cannot start other programs any more.
 
 <Quiz>
 
-It says `find: 'id': Permission denied`. What can amara still do as root with this rule?
+What can Amara still do as root with this rule? If you are not sure, look for `-delete` and `-fprintf` in `man find`.
 
-<Option feedback="Those that start programs are only some of the options of `find`. Look for `-delete` and `-fprintf` in `man find`.">Look for files, and nothing else</Option>
-<Option correct>Delete files and write new ones, anywhere</Option>
-<Option feedback="The path makes no difference. The kernel now refuses to start any other program for this `find`.">Start a shell, if they write its full path</Option>
+<Option feedback="`find` also has options that change files, and it does not need another program for them.">Search for files, and nothing else</Option>
+<Option correct>Delete files and create new ones, in every directory</Option>
+<Option feedback="With `NOEXEC:`, `find` cannot start any other program. It does not matter how the user writes its name.">Start a shell, if they write its complete path</Option>
 
 <Explain>
 
-`find` can do this itself, and starts nobody for it:
+`find` can delete and write files itself. This command creates a file in `/etc`, where only root can write:
 
 ```console
 amara@gull:~$ sudo find /var/log -maxdepth 0 -fprintf /etc/hello 'hello\n'
@@ -239,32 +274,37 @@ amara@gull:~$ ls -l /etc/hello
 -rw-r--r-- 1 root root 6 Jan  5 14:00 /etc/hello
 ```
 
-So `NOEXEC:` is good to have, and no reason to allow a program that you would not allow without it.
+So `NOEXEC:` is a useful addition, but it does not make a dangerous program safe.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="The pager of systemctl and journalctl">
+<Reveal label="Why --no-pager is useful for systemctl and journalctl">
 
-Both show long output in `less`. Under sudo that `less` runs as root, and `!id` in there would be the way out that you know. Run `sudo systemctl status station-collect` and press `!`: on gull it says `Command not available`. systemd has switched this pager to a mode in which it starts nothing.
+Both commands show a long output in `less`. If somebody runs them with `sudo`, `less` also runs as root, and you know that `!id` can start a program there. On gull, this does not work: `less` answers `Command not available`, because systemd starts it in a safe mode.
 
-`man systemctl` explains it under `SYSTEMD_PAGERSECURE`, and advises `--no-pager` in rules all the same. The next machine may have another version, or another pager.
+The manual page of `systemctl` explains this in the section about `SYSTEMD_PAGERSECURE`. It still recommends `--no-pager` for rules, because another computer may have an older version or a different pager.
 
 </Reveal>
-
-The best rule is often none. A group can own the one file that somebody has to change. The members of `systemd-journal` can read all logs without sudo. And a collector that hangs every Sunday needs a timer that looks at the age of the last reading, and not amara.
 
 </Step>
 
 <Step>
 
-## The same for programs
+## Does it need root at all?
 
-The sentence of 1975 begins with "every program". On gull these run as root:
+Before you write a rule, ask whether there is a way without root. Very often there is one:
+
+- If somebody has to change one file, create a group that owns this file, and add the person to the group.
+- If somebody has to read all logs, add them to the group `systemd-journal`. Its members can read the journal without `sudo`.
+- If a service hangs every Sunday, a timer can check it regularly and restart it. Then nobody has to come.
+
+The principle from 1975 is not only about people. It also says "every program". Which programs run as root on gull?
 
 ```console
-learner@gull:~$ ps --ppid 2 -p 2 -N -o user,cmd | grep ^root
+learner@gull:~$ ps --ppid 2 -p 2 -N -o user,cmd |
+> grep ^root
 root     /sbin/init
 root     /usr/lib/systemd/systemd-journald
 [...]
@@ -274,30 +314,30 @@ root     nginx: master process /usr/sbin/nginx [...]
 root     sshd: /usr/sbin/sshd -D [listener] [...]
 ```
 
-And `/usr/local/sbin/station-backup`, for a while every night. `course-agent` belongs to this course.
+The options in front of `-o` leave out the threads of the kernel. The backup script `/usr/local/sbin/station-backup` also runs as root, once every night.
 
 <Quiz>
 
-One of these would do its work equally well with an account of its own. Which one?
+One of these programs could do its work with an account of its own. Which one?
 
-<Option feedback="It starts each job as the user whose job it is. Only root can become somebody else.">`cron`</Option>
-<Option feedback="Whoever logs in gets a shell as themselves, and only root can start one for them.">`sshd`</Option>
+<Option feedback="`cron` starts every job as the user who owns the job. Only root can start programs as another user.">`cron`</Option>
+<Option feedback="When somebody logs in, `sshd` starts a shell for this user. Only root can start programs as another user.">`sshd`</Option>
 <Option correct>`station-backup`</Option>
-<Option feedback="It opens port 80, and the ports under 1024 are root's. The work is done by its worker, and that one runs as `www-data`.">`nginx`, the master process</Option>
+<Option feedback="It needs root to open port 80. The pages are delivered by its worker process, and that one already runs as `www-data`.">The master process of `nginx`</Option>
 
 <Explain>
 
-It reads files that everybody may read, and writes to one directory. If the account owned `/var/backups/station`, a fault in the script could damage nothing else. (`lost+found` in `/srv/archive` is closed to it. No backup needs that.)
+The script only reads files that every user can read, and it writes to one directory. If a separate account owned `/var/backups/station`, a mistake in the script could not damage anything else.
 
-Not `station`, though: whoever got into the API could then delete the backups as well.
+But do not use the account `station` for this. If an attacker took over the API, which runs as `station`, they could also delete the backups.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="What station can reach">
+<Reveal label="What could an attacker do as station?">
 
-`nologin` stops a login. It does not stop root from being `station`, and somebody who takes over the API is `station` already:
+The account `station` has the shell `nologin`, so nobody can log in with it. But if an attacker takes over the API, their commands run as `station`. You can try out what they could change. The option `-s` starts a shell as another user:
 
 ```console
 learner@gull:~$ sudo -u station -s
@@ -308,9 +348,9 @@ station@gull:/home/learner$ find / -xdev -writable -type d 2> /dev/null
 /var/tmp
 ```
 
-The readings, their archive, and the places that are open to everybody. The sandbox of <See item="systemd/service-sandboxing" /> closes even these to the API, and its `NoNewPrivileges=yes` keeps sudo from working in there.
+They could change the readings and their archive, and write to the two directories that are open for everybody. The sandbox from <See item="systemd/service-sandboxing" /> protects even these from the API.
 
-Write no rule for `station` all the same. It would be for everybody who gets into any of its programs, and not every one has a sandbox.
+So never write a `sudo` rule for the account of a service. Everybody who takes over the service could use it.
 
 </Reveal>
 
@@ -318,32 +358,46 @@ Write no rule for `station` all the same. It would be for everybody who gets int
 
 <Step>
 
-## Exactly this for amara
+## Write the rule for Amara
+
+Now you know enough to give Amara the rights that they need.
 
 <TaskCheck lab="amara">
 
-amara can restart `station-collect.service`, see its state and read its log, and needs no password for it. As root amara can do nothing else, so the practice rules are gone. No account of a service has a login shell.
+Amara can restart `station-collect.service` and read its log, and does not need a password for this. Amara cannot do anything else as root. The practice rules are removed.
 
 </TaskCheck>
 
-Try it as amara before you check. The check does the same, and restarts the collector once. If you reload the page, gull forgets your rule, and only your home directory stays.
+1. Remove the file `/etc/sudoers.d/practice`.
+2. Write the rules into a new file, `/etc/sudoers.d/amara`. Always use `visudo` for this.
+3. Try the commands as `amara`. The check does the same, and it restarts the collector once.
+
+If you reload this page, gull forgets your rules, and only your home directory stays. So check your work before you leave.
 
 <Hints>
 
-<Hint>What does amara have already, and what is still in the way? `sudo -l -U amara` shows every rule that sudo knows for amara, and `/etc/passwd` has the shells.</Hint>
+<Hint>
 
-<Hint>Write down the lines that amara will type, word for word, and look at each with the three questions. A rule is such a line with the full path of the program. For the log there are two ways: a rule, or a group that opens all logs. `usermod -G` without `-a` takes the other groups away.</Hint>
+First write down the two commands that Amara is going to type. For the log, use `journalctl -u station-collect.service --no-pager`. A rule contains such a command word for word, with the full path of the program. `sudo -l -U amara` shows you which rules `sudo` has found for Amara.
+
+</Hint>
 
 <Hint>
 
-Take the practice rules away with `sudo rm /etc/sudoers.d/practice`. Then run `sudo visudo -f /etc/sudoers.d/amara` and write two rules, each on one line:
+If `sudo` asks for Amara's password, the word `NOPASSWD:` is missing, or the command is not exactly the same as in the rule. Also check the name of your file: `sudo` ignores files with a dot in their name. If the check says that Amara can do something else, look for a star or for a program without arguments.
+
+</Hint>
+
+<Hint>
+
+Remove the practice rules with `sudo rm /etc/sudoers.d/practice`. Then run `sudo visudo -f /etc/sudoers.d/amara`, and write these two rules. Each of them must be on one line:
 
 ```text
 amara ALL=(root) NOPASSWD: /usr/bin/systemctl restart station-collect.service
 amara ALL=(root) NOPASSWD: /usr/bin/journalctl -u station-collect.service --no-pager
 ```
 
-`sudo chmod 440 /etc/sudoers.d/amara` gives the file the mode that `visudo -c` expects. The state needs no rule. In `sudo -iu amara` run `sudo` with both lines, exactly as they are there.
+They contain all arguments and no star, so they allow exactly these two commands. Then run `sudo chmod 440 /etc/sudoers.d/amara`, so that only root can read the file. To try the rules, run `sudo -iu amara`, and type `sudo` with each of the two commands.
 
 </Hint>
 
@@ -353,20 +407,31 @@ amara ALL=(root) NOPASSWD: /usr/bin/journalctl -u station-collect.service --no-p
 
 <Step>
 
-## Somebody else's rule
+## Judge a rule from somebody else
+
+Tomas should be able to put new pages on the web server. A colleague suggests this rule:
+
+```text
+tomas ALL=(root) NOPASSWD: /usr/bin/cp * /var/www/station/
+```
 
 <Quiz>
 
-tomas is to put new pages on the web server, and a colleague shows you this rule: `tomas ALL=(root) NOPASSWD: /usr/bin/cp * /var/www/station/`. What does it give?
+What does this rule allow Tomas to do? Think of the three questions, and remember that the star also stands for options.
 
-<Option feedback="The directory at the end looks like the target. Options and more names fit into the star, and `cp -t` names another one.">New files in `/var/www/station`</Option>
-<Option feedback="It can read every file. But `cp` has an option, `-t`, that names the target, and then the directory at the end is only one more source.">Every file on gull to read, and one directory to write</Option>
-<Option feedback="`cp` starts nothing, that is true. The second question is enough: it writes to a file that you name.">Nothing dangerous, because `cp` cannot start a program</Option>
-<Option correct>Root</Option>
+<Option feedback="The rule looks like this, because the directory for the pages is at the end. But `cp` has the option `-t`, which chooses another target, and it fits into the star.">Only copy files to `/var/www/station`</Option>
+<Option feedback="`cp` can read every file, that is right. But with the option `-t`, it can also write to other directories.">Read every file on gull, but only write to `/var/www/station`</Option>
+<Option correct>Take complete control of gull</Option>
 
 <Explain>
 
-`sudo cp x -t /etc/sudoers.d /var/www/station/` fits the rule, and `x` may contain any rule that tomas would like to have. For this wish nobody needs root: a group that owns `/var/www/station` and has tomas in it is enough.
+`cp` cannot start other programs, but it can write to a directory that the user chooses. Tomas could write a rule into the file `x`, and copy it with this command:
+
+```bash
+sudo cp x -t /etc/sudoers.d /var/www/station/
+```
+
+For new pages, nobody needs root. Create a group that owns `/var/www/station`, and add Tomas to it.
 
 </Explain>
 
@@ -374,14 +439,14 @@ tomas is to put new pages on the web server, and a colleague shows you this rule
 
 <Recap>
 
-- A rule gives everything that its command can be made to do.
-- sudo compares arguments as one text. A star takes any text, spaces included. No arguments in the rule means any, and `""` means none.
-- Ask of a program: does it start others, write to a file you name, read a file you name?
-- Ask first whether it has to be root. A group, a timer or an account of its own is often enough.
+- Give people and programs only the rights that they need. First ask whether there is a way without root, for example a group.
+- `sudo` compares all arguments as one text. A star stands for any text, also for spaces, options and other files.
+- A rule allows everything that somebody can do with the program. Check whether it can start programs, write to any file, or read any file.
+- Write rules with complete arguments, and try them as the user: `sudo -iu USER`, and `sudo -l -U USER` to see the list.
 
 </Recap>
 
-The network, the logins and the rights: you have closed one after the other, with help. The server in <See item="security/hardening-project" /> has had none of it. You get a checklist, and an auditor who comes as often as you like and tells you what is still open.
+In this chapter, you have protected the network, the logins and the rights of gull, one after the other. In <See item="security/hardening-project" />, you do all of this on a server that nobody has protected yet.
 
 </Step>
 

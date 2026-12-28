@@ -1,4 +1,4 @@
-# fails at: As root, amara can do nothing else
+# fails at: Amara cannot do anything else as root
 # The restart is right. The star after `status` lets in every unit, with the end of its log.
 cat > /etc/sudoers.d/amara <<'RULES'
 amara ALL=(root) NOPASSWD: /usr/bin/systemctl restart station-collect.service

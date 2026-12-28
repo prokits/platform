@@ -1,4 +1,4 @@
-# fails at: The practice rules are gone
+# fails at: The practice rules are removed
 # amara's rule is right, and the practice rules still lie beside it.
 cat > /etc/sudoers.d/amara <<'RULES'
 amara ALL=(root) NOPASSWD: /usr/bin/systemctl restart station-collect.service
