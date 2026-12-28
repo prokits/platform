@@ -1,0 +1,421 @@
+<Lesson machine>
+
+<Step>
+
+Several people can log in to gull and use `sudo` there. Suppose that one of them has changed something last week, and has not told you. How would you find out?
+
+You could look at the server. On gull, everything seems to be all right: the page shows the wind, and `systemctl --failed` lists nothing. But a wrong setting is not a failure, so no program reports it. You can only find it if you know how the server **should** be, and if you compare every detail.
+
+This is a job for Ansible. In <See item="config-management/ansible-basics" />, you described one state on the command line. In this lesson, you write several of them into a file. Then you ask Ansible to compare this file with gull, and you will find out that somebody has indeed changed three things.
+
+Ansible needs your SSH key for this. So first test on **desk** whether you can log in without typing anything:
+
+```bash
+ssh gull hostname
+```
+
+If `ssh` asks for your passphrase, run `eval $(ssh-agent)` and then `ssh-add`.
+
+</Step>
+
+<Step>
+
+## Write your first playbook
+
+A file with the described states is called a <Term def="A YAML file for Ansible. It says which servers should be set up, and it lists the states that they should be in.">playbook</Term>. The first state in your playbook is the directory for Amara and Tomas, `/srv/team`. Open a new file on **desk**:
+
+```bash
+cd ~/station
+nano site.yml
+```
+
+Copy these lines into the file, save it with `Ctrl+O` and Enter, and leave `nano` with `Ctrl+X`:
+
+```yaml
+- name: Weather station
+  hosts: servers
+  become: true
+  gather_facts: false
+  tasks:
+    - name: The team has a shared directory
+      file:
+        path: /srv/team
+        state: directory
+        owner: root
+        group: devs
+        mode: "3775"
+```
+
+The upper part is called a <Term def="A part of a playbook. It connects a group of servers with a list of tasks.">play</Term>. It says who should be set up, and how:
+
+- `hosts: servers` is the group from your inventory, `hosts.ini`.
+- `become: true` means that Ansible works as root. You already know this as the option `-b`.
+- `gather_facts: false` saves time. Without this line, Ansible first collects information about every server, for example its addresses and its disks. Your playbook does not need it.
+
+Below `tasks:` follows the list of states. Each entry is called a <Term def="One entry in a playbook. It has a name, a module, and the values that describe one state.">task</Term>. It has a name, a module, and the values for this module. Here, the module `file` says that `/srv/team` is a directory, whom it belongs to, and which permissions it has.
+
+The name can be any text. If you write a full sentence that describes the state, you will understand the output of Ansible without any other explanation.
+
+</Step>
+
+<Step>
+
+## See what would change
+
+Before Ansible changes anything on gull, let it show you what it would do. The command for a playbook is `ansible-playbook`, and it needs two options:
+
+<CommandParts
+  parts={[
+    { text: "ansible-playbook" },
+    { text: "--check", label: "Only compare", note: "Ansible compares gull with the file, but it does not change anything." },
+    { text: "--diff", label: "Show the difference", note: "For each difference, Ansible prints the state on gull and the state from your file." },
+    { text: "site.yml", label: "Playbook", note: "The file with your tasks." },
+  ]}
+/>
+
+Run it now. It takes about half a minute here, and a few seconds on real computers.
+
+<AnnotatedOutput
+  command="ansible-playbook --check --diff site.yml"
+  prompt="learner@desk:~/station$"
+  output={`[...]
+«task:TASK [The team has a shared directory]» ***
+--- before
++++ after
+[...]
+«old:-    "mode": "02755",»
+«new:+    "mode": "03775",»
+     "path": "/srv/team"
+[...]
+«state:changed: [gull]»
+[...]`}
+  parts={{
+    task: { label: "Task", note: "The name of the task, exactly as you have written it." },
+    old: { label: "On gull", note: "A line with a minus sign shows the state on gull now." },
+    new: { label: "In your file", note: "A line with a plus sign shows the state that you have described." },
+    state: { label: "Result", note: "gull is different from your description. With `--check`, this only means that Ansible would change it." },
+  }}
+/>
+
+This is the first change that nobody has told you about: somebody has given `/srv/team` a different mode. The `0` at the beginning only means that the number is octal. So the mode is 2755 now, and it should be 3775.
+
+<Quiz>
+
+`/srv/team` belongs to root and to the group `devs`. What does the mode 2755 mean for Amara and Tomas, who are both members of `devs`?
+
+<Option feedback="For this, the group would need the permission to write, which is the second digit of 775. In 2755, the group has the digit 5, which is only read and open.">They can create files there, but they can also delete the files of the other person</Option>
+<Option correct>They can read the files there, but they cannot create new ones</Option>
+<Option feedback="The 2 at the beginning is setgid. It decides which group new files get, but it does not forbid anything.">They cannot open the directory any more</Option>
+
+<Explain>
+
+The digit for the group is a 5. It stands for read and open, but not for write. So the next time that Amara wants to save a file there, they only get the message `Permission denied`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Run the playbook
+
+Now let Ansible repair the directory. Run the same command without the two options:
+
+```bash
+ansible-playbook site.yml
+```
+
+The last line of the output is the most important one. It is called the recap, and it counts the results of all tasks:
+
+<AnnotatedOutput
+  output={`PLAY RECAP *****************************************
+gull : «ok:ok=1»  «changed:changed=1»  «off:unreachable=0»  «failed:failed=0» [...]`}
+  parts={{
+    ok: { label: "Right", note: "This number of tasks was successful. It includes the tasks that have changed something." },
+    changed: { label: "Changed", note: "For this number of tasks, gull was different from your description, and Ansible has changed it." },
+    off: { label: "No contact", note: "This is 1 if Ansible could not log in to gull." },
+    failed: { label: "Failed", note: "This is 1 if a task has failed. Ansible then stops for this server." },
+  }}
+/>
+
+You can check the directory yourself. On **gull**, the permissions now contain a `w` for the group again:
+
+```console
+learner@gull:~$ ls -ld /srv/team
+drwxrwsr-t 2 root devs 4096 Dec 29 10:31 /srv/team
+```
+
+<Quiz>
+
+If you run the playbook again now, what will the recap say?
+
+<Option feedback="A task that has nothing to do still counts as ok, because gull is in the described state.">`ok=0 changed=0`</Option>
+<Option feedback="Ansible does not repeat the change. It first looks at gull, and it finds that the mode is already 3775.">`ok=1 changed=1`</Option>
+<Option correct>`ok=1 changed=0`</Option>
+
+<Explain>
+
+The state is already reached, so there is nothing to change. From now on, `changed=0` is your proof that gull is exactly as you have described it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Add a second task
+
+The next task takes care of the settings of the weather station. There is already a file with the agreed settings on desk: `~/station/files/station.conf`. The module `copy` compares it with the file on gull, and replaces the file on gull if it is different.
+
+Open `site.yml` again, and add this task at the end. Leave an empty line before it, and make sure that `- name` begins in the same column as in the first task:
+
+```yaml
+    - name: The settings of the station are correct
+      copy:
+        src: files/station.conf
+        dest: /etc/station/station.conf
+        mode: "0644"
+```
+
+`src` is the file on desk. Ansible looks for it in the directory of the playbook. `dest` is the place on gull.
+
+<Try>Run `ansible-playbook --check --diff site.yml` again. Which line in the settings has somebody changed?</Try>
+
+You see the second change in this part of the output:
+
+```diff
+--- before: /etc/station/station.conf
++++ after: /home/learner/station/files/station.conf
+@@ -7,5 +7,5 @@
+ data_dir = /var/lib/station/readings
+ keep_days = 30
+ gale_kn = 34
+-units = imperial
++units = metric
+ api_listen = 127.0.0.1:8080
+```
+
+<Quiz>
+
+The page still shows the temperature in degrees Celsius. Why has nobody noticed the wrong unit?
+
+<Option correct>The service `station-api` has read its settings before the change, and it has not been started again since then</Option>
+<Option feedback="The file on gull was really changed, and the lines with the minus sign show its contents. With --check, Ansible changes nothing.">The wrong unit is only in the file on desk</Option>
+<Option feedback="The unit is not only a word in the file. station-api uses it when it calculates its values, but only after its next start.">The line `units` has no effect</Option>
+
+<Explain>
+
+A service usually reads its settings only when it starts. So this mistake was waiting: perhaps weeks later, somebody would have restarted gull after an update, and the page would suddenly have received the values in other units. Nobody would have thought of a change from weeks before.
+
+</Explain>
+
+</Quiz>
+
+Now run the playbook without the options, so that gull gets the right file.
+
+</Step>
+
+<Step>
+
+## The order of the tasks
+
+Ansible runs the tasks from top to bottom. On gull, the order does not matter much, because almost everything is already there. But you also want to use your playbook for an empty server one day. Then a task can only work if everything that it needs already exists.
+
+<Order
+  lines={[
+    "The group station exists",
+    "The account station exists, and it belongs to the group station",
+    "The directory for the readings exists, and it belongs to the account station",
+    "The unit file for the collector is in /etc/systemd/system",
+    "The collector is running",
+  ]}
+  explain="An account needs its group, and a directory can only belong to an account that exists. The collector comes last, because it needs everything else: its unit file, its account, and the directory into which it writes. If you add a new task, ask yourself what has to exist before it."
+>
+
+These five tasks should set up the collector on a new server. Put them in the right order.
+
+</Order>
+
+</Step>
+
+<Step>
+
+## When a task fails
+
+A playbook does not always run to the end. Here, somebody has added two more tasks, and has mistyped the name of a package:
+
+<AnnotatedOutput
+  command="ansible-playbook site.yml"
+  prompt="learner@desk:~/station$"
+  output={`[...]
+TASK [The settings of the station are correct]
+«fine:ok: [gull]»
+
+TASK [The program ncdu is installed]
+[ERROR]: Task failed: [...]: «why:No package [...]»
+Origin: /home/learner/station/site.yml:«where:20:7»
+[...]
+PLAY RECAP
+gull : ok=2  changed=0  «failed:failed=1» [...]`}
+  parts={{
+    fine: { label: "Before", note: "The tasks above the mistake have worked as usual." },
+    why: { label: "Reason", note: "The complete message is `No package matching 'ncduu' is available`. Begin with this line when you look for the cause." },
+    where: { label: "Place", note: "The task with the mistake begins in line 20 of the playbook." },
+    failed: { label: "Failed", note: "One task has failed." },
+  }}
+/>
+
+<Quiz>
+
+The playbook contains a fourth task, for a timer. In which state is gull after this run?
+
+<Option feedback="Ansible cannot undo what it has done. For example, it does not keep a copy of the old file.">Ansible has undone the first two tasks, so gull is as it was before</Option>
+<Option correct>The first two tasks are done, and the third and the fourth are not</Option>
+<Option feedback="After a failure, Ansible stops for this server, because the next tasks might need what is missing now.">All tasks are done, except the third one</Option>
+
+<Explain>
+
+The run stops in the middle, and gull is half finished. This sounds dangerous, but the solution is simple: correct the mistake, and run the whole playbook again. The first two tasks find that their state is already reached, so they change nothing. This only works because each task describes a state.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Your task: describe two more states
+
+Add two tasks to `site.yml`, and run the playbook until it changes nothing any more:
+
+1. The package `ncdu` is installed. The module is `apt`, and it needs `name` and `state`. If you installed `ncdu` in the last lesson, this task will report `ok`.
+2. The timer `station-archive.timer` is running, and it also starts together with gull. The module is `systemd_service`. It needs `name`, and then `state: started` for "is running now" and `enabled: true` for "starts together with gull".
+
+This is also the third thing that somebody has changed: they have switched off this timer. Nobody has noticed it, because old readings only fill the disk very slowly.
+
+<TaskCheck lab="playbook">
+
+Your playbook describes the directory, the settings, the package and the timer, and the last run has reported `changed=0`.
+
+</TaskCheck>
+
+The check reads your playbook and the results of your last run, so it only takes a few seconds. If you reload this page, gull loses its changes, but your playbook on desk stays. Then you only have to run it again.
+
+<Hints>
+
+<Hint>The two new tasks look like the ones above them: a hyphen and `name:`, then the module with a colon, and below it the values. If Ansible cannot read the file, look at the columns first. `ansible-playbook --syntax-check site.yml` shows you the place.</Hint>
+
+<Hint>In <See item="config-management/ansible-basics" />, you wrote `-m apt -a 'name=ncdu state=present'`. In a playbook, each of the two values gets its own line, and the equals sign becomes a colon and a space.</Hint>
+
+<Hint>
+
+Add these lines at the end of `site.yml`:
+
+```yaml
+
+    - name: The program ncdu is installed
+      apt:
+        name: ncdu
+        state: present
+
+    - name: Old readings are archived every night
+      systemd_service:
+        name: station-archive.timer
+        state: started
+        enabled: true
+```
+
+Then run this command twice. The first run takes about a minute here, because it has to install the package. The second run shows that nothing is left to do:
+
+```bash
+ansible-playbook site.yml
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## If there is no module for your task
+
+Sometimes, you need a command for which Ansible has no module. With the module `command`, Ansible can run any command. But then it does not know whether anything has changed, so it runs the command every time and always reports `changed`. You can help it with one more line:
+
+```yaml
+- name: root has a key for the backups
+  command:
+    cmd: ssh-keygen -N "" -f /root/.ssh/id_backup
+    creates: /root/.ssh/id_backup
+
+- name: The settings of nginx have no mistakes
+  command: nginx -t
+  changed_when: false
+```
+
+- `creates:` names a file that the command creates. If this file already exists, Ansible does not run the command. So the first task never replaces a key that is already there.
+- `changed_when: false` says that this command never changes anything. The second task only tests the settings of nginx, so it should report `ok` and not `changed`.
+
+This is worth the effort. If a playbook always reports three changes, you get used to this number. Then you will not notice when a fourth one appears.
+
+<Quiz>
+
+You want to add the line `10.20.0.20 webcam` to `/etc/hosts` on gull. What is the best way?
+
+<Option feedback="This command adds the line again with every run. After ten runs, it is in the file ten times.">`command` with `echo` and `>>`</Option>
+<Option correct>The module `lineinfile`, which describes that this line is in the file</Option>
+<Option feedback="It is true that this prevents a second run. But the file /etc/hosts always exists, so the command would never run at all.">`command` with `echo`, and with the line `creates: /etc/hosts`</Option>
+
+<Explain>
+
+`lineinfile` first looks whether the line is already there, and only adds it if it is missing. In most cases, somebody has already written a module for your problem. So look at `ansible-doc -l` before you use `command`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What a playbook does not notice
+
+Your playbook has found three changes. But you should also know its limit.
+
+<Quiz>
+
+Tonight, somebody creates a new account with the name `guest` on gull. Tomorrow, you run your playbook with `--check --diff`. What does Ansible report?
+
+<Option feedback="Your playbook does not contain any task about accounts, so Ansible does not look at them.">It shows the new account as a difference</Option>
+<Option feedback="Ansible never deletes something only because it is not in the playbook. Most servers contain thousands of files that nobody has described.">It would delete the account</Option>
+<Option correct>`changed=0`, because the playbook says nothing about this account</Option>
+
+<Explain>
+
+Ansible only compares what you have described. So `changed=0` means that everything **in your file** is right. It does not mean that nobody has changed gull. The more you describe, the more a playbook can find. For everything else, you still need the methods from <See item="security/reading-attacks" />.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A playbook contains plays, and a play connects a group of servers with a list of tasks. Each task describes one state with one module.
+- `ansible-playbook --check --diff site.yml` shows what is different on the server, and changes nothing. Without the two options, Ansible repairs the differences.
+- `changed=0` in the recap proves that the server is in the described state.
+- The tasks run from top to bottom. If one of them fails, Ansible stops. Correct the mistake, and run the whole playbook again.
+- If you need `command`, add `creates:` or `changed_when:`, so that the task does not report a change every time.
+
+</Recap>
+
+One problem is still open. If the settings of the station change, somebody has to restart the service, and your playbook does not do this yet. And what would you do for a second station with a different name and a different port? You will solve both in <See item="config-management/templates-and-roles" />.
+
+</Step>
+
+</Lesson>
