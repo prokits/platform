@@ -1,4 +1,4 @@
-# fails at: Both private keys are where they belong
+# fails at: Both private keys are in the right place
 # All of it was made on gull, where the certificate is needed, and only ca.crt went to desk. Everything works.
 mkdir /etc/nginx/tls && cd /etc/nginx/tls
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 3650 -subj "/CN=Station CA" -keyout ca.key -out ca.crt

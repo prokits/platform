@@ -1,4 +1,4 @@
-# fails at: desk: `https://gull.station.internal/` opens the page, and the API answers
+# fails at: desk: `https://gull.station.internal/` opens the page, and the API works
 # The redirect stands in the server for both ports. So port 443 sends visitors to where they are.
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"

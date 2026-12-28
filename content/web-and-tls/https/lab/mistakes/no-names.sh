@@ -1,4 +1,4 @@
-# fails at: gull: the certificate is signed by an authority, for both names, and good today
+# fails at: gull: the certificate is signed by an authority, valid today, and has both names
 # Signed without -copy_extensions. The names of the request are gone, and curl still opens gull.station.internal, by the CN.
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"

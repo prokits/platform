@@ -1,4 +1,4 @@
-# fails at: desk: it asks whose certificate this is
+# fails at: desk: `curl` checks the certificate
 # The message went away with `insecure` in ~/.curlrc, and with it all the checking.
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"

@@ -1,4 +1,4 @@
-# fails at: desk: it trusts the authority that has signed
+# fails at: desk: it trusts your authority
 # desk trusts the first authority. Then the command that makes one was run again, and the second one has signed.
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"

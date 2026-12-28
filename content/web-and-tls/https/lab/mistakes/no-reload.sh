@@ -1,4 +1,4 @@
-# fails at: gull: at port 443 it shows a certificate
+# fails at: gull: port 443 shows a certificate
 # All the files are right, `nginx -t` is happy, and nobody has told the nginx that is running.
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"

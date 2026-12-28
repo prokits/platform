@@ -1,4 +1,4 @@
-# fails at: desk: `http://` leads to the same address with HTTPS
+# fails at: desk: `http://` leads to the same address with `https://`
 # Everybody is sent to the first page, whatever they asked for.
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"

@@ -1,4 +1,4 @@
-# fails at: gull: the certificate is signed by an authority, for both names, and good today
+# fails at: gull: the certificate is signed by an authority, valid today, and has both names
 # One command from the net, without any authority: gull signs its certificate itself, with CA:TRUE in it.
 mkdir /etc/nginx/tls
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 90 -subj "/CN=gull.station.internal" \

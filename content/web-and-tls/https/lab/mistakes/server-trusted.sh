@@ -1,4 +1,4 @@
-# fails at: desk: it trusts the authority that has signed
+# fails at: desk: it trusts your authority
 # gull's certificate went on desk's list, and not the authority. curl is content, until the certificate is renewed.
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"

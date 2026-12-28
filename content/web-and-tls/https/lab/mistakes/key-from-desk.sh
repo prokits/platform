@@ -1,4 +1,4 @@
-# fails at: Both private keys are where they belong
+# fails at: Both private keys are in the right place
 # gull's key was made on desk beside the authority, and copied to gull. Everything works.
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"

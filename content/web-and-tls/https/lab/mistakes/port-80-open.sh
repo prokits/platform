@@ -1,4 +1,4 @@
-# fails at: desk: `http://` leads to the same address with HTTPS
+# fails at: desk: `http://` leads to the same address with `https://`
 # One server for both ports, and no redirect. Whoever types http:// still gets the page in clear text.
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"

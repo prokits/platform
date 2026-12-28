@@ -1,4 +1,4 @@
-# fails at: desk: `https://gull.station.internal/` opens the page, and the API answers
+# fails at: desk: `https://gull.station.internal/` opens the page, and the API works
 # The new server has the page and not the API. The page opens, and says "no data".
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"

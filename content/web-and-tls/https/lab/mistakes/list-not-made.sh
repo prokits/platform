@@ -1,4 +1,4 @@
-# fails at: desk: it trusts the authority that has signed
+# fails at: desk: it trusts your authority
 # The authority lies in the right directory, and update-ca-certificates was forgotten.
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"

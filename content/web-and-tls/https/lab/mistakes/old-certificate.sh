@@ -1,4 +1,4 @@
-# fails at: gull: nginx runs, and could start with its files as they are
+# fails at: gull: nginx is running, and its settings are correct
 # After a reload of the page gull has a new key. The certificate from before is still in the home directory, and is put in place.
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"

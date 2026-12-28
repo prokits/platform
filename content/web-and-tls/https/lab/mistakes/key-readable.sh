@@ -1,4 +1,4 @@
-# fails at: gull: only root can read its private key
+# fails at: gull: only root can read the private key
 # "nginx cannot read the key" was the guess, and chmod 644 the answer.
 # on: desk
 as "$L" mkdir "$HOME_L/ca" && cd "$HOME_L/ca"
