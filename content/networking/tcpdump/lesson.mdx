@@ -1,0 +1,408 @@
+import { Guess, KeptGuess } from "./guess";
+
+<Lesson machine>
+
+<Step>
+
+Since <See item="networking/ports-and-sockets" />, desk can open the station's page. Fetch it once more:
+
+```console
+learner@desk:~$ curl http://gull/
+```
+
+Then read what nginx has written down about that:
+
+```console
+learner@gull:~$ sudo tail -n 1 /var/log/nginx/access.log
+10.20.0.3 - - [05/Jan/2027:14:00:17 +0000] "GET / HTTP/1.1" 200 232 "-" "curl/8.14.1"
+```
+
+Who, when, what, and how it went: 200, all well, a page of 232 bytes. A log holds what the program's author thought worth writing down. What exactly did desk send, byte for byte? And in how many packets? No log on either computer has that.
+
+The network card does. In this lesson you read it there, with `tcpdump`. It draws no picture, but it runs on any server where you have `sudo`.
+
+<Guess>
+
+How many packets does desk send to gull to get this one page? Count from the first to the very last.
+
+</Guess>
+
+</Step>
+
+<Step>
+
+## Listen at the card
+
+`tcpdump` prints a line for each packet that passes a network card. Start it on gull:
+
+```console
+learner@gull:~$ sudo tcpdump -ni eth0 port 80
+```
+
+Fetch the page on desk again, then press `Ctrl+C` on gull:
+
+```console
+learner@desk:~$ curl http://gull/
+```
+
+`-i eth0` names the card, `-n` leaves addresses and ports as numbers, and `port 80` is a filter. The lines are long. Here is the one that carries desk's question, shortened at `[...]`:
+
+<CommandParts
+  parts={[
+    { text: "14:00:16.147435", label: "Time", note: "By gull's clock, to the microsecond." },
+    { text: "IP" },
+    { text: "10.20.0.3.58650", label: "From", note: "The address, a dot, and the port." },
+    { text: ">" },
+    { text: "10.20.0.2.80", label: "To" },
+    { text: ":" },
+    { text: "Flags [P.]", label: "Flags", note: "What the packet is for. The next step reads them." },
+    { text: "seq 1:69, ack 1", label: "Counters", note: "Which bytes these are, and which one is expected from the other side." },
+    { text: "[...]" },
+    { text: "length 68", label: "Length", note: "The bytes that the program sent, without any headers of the network." },
+    { text: ":" },
+    { text: "HTTP: GET / HTTP/1.1" },
+  ]}
+/>
+
+<Quiz>
+
+`curl` sends and receives on the same card without `sudo`. Why does tcpdump need it?
+
+<Option feedback="That rule is about listening at a port. tcpdump takes no port: nginx still has it, and still answers.">Ports below 1024 are for root</Option>
+<Option feedback="It gets copies. The packets themselves go on as if tcpdump were not there.">It takes the packets off the card and puts them back</Option>
+<Option correct>It sees the traffic of every user and every program on gull</Option>
+<Option feedback="tcpdump asks the kernel, like any other program here, and the kernel decides what it gets.">It speaks to the card itself, past the kernel</Option>
+
+<Explain>
+
+An ordinary socket gives a program the bytes of its own connections. tcpdump asks for a copy of everything, whoever it belongs to. Without root the kernel says no: `You don't have permission to perform this capture on that device`.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Who wrote it">
+
+Van Jacobson, Sally Floyd, Vern Paxson and Steven McCanne, in 1988, at the Lawrence Berkeley Laboratory. Jacobson had written `traceroute` the year before. {/* F-A72 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Six signs for the flags
+
+You know `SYN`, `ACK`, `FIN` and `RST` from the drawing. tcpdump writes one sign for each. The dot is `ACK`:
+
+| Sign | What the packet says |
+| --- | --- |
+| `[S]` | `SYN`: I count from this number |
+| `[S.]` | the same, and I have got yours |
+| `[.]` | I have got everything up to here |
+| `[P.]` | `PSH`, push: give this to the program now |
+| `[F.]` | `FIN`: nothing more will come from me |
+| `[R.]` | `RST`: there is no such connection |
+
+Now go through the lines of your own capture, from the top.
+
+<Sort
+  buckets={["Opens", "Carries text", "Only confirms", "Closes"]}
+  items={[
+    { text: "desk: [S], length 0", bucket: "Opens" },
+    { text: "gull: [S.], length 0", bucket: "Opens" },
+    { text: "desk: [P.], length 68", bucket: "Carries text" },
+    { text: "gull: [.], ack 69, length 0", bucket: "Only confirms" },
+    { text: "gull: [P.], length 462", bucket: "Carries text" },
+    { text: "gull: [F.], length 0", bucket: "Closes" },
+  ]}
+  explain="The third packet of the handshake is a plain `[.]` with `ack 1`. Only its place tells you what it is. `length` is the quickest thing to look at: of ten packets, two carry something."
+>
+
+What is each of these packets for?
+
+</Sort>
+
+<Reveal label="What a refused connection looks like">
+
+desk tries port 81, where nobody listens. Two packets, and it is over. `-t` leaves out the time:
+
+```console
+learner@gull:~$ sudo tcpdump -tni eth0 port 81
+[...]
+IP 10.20.0.3.57754 > 10.20.0.2.81: Flags [S], [...]
+IP 10.20.0.2.81 > 10.20.0.3.57754: Flags [R.], [...]
+```
+
+If a filter drops the packet, there are only lines with `[S]`, all from desk.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Counting bytes
+
+Each side counts the bytes that it sends. `seq` says which bytes are in this packet, and `ack` which one the sender expects next from the other side. Look at the four lines in the middle of your capture:
+
+| From | `seq` | `ack` | `length` |
+| --- | --- | --- | --- |
+| desk | 1:69 | 1 | 68 |
+| gull | | 69 | 0 |
+| gull | 1:463 | 69 | 462 |
+| desk | | 463 | 0 |
+
+`1:69` means the bytes 1 to 68: the number after the colon is the first that is *not* in it. gull's `ack 69` says that 68 bytes have come, and 69 may follow. If it did not say so, desk would send them again.
+
+The counting begins at a random number, which the `SYN` names. You see it in the first two lines. After that tcpdump subtracts it, and with `-S` it does not. `SYN` and `FIN` count as one byte each. So the text begins at 1, and the last line has `ack 464`.
+
+<NumericAnswer answer={230} tolerance={0} unit="bytes" hint="`length` is everything that nginx sent. The number after 200 in its log is the page alone." explain="462 less 232 is 230. That is HTTP's own header: the status, the date, the kind of page and its length. nginx's log counts only the page. In a moment you read the rest.">
+
+gull's answer has `length 462`. By nginx's log the page has 232 bytes. How many bytes came before the page?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Ask for less
+
+A filter stands at the end of the command. These you need most:
+
+| Filter | What it lets through |
+| --- | --- |
+| `host desk` | from desk or to it |
+| `src host desk` | only from desk |
+| `port 53` | questions to a name server, and answers |
+| `host desk and port 80` | what fits both |
+| `not port 22` | everything but SSH |
+
+And keep `-n`. Without it tcpdump looks up a name for each address, over the same card. Here a single `ping` from desk passes, and the third line is tcpdump's own question. `-t` leaves out the time:
+
+```console
+learner@gull:~$ sudo tcpdump -ti eth0 icmp or port 53
+[...]
+IP desk.station.internal > gull.station.internal: ICMP echo request, [...]
+IP gull.station.internal > desk.station.internal: ICMP echo reply, [...]
+IP gull.station.internal.41017 > gw.station.internal.domain: 49585+ PTR? 2.0.20.10.in-addr.arpa. (40)
+[...]
+```
+
+<Quiz>
+
+You are logged in to a server over SSH and start `sudo tcpdump -ni eth0` there, without a filter. Nobody else uses the server. What do you see?
+
+<Option feedback="Something does pass the card: your own login. What you type and what you read travels in packets.">Nothing, until somebody connects</Option>
+<Option feedback="It would stop there if showing a line cost no packet. How does the line get to your screen?">A few lines whenever you press a key</Option>
+<Option feedback="tcpdump does not know how you are connected. For the kernel your session is one connection among others.">All traffic except your own session</Option>
+<Option correct>Lines without end</Option>
+
+<Explain>
+
+Each line reaches your screen over SSH, in packets that pass the card. tcpdump prints those as well, and these lines travel too. Between desk and gull that made about 600 packets in six seconds. So `not port 22` belongs in every capture that you make over SSH.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="desk asks for a name">
+
+On desk, `port 53` shows what comes before the first `[S]`. The `&` keeps the prompt free for `curl`, and `sudo pkill tcpdump` ends it. Run `sudo -v` first, so that `sudo` does not ask for the password in the background:
+
+```console
+learner@desk:~$ sudo tcpdump -tni eth0 port 53 &
+[...]
+learner@desk:~$ curl -s http://gull/ | grep title
+IP 10.20.0.3.52532 > 10.20.0.1.53: 35152+ A? gull.station.internal. (39)
+<title>Weather station gull</title>
+IP 10.20.0.1.53 > 10.20.0.3.52532: 35152* 1/0/0 A 10.20.0.2 (76)
+IP 10.20.0.3.52532 > 10.20.0.1.53: 24805+ AAAA? gull.station.internal. (39)
+IP 10.20.0.1.53 > 10.20.0.3.52532: 24805* 0/1/0 (137)
+```
+
+35152 is the number of the question, and the answer carries it too. The page comes in between, because tcpdump prints a little late. `1/0/0` counts the records in the answer: one for `A`, and none for `AAAA`, because gull has no IPv6 address in DNS.
+
+</Reveal>
+
+<Reveal label="The filter is a program">
+
+tcpdump translates the filter into a small program and gives it to the kernel, which runs it for every packet. What does not fit never gets to tcpdump. `-d` prints the program:
+
+```console
+learner@gull:~$ tcpdump -d port 80 | tail -n 6
+Warning: assuming Ethernet
+(018) ldh      [x + 14]
+(019) jeq      #0x50            jt 22	jf 20
+(020) ldh      [x + 16]
+(021) jeq      #0x50            jt 22	jf 23
+(022) ret      #262144
+(023) ret      #0
+```
+
+Load the port of the sender, compare it with 0x50, which is 80, then the same with the receiver's. `ret #0` drops the packet. McCanne and Jacobson described this in 1993, in "The BSD Packet Filter". {/* F-A72 */} Its descendant in Linux is called eBPF, and <See item="performance/perf" /> comes back to it.
+
+A filter can look at single bits as well. This one lets through only packets with `SYN`, so the first two of every connection. The quotes keep the shell away from `[` and `&`:
+
+```console
+learner@gull:~$ sudo tcpdump -ni eth0 'tcp[tcpflags] & tcp-syn != 0'
+```
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## In clear text
+
+`-A` prints the bytes of each packet as text, and `greater 100` leaves out the small packets that carry none. Start it on gull:
+
+```console
+learner@gull:~$ sudo tcpdump -Ani eth0 port 80 and greater 100
+```
+
+Let desk send a made-up name and password along:
+
+```console
+learner@desk:~$ curl -u visitor:seagull http://gull/
+```
+
+Among the dots that stand for the network's headers, gull shows every byte that desk has sent:
+
+```
+GET / HTTP/1.1
+Host: gull
+Authorization: Basic dmlzaXRvcjpzZWFndWxs
+User-Agent: curl/8.14.1
+Accept: */*
+```
+
+Below it stands the answer, with its 230 bytes of header and the page. And the password? It is only written differently:
+
+```console
+learner@gull:~$ echo dmlzaXRvcjpzZWFndWxs | base64 -d; echo
+visitor:seagull
+```
+
+<Quiz>
+
+Suppose this request had come from an office far away, through the networks of three companies. Who could have read the password?
+
+<Option feedback="Base64 has no key. It writes any bytes as letters and digits, and everybody can turn it back, as you did above.">Nobody without the key to `Basic`</Option>
+<Option feedback="An address says where a packet is to go, and not who may look inside. On its way it lies whole in the memory of other devices.">Only gull, to which it is addressed</Option>
+<Option correct>Whoever runs a device that it passes on the way</Option>
+<Option feedback="Most of them never get the packet. It goes from router to router, and only those have it.">Everybody who is on the internet</Option>
+
+<Explain>
+
+Each router, switch and access point on the way has the whole packet, and so has anybody who has broken into one. Neither desk nor gull would notice. Such a device could even change the page.
+
+</Explain>
+
+</Quiz>
+
+HTTP sends everything like this. The next two chapters are about not doing that: <See item="ssh/ssh-basics" /> encrypts a login, and <See item="web-and-tls/tls" /> a web page.
+
+</Step>
+
+<Step>
+
+## Into a file
+
+For a closer look later, a capture goes into a file. Try it with a `ping`:
+
+```console
+learner@gull:~$ sudo tcpdump -ni eth0 -w ping.pcap icmp
+```
+
+```console
+learner@desk:~$ ping -c 2 gull
+```
+
+`-w` writes the packets themselves, not lines about them, so the screen stays quiet. Wait two seconds before you press `Ctrl+C`: the kernel hands the packets over in batches, and whoever is too quick reads `0 packets captured`.
+
+```console
+learner@gull:~$ ls -l ping.pcap
+-rw-r--r-- 1 tcpdump tcpdump 480 Jan  5 14:00 ping.pcap
+learner@gull:~$ tcpdump -nr ping.pcap src host desk
+[...]
+14:00:31.942114 IP 10.20.0.3 > 10.20.0.2: ICMP echo request, [...]
+14:00:32.943482 IP 10.20.0.3 > 10.20.0.2: ICMP echo request, [...]
+```
+
+The file belongs to a user `tcpdump`: once the card is open, the program gives up root. `-r` reads the file, with any filter and without `sudo`. Wireshark opens it too, on a workstation with a screen.
+
+<TaskCheck lab="capture">
+
+On gull, `~/http.pcap` holds one visit from desk to `http://gull/`, as it passed `eth0`: from the first `SYN` to the last `FIN`, with the page in it, and nothing else.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>What do all packets of the visit have in common, and no others? That is the filter. `tcpdump -nr ~/http.pcap` shows what you have caught so far.</Hint>
+
+<Hint>The order matters. tcpdump has to listen on gull before desk begins, and has to go on for a moment after desk has the page. One visit means one `curl`.</Hint>
+
+<Hint>On gull `sudo tcpdump -ni eth0 -w ~/http.pcap port 80`. On desk `curl http://gull/`. Wait two seconds, then `Ctrl+C` on gull. If something went wrong, do the same again: tcpdump begins the file anew.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Your file, opened
+
+This page can draw a capture, as Wireshark does. Here is `~/http.pcap` from gull. As long as you have not made it, there is nothing to see, and no answer to the question below is right.
+
+<Try>Open the row with desk's question. Find the flags, the counters and the text that tcpdump has shown you, and the headers around them.</Try>
+
+<WireView file="~/http.pcap" on="gull" gate="http" />
+
+<MachineAnswer compute="port" hint="It stands behind desk's address in every line of `tcpdump -nr ~/http.pcap`. The other one, 80, is gull's." explain="Nobody typed it. desk's kernel took a free one for this connection, and the next visit gets another. That is how two visits in one file can be told apart.">
+
+Which port did desk use for this visit?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## How many
+
+<KeptGuess />
+
+The lines of a capture go through a pipe like any others, so `wc -l` can count them. `reading from file` is not among them: tcpdump writes that to standard error.
+
+<MachineAnswer compute="sent" hint="Only the packets that desk sent: `src host desk`. Read the file with that filter and count the lines." explain="With `curl` there are usually six: `SYN`, `ACK`, the question, the `ACK` for the page, `FIN`, and the last `ACK`. One of the six carries text. The others are the price of knowing that everything has arrived.">
+
+How many packets in `~/http.pcap` did desk send?
+
+</MachineAnswer>
+
+A capture also settles an argument. desk says that it has sent something, and gull says that nothing came. Let tcpdump run on both at once. The fault lies between the last place where the packet was seen and the first where it was not.
+
+<Reveal label="Does a firewall hide packets from tcpdump?">
+
+Not those that come in. tcpdump gets its copy before gull's own filter decides. So a packet can be in the capture and never reach the program. If you see `[S]` after `[S]` and no answer, look at the filter of the computer you are on.
+
+</Reveal>
+
+<Recap>
+
+- tcpdump shows what passed the card. A log shows what a program chose to write.
+- `[S]`, `[S.]`, `[.]` open a connection, `[P.]` carries text, `[F.]` closes. `ack` is the next byte expected.
+- `-n` always, and `not port 22` over SSH.
+- `-w` writes a file, `-r` reads it. It holds passwords too, if any went by in clear text.
+
+</Recap>
+
+Now you can see whether a packet has arrived. <See item="networking/network-troubleshooting" start /> uses that and everything before it on three faults at once.
+
+</Step>
+
+</Lesson>

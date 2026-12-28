@@ -1,0 +1,10 @@
+# fails at: gull: `~/http.pcap` is a capture
+# `-i any` instead of the one card.
+tcpdump -ni any -w "$HOME_L/http.pcap" port 80 > /dev/null < /dev/null 2> /run/capture.log &
+wait_for 20 grep -q 'listening on' /run/capture.log
+# on: desk
+as $L curl -s http://gull/
+sleep 2
+# on: gull
+pkill -x tcpdump
+sleep 1
