@@ -27,7 +27,7 @@ function Tube({ queued, bytes, lines, known }: ReturnType<typeof replay>["blocks
       </svg>
       <span className="tabular text-sm font-bold text-ink-2">
         {bytes.toLocaleString("en-GB")} {bytes === 1 ? "byte" : "bytes"},{" "}
-        {known ? `${lines.toLocaleString("en-GB")} ${lines === 1 ? "line" : "lines"}` : "line count unavailable"}
+        {known ? `${lines.toLocaleString("en-GB")} ${lines === 1 ? "line" : "lines"}` : "number of lines unknown"}
       </span>
     </div>
   );
@@ -129,20 +129,20 @@ export function PipelineView({ command = defaultCommand, examples = samples, dir
     try {
       const parts = splitPipeline(input.trim());
       const answer = await machine.ask(traceQuery, { input: directory + "\0" + input.trim() + "\0", seconds: 18 });
-      if (answer.code !== 0) throw new Error("The machine could not finish recording. Try a smaller input.");
+      if (answer.code !== 0) throw new Error("The machine could not finish the recording. Try it with a smaller file.");
       const run = await decodeTrace(answer.bytes, parts);
       setResult({ run, generation });
       seek(0);
       setPlaying(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Recording failed. Try another command.");
+      setError(cause instanceof Error ? cause.message : "The recording failed. Try another command.");
     } finally {
       setWorking(false);
     }
   }
   return (
     <div data-enter-passthrough>
-      {gate && <Gate done={live && blocks.length > 1 && at === total && !run.error} hint="Run a pipeline and follow it to the end." />}
+      {gate && <Gate done={live && blocks.length > 1 && at === total && !run.error} hint="Press Run and watch the recording until the end." />}
       <Stage
         aspect="auto"
         title="Inside a pipeline"
@@ -156,30 +156,30 @@ export function PipelineView({ command = defaultCommand, examples = samples, dir
               <Playback {...{ run, playing, setPlaying, cursor: at, seek }} />
               <p className="min-h-5 text-sm font-semibold [overflow-wrap:anywhere]" role="status">
                 {!news ? (
-                  "No process has ended yet."
+                  "All commands are still running."
                 ) : (
                   <>
                     <code>{news.command}</code>{" "}
                     {news.kind === "close"
-                      ? "closes its input. Nobody reads that pipe any more."
+                      ? "has read enough and closes its end of the pipe. Nobody reads from this pipe any more."
                       : news.kind === "signal"
-                        ? "wrote to a pipe that nobody reads. The kernel sends it SIGPIPE."
+                        ? "tried to write into a pipe that nobody reads. The kernel stops it with the signal SIGPIPE."
                         : `ended with exit status ${news.status}.`}
                   </>
                 )}
               </p>
               <div className="rounded-md bg-panel px-4 py-3 text-sm text-panel-ink">
-                <div className="mb-1 font-bold text-panel-cyan">Standard output</div>
+                <div className="mb-1 font-bold text-panel-cyan">On the screen</div>
                 <pre className="min-h-14 max-h-36 overflow-auto whitespace-pre-wrap break-all font-mono">
-                  {visibleOutput.split("\n").slice(0, 5).join("\n") || (at === total ? "No output" : "Waiting for output")}
+                  {visibleOutput.split("\n").slice(0, 5).join("\n") || (at === total ? "Nothing was printed" : "Nothing yet")}
                 </pre>
               </div>
-              {run.truncated && <p className="text-sm">Output was cut at 64 KiB.</p>}
-              {visibleOutput.trimEnd().split("\n").length > 5 && <p className="text-sm">Only the first five lines are shown.</p>}
+              {run.truncated && <p className="text-sm">The output was very long. Only the first 64 KiB were recorded.</p>}
+              {visibleOutput.trimEnd().split("\n").length > 5 && <p className="text-sm">The output has more lines. You see the first five.</p>}
             </div>
           )
         }
-        caption="Each tube counts bytes and newlines written to the pipe. A waiting call has started but has yet to return. Drag the slider to follow the calls in order."
+        caption="Each box is one command, and each tube is a pipe. The number next to a tube shows how much text has gone into this pipe so far. Move the slider to go forwards and backwards in the recording."
       >
         <form
           className="grid gap-2 border-b-2 border-line bg-surface p-3"

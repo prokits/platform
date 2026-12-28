@@ -2,29 +2,238 @@
 
 <Step>
 
-When did the station first report gale conditions on 8 December? Get the first three times so you can see how far apart the readings were.
+In the last lesson you sent the output of a command into a file. In this lesson you send it directly into another command. With this technique you can combine small commands, and answer questions that no single command can answer.
 
-<Try>Run the first two lines. Bring the second back with Up and add `| cut -d, -f1`.</Try>
+Here is an example. The programs that you can use on gull are files in the directory `/usr/bin`. How many are there? The `ls` command can list them, and the `wc -l` command can count lines. You connect the two commands with the sign `|`:
 
-```bash
-cd /var/lib/station/readings
-grep gale 2026-12-08.csv | head -n 3
+<CommandParts
+  parts={[
+    { text: "ls /usr/bin", label: "First command", note: "It lists the programs. When `ls` does not write to the screen, it prints one name on each line." },
+    { text: "|", label: "Pipe", note: "This sign is called a pipe. It takes the output of the command on its left and gives it to the command on its right as input." },
+    { text: "wc -l", label: "Second command", note: "It has no file name, so it reads its standard input. It counts the lines that arrive." },
+  ]}
+/>
+
+```console
+learner@gull:~$ ls /usr/bin | wc -l
+675
 ```
 
-`grep` selects the rows, `head` takes three and `cut` keeps the first comma-separated field. The times are 12:58:50, 13:00:20 and 13:01:50 UTC. Each gap is 90 seconds.
+You do not see the list of names on the screen, because it went into `wc`. You see only what the last command prints. On most keyboards, the sign `|` is on the same key as the backslash `\`.
+
+The second command can be any command that reads its standard input. `grep`, for example, prints only the lines that contain a certain text.
+
+<Try>Find out which programs for compressed files are installed: list the directory `/usr/bin` again, and send the list into `grep zip`.</Try>
+
+<MachineAnswer compute="zip-programs" hint="Run ls /usr/bin | grep zip and count the names that you see. You can also add another pipe and let wc -l count them." explain="There are four of them, among 675. You will use this pattern very often: one command prints a long list, and `grep` picks out the lines that interest you.">
+
+How many programs in `/usr/bin` have `zip` in their name?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Building a longer pipeline step by step
+
+You can connect more than two commands. Several commands that are connected in this way are called a **pipeline**.
+
+Suppose you want to know at what time the wind reached gale force on 8 December, and you want to see the first three times. Do not type the whole pipeline at once. Start with one command, look at its output, and then add the next command.
+
+<Try>Go to the directory with the readings. Then run the three pipelines below, one after the other. You do not have to type them again each time: press the Up key to get the last command back, and add the new part at the end.</Try>
+
+```console
+learner@gull:~$ cd /var/lib/station/readings
+learner@gull:/var/lib/station/readings$ grep gale 2026-12-08.csv | wc -l
+3192
+learner@gull:/var/lib/station/readings$ grep gale 2026-12-08.csv | head -n 3
+2026-12-08T12:58:50Z,24.9,34.1,184,9.0,1006.9,2.8,gale
+2026-12-08T13:00:20Z,24.8,34.0,187,9.0,1006.8,2.8,gale
+2026-12-08T13:01:50Z,25.4,34.4,187,9.1,1006.7,2.8,gale
+learner@gull:/var/lib/station/readings$ grep gale 2026-12-08.csv | head -n 3 | cut -d, -f1
+2026-12-08T12:58:50Z
+2026-12-08T13:00:20Z
+2026-12-08T13:01:50Z
+```
+
+The first pipeline shows that there are more than three thousand lines, which is too much to read. In the second one, `head` lets only the first three lines through. The third one uses a new command, `cut`, which cuts each line into pieces and prints only some of them:
+
+- `-d,` tells `cut` that there is a comma between the pieces. The letter stands for "delimiter".
+- `-f1` tells `cut` to print the first piece. The letter stands for "field". `-f1,3` prints the first and the third piece.
+
+<MachineAnswer compute="storm-end" kind="text" placeholder="HH:MM:SS" hint="Use the third pipeline, but with the file 2026-12-20.csv, and with tail -n 1 instead of head -n 3. The time is the part between the T and the Z." explain="The storm of that night ended at 03:25:40 UTC. You needed only three small commands for this, and no program that somebody wrote for this question.">
+
+There was another storm in the night to 20 December. At what time did the station write the last `gale` reading in the file `2026-12-20.csv`?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## All commands of a pipeline run at the same time
+
+You could think that the shell runs the first command, waits until it has finished, and then runs the second one. In fact the shell starts all commands together. Each line travels through the pipeline as soon as it is ready.
+
+If the second command is faster than the first one, it waits until something arrives. If it is slower, the text collects in the pipe. A pipe can hold only a limited amount of text. When it is full, the first command has to wait.
+
+The picture below shows this. It runs a pipeline on your machine, records everything that the commands do, and plays the recording slowly.
+
+<Try>Press "Run" and watch the recording until the end. Then move the slider back and look at the numbers next to the pipes: how many lines went into the last pipe, although `head` needed only three?</Try>
+
+<PipelineView gate />
+
+<Reveal label="What a pipe is inside the kernel">
+
+A pipe is a small piece of memory in the kernel. It has one end for writing and one end for reading. The shell asks the kernel for a pipe, and then connects the standard output of the first command to one end and the standard input of the second command to the other end. You can see this connection, and you can also ask for the size of a pipe:
+
+```console
+learner@gull:~$ readlink /proc/self/fd/1 | cat
+pipe:[16535]
+learner@gull:~$ true | pipesz --get
+fd 0	65536	0
+```
+
+In the first command, `readlink` shows where its own standard output goes. It goes to a pipe, and 16535 is the number that the kernel has given to this pipe. In the second command, `pipesz` prints the size of the pipe, 65,536 bytes, which is 64 KiB. The last number says how many bytes are waiting in the pipe at the moment.
+
+</Reveal>
+
+</Step>
+
+<Step>
 
 <Quiz>
 
-`sleep 3` waits three seconds. What do you see with `sleep 3 | echo now`?
+The command `sleep 3` waits for three seconds and prints nothing. The command `echo now` prints the word `now`. What happens when you run `sleep 3 | echo now`?
 
-<Option correct>`now` at once, the prompt three seconds later</Option>
-<Option feedback="That would happen if bash ran the commands in sequence. It starts echo without waiting for sleep to finish.">Three seconds of silence, then `now` and the prompt</Option>
-<Option feedback="sleep writes nothing, but echo takes its text from its arguments. It never reads the pipe.">No `now`, because `sleep` produces no output</Option>
-<Option feedback="echo finishes at once. For a foreground pipeline bash waits for all the commands, including sleep.">Both `now` and the prompt at once</Option>
+<Option correct>The word `now` appears immediately, and the prompt comes back after three seconds</Option>
+<Option feedback="This would happen if the shell ran the commands one after the other. But it starts them together, and echo does not wait for sleep.">Nothing happens for three seconds, and then the word `now` appears</Option>
+<Option feedback="It is true that sleep prints nothing. But echo gets its text from the command line, so it does not need any input.">The word `now` never appears, because `sleep` prints nothing</Option>
 
 <Explain>
 
-Try it. The commands run concurrently. `echo` needs no data from `sleep`, but bash waits for both commands before it gives you another prompt.
+Try it in the terminal. The shell starts both commands together. `echo` does not read its input, so it prints its word at once and ends. The shell gives you a new prompt only when all commands of the pipeline have ended, and `sleep` needs three seconds.
+
+</Explain>
+
+</Quiz>
+
+<Callout tone="note" title="How the pipe came to Unix">
+
+Doug McIlroy, who worked at Bell Labs, wrote a memo in 1964 in which he asked for "some ways of coupling programs like garden hose". {/* F-U08 */} It took about nine years until his wish came true. Around 1973, Ken Thompson added pipes to Unix in a single night. In the same night he also changed several programs, so that they could read from a pipe. {/* F-U09 */}
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## What happens when the reader stops early
+
+`head -n 3` ends as soon as it has printed three lines. What happens to the commands before it, which still have thousands of lines to write?
+
+You can test this with the command `yes`. It prints the letter `y` again and again, and it never stops by itself.
+
+```console
+learner@gull:~$ yes | head -n 3
+y
+y
+y
+```
+
+The pipeline ends immediately. When `head` has ended, nobody reads from the pipe any more. As soon as `yes` tries to write the next line, the kernel stops it. So you can put `head` behind a command with a very long output, and the command does not waste time on lines that nobody wants to see.
+
+The video shows the same for the pipeline with `grep`, `cut` and `head`.
+
+<Video src="/media/video/linux-pipeline.mp4" poster="/media/video/linux-pipeline.jpg" caption="Three commands and two pipes. The video has no sound and takes 70 seconds." label="grep writes lines into the first pipe. When cut pauses, the pipe fills and grep waits. cut continues and sends times to head. After three times, head ends. The next time cut writes, the kernel stops it with the signal SIGPIPE, and then the same happens to grep." />
+
+<Reveal label="How to see that the kernel stopped a command">
+
+The kernel stops the command with a signal that is called <Term def="The signal that a process gets when it writes into a pipe that nobody reads. If the process has not prepared for it, it ends.">SIGPIPE</Term>. In bash you can print the exit status of every command of the last pipeline:
+
+```console
+learner@gull:~$ yes | head -n 3
+y
+y
+y
+learner@gull:~$ echo "${PIPESTATUS[@]}"
+141 0
+```
+
+The first number belongs to `yes`, and the second one to `head`. The status 0 means that `head` ended without a problem. If a signal ends a process, bash adds 128 to the number of the signal. SIGPIPE has the number 13, and 128 plus 13 is 141.
+
+You may see the number 141 in the log of a script one day. Then you know that a command was stopped because the next one did not want to read any more. This is usually not an error.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Error messages do not go through the pipe
+
+A pipe carries only the standard output, number 1. The standard error, number 2, still goes to your screen. You can see this with the wrong name from the last lesson:
+
+```console
+learner@gull:~$ ls /etc/station /etc/staton | wc -l
+ls: cannot access '/etc/staton': No such file or directory
+3
+```
+
+The error message appears on the screen, and `wc` counts only the three lines of the list. This is usually what you want.
+
+Sometimes you want to search in the error messages too. Then add `2>&1` before the pipe. The standard error goes to the same place as the standard output, and this place is now the pipe:
+
+```console
+learner@gull:~$ ls /etc/station /etc/staton 2>&1 | wc -l
+4
+```
+
+There is one more thing that you should know about errors. The exit status of a pipeline is the exit status of its **last** command:
+
+```console
+learner@gull:~$ ls /etc/staton | wc -l
+ls: cannot access '/etc/staton': No such file or directory
+0
+learner@gull:~$ echo $?
+0
+```
+
+`ls` failed, but `wc` had no problem. It counted zero lines and ended with the status 0. So a script that looks only at the exit status does not notice the error. In <See item="bash/robust-scripts" start /> you learn a setting that changes this.
+
+</Step>
+
+<Step>
+
+## Keeping a copy with tee
+
+The `tee` command writes everything that it reads into a file, and it also passes it on to the next command. Its name comes from the T-shaped piece that connects three water pipes.
+
+This is useful when you want to keep the whole output, but you also want to see a summary.
+
+<Try>Go back to your home directory with `cd`. Then save the list of all settings files and count them in one step.</Try>
+
+```console
+learner@gull:~$ find /etc -name '*.conf' 2> /dev/null | tee conf.txt | wc -l
+58
+learner@gull:~$ wc -l conf.txt
+58 conf.txt
+```
+
+`tee` replaces the old contents of the file, as `>` does. With the option `-a`, it adds the text at the end, as `>>` does.
+
+<Quiz>
+
+Somebody forgets `tee` and types `grep gale 2026-12-08.csv > storm.txt | wc -l`. The file `2026-12-08.csv` contains 3192 lines with `gale`. What does `wc` print?
+
+<Option feedback="The output of grep can go to one place only. The sign > sends it into the file, so nothing is left for the pipe.">3192, because the output goes into the file and into the pipe</Option>
+<Option correct>0, because the whole output goes into the file</Option>
+<Option feedback="wc does not wait. When grep has ended, the pipe is closed, and wc notices that there is no more input.">Nothing, because `wc` waits forever</Option>
+
+<Explain>
+
+The shell first connects the standard output of `grep` to the pipe. Then it reads the redirection `> storm.txt` and connects the standard output to the file instead. Nothing arrives in the pipe, so `wc` counts zero lines. If you want both, you need `tee`.
 
 </Explain>
 
@@ -34,144 +243,44 @@ Try it. The commands run concurrently. `echo` needs no data from `sleep`, but ba
 
 <Step>
 
-## How much work does each process do?
+## Following a file through a pipe
 
-The commands joined by `|` form a <Term def="A sequence of commands in which each command's standard output feeds the next command's standard input.">pipeline</Term>. This time `head` comes last. It still prints three times.
+In the lesson before last you used `tail -f` to follow the readings of today. The lines were long. With a pipe you can choose what you want to see, for example only the time and the strongest gust.
 
-<Try>Press Run. Follow the replay to the end, then drag the slider back. Compare the line count above `head` with the number it prints. Change `3` to `5` and run it again.</Try>
-
-<PipelineView gate />
-
-`cut` can write a whole block of times before `head` gets to run. The counters show what each writer sent, including bytes its reader never uses.
-
-<Reveal label="Why the commands had to change too">
-
-In 1964 Doug McIlroy called for ways of "coupling programs like garden hose". {/* F-U08 */} Around 1973, by his account, Ken Thompson added pipes to the kernel and the shell in one night. He also changed several programs to work as filters. {/* F-U09 */} A program that can only open a named file cannot take the place of `cut` here. It needs to read standard input.
-
-<See item="unix-history/multics-to-unix" start /> shows the first notation.
-
-</Reveal>
-
-</Step>
-
-<Step>
-
-## Measure a pipe
-
-The kernel's `pipe()` call gives bash two descriptors. bash connects the write end to 1 on the left and the read end to 0 on the right.
-
-<Try>Go home with `cd`. Inspect descriptor 1 of `readlink`, then measure a fresh pipe. `true` writes nothing.</Try>
-
-```console
-learner@gull:~$ readlink /proc/self/fd/1 | cat
-pipe:[16485]
-learner@gull:~$ true | pipesz --get
-fd 0	65536	0
-```
-
-The pipe number varies. `pipesz` shows the descriptor, capacity and unread bytes. On gull a pipe holds 65,536 bytes (64 KiB). A writer waits when it fills. If bash waited for that writer to finish before starting the reader, neither could proceed.
-
-An empty pipe makes a reader wait until data arrives or all writers close. Then a read of zero bytes means end of input.
-
-<Reveal label="Why the shell can show you the wrong table">
-
-Compare the two entries for 1:
-
-```bash
-ls -l /proc/$$/fd | cat
-bash -c 'ls -l /proc/$$/fd' | cat
-```
-
-`$$` is the shell's process ID. Your login shell expands it in the first command. Its output still goes to the terminal. In the second, the quotes leave `$$` for the new bash on the left of the pipe. Its descriptor 1 points at `pipe:[...]`.
-
-</Reveal>
-
-</Step>
-
-<Step>
-
-## When the reader stops
-
-<Video src="/media/video/linux-pipeline.mp4" poster="/media/video/linux-pipeline.jpg" caption="Three processes and two pipes. Silent, 70 seconds." label="grep writes rows into the first pipe. When cut pauses, the pipe fills and grep waits. cut resumes and sends times to head. After three times head exits. The next write by cut triggers SIGPIPE, then the same happens to grep." />
-
-`yes` prints `y` repeatedly. It has no limit. Why does this finish?
-
-```console
-learner@gull:~$ yes | head -n 1
-y
-learner@gull:~$ echo "${PIPESTATUS[@]}"
-141 0
-learner@gull:~$ kill -l PIPE
-13
-```
-
-`head` takes one line and exits successfully (0). When `yes` writes again, no reader remains. The kernel sends <Term def="The signal a process gets when it writes to a pipe with no readers. Its default action is to terminate the process.">SIGPIPE</Term>. `kill -l` looks up its number, 13. bash reports death by signal as 128 plus that number: 141.
-
-`PIPESTATUS` lists each stage's status from left to right. Read it immediately. The next command replaces it.
-
-</Step>
-
-<Step>
-
-## A failed search with status zero
-
-Give `grep` two inputs: `-` for standard input and a file that does not exist.
-
-```console
-learner@gull:~$ echo gale | grep gale - lost.csv | wc -l
-grep: lost.csv: No such file or directory
-1
-learner@gull:~$ echo "$?" "${PIPESTATUS[@]}"
-0 0 2 0
-```
-
-The first zero, `$?`, is the status of the whole pipeline. By default bash takes it from the last command. `wc` counted one line successfully. Only the middle stage reports trouble (2).
-
-<Try>Put `2>&1` immediately before the second `|`. Run it again.</Try>
-
-Now `wc` counts two lines. bash connects the pipe first, so `2>&1` sends the diagnostic down it too. Without that copy, standard error goes to the terminal.
-
-<See item="bash/robust-scripts" start /> covers `set -o pipefail`.
-
-</Step>
-
-<Step>
-
-## A live search that prints nothing
-
-`tee` copies its input to a file and to standard output. Keep the rows going into `wc`. After `|`, bash waits for the rest of the pipeline.
+<Try>Run the command below and wait for about ten seconds, until a new line appears. Then stop it with `Ctrl+C`.</Try>
 
 ```bash
 cd /var/lib/station/readings
-grep gale 2026-12-08.csv |
-  tee ~/gale8 | wc -l
-cd
+tail -f 2026-12-29.csv | cut -d, -f1,3
 ```
 
-`gale8` now holds 3,192 matches. `tail -f` sends the last ten at once, then waits for more.
+Now suppose that you want to see only the readings with the status `ok`. You add `grep` in the middle, and something strange happens: nothing appears at all, even after a minute.
 
-<Try>Run this, wait a moment and stop it with Ctrl+C. Repeat with `grep --line-buffered gale`. Stop that run too.</Try>
+<Try>Run the first command and wait for a few seconds. Stop it with `Ctrl+C`, and then run the second one.</Try>
 
 ```bash
-tail -f gale8 |
-  grep gale | cut -d, -f1
+tail -f 2026-12-29.csv | grep ok | cut -d, -f1,3
+tail -f 2026-12-29.csv | grep --line-buffered ok | cut -d, -f1,3
 ```
 
-The first run prints nothing. `grep` collects 4 KiB at a time when writing to this pipe. Ten rows do not fill its buffer and `tail` keeps the input open. `--line-buffered` makes `grep` send each complete line at once.
+The reason is that writing many small pieces is slow. When a program writes to your screen, it sends every line immediately. But when it writes into a pipe or a file, it usually collects about 4,000 characters first and then sends them together. With one line every ten seconds, this takes more than ten minutes.
 
-<Reveal label="Measure the writes">
+The option `--line-buffered` tells `grep` to send every line immediately. Remember this when you follow a log through several commands and nothing appears.
 
-Run the search over the saved file with `strace`. Save the trace separately so `wc` counts only the matches.
+<Reveal label="Seeing the collected text with strace">
+
+`strace -e write` shows every time that a program writes something. The option `-s 10` shows only the first ten characters of each piece.
 
 ```console
-learner@gull:~$ strace -s 10 -e write grep gale gale8 2> writes | wc -l
+learner@gull:~$ F=/var/lib/station/readings/2026-12-08.csv
+learner@gull:~$ strace -s 10 -e write grep gale $F 2> writes | wc -l
 3192
 learner@gull:~$ head -n 2 writes
 write(1, "2026-12-08"..., 4096)         = 4096
 write(1, "34.4,194,9"..., 4096)         = 4096
 ```
 
-`-s 10` shows the first ten bytes of each write. The second starts partway through a row. These 4,096-byte blocks come from `grep`, well before the kernel's 64 KiB pipe fills.
+`grep` wrote 4,096 bytes each time. The second piece begins in the middle of a line, which shows that `grep` does not care about the ends of the lines here.
 
 </Reveal>
 
@@ -179,49 +288,34 @@ write(1, "34.4,194,9"..., 4096)         = 4096
 
 <Step>
 
-## When a command wants arguments
+## Commands that do not read their input
 
-`find` can print the path of the daily file for 12 December. But `ls -l` expects paths as arguments. It never reads a list of them from standard input.
-
-<Try>Run this in the readings directory. Check the size and owner of the file it finds.</Try>
+Some commands do not read the standard input at all. `ls`, `rm`, `cp` and `mkdir` are examples. They expect the names of files as arguments on the command line. So this does not work:
 
 ```bash
-cd /var/lib/station/readings
-find . -name '*-12.csv' -print0 |
-  xargs -0r ls -l --
+find /etc -name 'station*' 2> /dev/null | ls -l
 ```
 
-`xargs` reads the paths and runs `ls` with them after `--`. `-print0` ends each path with a null byte. `-0` splits there, so spaces and even newlines survive inside a name. `-r` skips `ls` if nothing matches. Otherwise `ls` with no arguments would list the current directory.
+`ls` ignores the names that arrive through the pipe, and lists the current directory. For such cases there is the command `xargs`. It reads names from its input and writes them behind another command as arguments.
 
-</Step>
+<Try>In the last lesson you found three names in `/etc` that begin with `station`. Who owns these files, and when were they changed? Run the command below. The option `-d` tells `ls` to show the directory itself and not its contents.</Try>
 
-<Step>
+```console
+learner@gull:~$ find /etc -name 'station*' 2> /dev/null | xargs ls -ld
+-rw-r--r-- 1 root root   46 Mar 14  2025 /etc/cron.d/station-backup
+drwxr-xr-x 3 root root 4096 Mar 14  2025 /etc/station
+-rw-r--r-- 1 root root  292 Mar 14  2025 /etc/station/station.conf
+```
 
-## Find the last gale readings
+Here `xargs` has run the command `ls -ld /etc/cron.d/station-backup /etc/station /etc/station/station.conf` for you.
 
-The last gale reading need not be the last row of the day. Make the search work for any day without editing it.
-
-<TaskCheck lab="pipeline">
-
-Save a one-line pipeline in `~/last-gales` that reads a daily file on standard input and prints the full timestamps of the last three `gale` readings, earliest first, one per line. The check runs it with bash on 8 and 20 December.
-
-</TaskCheck>
-
-Write the line with `nano ~/last-gales`. In the readings directory, test one day like this:
+There is one danger. `xargs` thinks that a space separates two names. If a file is called `wind notes.txt`, `xargs` turns it into two names, `wind` and `notes.txt`. With `ls` you get only an error message, but with `rm` you could delete the wrong file. Two options prevent this:
 
 ```bash
-bash ~/last-gales < 2026-12-08.csv
+find ~ -name '*.txt' -print0 | xargs -0 ls -l
 ```
 
-<Hints>
-
-<Hint>Which rows must still be present when you choose the last three? Which column tells you whether to keep a row?</Hint>
-
-<Hint>Use `grep` without a file name. Take the last three matches with `tail`, then keep the field before the first comma.</Hint>
-
-<Hint>Run `echo 'grep gale | tail -n 3 | cut -d, -f1' > ~/last-gales`. The quotes save the pipeline itself. Without them bash would run the pipes now.</Hint>
-
-</Hints>
+With `-print0`, `find` puts a special character with the value zero between the names. With `-0`, `xargs` separates the names only at this character. A file name can never contain it, so this form is always safe. Use it whenever the command after `xargs` changes or deletes something.
 
 </Step>
 
@@ -229,27 +323,57 @@ bash ~/last-gales < 2026-12-08.csv
 
 <Quiz>
 
-You run `grep gale 2026-12-08.csv > ~/matches | wc -l` in the readings directory. Where do the 3,192 lines go?
+You have a list of old files in `old.txt`, one path on each line, and none of the names contains a space. Which command deletes these files?
 
-<Option feedback="A redirection replaces the destination of descriptor 1. To write two copies you need a program such as tee.">Both to `~/matches` and to `wc`</Option>
-<Option feedback="The pipe is set up before the redirection, even though the vertical bar comes later on the line.">To `wc` only, leaving an empty file</Option>
-<Option correct>To `~/matches` only. `wc` prints 0</Option>
-<Option feedback="No process keeps the write end open. Once the last writer closes, an empty pipe gives end of input.">To `~/matches`, with `wc` left waiting</Option>
+<Option feedback="rm does not read its standard input. It complains that you have not given it a file name.">`cat old.txt | rm`</Option>
+<Option correct>`cat old.txt | xargs rm`</Option>
+<Option feedback="This deletes the list itself, and the old files stay where they are.">`rm old.txt`</Option>
 
 <Explain>
 
-bash connects descriptor 1 to the pipe, then replaces it with the file. `wc` reaches end of input without receiving a single byte.
+`rm` expects the names as arguments, so `xargs` has to put them there. Before you delete something in this way, run the pipeline once with `ls -l` or `echo` in the place of `rm`. Then you see which files it is going to delete.
 
 </Explain>
 
 </Quiz>
 
+</Step>
+
+<Step>
+
+## Your turn: when was the storm?
+
+Pat wants to write a note about the storm in the night from 19 to 20 December and needs two times: the first `gale` reading and the last one. The storm began before midnight, so the first one is in the file `2026-12-19.csv` and the last one is in the file `2026-12-20.csv`.
+
+<TaskCheck lab="storm">
+
+Create the file `storm.txt` in your home directory. It should contain two lines:
+
+1. the time of the first `gale` reading in `2026-12-19.csv`
+2. the time of the last `gale` reading in `2026-12-20.csv`
+
+Each line should contain only the date and the time, for example `2026-12-08T12:58:50Z`. Use two pipelines, and let the shell write their output into the file.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Build the first pipeline without a file and look at the output on the screen. You need `grep`, `head -n 1` and `cut`. For the second one, use `tail -n 1` instead of `head -n 1`.</Hint>
+
+<Hint>Send the output of the first pipeline into the file with `>`. Use `>>` for the second one, so that the first line stays in the file.</Hint>
+
+<Hint>In the directory `/var/lib/station/readings`, run `grep gale 2026-12-19.csv | head -n 1 | cut -d, -f1 > ~/storm.txt` and then `grep gale 2026-12-20.csv | tail -n 1 | cut -d, -f1 >> ~/storm.txt`. A redirection at the end of a pipeline belongs to the last command, so the file gets the output of `cut`.</Hint>
+
+</Hints>
+
 <Recap>
 
-- `|` connects 1 to 0. The processes run concurrently. A full pipe makes a writer wait.
-- With no readers, the next write triggers SIGPIPE. Check `PIPESTATUS` before another command replaces it.
-- Standard error stays separate unless you redirect it. The last stage can succeed even when an earlier one fails.
-- `tee` saves a copy. `xargs` turns input into arguments. For a live search, `grep --line-buffered` sends each match promptly.
+- `A | B` gives the output of the command A to the command B as input. Build a pipeline step by step and look at the output each time.
+- `cut -d, -f1` prints the first piece of each line, where the pieces are separated by commas.
+- All commands of a pipeline run at the same time. If the last command ends early, the others are stopped.
+- Error messages do not go through the pipe, unless you write `2>&1` before it.
+- `tee FILE` keeps a copy of what goes through the pipe.
+- `xargs` turns its input into arguments for commands such as `ls` and `rm`. Use `find -print0` with `xargs -0` to be safe.
 
 </Recap>
 

@@ -37,10 +37,10 @@ export function splitPipeline(command: string) {
     else if (c === "|") {
       parts.push(command.slice(start, i).trim());
       start = i + 1;
-    } else if (";&()\n".includes(c)) throw new Error("Enter one foreground pipeline on one line.");
+    } else if (";&()\n".includes(c)) throw new Error("Type one pipeline on a single line, without the signs ; & and brackets.");
   }
   parts.push(command.slice(start).trim());
-  if (parts.length > 6) throw new Error("Use at most six stages.");
+  if (parts.length > 6) throw new Error("Use at most six commands.");
   return parts;
 }
 
@@ -65,8 +65,8 @@ export async function decodeTrace(bytes: Uint8Array, parts: string[]): Promise<R
   const decode = (data: Uint8Array) => new TextDecoder().decode(data);
   const end = bytes.indexOf(10);
   const [code, outSize, errSize] = decode(bytes.subarray(0, end)).split(" ").map(Number);
-  if (code === 124 || code === 137) throw new Error("The pipeline stopped after 10 seconds.");
-  if (!Number.isFinite(errSize)) throw new Error("The machine could not record this pipeline.");
+  if (code === 124 || code === 137) throw new Error("The pipeline was still running after 10 seconds, so it was stopped.");
+  if (!Number.isFinite(errSize)) throw new Error("The machine could not record this pipeline. Try it again.");
   const err = end + 1 + Math.min(outSize, 65536);
   const zip = err + Math.min(errSize, 65536);
   const output = decode(bytes.subarray(end + 1, err));
@@ -90,7 +90,7 @@ export async function decodeTrace(bytes: Uint8Array, parts: string[]): Promise<R
     if (child) children.push(child[1]);
   }
   if (parts.length === 1 && root) children.splice(0, children.length, root);
-  if (children.length !== parts.length) throw new Error(error || "Enter one pipeline with a command at each stage.");
+  if (children.length !== parts.length) throw new Error(error || "There has to be a command on both sides of each pipe.");
   const stages = parts.map((command, i) => ({ command, pid: Number(children[i]) }));
   for (const [, pid, raw] of rows) {
     const stage = children.indexOf(pid);
@@ -105,8 +105,8 @@ export async function decodeTrace(bytes: Uint8Array, parts: string[]): Promise<R
     }
     if (call.endsWith("<unfinished ...>")) {
       pending.set(pid, call.slice(0, -"<unfinished ...>".length));
-      if (/^read\(0<pipe:/.test(call)) events.push({ stage, kind: "waiting", status: "Waiting in read" });
-      if (/^write\(1<pipe:/.test(call)) events.push({ stage, kind: "waiting", status: "Waiting in write" });
+      if (/^read\(0<pipe:/.test(call)) events.push({ stage, kind: "waiting", status: "Waiting for input" });
+      if (/^write\(1<pipe:/.test(call)) events.push({ stage, kind: "waiting", status: "Waiting to write" });
       continue;
     }
     if (call.startsWith("<... ")) {
@@ -129,7 +129,7 @@ export async function decodeTrace(bytes: Uint8Array, parts: string[]): Promise<R
       if (call.includes("0<pipe:")) events.push({ stage, kind: "read", bytes });
     }
   }
-  if (events.filter((e) => e.kind === "exit").length !== stages.length) throw new Error(error || "The trace was too large. Try a smaller input.");
+  if (events.filter((e) => e.kind === "exit").length !== stages.length) throw new Error(error || "This pipeline does too many things to record. Try it with a smaller file.");
   return { stages, events, output, truncated: outSize > 65536 || errSize > 65536, error };
 }
 
@@ -144,13 +144,13 @@ export function replay(run: Recording, cursor: number) {
     if (e.kind === "waiting") b.status = e.status!;
     if (e.kind === "signal") b.signal = true;
     if (e.kind === "close" || e.kind === "signal" || e.kind === "exit") news = { command: b.command, kind: e.kind, status: e.status };
-    if (e.kind === "close") b.status = "Closed its input";
+    if (e.kind === "close") b.status = "Stopped reading";
     if (e.kind === "exit") {
-      b.status = "Exit " + e.status;
+      b.status = "Ended with status " + e.status;
     }
     if (e.kind === "output") output += bytes;
     if (e.kind === "read") {
-      b.status = bytes ? "Reading" : "End of input";
+      b.status = bytes ? "Reading" : "No more input";
       if (e.stage) blocks[e.stage - 1].queued -= bytes;
     }
     if (e.kind === "write") {
@@ -164,7 +164,7 @@ export function replay(run: Recording, cursor: number) {
   // A read may return before strace reports the matching write. Once a
   // reader exits its pipe no longer holds the unread bytes for that process.
   for (let i = 0; i < blocks.length - 1; i++) {
-    blocks[i].queued = /^(Exit|Closed) /.test(blocks[i + 1].status) ? 0 : Math.max(0, blocks[i].queued);
+    blocks[i].queued = /^(Ended|Stopped) /.test(blocks[i + 1].status) ? 0 : Math.max(0, blocks[i].queued);
   }
   return { blocks, news, output };
 }
