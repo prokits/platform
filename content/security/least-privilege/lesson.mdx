@@ -1,0 +1,388 @@
+import { RuleMatch } from "./rule-match";
+
+<Lesson machine>
+
+<Step>
+
+When the station's collector hangs, somebody has to restart it. amara would like to be able to do that, on Sundays too, when nobody else is there. Two answers are quickly given: no, or `usermod -aG sudo amara`, which gives everything.
+
+Jerome Saltzer and Michael Schroeder wrote down in 1975 what lies between the two: {/* F-A96 */}
+
+> Every program and every user of the system should operate using the least set of privileges necessary to complete the job.
+
+The name for this is least privilege. It begins with a question: what is missing?
+
+<Quiz>
+
+amara wants to see whether the collector runs, read its log, and restart it. What does gull refuse today?
+
+<Option feedback="Try the first: `sudo -u amara systemctl status --no-pager station-collect`. systemd tells everybody how a service is.">All three. The unit belongs to root</Option>
+<Option feedback="Looking is not all the same. The state is open to everybody. The journal holds the messages of all programs, and it is not.">Only the restart. Anybody may look</Option>
+<Option correct>The log and the restart</Option>
+
+<Explain>
+
+`sudo -u amara` lets you try it with amara's rights:
+
+```console
+learner@gull:~$ sudo -u amara systemctl restart station-collect.service
+[...]
+Failed to restart station-collect.service: Access denied
+learner@gull:~$ sudo -u amara journalctl -u station-collect.service
+[...]
+No journal files were opened due to insufficient permissions.
+```
+
+Two things are missing. For the state amara needs no new right, and so there should be no rule for it.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="How does amara get in at all?">
+
+amara has an account on gull and no password, so today only root can become amara. A key in amara's `authorized_keys` changes that, as in <See item="ssh/ssh-keys" />, and <See item="security/ssh-hardening" /> has a list of those who may use one. What somebody may do once they are in is a question of its own. This lesson is about that one.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## One text against another
+
+You wrote a rule for one restart in <See item="permissions/root-and-sudo" />. The one below has a word more: `NOPASSWD:`. sudo asks for the password of whoever runs it, and amara has none.
+
+How much does such a rule give? sudo compares the path of the command, and then all arguments together, as one text.
+
+<Try>Choose a rule and tick the lines that it lets through. Then ask gull's sudo. Do this for the first rule and for at least one of the others.</Try>
+
+<RuleMatch gate />
+
+A rule can also end in `""`. Then the command may have no arguments at all.
+
+</Step>
+
+<Step>
+
+## Four harmless rules
+
+In your home directory is a file, `practice-rules`, with four more rules for amara. None of them mentions a shell:
+
+| amara may run as root | It is meant for |
+|---|---|
+| `cat /var/log/*` | Reading the logs |
+| `find /var/log *` | Finding large logs |
+| `vim /etc/motd` | Changing the greeting at login |
+| `sort` | Putting a list in order |
+
+Check the file, put it in place for this lesson, and become amara:
+
+```bash
+sudo visudo -cf ~/practice-rules
+sudo install -m 440 \
+  ~/practice-rules \
+  /etc/sudoers.d/practice
+sudo -iu amara
+```
+
+<Try>Now try the first three, one after the other. In `vim` type `:!id`, press Enter twice, and leave with `:q`.</Try>
+
+```bash
+sudo cat /var/log/dpkg.log /etc/shadow | tail -n 3
+sudo find /var/log -maxdepth 0 -exec id \;
+sudo vim /etc/motd
+```
+
+If sudo asks for amara's password, no rule fits what you typed. Leave with `Ctrl+C`.
+
+<Quiz>
+
+You have seen the file with the password hashes, and `uid=0(root)` twice. What will the journal show of all this?
+
+<Option feedback="sudo writes a line for every command that it is asked for, allowed or not.">Nothing. All three were allowed</Option>
+<Option feedback="sudo gets `-exec id` as an argument, so that one is there. `:!id` was typed later, into `vim`.">Three commands, and `id` in none of them</Option>
+<Option correct>Three commands, and `id` in one of them</Option>
+<Option feedback="sudo sees what it starts itself. `vim` started the second `id`, and did not ask sudo.">Three commands, and `id` twice</Option>
+
+<Explain>
+
+Leave amara's shell with `exit`, and look:
+
+```console
+learner@gull:~$ sudo journalctl -t sudo -n 40 -o cat | grep -o 'COMMAND=/usr/bin/[cfv].*'
+COMMAND=/usr/bin/cat /var/log/dpkg.log /etc/shadow
+COMMAND=/usr/bin/find /var/log -maxdepth 0 -exec id ;
+COMMAND=/usr/bin/vim /etc/motd
+```
+
+The third looks as harmless as its rule. With `:!bash` it would have been a shell, and sudo would have no line about anything done in there.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Without a star
+
+The first two rules had a star. The third had none, and `vim` was a way out all the same. A rule gives everything that its command can be made to do.
+
+<Sort
+  buckets={["Gives what it says", "Gives root"]}
+  items={[
+    { text: "systemctl edit station-collect.service", bucket: "Gives root" },
+    { text: "journalctl -u station-collect.service --no-pager", bucket: "Gives what it says" },
+    { text: "tar -czf /srv/team/logs.tgz *", bucket: "Gives root" },
+    { text: "sudoedit /etc/motd", bucket: "Gives what it says" },
+    { text: "nano /etc/motd", bucket: "Gives root" },
+    { text: "/usr/local/sbin/station-backup \"\"", bucket: "Gives what it says" },
+    { text: "/home/amara/restart.sh", bucket: "Gives root" },
+  ]}
+  explain="`edit` and `nano` give amara an editor that runs as root. `nano` starts commands with `Ctrl+T` and opens any file. `tar` has an option that starts a program. The script is in amara's home, so tomorrow it can say something else. `sudoedit` runs the editor as amara, on a copy. The backup is a script that only root can change, and it takes no arguments."
+>
+
+Seven more commands from rules for amara, with `(root)` before them. Sort them.
+
+</Sort>
+
+<Reveal label="The option of tar">
+
+With that rule amara can type this. A checkpoint is a place in the archive at which `tar` can report how far it is, or do something else:
+
+```console
+amara@gull:~$ sudo tar -czf /srv/team/logs.tgz /var/log/apt --checkpoint=1 --checkpoint-action=exec=id
+tar: Removing leading `/' from member names
+uid=0(root) gid=0(root) groups=0(root)
+[...]
+```
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A program you do not know
+
+No list of such programs is complete. For the next one, ask its manual page three questions:
+
+- **Does it start other programs?** Then the rule gives root.
+- **Does it write to a file that you name?** Then it gives root too: a line in `/etc/sudoers.d` is a file.
+- **Does it read a file that you name?** Then it gives away every secret on the machine.
+
+The fourth practice rule allows `sort`, with any arguments. Who would think of a way out there?
+
+<MachineAnswer compute="program" kind="text" exact hint="Open `man sort`, type `/prog` and press Enter. `n` goes on to the next place." explain="It is meant for making temporary files smaller when a list is too long for the memory. The other two questions have a yes as well: `-o FILE` writes, and every file name on the line is read.">
+
+Read `man sort`. With which option can you have it start a program of your own?
+
+</MachineAnswer>
+
+<Reveal label="The same as amara">
+
+`-S 1k` leaves `sort` so little memory that even a short log needs temporary files. The program is a script of amara's:
+
+```console
+amara@gull:~$ printf '#!/bin/sh\nid >&2\ncat\n' > x; chmod +x x
+amara@gull:~$ sudo sort -S 1k --compress-program=./x /var/log/dpkg.log | tail -n 1
+uid=0(root) gid=0(root) groups=0(root)
+[...]
+```
+
+</Reveal>
+
+<Reveal label="A rule that lets somebody set the clock">
+
+`date` can read its dates from a file. If it finds something else in there, it complains and says what:
+
+```console
+learner@gull:~$ sudo date -f /etc/shadow 2>&1 | head -n 2
+date: invalid date ‘root:!*:20161:0:99999:7:::’
+date: invalid date ‘daemon:*:20161:0:99999:7:::’
+```
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Brakes
+
+| In the rule | What it stops | What it leaves |
+|---|---|---|
+| Fixed arguments | Other options and files | All that can be typed into the program |
+| `--no-pager` | A `less` that runs as root | Nothing. amara can send the output to `less`, which then runs as amara |
+| `sudoedit FILE` | An editor that runs as root | The contents. A unit file names a program |
+| `NOEXEC:` | Starting other programs | See below |
+
+<Try>As yourself, run `sudo visudo -f /etc/sudoers.d/practice` and put `NOEXEC:` between `NOPASSWD:` and `/usr/bin/find`. Then run the line with `find` once more as amara.</Try>
+
+<Quiz>
+
+It says `find: 'id': Permission denied`. What can amara still do as root with this rule?
+
+<Option feedback="Those that start programs are only some of the options of `find`. Look for `-delete` and `-fprintf` in `man find`.">Look for files, and nothing else</Option>
+<Option correct>Delete files and write new ones, anywhere</Option>
+<Option feedback="The path makes no difference. The kernel now refuses to start any other program for this `find`.">Start a shell, if they write its full path</Option>
+
+<Explain>
+
+`find` can do this itself, and starts nobody for it:
+
+```console
+amara@gull:~$ sudo find /var/log -maxdepth 0 -fprintf /etc/hello 'hello\n'
+amara@gull:~$ ls -l /etc/hello
+-rw-r--r-- 1 root root 6 Jan  5 14:00 /etc/hello
+```
+
+So `NOEXEC:` is good to have, and no reason to allow a program that you would not allow without it.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="The pager of systemctl and journalctl">
+
+Both show long output in `less`. Under sudo that `less` runs as root, and `!id` in there would be the way out that you know. Run `sudo systemctl status station-collect` and press `!`: on gull it says `Command not available`. systemd has switched this pager to a mode in which it starts nothing.
+
+`man systemctl` explains it under `SYSTEMD_PAGERSECURE`, and advises `--no-pager` in rules all the same. The next machine may have another version, or another pager.
+
+</Reveal>
+
+The best rule is often none. A group can own the one file that somebody has to change. The members of `systemd-journal` can read all logs without sudo. And a collector that hangs every Sunday needs a timer that looks at the age of the last reading, and not amara.
+
+</Step>
+
+<Step>
+
+## The same for programs
+
+The sentence of 1975 begins with "every program". On gull these run as root:
+
+```console
+learner@gull:~$ ps --ppid 2 -p 2 -N -o user,cmd | grep ^root
+root     /sbin/init
+root     /usr/lib/systemd/systemd-journald
+[...]
+root     /usr/sbin/cron -f
+[...]
+root     nginx: master process /usr/sbin/nginx [...]
+root     sshd: /usr/sbin/sshd -D [listener] [...]
+```
+
+And `/usr/local/sbin/station-backup`, for a while every night. `course-agent` belongs to this course.
+
+<Quiz>
+
+One of these would do its work equally well with an account of its own. Which one?
+
+<Option feedback="It starts each job as the user whose job it is. Only root can become somebody else.">`cron`</Option>
+<Option feedback="Whoever logs in gets a shell as themselves, and only root can start one for them.">`sshd`</Option>
+<Option correct>`station-backup`</Option>
+<Option feedback="It opens port 80, and the ports under 1024 are root's. The work is done by its worker, and that one runs as `www-data`.">`nginx`, the master process</Option>
+
+<Explain>
+
+It reads files that everybody may read, and writes to one directory. If the account owned `/var/backups/station`, a fault in the script could damage nothing else. (`lost+found` in `/srv/archive` is closed to it. No backup needs that.)
+
+Not `station`, though: whoever got into the API could then delete the backups as well.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="What station can reach">
+
+`nologin` stops a login. It does not stop root from being `station`, and somebody who takes over the API is `station` already:
+
+```console
+learner@gull:~$ sudo -u station -s
+station@gull:/home/learner$ find / -xdev -writable -type d 2> /dev/null
+/srv/archive
+/tmp
+/var/lib/station/readings
+/var/tmp
+```
+
+The readings, their archive, and the places that are open to everybody. The sandbox of <See item="systemd/service-sandboxing" /> closes even these to the API, and its `NoNewPrivileges=yes` keeps sudo from working in there.
+
+Write no rule for `station` all the same. It would be for everybody who gets into any of its programs, and not every one has a sandbox.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Exactly this for amara
+
+<TaskCheck lab="amara">
+
+amara can restart `station-collect.service`, see its state and read its log, and needs no password for it. As root amara can do nothing else, so the practice rules are gone. No account of a service has a login shell.
+
+</TaskCheck>
+
+Try it as amara before you check. The check does the same, and restarts the collector once. If you reload the page, gull forgets your rule, and only your home directory stays.
+
+<Hints>
+
+<Hint>What does amara have already, and what is still in the way? `sudo -l -U amara` shows every rule that sudo knows for amara, and `/etc/passwd` has the shells.</Hint>
+
+<Hint>Write down the lines that amara will type, word for word, and look at each with the three questions. A rule is such a line with the full path of the program. For the log there are two ways: a rule, or a group that opens all logs. `usermod -G` without `-a` takes the other groups away.</Hint>
+
+<Hint>
+
+Take the practice rules away with `sudo rm /etc/sudoers.d/practice`. Then run `sudo visudo -f /etc/sudoers.d/amara` and write two rules, each on one line:
+
+```text
+amara ALL=(root) NOPASSWD: /usr/bin/systemctl restart station-collect.service
+amara ALL=(root) NOPASSWD: /usr/bin/journalctl -u station-collect.service --no-pager
+```
+
+`sudo chmod 440 /etc/sudoers.d/amara` gives the file the mode that `visudo -c` expects. The state needs no rule. In `sudo -iu amara` run `sudo` with both lines, exactly as they are there.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Somebody else's rule
+
+<Quiz>
+
+tomas is to put new pages on the web server, and a colleague shows you this rule: `tomas ALL=(root) NOPASSWD: /usr/bin/cp * /var/www/station/`. What does it give?
+
+<Option feedback="The directory at the end looks like the target. Options and more names fit into the star, and `cp -t` names another one.">New files in `/var/www/station`</Option>
+<Option feedback="It can read every file. But `cp` has an option, `-t`, that names the target, and then the directory at the end is only one more source.">Every file on gull to read, and one directory to write</Option>
+<Option feedback="`cp` starts nothing, that is true. The second question is enough: it writes to a file that you name.">Nothing dangerous, because `cp` cannot start a program</Option>
+<Option correct>Root</Option>
+
+<Explain>
+
+`sudo cp x -t /etc/sudoers.d /var/www/station/` fits the rule, and `x` may contain any rule that tomas would like to have. For this wish nobody needs root: a group that owns `/var/www/station` and has tomas in it is enough.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A rule gives everything that its command can be made to do.
+- sudo compares arguments as one text. A star takes any text, spaces included. No arguments in the rule means any, and `""` means none.
+- Ask of a program: does it start others, write to a file you name, read a file you name?
+- Ask first whether it has to be root. A group, a timer or an account of its own is often enough.
+
+</Recap>
+
+The network, the logins and the rights: you have closed one after the other, with help. The server in <See item="security/hardening-project" /> has had none of it. You get a checklist, and an auditor who comes as often as you like and tells you what is still open.
+
+</Step>
+
+</Lesson>
