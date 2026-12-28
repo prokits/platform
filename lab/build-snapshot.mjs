@@ -2,14 +2,14 @@
 /**
  * Start a machine from its disk and save it at the moment its part of the course begins: logged in, on the hour.
  *
- *   node --import ./scripts/ts-hooks.mjs lab/build-snapshot.mjs [core-start | admin-start | net-start | blank-start | desk-start] [--echo]
+ *   node --import ./scripts/ts-hooks.mjs lab/build-snapshot.mjs [core-start | admin-start | net-start | blank-start | internals-start | desk-start] [--echo]
  *
  * Writes lab/out/states/NAME.state (as the emulator saved it) and NAME.json. `lab/publish.mjs` turns these and the disks
  * into the files the page loads.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ADMIN_START, BLANK_START, CORE_START, NET_START } from "../src/lib/machine/weather.ts";
+import { ADMIN_START, BLANK_START, CORE_START, INTERNALS_START, NET_START } from "../src/lib/machine/weather.ts";
 import { hostOf } from "../src/lib/machine/states.ts";
 import { DISKS, OUT, start } from "./harness.mjs";
 
@@ -68,6 +68,20 @@ const MACHINES = {
       "python3 -c 'import json, tempfile, zipfile, base64, shutil, subprocess, pwd, grp, apt, apt_pkg, platform, ctypes, selectors, uuid, locale'; getent passwd; lsblk; cat /etc/ssh/sshd_config | head -n 1",
     ],
   },
+  "internals-start": {
+    time: INTERNALS_START,
+    // The kernel's figures for the disks are empty for the first five minutes, and a limit on I/O stops it in that time (F-L107).
+    minutes: 7,
+    empty: "sync; for g in /sys/fs/cgroup/*/memory.reclaim; do echo 200M > $g; done 2> /dev/null; true",
+    programs: `${LS} systemctl journalctl ip ss curl nginx sudo strace gcc cc1 as ld gdb perf free vmstat iostat lsof dmesg lsmod modprobe`,
+    tidy: "rm -f /home/learner/.bash_history /home/learner/.lesshst; journalctl --sync; sync",
+    history: "history -c",
+    warm: [
+      "systemctl status station-collect --no-pager | head -n 5; journalctl -b --no-pager | tail -n 3; free -m; cat /proc/meminfo | head -n 3; w; man strace | head -n 3",
+      "strace -c ls > /dev/null; strace -e openat cat /etc/hostname; ltrace -V 2>/dev/null | head -n 1; ldd /bin/ls; readelf -h /bin/ls | head -n 3; ls -l /proc/self/fd",
+      "printf 'int main(void){return 0;}\\n' > /tmp/t.c; gcc -o /tmp/t /tmp/t.c; /tmp/t; rm /tmp/t /tmp/t.c; vmstat 1 1; lsblk; ss -tlnp; curl -s http://127.0.0.1:8080/latest",
+    ],
+  },
   "desk-start": {
     time: ADMIN_START,
     empty: "sync; echo 3 > /proc/sys/vm/drop_caches",
@@ -81,10 +95,10 @@ const MACHINES = {
     ],
   },
 };
-const { time: HOUR, empty, programs, tidy, history, warm } = MACHINES[name];
+const { time: HOUR, minutes = 3, empty, programs, tidy, history, warm } = MACHINES[name];
 
 /** The server was started this long before, so its log and `uptime` agree. */
-const BOOT = HOUR - 3 * 60_000;
+const BOOT = HOUR - minutes * 60_000;
 
 // The emulated hardware clock asks JavaScript for the time, so for this process it is that moment of the lab's day.
 const realNow = Date.now;

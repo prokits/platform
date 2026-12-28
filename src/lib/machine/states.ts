@@ -5,10 +5,11 @@
  * later, on 5 January 2027, with three weeks of its own history (lab/admin/history.mjs) and a second, empty disk.
  * `net-start` is the afternoon of that day, with everything done that chapters 8 to 10 have the learner do (lab/net).
  * `blank-start` is for one project: the morning after, gull has been installed anew and is empty (lab/blank).
+ * `internals-start` is for the last level: 12 January 2027, six days after gull was built again (lab/internals).
  * `desk-start` is another computer, the administrator's workstation, on the same morning. It is switched on beside gull
  * by the lessons whose lab files have a part for it (parts.ts).
  */
-export type MachineName = "core-start" | "admin-start" | "net-start" | "blank-start" | "desk-start";
+export type MachineName = "core-start" | "admin-start" | "net-start" | "blank-start" | "internals-start" | "desk-start";
 export type Host = "gull" | "desk";
 
 export const hostOf = (name: MachineName): Host => (name === "desk-start" ? "desk" : "gull");
@@ -19,6 +20,7 @@ export const memoryOf = (name: MachineName): number => (name === "desk-start" ? 
 const CHAPTERS: Partial<Record<MachineName, string[]>> = {
   "admin-start": ["systemd", "packages", "storage"],
   "net-start": ["networking", "ssh", "web-and-tls", "security", "backups", "config-management"],
+  "internals-start": ["syscalls", "memory", "boot-and-kernel", "access-control", "containers", "performance", "incidents"],
 };
 const machines = new Map(Object.entries(CHAPTERS).flatMap(([name, chapters]) => chapters.map((chapter) => [chapter, name as MachineName])));
 

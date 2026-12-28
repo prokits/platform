@@ -98,11 +98,13 @@ async function publishDisk(image, base) {
 
 const core = await publishDisk(join(OUT, "disk/root.img"));
 const admin = await publishDisk(join(OUT, "admin/root.img"), core);
+const blank = await publishDisk(join(OUT, "blank/root.img"), core);
 const DISK = {
   "core-start": () => ({ disk: core }),
   "admin-start": () => ({ disk: admin, second: SECOND_DISK }),
   "net-start": async () => ({ disk: await publishDisk(join(OUT, "net/root.img"), admin), second: (await publishDisk(join(OUT, "net/second.img"))).manifest }),
-  "blank-start": async () => ({ disk: await publishDisk(join(OUT, "blank/root.img"), core), second: SECOND_DISK }),
+  "blank-start": () => ({ disk: blank, second: SECOND_DISK }),
+  "internals-start": async () => ({ disk: await publishDisk(join(OUT, "internals/root.img"), blank), second: SECOND_DISK }),
   "desk-start": async () => ({ disk: await publishDisk(join(OUT, "desk/root.img"), core) }),
 };
 

@@ -30,6 +30,19 @@ sed -i 's/@buildkitsandbox/@gull/' /r/etc/ssh/ssh_host_*.pub
 rm -f /r/etc/apt/apt.conf.d/docker-* /r/etc/dpkg/dpkg.cfg.d/docker-apt-speedup /r/usr/sbin/policy-rc.d
 cp -p /a/etc/dpkg/dpkg.cfg.d/lab /r/etc/dpkg/dpkg.cfg.d/lab
 
+# --- The clock ----------------------------------------------------------------------------------------------------------
+# Debian's installer brings a program that keeps the clock right, and switches it on. The Core disk has neither.
+cat /r/etc/resolv.conf > /tmp/resolv.conf && cat /etc/resolv.conf > /r/etc/resolv.conf
+mv /r/etc/apt/sources.list.d/course.sources /tmp/
+printf 'deb http://deb.debian.org/debian trixie main\ndeb http://deb.debian.org/debian trixie-updates main\ndeb http://security.debian.org/debian-security trixie-security main\n' > /r/etc/apt/sources.list.d/build.list
+printf '#!/bin/sh\nexit 101\n' > /r/usr/sbin/policy-rc.d && chmod 755 /r/usr/sbin/policy-rc.d
+rm -f /r/etc/systemd/system/systemd-timesyncd.service
+chroot /r apt-get update -q > /dev/null
+chroot /r apt-get install -y -q --no-install-recommends "systemd-timesyncd=$(chroot /r dpkg-query -W -f '${Version}' systemd)"
+chroot /r systemctl enable systemd-timesyncd
+rm -f /r/usr/sbin/policy-rc.d /r/etc/apt/sources.list.d/build.list
+mv /tmp/course.sources /r/etc/apt/sources.list.d/ && cat /tmp/resolv.conf > /r/etc/resolv.conf
+
 # --- The package source of the later machine, with its signature --------------------------------------------------------
 rm -rf /r/srv/mirror && cp -a /a/srv/mirror /r/srv/mirror
 cp -a /a/usr/share/keyrings/course-archive.pgp /r/usr/share/keyrings/

@@ -17,6 +17,7 @@ export const CORE_START = Date.UTC(2026, 11, 29, 9);
 export const ADMIN_START = Date.UTC(2027, 0, 5, 9);
 export const NET_START = Date.UTC(2027, 0, 5, 14);
 export const BLANK_START = Date.UTC(2027, 0, 6, 9);
+export const INTERNALS_START = Date.UTC(2027, 0, 12, 9);
 
 export type Weather = { wind: number; gust: number; dir: number; temp: number; pressure: number; wave: number };
 

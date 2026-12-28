@@ -129,6 +129,7 @@ export const DISKS = {
   "admin-start": () => ({ name: "admin-start", disk: imageDisk(join(OUT, "admin/root.img")), second: emptyDisk(SECOND_DISK) }),
   "net-start": () => ({ name: "net-start", disk: imageDisk(join(OUT, "net/root.img")), second: imageDisk(join(OUT, "net/second.img")) }),
   "blank-start": () => ({ name: "blank-start", disk: imageDisk(join(OUT, "blank/root.img")), second: emptyDisk(SECOND_DISK) }),
+  "internals-start": () => ({ name: "internals-start", disk: imageDisk(join(OUT, "internals/root.img")), second: emptyDisk(SECOND_DISK) }),
   "desk-start": () => ({ name: "desk-start", disk: imageDisk(join(OUT, "desk/root.img")) }),
 };
 
