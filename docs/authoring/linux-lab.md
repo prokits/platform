@@ -270,11 +270,17 @@ its own, and installs `nmap`, `w3m`, `mtr`, `sshpass` and `ansible-core`. It add
 page with both computers for trying changes to `src/lib/machine/`.
 
 gull installed anew: `blank/image.sh` takes the station, pat and the readings off a copy of the first disk, makes new host keys and
-copies the package source from the later machine (75 s). `lab/session.mjs --blank` uses it, with `--desk` for both.
+copies the package source from the later machine (75 s). `blank/old-gull.mjs` then makes the backups that lesson 16.4 restores from:
+it lets `net-start` and desk live through the last nights, and `blank/repository.sh` puts the repository on the image.
+`lab/session.mjs --blank` uses the machine, with `--desk` for both. **A new build has new snapshot IDs and a new host key.** The text of
+16.4 names the snapshots `20ed714d`, `0c451416`, `b3975e94` and `5b0da64b` and the fingerprint `SHA256:9fEml57E…`, so after a build,
+replace them there.
 
 The last level: `internals/image.sh` puts on the empty gull what chapters 19 to 22 need (GRUB's configuration, an initramfs without the
-disk's driver in `/var/lib/course/initrd.nodisk`, `pamtester`, `crun`, `hdd`, `seek`, and `libc6-dbg` in the package source). What comes
-after it is still to be written: the playbook of 16.4, `update-grub`, and the week until 12 January.
+disk's driver in `/var/lib/course/initrd.nodisk`, `pamtester`, `crun`, `hdd`, `seek`, and `libc6-dbg` in the package source).
+`internals/week.mjs` then starts it with desk, does the project of 16.4 with the lesson's own `reference.sh`, runs `update-grub`, and lives
+through six days until 12 January, 08:50, with a backup each night (half an hour in all). It changes `internals/root.img` itself: keep a copy
+(`cp -c`) before a trial, or use `--shell='…'`, which writes nothing.
 
 An image is 2 GB. `share.mjs IMAGE BASE` makes it a clone of the one it was made from, with only what differs written anew: that
 saved 6 GB. `make.sh` does it. After building an image by hand, do it yourself.

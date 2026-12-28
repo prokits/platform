@@ -1,0 +1,630 @@
+<Lesson machine>
+
+<Step>
+
+At the end of <See item="security/hardening-project" />, one question stayed open. A stranger had been logged in to gull on 3 January, and you could not be sure that everything on the server was still clean. The only reliable answer was to install gull again, and to copy back nothing but the data.
+
+This has now happened. It is the morning of 6 January, and Amara has installed Debian on gull. The server has its old name and its old address, but nothing else. Have a look on **gull**:
+
+```console
+learner@gull:~$ ls /home /srv
+/home:
+learner
+
+/srv:
+mirror
+learner@gull:~$ systemctl is-active station-api
+inactive
+```
+
+In this project, you turn this empty computer into the weather station again. You have two things for it on **desk**: your description in `~/station`, and the backups of the last nights in `/srv/backup/gull`. Everything that you find in neither of them has to be made again.
+
+<Sort
+  buckets={["From your description", "From the backup", "Made new"]}
+  items={[
+    { text: "The rules of the firewall", bucket: "From your description" },
+    { text: "The readings of the last twelve months", bucket: "From the backup" },
+    { text: "The private key of the website", bucket: "Made new" },
+    { text: "The accounts of Amara and Tomas", bucket: "From your description" },
+    { text: "The notes that the team has in /srv/team", bucket: "From the backup" },
+    { text: "The SSH key with which gull logs in to desk", bucket: "Made new" },
+  ]}
+  explain="Your playbook describes how the server should be set up. It does not contain any data, so these come from the backup. The private keys are in the backup too, but somebody who was root on gull could have copied them. With a copy of the old keys, they could pretend to be gull, or log in to desk. So gull gets new ones."
+>
+
+Where should each of these come from?
+
+</Sort>
+
+This project takes about an hour. Ansible works for several minutes in some of the steps, so there is something to read or to think about each time.
+
+<Reveal label="What happens if you reload the page?">
+
+Then gull is empty again, and only your files in `~/station` and in your other home directories are left. So try not to reload the page during this project. If it happens, repeat the steps from the third one on. This is much faster the second time, because your description is already finished.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Log in to the new gull
+
+Try to log in from **desk**:
+
+```console
+learner@desk:~$ ssh gull hostname
+[...]
+WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!
+[...]
+The fingerprint [...] sent by the remote host is
+SHA256:9fEml57EqPrgr1AMxr3Fpc7UkQyo3vZi1OHZZZ7i/cc.
+[...]
+Host key verification failed.
+```
+
+You know from <See item="ssh/ssh-basics" /> what this means: another computer answers at the address of gull. Either somebody is in between, or gull has a new host key. This time you know the reason, because the installation has created new keys. But you should still compare the fingerprint, since both cases look exactly the same from desk.
+
+You can see gull's own screen here, so no stranger can be in between. Ask **gull** for its fingerprint:
+
+```bash
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+If the two fingerprints are the same, remove the old key on **desk**, and log in again. Answer the question with `yes`:
+
+```bash
+ssh-keygen -R gull.station.internal
+ssh gull hostname
+```
+
+The option `-R` stands for remove. It deletes all keys of this name from `~/.ssh/known_hosts`.
+
+<TaskCheck lab="reach">
+
+desk knows the new key of gull, and you can log in.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>If `ssh` asks for your passphrase, run `eval $(ssh-agent)` and `ssh-add` on desk. Ansible needs this too, because it cannot type the passphrase.</Hint>
+
+<Hint>The message of `ssh` contains the complete command with which you remove the old key. You find it in the line after `remove with:`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Connect gull to its backups
+
+The first thing that gull needs is a way to its backups. On desk, this page has added two roles to `~/station/roles`. The role `backup` is finished. It installs `restic`, creates a new SSH key for root, writes the password from your vault into `/root/restic.pass`, and sets up the nightly backup from <See item="backups/scheduled-backups" />. The role `base` still has gaps, and you fill them later.
+
+Write a new `~/station/site.yml` with all four roles. Each of them also gets a tag with the same name, so that you can run it alone:
+
+```yaml
+- name: Weather station
+  hosts: servers
+  become: true
+  gather_facts: false
+  roles:
+    - role: base
+      tags: base
+    - role: backup
+      tags: backup
+    - role: station
+      tags: station
+    - role: web
+      tags: web
+```
+
+Now run the role `backup`. It takes about two minutes, so read on while it is working:
+
+```bash
+cd ~/station
+ansible-playbook site.yml --tags backup
+```
+
+One of the tasks copies the public half of the new key to desk, into the file `gull-root.pub`. But desk does not accept this key yet: in `/srv/backup/.ssh/authorized_keys`, there is still the key of the old gull. Replace it. The options in front of the key are the same as in <See item="backups/restic" />:
+
+```bash
+key=$(cat gull-root.pub)
+echo "restrict,command=\"internal-sftp\" $key" |
+  sudo tee /srv/backup/.ssh/authorized_keys
+```
+
+Without `-a`, `tee` replaces the whole file, so the old key is gone.
+
+<TaskCheck lab="backup">
+
+gull can read its old backups, and desk does not let in the old gull any more.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>If the check says that `restic snapshots` does not work, look at the file on desk with `sudo cat /srv/backup/.ssh/authorized_keys`. It should contain exactly one line, and this line begins with `restrict` and ends with `root@gull`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## What can you trust in the backup?
+
+Become root on **gull**, load the settings of `restic`, and list the snapshots. Stay root on gull for the rest of the project:
+
+```bash
+sudo -i
+set -a; . ./restic.env; set +a
+restic snapshots --compact
+```
+
+<AnnotatedOutput
+  prompt="root@gull:~#"
+  command="restic snapshots --compact"
+  output={`ID        Time                 Host  Size
+«old:20ed714d»  «before:2027-01-03 03:00:00»  gull  31.626 MiB
+0c451416  «after:2027-01-04 03:00:00»  gull  31.669 MiB
+b3975e94  «after:2027-01-05 03:00:00»  gull  31.714 MiB
+«new:5b0da64b»  «after:2027-01-06 03:30:00»  gull  31.812 MiB`}
+  parts={{
+    before: { label: "Before the break-in", note: "The stranger logged in for the first time on 3 January at 04:12. This backup was made about one hour earlier." },
+    after: { label: "After the break-in", note: "When these three backups were made, the stranger had already been on gull." },
+    old: { label: "Last clean backup", note: "You need this ID several times in this project." },
+    new: { label: "Newest backup", note: "It contains the most readings. The word `latest` stands for this one." },
+  }}
+/>
+
+Now compare the last clean backup with the newest one, and look at the programs of the station. They are in `/usr/local`:
+
+```console
+root@gull:~# restic diff 20ed714d 5b0da64b |
+> grep /usr/local
+M    /usr/local/bin/station-api
+M    /usr/local/sbin/station-backup
++    /usr/local/share/station/
++    /usr/local/share/station/nginx-site.conf
+```
+
+`M` stands for modified. You improved the script `station-backup` yourself, in <See item="storage/disk-space" />. But you have never changed the program `station-api`, and neither has anybody else at the station.
+
+So somebody with the rights of root has replaced a program on gull, and none of your checks has noticed it. The new version works like the old one. It only knows one more address, and you can find it with `grep`:
+
+```console
+root@gull:~# restic dump 5b0da64b /usr/local/bin/station-api |
+> grep -ao '/shell?'
+/shell?
+```
+
+(`-a` treats the program as text, and `-o` only prints the part that matches.) Such a hidden address is called a <Term def="A hidden way into a system. Somebody leaves it there so that they can come back later without a password.">back door</Term>. If you had copied the whole backup to the new server, it would be open again.
+
+<Quiz>
+
+The comparison of the readings shows only one older file with an `M`: `2027-01-03.csv`. Has somebody changed the readings too?
+
+<Option feedback="The first snapshot is from three o'clock in the morning. At this time, the file for this day only contained the first three hours.">Yes, because this is the day of the break-in</Option>
+<Option correct>No, this file was not finished when the first backup was made</Option>
+<Option feedback="If a file has the same contents in both snapshots, restic does not print it at all. So this file is really different.">No, `restic` marks every file that it has compared</Option>
+
+<Explain>
+
+No file from the days before has an `M`, so nobody has changed these readings. (The files for whole months have a `T`, because their type is different: they have become links to your archive.) This is one more reason for a backup that a stranger cannot reach: it shows you what was different before.
+
+</Explain>
+
+</Quiz>
+
+This gives you a simple rule for the restore: **the data come from the newest snapshot, and the programs come from the one before the break-in.**
+
+</Step>
+
+<Step>
+
+## Accounts, logins and the firewall
+
+Before the data can come back, gull needs the accounts to which they belong. This is the job of the role `base`. Open the file `roles/base/tasks/main.yml` on **desk**, and read it. In two places, a comment asks you to write two tasks:
+
+1. **The accounts `amara` and `tomas`.** The module is `user`. Both accounts are members of the group `devs`, and their shell is `/bin/bash`. Each account also needs the setting `uid` with its number on the old gull.
+2. **The directory `/srv/team`.** You have already written this task for your first playbook.
+3. **The rules of the firewall.** The file `nftables.conf` from the role belongs in `/etc/nftables.conf`, with the mode `0755`. If it changes, the task calls the handler `Load the firewall`.
+4. **The service `nftables`.** It is running, and it starts together with gull.
+
+You find the old numbers in the newest backup. Run this on **gull**:
+
+```bash
+restic dump latest /etc/passwd | tail -n 4
+```
+
+<Quiz>
+
+What would happen without the setting `uid`?
+
+<Option feedback="On a disk, a file does not store the name of its owner. It only stores a number, and restic restores this number.">Nothing, because the names are the same as before</Option>
+<Option correct>The files of Amara would belong to Tomas</Option>
+<Option feedback="Ansible can create an account without this setting. Debian then takes the next number that is free.">Ansible could not create the accounts</Option>
+
+<Explain>
+
+On the old gull, the account `pat` had the number 1001, Amara had 1002, and Tomas had 1003. On the new gull, nobody creates `pat` again. So Amara would get 1001, and Tomas would get 1002. And Amara's files in the backup belong to the number 1002.
+
+</Explain>
+
+</Quiz>
+
+When you have written the tasks, run `ansible-playbook site.yml --tags base`. This takes about two minutes.
+
+<TaskCheck lab="base">
+
+Amara and Tomas have their accounts and their directory again, only the right people can log in, and the firewall is on.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>You can give both accounts to one task with a loop, like the groups in the task above it. Then `name` is `"{{ item.name }}"`, and `uid` is `"{{ item.uid }}"`. Two separate tasks are just as good.</Hint>
+
+<Hint>The task for the firewall looks like the task `The journal uses at most 64 MB` at the beginning of the file: `copy` with `src`, `dest` and `mode`, and then `notify`. The task for the service looks like the one for the timer in your first playbook.</Hint>
+
+<Hint>
+
+These are the first two tasks. They belong above the task `learner may log in with SSH`:
+
+```yaml
+- name: Amara and Tomas have an account with their old numbers
+  user:
+    name: "{{ item.name }}"
+    uid: "{{ item.uid }}"
+    groups: devs
+    shell: /bin/bash
+  loop:
+    - name: amara
+      uid: 1002
+    - name: tomas
+      uid: 1003
+
+- name: The team has a shared directory
+  file:
+    path: /srv/team
+    state: directory
+    owner: root
+    group: devs
+    mode: "3775"
+```
+
+And these two tasks belong at the end of the file. `validate` is not necessary, but it is useful: `nft` checks the new rules before Ansible puts them in place.
+
+```yaml
+- name: The rules of the firewall are in place
+  copy:
+    src: nftables.conf
+    dest: /etc/nftables.conf
+    mode: "0755"
+    validate: nft -c -f %s
+  notify: Load the firewall
+
+- name: The firewall is on
+  systemd_service:
+    name: nftables
+    state: started
+    enabled: true
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Bring back the data
+
+Now restore the three directories with data from the newest snapshot, directly to their old places. On **gull**:
+
+```bash
+restic restore latest --target / \
+  --include /srv/archive --include /srv/team \
+  --include /var/lib/station
+```
+
+This takes about twenty seconds. You know these options from <See item="backups/restore" />. The `/` after `--target` means that the files go to their original places, and each `--include` names a directory that `restic` should restore. Everything else in the snapshot stays there: the old settings in `/etc`, the old accounts, and the changed program.
+
+Then look at the result:
+
+```console
+root@gull:~# ls -l /srv/team
+total 8
+-rw-r-----+ 1 amara devs 38 Jan  4 09:12 alarm.txt
+-rw-rw-r--  1 amara devs 46 Jan  4 09:05 on-call.txt
+root@gull:~# ls -l /var/lib/station/readings
+[...]
+-rw-r--r-- 1 988 988 66918 Jan  6 03:30 2027-01-06.csv
+[...]
+```
+
+The notes belong to Amara again, because the number 1002 fits.
+
+<Quiz>
+
+Why do you see the number 988 as the owner of the readings, and not a name?
+
+<Option feedback="A missing owner is not possible. Each file has the number of a user and the number of a group.">These files have no owner</Option>
+<Option correct>There is no account with the number 988 on the new gull yet</Option>
+<Option feedback="restic has restored the numbers correctly. ls looks for the name that belongs to this number, and it does not find one.">`restic` has forgotten the name</Option>
+
+<Explain>
+
+On the old gull, 988 was the account `station`. The role `station` creates it in the next step, with exactly this number. Then `ls` will show you the name here too, although nobody has touched the files.
+
+</Explain>
+
+</Quiz>
+
+<TaskCheck lab="data">
+
+All readings and the files of the team are back, and they belong to the right accounts.
+
+</TaskCheck>
+
+<Reveal label="The archive had a volume of its own">
+
+On the old gull, `/srv/archive` was a separate volume on a second disk, which you created in <See item="storage/lvm" />. On the new gull, it is an ordinary directory for now. The archive is still small, so this works. If you want to describe the volume too, Ansible has modules for LVM and for filesystems.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Start the station again
+
+The role `station` is from your last lesson. It creates the account, the settings and the services. Run it on **desk**:
+
+```bash
+ansible-playbook site.yml --tags station
+```
+
+After two or three minutes, Ansible reports `failed=0`. So everything should be fine. Now look at the collector on **gull**:
+
+```console
+root@gull:~# systemctl status station-collect
+● station-collect.service - Weather station collector
+[...]
+     Active: activating (auto-restart) [...]
+    Process: 2015 ExecStart=[...] (code=exited, [...])
+[...]
+root@gull:~# journalctl -u station-collect -g locate -n 1 -o cat
+[...] Unable to locate executable
+'/usr/local/bin/station-collect': No such file or directory
+```
+
+systemd tries to start the collector again and again, but there is no such program on gull. Ansible has not noticed this, because it only asked systemd to start the service, and systemd did start it. The service stopped a moment later.
+
+Your description was not complete. It contains the services, but no task copies the two programs that they start. On the old gull, nobody could notice this, because the programs had been there from the beginning. **Only an empty server shows you what is missing in a description.** This is why many teams regularly build a new server from nothing, even if they do not need one.
+
+Now add what is missing:
+
+1. On **gull**, restore the two programs from the snapshot of 3 January, but not directly to their places. Only root can enter the directory `/tmp/old`, so copy them to `/tmp` too:
+
+   ```bash
+   restic restore 20ed714d --target /tmp/old \
+     --include /usr/local/bin
+   cp /tmp/old/usr/local/bin/station-* /tmp/
+   ```
+
+2. On **desk**, copy them into the role:
+
+   ```bash
+   cd ~/station
+   scp "gull:/tmp/station-*" roles/station/files/
+   ```
+
+3. Write a task at the beginning of `roles/station/tasks/main.yml`. It copies the two files to `/usr/local/bin/`, with the mode `"0755"`.
+4. Run the role again.
+
+<TaskCheck lab="station">
+
+The programs are part of your description, they are from before the break-in, and the station stores readings again.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>In the same file, the task `The units of the station are in place` copies several files with a loop. Your new task looks almost the same.</Hint>
+
+<Hint>
+
+This is the complete task. It belongs above the first task in the file:
+
+```yaml
+- name: The programs of the station are in place
+  copy:
+    src: "{{ item }}"
+    dest: /usr/local/bin/
+    mode: "0755"
+  loop:
+    - station-api
+    - station-collect
+  notify: Restart the station
+```
+
+The last line calls your handler from the last lesson, so a new version of a program is also used immediately. If your handler has a different name, write this name here.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## The website
+
+The role `web` installs nginx, and copies the page and the site with HTTPS. Only the private key and the certificate are missing, and you make both of them new. The commands are the same as in <See item="web-and-tls/https" />. First create the key and the request on **gull**:
+
+```bash
+mkdir -p /etc/nginx/tls
+names=DNS:gull.station.internal,DNS:gull
+openssl req -new -noenc \
+  -newkey ec -pkeyopt ec_paramgen_curve:P-256 \
+  -subj "/CN=gull.station.internal" \
+  -addext "subjectAltName=$names" \
+  -keyout /etc/nginx/tls/gull.key -out /tmp/gull.csr
+```
+
+Then sign the request with your build authority on **desk**, and copy the certificate to gull:
+
+```bash
+cd ~/ca
+scp gull:/tmp/gull.csr .
+openssl x509 -req -in gull.csr \
+  -CA ca.crt -CAkey ca.key -days 90 \
+  -copy_extensions copy -out gull.crt
+scp gull.crt gull:/tmp/
+```
+
+On **gull**, put it in its place with `cp /tmp/gull.crt /etc/nginx/tls/`. Finally, run the last role on **desk**. This takes about a minute and a half:
+
+```bash
+cd ~/station
+ansible-playbook site.yml --tags web
+```
+
+Then open the page:
+
+<DeskBrowser url="https://gull.station.internal/" />
+
+<TaskCheck lab="web">
+
+The harbour has its page back, with a new key and a certificate that desk trusts.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>If nginx does not start, `nginx -t` on gull tells you the reason. In most cases, the certificate is missing, or it belongs to a different key. If you create the key again, you also need a new request and a new certificate.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Break gull, and repair it with one command
+
+gull is complete. But how good is your description really? Test it: damage gull in three places, as if somebody had made mistakes over several months. Run these commands on **gull**:
+
+```bash
+userdel amara
+rm /etc/nginx/sites-enabled/station
+sed -i 's/metric/imperial/' /etc/station/station.conf
+```
+
+After this, Amara cannot log in, the website is gone, and at the next start, the API would use the wrong units. To repair all of this by hand, you would first have to find out what has happened.
+
+With your description, you do not have to know it. Run the whole playbook on **desk**, this time without `--tags`:
+
+```bash
+ansible-playbook site.yml
+```
+
+This takes about five minutes here, because Ansible compares 37 states with gull, one after the other. While you wait, save your work with git in a second terminal, or answer this question.
+
+<Quiz>
+
+Which number do you expect after `changed=`?
+
+<Option feedback="The run repairs the three things that you have damaged, and these are changes.">0</Option>
+<Option correct>A small number: the three repairs, and the handlers that they call</Option>
+<Option feedback="Ansible first compares each state with gull. For most of the tasks, there is nothing to do.">37, because all tasks run again</Option>
+
+<Explain>
+
+The account, the settings and the link of the website are different, so three tasks report a change. Two of them call a handler, and each handler counts as well. So you will see `changed=5`.
+
+</Explain>
+
+</Quiz>
+
+Scroll through the output when the run has finished. Only the tasks for the three damaged places say `changed`, and all the others say `ok`:
+
+```console
+TASK [base : Amara and Tomas have an account with their [...]
+changed: [gull] => (item={'name': 'amara', 'uid': 1002})
+ok: [gull] => (item={'name': 'tomas', 'uid': 1003})
+[...]
+TASK [station : The settings of the station are correct]
+changed: [gull]
+[...]
+TASK [web : The site of the station is switched on]
+changed: [gull]
+```
+
+Then save the final state of your description:
+
+```bash
+git add .
+git commit -m "Everything that gull needs"
+```
+
+<TaskCheck lab="whole">
+
+A single command has repaired gull, and your complete description is in git.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The check reads the last run in `ansible.log`. If you have changed a file in `roles` after this run, or if your last run was one with `--tags`, run the whole playbook once more.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## What you have reached
+
+This morning, gull was an empty computer. Now it is the weather station again, and you know for every part of it where it comes from.
+
+What is still missing is also worth writing down:
+
+- **Some readings are lost.** The last backup was made at 03:30, and the collector started again a few hours later. Nobody can get back the time in between. If this is not acceptable, a second station has to measure at the same time.
+- **A few steps are still done by hand:** the restore, the certificate, and the key for desk. A real team would describe these too, or at least write them down as a list.
+- **Ansible may still become root without a password.** This rule was only for this chapter. If you do not want it any more, remove it on gull with `rm /etc/sudoers.d/ansible`. From then on, start Ansible with the option `-K`, and it asks for the password of `learner` once in each run.
+
+<Quiz>
+
+Next year, the disk of gull breaks, and Tomas has to build the server again. Which of these things does Tomas need most urgently, so that it is possible at all?
+
+<Option feedback="A copy of the disk would also contain mistakes and old problems. And it would have to be made again after each change.">An image of the old disk</Option>
+<Option feedback="It helps to know the commands. But with the description and the backups, Tomas does not have to remember them.">A list of all commands that you have ever typed on gull</Option>
+<Option correct>The directory `~/station`, the backups, and the password of the vault</Option>
+
+<Explain>
+
+The description says how the server is set up, and the backups contain the data. But both of them only exist on desk, and only you know the password of the vault. So copy `~/station` to a second place, and keep the password where a colleague can find it if you are not there.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A server consists of three parts: what you can describe, what you have to restore, and what should be made new, such as keys.
+- After a break-in, restore the data from the newest backup, but take programs only from a backup that is older than the break-in.
+- Files belong to numbers. So accounts whose files come from a backup need a fixed `uid`.
+- Only an empty server shows you what is missing in a description. So try it before you need it.
+- If a server is different from its description, you do not have to know what has happened. You run the playbook.
+
+</Recap>
+
+This is the end of the Administration level. You have set up a server, put it on the network, protected it, backed it up, and built it again from nothing. The next level looks inside of Linux: how a program asks the kernel for something, how memory works, and what happens when a computer starts. It begins with <See item="syscalls/system-calls" />.
+
+</Step>
+
+</Lesson>

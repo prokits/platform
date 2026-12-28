@@ -855,7 +855,7 @@
         {
           "slug": "rebuild",
           "title": "Project: rebuild the server from nothing",
-          "summary": "Bring the whole service back on a blank machine from your playbook and backups, then repair what the checker breaks.",
+          "summary": "Turn an empty server into the weather station again: the settings come from your playbook, the data from your backups, and the keys are made new.",
           "minutes": 60,
           "kind": "project",
           "hardware": false
@@ -871,32 +871,32 @@
         {
           "slug": "system-calls",
           "title": "User space, kernel space and system calls",
-          "summary": "Find out why a program cannot touch the hardware, what happens when it asks the kernel, and what errno means.",
-          "minutes": 15,
+          "summary": "Find out why a program cannot use the hardware directly, how it asks the kernel instead, and what an error number means.",
+          "minutes": 18,
           "kind": "lesson",
           "hardware": false
         },
         {
           "slug": "strace",
           "title": "Tracing programs with strace",
-          "summary": "Watch every system call a program makes, and use that to find why a service fails with a useless error message.",
-          "minutes": 15,
+          "summary": "Watch every system call of a program, and find out why a service fails with a message that does not explain anything.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "file-descriptors",
           "title": "File descriptors in depth",
-          "summary": "Follow a descriptor to the open file and the inode behind it, share offsets across fork, and find leaks with lsof.",
-          "minutes": 15,
+          "summary": "Follow a file descriptor to the open file and the inode behind it, and repair a service that never closes its files.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "executables-and-libraries",
           "title": "Executables, shared libraries and the loader",
-          "summary": "Read an ELF file, watch the dynamic loader find a program's libraries, and know what ldd and LD_LIBRARY_PATH do.",
-          "minutes": 15,
+          "summary": "Four programs do not start, each for a different reason. Find out how the kernel and the loader start a program, and repair them.",
+          "minutes": 18,
           "kind": "lesson",
           "hardware": false
         }
@@ -911,24 +911,24 @@
         {
           "slug": "virtual-memory",
           "title": "Virtual memory and page faults",
-          "summary": "See how every process gets its own address space, what a page fault is, and why fork is cheap.",
-          "minutes": 15,
+          "summary": "Every process has its own addresses. Find out when a program really gets its memory, what a page fault is, and why fork is so fast.",
+          "minutes": 18,
           "kind": "lesson",
           "hardware": false
         },
         {
           "slug": "page-cache-and-swap",
           "title": "The page cache, swap and free",
-          "summary": "Watch the page cache speed up a second read, add a swap file, and read free and /proc/meminfo correctly.",
-          "minutes": 14,
+          "summary": "Look into the page cache, find out why files in /tmp can fill the memory, and add a swap file that gull also uses after a restart.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "oom-killer",
           "title": "Running out: overcommit and the OOM killer",
-          "summary": "Run the machine out of memory on purpose, read the OOM killer's report, and protect the service that matters.",
-          "minutes": 15,
+          "summary": "Find out which process the kernel ends when the memory is full, read its report, and make sure that a job can only harm itself.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         }

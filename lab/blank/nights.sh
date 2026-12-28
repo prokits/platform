@@ -117,6 +117,7 @@ touch -h -d '2027-01-05 12:14:07' $tree/$READINGS/*.gz
 chown $STATION $tree/$READINGS $tree/$READINGS/*.csv $tree/srv/archive $tree/srv/archive/*
 chmod 644 $tree/$READINGS/*.csv $tree/srv/archive/*
 chmod 755 $tree/srv/archive
+touch -d '2027-01-06 00:05' $tree/srv/archive
 backup $day 03:30:00 $tree /etc /srv/team /srv/archive /usr/local /var/lib/station
 
 restic check

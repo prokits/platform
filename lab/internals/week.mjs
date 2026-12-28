@@ -86,7 +86,8 @@ for (let day = at("2027-01-06T00:00:00"); day < LAST; day += DAY) {
   for (let hour = 0; hour < 24; hour++) when(day + hour * HOUR + 17 * MINUTE + 200, () => pause(900));
   when(day + 5 * MINUTE + 200, () => waits("[[ $(systemctl is-active station-archive.service) != activating ]]", 60, "the archive"));
   when(day + 3 * HOUR + 30 * MINUTE + 200, async () => {
-    await pause(1500);
+    // A timer may be up to a minute late (AccuracySec). So first wait until the backup of this night has begun.
+    await waits(`[[ $(date -d "$(systemctl show -p ExecMainStartTimestamp --value station-backup)" +%s) -ge $(date -d "${name} 03:30" +%s) ]]`, 90, "the start of the backup");
     await waits("[[ $(systemctl is-active station-backup.service) != activating ]]", 280, "the backup");
     say(name, (await gull.ask(`journalctl -u station-backup --since "${name} 03:29" -o cat --no-pager | grep -E '^(processed|snapshot|Finished|Failed)' ; systemctl --failed --no-legend`, { ok: false })).trim().replaceAll("\n", " | "));
   });

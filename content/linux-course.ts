@@ -231,7 +231,7 @@ export const course: Course = {
         { slug: "ansible-basics", title: "Configuration management and Ansible", summary: "Learn why administrators describe a server in files instead of setting it up by hand, and use Ansible for the first time to bring gull into a described state.", minutes: 18 },
         { slug: "playbooks", title: "Writing a playbook", summary: "Write a playbook that describes a part of gull, let Ansible show you what somebody has changed on the server, and repair it with one command.", minutes: 20, kind: "lab" },
         { slug: "templates-and-roles", title: "Templates, handlers and roles", summary: "Fill in configuration files from templates and variables, restart a service only when its settings have changed, keep passwords secret, and sort the tasks into roles.", minutes: 20, kind: "lab" },
-        { slug: "rebuild", title: "Project: rebuild the server from nothing", summary: "Bring the whole service back on a blank machine from your playbook and backups, then repair what the checker breaks.", minutes: 60, kind: "project" },
+        { slug: "rebuild", title: "Project: rebuild the server from nothing", summary: "Turn an empty server into the weather station again: the settings come from your playbook, the data from your backups, and the keys are made new.", minutes: 60, kind: "project" },
       ],
     },
     {
@@ -240,10 +240,10 @@ export const course: Course = {
       summary: "Go beneath the commands: how a program asks the kernel for everything, how to watch it happen with strace, what a file descriptor really points to, and how executables and shared libraries are loaded.",
       outcome: "After this chapter you can explain system calls and errno, diagnose a failing program with strace, follow file descriptors to open files, and explain how a program and its libraries are loaded.",
       lessons: [
-        { slug: "system-calls", title: "User space, kernel space and system calls", summary: "Find out why a program cannot touch the hardware, what happens when it asks the kernel, and what errno means.", minutes: 15 },
-        { slug: "strace", title: "Tracing programs with strace", summary: "Watch every system call a program makes, and use that to find why a service fails with a useless error message.", minutes: 15, kind: "lab" },
-        { slug: "file-descriptors", title: "File descriptors in depth", summary: "Follow a descriptor to the open file and the inode behind it, share offsets across fork, and find leaks with lsof.", minutes: 15, kind: "lab" },
-        { slug: "executables-and-libraries", title: "Executables, shared libraries and the loader", summary: "Read an ELF file, watch the dynamic loader find a program's libraries, and know what ldd and LD_LIBRARY_PATH do.", minutes: 15 },
+        { slug: "system-calls", title: "User space, kernel space and system calls", summary: "Find out why a program cannot use the hardware directly, how it asks the kernel instead, and what an error number means.", minutes: 18 },
+        { slug: "strace", title: "Tracing programs with strace", summary: "Watch every system call of a program, and find out why a service fails with a message that does not explain anything.", minutes: 20, kind: "lab" },
+        { slug: "file-descriptors", title: "File descriptors in depth", summary: "Follow a file descriptor to the open file and the inode behind it, and repair a service that never closes its files.", minutes: 20, kind: "lab" },
+        { slug: "executables-and-libraries", title: "Executables, shared libraries and the loader", summary: "Four programs do not start, each for a different reason. Find out how the kernel and the loader start a program, and repair them.", minutes: 18 },
       ],
     },
     {
@@ -252,9 +252,9 @@ export const course: Course = {
       summary: "Virtual memory, page faults and copy-on-write, the page cache and swap, and what happens when memory runs out.",
       outcome: "After this chapter you can explain virtual memory and page faults, read a process's memory use correctly, add swap, and read and steer the OOM killer.",
       lessons: [
-        { slug: "virtual-memory", title: "Virtual memory and page faults", summary: "See how every process gets its own address space, what a page fault is, and why fork is cheap.", minutes: 15 },
-        { slug: "page-cache-and-swap", title: "The page cache, swap and free", summary: "Watch the page cache speed up a second read, add a swap file, and read free and /proc/meminfo correctly.", minutes: 14, kind: "lab" },
-        { slug: "oom-killer", title: "Running out: overcommit and the OOM killer", summary: "Run the machine out of memory on purpose, read the OOM killer's report, and protect the service that matters.", minutes: 15, kind: "lab" },
+        { slug: "virtual-memory", title: "Virtual memory and page faults", summary: "Every process has its own addresses. Find out when a program really gets its memory, what a page fault is, and why fork is so fast.", minutes: 18 },
+        { slug: "page-cache-and-swap", title: "The page cache, swap and free", summary: "Look into the page cache, find out why files in /tmp can fill the memory, and add a swap file that gull also uses after a restart.", minutes: 20, kind: "lab" },
+        { slug: "oom-killer", title: "Running out: overcommit and the OOM killer", summary: "Find out which process the kernel ends when the memory is full, read its report, and make sure that a job can only harm itself.", minutes: 20, kind: "lab" },
       ],
     },
     {
