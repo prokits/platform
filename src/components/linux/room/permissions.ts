@@ -9,22 +9,22 @@ export function decide(file: FileMode, person: Person, action: Action) {
     const run = !directory && action === "execute";
     const allowed = !run || !!(mode & 0o111);
     const why = !run
-      ? "The kernel skips these bits for root."
+      ? "root is the administrator. The kernel does not check these permissions for root."
       : allowed
-        ? "At least one x is on, so root can run the file."
-        : "Even root needs at least one x to run a file.";
+        ? "root can run a file if at least one x is switched on, and here this is the case."
+        : "To run a file, even root needs at least one x. Here all three are switched off.";
     return { allowed, row: -1, why };
   }
   const row = name === owner ? 0 : groups.includes(group) ? 1 : 2;
   const reason = [
-    `${name} owns it, so the first three bits decide.`,
-    `${name} is not the owner but belongs to ${group}, so the middle three decide.`,
-    `${name} is neither the owner nor in ${group}, so the last three decide.`,
+    `${name} is the owner, so only the row "Owner" counts.`,
+    `${name} is not the owner, but belongs to the group ${group}, so only the row "Group" counts.`,
+    `${name} is not the owner and does not belong to the group ${group}, so only the row "Others" counts.`,
   ][row];
   const bits = (mode >> (6 - row * 3)) & 7;
   const need = action === "read" ? 4 : action === "execute" ? 1 : directory ? 3 : 2;
-  const state = (bit: number) => `${bit === 4 ? "r" : bit === 2 ? "w" : "x"} is ${bits & bit ? "on" : "off"}`;
-  const check = need === 3 ? `Both w and x are needed. Here ${state(2)} and ${state(1)}.` : `Here ${state(need)}.`;
+  const state = (bit: number) => `${bit === 4 ? "r" : bit === 2 ? "w" : "x"} is switched ${bits & bit ? "on" : "off"}`;
+  const check = need === 3 ? `To change the names in a directory, a user needs both w and x. Here ${state(2)}, and ${state(1)}.` : `In this row, ${state(need)}.`;
   return { allowed: (bits & need) === need, row, why: `${reason} ${check}` };
 }
 

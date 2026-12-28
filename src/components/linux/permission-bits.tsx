@@ -26,14 +26,14 @@ const recorded = {
 function Special({ directory, mode, change }: { directory?: boolean; mode: number; change: (value: number) => void }) {
   const notes = directory
     ? [
-        "Linux ignores setuid on directories.",
-        "New entries inherit the group, and directories inherit setgid too.",
-        "Only the entry's owner, the directory's owner or root may remove or rename it.",
+        "On a directory, this bit has no effect in Linux.",
+        "New files in this directory get its group. New directories get its group and this bit as well.",
+        "A file in this directory can be deleted or renamed only by the owner of the file, the owner of the directory, or root.",
       ]
     : [
-        "An executable binary can run as its owner.",
-        "With group x on, a binary can run with this file's group.",
-        "Linux ignores the sticky bit on files.",
+        "When somebody runs this program, it runs with the rights of the owner of the file.",
+        "When somebody runs this program, it runs with the rights of the group of the file. This works only if x is switched on for the group.",
+        "On an ordinary file, this bit has no effect in Linux.",
       ];
   return (
     <div className="grid gap-1 border-b border-line px-3 py-2">
@@ -82,21 +82,21 @@ function Editor({ file, people, special, question, live, offline, ask, failed }:
   return (
     <Stage
       aspect="auto"
-      title="Permission bits"
-      status={offline ? { tone: "ink", text: "Recorded example" } : live ? { tone: "accent", text: changed ? "Preview" : "Live" } : null}
+      title="Who may do what?"
+      status={offline ? { tone: "ink", text: "Recorded example" } : live ? { tone: "accent", text: changed ? "Preview" : "As it is on gull" } : null}
       onReset={() => { change(file.mode); setWho(question?.who); setWhat(question?.what ?? "write"); }}
       caption={
         <>
           {failed && `${machineFailed} `}
-          {live && "Edits are a preview. "}
-          This tests the mode, not access lists or the rest of the path.
+          {live && "If you change something here, the file on gull stays as it is. "}
+          This tool looks only at the permissions of this one {file.directory ? "directory" : "file"}. Something else can still stop a user, for example a directory in the path.
         </>
       }
       readouts={
         <>
           {live && changed && (
             <p className="bg-panel px-4 py-3 text-sm text-panel-ink" role="status">
-              <span className="font-semibold text-panel-cyan">To apply this mode: </span>
+              <span className="font-semibold text-panel-cyan">To change the file on gull, run this command: </span>
               <code className="whitespace-pre-wrap [overflow-wrap:anywhere]">{chmod(file, octal)}</code>
             </p>
           )}
@@ -142,13 +142,13 @@ function Live({ path, names, ...props }: Options & { path: string; names: readon
       ) : sample && sample.people.length ? (
         <Editor key={path} {...props} {...sample} live />
       ) : (
-        <Stage title="Permission bits" aspect="auto">
+        <Stage title="Who may do what?" aspect="auto">
           <p role="status" className="p-4 text-sm [overflow-wrap:anywhere]">
-            {sample ? "None of these users is on gull yet." : `No file or directory found at ${path}.`}
+            {sample ? "None of these users has an account on gull yet." : `There is no file or directory ${path} on gull.`}
           </p>
         </Stage>
       )}
-      {!!sample?.missing.length && <p className="text-sm text-ink-2">Not on gull: {sample.missing.join(", ")}.</p>}
+      {!!sample?.missing.length && <p className="text-sm text-ink-2">These users have no account on gull yet: {sample.missing.join(", ")}.</p>}
     </div>
   );
 }
@@ -159,7 +159,7 @@ export function PermissionBits(props: Props) {
   const file = "path" in props ? undefined : props.file;
   return (
     <div className="min-w-0" data-enter-passthrough>
-      {props.gate && <Gate done={answers === 3} hint="Change the question to get both a yes and a no." />}
+      {props.gate && <Gate done={answers === 3} hint="Choose other users or actions in the question, until you have seen one Yes and one No." />}
       {"path" in props ? (
         <Live {...props} names={props.people ?? ["learner", "pat", "root"]} ask={ask} />
       ) : (

@@ -10,6 +10,11 @@ import { traceQuery } from "./room/queries";
 import { decodeTrace, defaultCommand, defaultDirectory, replay, splitPipeline, type Recording } from "./room/pipeline";
 import { recording } from "./room/recording";
 
+/** What a pipeline looks like before it has run. */
+function planned(command: string): Recording {
+  return { stages: splitPipeline(command).map((command) => ({ command, pid: 0 })), events: [], output: "", truncated: false, error: "" };
+}
+
 const samples = [defaultCommand, "grep gale 2026-12-08.csv | wc -l", "yes | head -n 3"];
 
 function Tube({ queued, bytes, lines, known }: ReturnType<typeof replay>["blocks"][number]) {
@@ -113,11 +118,13 @@ export function PipelineView({ command = defaultCommand, examples = samples, dir
   const [result, setResult] = useState<{ run: Recording; generation: number }>();
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
-  const [cursor, seek] = useState(recording.events.length);
+  // The recorded example belongs to the default command. Any other one is shown standing still until it has run.
+  const [example] = useState(() => (command === defaultCommand ? recording : planned(command)));
+  const [cursor, seek] = useState(example.events.length);
   const [playing, setPlaying] = useState(false);
   const ready = phase === "ready" && !busy;
   const live = result?.generation === generation && phase === "ready";
-  const run = live ? result.run : recording;
+  const run = live ? result.run : example;
   const total = run.events.length;
   const at = Math.min(total, cursor);
   const { blocks, news, output } = replay(run, at);
@@ -148,10 +155,11 @@ export function PipelineView({ command = defaultCommand, examples = samples, dir
         title="Inside a pipeline"
         status={{
           tone: error ? "red" : live ? "accent" : "ink",
-          text: working ? "Recording" : error ? "Stopped" : live ? "Your run" : "Recorded example",
+          text: working ? "Recording" : error ? "Stopped" : live ? "Your run" : total ? "Recorded example" : "Not started yet",
         }}
         readouts={
-          !error && (
+          !error &&
+          total > 0 && (
             <div className="grid gap-2 px-4 py-3">
               <Playback {...{ run, playing, setPlaying, cursor: at, seek }} />
               <p className="min-h-5 text-sm font-semibold [overflow-wrap:anywhere]" role="status">
@@ -236,20 +244,20 @@ export function PipelineView({ command = defaultCommand, examples = samples, dir
         {!error && (
           <div className="mx-auto max-w-[470px] px-4 pt-5 pb-7">
             {blocks.map((b, i) => (
-              <div key={b.pid}>
+              <div key={b.pid || i}>
                 <div
                   className={`relative z-1 rounded-[15px] px-4 py-2 font-bold shadow-[0_6px_0_var(--side),0_10px_0_var(--scene-shadow)] ${i === 0 ? "bg-accent text-on-accent [--side:var(--accent-edge)]" : "bg-raised [--side:var(--line-strong)]"}`}
                 >
                   <code className="font-mono text-[15px] [overflow-wrap:anywhere]">{b.command}</code>
                   <div className="tabular mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-                    <span className="font-mono">PID {b.pid}</span>
+                    {b.pid > 0 && <span className="font-mono">PID {b.pid}</span>}
                     {b.signal && (
                       <span className="inline-flex items-center gap-1 rounded-xs bg-surface px-1.5 text-orange">
                         <Flag size={13} fill="currentColor" />
                         SIGPIPE
                       </span>
                     )}
-                    <span className="ml-auto">{b.status}</span>
+                    <span className="ml-auto">{total ? b.status : "Not started yet"}</span>
                   </div>
                 </div>
                 {i < blocks.length - 1 && <Tube {...b} />}

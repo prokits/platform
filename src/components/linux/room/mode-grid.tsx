@@ -56,7 +56,7 @@ function ModeField({ label, value, parse, change, hint }: {
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
-        inputMode={label === "Octal" ? "numeric" : "text"}
+        inputMode={label === "Number" ? "numeric" : "text"}
         aria-invalid={invalid}
         value={draft?.text ?? value}
         onChange={(e) => {
@@ -88,14 +88,14 @@ export function ModeGrid({ file, mode, octal, verbs, deciding, rootRun, change }
       </div>
       <div className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-3 px-1">
         <ModeField
-          label="Letters" value={flags} change={change} hint={`Use nine letters or dashes, as in ${flags}.`}
+          label="Letters" value={flags} change={change} hint={`Write nine letters or hyphens, for example ${flags.slice(1)}.`}
           parse={(text) => {
             const next = parseLetters(text, type);
             if (next !== undefined && (extra || next <= 0o777)) return next;
           }}
         />
         <ModeField
-          label="Octal" value={octal} change={change} hint={`Use ${extra ? "four" : "three"} digits from 0 to 7.`}
+          label="Number" value={octal} change={change} hint={`Write ${extra ? "four" : "three"} digits from 0 to 7, for example ${octal}.`}
           parse={(text) => (extra ? /^[0-7]{4}$/ : /^[0-7]{3}$/).test(text) ? parseInt(text, 8) : undefined}
         />
       </div>

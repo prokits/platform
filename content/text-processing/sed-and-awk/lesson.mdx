@@ -2,29 +2,31 @@
 
 <Step>
 
-The station records wind and gusts in knots. Can you produce a copy in metres per second without changing the originals? Start with the header and one reading from 8 December.
+`grep`, `cut` and `sort` choose lines and columns, but they never change the text, and they cannot calculate. In this lesson you learn two programs that can. `sed` changes text while it passes through, and `awk` works with columns and numbers.
 
-```console
-learner@gull:~$ cd /var/lib/station/readings
-learner@gull:/var/lib/station/readings$ head -2 *08.csv | cut -d, -f1-3 > ~/knots.csv
-learner@gull:/var/lib/station/readings$ cat ~/knots.csv
-time,wind_kn,gust_kn
-2026-12-08T00:00:00Z,18.8,25.0
-```
+Start with `sed`. The name stands for "stream editor". In <See item="filesystem/editors" /> you changed the units of the weather station from `imperial` to `metric` in an editor. With `sed` you can make the same change with one command, without opening the file:
 
-`sed` edits a stream of text. Its substitution command, `s/PATTERN/REPLACEMENT/`, can change the unit labels. The numbers still need converting.
+<CommandParts
+  parts={[
+    { text: "sed", label: "Command", note: "Reads a file line by line, changes each line, and prints the result." },
+    { text: "'s/imperial/metric/'", label: "Instruction", note: "The letter `s` stands for \"substitute\", which means \"replace\". Between the slashes there is first the text to look for, and then the new text. Put the instruction between single quotes." },
+    { text: "/etc/station/station.conf", label: "File", note: "The file to read." },
+  ]}
+/>
+
+<Try>Run this command and look for the line with the units. Then print the file itself with `cat` and compare.</Try>
 
 <Quiz>
 
-What header does `sed 's/_kn/_ms/' ~/knots.csv` print?
+You have run `sed 's/imperial/metric/' /etc/station/station.conf`. What does the file `/etc/station/station.conf` contain now?
 
-<Option feedback="Both labels match, but the second needs another substitution on the same line.">`time,wind_ms,gust_ms`</Option>
-<Option correct>`time,wind_ms,gust_kn`</Option>
-<Option feedback="This is the header you would find in the file afterwards. The command prints its edited version to standard output.">`time,wind_kn,gust_kn`</Option>
+<Option feedback="Look at the file with cat. sed prints the changed text on the screen, but it does not write into the file.">`units = metric`</Option>
+<Option correct>`units = imperial`</Option>
+<Option feedback="sed reads the file, but it does not remove anything from it.">Nothing, because `sed` has printed the text on the screen</Option>
 
 <Explain>
 
-By default `s` replaces the first match on each line. Add `g` after the last slash for every match on the line.
+`sed` works like the other commands of this chapter. It reads the file, and the result goes to the screen, into a pipe or into another file. The original stays as it was. This makes `sed` safe to try out.
 
 </Explain>
 
@@ -34,86 +36,157 @@ By default `s` replaces the first match on each line. Add `g` after the last sla
 
 <Step>
 
-## Which lines change?
+## Which lines sed changes, and how often
 
-<Try>Run both substitutions, then read `~/knots.csv` again.</Try>
+By default `sed` tries to replace the text in every line, but in each line only **once**. You can see this in the header of a daily file, which contains `_kn` two times:
 
 ```console
-learner@gull:/var/lib/station/readings$ sed 's/_kn/_ms/' ~/knots.csv
-time,wind_ms,gust_kn
-2026-12-08T00:00:00Z,18.8,25.0
-learner@gull:/var/lib/station/readings$ sed '1s/_kn/_ms/g' ~/knots.csv
-time,wind_ms,gust_ms
-2026-12-08T00:00:00Z,18.8,25.0
+learner@gull:~$ cd /var/lib/station/readings
+learner@gull:/var/lib/station/readings$ head -n 1 2026-12-08.csv | sed 's/_kn/_ms/'
+time,wind_ms,gust_kn,dir_deg,temp_c,pressure_hpa,wave_m,flag
+learner@gull:/var/lib/station/readings$ head -n 1 2026-12-08.csv | sed 's/_kn/_ms/g'
+time,wind_ms,gust_ms,dir_deg,temp_c,pressure_hpa,wave_m,flag
 ```
 
-The `1` is an <Term def="A line number, pattern or range that selects where a sed command runs.">address</Term>. Only line 1 gets the substitution. `sed` reads a line, applies the selected commands and normally prints the result before reading the next line. Neither command needs the whole file in memory.
+With the letter `g` at the end, `sed` replaces the text everywhere in the line. The letter stands for "global".
 
-`sed '1d' *08.csv` deletes the header from the stream. `-n` turns off automatic printing. Try `sed -n '10,20p' *08.csv` to print a range, then replace `10,20` with `/gale/` and pipe the result to `head`.
+If you want to change only certain lines, write in front of the instruction which lines you mean. The text between the first two slashes is always a regular expression, as in the last lessons:
 
-<Reveal label="Keep part of a match">
+| Instruction | What it does |
+|---|---|
+| `1s/_kn/_ms/g` | replaces the text only in line 1 |
+| `/^units/s/imperial/metric/` | replaces it only in lines that begin with `units` |
+| `/^#/d` | deletes all lines that begin with `#` |
+| `1d` | deletes the first line, for example a header |
 
-<Try>Find the end of the highlighted timestamp, then remove the final comma from the pattern and compare.</Try>
+You can also use `sed` to look at a part of a long file. The option `-n` tells `sed` not to print every line, and the instruction `p` prints the lines that you choose:
+
+```console
+learner@gull:/var/lib/station/readings$ sed -n '4681,4682p' 2026-12-12.csv
+2026-12-12T12:59:50Z,8.7,12.3,201,6.9,998.7,1.1,ok
+2026-12-12T16:00:00Z,9.8,13.6,200,6.5,999.6,0.9,ok
+```
+
+This is useful when an error message names a line number. Look at the times of these two lines: there is something wrong with this day. You will come back to it at the end of the lesson.
+
+</Step>
+
+<Step>
+
+## Changing a file with sed
+
+When you are sure that the instruction does the right thing, you can let `sed` change the file itself. The option for this is `-i`, which stands for "in place". Write a suffix such as `.bak` directly after it, and `sed` keeps the old file under this name.
+
+<Try>Practise with a copy in your home directory. The `diff` command shows you the difference between the old and the new file.</Try>
+
+```console
+learner@gull:/var/lib/station/readings$ cd
+learner@gull:~$ cp /etc/station/station.conf test.conf
+learner@gull:~$ sed -i.bak 's/imperial/metric/' test.conf
+learner@gull:~$ diff test.conf.bak test.conf
+10c10
+< units = imperial
+---
+> units = metric
+```
+
+In the output of `diff`, the sign `<` marks the line from the first file, and `>` marks the line from the second file. `10c10` means that line 10 has changed.
+
+`sed -i` is the usual way to change a setting in a script, or on many servers at once. Without the suffix there is no copy of the old file, so use it only when you can get the old file back in another way.
+
+<Reveal label="When the text contains slashes">
+
+Paths contain slashes, and `sed` would take them for the end of the text. You can use a different character after the `s`, for example a vertical bar. `sed` then uses this character to separate the parts:
+
+```bash
+sed 's|/var/lib|/srv|' /etc/station/station.conf
+```
+
+</Reveal>
+
+<Reveal label="Keeping a part of the text that was found">
+
+Sometimes the new text should contain a part of the old one. Put this part of the pattern between parentheses. In the new text, `\1` stands for what the first pair of parentheses has found, and `\2` for the second one. With the option `-E`, `sed` understands the same extended patterns as `grep -E`.
+
+This example shortens the time to the date. The parentheses keep the first ten characters, and the rest of the time disappears:
+
+```console
+learner@gull:~$ cd /var/lib/station/readings
+learner@gull:/var/lib/station/readings$ head -n 2 2026-12-08.csv | sed -E 's/^(.{10})T.{9},/\1,/'
+time,wind_kn,gust_kn,dir_deg,temp_c,pressure_hpa,wave_m,flag
+2026-12-08,18.8,25.0,221,6.7,1014.2,2.1,ok
+```
+
+Before you use such a pattern with `sed`, you can test which part of the lines it matches:
 
 <RegexLab pattern="^(.{10})T.{9}," file="2026-12-08.csv" />
 
-`sed -E` uses the same extended expressions. The parentheses capture the first ten characters. `\1` puts that group back, followed by a comma, in place of the entire match.
-
-```console
-learner@gull:/var/lib/station/readings$ sed -E 's/^(.{10})T.{9},/\1,/' ~/knots.csv
-time,wind_kn,gust_kn
-2026-12-08,18.8,25.0
-```
-
 </Reveal>
 
 </Step>
 
 <Step>
 
-## Compare a field with a number
+## How awk sees a line
 
-`awk` splits each line into fields. `-F,` sets the separator to a comma. A rule has a **pattern** that selects lines and an **action** in braces. Single quotes keep the shell from interpreting the dollar signs.
+The second program is `awk`. It is made for data in columns. `awk` reads a line, cuts it into columns, and gives each column a name: `$1` is the first column, `$2` is the second one, and so on. With the option `-F,` you tell it that the columns are separated by commas.
 
-<Try>Run both commands. Look for the header in each result.</Try>
+<AnnotatedOutput
+  output={`«one:2026-12-08T14:34:10Z»,«two:32.2»,«three:45.3»,210,9.1,[...],«last:gale»`}
+  parts={{
+    one: { label: "$1", note: "The time of the reading." },
+    two: { label: "$2", note: "The average wind speed in knots." },
+    three: { label: "$3", note: "The strongest gust in knots." },
+    last: { label: "$8 or $NF", note: "The status. `NF` is the number of columns, which is 8 here. So `$NF` is always the last column, however many there are." },
+  }}
+/>
+
+What `awk` should do stands between curly brackets. `print` prints the columns that you name, with a space between them:
 
 ```console
-learner@gull:/var/lib/station/readings$ awk -F, '$3 >= 34' *08.csv | head -2
-time,wind_kn,gust_kn,dir_deg,temp_c,pressure_hpa,wave_m,flag
-2026-12-08T12:58:50Z,24.9,34.1,184,9.0,1006.9,2.8,gale
-learner@gull:/var/lib/station/readings$ awk -F, 'FNR>1 && $3>=34 {print $1,$3,$NF}' *08.csv | head -2
-2026-12-08T12:58:50Z 34.1 gale
-2026-12-08T13:00:20Z 34.0 gale
+learner@gull:/var/lib/station/readings$ awk -F, '{print $1, $3}' 2026-12-08.csv | head -n 3
+time gust_kn
+2026-12-08T00:00:00Z 25.0
+2026-12-08T00:00:10Z 26.1
 ```
 
-Without an action, `awk` prints the matching line. As in <See item="text-processing/regular-expressions" />, `gust_kn` passes a text comparison. `FNR>1` skips each header. `&&` requires both tests to pass.
+Always put the program between single quotes. Otherwise the shell tries to replace `$1` and `$3` before `awk` sees them.
 
-The action prints the time, gust and flag. `NF` counts fields, so `$NF` reads the last one.
+Without the option `-F`, the columns are separated by spaces, and it does not matter how many spaces there are. This is a great advantage over `cut`, because the output of many commands is a table with spaces. For example, this command shows how full each file system is, and nothing else:
+
+```console
+learner@gull:~$ df -h | awk '{print $5, $6}'
+Use% Mounted
+0% /dev
+2% /run
+73% /
+[...]
+```
 
 </Step>
 
 <Step>
 
-## Two files, two headers
+## Choosing lines with a condition
 
-`NR` counts lines across all input files. `FNR` starts again in each file. Print both on every header:
+In front of the curly brackets you can write a condition. `awk` then uses only the lines for which the condition is true:
 
-```console
-learner@gull:/var/lib/station/readings$ awk -F, 'FNR==1 {print NR,FNR,$3}' *08.csv *12.csv
-1 1 gust_kn
-8642 1 gust_kn
-```
+<CommandParts
+  parts={[
+    { text: "awk -F,", label: "Command", note: "The columns are separated by commas." },
+    { text: "'FNR > 1 && $3 >= 45", label: "Condition", note: "`FNR` is the number of the line in the file, so `FNR > 1` leaves out the header. The signs `&&` mean \"and\". `$3 >= 45` means that the gust is 45 knots or more." },
+    { text: "{print $1, $3}'", label: "Action", note: "What `awk` does with these lines. If you leave out the action, `awk` prints the whole line." },
+    { text: "2026-12-08.csv", label: "File", note: "The file to read." },
+  ]}
+/>
 
-Now count gusts of at least 34 knots across the storm on 19 and 20 December. `n++` adds one to a counter that starts at zero. `END` runs once after the last line. Keep typing at the `>` prompt until you close the single quote.
+In the lesson about regular expressions you needed a complicated pattern for "45 or more". For `awk` this is only a comparison of two numbers. You can compare with `>`, `>=`, `<`, `<=`, `==` (equal) and `!=` (not equal). For a text, use quotation marks: `$8 == "retry"`.
 
-```bash
-awk -F, 'FNR>1 && $3>=34 {n++}
-  END {print n}' *19.csv *20.csv
-```
+<Try>The harbour office wants to know how long the wind blew from the south on 8 December. The direction is the fourth column, in degrees, and south is 180. Count the readings of this day with a direction of at least 170 and at most 190 degrees.</Try>
 
-<MachineAnswer compute="overnight" hint="Use both files. With `NR>1` the second heading would count as another gust." explain="The counter survives the change of file. Check it independently with `grep -h gale *19.csv *20.csv | wc -l`.">
+<MachineAnswer compute="south" hint="Go to the directory with the readings. The condition needs two comparisons that are connected with &&. Run awk -F, '$4 >= 170 && $4 <= 190' 2026-12-08.csv | wc -l." explain="Each reading stands for ten seconds, so the wind came from the south for almost seven hours on this day.">
 
-How many readings meet the threshold across both dates?
+How many readings of 8 December have a direction between 170 and 190 degrees, with both limits included?
 
 </MachineAnswer>
 
@@ -121,67 +194,127 @@ How many readings meet the threshold across both dates?
 
 <Step>
 
-## A mean for each date
+## Adding up a column
 
-On 12 December some readings are missing. Divide by the number you have. `wind+=$2` adds the wind speed to a running total.
+`awk` can remember values from one line to the next. This is how it calculates a sum or an average. What was the average wind speed on 8 December?
 
 ```console
-learner@gull:/var/lib/station/readings$ awk -F, 'FNR>1 {wind+=$2; n++} END {print n,wind/n}' *12.csv
-7560 8.81816
+learner@gull:/var/lib/station/readings$ awk -F, 'FNR > 1 {sum += $2; n++} END {print sum / n}' 2026-12-08.csv
+24.8126
 ```
 
-For several dates, use an <Term def="A collection of values looked up by a key, here the date of a reading.">associative array</Term>. `substr($1,1,10)` takes ten characters starting at position 1. Now `wind[d]` and `n[d]` belong to that date alone.
+The program has two parts. The first one runs for every line except the header:
 
-<Try>Run this for both days. Compare the second mean with the one above.</Try>
+- `sum += $2` adds the second column to the value `sum`.
+- `n++` adds 1 to the value `n`, so that it counts the lines.
+
+You can choose the names `sum` and `n` yourself. At the beginning, every such value is zero. `awk` does this for you.
+
+The second part begins with `END`. It runs only once, after the last line. It divides the sum by the number of lines and prints the result.
+
+<Try>Run the command. Then change it so that it prints the number of readings too, `{print n, sum / n}`, and use it for the file `2026-12-12.csv`.</Try>
+
+<Quiz>
+
+A complete day has 8640 readings. On 12 December there are only 7560. What would happen if you calculated the average of this day with `sum / 8640`?
+
+<Option correct>The average would be too low</Option>
+<Option feedback="The sum contains only the readings that exist. If you divide it by a larger number, the result is smaller.">The average would be too high</Option>
+<Option feedback="The missing readings are not in the sum, but you would divide as if they were there with a wind speed of zero.">The average would be the same</Option>
+
+<Explain>
+
+The missing readings would count as if there had been no wind at all. Always divide by the number of values that you really have. This is why the program counts them with `n++`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A result for each day
+
+Now you want the average wind speed of **every** day. For this you need one sum and one counter for each date. In `awk`, a name can hold many values, if you write a key between square brackets behind it: `sum["2026-12-08"]` and `sum["2026-12-09"]` are two different values. This is called an <Term def="A collection of values in which you find each value with a key, for example a date.">array</Term>.
+
+<Try>Copy this program into the terminal and run it. It reads all daily files.</Try>
 
 ```bash
-awk -F, 'FNR>1 {
-  d=substr($1,1,10)
-  wind[d]+=$2
-  n[d]++
+awk -F, 'FNR > 1 {
+  day = substr($1, 1, 10)
+  sum[day] += $2
+  n[day]++
 }
 END {
-  for (d in n)
-    printf "%s,%.1f\n",d,wind[d]/n[d]
-}' *08.csv *12.csv | sort
+  for (day in n)
+    printf "%s,%.1f\n", day, sum[day] / n[day]
+}' *.csv | sort
 ```
 
-`for (d in n)` visits every key, in no guaranteed order. `printf` prints a string (`%s`), a comma, a number to one decimal place (`%.1f`) and a newline (`\n`).
+The program is longer, but it has the same two parts as before:
+
+- `substr($1, 1, 10)` takes the first ten characters of the first column. This is the date, and it is the key.
+- `for (day in n)` goes through all the dates that it has seen. The order is not fixed, so `sort` puts the lines in order afterwards.
+- `printf` prints with a pattern. `%s` stands for a text, `%.1f` for a number with one digit after the full stop, and `\n` for the end of the line. The values follow after the pattern, in the same order.
+
+The first lines of the output look like this:
+
+```text
+2026-11-30,11.9
+2026-12-01,8.3
+2026-12-02,8.7
+```
+
+`FNR` begins again with 1 in every file, so all the headers are left out. There is also `NR`, which counts the lines of all files together. With `NR > 1`, only the header of the first file would be left out.
 
 </Step>
 
 <Step>
 
-## How far apart are consecutive readings?
+## Finding a gap between two readings
 
-Keep one value from the previous line. Gull uses UTC. Replace the punctuation in a copy of the timestamp with spaces so `mktime` can read year, month, day, hour, minute and second.
+On 12 December the station recorded fewer readings than usual. When did they stop, and for how long? For this you have to compare each time with the time of the line before.
 
-<Try>Run this on 12 December. Compare the largest interval with the usual ten seconds.</Try>
+`awk` can only calculate with numbers, so the program first turns each time into a number of seconds:
 
 ```bash
-awk -F, 'FNR>1 {
-  t=$1
-  gsub(/[-T:Z]/," ",t)
-  now=mktime(t)
-  if (last && now-last>gap)
-    gap=now-last
-  last=now
-} END {print gap}' *12.csv
+awk -F, 'FNR > 1 {
+  t = $1
+  gsub(/[-T:Z]/, " ", t)
+  now = mktime(t)
+  if (last && now - last > 60)
+    print before, $1, now - last
+  last = now
+  before = $1
+}' 2026-12-12.csv
 ```
 
-`gsub` replaces every match in `t`. `mktime` returns seconds since the start of 1970. `last` has no value yet on the first reading, so `if` skips the comparison. From then on, update `last` **after** comparing the times.
+Here is what happens for each line:
 
-<MachineAnswer compute="gap" unit="s" hint="Look at `sed -n '4681,4682p' *12.csv | cut -d, -f1`. Measure from the last reading before the break." explain="The readings are at 12:59:50 and 16:00:00. Three hours of missing readings separate them, plus the usual ten seconds between samples.">
+1. `t = $1` makes a copy of the time, and `gsub` replaces the signs `-`, `T`, `:` and `Z` in the copy with spaces. The result looks like `2026 12 12 12 59 50`.
+2. `mktime` turns these six numbers into the seconds since the beginning of 1970.
+3. If there was a line before, and the difference is more than 60 seconds, the program prints both times and the difference.
+4. `last` and `before` remember this reading, so that the next line can be compared with it.
 
-What is the longest interval between recorded timestamps, in seconds?
+<MachineAnswer compute="gap" unit="seconds" hint="Go to the directory with the readings, copy the program into the terminal and run it. The last number of the line that it prints is the difference." explain="The station stored nothing from 12:59:50 until 16:00:00. This is a gap of three hours, plus the ten seconds that are always between two readings. Nobody at the station had noticed it.">
+
+How many seconds are there between the two readings around the gap?
 
 </MachineAnswer>
 
-<Reveal label="Across midnight">
+<Reveal label="Changing a column">
 
-The date contributes to `mktime`, so the difference still works when the day changes. Give `awk` files in time order and keep `last` across headers. To report the two timestamps too, save the previous `$1` alongside `last`.
+`awk` can also change a column and print the line again. This program turns the two wind speeds from knots into metres per second. One knot is 0.5144 metres per second.
 
-On gull, `awk -W version` identifies `mawk`. It has `mktime` and `gsub`, but no `strptime` or `gensub`.
+```console
+learner@gull:/var/lib/station/readings$ head -n 2 2026-12-08.csv |
+> awk -F, 'BEGIN {OFS = ","} FNR > 1 {$2 = $2 * 0.5144; $3 = $3 * 0.5144} {print}'
+time,wind_kn,gust_kn,dir_deg,temp_c,pressure_hpa,wave_m,flag
+2026-12-08T00:00:00Z,9.67072,12.86,221,6.7,1014.2,2.1,ok
+```
+
+The part after `BEGIN` runs before the first line. It sets `OFS`, the sign that `awk` writes between the columns. Without it, `awk` would write spaces instead of commas. The last part, `{print}`, has no condition, so it prints every line. The header still says `_kn`, and you already know how to change this with `sed`.
 
 </Reveal>
 
@@ -189,79 +322,49 @@ On gull, `awk -W version` identifies `mawk`. It has `mktime` and `gsub`, but no 
 
 <Step>
 
-## Convert the numbers before the labels
+## Your turn: one line for each day
 
-One knot is 1,852 metres per hour. Multiply by `1852/3600` for metres per second. `BEGIN` runs before the first line. Set the output field separator `OFS` there: when you change a field, `awk` rebuilds the line with that separator.
+The harbour office would like to have a table of the last thirty days that they can open in a spreadsheet: one line for each day, with the date, the average wind speed and the strongest gust.
 
-```bash
-awk -F, 'BEGIN {OFS=","}
-  FNR>1 {
-    $2*=1852/3600
-    $3*=1852/3600
-  }
-  {print}' ~/knots.csv > ~/speeds.csv
-```
+<TaskCheck lab="summary">
 
-The last action has no pattern, so it prints every line, including the header.
+Create the file `summary.csv` in your home directory. Each line should look like this:
 
-<Try>Inspect `~/speeds.csv`, then change its header in place with a backup.</Try>
+`2026-12-08,24.8,59.4`
 
-```console
-learner@gull:/var/lib/station/readings$ sed -i.bak '1s/_kn/_ms/g' ~/speeds.csv
-learner@gull:/var/lib/station/readings$ cat ~/speeds.csv
-time,wind_ms,gust_ms
-2026-12-08T00:00:00Z,9.67156,12.8611
-learner@gull:/var/lib/station/readings$ head -1 ~/speeds.csv.bak
-time,wind_kn,gust_kn
-```
-
-`-i.bak` keeps the previous file as `~/speeds.csv.bak`. Another edit with the same suffix replaces that backup.
-
-</Step>
-
-<Step>
-
-## A summary and two metric copies
-
-<TaskCheck lab="report">
-
-Write `~/summary.csv` with one `date,mean_wind,max_gust` row in knots per daily file, using `YYYY-MM-DD` dates. In `~/metric/`, make copies of `2026-12-08.csv` and `2026-12-12.csv` with wind and gust in m/s, labelled `wind_ms` and `gust_ms`, keeping all other fields and the order.
+The first value is the date, the second one is the average wind speed, and the third one is the strongest gust of the day, both in knots with one digit after the full stop. The lines should be in the order of the dates.
 
 </TaskCheck>
 
-Use at least one decimal place. The summary header and the day still in progress are optional.
+You have already written most of this program. In the step "A result for each day" it prints the date and the average. You only have to add the strongest gust. This line remembers the highest value of the third column for each day:
+
+```text
+if ($3 > top[day]) top[day] = $3
+```
+
+You can write the program directly in the terminal. If you make a mistake, press `Ctrl+C` and start again.
 
 <Hints>
 
-<Hint>Compare the two source headers. Which columns need arithmetic, and which must pass through unchanged?</Hint>
+<Hint>The new line belongs into the first part of the program, after `n[day]++`, because `awk` has to look at the gust of every reading.</Hint>
 
-<Hint>Start with the daily means. Use `if ($3>peak[d]) peak[d]=$3` to remember the highest gust for each date. For each copy, check the first two lines, not only the labels.</Hint>
+<Hint>In the part after `END`, `printf` needs a third value. Add `,%.1f` to the pattern before `\n`, and add `top[day]` at the end of the line, after a comma. Then send the output of `sort` into the file.</Hint>
 
 <Hint>
 
-From `/var/lib/station/readings`, keep three values per date. Divide only after the last reading.
+This is the complete program. Run it in the directory `/var/lib/station/readings`:
 
 ```bash
-awk -F, 'FNR>1 {
-  d=substr($1,1,10)
-  wind[d]+=$2
-  n[d]++
-  if ($3>peak[d]) peak[d]=$3
+awk -F, 'FNR > 1 {
+  day = substr($1, 1, 10)
+  sum[day] += $2
+  n[day]++
+  if ($3 > top[day]) top[day] = $3
 }
 END {
-  for (d in n)
-    printf "%s,%.1f,%.1f\n",d,wind[d]/n[d],peak[d]
+  for (day in n)
+    printf "%s,%.1f,%.1f\n", day, sum[day] / n[day], top[day]
 }' *.csv | sort > ~/summary.csv
-```
-
-Pipe the converted rows through `sed` to change both labels. Repeat with `12` in place of `08` in both paths.
-
-```bash
-mkdir -p ~/metric
-awk -F, 'BEGIN {OFS=","}
-  FNR>1 {$2*=1852/3600; $3*=1852/3600}
-  {print}' 2026-12-08.csv |
-  sed '1s/_kn/_ms/g' > ~/metric/2026-12-08.csv
 ```
 
 </Hint>
@@ -274,15 +377,15 @@ awk -F, 'BEGIN {OFS=","}
 
 <Quiz>
 
-An `awk` program reads several daily files in order. It skips each header but sets `last=0` there. Which gap can it miss?
+Which tool would you use to find out how much memory all processes of the user `pat` need together? The command `ps aux` prints a table in which the first column is the user, and the sixth one is the memory.
 
-<Option feedback="The first reading sets `last` again. By the second reading the program has both times.">Between the first two readings of a day</Option>
-<Option feedback="The size of the interval does not trigger the reset. A header does.">Any gap longer than an hour</Option>
-<Option correct>One that spans two files</Option>
+<Option feedback="grep can choose the lines, but it cannot add numbers.">`ps aux | grep '^pat'`</Option>
+<Option feedback="sed can choose and change lines, but it cannot calculate.">`ps aux | sed -n '/^pat/p'`</Option>
+<Option correct>`ps aux | awk '$1 == "pat" {sum += $6} END {print sum}'`</Option>
 
 <Explain>
 
-The first reading after midnight needs the final timestamp from the previous day. Skipping a header is safe. Clearing the previous timestamp loses that comparison.
+As soon as you have to calculate, you need `awk`. Here the condition chooses the lines of the user `pat`, `sum += $6` adds up the sixth column, and `END` prints the result. The columns are separated by spaces, so you do not need the option `-F`.
 
 </Explain>
 
@@ -290,13 +393,15 @@ The first reading after midnight needs the final timestamp from the previous day
 
 <Recap>
 
-- An address selects the lines `sed` edits. `g` replaces every match on a selected line.
-- `awk` tests a pattern, then runs its action. `FNR` restarts in each file.
-- Keep the previous time for intervals. Keep totals by date for means. Print the results in `END`.
+- `sed 's/OLD/NEW/'` replaces a text once in each line, and with `g` at the end everywhere. `sed -i.bak` changes the file and keeps the old one.
+- `sed -n '10,20p'` prints certain lines, and `sed '/^#/d'` deletes lines.
+- In `awk`, `$1` is the first column and `$NF` is the last one. `-F,` sets the separator.
+- An `awk` program has the form `CONDITION {ACTION}`. The part after `END` runs once at the end.
+- `sum[day] += $2` collects one sum for each day.
 
 </Recap>
 
-<See item="text-processing/data-report" start /> combines those calculations in a report. When a program like that keeps growing, many people move it to Python.
+`awk` is a complete programming language, and you could write very long programs in it. When a program grows to more than about twenty lines, most people use a language such as Python instead. In <See item="text-processing/data-report" start />, you write a program that is just about at this limit.
 
 </Step>
 
