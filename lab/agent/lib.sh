@@ -42,8 +42,9 @@ wait_for() { local n=$1; shift; while [ "$n" -gt 0 ]; do "$@" >/dev/null 2>&1 &&
 # without. So a login from a script goes through the learner's agent if one holds a key, and otherwise uses the file.
 #   agent_socket                    the socket of such an agent, or nothing
 #   with_agent COMMAND...           run a command as learner that may log in: ssh, scp, rsync, ansible
-#   log_in [OPTIONS] HOST COMMAND   ssh as learner, without questions, over a connection of its own: a shared one that is still
-#                                   open would hide what has changed on the server
+#   log_in [OPTIONS] HOST COMMAND   ssh as learner with their settings, through a jump host too, without questions and over a
+#                                   connection of its own: a shared one that is still open would hide what has changed on
+#                                   the server
 #   key_opens                       is there a way to use the key with nobody at the keyboard?
 agent_socket() {
   local path
@@ -55,8 +56,16 @@ agent_socket() {
 }
 with_agent() { local at; at=$(agent_socket); as "$L" env ${at:+SSH_AUTH_SOCK="$at"} "$@"; }
 log_in() {
-  with_agent timeout 20 ssh -o BatchMode=yes -o ControlMaster=no -o ControlPath=none -o ClearAllForwardings=yes \
-    -o ConnectTimeout=8 "$@" < /dev/null
+  # The settings are in a file and not on the command line, because ssh passes only a file on to the ssh that goes through a
+  # jump host.
+  local settings status
+  settings=$(mktemp) && chmod 644 "$settings"
+  printf '%s\n' 'Host *' 'BatchMode yes' 'ControlMaster no' 'ControlPath none' 'ClearAllForwardings yes' 'ConnectTimeout 8' \
+    "Include $HOME_L/.ssh/config" 'Include /etc/ssh/ssh_config' > "$settings"
+  with_agent timeout 25 ssh -F "$settings" "$@" < /dev/null
+  status=$?
+  rm -f "$settings"
+  return $status
 }
 key_opens() { agent_socket > /dev/null || as "$L" ssh-keygen -y -P '' -f "$HOME_L/.ssh/id_ed25519" > /dev/null 2>&1; }
 
