@@ -44,7 +44,7 @@ for (const line of ["a; b", "a|b", "a>b", "a &", "echo `date`", "echo !x", "a=$(
 assert.equal(expansion('wc -l "$f"').result.keptSpace, true);
 for (const line of ["wc -l $f", "rm *", "echo $star", "echo 'gust log.csv'", 'echo "$empty a"', 'echo "$star"'])
   assert.equal(expansion(line, vars, files).result.keptSpace, false, line);
-assert.deepEqual(expansion("echo {1..$n}").result.steps.filter((s) => s.changed).map((s) => s.stage), ["Words", "Substitution"]);
+assert.deepEqual(expansion("echo {1..$n}").result.steps.filter((s) => s.changed).map((s) => s.stage), ["Split the line", "Insert values"]);
 assert.deepEqual(expansion("rm *").result.args, ["rm", "a.csv", "gust log.csv", "-rf"]);
 
 // Only the fixed fixtures and the generated grammar reach this Bash. The

@@ -2,7 +2,9 @@
 
 <Step>
 
-The lab has put a short script in `~/bin/hello`. Run it twice, first with its path and then by name.
+Soon you will write your own commands, and you want to use them like all the others: you type the name, and the command runs. For this, bash has to find them. In your home directory there is a very small script that you can use for a test.
+
+<Try>Run the script with its complete path, and then only with its name.</Try>
 
 ```console
 learner@gull:~$ ~/bin/hello
@@ -11,21 +13,53 @@ learner@gull:~$ hello
 -bash: hello: command not found
 ```
 
-A slash tells bash to use that path. Otherwise, to find an external program, bash searches the directories in <Term def="A colon-separated list of directories to search for executable files, in order.">PATH</Term>. The first executable match wins.
+If you have loaded this page before, the second command may work already. You will soon see why.
 
-Run `echo "$PATH"`. If both commands worked, your login already includes `~/bin`. Try `PATH=/usr/bin:/bin bash -c hello` to limit the search to two directories for one shell.
+When a command contains a slash, as in `~/bin/hello`, bash uses exactly this path. When it is only a name, bash has to search for the program. But it does not search the whole computer, because this would take far too long. It looks only into a few directories, and your directory `~/bin` is not one of them yet.
+
+In this lesson you learn how bash finds programs, and how you can change its settings, so that they are still there tomorrow.
+
+</Step>
+
+<Step>
+
+## The list of directories that bash searches
+
+The directories are in a variable with the name `PATH`. Print it with `echo "$PATH"`:
+
+<AnnotatedOutput
+  command={'echo "$PATH"'}
+  output="«local:/usr/local/bin»:«bin:/usr/bin»:«old:/bin»:«games:/usr/local/games:/usr/games»"
+  parts={{
+    local: { label: "Own programs", note: "Programs that an administrator has installed by hand. Bash looks here first." },
+    bin: { label: "Programs of Debian", note: "Nearly all commands that you have used so far are here." },
+    old: { label: "Old path", note: "Today, this is only another name for `/usr/bin`." },
+    games: { label: "Games", note: "Debian keeps games in directories of their own." },
+  }}
+/>
+
+The directories are separated by colons. Bash goes through them from left to right and uses the first program that has the right name. The command `type -a` shows you everything that bash finds for a name:
+
+```console
+learner@gull:~$ type -a ls
+ls is aliased to `ls --color=auto'
+ls is /usr/bin/ls
+ls is /bin/ls
+```
+
+The first line shows an <Term def="A short name for a longer command. Bash replaces it before it runs the line.">alias</Term>. This is a short name for a longer command. When you type `ls`, bash replaces it with `ls --color=auto`, and this is why you see the names in colours.
 
 <Quiz>
 
-Suppose `PATH` is `.:/usr/bin:/bin`. You're in `/tmp`. Someone else has put an executable `ls` there. Which file does a fresh search for `ls` find?
+On some computers, people put a full stop at the beginning of `PATH`. It stands for the current directory, so programs there can be started without `./`. Suppose you do this too, and you are in the directory `/tmp`. Another user has put a program with the name `ls` there. What happens when you type `ls`?
 
-<Option feedback="That is the first absolute directory. The entry before it counts too.">`/usr/bin/ls`</Option>
-<Option feedback="An executable need not belong to you. The search does not skip shared directories.">Neither, because you don't own the file in `/tmp`</Option>
-<Option correct>`/tmp/ls`</Option>
+<Option feedback="Bash takes the first program that it finds, and the full stop is the first entry in the list.">You see the list of files, because bash uses `/usr/bin/ls`</Option>
+<Option correct>The program of the other user runs, with your permissions</Option>
+<Option feedback="The kernel only checks whether you may run the program. It does not ask who has written it.">Bash refuses, because the program does not belong to you</Option>
 
 <Explain>
 
-The first entry, `.`, means the current directory. Keep it off your search path. You can still ask for a local program explicitly with `./hello`.
+This is the reason why the current directory is not in `PATH` on Linux. If you want to run a program in the current directory, you say so with `./`.
 
 </Explain>
 
@@ -35,116 +69,85 @@ The first entry, `.`, means the current directory. Keep it off your search path.
 
 <Step>
 
-## What does the name mean here?
+## Adding your own directory
 
-<Try>Compare `type -a ls`, which lists the possibilities, with `command -v ls`, which reports the one bash would use.</Try>
+`PATH` is a variable like all others, so you can change it. You want to keep the old directories and add a new one in front of them:
 
-```console
-learner@gull:~$ type -a ls
-ls is aliased to `ls --color=auto'
-ls is /usr/bin/ls
-ls is /bin/ls
-learner@gull:~$ command -v ls
-alias ls='ls --color=auto'
-```
+<CommandParts
+  parts={[
+    { text: "PATH=", label: "Variable", note: "There is no dollar sign here, because you set the variable and do not read it." },
+    { text: '"', },
+    { text: "$HOME/bin", label: "New directory", note: "The variable `HOME` contains the path of your home directory. Inside double quotes, a `~` would not be replaced, so `$HOME` is the better choice." },
+    { text: ":", },
+    { text: "$PATH", label: "Old list", note: "Bash inserts the old value here. If you forget this part, bash does not find any other program." },
+    { text: '"', },
+  ]}
+/>
 
-An <Term def="A name bash replaces with other text as it reads a command.">alias</Term> adds the colour option here. Bash still has to find the program. Run `ls`, then `hash`. Bash remembers paths it has already found. `hash -t ls` shows the one it kept for `ls`.
-
-When `/bin` outgrew its disk, Unix gained `/usr/bin` and a reason to search more than one directory, as in <See item="filesystem/the-tree" />. {/* F-U14 */}
-
-</Step>
-
-<Step>
-
-## Three ways to start bash
-
-`-c` runs the command in the next argument. Add `-l` for a login shell or `-i` for an interactive one.
-
-```bash
-bash -lc 'command -v hello'
-bash -ic 'command -v hello'
-bash -c 'command -v hello'
-```
-
-| Shell on gull | Files it reads at startup |
-|---|---|
-| Login | `/etc/profile`, then the first readable one of `~/.bash_profile`, `~/.bash_login`, `~/.profile` |
-| Interactive, not login | `/etc/bash.bashrc`, then `~/.bashrc` |
-| Ordinary script or `bash -c` | None of those |
-
-Run `cat ~/.profile`. It reads `~/.bashrc`, then adds `~/bin` **if the directory exists at login**. Creating it later doesn't change a running shell.
-
-<MachineAnswer compute="hello" kind="path" hint="Read the output of the line with `-lc`. Give the path starting with `/`." explain="The new login reads the directory test again. The other two shells inherit the old search path unless something changes it.">
-
-Which absolute path does the new login shell find for `hello`?
-
-</MachineAnswer>
-
-<Reveal label="What about scheduled and remote commands?">
-
-| Started by | What to expect |
-|---|---|
-| A user's cron job | `/bin/sh` by default, `PATH=/usr/bin:/bin` unless set in the crontab. Compare `grep PATH /etc/crontab`: the system table sets its own. |
-| `ssh HOST COMMAND` | A non-interactive shell, not a login. When bash detects `sshd`, it reads `/etc/bash.bashrc` and `~/.bashrc`, but gull's `~/.bashrc` returns early. |
-
-</Reveal>
-
-</Step>
-
-<Step>
-
-## The search that sudo makes
-
-<Try>Start both commands in the same login shell, where you know `hello` works.</Try>
-
-```bash
-bash -lc 'hello; sudo hello'
-```
-
-If `sudo` asks for your password, use `gull-lab`. The first command prints `Hello from gull`. The second reports `sudo: hello: command not found`.
-
-Bash looks up `sudo` and passes it the word `hello`. On gull, `sudo` uses a search path of its own, `secure_path`, which excludes your personal directory. See <See item="permissions/root-and-sudo" />.
-
-You don't need root to run `hello`. If `sudo` searched your `~/bin` first, you could change which program ran as root by putting a file there.
-
-</Step>
-
-<Step>
-
-## What a child process receives
-
-<Try>Set two variables, export only one, then ask a child shell to print both.</Try>
+<Try>Add the directory, and run the script by its name.</Try>
 
 ```console
-learner@gull:~$ x=1; export y=2
-learner@gull:~$ bash -c 'echo "[$x] [$y]"'
-[] [2]
-learner@gull:~$ declare -p x y
-declare -- x="1"
-declare -x y="2"
-learner@gull:~$ bash -c 'y=9'; echo "$y"
-2
+learner@gull:~$ PATH="$HOME/bin:$PATH"
+learner@gull:~$ hello
+Hello from gull
 ```
 
-Single quotes leave both expansions to the child. `declare -p` shows which variables carry the export flag, `-x`. Those enter the <Term def="The list of NAME=value strings passed to a program when it starts.">environment</Term>. Each child gets a copy. Its changes never travel back.
+If you make a mistake here and suddenly nothing works any more, do not worry. The change is valid only for this one shell. Type `exit`, and gull logs you in again with the normal settings.
 
-`env` prints that list. Compare `z=3 env | grep '^z='` with `env | grep '^z='`. The prefix sets `z` for one command. `unset x y` removes both variables from your shell.
+This is also the disadvantage: the next time you log in, your change is gone. To make it permanent, you have to write it into a file that bash reads when it starts. You will do this in a moment.
 
-<Reveal label="Inspect the initial environment">
+</Step>
 
-`/proc/PID/environ` holds the initial environment from <See item="processes/process-basics" />. Use `$$` for your shell's PID and translate the separating null bytes to newlines:
+<Step>
+
+## What a program gets from your shell
+
+Not only bash uses variables. Other programs also read some of them, for example to find out which language you speak. But a program does not see all variables of your shell. It sees only those that are marked for it, and the command `export` does this.
+
+<Try>Set one variable without `export` and one with it. Then start a second shell that prints both.</Try>
+
+```console
+learner@gull:~$ x=1
+learner@gull:~$ export y=2
+learner@gull:~$ bash -c 'echo "x is [$x] and y is [$y]"'
+x is [] and y is [2]
+```
+
+The option `-c` tells bash to run the command that follows it, and then to end. The single quotes are important here. They make sure that your shell does not replace the variables, so that the second shell has to do it.
+
+The variables that a program gets are called its <Term def="The variables that a program gets when it is started. It is a copy, so changes in it do not come back.">environment</Term>. You can print the environment with `env`, or the value of one variable with `printenv`:
+
+```console
+learner@gull:~$ printenv HOME LANG
+/home/learner
+en_US.UTF-8
+```
+
+You can also set a variable for a single command. Write it in front of the command, on the same line. The variable `TZ` contains the time zone, so this command prints the time in Tokyo:
 
 ```bash
-tr '\0' '\n' < /proc/$$/environ | grep '^HOME='
+TZ=Asia/Tokyo date
 ```
 
-Later exports need not appear there.
+<Quiz>
 
-</Reveal>
+In your shell, the exported variable `y` has the value 2. You run `bash -c 'y=9'`, and after that `echo $y`. What do you see?
 
-<Callout tone="note" title="The environment is input">
+<Option feedback="The second shell changed only its own copy. This copy disappeared when the second shell ended.">`9`</Option>
+<Option correct>`2`</Option>
+<Option feedback="The variable is still there in your shell. A program that you start cannot delete it.">Nothing</Option>
 
-The caller supplies these strings. Shellshock, disclosed in 2014, was a bug in bash going back 25 years: bash could run code passed in an environment variable. {/* F-A18 */}
+<Explain>
+
+Every program gets a copy of the environment. It can change its copy, but this has no effect on the shell from which it was started. This is why a script cannot change the variables of your shell.
+
+</Explain>
+
+</Quiz>
+
+<Callout tone="note" title="When the environment is dangerous">
+
+The environment comes from the program that starts another program, and this can be somebody you do not know, for example on a web server. In 2014, people discovered that bash ran commands that were hidden in such a variable. The mistake had been in bash for 25 years. It became known under the name Shellshock. {/* F-A18 */}
 
 </Callout>
 
@@ -152,94 +155,86 @@ The caller supplies these strings. Shellshock, disclosed in 2014, was a bug in b
 
 <Step>
 
-## Keep a working login
+## The files that bash reads at the start
 
-The browser saves both startup files. **Keep this shell open.** Make copies before editing. `--update=none` leaves earlier copies alone.
+When bash starts, it reads some files and runs the commands in them. Which files these are depends on how it was started. There are three cases:
+
+| How bash is started | For example | What it reads |
+|---|---|---|
+| As a **login shell** | when you log in | `/etc/profile`, and then `~/.profile` |
+| As an **interactive shell** without a login | when you type `bash`, or open a new window on a desktop | `/etc/bash.bashrc`, and then `~/.bashrc` |
+| For a **script** | `bash -c`, or a file with commands | none of these files |
+
+Debian has already prepared the file `~/.profile` for you. One part of it is about your own programs:
 
 ```console
-learner@gull:~$ cp --update=none ~/.profile ~/.profile.before-bin
-learner@gull:~$ cp --update=none ~/.bashrc ~/.bashrc.before-bin
+learner@gull:~$ grep -A 2 'HOME/bin' ~/.profile
+if [ -d "$HOME/bin" ] ; then
+    PATH="$HOME/bin:$PATH"
+fi
 ```
 
-If a test fails, run **only the line for the affected file** at this prompt to restore it:
+These lines mean: if there is a directory `bin` in the home directory, add it to `PATH`. So you do not have to add it yourself. When you logged in for the first time, this directory did not exist yet, and so bash did not add it. At the next login it will.
 
-- `cp ~/.profile.before-bin ~/.profile`
-- `cp ~/.bashrc.before-bin ~/.bashrc`
+You can test this without logging out. The option `-l` starts bash as a login shell:
 
-Open `nano ~/.profile`. Add `export EDITOR=nano` at the end, or choose `vim`. Keep the existing `PATH="$HOME/bin:$PATH"` inside its directory test. The final `$PATH` keeps the old directories. A second copy adds yours twice. Quoting `"~/bin"` leaves a literal tilde.
+<MachineAnswer compute="hello" kind="path" hint="Run bash -lc 'command -v hello' and copy the line that it prints. It begins with a slash." explain="The new login shell has read `~/.profile`, and the directory exists now. So `~/bin` is in its `PATH`, and it finds the script. From the next login on, this will always be the case.">
 
-<Try>Save, check the syntax with `bash -n`, then test in a new login without changing this shell.</Try>
+The command `command -v hello` prints the path of the program that bash would run for the name `hello`. Which path does it print in a new login shell? Use `bash -lc 'command -v hello'`.
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## A permanent setting: your favourite editor
+
+Several commands open an editor for you, for example `sudoedit`. You can tell them which editor you like. They read it from the variable `EDITOR`, so this is a variable that other programs need. Such settings belong in `~/.profile`, and they need `export`.
+
+Before you change this file, make a copy of it. If there is a mistake in it, the next login may not work properly.
 
 ```console
-learner@gull:~$ bash -n ~/.profile
-learner@gull:~$ bash -lc 'printenv EDITOR; command -v hello'
+learner@gull:~$ cp ~/.profile ~/.profile.old
+learner@gull:~$ nano ~/.profile
+```
+
+Go to the end of the file with `Alt+/`, and add this line. If you like Vim better, write `vim` instead of `nano`.
+
+```bash
+export EDITOR=nano
+```
+
+Your shell has read the file already when you logged in, so it does not know the new line. For a test, start a new login shell with `bash -l`. With `exit` you come back to the old one.
+
+```console
+learner@gull:~$ bash -l
+learner@gull:~$ echo $EDITOR
 nano
-/home/learner/bin/hello
+learner@gull:~$ exit
+logout
 ```
 
-</Step>
+<TaskCheck lab="editor">
 
-<Step>
-
-## A command for the prompt
-
-Run `head -n 9 ~/.bashrc`. The `return` stops a non-interactive shell reading further. Put aliases, functions, prompt and history settings **below** it.
-
-Try `alias now='date +%F'`, then `now` on a new line. The single quotes keep the command for later. You can also give a group of commands a name, a **function**.
-
-<Try>Open `nano ~/.bashrc` and add this function at the end.</Try>
-
-```bash
-today() {
-  local d=/var/lib/station
-  local file
-  file=$(date +%F).csv
-  tail -n 5 "$d/readings/$file"
-}
-```
-
-`local` keeps both variables inside the function. `$(date +%F)` runs each time you call `today`, even past midnight. Test the saved file from your old prompt:
-
-```bash
-bash -n ~/.bashrc
-bash -ic 'today'
-bash -lic 'hello; today'
-```
-
-The last shell is both interactive and a login.
-
-</Step>
-
-<Step>
-
-## Check a new session
-
-<TaskCheck lab="settings">
-
-In a new login shell and its interactive child, keep `~/bin` on `PATH` exactly once, keep system commands available and export `EDITOR` as `nano` or `vim`. Make `today` an interactive alias or function that prints the last five readings of the current day from any directory.
+Set `EDITOR` to `nano` or `vim` for every new login, as described above. The check starts a new login shell and looks at its environment.
 
 </TaskCheck>
 
 <Hints>
 
-<Hint>Which settings should every child inherit, and which does only a shell with a prompt need?</Hint>
-
-<Hint>Compare `bash -lc 'echo "$PATH"; printenv EDITOR'` with `bash -ic 'type today'`. Check the order of the directory test in `~/.profile` and the early return in `~/.bashrc`.</Hint>
+<Hint>Look at the end of the file with `tail -3 ~/.profile`. The last line should be `export EDITOR=nano`, without spaces around the equals sign.</Hint>
 
 <Hint>
 
-If necessary, restore the copies first. Run `mkdir -p ~/bin`. Leave Debian's directory test in `~/.profile` and add `export EDITOR=nano` at the end. Put this at the end of `~/.bashrc` so bash works out the date when you ask:
+If the file is damaged, copy the old one back, and add the line again:
 
 ```bash
-today() {
-  local d=/var/lib/station
-  local file
-  file=$(date +%F).csv
-  tail -n 5 "$d/readings/$file"
-}
+cp ~/.profile.old ~/.profile
+echo 'export EDITOR=nano' >> ~/.profile
 ```
 
-Test again with `bash -lic 'hello; today'`.
+The two signs `>>` add the line at the end of the file. With a single `>`, you would delete everything else in it.
 
 </Hint>
 
@@ -249,31 +244,130 @@ Test again with `bash -lic 'hello; today'`.
 
 <Step>
 
+## Your own short commands
+
+You often want to know the latest measurements of the station. The command for this is long: `tail -n 5 /var/lib/station/readings/2026-12-29.csv`. And tomorrow the file has a different name.
+
+You could write an alias, as Debian did for `ls`. But for a longer command, a <Term def="A group of commands that you give a name. When you type the name, bash runs them.">function</Term> is better. A function is a group of commands with a name:
+
+<CommandParts
+  parts={[
+    { text: "today()", label: "Name", note: "After this, you can type `today` like any other command. The parentheses tell bash that this is a function." },
+    { text: "{", },
+    { text: "tail -n 5", label: "Command", note: "Prints the last five lines of a file. There can be several commands here, each on its own line." },
+    { text: '"/var/lib/[...]/$(date +%F).csv"', label: "File", note: "Bash runs `date` each time you use the function. So the name is always the one for the current day." },
+    { text: "}", },
+  ]}
+/>
+
+A function is only for you at the prompt. No other program needs it. Such things belong in the file `~/.bashrc`, which every interactive shell reads.
+
+<Try>Make a copy with `cp ~/.bashrc ~/.bashrc.old`, and open the file with `nano ~/.bashrc`. Add these three lines at the end, and save the file.</Try>
+
+```bash
+today() {
+  tail -n 5 "/var/lib/station/readings/$(date +%F).csv"
+}
+```
+
+Add them at the end and not at the beginning. In one of its first lines, the file tells bash to stop reading if the shell is not interactive.
+
+<TaskCheck lab="today">
+
+Add the function `today` to `~/.bashrc`, so that it prints the last five measurements of the current day. Test it yourself in a new shell: start it with `bash`, type `today`, and leave it with `exit`.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>If you see `syntax error`, look at the brackets. The first line ends with an opening brace `{`, and the closing brace `}` is alone on the last line. The command `bash -n ~/.bashrc` checks the file without running it.</Hint>
+
+<Hint>
+
+If the file is damaged, run `cp ~/.bashrc.old ~/.bashrc` to get the old one back. Then you can add the function with this command. Copy all five lines at once:
+
+```bash
+cat >> ~/.bashrc <<'END'
+today() {
+  tail -n 5 "/var/lib/station/readings/$(date +%F).csv"
+}
+END
+```
+
+Everything up to the line `END` is written into the file. The single quotes make sure that bash does not insert the date already now.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Why a command works for you, but not somewhere else
+
+Your new settings are valid only for shells that read these files. This explains a problem that every administrator meets sooner or later: a script works when you start it yourself, but not when something else starts it. The message is `command not found`.
+
+You can see it with `sudo`. If it asks for your password, it is `gull-lab`.
+
+```console
+learner@gull:~$ bash -lc 'sudo hello'
+sudo: hello: command not found
+```
+
+`sudo` does not use your `PATH`. It has its own list of directories, which you saw in <See item="permissions/root-and-sudo" /> under the name `secure_path`. This protects you. If `sudo` searched your directory `~/bin` first, anybody who can write there could put a false command into it, and you would run it as `root`.
+
+Programs that are started at fixed times have a very short list too. The program `cron`, for example, uses only `/usr/bin` and `/bin` for the jobs of normal users.
+
+In all these cases there are two solutions: write the complete path of the program, or set `PATH` at the beginning of the script.
+
 <Quiz>
 
-You start `bash -l` at your prompt. In that new login, `today` works and `printenv EDITOR` prints `nano`. What does `bash -c 'printenv EDITOR; today'` do with the settings you made?
+You write a script that calls your function `today`. When you start the script, bash says `today: command not found`. But at the prompt, `today` works. What is the reason?
 
-<Option correct>Prints `nano`, then fails to find `today`</Option>
-<Option feedback="The child inherits exported strings. An ordinary alias or function in its parent is not among them.">Prints `nano` and five readings</Option>
-<Option feedback="The child does not need to read the profile again to receive an exported variable.">Finds neither setting</Option>
+<Option correct>A shell that runs a script does not read `~/.bashrc`</Option>
+<Option feedback="A function is not a file, so bash does not search for it in PATH.">The directory of the function is missing in `PATH`</Option>
+<Option feedback="Even after a new login, a script would not know the function, because the shell for the script does not read this file.">You have to log in again first</Option>
 
 <Explain>
 
-The child gets `EDITOR` and `PATH` at startup. It doesn't read `~/.bashrc`, so it never defines `today`.
+The function is defined in `~/.bashrc`, and only interactive shells read this file. If several scripts need the same function, make it a script of its own and put it into `~/bin`. You will do this in the next lesson.
 
 </Explain>
 
 </Quiz>
 
+</Step>
+
+<Step>
+
+## Using your new settings
+
+Type `exit` now. Gull logs you in again, and the new shell reads both files. Then try everything once:
+
+```bash
+hello
+today
+echo $EDITOR
+```
+
+Your home directory is saved in your browser, so these settings are still there when you come back tomorrow.
+
 <Recap>
 
-- A slash bypasses the search. Otherwise, check `command -v` before relying on a name.
-- Export settings for child processes in `~/.profile`. Put prompt shortcuts in `~/.bashrc`.
-- Test new settings in another shell before leaving the old one.
+- `PATH` contains the directories in which bash searches for programs. It uses the first one that it finds. `type -a NAME` shows all of them.
+- `export` passes a variable on to the programs that you start. They get a copy.
+- A login shell reads `~/.profile`. Put exported variables there.
+- An interactive shell reads `~/.bashrc`. Put aliases and functions there. A script reads none of these files.
+- Make a copy before you change these files, and test the change in a new shell.
 
 </Recap>
 
-Now run `bash -l`, then `hello` and `today`. Stay in that login for <See item="bash/first-scripts" />. Your scripts will go in `~/bin`.
+<Reveal label="Optional: try this on your own Linux computer">
+
+Run `echo "$PATH"` and `type -a python3`. If there are several entries for the same program, you now know which one is used. On a Mac, the standard shell is called zsh, and it reads other files: `~/.zprofile` and `~/.zshrc`.
+
+</Reveal>
 
 </Step>
 

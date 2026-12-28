@@ -1,10 +1,13 @@
-# fails at: A complete day from another directory
+# fails at: It prints the line for a given day
 give "$HOME_L/bin/station-today" 755 <<'SCRIPT'
 #!/bin/bash
-day=${1-$(date +%F)}
-if [[ ! -f $day.csv ]]; then
-  echo "$day: no readable file" >&2
-  exit 1
-fi
-awk -F, 'NR>1 {n++; w+=$2} END {print n,w/n}' "$day.csv"
+day=$(date -d "${1:-today}" +%F)
+file=$day.csv
+awk -F, -v day="$day" '
+  NR > 1 { sum += $2; n++; if ($3 > gust) gust = $3 }
+  END {
+    printf "%s: average %.1f kn, ", day, sum / n
+    printf "strongest gust %.1f kn\n", gust
+  }
+' "$file"
 SCRIPT

@@ -18,6 +18,15 @@ type Props = {
 
 const samples = ["wc -l $f", 'wc -l "$f"', "rm *", "rm ./*", "echo {1..$n}", "echo {1..3}", 'echo $v "$v" \'$v\'', 'echo "$empty" $empty'];
 const icons = [TextCursorInput, Braces, Variable, Scissors, Asterisk, Quote];
+// What bash does in each stage, for the stages in which something happens.
+const about: Record<Step["stage"], string> = {
+  "Split the line": "Bash cuts the line into words, at the spaces that are not inside quotes.",
+  Braces: "Bash writes out what the braces stand for.",
+  "Insert values": "Bash puts the value in the place of the variable or the command.",
+  "Split values": "The new values are cut at their spaces, because they are not inside quotes.",
+  "File names": "Bash replaces the pattern with the names of the files that match it.",
+  "Remove quotes": "The quotes are not needed any more, so bash removes them.",
+};
 const visible = (s: string) => s.replaceAll(" ", "\u2423").replaceAll("\t", "\\t").replaceAll("\n", "\\n");
 const spoken = (s: string) => s ? s.replaceAll(" ", " space ").replaceAll("\n", " newline ").replaceAll("\t", " tab ") : "empty string";
 
@@ -62,11 +71,14 @@ function Steps({ steps }: { steps: Step[] }) {
             ) : <span className="mx-auto size-2 rounded-full bg-ink-3 ring-4 ring-stage" />}
             <span>{stage}</span>
             {changed ? (
-              <div className="flex min-w-0 flex-wrap gap-x-1 gap-y-2 font-medium @md:gap-x-1.5">
-                {words.map((word, j) => <Tile key={j} word={word} stage={stage} />)}
-                {!words.length && "No words left"}
+              <div className="grid min-w-0 gap-1.5 font-medium">
+                <span className="text-ink-2">{about[stage]}</span>
+                <div className="flex min-w-0 flex-wrap gap-x-1 gap-y-2 @md:gap-x-1.5">
+                  {words.map((word, j) => <Tile key={j} word={word} stage={stage} />)}
+                  {!words.length && "No words are left."}
+                </div>
               </div>
-            ) : <span>{note ?? "No change"}</span>}
+            ) : <span>{note ?? "Nothing changes here."}</span>}
           </li>
         );
       })}
@@ -101,13 +113,13 @@ function describe(steps: Step[], args: string[]) {
   return [
     ...steps.map(({ stage, words, changed, note }) => {
       const text = words.map((w) => `${w.some((p) => p.protected) ? "protected text in " : ""}${spoken(spelling(w))}`);
-      return `${stage}: ${changed ? text.join(", ") || "No words" : note ?? "no change"}.`;
+      return `${stage}: ${changed ? `${about[stage]} ${text.join(", ") || "No words are left"}.` : note ?? "Nothing changes here."}`;
     }),
     ...args.map((s, i) => `Argument ${i}: ${spoken(s)}.`),
   ].join(" ");
 }
 
-const hint = "Edit the line to keep a space from a variable inside one argument.";
+const hint = "Change the line, so that the program gets the file name with the space as one argument.";
 
 export function ExpansionView({ line = samples[0], examples = samples, vars = sampleVars, files, gate = false }: Props) {
   const [input, setInput] = useState(line);
@@ -127,7 +139,7 @@ export function ExpansionView({ line = samples[0], examples = samples, vars = sa
     <div ref={files ? undefined : ref} className="min-w-0 [overflow-wrap:anywhere]" data-enter-passthrough>
       {gate && <Gate done={done} hint={hint} />}
       <Stage
-        title="Bash expansion"
+        title="How bash reads a line"
         aspect="auto"
         className={`@container ${labControls}`}
         onReset={() => choose(line)}
@@ -144,8 +156,8 @@ export function ExpansionView({ line = samples[0], examples = samples, vars = sa
         )}
         caption={
           <>
-            Nothing you type here runs.{" "}
-            {result?.usesDate && "The date is fixed at 29 December 2026. "}
+            This tool shows what bash does before it starts a program. Nothing that you type here is run.{" "}
+            {result?.usesDate && "The date in this tool is always 29 December 2026. "}
             {!files && phase === "failed" && machineFailed}
           </>
         }
@@ -170,7 +182,7 @@ export function ExpansionView({ line = samples[0], examples = samples, vars = sa
               {result.bindings.map(({ name, text }) => (
                 <span key={name}>
                   <code className="font-bold text-accent">{name}</code>
-                  {text === undefined ? " is unset" : text === "" ? " is empty" : <> = <code className="whitespace-pre-wrap">{text}</code></>}
+                  {text === undefined ? " has no value" : text === "" ? " is an empty text" : <> = <code className="whitespace-pre-wrap">{text}</code></>}
                 </span>
               ))}
             </div>
@@ -181,7 +193,7 @@ export function ExpansionView({ line = samples[0], examples = samples, vars = sa
               {namesOf(directory).map((name) => (
                 <code key={name}><FileText size={14} className="mr-1 inline align-[-2px] text-cyan" aria-hidden />{name}</code>
               ))}
-              {!namesOf(directory).length && "No files"}
+              {!namesOf(directory).length && "There are no files here."}
             </div>
           )}
         </div>
@@ -191,11 +203,11 @@ export function ExpansionView({ line = samples[0], examples = samples, vars = sa
             <Arguments args={result.args} hasSpace={result.steps.some((s) => s.words.some((w) => spelling(w).includes(" ")))} />
             <p role="status" className="sr-only">{describe(result.steps, result.args)}</p>
           </>
-        ) : <p className="p-4 text-sm font-semibold" role="status">{tooMany ? "Directories with more than 64 names are not shown here." : error}</p>}
+        ) : <p className="p-4 text-sm font-semibold" role="status">{tooMany ? "This directory has more than 64 files, and this tool cannot show so many." : error}</p>}
         {gate && (
           <p className={`flex items-center gap-2 px-3 py-2.5 text-sm font-semibold ${done ? "bg-green-soft text-green" : "bg-surface text-ink-2"}`} role="status">
             {done && <Check size={18} strokeWidth={3} aria-hidden />}
-            {done ? "One argument keeps the variable's space." : hint}
+            {done ? "The program gets the whole file name as one argument now." : hint}
           </p>
         )}
       </Stage>

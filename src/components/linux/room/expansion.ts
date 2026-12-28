@@ -5,7 +5,7 @@ export type Files = readonly string[] | Readonly<Record<string, string | null>>;
 type Directory = Files | Map<string, string | null>;
 export const sampleVars = { f: "gust log.csv", n: "3", v: "*" };
 export const sampleFiles = ["a.csv", "gust log.csv", "-rf"];
-export const stages = ["Words", "Braces", "Substitution", "Word splitting", "File names", "Quote removal"] as const;
+export const stages = ["Split the line", "Braces", "Insert values", "Split values", "File names", "Remove quotes"] as const;
 type Stage = (typeof stages)[number];
 type Piece = {
   text: string;
@@ -23,12 +23,12 @@ const syntax = (p: Piece) => plain(p) ? p.text : "";
 const limit = 128;
 
 function outside(what: string): never {
-  throw new Error(`${what} not shown here.`);
+  throw new Error(`This tool cannot show ${what}. You can try the line in the terminal.`);
 }
 
 function checkSize(words: Word[]) {
   if (words.length > limit || words.reduce((n, w) => n + w.length + spelling(w).length, 0) > 12000)
-    outside("Expansions this large are");
+    outside("a line that becomes this long");
   return words;
 }
 
@@ -48,7 +48,7 @@ function endOf(line: string, start: number): number {
       else if (c === close && !--depth) return i + 1;
     }
   }
-  throw new Error(`Close the substitution with ${close}.`);
+  throw new Error(`The closing ${close} is missing.`);
 }
 
 function readWords(line: string, fallback = false) {
@@ -62,7 +62,7 @@ function readWords(line: string, fallback = false) {
       word.push({ ...part, kind: "quote", protected: true });
     } else if (quote === "'") word.push(part);
     else if (c === "\\" && (!quote || /[$"`\\]/.test(line[i + 1]))) {
-      if (i + 1 === line.length) throw new Error("Put a character after the backslash.");
+      if (i + 1 === line.length) throw new Error("There is no character after the backslash.");
       word.push({ ...part, kind: "quote", protected: true }, { ...part, from: ++i, text: line[i], protected: true });
     } else if (!quote && !fallback && /[ \t]/.test(c)) {
       if (word.length) words.push(word);
@@ -76,13 +76,13 @@ function readWords(line: string, fallback = false) {
       word.push({ ...part, kind: "expression", text });
       i += text.length - 1;
     } else {
-      if (c === "`" || c === "!" || (!quote && /[;|<>&()]/.test(c))) outside(`The character ${c} is`);
-      if (!quote && !word.length && c === "#" && !fallback) outside("Comments are");
-      if (c === "$" && /[0-9@*#?$!_['"-]/.test(line[i + 1] ?? "")) outside("That form of $ is");
+      if (c === "`" || c === "!" || (!quote && /[;|<>&()]/.test(c))) outside(`lines with the character ${c}`);
+      if (!quote && !word.length && c === "#" && !fallback) outside("comments");
+      if (c === "$" && /[0-9@*#?$!_['"-]/.test(line[i + 1] ?? "")) outside("this form of the dollar sign");
       word.push(part);
     }
   }
-  if (quote) throw new Error(`Close the ${quote === "'" ? "single" : "double"} quote.`);
+  if (quote) throw new Error(`The closing ${quote === "'" ? "single" : "double"} quote is missing.`);
   if (word.length) words.push(word);
   return checkSize(words);
 }
@@ -100,8 +100,8 @@ function choicesFor(body: Word[]): Word[] | undefined {
   const end = letters ? b.charCodeAt(0) : Number(b);
   const step = (Math.abs(Number(stride)) || 1) * (start > end ? -1 : 1);
   if (![start, end, step].every(Number.isSafeInteger) || Math.abs((end - start) / step) >= limit)
-    outside("Ranges this large are");
-  if (letters && (start < 97) !== (end < 97)) outside("Mixed-case ranges are");
+    outside("such a large range");
+  if (letters && (start < 97) !== (end < 97)) outside("a range from a small to a capital letter");
   const width = /^-?0\d/.test(a) || /^-?0\d/.test(b) ? Math.max(a.length, b.length) : 0;
   return Array.from({ length: Math.floor((end - start) / step) + 1 }, (_, i) => {
     const n = start + step * i;
@@ -148,7 +148,7 @@ function braces(words: Word[]): Word[] {
 function arithmetic(expr: string, get: (name: string) => string) {
   const tokens = expr.replace(/\$\{([A-Za-z_]\w*)\}/g, "$$$1").match(/\d+|\$?[A-Za-z_]\w*|\*\*|[^\s]/g) ?? [];
   let i = 0;
-  const invalid = () => outside("That arithmetic expression is");
+  const invalid = () => outside("this calculation");
   if (/\+\+|--/.test(expr)) invalid();
   function atom(): bigint {
     const t = tokens[i++];
@@ -176,7 +176,7 @@ function arithmetic(expr: string, get: (name: string) => string) {
     let n = power();
     while (["*", "/", "%"].includes(tokens[i])) {
       const op = tokens[i++], m = power();
-      if (op !== "*" && !m) throw new Error("Bash cannot divide by zero.");
+      if (op !== "*" && !m) throw new Error("You cannot divide by zero.");
       n = BigInt.asIntN(64, op === "*" ? n * m : op === "/" ? n / m : n % m);
     }
     return n;
@@ -204,13 +204,13 @@ function pattern(word: Word) {
     else if (active && c === "?") tests.push(() => true);
     else if (active && c === "[") {
       const end = chars.findIndex((p, j) => j > i + 1 && p.active && p.c === "]");
-      if (end < 0) outside("An incomplete bracket pattern is");
+      if (end < 0) outside("a pattern in which the closing bracket is missing");
       const set = chars.slice(i + 1, end);
       if (set.some((p) => !p.active || p.c === "[" || p.c === "\\" || p.c === "]"))
-        outside("That bracket pattern is");
+        outside("this pattern in brackets");
       const negate = ["^", "!"].includes(set[0].c);
       if (negate) set.shift();
-      if (!set.length) outside("An empty bracket pattern is");
+      if (!set.length) outside("an empty pattern in brackets");
       const ranges: [string, string][] = [];
       for (let j = 0; j < set.length; j++) {
         const first = set[j].c;
@@ -254,7 +254,7 @@ function split(word: Word) {
   }
   const kept = fields.filter((w) => w.length);
   if (fields.length === 1 && kept[0]?.length === word.length) return [word];
-  return kept.map((w) => w.map((p): Piece => ({ ...p, changed: "Word splitting" })));
+  return kept.map((w) => w.map((p): Piece => ({ ...p, changed: "Split values" })));
 }
 
 const order = new Intl.Collator("en-US", { ignorePunctuation: true });
@@ -266,8 +266,8 @@ export function namesOf(files: Directory) {
 }
 
 function expand(line: string, vars: Variables, files: Directory) {
-  if (line.length > 768) outside("Lines longer than 768 characters are");
-  if (/[\r\n\0]/.test(line)) outside("Multiple lines and null bytes are");
+  if (line.length > 768) outside("lines with more than 768 characters");
+  if (/[\r\n\0]/.test(line)) outside("more than one line");
   const names = namesOf(files);
   const variables = { HOME: "/home/learner", ...vars } as Variables;
   const used = new Set<string>();
@@ -283,7 +283,7 @@ function expand(line: string, vars: Variables, files: Directory) {
     usesFiles = true;
     const prefix = path.startsWith("./") ? "./" : "";
     const base = path.slice(prefix.length);
-    if (base.includes("/") || word.some((p) => !p.protected && p.text.includes("\\"))) outside("That path pattern is");
+    if (base.includes("/") || word.some((p) => !p.protected && p.text.includes("\\"))) outside("a pattern with a directory in it");
     const matches = names.filter((name) => (!name.startsWith(".") || base.startsWith(".")) &&
       glob.matches(Array.from(prefix + name)).at(-1));
     if (!matches.length) unmatched = true;
@@ -298,7 +298,7 @@ function expand(line: string, vars: Variables, files: Directory) {
     const [cmd, ...rest] = args;
     if (cmd === "echo") {
       while (/^-[neE]+$/.test(rest[0])) {
-        if (rest.shift()!.includes("e")) outside("Backslash interpretation by echo is");
+        if (rest.shift()!.includes("e")) outside("the option -e of echo");
       }
       return rest.join(" ");
     }
@@ -314,23 +314,23 @@ function expand(line: string, vars: Variables, files: Directory) {
         const content = files instanceof Map ? files.get(name) : isList(files) ? "" : files[name];
         if (typeof content === "string") return content;
       }
-      outside("The contents of that file are");
+      outside("what is in this file");
     }
-    outside("That command substitution is");
+    outside("the result of this command");
   }
 
   function substitute(word: Word): Word {
-    if ((budget -= word.length) < 0) outside("Expansions this large are");
+    if ((budget -= word.length) < 0) outside("a line that becomes this long");
     const out: Word = [];
     for (const [i, p] of word.entries()) {
-      const value = (text: string, variable?: string): Piece => ({ ...p, kind: "value", text, variable, changed: "Substitution" });
+      const value = (text: string, variable?: string): Piece => ({ ...p, kind: "value", text, variable, changed: "Insert values" });
       if (syntax(p) === "~" && (!i || ["=", ":"].includes(word[i - 1].text))) {
         const prefix = word.slice(0, i).map(syntax).join("");
         const assignment = /^[a-zA-Z_]\w*=/.test(prefix);
         if (i && !assignment) out.push(p);
         else if (word[i + 1]?.protected) out.push(p);
         else if (word[i + 1] && syntax(word[i + 1]) !== "/" && !(assignment && syntax(word[i + 1]) === ":"))
-          outside("That tilde prefix is");
+          outside("this use of the tilde");
         else out.push({ ...value(get("HOME")), protected: true });
       } else if (p.kind !== "expression") out.push(p);
       else if (p.text.startsWith("$((") && p.text.endsWith("))")) {
@@ -341,7 +341,7 @@ function expand(line: string, vars: Variables, files: Directory) {
         const param = p.text.startsWith("${") ? p.text.slice(2, -1) : p.text.slice(1);
         const match = /^(#?)([a-zA-Z_]\w*)(?:(:-|##|%)(.*))?$/.exec(param);
         if (!match || (match[1] && match[3]) || (match[4]?.startsWith("%") && match[3] === "%"))
-          outside("That variable expansion is");
+          outside("this form of a variable");
         const [, length, name, op, arg] = match;
         const text = get(name);
         if (length) out.push(value(String(Array.from(text).length)));
@@ -371,24 +371,24 @@ function expand(line: string, vars: Variables, files: Directory) {
   let words = readWords(line);
   if (!words.length) throw new Error("Type a command or choose an example.");
   if (/^([a-zA-Z_]\w*\+?=|(?:if|then|else|elif|fi|for|do|done|case|esac|while|until|select|function|in|time|coproc|declare|export|local|readonly|typeset|let|\{|\})$)/.test(spelling(words[0])))
-    outside("Assignments and shell statements are");
+    outside("lines that set a variable or belong to a script");
   function record(stage: Stage, next: Word[], note?: string) {
-    const changed = stage === "Words" || words.length !== next.length || next.some((w) => w.some((p) => p.changed === stage));
+    const changed = stage === "Split the line" || words.length !== next.length || next.some((w) => w.some((p) => p.changed === stage));
     words = checkSize(next);
     steps.push({ stage, words, changed, note: changed ? undefined : note });
   }
-  record("Words", words);
+  record("Split the line", words);
   const bound = words.find((w) => /^\{-?\d+\.\.\$\w+\}$/.test(spelling(w)) && w.every((p) => !p.protected));
-  record("Braces", braces(words), bound ? `${spelling(bound).split("..")[1].slice(0, -1)} is not a number yet.` : undefined);
-  record("Substitution", words.map(substitute));
+  record("Braces", braces(words), bound ? `${spelling(bound).split("..")[1].slice(0, -1)} is not a number yet, so bash leaves the braces as they are.` : undefined);
+  record("Insert values", words.map(substitute));
   const kept = words.some((w) => w.some((p) => p.protected && p.text.includes(" ")));
-  record("Word splitting", words.flatMap(split), kept ? "The space is protected." : undefined);
+  record("Split values", words.flatMap(split), kept ? "The quotes protect the space, so the value stays in one piece." : undefined);
   unmatched = false;
-  record("File names", words.flatMap(filenames), unmatched ? "No match. The pattern stays." : undefined);
-  record("Quote removal", words.map((word) => {
+  record("File names", words.flatMap(filenames), unmatched ? "No file matches, so the pattern stays as it is." : undefined);
+  record("Remove quotes", words.map((word) => {
     if (!word.some((p) => p.kind === "quote")) return word;
     const kept = word.filter((p) => p.kind !== "quote");
-    return (kept.length ? kept : [{ ...word[0], text: "" }]).map((p): Piece => ({ ...p, changed: "Quote removal", protected: false }));
+    return (kept.length ? kept : [{ ...word[0], text: "" }]).map((p): Piece => ({ ...p, changed: "Remove quotes", protected: false }));
   }));
   return {
     steps, args: words.map(spelling), usesFiles, usesDate,
@@ -401,6 +401,6 @@ export function expansion(line: string, vars: Variables = sampleVars, files: Dir
   try {
     return { result: expand(line, vars, files) };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "That line is not shown here." };
+    return { error: e instanceof Error ? e.message : "This tool cannot show this line. You can try it in the terminal." };
   }
 }

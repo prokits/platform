@@ -1,5 +1,6 @@
-# fails at: Search path in the interactive shell
-as learner bash -c 'echo "export EDITOR=vim" >> ~/.profile'
-as learner tee -a .bashrc >/dev/null <<'END'
+# fails at: A new login finds the programs
+# check: editor
+as learner tee -a .profile >/dev/null <<'END'
 PATH="$HOME/bin:$PATH"
+export EDITOR=vim
 END

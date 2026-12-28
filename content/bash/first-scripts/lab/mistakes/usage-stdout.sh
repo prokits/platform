@@ -1,16 +1,20 @@
-# fails at: An impossible date
+# fails at: It stops when the date is wrong
 give "$HOME_L/bin/station-today" 755 <<'SCRIPT'
 #!/bin/bash
-day=${1-$(date +%F)}
-if ! date -d "$day" >/dev/null 2>&1; then
-  echo "Usage: $0 [DATE]"
+if ! day=$(date -d "${1:-today}" +%F); then
+  echo "Usage: station-today [DATE]"
   exit 2
 fi
 file=/var/lib/station/readings/$day.csv
-[ -f "$file" ] || { echo "Missing $file" >&2; exit 1; }
-awk -F, -v d="$day" 'NR>1 {n++; s+=$2; if ($3>g) g=$3}
-END {
-  printf "%s: %d readings, mean wind %.1f kn, ",d,n,s/n
-  printf "highest gust %.1f kn\n",g
-}' "$file"
+if [[ ! -f $file ]]; then
+  echo "There are no measurements for $day." >&2
+  exit 1
+fi
+awk -F, -v day="$day" '
+  NR > 1 { sum += $2; n++; if ($3 > gust) gust = $3 }
+  END {
+    printf "%s: average %.1f kn, ", day, sum / n
+    printf "strongest gust %.1f kn\n", gust
+  }
+' "$file"
 SCRIPT

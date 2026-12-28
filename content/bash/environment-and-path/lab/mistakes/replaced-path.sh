@@ -1,7 +1,3 @@
-# fails at: Search path in the interactive shell
-as learner bash -c 'echo "export EDITOR=nano" >> ~/.profile'
-as learner tee -a .bashrc >/dev/null <<'END'
-if ! shopt -q login_shell; then
-  PATH=~/bin
-fi
-END
+# fails at: A new login finds the programs
+# check: editor
+as learner bash -c 'echo "PATH=~/bin" >> ~/.profile'

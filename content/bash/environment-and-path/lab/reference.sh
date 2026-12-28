@@ -1,17 +1,15 @@
 as learner /bin/bash <<'SHELL'
 mkdir -p ~/bin
-cp --update=none ~/.profile ~/.profile.before-bin
-cp --update=none ~/.bashrc ~/.bashrc.before-bin
+cp --update=none ~/.profile ~/.profile.old
+cp --update=none ~/.bashrc ~/.bashrc.old
 
-# Debian's .profile already adds ~/bin when it exists.
+# Debian's .profile adds ~/bin by itself when the directory exists.
 grep -Fxq 'export EDITOR=nano' ~/.profile ||
   printf '\nexport EDITOR=nano\n' >> ~/.profile
 
-if ! grep -Fxq '# Five station readings' ~/.bashrc; then
+if ! grep -q '^today()' ~/.bashrc; then
   cat >> ~/.bashrc <<'END'
 
-# Five station readings
-unalias today 2>/dev/null
 today() {
   tail -n 5 "/var/lib/station/readings/$(date +%F).csv"
 }
