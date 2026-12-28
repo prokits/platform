@@ -1,5 +1,7 @@
 # Chapter 2: History: from Multics to Linux
 
+> **December 2026:** this chapter has been told again in the voice of `docs/authoring/linux-language.md`. Where a task or an example below differs from the lesson, the lesson is right.
+
 Chapter slug `unix-history`. 6 items, 94 minutes. Level: Core, but readable at any time.
 
 All six items are articles (guidelines section 3.3). They can be read in order as one history, or one at a time when a lesson points to them. Nothing later in the course depends on them, and no lab or question gates on them.

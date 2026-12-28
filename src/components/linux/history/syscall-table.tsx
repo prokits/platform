@@ -22,7 +22,7 @@ export function SyscallTable() {
           ))}
         </ol>
         <div className="border-t-2 border-line px-5 py-4 text-[0.9375rem] sm:px-7">
-          <p className="font-bold">Six numbers have another name today</p>
+          <p className="font-bold">These six numbers have a different name today</p>
           <ul className="mt-2 grid gap-x-8 gap-y-1 sm:grid-cols-2">
             {Object.entries(RENAMED).map(([number, name]) => (
               <li key={number} className="flex gap-2.5 text-ink-2">
@@ -36,7 +36,7 @@ export function SyscallTable() {
         </div>
       </div>
       <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">
-        All 67 system calls of Linux 0.01, with the numbers they had in September 1991. On 32-bit x86, 61 of them had the same name and number in December 2026. Sources: <code className="font-mono">include/linux/sys.h</code> in Linux 0.01 and{" "}
+        These are all 67 system calls of Linux 0.01 from September 1991, each with its number. On processors of the same type, 61 of them still had the same name and the same number in December 2026. Sources: <code className="font-mono">include/linux/sys.h</code> in Linux 0.01 and{" "}
         <code className="font-mono">syscall_32.tbl</code> in the current kernel.
       </figcaption>
     </figure>

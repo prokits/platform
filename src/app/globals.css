@@ -529,6 +529,11 @@
   padding-left: 1em;
   color: var(--ink-2);
 }
+/* In a column of <Columns> the text is one level deeper, where the rule for direct children does not reach. */
+.prose p + blockquote:not(:where(.not-prose, .not-prose *)),
+.prose blockquote + p:not(:where(.not-prose, .not-prose *)) {
+  margin-top: 1.15em;
+}
 .prose hr:not(:where(.not-prose, .not-prose *)) {
   border: 0;
   border-top: 1px solid var(--line);

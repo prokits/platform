@@ -14,7 +14,7 @@ const VERSIONS: Record<string, Version> = {
     path: "dmr/malloc.c",
     about: "Unix, Fourth Edition",
     source: "https://www.tuhs.org/cgi-bin/utree.pl?file=V4/usr/sys/dmr/malloc.c",
-    note: "Twenty lines without a comment. The signs =+ and =- are early C for += and -=.",
+    note: "The function has twenty lines and no comment. In this early form of the language C, people wrote =+ and =- for what is += and -= today.",
     code: `malloc(mp, size)
 struct map *mp;
 {
@@ -40,7 +40,7 @@ struct map *mp;
     path: "sys/malloc.c",
     about: "Unix, Seventh Edition",
     source: "https://www.tuhs.org/cgi-bin/utree.pl?file=V7/usr/sys/sys/malloc.c",
-    note: "Six years later there is a comment, and addresses are unsigned. The rest is the code of 1973.",
+    note: "Six years later, somebody has added a comment that explains the function. Nearly all the other lines are the same as in 1973.",
     code: `/*
  * Allocate 'size' units from the given
  * map. Return the base of the allocated
@@ -77,7 +77,7 @@ struct map *mp;
     path: "arch/ia64/sn/io/ate_utils.c",
     about: "Linux 2.4.21",
     source: "https://cdn.kernel.org/pub/linux/kernel/v2.4/linux-2.4.21.tar.xz",
-    note: "The comment and the loop are those of 1979, down to the names a and bp. Around them are a lock, checks, and a count of the empty places in the list.",
+    note: "The comment and the main part are the same as in 1979, even the short names a and bp. New lines were added around them: some checks, and a lock, so that two processors cannot change the list at the same time.",
     code: `/*
  * Allocate 'size' units from the given map.
  * Return the base of the allocated space.
@@ -162,7 +162,7 @@ export function CodeVersions() {
           <Segmented aria-label="Version of the function" options={YEARS.map((value) => ({ value, label: value }))} value={year} onChange={setYear} />
           <p className={cn("flex items-center gap-2 text-sm text-ink-2", !before && "invisible")}>
             <span className="h-4 w-1.5 rounded-full bg-orange" aria-hidden />
-            Also in the version of {before ?? YEARS[0]}
+            This line is also in the version of {before ?? YEARS[0]}
           </p>
         </div>
         <p className="flex flex-wrap items-center gap-x-2.5 border-b-2 border-line bg-sunken px-4 py-2.5 text-sm sm:px-7">
@@ -193,7 +193,7 @@ export function CodeVersions() {
         </p>
       </div>
       <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">
-        The function SCO showed, in three files. Spaces and brackets are not counted as a difference. Source:{" "}
+        This is the function that SCO showed, in three versions. If only spaces or brackets are different, the line counts as the same. Source:{" "}
         <a href={version.source} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-ink-2">
           {known.title}
         </a>

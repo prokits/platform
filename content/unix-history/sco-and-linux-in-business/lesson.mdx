@@ -2,7 +2,7 @@ import { CodeVersions, DocumentPage } from "@/components/linux/history";
 
 <Article>
 
-{/* F-L48 */}
+In March 2003, a company called SCO took IBM to court. SCO sold Unix, and it demanded at least one billion dollars. It said that IBM had copied secret parts of Unix into Linux. {/* F-L48 */} Two paragraphs of its accusation show what SCO thought of Linux:
 
 <DocumentPage
   title="SCO’s complaint against IBM"
@@ -24,72 +24,78 @@ and concepts; (4) UNIX architectural experience; and (5) a very
 significant financial investment.
 `}
   marks={[
-    { text: "a 19-year old student", note: "Torvalds was 21 in 1991. The hobby is his own word for it." },
-    { text: "access to UNIX code, methods and concepts", note: "The claim itself: Linux became good too fast to have done it honestly." },
+    { text: "a 19-year old student", note: "This is wrong. Linus Torvalds was 21 in 1991. But it is true that he himself called Linux a hobby." },
+    { text: "access to UNIX code, methods and concepts", note: "This is the main accusation: Linux became so good so quickly that somebody must have copied from Unix." },
   ]}
-  caption="Two paragraphs. SCO filed the complaint under an older name, Caldera Systems."
+  caption="These are paragraphs 82 and 84. SCO was called Caldera Systems until 2002, and the complaint still uses this name too."
   source="https://web.archive.org/web/20031203013303/http://www.caldera.com/scosource/complaint3.06.03.html"
 />
 
-SCO, a company in Utah that sold Unix, asked a court for "no less than \$1 billion". {/* F-L48 */} The case ran for eighteen years. It outlived the company that brought it.
+The case took eighteen years. When it ended, SCO had already been bankrupt for fourteen years. {/* F-L37, F-L57 */} In this article, you will learn what was true about the accusation and what was not.
 
-It is worth knowing for two reasons. It shows what Linux had become by 2003: something that large companies paid for, and fought over. And it turned on one phrase, *derivative work*, which is also in the licence of the Linux kernel. If you write code, you will need to know what it means.
+There are two reasons to know this story. First, it shows how important Linux had become by 2003. It was no longer a hobby, and big companies earned and spent a lot of money with it. Second, the whole case was about one question: when you write a program that is connected with somebody else's program, to whom does it belong? If you write programs yourself, you will meet this question too. At the end of the article, you will find practical answers.
 
-## A billion dollars for a free system
+## Why IBM paid for a free system
 
-In December 2000 IBM's chief executive, Louis Gerstner, said that the company would spend a billion dollars on Linux in the next year, and that about 1,500 of its developers were working on it. {/* F-L59 */} IBM already had an operating system for servers, its own Unix, called AIX. Why pay for one that competitors could copy?
+In December 2000, the head of IBM, Louis Gerstner, said that his company would spend one billion dollars on Linux in the next year. About 1,500 of its programmers were already working on it. {/* F-L59 */}
 
-Because IBM sold everything around it. "So we are supporting Linux across all of our hardware platforms, our middleware and our services business", said Irving Wladawsky-Berger, its vice president of technology and strategy. {/* F-L59 */} IBM made PCs, servers and mainframes, and one system could run on all of them. The work on it was shared with everyone else who needed it.
+This sounds strange. Everybody can copy Linux for free, and IBM had its own Unix for servers, called AIX. Why should a company pay for something that its competitors can use too?
 
-For the company in Utah the same news looked different. It had started in 1994 as Caldera, to sell Linux. {/* F-L58 */} In 2001 it bought the Unix business of the Santa Cruz Operation, whose Unix had been the usual one on PCs, with 80 percent of that market in 1998. {/* F-L56, F-L58 */} The next year it changed its name to The SCO Group. {/* F-L58 */} Linux ran on the same cheap processors and cost nothing. By SCO's figures, its revenue fell by 74 percent between 2000 and 2002. {/* F-L57 */}
+The answer is that IBM did not want to earn money with the operating system. It sold computers of all sizes, other programs, and services. All of these need an operating system. With Linux, the same system could run on every computer that IBM sold, from a small PC to the largest machine. {/* F-L59 */} And IBM did not have to write everything alone, because many other companies worked on Linux too.
 
-Santa Cruz and IBM had also been building a Unix together, for a new Intel processor, and IBM had dropped it in favour of Linux. {/* F-L57 */} SCO's complaint says that a hobby project could not have caught up with Unix unless someone had carried Unix into it, and that IBM, which had licensed the source code in 1985, was that someone. {/* F-L48, F-L49 */} It names no file and no line. {/* F-L48 */}
+For SCO, this was very bad news. To understand why, you need to know where SCO came from:
+
+- **1994.** The company was founded under the name Caldera. At that time, it sold Linux. {/* F-L58 */}
+- **2001.** It bought the Unix business of another company, the Santa Cruz Operation. In 1998, 80% of the PCs with Unix had used the Unix of this company. {/* F-L56, F-L58 */}
+- **2002.** It changed its name to The SCO Group. {/* F-L58 */}
+
+So SCO now lived from selling Unix for PCs. But Linux ran on the same PCs and cost nothing. According to SCO, its income fell by 74% between 2000 and 2002. {/* F-L57 */}
+
+There was also a second reason. The Santa Cruz Operation and IBM had been writing a new Unix together, for a new processor from Intel. Then IBM stopped this work and used Linux. {/* F-L57 */} IBM had known the source code of Unix since 1985, because it had a licence for it. {/* F-L49 */} So SCO accused IBM of bringing knowledge from Unix into Linux. But the accusation did not name a single file, and not a single line. {/* F-L48 */}
 
 ## The code on the screen
 
-Everyone who worked on Linux asked the same thing: which lines? In August 2003, at a conference in Las Vegas, SCO put some on a screen. {/* F-L51, F-L53 */}
+Everybody who worked on Linux asked the same question: which lines are copied? In August 2003, SCO gave an answer for the first time. At a conference in Las Vegas, it showed some code on a screen. {/* F-L51, F-L53 */}
 
-One example was a function that hands out space. The kernel keeps a list of free pieces, each with an address and a size. `malloc` walks along the list to the first piece that is large enough, takes what it needs from the front of it, and returns the address. If nothing is left of the piece, the ones behind it move up. The list ends at a size of 0. {/* F-L51 */}
+One example was a function that manages free memory. It works like this. The kernel has a list of all the free areas. If a part of the kernel needs memory, the function goes through the list until it finds the first area that is large enough. It takes what it needs from the beginning of this area. If nothing is left of it, the area is removed from the list. {/* F-L51 */}
 
-Compare the three versions. The function is called `atealloc` in Linux, and it does the same work for a list of a different kind.
+Here you see this function in three versions: from the Unix of 1973, from the Unix of 1979, and from the Linux of 2003. You do not have to understand every line. Choose the three years one after the other and look at how many lines are marked:
 
 <CodeVersions />
 
 {/* F-L51 */}
 
-SCO was right about this one. Nobody arrives at the same comment and the same variable names twice. "A substantial amount was a cut-and-paste job", said SCO's Chris Sontag, "a few lines changed, but a substantial body of code. You don't have to be a programmer at all to see copying has occurred." {/* F-L53 */}
+In this case, SCO was right. The comment and the names in the code are the same, and this cannot happen by accident. Somebody had copied the function. But two questions were still open. Who had copied it? And was it forbidden?
 
-But a copy raises two more questions: who made it, and were they allowed to?
+**Who copied it?** It was not IBM. The file came from another company, Silicon Graphics, in short SGI, and it was only used on large computers that SGI built. {/* F-L51, F-L54 */} SGI then checked all the code that it had given to Linux. In more than one million lines, it found three places with copied code, together no more than 200 lines. It said that this had been a mistake, and that these lines were not even needed. When SCO showed its slides, SGI had already sent out the correction. {/* F-L54 */}
 
-IBM had not made it. The file came from Silicon Graphics, SGI, and was for SGI's own large machines. {/* F-L51, F-L54 */} SGI checked the rest of its work and wrote in October that it had found brief fragments in three places, "no more than 200 lines out of the more than one million lines of our overall contributions to Linux". They "had been inadvertently included and in fact were redundant from the start". {/* F-L54 */} Its patches to take them out were dated 30 June and 3 July, before the slides were shown.
+**Was it forbidden?** This is a funny part of the story. The code was thirty years old. In January 2002, the owner of the old Unix versions had allowed everybody to use, change and pass on this code, with the rules of the old BSD licence. The company that had signed this letter was Caldera, so it was SCO itself, before it changed its name. {/* F-L52 */} Bruce Perens, a well-known programmer who examined the slides, came to this result: the programmers of Linux had the right to use this code. {/* F-L53 */}
 
-As for permission, the code was thirty years old, and it had been given away. In January 2002 a letter that begins "Dear UNIX enthusiasts" had granted everyone the right to "use, modify and distribute" the first seven editions of Unix and 32/V, under the terms of the old BSD licence. It was signed for Caldera, the company that now called itself SCO. {/* F-L52 */} Bruce Perens, who published the first full answer to the slides, concluded that "The Linux developers have a legal right to make use of the code under that license." {/* F-L53 */}
+But SGI had made one real mistake. The licence has a condition: if you copy the code, you must keep the line that says who owns the copyright. {/* F-L52 */} In the file from SGI, this line was missing. It only named SGI. {/* F-L51 */} So remember this rule for your own work. It is very easy to follow, and even a large company forgot it.
 
-One detail is missing from that sentence. The letter has a condition: copies "must retain the above copyright notice". {/* F-L52 */} The file in Linux had SGI's notice and no other. {/* F-L51 */} The rulings behind this article do not deal with these lines, so nobody has decided how much that matters. It is the easiest rule in this article to follow, and even a large company with a review process missed it.
+## To whom does your own work belong?
 
-## What counts as derived
+These 200 lines were only a small part of the accusation. On another slide, SCO claimed more than 1.1 million lines of Linux. {/* F-L53 */} Three large parts were among them: {/* F-L50, F-L53 */}
 
-Those lines were the small claim. On another slide SCO listed 1,549 files and over 1.1 million lines, two thirds of what was new between Linux 2.2 and 2.4. {/* F-L53 */} Among them were JFS, a file system from IBM; XFS, a file system from SGI; and RCU, a way for many processors to read the same data without waiting for each other, from Sequent, a company that IBM had bought. {/* F-L50, F-L53 */}
+- **JFS**, a file system from IBM.
+- **XFS**, a file system from SGI.
+- **RCU**, a method that lets many processors read the same data without waiting for each other. It came from Sequent, a company that IBM had bought.
 
-SCO did not say that AT&T had written these. Its argument was in the contract that companies signed to get the source code of Unix:
+SCO did not say that these parts were copied from Unix. IBM, SGI and Sequent had written them themselves. So how could SCO say that they belonged to Unix?
 
-> Such right to use includes the right to modify such SOFTWARE PRODUCT and to prepare derivative works based on such SOFTWARE PRODUCT, provided the resulting materials are treated hereunder as part of the original SOFTWARE PRODUCT.
+The reason was a sentence in the old contracts. If a company wanted to have the source code of Unix, it had to sign a contract with AT&T. It allowed the company to change Unix and to extend it, but under one condition: {/* F-L49 */}
 
-{/* F-L49 */}
+> ... provided the resulting materials are treated hereunder as part of the original SOFTWARE PRODUCT.
 
-Sequent had added RCU to its own Unix. {/* F-L53 */} So, said SCO, RCU was a derivative work, it had to be treated like Unix itself, and Unix was a secret. When IBM put it into Linux, it "failed to treat Dynix as part of the original System V software". {/* F-L50 */} Dynix was Sequent's Unix.
+In simple words: whatever you make from our Unix must be treated like our Unix. And because the source code of Unix was secret, the new part had to stay secret too.
 
-### Two readings of one contract
+Sequent had first built RCU into its own version of Unix. {/* F-L53 */} So SCO argued: RCU was made from Unix. Therefore it is a **derivative work**, something new that is based on an older work. Therefore it has to be treated like Unix, and IBM should have kept it secret. {/* F-L50 */}
 
-The other side pointed at what was in the files. SGI wrote about XFS:
+### What the others said
 
-> It may be that SCO is taking the position that merely because XFS is also distributed along with IRIX it is somehow subject to the System V license. But if so, this is an absurd position, with no basis either in the license or in common sense.
+SGI and Perens did not agree. They said that you have to look at what is really in the files. If a file contains no code from Unix, it cannot be a derivative work of Unix. It does not matter that somebody once used it together with Unix. SGI called the opinion of SCO "an absurd position". {/* F-L53, F-L54 */}
 
-{/* F-L54 */}
-
-And Perens: "if a work doesn't contain some portion of SCO's copyrighted code, it is not a derived work." SCO's answer to his analysis, as he reports it, was "We own Unix and would know what it looks like". {/* F-L53 */}
-
-IBM had settled this with AT&T on the day it signed, and had it on paper.
+IBM had an even better argument. On the day when it signed the contract, in 1985, it had asked AT&T about exactly this point. This was the answer: {/* F-L49 */}
 
 <DocumentPage
   title="AT&T Technology Systems to IBM"
@@ -102,20 +108,20 @@ PRODUCTS included in any such modification or derivative work
 remains with us.
 `}
   marks={[
-    { text: "owned by you", note: "What IBM writes is IBM’s, even if it was written for AT&T’s Unix." },
-    { text: "remains with us", note: "If a piece of AT&T’s own code is in it, that piece is still AT&T’s." },
+    { text: "owned by you", note: "What IBM writes belongs to IBM, even if it was written for the Unix of AT&T." },
+    { text: "remains with us", note: "If there are parts from AT&T in it, these parts still belong to AT&T." },
   ]}
-  caption="From the letter signed together with IBM’s licence. SCO attached it to its complaint."
+  caption="This is from a letter that both companies signed together with the contract. SCO itself had added it to its complaint."
   source="https://web.archive.org/web/20031004032623/http://www.caldera.com/scosource/ExhibitC.qxd.pdf"
 />
 
-{/* F-L49 */}
+In August 1985, AT&T wrote the same to all the other companies with such a contract. {/* F-L49 */} So SCO could only use one more argument: even if the new parts belong to IBM, IBM had promised to keep them secret.
 
-Half a year later AT&T told all its licensees the same in a newsletter: it "will claim no ownership in the software that they developed", only in its own portion. {/* F-L49 */} SCO's case rested on the other half of the contract, the duty to keep the material secret. A company can own a thing and still have promised not to publish it.
+## A list with 294 items
 
-## 294 items
+A court cannot search through millions of lines itself. In December 2003, it ordered SCO to say exactly which lines were copied. SCO needed two more years for its final list. It had 294 items, and only about a third of them were about code. The others were about "methods and concepts", which means ideas. {/* F-L55 */}
 
-A court cannot compare two systems of seven million lines each unless someone says where to look. In December 2003 it ordered SCO to name its lines. SCO's final list, two years later, had 294 items. About a third were about code, and the rest about "methods and concepts". {/* F-L55 */} IBM objected to 198 of them as too vague, and in June 2006 Judge Brooke Wells decided.
+IBM said that 198 of these items were so unclear that nobody could answer them. In June 2006, the judge, Brooke Wells, decided about this. She explained her decision with an example. Imagine that somebody leaves a shop and is stopped, because they are said to have stolen something: {/* F-L55 */}
 
 <DocumentPage
   title="SCO v. IBM, order on IBM’s motion"
@@ -130,56 +136,75 @@ accused individual a catalog of Neiman Marcus' entire inventory
 and say "it's in there somewhere, you figure it out."
 `}
   marks={[
-    { text: "Neiman Marcus", note: "A chain of expensive department stores." },
+    { text: "Neiman Marcus", note: "This is a chain of expensive shops in America." },
+    { text: "you figure it out", note: "The accused person would have to find out alone what they are supposed to have stolen. This is what SCO expected from IBM." },
   ]}
-  caption="She struck out 187 of the 198 items, and let 11 stand."
+  caption="The judge removed 187 of the 198 items from the case. 11 were allowed to stay."
   source="https://web.archive.org/web/20170705004453/http://www.groklaw.net/article.php?story=20060628203537917"
 />
 
-{/* F-L55 */}
+SCO did not agree. It said that it had shown 450,000 lines, and that IBM knew best what its own programmers had written. {/* F-L55 */} But a second judge, Dale Kimball, checked the decision and confirmed it. {/* F-L55 */}
 
-SCO held that it had done what was asked. It said it had shown 450,000 lines and "hundreds of confidential methods and concepts", and that IBM's engineers knew best what they had contributed. {/* F-L55 */} The judge found the failure "intentional and therefore willful". {/* F-L55 */} Judge Dale Kimball reviewed the whole question afresh, and agreed.
+Be careful with the conclusion. The judges did not say that Linux contains nothing from Unix. You have seen a function that was copied. They said that SCO had three years of time and the source code of IBM, and still could not show what it had told the newspapers.
 
-Be exact about what this means. It does not say that Linux contains nothing from Unix; you have seen a function that did. It says that SCO, after three years and with IBM's source code in hand, had not shown the court what it had told the press.
+## Who owned Unix?
 
-## Who owned Unix
+At the same time, SCO had a bigger problem. It was not clear whether Unix belonged to SCO at all.
 
-By then SCO had a worse problem. AT&T's Unix company, the one that sued Berkeley in <See item="unix-history/bsd-and-the-unix-wars" />, was sold to Novell in 1993. Novell sold its Unix business to Santa Cruz in 1995, and the contract had a list of what was *not* sold: "All copyrights and trademarks, except for the trademarks UNIX and UnixWare". {/* F-L56 */}
+You know the beginning of this story from <See item="unix-history/bsd-and-the-unix-wars" />. In 1993, AT&T sold its Unix company to Novell. Two years later, Novell sold the Unix business to the Santa Cruz Operation. But the contract had a list of things that were *not* sold. This line was on it: {/* F-L56 */}
 
-Novell said so in public in May 2003: "SCO is not the owner of the UNIX copyrights." {/* F-L56 */} SCO had witnesses for the opposite, and good ones. Novell's own chief executive of 1995 testified that his intent had been to "transfer the copyrights". {/* F-L56 */} An amendment of 1996 was unclear enough to argue about.
+> All copyrights and trademarks, except for the trademarks UNIX and UnixWare
 
-It took four decisions. A judge ruled for Novell in 2007, an appeal court said in 2009 that a jury should decide, a jury decided for Novell in March 2010, and the appeal court confirmed it in 2011. {/* F-L56 */} SCO had been bankrupt since September 2007. {/* F-L37 */}
+So according to this contract, the copyright had stayed with Novell. In May 2003, Novell said this in public. {/* F-L56 */} SCO answered that this was a mistake in the contract, and it had a good witness. Robert Frankenberg, who had been the head of Novell in 1995, said that the plan had been to sell the copyrights too. {/* F-L56 */} There was also an addition to the contract from 1996, but it was not clear what it meant.
 
-What remained of the case against IBM was no longer about Linux. It was about whether code from their joint project had gone into AIX. {/* F-L57 */} In 2021 IBM paid the people winding up the company 14.25 million dollars to end it, and they gave up every claim that Linux violates SCO's rights. {/* F-L57 */} None of the rulings behind this article compares the two systems line by line.
+The courts needed four decisions for this question: {/* F-L56 */}
 
-## Who writes Linux now
+1. In 2007, a judge decided for Novell.
+2. In 2009, a higher court said that a jury had to decide this.
+3. In March 2010, the jury decided for Novell.
+4. In 2011, the higher court confirmed it.
 
-SCO was right about one more thing: Linux was no longer only a hobby. In 2007 the news site LWN counted who had written version 2.6.20. "At least 65% of the code" came from people working for companies. Red Hat was first among them with 12.8 percent of the changes, and IBM second with 7.4. At least 7.7 percent came from people in their own time. {/* F-L60 */}
+SCO had no money left at this time. It had been bankrupt since September 2007. {/* F-L37 */}
 
-They worked for competitors, and sent their changes to the same place. The licence makes that safe: whoever distributes an improved kernel has to pass the improvement on. {/* F-G13 */} What each company sells is something else, a computer, a service or a promise. Since November 2017 every one of the 500 fastest supercomputers has run Linux. {/* F-C11 */} In 2019 IBM bought Red Hat, a company whose software anyone may copy, for about 34 billion dollars. {/* F-L61 */}
+The case against IBM continued, but it was not about Linux any more. It was only about code in AIX, the Unix of IBM. {/* F-L57 */} In 2021, IBM paid 14.25 million dollars to end it. In return, all claims against Linux were given up. {/* F-L57 */} In none of the decisions that we read for this article did a court compare Linux and Unix line by line.
+
+## Who writes Linux now?
+
+SCO was right about one more thing: Linux was not only a hobby any more. In 2007, the website LWN counted who had written the changes in one new version of the kernel. At least 65% of the code came from people who did this for their company. Most changes came from Red Hat with 12.8%, and then from IBM with 7.4%. Only 7.7% came from people about whom LWN knew that they did it in their free time. {/* F-L60 */}
+
+Many of these companies are competitors. How can they work together on the same program? The GPL makes it possible. Everybody who passes on an improved kernel must also pass on the source code. So no company can take the work of the others and keep its own work secret. {/* F-G13 */} They earn their money with other things: with computers, with services, or with the promise to help when something does not work.
+
+Since November 2017, all of the 500 fastest computers in the world have used Linux. {/* F-C11 */} In 2019, IBM bought Red Hat for about 34 billion dollars. {/* F-L61 */} Everybody may copy the programs of this company for free.
 
 <CourseTimeline title="Linux in business" item="unix-history/sco-and-linux-in-business" />
 
-## At your prompt
+## What this means for your own programs
 
-American law calls a derivative work one "based upon one or more preexisting works", and lists translations, films of books and abridgments. {/* F-L63 */} It has no word about programs that call each other. The GPL speaks of a work that "contains or is derived from the Program". {/* F-G13 */} For code you write, that comes down to this:
+The law in the United States says that a derivative work is "based upon one or more preexisting works". The examples in the law are translations of books, films that are made from books, and similar things. It does not say anything about programs that work together. {/* F-L63 */} So people who write programs have to look into the licences. These are the four most common cases:
 
-- **You copy code into your file.** Your file is derived from it, whatever you change afterwards. Keep the notice, and follow the licence. This is what SGI's file got wrong.
-- **You link a library into your program.** The Free Software Foundation counts this as one program: parts "designed to run linked together in a shared address space" almost surely are. {/* F-L64 */} Check a library's licence before you build on it.
-- **You run a program from yours.** "Pipes, sockets and command-line arguments are communication mechanisms normally used between two separate programs." {/* F-L64 */} A script that pipes into `grep` does not take on the licence of `grep`.
-- **Your program asks the kernel for something.** The kernel's licence says that system calls do "*not* fall under the heading of 'derived work'". {/* F-L35 */} That was <See item="unix-history/linux-1991" />.
+- **You copy code into your own file.** Then your file is a derivative work, no matter how much you change later. Keep the line with the copyright, and follow the licence. This is what SGI forgot.
+- **You use a library in your program.** The Free Software Foundation, which wrote the GPL, says that the library and your program are then usually one program. {/* F-L64 */} So read the licence of a library before you use it.
+- **Your program starts another program.** For example, your script sends its output through a pipe to `grep`. Then they are normally two separate programs. {/* F-L64 */} The licence of `grep` does not affect your script.
+- **Your program runs on Linux.** Every program uses system calls. The licence of the kernel says clearly that this does not make your program a derivative work. {/* F-L35 */} You know this from <See item="unix-history/linux-1991" />.
 
-The second and third are the Foundation's reading, and it says itself that "This is a legal question, which ultimately judges will decide." {/* F-L64 */}
+For the second and the third case, this is the opinion of the foundation. It says itself that in the end only a judge can decide such a question. {/* F-L64 */} If a lot of money depends on it, ask a lawyer.
 
 <Callout tone="tip" title="Try it">
 
-Some of the code from SCO's slide is on the lab machine. `modinfo` describes a module, a part of the kernel that is loaded when it is needed:
+Some of the parts about which SCO complained are on gull. One is the file system JFS. It is a **module**, which is a part of the kernel that is only loaded when it is needed. The command `modinfo` prints information about a module. With `-F`, you choose what you want to know, here the author and the licence:
 
 ```console
 learner@gull:~$ /sbin/modinfo -F author jfs
 Steve Best/Dave Kleikamp/Barry Arndt, IBM
 learner@gull:~$ /sbin/modinfo -F license jfs
 GPL
+```
+
+So the names of three people from IBM are still stored in this file.
+
+RCU is on gull too, and it is running at this moment. The command `ps -e` lists all processes, and `grep` prints only the lines with `rcu_preempt`:
+
+```console
 learner@gull:~$ ps -e | grep rcu_preempt
    15 ?        00:00:01 rcu_preempt
 ```
@@ -189,25 +214,25 @@ F-L62
 Read on gull (snapshot core-start) with lab/session.mjs on 27 December 2026.
 */}
 
-The authors' employer is part of the file. The last line is RCU at work: a thread of the kernel that waits until every reader is done with the old data.
+This is a small worker inside the kernel. It waits until nobody reads the old data any more, so that the kernel can delete it.
 
 <Terminal />
 
 </Callout>
 
-## Check yourself
+## Check what you remember
 
 <Quiz>
 
-A company adds its own file system to a Unix it has licensed, and later takes the file system out and gives it to Linux. What did SCO say about that file system?
+A company has a licence for Unix. It writes its own file system for this Unix, and later it gives this file system to Linux. What did SCO say about such a case?
 
-<Option feedback="SCO did not say that about JFS, XFS or RCU. It argued from the contract.">AT&T had written part of it</Option>
-<Option correct>It was a derivative work of Unix, so the contract still covered it</Option>
-<Option feedback="Speed was the argument in the complaint, about Linux as a whole.">It was too good to have been written without Unix</Option>
+<Option feedback="SCO did not say this about JFS, XFS or RCU. Everybody knew that other companies had written them.">AT&T had written a part of the file system</Option>
+<Option correct>The file system was made from Unix, so the contract with AT&T was still valid for it</Option>
+<Option feedback="SCO used this argument for Linux as a whole. For the file systems, it used the contract.">The file system was too good to be written without help</Option>
 
 <Explain>
 
-SGI, Perens and AT&T's letter of 1985 read it the other way: what a licensee wrote is the licensee's, and only pieces of AT&T's own code stay AT&T's.
+SGI, Bruce Perens and even AT&T in its letter of 1985 had a different opinion: what a company has written itself belongs to this company. Only the parts that come from AT&T belong to AT&T.
 
 </Explain>
 
@@ -215,15 +240,15 @@ SGI, Perens and AT&T's letter of 1985 read it the other way: what a licensee wro
 
 <Quiz>
 
-You copy a function of twenty lines from a project with a BSD licence into your own program. What do you have to do?
+You find a useful function in a project with a BSD licence. It has twenty lines, and you copy it into your own program. What do you have to do?
 
-<Option feedback="No such number is in the licence, and SGI’s fragments were short too.">Nothing. Twenty lines are too few to matter</Option>
-<Option feedback="That is the GPL’s condition. The BSD licence lets you keep your source.">Publish the source of your program</Option>
-<Option correct>Keep the copyright notice and the licence text with the code</Option>
+<Option feedback="The licence does not contain such a limit. The copied parts in the file from SGI were short too.">Nothing, because twenty lines are too few</Option>
+<Option feedback="This would be the rule of the GPL. With the BSD licence, you may keep your own source code secret.">Publish the source code of your whole program</Option>
+<Option correct>Keep the line about the copyright and the text of the licence with the code</Option>
 
 <Explain>
 
-"Must retain the above copyright notice" is almost the whole price of BSD code. The file in Linux 2.4.21 did not pay it.
+This is nearly everything that the BSD licence asks for. In the file from SGI, exactly this line was missing.
 
 </Explain>
 
@@ -231,15 +256,15 @@ You copy a function of twenty lines from a project with a BSD licence into your 
 
 <Quiz>
 
-What did the courts decide about SCO and Linux?
+What did the courts decide about SCO?
 
-<Option feedback="The rulings do not compare the two systems. One function had in fact been copied.">That Linux contains no code from Unix</Option>
-<Option correct>That SCO did not own the Unix copyrights, and had not said which lines it meant</Option>
-<Option feedback="IBM paid 14.25 million dollars in a settlement, over code in its own Unix.">That IBM had to pay for what it put into Linux</Option>
+<Option feedback="The courts never compared the two systems completely. One function had in fact been copied.">Linux contains no code from Unix</Option>
+<Option correct>SCO did not own the copyright of Unix, and it had not shown clearly what was copied</Option>
+<Option feedback="IBM paid 14.25 million dollars to end the case. At this time, it was only about AIX, the Unix of IBM.">IBM had to pay because it had copied Unix into Linux</Option>
 
 <Explain>
 
-The copyrights had stayed with Novell in 1995. Most of SCO's list was struck out in 2006 because it was too vague to answer.
+The copyright had stayed with Novell in 1995. And most of the items on the list of SCO were removed in 2006, because they were too unclear.
 
 </Explain>
 

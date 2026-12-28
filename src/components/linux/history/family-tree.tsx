@@ -28,7 +28,7 @@ const FAMILIES: { name: string; colour: "blue" | "red" | "green"; systems: Syste
         year: "1993",
         id: "debian",
         packages: ".deb, with apt",
-        said: "Made by volunteers. The machine in this course runs Debian 13.",
+        said: "It is made by volunteers. The machine in this course uses Debian 13.",
         children: [
           {
             name: "Ubuntu",
@@ -36,11 +36,11 @@ const FAMILIES: { name: string; colour: "blue" | "red" | "green"; systems: Syste
             id: "ubuntu",
             like: "debian",
             packages: ".deb, with apt",
-            said: "A company, Canonical, takes Debian’s packages and makes a release every six months.",
-            children: [{ name: "Linux Mint", year: "2006", id: "linuxmint", like: "ubuntu debian", packages: ".deb, with apt", said: "Ubuntu with a desktop of its own, made by a community." }],
+            said: "The company Canonical takes the packages of Debian and publishes a new version every six months.",
+            children: [{ name: "Linux Mint", year: "2006", id: "linuxmint", like: "ubuntu debian", packages: ".deb, with apt", said: "It is Ubuntu with a different desktop, and it is made by volunteers." }],
           },
-          { name: "Raspberry Pi OS", year: "2012", id: "raspbian", like: "debian", packages: ".deb, with apt", said: "Debian for a small computer. It was called Raspbian until 2020. The 32-bit version still says so in this file; the 64-bit version takes its programs from Debian itself." },
-          { name: "Devuan", year: "2017", id: "devuan", like: "debian", packages: ".deb, with apt", said: "Debian without systemd, by people who disagreed with Debian’s decision of 2014." },
+          { name: "Raspberry Pi OS", year: "2012", id: "raspbian", like: "debian", packages: ".deb, with apt", said: "It is Debian for the Raspberry Pi, a small and cheap computer. Until 2020, it was called Raspbian, and the 32-bit version still has this name in its file." },
+          { name: "Devuan", year: "2017", id: "devuan", like: "debian", packages: ".deb, with apt", said: "It is Debian without the program systemd. It was started by people who did not agree when Debian chose systemd in 2014." },
         ],
       },
     ],
@@ -54,7 +54,7 @@ const FAMILIES: { name: string; colour: "blue" | "red" | "green"; systems: Syste
         year: "2003",
         id: "fedora",
         packages: ".rpm, with dnf",
-        said: "The free successor of Red Hat Linux, and the place where Red Hat tries things first.",
+        said: "It is the free system that followed Red Hat Linux. Red Hat tries out new things here first.",
         children: [
           {
             name: "Red Hat Enterprise Linux",
@@ -62,10 +62,10 @@ const FAMILIES: { name: string; colour: "blue" | "red" | "green"; systems: Syste
             id: "rhel",
             like: "fedora",
             packages: ".rpm, with dnf",
-            said: "Sold by subscription and changed slowly. The first version was made from Red Hat Linux, today’s come from Fedora by way of CentOS Stream.",
+            said: "Companies pay for it each year, and it changes very slowly. The first version was made from Red Hat Linux. Today, it is made from Fedora, with a step in between that is called CentOS Stream.",
             children: [
-              { name: "AlmaLinux", year: "2021", id: "almalinux", like: "rhel centos fedora", packages: ".rpm, with dnf", said: "Free of charge, and meant to run whatever runs on RHEL. It took CentOS’s place." },
-              { name: "Rocky Linux", year: "2021", id: "rocky", like: "rhel centos fedora", packages: ".rpm, with dnf", said: "Free of charge, and rebuilt from the sources of RHEL. It took CentOS’s place." },
+              { name: "AlmaLinux", year: "2021", id: "almalinux", like: "rhel centos fedora", packages: ".rpm, with dnf", said: "It costs nothing, and every program for RHEL should run on it too. It is one of the two systems that took the place of CentOS." },
+              { name: "Rocky Linux", year: "2021", id: "rocky", like: "rhel centos fedora", packages: ".rpm, with dnf", said: "It costs nothing, and it is compiled from the source code of RHEL. It is one of the two systems that took the place of CentOS." },
             ],
           },
         ],
@@ -76,10 +76,10 @@ const FAMILIES: { name: string; colour: "blue" | "red" | "green"; systems: Syste
     name: "On their own",
     colour: "green",
     systems: [
-      { name: "Slackware", year: "1993", id: "slackware", packages: "compressed tar archives, with pkgtool", said: "The oldest one still maintained. Its package manager still leaves dependencies to you." },
-      { name: "SUSE and openSUSE", year: "1994", id: "opensuse-leap", like: "suse opensuse", packages: ".rpm, with zypper", said: "From Germany. The company began by selling Slackware in translation. It took the package format from Red Hat, and the rest is its own." },
-      { name: "Arch Linux", year: "2002", id: "arch", packages: ".pkg.tar.zst, with pacman", said: "There are no versions. Every update brings the newest of everything." },
-      { name: "Alpine Linux", year: "2005", id: "alpine", packages: ".apk, with apk", said: "Small, with musl and BusyBox in place of GNU’s library and tools. You meet it inside containers." },
+      { name: "Slackware", year: "1993", id: "slackware", packages: "compressed tar archives, with pkgtool", said: "It is the oldest distribution that is still in development. You still have to find out yourself which other packages a program needs." },
+      { name: "SUSE and openSUSE", year: "1994", id: "opensuse-leap", like: "suse opensuse", packages: ".rpm, with zypper", said: "It comes from Germany. At first, the company sold a translated Slackware. Later it made its own system, which uses the package format of Red Hat." },
+      { name: "Arch Linux", year: "2002", id: "arch", packages: ".pkg.tar.zst, with pacman", said: "It has no version numbers. Whenever you update it, you get the newest version of every program." },
+      { name: "Alpine Linux", year: "2005", id: "alpine", packages: ".apk, with apk", said: "It is very small, because it uses smaller programs in place of the ones from GNU. You will often meet it inside containers." },
     ],
   },
 ];
@@ -129,7 +129,7 @@ export function FamilyTree() {
           </div>
         </div>
       </div>
-      <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">Choose a system. The two lines are from its own file, and the tree is drawn from what each system is made from today. There are hundreds more.</figcaption>
+      <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">Click on a system to read more about it. The lines on the right are from its own file. The tree shows from which other system each one is made today. There are hundreds more.</figcaption>
     </figure>
   );
 }

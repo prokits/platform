@@ -65,13 +65,13 @@
     {
       "slug": "unix-history",
       "title": "History: from Multics to Linux",
-      "summary": "Six articles on where the system you are using came from: Multics and Bell Labs, Berkeley and the lawsuits, GNU, Torvalds's 1991 kernel, the distributions, and the case that claimed Linux was stolen. Read them in order or at any time.",
-      "outcome": "After this chapter you can tell the history of Unix and Linux accurately, with dates and sources, and explain why today's systems look the way they do.",
+      "summary": "Six articles tell where the system that you are using comes from: how Unix was invented at Bell Labs, how a university improved it, why GNU was started, how a student wrote the Linux kernel, and how it became important for big companies. You can read them in any order.",
+      "outcome": "After this chapter, you know who made Unix and Linux, when, and for what reason. You can explain why today's systems look the way they do, and you can recognise some popular stories that are not true.",
       "lessons": [
         {
           "slug": "multics-to-unix",
           "title": "Multics to Unix, 1964 to 1974",
-          "summary": "How a troubled giant project at MIT led two Bell Labs researchers to write a small system on a little-used PDP-7, and what made it different.",
+          "summary": "A large project failed, and two of its researchers wrote a small system on an old computer that hardly anybody used. This article tells how Unix began, and why it has pipes and shows devices as files.",
           "minutes": 18,
           "kind": "article",
           "hardware": false
@@ -79,7 +79,7 @@
         {
           "slug": "bsd-and-the-unix-wars",
           "title": "Berkeley, AT&T and the Unix wars",
-          "summary": "How an antitrust settlement put Unix in universities, how Berkeley rebuilt it, and how a lawsuit nearly stopped free Unix in the early 1990s.",
+          "summary": "The owner of Unix was not allowed to sell it, so universities got it with the source code. This article tells how Berkeley improved it, how programs learned to use the internet, and why it all ended in court.",
           "minutes": 16,
           "kind": "article",
           "hardware": false
@@ -87,7 +87,7 @@
         {
           "slug": "gnu-and-free-software",
           "title": "GNU and free software",
-          "summary": "Richard Stallman's plan for a free Unix, the licence that made it stick, and why by 1991 GNU had almost everything but a kernel.",
+          "summary": "Richard Stallman wanted a complete system that everybody may copy and change. This article tells about the programs that came from this plan, the licence that protects them, and the one part that was still missing in 1991.",
           "minutes": 14,
           "kind": "article",
           "hardware": false
@@ -95,7 +95,7 @@
         {
           "slug": "linux-1991",
           "title": "Linux, 1991 to 1994",
-          "summary": "From a student's post about a hobby kernel to version 1.0: the first release, the name, the GPL, and the argument with Tanenbaum.",
+          "summary": "In 1991, a student wrote that his new system was \"just a hobby\". This article follows Linux from this message to version 1.0, with its first code, its name, its licence, and an argument with a famous professor.",
           "minutes": 18,
           "kind": "article",
           "hardware": false
@@ -103,7 +103,7 @@
         {
           "slug": "distributions",
           "title": "Distributions, from SLS to Ubuntu",
-          "summary": "Why nobody installs a kernel on its own, how Slackware, Debian and Red Hat began, and how the families you meet today grew from them.",
+          "summary": "Nobody installs only a kernel. This article tells how Slackware, Debian, Red Hat and Ubuntu began, what a distribution does for you, and how you find out to which family a system belongs.",
           "minutes": 15,
           "kind": "article",
           "hardware": false
@@ -111,7 +111,7 @@
         {
           "slug": "sco-and-linux-in-business",
           "title": "SCO, IBM and Linux in business",
-          "summary": "How Linux went from hobby to the data centre, and the lawsuit that claimed it contained stolen Unix code.",
+          "summary": "In 2003, a company claimed that Linux contained stolen code. This article tells what was true about it, why IBM paid a billion dollars for a free system, and what you have to know when you use other people's code.",
           "minutes": 13,
           "kind": "article",
           "hardware": false

@@ -32,12 +32,12 @@ const DEBIAN = [
 ];
 /** Installing jq in a clean Debian 13: `wanted` packages are on apt's list, `installed` ones are on the machine. F-D18 */
 const STEPS: { reads: number | null; wanted: number[]; installed: number[]; said: string }[] = [
-  { reads: 0, wanted: [0, 1], installed: [], said: "You asked for jq. It needs libc6, which every system has, and libjq1, which goes on the list." },
-  { reads: 1, wanted: [0, 1, 2], installed: [], said: "apt reads the record of libjq1 in the same way, and finds one more." },
-  { reads: 2, wanted: [0, 1, 2], installed: [], said: "libonig5 needs nothing that is missing. The list is complete, and only now does apt fetch anything." },
-  { reads: null, wanted: [0, 1], installed: [2], said: "The end of the chain goes first, since it can stand alone." },
-  { reads: null, wanted: [0], installed: [2, 1], said: "Then the package that needed it." },
-  { reads: null, wanted: [], installed: [2, 1, 0], said: "jq comes last, and works the first time you start it." },
+  { reads: 0, wanted: [0, 1], installed: [], said: "You want to install jq. apt reads its line Depends. It needs libc6, which is already on every system, and libjq1, which is missing. So apt writes libjq1 on its list." },
+  { reads: 1, wanted: [0, 1, 2], installed: [], said: "Now apt reads the same line for libjq1. This package needs libonig5, which is missing too. So this one also goes on the list." },
+  { reads: 2, wanted: [0, 1, 2], installed: [], said: "libonig5 only needs libc6, and this is already there. Now the list is complete, and apt downloads all three packages." },
+  { reads: null, wanted: [0, 1], installed: [2], said: "libonig5 is installed first, because it does not need any of the other two." },
+  { reads: null, wanted: [0], installed: [2, 1], said: "Then libjq1 is installed. Everything that it needs is there." },
+  { reads: null, wanted: [], installed: [2, 1, 0], said: "jq is installed last. You can start it at once, and it works." },
 ];
 
 const COLUMN = { from: 170, pitch: 154, w: 140, h: 84 };
@@ -64,7 +64,7 @@ export function PackageScene() {
 
   return (
     <Stage
-      title="A program and what it needs"
+      title="Install a program with everything that it needs"
       aspect={640 / 344}
       aspectMobile={640 / 344}
       onReset={() => {
@@ -88,7 +88,7 @@ export function PackageScene() {
           {old ? (
             <>
               <div className="flex flex-col gap-2.5">
-                <p className="text-sm font-semibold text-ink-2">Put on the machine</p>
+                <p className="text-sm font-semibold text-ink-2">Install these packages</p>
                 <div className="flex flex-wrap gap-2.5">
                   {SLACKWARE.map(({ name }, i) => (
                     <button
@@ -111,7 +111,7 @@ export function PackageScene() {
               </div>
               <div>
                 <p className="text-[0.9375rem] font-semibold" aria-live="polite">
-                  {!on.includes(0) ? "xv is not installed." : works ? "xv finds all four files it asks for." : "xv will not start. It asks for four files, and something is missing."}
+                  {!on.includes(0) ? "xv is not installed." : works ? "xv works. All four files that it needs are there." : "xv does not start. It needs these four files, and at least one is missing:"}
                 </p>
                 <ul className="mt-2 grid gap-1.5 font-mono text-[0.8125rem] sm:grid-cols-2">
                   {asks.map(({ file, found }) => (
@@ -128,7 +128,7 @@ export function PackageScene() {
             </>
           ) : (
             <>
-              <div className="min-h-44 sm:min-h-30">
+              <div className="min-h-52 sm:min-h-36">
                 <div className="rounded-lg bg-sunken px-4 py-3 font-mono text-[0.8125rem] leading-relaxed">
                   {STEPS[step].reads !== null ? (
                     <>
@@ -157,7 +157,7 @@ export function PackageScene() {
           )}
         </div>
       }
-      caption={old ? "The descriptions are from the lists on the floppies of Slackware 1.1.2. The four names are in the program xv itself, which is still in the archive." : "The records and the order are those of Debian 13 for 32-bit PCs, on a system that has none of the three."}
+      caption={old ? "The descriptions of the packages are from the disks of Slackware 1.1.2. The names of the four files are stored inside the program xv." : "This is what happens on a Debian 13 on which none of the three packages is installed. The order is the real one."}
     >
       <svg
         viewBox="0 0 640 344"

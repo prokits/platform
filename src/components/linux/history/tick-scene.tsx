@@ -41,7 +41,7 @@ export function TickScene() {
 
   return (
     <Stage
-      title="Two processes, one processor"
+      title="Two processes share one processor"
       aspect={640 / 400}
       aspectMobile={640 / 400}
       onReset={() => {
@@ -65,11 +65,11 @@ export function TickScene() {
             One tick
           </Button>
           <p className="tabular ml-auto text-[0.9375rem] font-semibold text-ink-2">
-            {NAMES[active]} has the processor for {left} more {left === 1 ? "tick" : "ticks"}
+            Process {NAMES[active]} may run for {left} more {left === 1 ? "tick" : "ticks"}
           </p>
         </div>
       }
-      caption={`The scheduler of Linux 0.01, slowed down ${SLOWER} times. The timer ticks ${TICKS_PER_SECOND} times a second and a turn lasts ${TURN} ticks. Here each process prints one letter per tick.`}
+      caption={`This is how Linux 0.01 changed between processes, ${SLOWER} times slower than in reality. The clock ticks ${TICKS_PER_SECOND} times in each second, and a turn takes ${TURN} ticks. In this scene, the running process prints one letter in each tick.`}
     >
       <svg viewBox="0 0 640 400" className="block size-full" role="img" aria-label={`Process ${NAMES[active]} has the processor. The screen shows runs of the letters A and B, one run for each turn.`}>
         <Slab x={30} y={296} w={580} h={72} />

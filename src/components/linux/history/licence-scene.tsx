@@ -13,14 +13,14 @@ type Use = "keeps" | "sells" | "serves";
 /** What the customer ends up with, and the words of the licence that settle it. F-U59, F-G13, F-G14 */
 const OUTCOMES: Record<Licence, Record<Use, { program: boolean; source: boolean; rights: boolean; words: string; said: string }>> = {
   bsd: {
-    keeps: { program: false, source: false, rights: false, words: "Redistribution and use in source and binary forms, with or without modification, are permitted", said: "Use needs no more permission than this. Nobody outside has a copy." },
-    sells: { program: true, source: false, rights: false, words: "Redistribution and use in source and binary forms, with or without modification, are permitted", said: "The company may sell the binary alone, under terms of its own. It has to repeat your copyright notice and the licence, and no more." },
-    serves: { program: false, source: false, rights: false, words: "Redistribution and use in source and binary forms, with or without modification, are permitted", said: "The customer uses the program over a network and never has a copy of it." },
+    keeps: { program: false, source: false, rights: false, words: "Redistribution and use in source and binary forms, with or without modification, are permitted", said: "The company may use the program and change it. Nobody outside the company gets a copy, so nothing else happens." },
+    sells: { program: true, source: false, rights: false, words: "Redistribution and use in source and binary forms, with or without modification, are permitted", said: "The company may sell only the finished program, without the source code, and with its own rules. It only has to include your name and the text of the licence." },
+    serves: { program: false, source: false, rights: false, words: "Redistribution and use in source and binary forms, with or without modification, are permitted", said: "The program runs on the computers of the company. The customers use it in their browser and never get a copy." },
   },
   gpl: {
-    keeps: { program: false, source: false, rights: false, words: "Activities other than copying, distribution and modification are not covered by this License", said: "A company may change the program for itself and tell nobody. The licence starts to ask for something when a copy goes out." },
-    sells: { program: true, source: true, rights: true, words: "to be licensed as a whole at no charge to all third parties under the terms of this License", said: "The changed program as a whole is under the GPL. Whoever gets the binary can have the source, changes included, and may pass both on." },
-    serves: { program: false, source: false, rights: false, words: "Activities other than copying, distribution and modification are not covered by this License", said: "No copy goes out, so version 2 of the GPL asks for nothing. A later licence, the Affero GPL, was written for this case." },
+    keeps: { program: false, source: false, rights: false, words: "Activities other than copying, distribution and modification are not covered by this License", said: "The company may change the program for itself and does not have to tell anybody. The conditions only begin when it gives a copy to somebody else." },
+    sells: { program: true, source: true, rights: true, words: "to be licensed as a whole at no charge to all third parties under the terms of this License", said: "The whole program must stay under the GPL, and the changes too. Every customer can get the source code, and may give it to other people." },
+    serves: { program: false, source: false, rights: false, words: "Activities other than copying, distribution and modification are not covered by this License", said: "The program runs on the computers of the company, and nobody gets a copy. So the GPL does not ask for anything. Later, another licence was written for this case, the Affero GPL." },
   },
 };
 
@@ -29,9 +29,9 @@ const LICENCES = [
   { value: "gpl" as const, label: "GPL" },
 ];
 const USES = [
-  { value: "keeps" as const, label: "Keeps it" },
-  { value: "sells" as const, label: "Sells it" },
-  { value: "serves" as const, label: "Runs it online" },
+  { value: "keeps" as const, label: "keeps it" },
+  { value: "sells" as const, label: "sells it" },
+  { value: "serves" as const, label: "runs it online" },
 ];
 
 /** One program, two licences, three things a company may do with it: what reaches the customer. */
@@ -42,7 +42,7 @@ export function LicenceScene() {
 
   return (
     <Stage
-      title="Follow a copy"
+      title="What does the customer get?"
       aspect={640 / 224}
       aspectMobile={640 / 224}
       onReset={() => {
@@ -53,31 +53,31 @@ export function LicenceScene() {
       controls={
         <div className="flex flex-col gap-5">
           <div className="flex flex-wrap gap-x-6 gap-y-4">
-            <Choice label="Your licence">
+            <Choice label="You publish your program under">
               <Segmented aria-label="Your licence" value={licence} onChange={setLicence} options={LICENCES} />
             </Choice>
-            <Choice label="The company changes the program, and then">
+            <Choice label="The company changes the program and">
               <Segmented aria-label="What the company does with the changed program" value={use} onChange={setUse} options={USES} />
             </Choice>
           </div>
           <div className="grid gap-x-8 gap-y-4 sm:grid-cols-[auto_minmax(0,1fr)]">
             <div>
-              <p className="text-sm font-semibold text-ink-3">The customer has</p>
+              <p className="text-sm font-semibold text-ink-3">The customer gets</p>
               <ul className="mt-1.5 flex flex-col gap-1 text-[0.9375rem]">
                 <Has yes={program}>the program</Has>
-                <Has yes={source}>its source, with the changes</Has>
-                <Has yes={rights}>your permission to copy it</Has>
+                <Has yes={source}>the source code with the changes</Has>
+                <Has yes={rights}>the permission to copy it</Has>
               </ul>
             </div>
-            <div className="min-h-48 sm:min-h-43">
-              <p className="text-sm font-semibold text-ink-3">The words that settle it</p>
+            <div className="min-h-52 sm:min-h-44">
+              <p className="text-sm font-semibold text-ink-3">What the licence says about it</p>
               <p className="mt-1.5 border-l-4 border-line-strong pl-3 font-mono text-[0.8125rem] leading-relaxed">{words}</p>
               <p className="mt-2.5 text-[0.9375rem] leading-relaxed text-ink-2">{said}</p>
             </div>
           </div>
         </div>
       }
-      caption="The licences are the BSD licence as it has been since 1999 and version 2 of the GPL. This is how they are generally read, and not legal advice."
+      caption="This scene uses the BSD licence in its form since 1999, and version 2 of the GPL. It shows how these licences are usually understood. It is not legal advice."
     >
       <svg
         viewBox="0 36 640 224"

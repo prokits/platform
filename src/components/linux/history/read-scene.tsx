@@ -14,30 +14,30 @@ export function ReadScene() {
           picture={<LinuxPicture />}
           steps={[
             <>
-              The program puts 3, the number of <Code>read</Code>, in a register and traps into the kernel.
+              Your program wants to read a file. The system call <Code>read</Code> has the number 3, so it hands over this number, and the kernel takes over.
             </>,
             <>
-              <Code>system_call</Code> looks the number up and calls <Code>sys_read</Code>, which calls <Code>file_read</Code>.
+              The function <Code>system_call</Code> looks into the table and calls <Code>sys_read</Code>. This function calls <Code>file_read</Code>.
             </>,
             <>
-              <Code>bread</Code> finds the block in the buffer cache. Only if it is not there does it ask the disk driver, <Code>hd.c</Code>.
+              <Code>bread</Code> looks if this part of the file is already in the memory. If it is not, it calls the driver of the disk, <Code>hd.c</Code>.
             </>,
-            <>Each function returns to the one that called it, and the program has its bytes.</>,
+            <>Each function gives its result back to the function that has called it. At the end, your program has the data.</>,
           ]}
         />
         <Side
-          title="MINIX, as Tanenbaum describes it"
+          title="MINIX"
           picture={<MinixPicture />}
           steps={[
-            <>The program sends the file system a message: read this file.</>,
-            <>The file system is a process of its own. It sends the disk driver a message: get this block.</>,
-            <>The driver, also a process, though inside the kernel, replies when the block has come.</>,
-            <>The file system replies to the program, which can now go on.</>,
+            <>Your program sends a message to the file system: please read this file.</>,
+            <>The file system is a separate process. It sends a message to the driver of the disk: please get this part of the disk.</>,
+            <>The driver is a process too, but it is inside the kernel. When it has the data, it sends an answer to the file system.</>,
+            <>The file system sends an answer to your program. Now your program can continue.</>,
           ]}
         />
       </div>
       <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">
-        One <code className="font-mono">read</code> of a file, when the block is not in memory yet. In Linux, functions call each other inside one program. In MINIX, every step is a message, and the processor passes to another process each time. The memory manager is there too, but a read does not need it.
+        A program reads a part of a file that is not in the memory yet. In Linux, all the functions are inside one big program. In MINIX, every step is a message to another process. The memory manager is also a separate process there, but it is not needed for reading.
       </figcaption>
     </figure>
   );
