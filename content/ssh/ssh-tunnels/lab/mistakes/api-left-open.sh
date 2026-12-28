@@ -1,5 +1,5 @@
-# fails at: gull: the API is still closed to the network
-# First the API was opened, then the tunnel was made, and nobody has closed the API again.
+# fails at: gull: the network cannot reach the API
+# Somebody opened the API to the network first, then made the tunnel, and forgot to close the API again.
 sed -i 's/^api_listen.*/api_listen = 0.0.0.0:8080/' /etc/station/station.conf
 printf '[Service]\nIPAddressAllow=10.20.0.0/24\n' > /etc/systemd/system/station-api.service.d/network.conf
 systemctl daemon-reload

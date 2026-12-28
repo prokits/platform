@@ -1,5 +1,5 @@
-# fails at: desk: it is for `learner` alone, and for a day at most
-# Without -V a certificate has no end. Everything works, and goes on working when the laptop is gone.
+# fails at: desk: the certificate is only for `learner`, and only for one day
+# Without -V, a certificate never expires. Everything works, but it also works after the laptop is stolen.
 # on: desk
 as "$L" mkdir -m 700 "$HOME_L/ca" && cd "$HOME_L/ca"
 as "$L" ssh-keygen -q -t ed25519 -N '' -f user_ca

@@ -1,5 +1,5 @@
-# fails at: desk: `~/.ssh/config` knows a way to mast
-# gull made a router: desk gets to mast without a login on gull, and so could every other computer.
+# fails at: desk: `~/.ssh/config` contains an entry for mast
+# gull was made a router, so desk reaches mast without a login on gull. So could every other computer.
 sysctl -qw net.ipv4.ip_forward=1
 nft add table ip leak
 nft add chain ip leak out '{ type nat hook postrouting priority srcnat; }'

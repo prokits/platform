@@ -1,5 +1,5 @@
-# fails at: Two snapshots of `/var/lib/station`, each one complete
-# The archive by root, the snapshots by learner: every reading is learner's.
+# fails at: There are two complete snapshots of `/var/lib/station`
+# root has made the archive, but learner has made the snapshots. So all readings belong to learner.
 install -d -m 755 /srv/archive/backup
 cd /srv/archive/backup
 (umask 077; tar --acls -czf etc.tar.gz /etc /srv/team)

@@ -1,5 +1,5 @@
-# fails at: desk: 127.0.0.1:8080 leads to gull's API
-# Two forwarders in place of one tunnel. It works, for everybody on the network, and anybody on the way can read it.
+# fails at: desk: the tunnel to the API of gull is open
+# Two socat programs instead of a tunnel. It works, but the data is not encrypted, and the port on gull is open to everybody.
 systemd-run --scope -q --slice=user.slice --uid="$L" \
   socat TCP-LISTEN:8080,bind=10.20.0.2,fork,reuseaddr TCP:127.0.0.1:8080 > /dev/null 2>&1 < /dev/null &
 wait_for 5 nc -z 10.20.0.2 8080

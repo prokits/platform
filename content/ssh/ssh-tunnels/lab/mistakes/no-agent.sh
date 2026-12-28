@@ -1,5 +1,5 @@
-# fails at: desk: `ssh mast` logs in on mast
-# A key with a passphrase, and no agent. The learner types the passphrase each time, and the check cannot.
+# fails at: desk: `ssh mast` logs in to mast
+# The key has a passphrase, and there is no agent. The check cannot type the passphrase.
 tell MAST "$(cat /etc/ssh/ssh_known_hosts)"
 # on: desk
 echo "$MAST" >> "$HOME_L/.ssh/known_hosts"

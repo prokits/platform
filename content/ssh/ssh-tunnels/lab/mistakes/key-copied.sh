@@ -1,5 +1,5 @@
-# fails at: gull: your private key is not there
-# The key was taken along to gull, so that `ssh mast` works from there. The rest is as it should be.
+# fails at: gull: there is no private key
+# The private key was copied to gull, so that `ssh mast` works there. Everything else is right.
 tell MAST "$(cat /etc/ssh/ssh_known_hosts)"
 # on: desk
 echo "$MAST" >> "$HOME_L/.ssh/known_hosts"

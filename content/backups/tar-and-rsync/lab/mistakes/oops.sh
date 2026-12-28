@@ -1,5 +1,5 @@
-# fails at: Two snapshots of `/var/lib/station`, each one complete
-# Practised on the real thing: a line behind an old day, in both snapshots at once.
+# fails at: There are two complete snapshots of `/var/lib/station`
+# Somebody has added a line to an old file in one snapshot. Both snapshots share this file.
 install -d -m 700 /srv/archive/backup /srv/archive/backup/snapshots
 cd /srv/archive/backup
 tar --acls -czf etc.tar.gz /etc /srv/team

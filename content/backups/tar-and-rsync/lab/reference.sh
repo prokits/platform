@@ -1,15 +1,17 @@
-# Everything lies in one directory that only root may enter. The files in the snapshots still belong to station, and with
-# this it cannot get at them.
+# Only root can open this directory. The files in the snapshots belong to the user station, as the originals do, but station
+# cannot reach them there.
 backup=/srv/archive/backup
 install -d -m 700 $backup $backup/snapshots
 cd $backup || exit 1
 
-# --acls, and --xattrs for what else hangs on a file. The archive is for root alone too, wherever it goes later.
+# --acls stores the ACLs, and --xattrs the extended attributes. The archive itself also gets the mode 600, so that it is
+# still protected if somebody moves it to another directory. The exit status 1 only means that a file has changed meanwhile.
 file=etc-and-team-$(date +%F).tar.gz
 (umask 077 && tar --acls --xattrs -czf "$file" -C / etc srv/team) || [ $? -le 1 ] || exit 1
 chmod 600 "$file"
 
-# Two snapshots, eleven seconds apart, so that a new reading lies between them. The second one starts from the first.
+# Two snapshots with a pause of eleven seconds, so that there is a new reading between them. The second snapshot gets hard
+# links to all files of the first one that have not changed.
 cd snapshots || exit 1
 first=$(date +%F-%H%M%S)
 rsync -aAX --delete /var/lib/station/ "$first/" || exit 1

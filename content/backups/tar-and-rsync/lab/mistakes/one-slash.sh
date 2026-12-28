@@ -1,5 +1,5 @@
-# fails at: What is the same in both is there once
-# Once with a slash behind the source and once without.
+# fails at: The snapshots share the files that have not changed
+# The path /var/lib/station ends with a slash the first time, but not the second time.
 install -d -m 700 /srv/archive/backup /srv/archive/backup/snapshots
 cd /srv/archive/backup
 tar --acls -czf etc.tar.gz /etc /srv/team

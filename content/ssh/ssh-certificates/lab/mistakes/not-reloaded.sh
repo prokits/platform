@@ -1,6 +1,6 @@
 # fails at: `ssh gull` logs in with both certificates
-# Every file is right, and sshd has not read them. In the terminal `ssh gull` still works, because it goes through a
-# connection that was opened before.
+# All files are right, but sshd has not read them. In the terminal, `ssh gull` still works, because it uses a connection that
+# was opened before.
 tell HOST_KEY "$(cat /etc/ssh/ssh_host_ed25519_key.pub)"
 # on: desk
 as "$L" mkdir -m 700 "$HOME_L/ca" && cd "$HOME_L/ca"

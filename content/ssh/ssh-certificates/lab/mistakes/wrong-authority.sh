@@ -1,5 +1,5 @@
-# fails at: desk: `known_hosts` has the authority, and not gull's own key
-# The public half of the authority for people went into known_hosts, and that of the one for hosts belongs there.
+# fails at: desk: `known_hosts` contains the authority, and not the host key of gull
+# The public key of the authority for people is in known_hosts, but the one for hosts belongs there.
 tell HOST_KEY "$(cat /etc/ssh/ssh_host_ed25519_key.pub)"
 # on: desk
 as "$L" mkdir -m 700 "$HOME_L/ca" && cd "$HOME_L/ca"

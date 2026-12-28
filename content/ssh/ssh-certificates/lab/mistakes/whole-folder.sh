@@ -1,5 +1,5 @@
-# fails at: gull: the authority's private half is not there
-# `scp -r ca gull:` brings the public half over, and the private one with it. Everything works.
+# fails at: gull: the private key of the authority is not there
+# `scp -r ca gull:` also copies the private key of the authority. Everything works.
 # on: desk
 as "$L" mkdir -m 700 "$HOME_L/ca" && cd "$HOME_L/ca"
 as "$L" ssh-keygen -q -t ed25519 -N '' -f user_ca

@@ -1,5 +1,5 @@
-# fails at: desk: it is for `learner` alone, and for a day at most
-# The certificate from the experiment in the lesson was never replaced by a good one.
+# fails at: desk: the certificate is only for `learner`, and only for one day
+# The certificate from the experiment in the lesson was never replaced with a new one.
 # on: desk
 as "$L" mkdir -m 700 "$HOME_L/ca" && cd "$HOME_L/ca"
 as "$L" ssh-keygen -q -t ed25519 -N '' -f user_ca

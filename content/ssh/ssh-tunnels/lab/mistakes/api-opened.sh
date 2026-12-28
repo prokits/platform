@@ -1,5 +1,5 @@
-# fails at: desk: 127.0.0.1:8080 leads to gull's API
-# The API open to the whole network, sandbox and all, in place of a tunnel.
+# fails at: desk: the tunnel to the API of gull is open
+# The API is open to the whole network, and there is no tunnel.
 sed -i 's/^api_listen.*/api_listen = 0.0.0.0:8080/' /etc/station/station.conf
 printf '[Service]\nIPAddressAllow=10.20.0.0/24\n' > /etc/systemd/system/station-api.service.d/network.conf
 systemctl daemon-reload

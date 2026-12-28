@@ -178,8 +178,8 @@ export const course: Course = {
       lessons: [
         { slug: "ssh-basics", title: "How SSH works", summary: "Log in to a server over the network, check its host key before you trust it, and see what SSH encrypts and what an attacker on the way can do.", minutes: 20 },
         { slug: "ssh-keys", title: "Keys, agents and client configuration", summary: "Log in with a key instead of a password, let an agent remember it, find out why a server does not accept a key, and save the settings for each server in a file.", minutes: 20, kind: "lab" },
-        { slug: "ssh-tunnels", title: "Port forwarding and jump hosts", summary: "Reach a service that listens only on localhost through a tunnel, and hop through a bastion with ProxyJump.", minutes: 15, kind: "lab" },
-        { slug: "ssh-certificates", title: "SSH certificates", summary: "Run a small SSH certificate authority, sign user and host keys, and see why certificates scale where authorized_keys does not.", minutes: 14, kind: "lab" },
+        { slug: "ssh-tunnels", title: "Port forwarding and jump hosts", summary: "Reach a service that only listens on 127.0.0.1 through an SSH tunnel, log in to a computer behind a server with a jump host, and find and close forgotten tunnels.", minutes: 20, kind: "lab" },
+        { slug: "ssh-certificates", title: "SSH certificates", summary: "Create a small certificate authority for SSH, sign your own key and the host key of a server, and find out why certificates save work when there are many people and servers.", minutes: 20, kind: "lab" },
         { slug: "file-transfer", title: "Copying files: scp, sftp and rsync", summary: "Copy files between computers with scp, keep a copy of a directory up to date with rsync, and write a script that does this without asking a question.", minutes: 20, kind: "lab" },
       ],
     },
@@ -212,11 +212,11 @@ export const course: Course = {
     {
       slug: "backups",
       title: "Backups and recovery",
-      summary: "Learn from backups that failed, back up with tar, rsync and restic, restore files with their owners and permissions, and schedule backups that report their own failures.",
-      outcome: "After this chapter you can decide what to back up, make and verify backups with tar, rsync and restic, restore exactly what was lost, and run backups unattended with retention and alerts.",
+      summary: "Learn from backups that failed, back up a server with tar, rsync and restic, bring back files with their owners and permissions, and let backups run every night and report when they fail.",
+      outcome: "After this chapter you can decide what to back up, make backups with tar, rsync and restic and test them, restore exactly what was lost, and run backups every night that tell you when they fail.",
       lessons: [
         { slug: "backup-failures", title: "Backups that failed", summary: "GitLab had five kinds of backups, and none of them was ready when it was needed. This article looks at real cases in which backups failed, and ends with the questions that you should ask about your own.", minutes: 13, kind: "article" },
-        { slug: "tar-and-rsync", title: "Backups with tar and rsync", summary: "Make archives that keep owners, permissions and ACLs, and daily snapshots with rsync and hard links.", minutes: 15, kind: "lab" },
+        { slug: "tar-and-rsync", title: "Backups with tar and rsync", summary: "Make archives with tar that keep owners, permissions and ACLs, test a backup by unpacking and comparing it, and make daily snapshots with rsync that store unchanged files only once.", minutes: 20, kind: "lab" },
         { slug: "restic", title: "Encrypted, deduplicated backups with restic", summary: "Make encrypted backups that take little space and are stored on a second computer, so that somebody who breaks into the server cannot delete them.", minutes: 20, kind: "lab" },
         { slug: "restore", title: "Restoring files, directories and settings", summary: "Find out what an accident has destroyed, choose the right backup for each file, and bring back a file, a directory with its owners and permissions, and the settings of a website.", minutes: 20, kind: "lab" },
         { slug: "scheduled-backups", title: "Scheduled backups that report failure", summary: "Run backups from a timer, raise an alert when one fails, and copy data that is being written without catching it half-written.", minutes: 15, kind: "lab" },

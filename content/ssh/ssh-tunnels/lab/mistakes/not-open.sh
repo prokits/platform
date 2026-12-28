@@ -1,5 +1,5 @@
-# fails at: desk: 127.0.0.1:8080 leads to gull's API
-# Everything is written down, and no tunnel has been started.
+# fails at: desk: the tunnel to the API of gull is open
+# The entries are right, but nobody has opened the tunnel.
 tell MAST "$(cat /etc/ssh/ssh_known_hosts)"
 # on: desk
 echo "$MAST" >> "$HOME_L/.ssh/known_hosts"

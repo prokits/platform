@@ -1,5 +1,5 @@
 # fails at: desk: your key has a certificate
-# The public half was copied beside the authority and signed there. ssh does not look for a certificate in that folder.
+# The public key was copied into the directory of the authority and signed there. ssh does not look for a certificate there.
 # on: desk
 as "$L" mkdir -m 700 "$HOME_L/ca" && cd "$HOME_L/ca"
 as "$L" ssh-keygen -q -t ed25519 -N '' -f user_ca

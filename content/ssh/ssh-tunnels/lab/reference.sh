@@ -1,20 +1,20 @@
 # on: desk
-# A key that a script can use. If yours has a passphrase and an agent holds it, it stays as it is.
+# This script needs a key that it can use without typing a passphrase. If your agent has your key, the key stays as it is.
 key_for_reference
 tell PUBLIC "$(cat "$HOME_L/.ssh/id_ed25519.pub")"
 
 # on: gull
 let_in "$PUBLIC"
 
-# mast has written its host key down here, for everybody on gull.
+# The host key of mast is stored here for all users of gull.
 tell MAST "$(grep '^mast' /etc/ssh/ssh_known_hosts)"
 
 # on: desk
 config=$HOME_L/.ssh/config
 known=$HOME_L/.ssh/known_hosts
 
-# Two entries, above what is there: the first value counts. The tunnel has a name of its own, so that a plain `ssh gull`
-# opens no port. ExitOnForwardFailure: without its port this connection is of no use.
+# Write the two entries at the beginning of the file, because ssh uses the first value that it finds. The tunnel gets its own
+# name, so that a normal `ssh gull` does not open a port. With ExitOnForwardFailure, ssh ends if it cannot open the port.
 cp -p "$config" "$config.old"
 as "$L" tee "$config" > /dev/null <<ENTRIES
 Host mast
@@ -30,14 +30,14 @@ Host gull-api
 $(cat "$config.old")
 ENTRIES
 
-# mast's host key, compared by nobody but copied from gull, which desk knows.
+# Store the host key of mast on desk, so that ssh does not have to ask about it. It was copied from gull.
 as "$L" ssh-keygen -F mast > /dev/null || as "$L" tee -a "$known" <<< "$MAST" > /dev/null
 
-# What still holds port 8080, whatever it is. A shared connection ends with all its tunnels.
+# End everything that still uses port 8080 on desk. A shared connection ends together with all its tunnels.
 as "$L" ssh -O exit gull 2> /dev/null
 for pid in $(ss -Htlnp 'sport = 8080' | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u); do kill "$pid"; done
 sleep 0.5
 
-# The tunnel. -N: no command, -f: go to the background after the login.
+# Open the tunnel. -N does not start a shell on gull, and -f continues in the background after the login.
 with_agent ssh -o BatchMode=yes -fN gull-api > /dev/null 2>&1 < /dev/null
 ss -tlnp 'sport = 8080'

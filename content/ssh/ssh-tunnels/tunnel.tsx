@@ -21,26 +21,26 @@ const kinds: { value: Kind; label: string }[] = [{ value: "L", label: "-L" }, { 
 const targets: { value: Target; label: string }[] = [{ value: "127.0.0.1", label: "127.0.0.1" }, { value: "gull", label: "gull" }, { value: "mast", label: "mast" }];
 const ports: { value: Port; label: string }[] = [{ value: "22", label: "22" }, { value: "80", label: "80" }, { value: "8080", label: "8080" }];
 
-/** Who listens where, and what they give out: [in the picture, in the text]. */
+/** Which program listens on which port: [its name in the picture, the sentence below it]. */
 const programs: Record<Computer, Partial<Record<Port, [string, string]>>> = {
-  desk: { "22": ["sshd", "`sshd` answers: a login on desk."] },
-  gull: { "22": ["sshd", "`sshd` answers: a login on gull."], "80": ["page", "nginx answers with the station's page."], "8080": ["API", "The station's API answers."] },
-  mast: { "22": ["sshd", "`sshd` answers: a login on mast."], "80": ["battery", "The web service answers with the state of the battery."] },
+  desk: { "22": ["sshd", "The SSH server of desk answers, so you could log in to desk."] },
+  gull: { "22": ["sshd", "The SSH server of gull answers, so you could log in to gull."], "80": ["page", "nginx answers with the page of the station."], "8080": ["API", "The API of the station answers."] },
+  mast: { "22": ["sshd", "The SSH server of mast answers, so you could log in to mast."], "80": ["battery", "The web service of mast answers with the state of its battery."] },
 };
 
 function follow(kind: Kind, target: Target, port: Port): Way {
   const [opens, connects]: Computer[] = kind === "L" ? ["desk", "gull"] : ["gull", "desk"];
   const to = target === "127.0.0.1" ? connects : target;
-  if (to === "mast" && connects === "desk") return { opens, connects, to: null, result: "desk does not know the name `mast`, and has no way there." };
+  if (to === "mast" && connects === "desk") return { opens, connects, to: null, result: "Nobody answers, because desk does not know the name `mast`, and it cannot reach this computer." };
   const found = programs[to][port];
-  if (target === "gull" && port === "8080") return { opens, connects, to, result: "Refused. The API listens on 127.0.0.1 alone, and gull's name leads to another address." };
-  if (!found) return { opens, connects, to, result: `Refused. Nobody listens on port ${port} of ${to}.` };
+  if (target === "gull" && port === "8080") return { opens, connects, to, result: "The connection is refused. The API only listens on 127.0.0.1, but the name `gull` leads to another address of gull." };
+  if (!found) return { opens, connects, to, result: `The connection is refused, because no program listens on port ${port} of ${to}.` };
   return { opens, connects, to, who: found[0], result: found[1] };
 }
 
 const goals = [
-  { id: "L 127.0.0.1 8080", text: "On desk, read gull's API" },
-  { id: "L mast 80", text: "On desk, read mast's battery" },
+  { id: "L 127.0.0.1 8080", text: "On desk, read the API of gull" },
+  { id: "L mast 80", text: "On desk, read the battery of mast" },
   { id: "R 127.0.0.1 22", text: "On gull, log in to desk" },
 ];
 
@@ -107,7 +107,7 @@ function Choice<T extends string>({ title, options, value, onChange }: { title: 
   );
 }
 
-/** One tunnel between desk and gull: which computer opens the port, which one makes the last connection, and who answers. */
+/** One tunnel between desk and gull: on which computer the port is opened, which computer connects to the destination, and who answers. */
 export function Tunnel() {
   const [kind, setKind] = useState<Kind>("L");
   const [target, setTarget] = useState<Target>("127.0.0.1");
@@ -126,13 +126,13 @@ export function Tunnel() {
   return (
     <div className="min-w-0" data-enter-passthrough>
       <Gate done={goals.every(({ id }) => reached.includes(id))} hint="Find a tunnel for each of the three goals." />
-      <Stage title="One tunnel" aspect="auto" backdrop="plain" controlColumns={1} className={cn("@container/tunnel", labControls)}
-        status={way.who ? { tone: "green", text: "Somebody answers" } : { tone: "red", text: "Nobody answers" }}
+      <Stage title="An SSH tunnel" aspect="auto" backdrop="plain" controlColumns={1} className={cn("@container/tunnel", labControls)}
+        status={way.who ? { tone: "green", text: "There is an answer" } : { tone: "red", text: "There is no answer" }}
         controls={
           <div className="flex flex-wrap gap-x-6 gap-y-4">
-            <Choice title="Kind" options={kinds} value={kind} onChange={(value) => choose({ kind: value })} />
+            <Choice title="Option" options={kinds} value={kind} onChange={(value) => choose({ kind: value })} />
             <Choice title="Address" options={targets} value={target} onChange={(value) => choose({ target: value })} />
-            <Choice title="Port there" options={ports} value={port} onChange={(value) => choose({ port: value })} />
+            <Choice title="Port" options={ports} value={port} onChange={(value) => choose({ port: value })} />
           </div>
         }>
         <div className="grid gap-3 px-3 pt-4 pb-4 sm:px-5">
@@ -154,11 +154,15 @@ export function Tunnel() {
             ssh -fN -{kind} <span className="text-accent">9000</span>:<span className={way.who ? "text-green" : "text-red"}>{target}:{port}</span> gull
           </p>
           <Picture way={way} port={port} />
-          <div role="status" className="min-h-[7.75rem] text-[0.9375rem] leading-relaxed @min-[28rem]/tunnel:min-h-[4.75rem]">
-            <p>
-              <strong>{way.opens}</strong> opens port 9000. What comes in there goes through SSH to <strong>{way.connects}</strong>, and{" "}
-              <strong>{way.connects}</strong> {way.to ? "connects" : "should connect"} to {target}, port {port}{target === "127.0.0.1" || way.to === way.connects ? ", on itself" : ""}. <CodeText text={way.result} />
-            </p>
+          <div role="status" className="min-h-[12.5rem] text-[0.9375rem] leading-relaxed @min-[28rem]/tunnel:min-h-[8.5rem]">
+            <ol className="grid list-decimal gap-1 pl-5">
+              <li>Port 9000 is opened on <strong>{way.opens}</strong>.</li>
+              <li>Everything that arrives there is sent to <strong>{way.connects}</strong> through SSH.</li>
+              <li>
+                Then <strong>{way.connects}</strong> {way.to ? "connects" : "tries to connect"} to port {port} of {target}.{target === "127.0.0.1" && ` This address leads back to ${way.connects} itself.`}
+              </li>
+            </ol>
+            <p className={cn("mt-2 font-semibold", way.who ? "text-green" : "text-red")}><CodeText text={way.result} /></p>
           </div>
         </div>
       </Stage>

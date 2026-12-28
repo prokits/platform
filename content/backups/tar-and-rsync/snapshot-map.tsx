@@ -34,21 +34,19 @@ const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.
 
 function about(file: File) {
   const names = list(file.names.map((name) => `\`${name}\``));
-  const one = `Inode ${file.inode}, ${size(file.blocks * 512)} on the disk. `;
-  if (file.links > 1) return one + `It has ${file.links} names: ${names}.${file.written ? " Somebody has written to it since it was made, and every one of them shows it." : ""}`;
-  return one + `Its only name is ${names}.${file.written ? " Somebody has written to it since it was made." : ""}`;
+  const one = `The file with the inode number ${file.inode} needs ${size(file.blocks * 512)} on the disk. `;
+  if (file.links > 1) return one + `It has ${file.links} names: ${names}.${file.written ? " Somebody has changed this file in place, so you see the change under each of these names." : ""}`;
+  return one + `It has only one name: ${names}.${file.written ? " Somebody has changed this file in place." : ""}`;
 }
 
 function summary(days: Day[], dirs: string[]) {
-  if (dirs.length === 1) return `One directory is left, and it has all ${days.length} days.`;
-  const written = days.filter(inPlace).map((day) => `\`${day.name}\``);
+  if (dirs.length === 1) return `Only one directory is left. It still contains all ${days.length} days.`;
+  const names = days.filter(inPlace).map((day) => `\`${day.name}\``);
   const fresh = days.find(replaced);
-  const place = `${list(written)} ${written.length > 1 ? "were" : "was"} written in place.`;
-  if (written.length && fresh) return `${place} \`${fresh.name}\` got a new file, and the old one kept its other name.`;
-  if (written.length > 1) return `${place} Each is one file, so it is changed wherever it has a name.`;
-  if (written.length) return `${place} It is one file, so it is changed wherever it has a name.`;
-  if (fresh) return `In one directory \`${fresh.name}\` leads to a new file now. The other still has the old one.`;
-  return "Each bar is one file. Where it lies across two directories, it has a name in both. Select one.";
+  const written = `${list(names)} ${names.length > 1 ? "were changed in place, so you see the change under all names of these files" : "was changed in place, so you see the change under all names of this file"}.`;
+  const renewed = fresh && `For \`${fresh.name}\`, one directory now has a new file. The other directory still has the old file.`;
+  if (names.length) return renewed ? `${written} ${renewed}` : written;
+  return renewed ?? "Each bar is one file. If a bar lies across two directories, the file has a name in both. Click on a bar to learn more.";
 }
 
 const cell = (from: number, to: number): CSSProperties => ({ gridColumn: `${from + 2} / ${to + 2}` });
@@ -67,15 +65,15 @@ export function SnapshotMap() {
 
   return (
     <div ref={ref} className="min-w-0" data-enter-passthrough>
-      <Gate done={live && days.some(inPlace) && days.some(replaced)} hint="Change one old day in place, and let another get a new file." />
+      <Gate done={live && days.some(inPlace) && days.some(replaced)} hint="Run the two commands above: change one old day with >> and another one with sed -i." />
       <Stage
-        title="Directories and their files"
+        title="Your snapshots"
         aspect="auto"
-        status={live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Recorded example" }}
+        status={live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Example" }}
         caption={
           phase === "failed" ? machineFailed
-          : found && !live ? <>In <code className="font-mono">/tmp/snap</code> there are no snapshots. The two lines with <code className="font-mono">rsync</code> above make them again.</>
-          : <>What lies in <code className="font-mono">/tmp/snap</code>. The bottom line is what the disk gets back if you delete that directory.</>
+          : found && !live ? <>There are no snapshots in the directory <code className="font-mono">/tmp/snap</code>. You can make them again with the two <code className="font-mono">rsync</code> commands from the last step.</>
+          : <>This picture shows the directory <code className="font-mono">/tmp/snap</code>. The first line shows the size of each directory. The last line shows how much space becomes free if you delete it.</>
         }
         readouts={
           <p role="status" className="min-h-[5.5em] px-4 py-3 text-[0.9375rem] leading-normal [overflow-wrap:anywhere] sm:min-h-[4em] sm:px-5">
@@ -102,7 +100,7 @@ export function SnapshotMap() {
                 key={`${day.name} ${file.inode} ${from}`}
                 type="button"
                 aria-pressed={file.inode === picked}
-                aria-label={`${day.name}, inode ${file.inode}, in ${list(dirs.slice(from, to))}${file.written ? ", written in place" : ""}`}
+                aria-label={`${day.name}, inode ${file.inode}, in ${list(dirs.slice(from, to))}${file.written ? ", changed in place" : ""}`}
                 onClick={() => setPicked(file.inode === picked ? undefined : file.inode)}
                 style={{ ...cell(from, to), gridRow: r + 2 }}
                 className={cn(
@@ -121,14 +119,14 @@ export function SnapshotMap() {
               <span className="self-center font-semibold text-ink-2" style={{ gridRow: rows.length + 2, gridColumn: 1 }}>{rest.length} more</span>
               <p className={cn("mx-2 flex min-h-10 items-center justify-center rounded-md px-1 text-center font-bold sm:mx-3", once === rest.length ? "bg-accent text-on-accent" : "bg-raised text-ink")}
                 style={{ ...cell(0, dirs.length), gridRow: rows.length + 2, boxShadow: `0 3px 0 var(${once === rest.length ? "--accent-edge" : "--line-strong"})` }}>
-                {dirs.length === 1 ? `${rest.length} files` : once === rest.length ? `${rest.length} files, each in ${dirs.length === 2 ? "both" : `all ${dirs.length}`}` : `${once} of them one file for all`}
+                {dirs.length === 1 ? `${rest.length} files` : once === rest.length ? `${rest.length} shared files` : `${once} of these files are shared`}
               </p>
             </>
           )}
           <span className="self-center font-mono font-semibold text-ink-2" style={{ gridRow: rows.length + (rest.length ? 3 : 2), gridColumn: 1 }}>rm -r</span>
           {dirs.map((dir, i) => (
             <p key={dir} className="tabular px-2 pb-2 text-center leading-tight font-semibold sm:px-3" style={{ ...cell(i, i + 1), gridRow: rows.length + (rest.length ? 3 : 2), color: "var(--visor)" }}>
-              gives back <strong className="whitespace-nowrap">{size(room(days, i).alone)}</strong>
+              frees <strong className="whitespace-nowrap">{size(room(days, i).alone)}</strong>
             </p>
           ))}
         </div>

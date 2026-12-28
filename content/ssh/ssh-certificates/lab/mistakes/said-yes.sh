@@ -1,6 +1,6 @@
-# fails at: desk: `known_hosts` has the authority, and not gull's own key
-# The first login came before the reload. It asked about the host key, and the answer was yes: one more line, with a hashed
-# name, and from then on no question and no need for the certificate.
+# fails at: desk: `known_hosts` contains the authority, and not the host key of gull
+# The first login came before the reload, so ssh asked about the host key, and the answer was yes. This added a line with the
+# host key, and since then desk does not need the certificate.
 tell HOST_KEY "$(cat /etc/ssh/ssh_host_ed25519_key.pub)"
 # on: desk
 as "$L" mkdir -m 700 "$HOME_L/ca" && cd "$HOME_L/ca"

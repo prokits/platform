@@ -1,5 +1,5 @@
-# fails at: desk: 127.0.0.1:8080 leads to gull's API
-# The middle of the line read as an address of desk. gull is asked to connect to desk, where nobody listens for it.
+# fails at: desk: the tunnel to the API of gull is open
+# The destination is desk, so gull tries to connect to desk, where no API is running.
 tell MAST "$(cat /etc/ssh/ssh_known_hosts)"
 # on: desk
 echo "$MAST" >> "$HOME_L/.ssh/known_hosts"

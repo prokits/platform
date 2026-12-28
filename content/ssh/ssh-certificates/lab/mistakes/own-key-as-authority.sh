@@ -1,5 +1,5 @@
 # fails at: gull: `sshd` trusts your authority
-# The wrong public file: learner's certificate went to gull in place of the authority's public half.
+# The wrong file: learner's certificate was copied to gull instead of the public key of the authority.
 # on: desk
 as "$L" mkdir -m 700 "$HOME_L/ca" && cd "$HOME_L/ca"
 as "$L" ssh-keygen -q -t ed25519 -N '' -f user_ca

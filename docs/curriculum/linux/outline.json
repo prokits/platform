@@ -655,16 +655,16 @@
         {
           "slug": "ssh-tunnels",
           "title": "Port forwarding and jump hosts",
-          "summary": "Reach a service that listens only on localhost through a tunnel, and hop through a bastion with ProxyJump.",
-          "minutes": 15,
+          "summary": "Reach a service that only listens on 127.0.0.1 through an SSH tunnel, log in to a computer behind a server with a jump host, and find and close forgotten tunnels.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "ssh-certificates",
           "title": "SSH certificates",
-          "summary": "Run a small SSH certificate authority, sign user and host keys, and see why certificates scale where authorized_keys does not.",
-          "minutes": 14,
+          "summary": "Create a small certificate authority for SSH, sign your own key and the host key of a server, and find out why certificates save work when there are many people and servers.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },
@@ -777,8 +777,8 @@
     {
       "slug": "backups",
       "title": "Backups and recovery",
-      "summary": "Learn from backups that failed, back up with tar, rsync and restic, restore files with their owners and permissions, and schedule backups that report their own failures.",
-      "outcome": "After this chapter you can decide what to back up, make and verify backups with tar, rsync and restic, restore exactly what was lost, and run backups unattended with retention and alerts.",
+      "summary": "Learn from backups that failed, back up a server with tar, rsync and restic, bring back files with their owners and permissions, and let backups run every night and report when they fail.",
+      "outcome": "After this chapter you can decide what to back up, make backups with tar, rsync and restic and test them, restore exactly what was lost, and run backups every night that tell you when they fail.",
       "lessons": [
         {
           "slug": "backup-failures",
@@ -791,8 +791,8 @@
         {
           "slug": "tar-and-rsync",
           "title": "Backups with tar and rsync",
-          "summary": "Make archives that keep owners, permissions and ACLs, and daily snapshots with rsync and hard links.",
-          "minutes": 15,
+          "summary": "Make archives with tar that keep owners, permissions and ACLs, test a backup by unpacking and comparing it, and make daily snapshots with rsync that store unchanged files only once.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },

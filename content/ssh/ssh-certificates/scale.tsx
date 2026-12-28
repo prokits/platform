@@ -8,18 +8,19 @@ import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/cn";
 
 /*
- * Counted are the files that somebody has to change, on servers and on people's own workstations, as the lesson does it by
- * hand: with certificates a server has three (the authority's public half, the settings, its own certificate) and a person
- * two (the certificate, and the line for the authority in known_hosts). Accounts and key pairs are needed either way.
+ * This counts the files that somebody has to change, on the servers and on people's own computers, in the way in which the
+ * lesson does it by hand. With certificates, a server has three (the public key of the authority, the settings, its own
+ * certificate) and a person has two (the certificate, and known_hosts with the line for the authority). Accounts and key
+ * pairs are needed in both cases, so they are not counted.
  */
 type Event = "joins" | "leaves" | "anew";
 /** How many servers and how many people have a file to change, how many files that is, and what they are. */
 type Work = { servers: number; people: number; files: number; says: string };
 
 const events: { value: Event; label: string }[] = [
-  { value: "joins", label: "Somebody joins" },
-  { value: "leaves", label: "Somebody leaves" },
-  { value: "anew", label: "A server is installed anew" },
+  { value: "joins", label: "A person joins" },
+  { value: "leaves", label: "A person leaves" },
+  { value: "anew", label: "A server is installed again" },
 ];
 const MOST = 50;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -29,22 +30,22 @@ function withKeys(event: Event, people: number, servers: number): Work {
   if (event === "joins")
     return {
       servers, people: 1, files: servers + 1,
-      says: `One line in \`authorized_keys\` ${each}. Their own \`known_hosts\` gets a line for ${servers === 1 ? "it" : "each"} too, with ${count(servers, "fingerprint", "fingerprints")} to compare.`,
+      says: `You add a line to \`authorized_keys\` ${each}. The new person has to compare ${count(servers, "fingerprint", "fingerprints")}, and \`known_hosts\` on their computer gets a line for ${servers === 1 ? "the server" : "each server"}.`,
     };
   if (event === "leaves")
-    return { servers, people: 0, files: servers, says: `One line to delete in \`authorized_keys\` ${each}. Where that is forgotten, they still get in.` };
+    return { servers, people: 0, files: servers, says: `You delete a line from \`authorized_keys\` ${each}. If you forget one, this person can still log in there.` };
   return {
     servers: 1, people, files: people + 1,
-    says: `Its \`authorized_keys\` needs ${count(people, "line", "lines")}. And it has a new host key, so ${count(people, "person gets a warning and has", "people get a warning and have")} a line to replace in \`known_hosts\`.`,
+    says: `The file \`authorized_keys\` on this server needs ${count(people, "line", "lines")}. The server also has a new host key, so ${people === 1 ? "1 person sees a warning and has" : `${people} people see a warning and have`} to change \`known_hosts\`.`,
   };
 }
 
 function withCertificates(event: Event): Work {
   if (event === "joins")
-    return { servers: 0, people: 1, files: 2, says: "Both on their own workstation: the signed certificate, and one line in `known_hosts` for all servers. No server hears of it." };
+    return { servers: 0, people: 1, files: 2, says: "The new person gets a certificate, and one line in `known_hosts` for all servers. You do not have to change anything on the servers." };
   if (event === "leaves")
-    return { servers: 0, people: 0, files: 0, says: "Nobody signs for them tomorrow. Until this evening the certificate that they have still works. Then it has run out." };
-  return { servers: 1, people: 0, files: 3, says: "All on that server: the authority's public half, the settings, and a certificate for the new host key. Nobody else notices." };
+    return { servers: 0, people: 0, files: 0, says: "You do not sign a new certificate for this person. The last one still works until this evening, and then it expires." };
+  return { servers: 1, people: 0, files: 3, says: "All three files are on this server: the public key of the authority, the settings, and a certificate for the new host key. Nobody else has to do anything." };
 }
 
 /* The heights below are those of the most that can be there. Otherwise a slider would move away under the finger. */
@@ -71,7 +72,7 @@ function Way({ title, work, people, servers, room }: { title: string; work: Work
         <p className="tabular text-xl font-bold">{count(work.files, "file", "files")}</p>
       </div>
       <Computers square all={servers} changed={work.servers} name={count(servers, "server", "servers")} />
-      <Computers all={people} changed={work.people} name={count(people, "workstation", "workstations")} />
+      <Computers all={people} changed={work.people} name={count(people, "person", "people")} />
       <p className={cn("text-[0.9375rem] leading-relaxed @min-[32rem]/scale:min-h-[7.75rem]", room)}><CodeText text={work.says} /></p>
     </section>
   );
@@ -98,9 +99,9 @@ export function Scale() {
 
   return (
     <div className="min-w-0" data-enter-passthrough>
-      <Gate done={found && seen.length === events.length} hint={seen.length < events.length ? "Look at all three events." : "Find a case where certificates mean more files than keys."} />
+      <Gate done={found && seen.length === events.length} hint={seen.length < events.length ? "Choose all three events." : "Find a case in which certificates need more files than keys."} />
       <Stage title="Files to change" aspect="auto" backdrop="plain" className={cn("@container/scale", labControls)}
-        status={certificates.files > keys.files ? { tone: "green", text: "More with certificates" } : null}
+        status={certificates.files > keys.files ? { tone: "green", text: "Certificates need more files" } : null}
         controls={
           <>
             <div role="group" aria-label="What happens" className="grid content-start gap-1.5">

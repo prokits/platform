@@ -1,5 +1,5 @@
-# fails at: What is the same in both is there once
-# The path after --link-dest starts from the new directory. rsync says that it is not there, and copies everything.
+# fails at: The snapshots share the files that have not changed
+# The path after --link-dest starts in the new directory. rsync prints that it does not exist, and copies all files.
 install -d -m 700 /srv/archive/backup /srv/archive/backup/snapshots
 cd /srv/archive/backup
 tar --acls -czf etc.tar.gz /etc /srv/team

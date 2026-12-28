@@ -1,5 +1,5 @@
 # fails at: desk: `~/.ssh/config` describes this tunnel
-# The tunnel is right, and typed by hand.
+# The tunnel is right, but it was typed by hand and is not in the settings.
 tell MAST "$(cat /etc/ssh/ssh_known_hosts)"
 # on: desk
 echo "$MAST" >> "$HOME_L/.ssh/known_hosts"

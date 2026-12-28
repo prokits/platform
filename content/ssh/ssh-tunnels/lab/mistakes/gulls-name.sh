@@ -1,5 +1,5 @@
-# fails at: desk: 127.0.0.1:8080 leads to gull's API
-# gull's name in the middle. It leads to 127.0.1.1 there, and the API listens on 127.0.0.1 alone.
+# fails at: desk: the tunnel to the API of gull is open
+# The destination is the name gull. On gull, it leads to 127.0.1.1, but the API only listens on 127.0.0.1.
 tell MAST "$(cat /etc/ssh/ssh_known_hosts)"
 # on: desk
 echo "$MAST" >> "$HOME_L/.ssh/known_hosts"

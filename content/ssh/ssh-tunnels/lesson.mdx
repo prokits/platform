@@ -4,77 +4,101 @@ import { Tunnel } from "./tunnel";
 
 <Step>
 
-For the next ten minutes you want the station's newest reading on desk. gull's API has it, but desk is turned away:
+You want to write a small program on desk that uses the newest reading of the station. The API on gull has this reading, but it does not answer desk:
 
 ```console
 learner@desk:~$ curl http://gull:8080/latest
 curl: (7) Failed to connect to gull port 8080 after 24 ms: Could not connect to server
 ```
 
-In <See item="networking/ports-and-sockets" /> it stayed on 127.0.0.1 on purpose. Many people now open the port to everybody, and forget it. But you have a login on gull, and an SSH connection can carry more than a shell. Type this on **desk**:
+You know the reason from <See item="networking/ports-and-sockets" />. The API only listens on 127.0.0.1, so only programs on gull can reach it. You could change this and open the port for a few minutes. But then every computer in the network could use the API, and many people forget to close such a port again.
+
+There is a better way. You can log in to gull, and an SSH connection can transport more than a shell. `ssh` can open a port on desk, and send everything that arrives there to gull through the encrypted connection. This is called <Term def="ssh opens a port on one computer, and sends everything that arrives there through the SSH connection to the other computer. It is also called an SSH tunnel.">port forwarding</Term>, or an SSH tunnel. Open one on **desk**:
+
+<CommandParts
+  parts={[
+    { text: "ssh" },
+    { text: "-fN", label: "Background", note: "`-N` means that `ssh` does not start a shell on gull. With `-f`, it continues in the background after the login, so that you can use the terminal again." },
+    { text: "-L", label: "Local", note: "Open a port on this side, so on desk." },
+    { text: "8080", label: "Port on desk", note: "The number of this port. You can choose it freely." },
+    { text: ":" },
+    { text: "127.0.0.1:8080", label: "Destination", note: "The address and the port to which the data should go in the end." },
+    { text: "gull", label: "Server", note: "The computer to which `ssh` logs in." },
+  ]}
+/>
+
+(If `ssh` asks for your passphrase, press `Ctrl+C`, start an agent with `eval $(ssh-agent)` and `ssh-add`, and run the command again.)
+
+The command prints nothing. Now ask **desk** itself for the reading:
 
 ```console
-learner@desk:~$ ssh -fN -L 8080:127.0.0.1:8080 gull
+learner@desk:~$ curl http://127.0.0.1:8080/latest
+{"time":"2027-01-05T14:00:30Z","wind_kn":17.3,"gust_kn":21.6, [...]}
 ```
 
-`-N` runs no command on gull, and `-f` puts `ssh` in the background after the login, so the terminal is free again. If it asks for your passphrase, press `Ctrl+C`, run `eval $(ssh-agent)` and `ssh-add`, and type the line again: then you are asked only once.
+There is no API on desk, but you get the newest reading from gull.
+
+</Step>
+
+<Step>
+
+## Whose address is 127.0.0.1?
+
+The destination in your command was `127.0.0.1:8080`. But every computer has the address 127.0.0.1, and it always leads back to the computer itself.
 
 <Quiz>
 
-desk has an address 127.0.0.1, and so has gull. Whose is the one in the middle of this line?
+Look at the command again: `ssh -fN -L 8080:127.0.0.1:8080 gull`. Which computer does `127.0.0.1` mean here?
 
-<Option feedback="Then the tunnel would lead from desk back to desk, where no API runs.">desk's, because the line is typed on desk</Option>
-<Option feedback="Every computer has a 127.0.0.1 of its own, and a packet to it never leaves that computer. So it makes all the difference who sends it.">Either one, because it is the same address on both</Option>
-<Option correct>gull's, because gull makes the connection to it</Option>
-<Option feedback="`ssh` on desk does listen at 127.0.0.1, but that is not written in the line. Only its port is: the first 8080.">Nobody's. It stands for the beginning of the tunnel</Option>
+<Option feedback="Then the tunnel would lead from desk back to desk. No API is running there, but you have received a reading.">desk, because you have typed the command there</Option>
+<Option correct>gull, because gull connects to the destination</Option>
+<Option feedback="The address looks the same on every computer, but a packet to it never leaves the computer. So it is important which computer uses the address.">Both computers, because they have the same address</Option>
 
 <Explain>
 
-Now ask desk itself, on **desk**: `curl http://127.0.0.1:8080/latest`. No API runs there, and you get gull's newest reading.
+`curl` got its answer in three steps:
+
+1. On desk, `curl` connected to port 8080. `ssh` had opened this port.
+2. `ssh` encrypted the request and sent it to gull, through the SSH connection.
+3. On gull, the SSH server `sshd` decrypted the request. Then it connected to the destination, 127.0.0.1 port 8080, and there the API answered.
+
+So gull uses the address of the destination, and on gull, 127.0.0.1 means gull. For the API, your request came from a program on gull, so it answered.
 
 </Explain>
 
 </Quiz>
 
+When you write such a command, imagine that you are sitting in front of gull. Which address would you use there to reach the service? This is the address that you write as the destination.
+
 </Step>
 
 <Step>
 
-## Read the line aloud
+## What other people in the network can see
 
-What you have opened is a <Term def="A port on one computer whose connections SSH carries to another computer, which connects on from there.">tunnel</Term>, or port forwarding.
+The API uses HTTP, and in <See item="networking/tcpdump" />, you saw that everybody on the way can read HTTP. Is this also true for your tunnel?
 
-<CommandParts
-  parts={[
-    { text: "-L", label: "Local", note: "The port opens on this side, where ssh runs." },
-    { text: " " },
-    { text: "8080", label: "Port on desk", note: "ssh listens there, at 127.0.0.1." },
-    { text: ":" },
-    { text: "127.0.0.1:8080", label: "Last connection", note: "gull makes it. So the address is one as gull sees it." },
-    { text: " " },
-    { text: "gull", label: "The login" },
-  ]}
-/>
-
-Aloud: **desk** opens port 8080. What comes in there goes through SSH to **gull**, and **gull** connects to 127.0.0.1, port 8080.
-
-<Try>Run `curl http://127.0.0.1:8080/latest` on desk again, and open one of the packets that go to gull.</Try>
+<Try>Run `curl http://127.0.0.1:8080/latest` on desk again. Then select a packet in the picture that goes from desk to gull.</Try>
 
 <WireView />
 
-<NumericAnswer answer={22} hint="Select a row that goes from desk to gull. The port stands in its TCP part, as the destination." explain="On the way there is only the SSH connection, with sealed bytes. A firewall that lets port 22 through lets this through as well, and cannot see what it is. HTTP can be read only on desk and on gull.">
+<NumericAnswer answer={22} hint="Select a row with an arrow from desk to gull, and look at the TCP part of the packet. You need the destination port, and not the source port." explain="The packets belong to the SSH connection, so they go to port 22 of gull. The picture only shows sealed bytes, because the request and the answer are encrypted. You can read them as HTTP only on desk and on gull themselves.">
 
-At which port of gull do these packets arrive?
+To which port of gull do these packets go?
 
 </NumericAnswer>
+
+So the tunnel does not need another open port on gull. A firewall between the two computers only sees an SSH connection. If it allows this connection, it also allows the tunnel, and it cannot find out what is inside.
 
 </Step>
 
 <Step>
 
-## A computer behind gull
+## Reach a computer behind gull
 
-For this lesson gull has a second network, a cable to `mast`. That is the computer on the weather mast at the end of the pier. gull's end of the cable is 10.30.0.1, and mast's is 10.30.0.2. desk knows neither the name nor a way there:
+For this lesson, we have connected a third computer to gull. It is called `mast`, and it stands on the weather mast at the end of the pier. A separate cable leads from gull to mast. In this small network, gull has the address 10.30.0.1, and mast has 10.30.0.2.
+
+desk is not connected to this network. It does not know the name `mast`, and the router does not know a way to the address:
 
 ```console
 learner@desk:~$ curl http://mast/
@@ -85,34 +109,40 @@ From 10.20.0.1 icmp_seq=1 Destination Net Unreachable
 [...]
 ```
 
-But the last connection is gull's affair, and it need not end on gull. gull also looks up the name:
+But gull can reach mast, and the destination of a tunnel can be on another computer. A small web service on port 80 of mast tells you how full its battery is. Open a second tunnel to it, with port 8081 on desk:
 
 ```console
 learner@desk:~$ ssh -fN -L 8081:mast:80 gull
-learner@desk:~$ curl http://127.0.0.1:8081/
-{"name":"mast","battery_v":12.7,"asked_by":"[...]"}
 ```
+
+This works although desk does not know the name `mast`. gull connects to the destination, so gull also looks for the address of this name.
 
 <Quiz>
 
-mast's web service also says who has asked. Which address does it name?
+If you run `curl http://127.0.0.1:8081/` on desk, the web service also tells you which address has asked it. Which address will you see?
 
-<Option feedback="desk has asked, but not mast: it asked `ssh`, on desk. No packet of desk's comes to mast.">10.20.0.3, desk</Option>
-<Option feedback="That is the address you gave to `curl`. mast sees only the last connection, and that one comes over the cable.">127.0.0.1</Option>
-<Option feedback="gull is right. But a packet carries the address of the network card that it leaves by, and the cable to mast has its own.">10.20.0.2, gull</Option>
-<Option correct>10.30.0.1, gull</Option>
+<Option feedback="You have typed the command on desk. But desk only sends its data to gull, and no packet from desk arrives at mast.">10.20.0.3, the address of desk</Option>
+<Option correct>10.30.0.1, the other address of gull</Option>
+<Option feedback="It is gull, but gull has two network cards. It uses the one that is connected to mast, and this card has another address.">10.20.0.2, the address of gull that you know</Option>
 
 <Explain>
 
-Try it. For mast, everybody who comes through gull is gull. And SSH ended on gull: over the cable to mast this goes as plain HTTP.
+Try it:
+
+```console
+learner@desk:~$ curl http://127.0.0.1:8081/
+{"name":"mast","battery_v":12.7,"asked_by":"10.30.0.1"}
+```
+
+mast only sees a connection from gull. It cannot find out that somebody on desk has asked. The SSH connection ends on gull, so from gull to mast, the request is sent as normal HTTP, without encryption.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="Any address, chosen each time: -D">
+<Reveal label="What if you need many different destinations? (ssh -D)">
 
-With `-D` only the first port is fixed. Each program that connects says where it wants to go, in a protocol called SOCKS. Browsers can do that, and `curl`:
+With the option `-D`, you only choose the port on desk. Each program that uses this port says itself where it wants to go. For this, it uses a protocol that is called SOCKS. Browsers know this protocol, and `curl` does too:
 
 ```console
 learner@desk:~$ ssh -fN -D 1080 gull
@@ -120,33 +150,41 @@ learner@desk:~$ curl --socks5-hostname 127.0.0.1:1080 http://mast/
 {"name":"mast","battery_v":12.7,"asked_by":"10.30.0.1"}
 ```
 
+So you can open all websites that gull can reach, with one single tunnel.
+
 </Reveal>
 
 </Step>
 
 <Step>
 
-## And the other way round
+## A tunnel in the other direction
 
-With `-R`, for remote, the two computers change places: **gull** opens the port, and **desk** makes the last connection.
+The `L` in `-L` stands for local: `ssh` opens the port on your own computer. There is also the option `-R`, which stands for remote. With `-R`, the port is opened on the other computer, and your own computer connects to the destination.
 
-<Try>Reach the three goals. Each time, first say which computer opens the port and which one connects on.</Try>
+For example, suppose that a computer stands in your home, and your router does not let anybody in from outside. From this computer, you can log in to a server on the internet with `-R`. Then you can reach your computer at home through a port on this server.
+
+<Try>In the picture, choose the option, the address and the port, and find a tunnel for each of the three goals. First ask yourself on which computer the port has to be opened.</Try>
 
 <Tunnel />
 
-So 127.0.0.1 always belongs to the computer that makes the last connection.
+With both options, the computer that connects to the destination also decides what `127.0.0.1` means. With `-L`, this is the server, and with `-R`, it is your own computer.
 
-`-R` leads into a network from outside. A firewall that lets nobody in does not help: the connection was made from inside, to port 22 of some server. That is useful for a computer behind a router that you cannot get at. It is also a way around the firewall, open to everybody with an account on that server. A company may forbid it, so ask before you do it there.
+<Callout tone="warning" title="Ask before you use -R at work">
 
-<Reveal label="Try -R on the machines">
+A firewall that blocks all connections from outside does not stop such a tunnel, because the SSH connection was opened from inside. So with `-R`, you give other people a way into the network. Many companies do not allow this.
 
-On **desk**, open a port on gull that leads to desk's `sshd`:
+</Callout>
+
+<Reveal label="How to try -R on your two computers">
+
+On **desk**, open a port on gull that leads to the SSH server of desk:
 
 ```console
 learner@desk:~$ ssh -fN -R 9000:127.0.0.1:22 gull
 ```
 
-Then go to **gull**. The question about the host key is about desk's, and so is the password, `desk-lab`:
+Then go to **gull**, and log in to desk through this port. gull asks you about the host key of desk, and the password is the one for desk, `desk-lab`:
 
 ```console
 learner@gull:~$ ssh -p 9000 localhost hostname
@@ -155,7 +193,7 @@ learner@localhost's password:
 desk
 ```
 
-gull listens on 127.0.0.1 for this. With `GatewayPorts` in its settings its administrator can allow other addresses too.
+On gull, this port only listens on 127.0.0.1, so only users of gull can use it. The administrator of gull can change this with the setting `GatewayPorts`.
 
 </Reveal>
 
@@ -163,18 +201,9 @@ gull listens on 127.0.0.1 for this. With `GatewayPorts` in its settings its admi
 
 <Step>
 
-## Tunnels that nobody remembers
+## When the port is already in use
 
-`ssh` is in the background, and so are your tunnels. This finds them, on **desk**:
-
-```console
-learner@desk:~$ ss -tlnp | awk '/ssh/ { print $4, $6 }'
-127.0.0.1:8080 users:(("ssh",pid=712,fd=5))
-127.0.0.1:8081 users:(("ssh",pid=712,fd=9))
-[...]
-```
-
-One process has both: a new tunnel joins the connection to gull that you share since <See item="ssh/ssh-keys" />. Now forget that 8080 is taken, and use it for mast:
+Your tunnels run in the background, so it is easy to forget them. See what can happen then. Suppose that you do not remember that your first tunnel uses port 8080 on desk. You want to ask mast for its battery again, and you choose the same port:
 
 ```console
 learner@desk:~$ ssh -fN -L 8080:mast:80 gull
@@ -189,39 +218,78 @@ not found
 
 <Quiz>
 
-You wanted the state of mast's battery. Who says `not found`?
+Instead of the battery, you got the answer `not found`. Which program has sent it?
 
-<Option feedback="To the same question it gave you the battery, at port 8081.">mast's web service, which has no such page</Option>
-<Option feedback="`ssh` knows nothing about pages. It passes on bytes, or closes the connection.">`ssh` on desk, because it did not get the port</Option>
-<Option correct>gull's API, through the first tunnel</Option>
-<Option feedback="nginx listens on port 80 of gull. No tunnel of yours leads there.">nginx on gull, which does not know mast</Option>
+<Option feedback="The web service of mast has already answered the same question, with port 8081. So it knows this page.">The web service of mast, because it does not have this page</Option>
+<Option feedback="`ssh` does not know anything about web pages. It only passes data on, or it closes the connection.">`ssh` on desk, because it could not open the port</Option>
+<Option correct>The API of gull, because the first tunnel is still open</Option>
 
 <Explain>
 
-The message is easy to miss, and the port answers all the same. With two databases behind the tunnels you would now be working in the wrong one. If a port is taken, look with `ss -tlnp` who has it. Then end the old tunnel, or take another number in front.
+`ssh` could not open the port, because your first tunnel already uses it. It only printed a message about this. After that, `curl` still found an open port 8080, and it leads to the API of gull. The API only knows pages such as `/latest`.
+
+This mistake can be dangerous. Imagine that there are two databases at the end of the tunnels. Then you would now delete something in the wrong database.
 
 </Explain>
 
 </Quiz>
 
-End the shared connection, and all its tunnels end with it. By itself it closes ten minutes after its last use.
+So always read the messages of `ssh` when you open a tunnel. In a script, use the option `-o ExitOnForwardFailure=yes`. With it, `ssh` ends with an error if it cannot open the port.
+
+</Step>
+
+<Step>
+
+## Find and close your tunnels
+
+Which tunnels are still open? Each of them has a port on which `ssh` listens, so you can find them with `ss`. You do not need `sudo` for this, because the programs belong to you:
+
+<AnnotatedOutput
+  prompt="learner@desk:~$"
+  command="ss -tlnp"
+  output={`[...]
+LISTEN [...] «port:127.0.0.1:8080» [...] «program:"ssh"»,«pid:pid=713» [...]
+LISTEN [...] «port:127.0.0.1:8081» [...] «program:"ssh"»,«pid:pid=713» [...]
+[...]`}
+  parts={{
+    port: { label: "Address and port", note: "The end of the tunnel on desk. Only programs on desk can use it, because it listens on 127.0.0.1." },
+    program: { label: "Program", note: "The name of the program is `ssh`, so this port belongs to a tunnel." },
+    pid: { label: "Process", note: "Both lines have the same number. The two tunnels share one connection, as you have set it up in the lesson about keys." },
+  }}
+/>
+
+(You also see lines with `[::1]`. This is the address of the computer itself in IPv6.)
+
+This list does not show you where a tunnel leads. But `pgrep -a ssh` prints the command lines of all processes whose name contains `ssh`.
+
+If you do not need the tunnels any more, end the shared connection. Then all its tunnels are closed too:
 
 ```console
 learner@desk:~$ ssh -O exit gull
 Exit request sent.
+learner@desk:~$ curl http://127.0.0.1:8080/latest
+curl: (7) Failed to connect to 127.0.0.1 port 8080 after 6 ms: Could not connect to server
 ```
 
-<Reveal label="A process for each tunnel, and one that is left over">
+If you forget this, the shared connection ends ten minutes after you have last used it. This is the time after `ControlPersist` in your settings.
 
-If you have switched sharing off, every tunnel is a process of its own, and `ssh -O` finds nothing to end. The second attempt above has left one too: it has logged in, has no port, and waits. `pgrep -a ssh` lists them all, and `kill` with the number ends one. With `-o ExitOnForwardFailure=yes`, `ssh` gives up when it does not get its port.
+<Reveal label="How to close only one tunnel">
 
-If a connection is shared, `ssh -O forward -L 8082:mast:80 gull` adds a tunnel to it, and `ssh -O cancel -L 8082:mast:80 gull` takes away this one alone.
+The option `-O` sends a command to the shared connection. With `forward`, you add a tunnel to it, and with `cancel`, you remove one:
+
+```console
+learner@desk:~$ ssh -O forward -L 8082:mast:80 gull
+learner@desk:~$ ssh -O cancel -L 8082:mast:80 gull
+```
+
+If a tunnel does not use a shared connection, it has its own process, and you can end it with `kill` and the number of the process. Your command from the last step has also left such a process. It is logged in to gull, but it has no port.
 
 </Reveal>
 
-<Reveal label="When nothing comes back">
+<Reveal label="What the error messages of curl tell you about a tunnel">
 
-`curl` tells the two ends apart. `Could not connect to server`: on this side nobody has opened the port. `Connection reset by peer`: `ssh` has, but the computer at the other end could not connect to what comes after the first number.
+- `Could not connect to server` means that nobody has opened this port on desk. So the tunnel is not open.
+- `Connection reset by peer` means that `ssh` has opened the port, but the other computer could not connect to the destination. Check the address and the port of the destination in your command.
 
 </Reveal>
 
@@ -229,16 +297,18 @@ If a connection is shared, `ssh -O forward -L 8082:mast:80 gull` adds a tunnel t
 
 <Step>
 
-## Through gull to mast
+## Log in to mast through gull
 
-Now a shell on mast. It takes the same keys as gull, and no passwords. From **gull** you do not get in:
+With a tunnel, you reached the web service of mast. Now you want to have a shell there. mast accepts the same keys as gull, and it does not accept passwords. So you could log in to gull and continue from there. Try this on **gull**:
 
 ```console
 learner@gull:~$ ssh mast
 learner@mast: Permission denied (publickey).
 ```
 
-The private half is on desk, and it stays there. So start on **desk**, and use gull as a <Term def="A server through which one logs in to the computers behind it. Also called a bastion.">jump host</Term>:
+This does not work, because your private key is on desk. Do not copy it to gull, because then root on gull could use it too.
+
+With the option `-J`, which stands for jump, you can start on **desk** instead. `ssh` first logs in to gull, and then it continues from there to mast. A server that is used in this way is called a <Term def="A server through which you log in to the computers behind it. It is also called a bastion.">jump host</Term>:
 
 ```console
 learner@desk:~$ ssh -J gull mast
@@ -247,7 +317,7 @@ ED25519 key fingerprint is SHA256:AcYbutDu[...].
 [...]
 ```
 
-mast has no terminal in this page. But whoever installed it has entered its host key on **gull**, for everybody there. Look it up, and answer desk with it:
+You know this question from your first login to gull. Do not answer it yet, because first you need the right fingerprint. The person who installed mast has stored its host key on gull, in a file that all users of gull can read. Go to **gull**, and print the fingerprint. The option `-F` looks for a name, and `-f` chooses the file:
 
 ```console
 learner@gull:~$ ssh-keygen -l -F mast -f /etc/ssh/ssh_known_hosts
@@ -255,50 +325,73 @@ learner@gull:~$ ssh-keygen -l -F mast -f /etc/ssh/ssh_known_hosts
 mast ED25519 SHA256:AcYbutDu[...]
 ```
 
-desk logs in to gull and has it connect to port 22 of mast, as with `-L`. Through that runs a second SSH connection, from desk to mast. Look round, and leave with `exit`.
-
-<Quiz>
-
-Somebody is root on gull. What do they get of your session on mast?
-
-<Option feedback="So it is if you log in to gull and type `ssh mast` there: the first connection ends on gull. Here the second one goes through it.">All that you type, because it passes through gull</Option>
-<Option feedback="That is the price of `ssh -A`, which puts a socket to your agent on gull. With `-J` nothing of it gets there.">The use of your key, while you are logged in</Option>
-<Option correct>When it was, and how much went back and forth</Option>
-<Option feedback="desk and mast agree on their secret first, and gull only carries the messages. Your name is sent encrypted already.">The login, and nothing of what comes after it</Option>
-
-<Explain>
-
-gull is the computer in the middle here, as in <See item="ssh/ssh-basics" />, and mast's host key keeps it out. This time you had the fingerprint from gull itself, so it is worth as much as your trust in gull. Whoever installed mast could give you a better one.
-
-</Explain>
-
-</Quiz>
+Copy the fingerprint, and paste it on **desk** as your answer. Then the prompt says `learner@mast`. Look around if you like, and leave mast with `exit`.
 
 </Step>
 
 <Step>
 
-## Write it down
+## What gull can see of this login
 
-`~/.ssh/config` on **desk** can remember all this. `-J gull` is `ProxyJump gull` there. `-L 8080:127.0.0.1:8080` is `LocalForward 8080 127.0.0.1:8080`, with a space after the first port. If the tunnel gets an entry and a name of its own, `ssh gull` opens no port.
+With `ssh -J gull mast`, there are two SSH connections. The first one goes from desk to gull. Then gull connects to port 22 of mast, as it did for your tunnels. The second SSH connection goes through this tunnel, from desk to mast.
+
+<Quiz>
+
+An attacker has become root on gull, while you are logged in to mast in this way. What does the attacker get?
+
+<Option correct>Only the times of your login, and how much data was sent</Option>
+<Option feedback="This would be true if you logged in to gull and typed `ssh mast` there. Then the first connection would end on gull. With `-J`, the second connection goes through gull and only ends on mast.">Everything that you type on mast</Option>
+<Option feedback="This would be true with `ssh -A`, because then gull can use your agent. With `-J`, your agent only talks to `ssh` on desk.">The possibility to use your key, as long as you are logged in</Option>
+
+<Explain>
+
+desk and mast have agreed on their own secret, and gull does not know it. So gull only passes on encrypted data. And your private key never leaves desk.
+
+gull is in the middle here, like the attacker in <See item="ssh/ssh-basics" />. Only the host key of mast protects you if gull tries to pretend that it is mast. So the best way is to get the fingerprint from the person who has installed mast, and not from gull.
+
+</Explain>
+
+</Quiz>
+
+For this reason, `-J` is a better way to reach a third computer than `ssh -A`. In many companies, only one server can be reached from the internet, and administrators use it as a jump host for all other servers.
+
+</Step>
+
+<Step>
+
+## Save the way to mast and the tunnel
+
+You do not want to remember these options. As you know, `ssh` reads its settings from the file `~/.ssh/config`, and there is a setting for both of them:
+
+| Option | Line in `~/.ssh/config` |
+|---|---|
+| `-J gull` | `ProxyJump gull` |
+| `-L 8080:127.0.0.1:8080` | `LocalForward 8080 127.0.0.1:8080` |
+
+In the second line, there is a space after the first port, and not a colon.
+
+1. On desk, open `~/.ssh/config`, and write an entry for `mast` that uses gull as the jump host.
+2. Write another entry with the name `gull-api` for the tunnel. The `HostName` is `gull.station.internal`. The tunnel gets its own entry, because otherwise every `ssh gull` would try to open the port.
+3. Log in to mast with `ssh mast hostname`.
+4. Open the tunnel with `ssh -fN gull-api`, and test it with `curl http://127.0.0.1:8080/latest`.
 
 <TaskCheck lab="tunnel">
 
-On desk, `ssh mast hostname` prints `mast`, and `curl http://127.0.0.1:8080/latest` gives gull's newest reading. `~/.ssh/config` describes the way through gull and the tunnel, and the tunnel is open. The API stays on gull's 127.0.0.1 alone, and your private key on desk.
+On desk, `ssh mast` logs in to mast through gull. The tunnel to the API of gull is open, and both are described in `~/.ssh/config`. The API still only listens on 127.0.0.1, and your private key is only on desk.
 
 </TaskCheck>
 
-If your key has a passphrase, an agent has to hold it. The check cannot type.
+If your key has a passphrase, your agent has to be running, because the check cannot type the passphrase for you.
 
 <Hints>
 
-<Hint>Two entries, and each can be tried alone. `ssh -G NAME` prints what `ssh` makes of a name. Does it have a `proxyjump` for mast, and a `localforward` for the tunnel?</Hint>
+<Hint>An entry begins with `Host` and the name that you want to type after `ssh`. The lines below it are indented with four spaces. `ssh -G mast` prints the settings that `ssh` uses for this name. There should be a line with `proxyjump`.</Hint>
 
-<Hint>If `ssh mast` cannot resolve the name, desk looks for mast itself, and the entry does not say through whom to go. If port 8080 gives nothing, see with `ss -tlnp` whether `ssh` listens there. An entry alone opens no port: somebody has to log in with it.</Hint>
+<Hint>If `ssh mast` says that it cannot resolve the name, the line with `ProxyJump` is missing in this entry. If `curl` cannot connect to port 8080, the tunnel is not open. An entry alone does not open a port, so you have to log in with it first.</Hint>
 
 <Hint>
 
-These two go into `~/.ssh/config`, above the entry for gull or below it:
+Add these lines to `~/.ssh/config` on desk:
 
 ```text
 Host mast
@@ -309,7 +402,7 @@ Host gull-api
     LocalForward 8080 127.0.0.1:8080
 ```
 
-Then `ssh mast hostname`, and `ssh -fN gull-api`. If port 8080 is still taken, `ssh -O exit gull` ends your first tunnel.
+Then run `ssh mast hostname` and `ssh -fN gull-api`. If port 8080 is still in use, your first tunnel is still open. `ssh -O exit gull` closes it.
 
 </Hint>
 
@@ -319,53 +412,53 @@ Then `ssh mast hostname`, and `ssh -fN gull-api`. If port 8080 is still taken, `
 
 <Step>
 
-## What gull's administrator should know
+## What this means for the administrator of gull
 
-You have read an API that listens on 127.0.0.1 alone, and logged in to a computer that no network of desk's leads to. You did not have to ask anybody. Look at what is left of it on **gull**:
+You have used an API that only listens on 127.0.0.1, and you have logged in to a computer that desk cannot reach. For both, you only needed a login on gull. Now look at it from the other side. What does **gull** know about your tunnels?
 
 ```console
-learner@gull:~$ sudo journalctl -u ssh -g 'learner from 10.20.0.3' -n 2 -o cat --no-pager
-Accepted publickey for learner from 10.20.0.3 port 37896 ssh2: ED25519 SHA256:sOWtATpu[...]
-[...]
+learner@gull:~$ sudo journalctl -u ssh -n 2 -o cat --no-pager
+Accepted publickey for learner from 10.20.0.3 port 59288 ssh2: ED25519 SHA256:r0iiJgv6[...]
+pam_unix(sshd:session): session opened for user learner(uid=1000) by learner(uid=0)
 ```
 
-There are the logins. No line says that somebody went on from there, or where to.
+The journal contains your logins, but it does not say that you have opened a tunnel, or where it leads.
 
 <Sort
   buckets={["Yes", "No"]}
   items={[
-    { text: "Whoever scans gull with nmap", bucket: "No" },
-    { text: "amara, with a login on gull", bucket: "Yes" },
-    { text: "A stranger who gets as far as port 22", bucket: "No" },
-    { text: "Whoever has got hold of your password for gull", bucket: "Yes" },
-    { text: "The router that carries your tunnel", bucket: "No" },
-    { text: "Any program on gull", bucket: "Yes" },
+    { text: "Somebody on another computer in the network, without an account on gull", bucket: "No" },
+    { text: "Your colleague amara, who can log in to gull with SSH", bucket: "Yes" },
+    { text: "The router between desk and gull, while you use your tunnel", bucket: "No" },
+    { text: "An attacker who knows your password for gull", bucket: "Yes" },
+    { text: "Any program that is running on gull", bucket: "Yes" },
   ]}
-  explain="An address like 127.0.0.1 keeps the network out, and nobody who has an account. Whoever may log in to gull can reach everything that gull can reach. So a service that not every account may use needs a lock of its own, and a login on a jump host is a key to the network behind it."
+  explain="The address 127.0.0.1 protects the API from the network. But it does not protect the API from people who can log in to gull, because they can open a tunnel. So if only some of the users should be able to use a service, the service has to ask for a password itself."
 >
 
-The API listens on 127.0.0.1 alone, and `sshd` is as Debian installs it. Who can read the API?
+The API listens on 127.0.0.1. Who can read its data?
 
 </Sort>
 
-<Reveal label="What the server can forbid">
+<Reveal label="Can the administrator forbid tunnels?">
 
-In the settings of `sshd`, `AllowTcpForwarding no` forbids tunnels like these, and jumps as well. `PermitOpen 127.0.0.1:8080` has gull connect to this one address and to no other. In front of a key in `authorized_keys`, `restrict` takes the tunnels away from this key.
+Yes, in the settings of `sshd`. `AllowTcpForwarding no` forbids the tunnels from this lesson, and also logins with `-J`. `PermitOpen 127.0.0.1:8080` only allows tunnels to this one destination. If you write `restrict` in front of a key in `authorized_keys`, this key cannot open any tunnels.
 
-The manual, `man sshd_config`, adds: "disabling TCP forwarding does not improve security unless users are also denied shell access, as they can always install their own forwarders." On gull `socat` would do.
+But this only helps if the user does not have a shell on gull. The manual of `sshd_config` says that otherwise "they can always install their own forwarders". For example, the program `socat` can pass on data too.
 
 </Reveal>
 
 <Recap>
 
-- With `-L` your side opens the port and the server makes the last connection. With `-R` it is the other way round.
-- The address after the first port belongs to the computer that makes the last connection. It looks up the name, too.
-- `ss -tlnp` finds forgotten tunnels. `ssh -O exit gull` ends a shared connection with all of them.
-- `-J` goes on through a jump host. It reads nothing, and your key stays on desk.
+- `ssh -L PORT:DESTINATION SERVER` opens a port on your own computer, and the server connects to the destination. With `-R`, it is the other way round.
+- The computer at the other end of the tunnel connects to the destination. With `-L`, this is the server, so `127.0.0.1` in the destination means the server itself.
+- `ss -tlnp` shows your open tunnels. `ssh -O exit SERVER` closes a shared connection with all its tunnels.
+- `ssh -J SERVER HOST` logs in to a computer behind a server. Your private key stays on your own computer, and the server cannot read what you type.
+- Everybody who can log in to a server can reach everything that this server can reach.
 
 </Recap>
 
-mast let you in because your line stands in its `authorized_keys`. Behind such a jump host there may be forty servers, with thirty people who work on them, and each pair needs a line. <See item="ssh/ssh-certificates" start /> does without them.
+mast accepted you because your public key is in its file `authorized_keys`. Now imagine 40 servers and 30 people who work on them. Then you would have to copy all 30 public keys to every server. In <See item="ssh/ssh-certificates" />, you will learn a way in which each server only needs a single key.
 
 </Step>
 

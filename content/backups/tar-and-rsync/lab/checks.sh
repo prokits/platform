@@ -1,11 +1,11 @@
 backup=/srv/archive/backup
 source=/var/lib/station/readings
 
-# "a", "a and b", "a, b and 3 more"
+# "a", "a and b", "a, b and 3 other files"
 some() {
   local shown=("${@:1:2}") more=$(($# - 2))
   if ((more > 0)); then
-    printf '`%s`, `%s` and %d more' "${shown[@]}" $more
+    printf '`%s`, `%s` and %d other %s' "${shown[@]}" $more $( ((more == 1)) && echo file || echo files)
   elif (($# == 2)); then
     printf '`%s` and `%s`' "$@"
   else
@@ -66,57 +66,57 @@ check_backup() (
   lists=$(mktemp -d /run/course-backup.XXXXXX) || exit 1
   trap 'rm -rf -- "$lists"' EXIT
 
-  stage "An archive that can be read to its end, with \`/etc\` and \`/srv/team\`"
-  [[ -d $backup ]] || fail "There is no directory \`$backup\`. If there was one: loading the page again has put this disk back."
+  stage "The archive is complete, and it contains \`/etc\` and \`/srv/team\`"
+  [[ -d $backup ]] || fail "The directory \`$backup\` does not exist. Create it with \`sudo install -d -m 700 $backup\`. If you had already created it, you have probably reloaded the page. Then the second disk is as it was at the beginning."
   look_at_archives
-  ((${#archives[@]})) || fail "In \`$backup\` there is nothing that \`tar\` can read."
+  ((${#archives[@]})) || fail "There is no archive in the directory \`$backup\` that \`tar\` can read. Create one with \`sudo tar --acls -czf\`."
   if [[ -z $archive_etc || -z $archive_team ]] && ((${#broken[@]})); then
-    fail "\`${broken[0]##*/}\` breaks off: \`$(tar -tf "${broken[0]}" 2>&1 > /dev/null | grep -m 1 -i 'unexpected\|error\|corrupt')\`"
+    fail "The archive \`${broken[0]##*/}\` is not complete. \`tar\` prints this error: \`$(tar -tf "${broken[0]}" 2>&1 > /dev/null | grep -m 1 -i 'unexpected\|error\|corrupt')\`. Delete the archive, and make a new one."
   fi
-  [[ -n $archive_etc ]] || fail "\`${archives[0]##*/}\` is whole, and \`/etc\` is not in it."
-  [[ -n $archive_team ]] || fail "\`${archives[0]##*/}\` is whole, and \`/srv/team\` is not in it."
+  [[ -n $archive_etc ]] || fail "The archive \`${archives[0]##*/}\` can be read to its end, but it does not contain \`/etc\`. Write both directories at the end of the \`tar\` command: \`/etc /srv/team\`."
+  [[ -n $archive_team ]] || fail "The archive \`${archives[0]##*/}\` can be read to its end, but it does not contain \`/srv/team\`. Write both directories at the end of the \`tar\` command: \`/etc /srv/team\`."
 
   found=$(unpack_and_compare "$archive_etc" "$place_etc" /etc "$lists/etc" | sed 's|^\([^ ]* \)|\1/etc/|'
     unpack_and_compare "$archive_team" "$place_team" /srv/team "$lists/team" | sed 's|^\([^ ]* \)|\1/srv/team/|')
 
-  stage "Every file from there is in it"
+  stage "No files are missing from the archive"
   mapfile -t missing < <(names_with '.[fdL]\+\+\+' "$found")
-  ((${#missing[@]} == 0)) || fail "${#missing[@]} names from the disk are not in the archive: $(some "${missing[@]}")."
+  ((${#missing[@]} == 0)) || fail "These files are on the disk, but not in the archive: $(some "${missing[@]}"). Only root can read all files, so make the archive with \`sudo\`."
 
-  stage "Unpacked, the files have their contents, owners, modes and times"
+  stage "The unpacked files have the right contents, owners, permissions and times"
   name=$(names_with '.f(c|.s)' "$found" | head -n 1)
-  [[ -z $name ]] || fail "\`$name\` comes out with other contents than it has on the disk."
+  [[ -z $name ]] || fail "The file \`$name\` in the archive has different contents from the file on the disk. Make a new archive."
   name=$(names_with '.[fd]....(o|.g)' "$found" | head -n 1)
-  [[ -z $name ]] || fail "\`$name\` does not come out as $(owner "$name")'s."
+  [[ -z $name ]] || fail "On the disk, \`$name\` belongs to $(owner "$name"). After the archive is unpacked, it belongs to somebody else. Pack the original directories with \`sudo\`, and not a copy of them."
   name=$(names_with '.f...p' "$found" | head -n 1)
-  [[ -z $name ]] || fail "\`$name\` has the mode $(mode "$name") on the disk, and another one when it comes out."
+  [[ -z $name ]] || fail "On the disk, \`$name\` has the mode $(mode "$name"). After the archive is unpacked, it has a different mode. Pack the original directories with \`sudo\`, and not a copy of them."
   name=$(names_with '.f..t' "$found" | head -n 1)
-  [[ -z $name ]] || fail "\`$name\` does not come out with its time."
+  [[ -z $name ]] || fail "The time of the last change of \`$name\` is different in the archive. Pack the original directories with \`sudo\`, and not a copy of them."
 
-  stage "And their ACLs"
+  stage "The unpacked files have their ACLs"
   name=$(names_with '.[fd].......a' "$found" | head -n 1)
   if [[ -n $name ]]; then
     line=$(getfacl -cp "$name" | grep -m 1 '^user:[^:]')
-    fail "\`$name\` comes out without its ACL. \`${line:-Its entries}\` is on the disk and not in \`${archive_team##*/}\`."
+    fail "The ACL of \`$name\` is not in the archive \`${archive_team##*/}\`.${line:+ On the disk, the file has the entry \`$line\`.} \`tar\` only stores ACLs with the option \`--acls\`. Make the archive again with this option."
   fi
-  note "Unpacked and compared: everything has come out as it is on the disk."
+  note "The check has unpacked your archive and compared it with the disk. Everything is the same."
 
-  stage "Nobody but root can read it"
+  stage "Only root can read the archive"
   for file in "${archives[@]}"; do
     for who in learner amara station nobody; do
       as $who test -r "$file" 2> /dev/null &&
-        fail "\`${file##*/}\` has the mode $(mode "$file") and belongs to $(stat -c %U "$file"). So $who can read it, and with it what \`/etc/shadow\` says."
+        fail "The user $who can read the archive \`${file##*/}\`, and so also the copy of \`/etc/shadow\` in it. The file belongs to $(stat -c %U "$file") and has the mode $(mode "$file"). Close the directory for everybody except root: \`sudo chown root:root $backup\` and \`sudo chmod 700 $backup\`."
     done
   done
 
-  stage "Two snapshots of \`/var/lib/station\`, each one complete"
-  [[ -d $backup/snapshots ]] || fail "There is no directory \`$backup/snapshots\`."
+  stage "There are two complete snapshots of \`/var/lib/station\`"
+  [[ -d $backup/snapshots ]] || fail "The directory \`$backup/snapshots\` does not exist. Create it with \`sudo install -d -m 700 $backup/snapshots\`, and make two snapshots in it."
   # By the time they were made. In each, the directory where the days lie.
   while read -r _ dir; do
     place=$(find "$backup/snapshots/$dir" -maxdepth 6 -type f -name '20[0-9][0-9]-[0-9][0-9]-[0-9][0-9].csv' -printf '%h\n' -quit)
     [[ -n $place ]] && dirs+=("${place#"$backup/snapshots/"}")
   done < <(find $backup/snapshots -mindepth 1 -maxdepth 1 -type d -printf '%B@ %f\n' | sort -n)
-  ((${#dirs[@]} >= 2)) || fail "Directories with readings in \`snapshots/\`: ${#dirs[@]}. It should be two."
+  ((${#dirs[@]} >= 2)) || fail "There should be two snapshots with readings in \`$backup/snapshots\`, but the number of snapshots there is ${#dirs[@]}. Make each one with \`sudo rsync -a\` in a directory of its own."
   before=${dirs[-2]} after=${dirs[-1]}
   cd $backup/snapshots || exit 1
   for dir in "$before" "$after"; do
@@ -126,29 +126,32 @@ check_backup() (
     found=$(differences $source "$dir" | grep -v " $last\$")
     # Days that have begun since are not missing.
     mapfile -t missing < <(names_with '.[fL]\+\+\+' "$found" | awk -v last="$last" '$0 < last')
-    ((${#missing[@]} == 0)) || fail "In \`$name\` there is no $(some "${missing[@]}")."
+    ((${#missing[@]} == 0)) || fail "The snapshot \`$name\` is not complete. These files are missing: $(some "${missing[@]}"). Delete the snapshot, and make it again."
     file=$(names_with '.f(c|.s)' "$found" | head -n 1)
     if [[ -n $file ]]; then
       line=
-      [[ $dir/$file -ef $before/$file && $dir/$file -ef $after/$file ]] && line=" It is one file with a name in both snapshots, so both are wrong."
-      fail "\`$file\` in \`$name\` is not what it is in \`$source\`.$line"
+      [[ $dir/$file -ef $before/$file && $dir/$file -ef $after/$file ]] && line=" It is one file with a name in both snapshots, so both of them are wrong. Delete both, and make them again."
+      fail "The file \`$file\` in the snapshot \`$name\` has different contents from the original in \`$source\`.${line:- Delete the snapshot, and make it again.}"
     fi
     file=$(names_with '.[fd]....(o|.g)' "$found" | head -n 1)
-    [[ -z $file ]] || fail "In \`$name\`, \`$file\` belongs to $(owner "$dir/$file"), and in \`$source\` to $(owner "$source/$file")."
+    line="the file \`$file\`"
+    [[ $file != */ ]] || line="the directory \`${file%/}\`"
+    [[ $file != ./ ]] || line="the directory with the readings"
+    [[ -z $file ]] || fail "In the snapshot \`$name\`, $line belongs to $(owner "$dir/$file"). The original belongs to $(owner "$source/$file"). Only root can create files for another user, so delete the snapshots, and make them again with \`sudo rsync -a\`."
     file=$(names_with '.f..t' "$found" | head -n 1)
-    [[ -z $file ]] || fail "In \`$name\`, \`$file\` has lost its time. So the next run would take it for changed."
+    [[ -z $file ]] || fail "In the snapshot \`$name\`, the file \`$file\` does not have the time of the original. So \`rsync\` would think that the file has changed. Delete the snapshots, and make them again with the option \`-a\`."
     size=$(stat -c %s "$dir/$last")
     [[ ! -f $source/$last ]] || cmp -s -n "$size" "$dir/$last" "$source/$last" ||
-      fail "\`$last\` in \`$name\` is not the beginning of the one in \`$source\`."
+      fail "The file \`$last\` in the snapshot \`$name\` contains lines that are not in the original. Delete the snapshot, and make it again."
     # What had been stored when the directory was made should be in it. Half a minute is allowed for.
     born=$(stat -c %W "$dir")
     count=$(awk -F, -v from="$(tail -n 1 "$dir/$last" | cut -d , -f 1)" -v to="$(date -u -d "@$((born - 30))" +%FT%TZ)" \
       '$1 > from && $1 <= to' "$source/$last" 2> /dev/null | wc -l)
     ((born == 0 || count < 3)) ||
-      fail "\`$name\` was made at $(clock "$born"), and its readings end $count lines before that. It shows the disk as it was earlier."
+      fail "You made the snapshot \`$name\` at $(clock "$born"), but the last $count readings from before that time are missing. So it is a copy of something older, and not of \`/var/lib/station\`. Delete it, and make it again."
   done
 
-  stage "What is the same in both is there once"
+  stage "The snapshots share the files that have not changed"
   # Same name, size and time, and yet another inode. Sets how many there are of how many, and their bytes.
   read -r count line size < <(find "$before/" "$after/" -maxdepth 1 -name '20*.csv' -printf '%f %s %T@ %i\n' |
     awk '{ if (!($1 in seen)) { seen[$1] = $2 " " $3; inode[$1] = $4 }
@@ -156,21 +159,21 @@ check_backup() (
       END { print twice + 0, same + 0, bytes + 0 }')
   if ((count)); then
     name=
-    [[ ${before#*/} == "${after#*/}" ]] || name=" In one the days lie in \`${before#*/}/\`, in the other in \`${after#*/}/\`, so \`rsync\` found nothing to share."
-    fail "Of the $line days that are the same in \`${before%%/*}\` and \`${after%%/*}\`, $count are there twice, $(megabytes "$size") MB.$name"
+    [[ ${before#*/} == "${after#*/}" ]] || name=" In one snapshot, the readings are in \`${before#*/}/\`, and in the other one in \`${after#*/}/\`. So \`rsync\` did not find the older files. The path \`/var/lib/station/\` has to end with a slash both times."
+    fail "$line files are the same in \`${before%%/*}\` and \`${after%%/*}\`, and $count of them are stored twice. This needs $(megabytes "$size") MB more than necessary.${name:- Delete the second snapshot, and make it again with \`--link-dest=../${before%%/*}\`.}"
   fi
 
-  stage "The older one is still what it was"
+  stage "Nobody has changed the older snapshot"
   # rsync gives a file the time of its original, which is earlier than the copy. A later time means that somebody has written
   # to the copy itself.
   read -r name last born < <(cd "$before" && stat -c '%n %Y %W' ./*.csv | awk '$3 > 0 && $2 > $3 + 1 { sub("./", "", $1); print; exit }')
   [[ -z $name ]] ||
-    fail "\`$name\` is one file with a name in both snapshots. It was made at $(clock "$born") and written to until $(clock "$last"). So \`${before%%/*}\` has changed together with \`${after%%/*}\`."
+    fail "The file \`$name\` is one file with a name in both snapshots. It was created at $(clock "$born"), and somebody changed it in place at $(clock "$last"). So the older snapshot \`${before%%/*}\` has changed too. Delete both snapshots, and make them again with \`rsync\` and without \`--inplace\`."
   last=$(cd "$after" && ls 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9].csv | tail -n 1)
   [[ ! $before/$last -ef $after/$last ]] ||
-    note "Even \`$last\` is shared: no reading was stored between the two."
-  note "Each one looks like $(du -sm "${after%%/*}" | cut -f 1) MB. Together they take $(du -scm "${before%%/*}" "${after%%/*}" | tail -n 1 | cut -f 1) MB."
+    note "Your two snapshots even share the file \`$last\`, because there was no new reading between them."
+  note "Each snapshot seems to need $(du -sm "${after%%/*}" | cut -f 1) MB. Both together only need $(du -scm "${before%%/*}" "${after%%/*}" | tail -n 1 | cut -f 1) MB."
   if as station test -w "$after/$last" 2> /dev/null; then
-    note "The files in them belong to station, and it can still get there and write to them: \`$backup\` has the mode $(mode $backup)."
+    note "One thing could be better: the user station owns the files in the snapshots, and it can change them, because the directory \`$backup\` has the mode $(mode $backup). With \`sudo chmod 700 $backup\`, only root can open it."
   fi
 )

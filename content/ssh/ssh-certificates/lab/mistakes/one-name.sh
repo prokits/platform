@@ -1,5 +1,5 @@
-# fails at: gull: its host key has a certificate
-# The certificate names `gull`. The entry in desk's config leads to gull.station.internal, and desk looks for that name.
+# fails at: gull: the host key has a certificate
+# The certificate is only valid for the name gull. But the entry in ~/.ssh/config connects to gull.station.internal.
 tell HOST_KEY "$(cat /etc/ssh/ssh_host_ed25519_key.pub)"
 # on: desk
 as "$L" mkdir -m 700 "$HOME_L/ca" && cd "$HOME_L/ca"

@@ -1,5 +1,5 @@
-# fails at: gull: `authorized_keys` does not let your key in
-# The line of 12.2 is still there. `ssh gull` works, and it is the key that does it.
+# fails at: gull: your key is not in `authorized_keys`
+# The key from 12.2 is still in authorized_keys. `ssh gull` works, but it uses the key and not the certificate.
 # on: desk
 as "$L" mkdir -m 700 "$HOME_L/ca" && cd "$HOME_L/ca"
 as "$L" ssh-keygen -q -t ed25519 -N '' -f user_ca
