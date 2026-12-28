@@ -1,5 +1,5 @@
-# fails at: With a full disk it does no harm
-# A temporary name, and nobody looks at what tar says.
+# fails at: With a full disk, the job does no harm
+# The job uses a temporary name, but it does not look at the exit status of tar.
 systemctl stop sensor-debug
 cat > /usr/local/sbin/station-backup <<'JOB'
 #!/bin/bash

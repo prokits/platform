@@ -1,7 +1,7 @@
 # The image is /var/tmp/disk.img. Without one, the answers are those of the image in the lesson's transcripts.
 
-# The byte at which partition two begins. The kernel has the number that it read when the image was attached, and that
-# one decided where the learner's line went.
+# The byte at which partition two begins. The kernel uses the number that it read when the loop device was created, so
+# this number decides where the line of the learner was written.
 answer_place() {
   local loop first=()
   for loop in $(losetup --noheadings --output NAME --associated /var/tmp/disk.img 2>/dev/null); do
@@ -11,7 +11,7 @@ answer_place() {
   for start in ${first[*]}; do echo $((start * 512)); done
 }
 
-# The last sector of the disk has the other header.
+# The second header is in the last sector of the disk.
 answer_copy() {
   local bytes
   bytes=$(stat -c %s /var/tmp/disk.img 2>/dev/null) || bytes=67108864

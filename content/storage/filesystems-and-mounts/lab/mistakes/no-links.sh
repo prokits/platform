@@ -1,5 +1,5 @@
-# fails at: The archives are on it, whole, and under their old names
-# Moved with mv, and nothing in the old place.
+# fails at: The archives are on the second disk
+# The files were moved with mv, and there are no links in the old directory.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

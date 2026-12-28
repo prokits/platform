@@ -462,7 +462,7 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 9.3 | packages one point release behind (section 1.2) | No upgradable packages; no running process uses a deleted library or binary (sshd restarted); unattended-upgrades enabled for the course source | |
 | 9.4 | | None | |
 | 9.5 | | The learner's own `station-api`, built from a copy of the source with one line changed, installed in `~/.local/bin`; the station still uses the one in `/usr/local/bin` | `gcc` |
-| 10.1 | disk at 98%: the unpruned backups and a deleted log file held open by a process | At least 300 MB free; at most 7 backups, the newest kept; no process holds a deleted file over 10 MB; announced: the check runs the backup job once and the disk stays below 90% | |
+| 10.1 | disk at 98%: the unpruned backups and a deleted log file held open by a process | Seven good backups, one of them from today; no process holds a large deleted file; announced: the check runs the new backup job twice on a copy of gull, on a normal night and with a full disk, and no good backup is lost; at least 300 MB are free | |
 | 10.2 | second disk attached, empty | No check; machine answers from `lsblk` | |
 | 10.3 | | `sdb1` is ext4, mounted at `/srv/archive` by UUID in `/etc/fstab` with `nofail`, `findmnt --verify` is clean; the monthly archives are there with their checksums and reachable where station-collect expects them | |
 | 10.4 | a 32 MB damaged ext4 image in `/var/tmp`, with one readings file in it | `e2fsck -n` on the image reports it clean; the recovered file matches its checksum | |
@@ -472,7 +472,7 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 11.1 | | No check; `ip`, `ping 10.20.0.1`, `traceroute outside.test` | |
 | 11.2 | `desk` appears | Names resolve both ways on both machines through DNS, and `/etc/hosts` does not list them | `net2` |
 | 11.3 | | nginx listens on 10.20.0.2:80 (or all addresses); `curl http://gull/` from `desk` returns the page; station-api still listens on 127.0.0.1 only | `net2` |
-| 11.4 | | `~/http.pcap` holds the handshake from 10.20.0.3 to port 80 and the response; machine answers from it | `net2` |
+| 11.4 | | `~/http.pcap` holds the handshake from 10.20.0.3 to port 80 and the response, and no other packets; one machine answer, the port that desk used | `net2` |
 | 11.5 | three faults the chapter file defines (route, name, listener) | `curl` from `gull` to `outside.test` and from `desk` to `gull` both work, and the fixes are in the configuration files, so they survive `systemctl restart networking` | `net2` |
 | 12.1 | | No check; first login from `desk` with a password, host key fingerprint compared | `net2` |
 | 12.2 | | An ed25519 key on `desk` protected by a passphrase; its public half in `gull`'s `authorized_keys`; `ssh -o BatchMode=yes gull true` from `desk` succeeds through the learner's agent; a `Host gull` entry in `~/.ssh/config` | `net2` |

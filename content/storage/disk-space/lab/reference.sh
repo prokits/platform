@@ -1,8 +1,8 @@
-# The log without a name goes when the program that has it open ends.
+# The space of the deleted log is free as soon as the program that has it open ends.
 systemctl stop sensor-debug
 
-# The job, so that a failed night can do no harm: a name of its own while it is at work, a look at the result, and only
-# then the backup's name. The old ones go last.
+# The new job. It writes to a temporary name, tests the result, and only then gives it the name of a backup. It deletes the
+# old backups at the very end. The function die writes a message to the journal before the script ends.
 cat > /usr/local/sbin/station-backup <<'JOB'
 #!/bin/bash
 # Nightly backup of the station: readings and settings.
@@ -27,8 +27,8 @@ ls station-*.tar.gz | head -n -7 | xargs -r rm --
 logger -t station-backup "finished: $file, $(stat -c %s "$file") bytes"
 JOB
 
-# The empty ones first: the job counts files. Look at the list before anything is deleted.
+# Delete the empty files first, because the job counts files. The option -print shows which ones they are.
 find /var/backups/station -name 'station-*.tar.gz' -size 0 -print -delete
 
-# Today's backup, and with it the job deletes the oldest.
+# Make the backup of today. At the end, the job deletes the oldest ones.
 /usr/local/sbin/station-backup

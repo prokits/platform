@@ -105,7 +105,7 @@ export function readDisks(text: string): Disks {
       note: used === undefined ? b.fstype! : `${b.fstype}, ${used} % full`,
       facts: [
         ["Filesystem", b.fstype!],
-        ...(mounts.length > 1 ? [["Also at", mounts.slice(1).join(", ")] as [string, string]] : []),
+        ...(mounts.length > 1 ? [["Also mounted at", mounts.slice(1).join(", ")] as [string, string]] : []),
         ...(b.label ? [["Label", b.label] as [string, string]] : []),
         ["UUID", b.uuid ?? "None"],
       ],
@@ -196,7 +196,7 @@ export function readDisks(text: string): Disks {
       facts: [
         ["Device", `/dev/${lv.vg_name}/${lv.lv_name}`],
         ["Volume group", lv.vg_name],
-        ...(snapshot ? [["Snapshot of", lv.origin], ["Room used", `${Math.round(Number(lv.data_percent))} %`]] as [string, string][] : []),
+        ...(snapshot ? [["Snapshot of", lv.origin], ["Space used", `${Math.round(Number(lv.data_percent))} %`]] as [string, string][] : []),
       ],
       command: `sudo lvs -o +devices ${lv.vg_name}/${lv.lv_name}`,
     });

@@ -1,5 +1,5 @@
-# fails at: `/etc/fstab` brings it back
-# The line has the name that the kernel gave the disk this morning. All else is in order.
+# fails at: gull mounts it at every start
+# The line contains the name that the kernel gave the disk this morning. Everything else is right.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

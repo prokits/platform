@@ -1,5 +1,5 @@
-# fails at: With a full disk it does no harm
-# It looks at the result and stops, but the broken file has a backup's name already.
+# fails at: With a full disk, the job does no harm
+# The job tests the result and stops, but the broken file already has the name of a backup.
 systemctl stop sensor-debug
 cat > /usr/local/sbin/station-backup <<'JOB'
 #!/bin/bash

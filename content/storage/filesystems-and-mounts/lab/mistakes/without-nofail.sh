@@ -1,5 +1,5 @@
-# fails at: `/etc/fstab` brings it back
-# Works today, and at each start with the disk. Without the disk, nobody can log in.
+# fails at: gull mounts it at every start
+# This works as long as the disk is there. Without the disk, nobody can log in.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

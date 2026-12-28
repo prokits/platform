@@ -1,5 +1,5 @@
-# fails at: The archives are on it, whole, and under their old names
-# Copied, and nothing replaced: the archives take up twice the room, and the job goes on with the old ones.
+# fails at: The archives are on the second disk
+# The files were copied, but the originals were not replaced. The archive job still writes to the old files.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

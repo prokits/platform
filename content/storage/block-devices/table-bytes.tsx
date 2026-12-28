@@ -37,10 +37,10 @@ function Strip({ table, open, choose }: { table: Table; open: number; choose: (i
       {table.copy !== undefined && (
         <div className="shrink-0 rounded-md bg-sunken px-1.5 py-2 sm:px-2">
           <span className="tabular block font-mono text-ink-2">{String(table.copy)}</span>
-          <strong>Header</strong>
+          <strong>Copy</strong>
         </div>
       )}
-      {!table.partitions.length && <div className="flex-1 rounded-md border-2 border-dashed border-line-strong px-2 py-1.5 text-ink-2">No partitions here</div>}
+      {!table.partitions.length && <div className="flex-1 rounded-md border-2 border-dashed border-line-strong px-2 py-1.5 text-ink-2">No partitions</div>}
     </div>
   );
 }
@@ -89,19 +89,19 @@ function Details({ sector, field }: { sector: Sector; field: Field }) {
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px] [&_dd]:font-mono [&_dt]:text-ink-2">
         <dt>Bytes</dt>
         <dd>{hexBytes(shown)}{shown.length < bytes.length && " ..."}</dd>
-        {field.kind === "number" && <><dt>From the back</dt><dd><span className="text-ink-3">{"0".repeat(Math.max(0, bytes.length * 2 - even.length))}</span>{even}</dd></>}
+        {field.kind === "number" && <><dt>Read backwards</dt><dd><span className="text-ink-3">{"0".repeat(Math.max(0, bytes.length * 2 - even.length))}</span>{even}</dd></>}
       </dl>
       <p className="text-sm leading-snug">
-        <CodeText text={field.note + (field.kind === "guid" ? " The first three groups of a GUID stand back to front, the other two as they are written." : "")} />
+        <CodeText text={field.note + (field.kind === "guid" ? " In the first three groups of a GUID, the bytes are stored in reverse order." : "")} />
       </p>
     </>
   );
 }
 
 const missing: Record<Table["kind"], string> = {
-  gpt: "Choose a field, in the bytes or by its name below.",
-  old: "This image has a table of the old kind, and nothing of the new one in sectors 1 and 2.",
-  none: "Zeros. There is no table at the beginning of this image.",
+  gpt: "Select a field, either in the bytes above or by its name below.",
+  old: "This file has a partition table of the old kind. There is no GPT in the sectors 1 and 2.",
+  none: "There are only zeros here. The beginning of this file contains no partition table.",
 };
 
 /** The first sectors of the learner's disk.img, with the fields of its partition table marked in the bytes. */
@@ -124,13 +124,13 @@ export function TableBytes() {
 
   return (
     <div ref={ref} className="min-w-0" data-enter-passthrough>
-      <Gate done={[1, 2].some((n) => seen.has(`${n} first`) && seen.has(`${n} last`))} hint="Find the first and the last sector of a partition in the bytes of your image." />
-      <Stage title="The first sectors" aspect="auto" backdrop="plain" className={labControls}
+      <Gate done={[1, 2].some((n) => seen.has(`${n} first`) && seen.has(`${n} last`))} hint="Open the list, and select the first and the last sector of a partition in your own file." />
+      <Stage title="The first sectors of the disk" aspect="auto" backdrop="plain" className={labControls}
         status={own ? { tone: "accent", text: "Your disk.img" } : { tone: "ink", text: "Recorded example" }}
         caption={<>
           {phase === "failed" && `${machineFailed} `}
-          {!own && phase === "ready" && text !== undefined && <>There is no <code className="font-mono">/var/tmp/disk.img</code> yet, so this is one that was made before. </>}
-          The same in the terminal: <code className="font-mono font-semibold text-ink-2">{sector.command}</code>
+          {!own && phase === "ready" && text !== undefined && <>There is no file <code className="font-mono">/var/tmp/disk.img</code> yet, so you see an example that was recorded earlier. </>}
+          To see the same bytes in the terminal: <code className="font-mono font-semibold text-ink-2">{sector.command}</code>
         </>}>
         <div className="grid gap-3 p-3 sm:p-4">
           <Strip table={table} open={open} choose={(i) => { setOpen(i); setPicked(undefined); }} />
@@ -140,7 +140,7 @@ export function TableBytes() {
                 <span className="py-1 text-right text-ink-3">{row.at.toString(16)}</span>
                 {"bytes" in row
                   ? <Bytes row={row} from={from} fields={fields} picked={field} pick={pick} />
-                  : <span className="py-1 font-sans text-ink-3">zeros, to {row.zerosTo.toString(16)}</span>}
+                  : <span className="py-1 font-sans text-ink-3">only zeros up to {row.zerosTo.toString(16)}</span>}
               </Fragment>
             ))}
           </div>

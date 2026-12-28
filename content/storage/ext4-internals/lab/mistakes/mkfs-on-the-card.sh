@@ -1,4 +1,4 @@
-# fails at: 2025-11-30.csv is in your home directory, whole
-# mount asks for a filesystem, so it gets one.
+# fails at: The readings are in your home directory
+# mount asks for a filesystem, so somebody has created a new one on the card.
 cd /var/tmp
 as learner mkfs.ext4 -q card.img

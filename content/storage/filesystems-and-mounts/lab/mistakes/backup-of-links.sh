@@ -1,5 +1,5 @@
-# fails at: A backup holds the archives, and not links to them
-# The backup job is as it was, and stores a link as a link.
+# fails at: A backup contains the archives themselves
+# The backup job has not been changed, so it stores each link as a link.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

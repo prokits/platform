@@ -1,5 +1,5 @@
-# fails at: The archive job can go on with them
-# cp without -a, in root's shell: the copies belong to root, and station cannot add a day to them.
+# fails at: The archive job can use the second disk
+# cp without -a: the copies belong to root, so station cannot add a day to them.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

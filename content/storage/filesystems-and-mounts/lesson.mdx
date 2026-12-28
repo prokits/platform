@@ -2,9 +2,11 @@
 
 <Step>
 
-<See item="storage/disk-space" start /> made room on `/`, a disk of 2 GB. Beside the live readings lie the archives of the last 13 months. The archive job adds to them once a night, and hardly anybody reads them. And gull has a second disk, `/dev/sdb`, with 1 GB that nobody uses.
+In <See item="storage/disk-space" /> you made space on the main disk of gull. But this disk has only 2 GB, and it also stores the readings of the last 13 months. There is one compressed file for each month, and together they take 18 MB. Hardly anybody reads these archives, and they do not have to be on the main disk.
 
-Today the archives move there. First the disk gets a table with one partition, as the image did in <See item="storage/block-devices" />:
+gull has a second disk, `/dev/sdb`, with 1 GB, and nobody uses it yet. In this lesson you prepare this disk and move the archives to it. Afterwards, gull connects the disk by itself whenever it starts.
+
+First the disk needs a partition table with one partition, as in <See item="storage/block-devices" />. This command writes to `/dev/sdb`. Check first with `lsblk -f /dev/sdb` that the disk is really empty: there should be only one line, without a filesystem.
 
 ```bash
 sudo sfdisk /dev/sdb <<END
@@ -13,26 +15,30 @@ size=128M, name=archive
 END
 ```
 
-`cfdisk` does the same in a menu. If you already have something under `sdb`, keep it and go on from there: a second table would replace the first. Then the partition gets a filesystem:
+Now the partition needs a filesystem. The command `mkfs.ext4` creates one. Its name stands for "make filesystem":
 
-```bash
-sudo mkfs.ext4 -L archive /dev/sdb1
-```
+<CommandParts
+  parts={[
+    { text: "sudo mkfs.ext4", label: "Command", note: "Creates an empty filesystem of the type `ext4`, which is the usual type on Debian." },
+    { text: "-L archive", label: "Label", note: "A name for the filesystem, so that people recognise it." },
+    { text: "/dev/sdb1", label: "Partition", note: "Everything in this partition is overwritten. This is safe here, because you have only just created it." },
+  ]}
+/>
 
-<Try>Look with `lsblk -f /dev/sdb` before, between and after. If the filesystem is not in the list at once, ask again: `udev` needs a moment.</Try>
+<Try>Run both commands. Then look at the disk again with `lsblk -f /dev/sdb`. If you do not see the filesystem yet, wait a moment and repeat the command.</Try>
 
 <Quiz>
 
-Will `df -h` list the new filesystem now?
+Will the command `df -h` show the new filesystem now?
 
-<Option feedback="`mkfs` has written it, and the size is right. But `df` goes through the filesystems that are mounted, and this one is not.">Yes, with about 128 MB</Option>
-<Option feedback="The kernel read the new table as soon as `sfdisk` had written it. `lsblk` shows `sdb1` without a restart.">Not before gull has started again</Option>
-<Option correct>No. No directory leads to it</Option>
-<Option feedback="`df` shows empty filesystems too. Something else is missing.">No. It has no files yet</Option>
+<Option feedback="The size is right, and mkfs has written the filesystem to the disk. But df lists only filesystems that are mounted.">Yes, with about 128 MB</Option>
+<Option feedback="A restart is not needed. The kernel read the new table as soon as sfdisk had written it, and lsblk already shows sdb1.">No, gull has to restart first</Option>
+<Option correct>No, because it is not connected to any directory yet</Option>
+<Option feedback="df shows empty filesystems too, with 0 or a few kilobytes in use. The filesystem has to be mounted first.">No, because there are no files in it yet</Option>
 
 <Explain>
 
-`sfdisk` has written a table, and the kernel has made `sdb1` from it. `mkfs` has written a filesystem into `sdb1`, and the kernel knows nothing of that yet. The third step tells it.
+The filesystem exists, but only on the disk. `df` lists the filesystems that are mounted, so that you can reach them through a directory. You will mount it in the next step.
 
 </Explain>
 
@@ -42,29 +48,34 @@ Will `df -h` list the new filesystem now?
 
 <Step>
 
-## A directory that leads there
+## Choosing a directory for the filesystem
 
-<See item="filesystem/the-tree" start /> showed what gull itself has mounted. Now you mount a filesystem. That takes a directory which leads to it, the <Term def="The directory at which a filesystem is mounted.">mount point</Term>. The archive job runs as `station`, so the directory gets that owner. Leave a note in it as well:
+To use a filesystem, you connect it to a directory. This is called mounting, and the directory is called the <Term def="The directory at which a filesystem is mounted. While it is mounted, the directory shows the contents of this filesystem.">mount point</Term>. A mount point is an ordinary directory, so you can create it with `mkdir`. The directory `/srv` is meant for the data that a server offers, so `/srv/archive` is a good place.
+
+Before you mount the filesystem, write a small file into the directory. You will need it for an experiment. The command `tee` writes its input to the file, and `sudo` gives it the permission to do so:
 
 ```bash
 sudo mkdir /srv/archive
-sudo chown station: /srv/archive
-echo below | sudo tee /srv/archive/note
-ls -la /srv/archive
+echo "hello" | sudo tee /srv/archive/note
+```
+
+The command `mount` needs two things: the device with the filesystem, and the mount point. You will run it in the next step:
+
+```bash
+sudo mount /dev/sdb1 /srv/archive
 ```
 
 <Quiz>
 
-The next command is `sudo mount /dev/sdb1 /srv/archive`. What will `ls -la /srv/archive` show after it?
+What will `ls -la /srv/archive` show after the filesystem has been mounted?
 
-<Option feedback="That would be the directory from before. `mount` copies nothing into the filesystem, and `mkfs` knew nothing of your note.">The note, and `station` as the owner</Option>
-<Option correct>No note, and root as the owner</Option>
-<Option feedback="The note is out of sight, that is right. But the owner is written in a directory's inode, and you will be looking at another directory.">No note, and `station` as the owner</Option>
-<Option feedback="`mount` does not look into the directory. It takes a full one as readily as an empty one.">The same as before, because `mount` refuses a directory with a file in it</Option>
+<Option feedback="mount does not copy any files. The note was written to the main disk, and the new filesystem does not know about it.">The file `note`, and everything that is in the new filesystem</Option>
+<Option correct>Only what is in the new filesystem, so the file `note` is not there</Option>
+<Option feedback="mount does not look into the directory. It accepts a directory with files in the same way as an empty one.">The file `note`, because `mount` refuses a directory that is not empty</Option>
 
 <Explain>
 
-A filesystem has a top directory of its own, with an owner of its own. After the mount, the name `/srv/archive` leads to that one.
+After the mount, the path `/srv/archive` leads to the top directory of the new filesystem. This is a different directory, with its own owner and its own files. In the next step you find out what has happened to the note.
 
 </Explain>
 
@@ -74,56 +85,96 @@ A filesystem has a top directory of its own, with an owner of its own. After the
 
 <Step>
 
-## Covered, not gone
+## What happens to the files that were there before
 
-<Try>Mount it and look: `sudo mount /dev/sdb1 /srv/archive`.</Try>
+<Try>Now mount the filesystem with `sudo mount /dev/sdb1 /srv/archive`. Then run `ls -la /srv/archive`.</Try>
+
+```console
+learner@gull:~$ ls -la /srv/archive
+total 17
+drwxr-xr-x 3 root root  1024 Jan  5 09:00 .
+drwxr-xr-x 5 root root  4096 Jan  5 09:00 ..
+drwx------ 2 root root 12288 Jan  5 09:00 lost+found
+```
+
+The note is not in the list. Instead there is a directory `lost+found`, which `mkfs` has created. The programs that repair a filesystem put files there if they cannot find out where the files belong.
+
+The note has not been deleted. It is still on the main disk, in the old directory `/srv/archive`. But as long as the new filesystem is mounted there, the path leads to the new filesystem, so you cannot reach the old directory. People say that the mount **covers** the directory.
+
+The picture shows the second disk with its partition and its filesystem. The path `/srv/archive` appears when the filesystem is mounted.
 
 <DiskMap disk="sdb" gate="mounted" />
 
-You see the top directory of the new filesystem. `mkfs` made it, for root. The old one lies under it with your note, and as long as the mount lasts, its name leads elsewhere.
+<Try>Compare `df -h /srv/archive` with `df -h /`. The two directories are on different filesystems now, so each one has its own free space.</Try>
 
-Look under it. Stand in the directory first, as one often does:
+</Step>
+
+<Step>
+
+## Disconnecting a filesystem
+
+To see the note again, you have to disconnect the filesystem. The command for this is `umount`, without an "n" after the "u". Before you try it, go into the directory, so that you see a common problem:
 
 ```console
 learner@gull:~$ cd /srv/archive
 learner@gull:/srv/archive$ sudo umount /srv/archive
 umount: /srv/archive: target is busy.
-learner@gull:/srv/archive$ fuser -vm /srv/archive
-                     USER        PID ACCESS COMMAND
-/srv/archive:        root     kernel mount /srv/archive
-                     learner     512 ..c.. bash
 ```
 
-The `c` stands for current directory, and the shell is yours. After `cd` and another `umount`, the note is back, and so is `station`.
+A filesystem cannot be disconnected while a process uses it. The command `fuser` shows which processes these are. With `-m` it looks at the whole filesystem, and with `-v` it prints a table:
 
-Now put things right: `station` gets the upper directory, and the lower one stays root's.
+<AnnotatedOutput
+  command="fuser -vm /srv/archive"
+  output={`               «user:USER   »  «pid:   PID» «access:ACCESS» «command:COMMAND»
+/srv/archive:  «user:root   »  «pid:kernel» «access:mount » «command:/srv/archive»
+                 «user:learner»  «pid:   513» «access:..c.. » «command:bash»`}
+  parts={{
+    user: { label: "User", note: "Who has started the process." },
+    pid: { label: "Process", note: "The PID of the process. The line with `kernel` is only the mount itself, so you can ignore it." },
+    access: { label: "Kind of use", note: "The `c` stands for \"current directory\": the process is in a directory of this filesystem." },
+    command: { label: "Program", note: "This is your own shell, because you have gone into the directory." },
+  }}
+/>
+
+So leave the directory with `cd`, and try it again. After that, the note is back:
+
+```bash
+cd
+sudo umount /srv/archive
+ls -l /srv/archive
+```
+
+You do not need the note any more. Delete it, and mount the filesystem again. Then give the directory to the account `station`, because the job that writes the archives runs under this account:
 
 ```bash
 sudo rm /srv/archive/note
-sudo chown root: /srv/archive
 sudo mount /dev/sdb1 /srv/archive
-sudo chown station: /srv/archive
+sudo chown station:station /srv/archive
 ```
+
+The order is important here. The owner of a directory is stored in the filesystem that the directory belongs to. If you run `chown` before `mount`, you change the owner of the covered directory, and `station` cannot write to the new disk.
 
 </Step>
 
 <Step>
 
-## What a restart leaves
+## What is left after a restart?
+
+You have used four commands that change something: `sfdisk`, `mkfs.ext4`, `mount` and `chown`. Some of these changes are stored on the disk. Others exist only in the memory of the kernel, and they are lost when gull restarts.
 
 <Sort
-  buckets={["On the disk", "In the kernel's memory"]}
+  buckets={["Stored on the disk", "Only in the kernel's memory"]}
   items={[
-    { text: "The partition has the name archive", bucket: "On the disk" },
-    { text: "/srv/archive leads to the new filesystem", bucket: "In the kernel's memory" },
-    { text: "station owns the filesystem's top directory", bucket: "On the disk" },
-    { text: "The partition is called /dev/sdb1", bucket: "In the kernel's memory" },
-    { text: "The filesystem has a UUID", bucket: "On the disk" },
+    { text: "The partition has the name archive", bucket: "Stored on the disk" },
+    { text: "The path /srv/archive leads to the new filesystem", bucket: "Only in the kernel's memory" },
+    { text: "The top directory of the filesystem belongs to station", bucket: "Stored on the disk" },
+    { text: "The partition is called /dev/sdb1", bucket: "Only in the kernel's memory" },
+    { text: "The filesystem has a UUID", bucket: "Stored on the disk" },
   ]}
-  explain="`sfdisk` wrote the table, `mkfs` the filesystem, `chown` an inode in it: all that is on the disk. The kernel makes the device names anew at each start, from the tables that it finds. Nobody makes the mount anew. After a restart, `/srv/archive` is an empty directory on the root disk, unless a file says otherwise."
+  explain="`sfdisk` has written the partition table to the disk, `mkfs` the filesystem with its UUID, and `chown` the owner of a directory in it. The names such as `/dev/sdb1` are different: the kernel gives them again at each start. And a mount exists only in memory. After a restart, `/srv/archive` would be an empty directory on the main disk, unless a file tells gull to mount the filesystem again."
 >
 
-`sfdisk`, `mkfs`, `mount` and `chown` have each changed something. A restart empties the kernel's memory. Where is each of these kept?
+Where is each of these facts stored?
 
 </Sort>
 
@@ -131,35 +182,41 @@ sudo chown station: /srv/archive
 
 <Step>
 
-## A line in /etc/fstab
+## Mounting the filesystem at every start
 
-`/etc/fstab` lists what gull mounts when it starts. Keep a copy, and put the UUID at the end of the file. Mind the `-a`: without it, `tee` empties the file.
-
-```bash
-sudo cp /etc/fstab /etc/fstab.old
-lsblk -no UUID /dev/sdb1 | sudo tee -a /etc/fstab
-sudoedit /etc/fstab
-```
-
-Make that last line a whole one:
+The file `/etc/fstab` lists the filesystems that should be mounted when the computer starts. Its name stands for "filesystem table". On gull it has one line until now, which is for the main disk. Each line has six fields, and the new one looks like this:
 
 <CommandParts
   parts={[
-    { text: "UUID=…", label: "What", note: "The filesystem, wherever its disk turns up." },
-    { text: " " },
-    { text: "/srv/archive", label: "Where" },
-    { text: " " },
-    { text: "ext4", label: "Type" },
-    { text: " " },
-    { text: "defaults,nofail", label: "Options" },
-    { text: " " },
-    { text: "0", label: "For dump", note: "An old backup program. Always 0." },
-    { text: " " },
-    { text: "2", label: "Check", note: "At the start, after /, which has 1. 0 is never." },
+    { text: "UUID=…", label: "Filesystem", note: "The UUID stays the same, even if the disk gets another name at the next start." },
+    { text: "/srv/archive", label: "Mount point", note: "The directory at which the filesystem is mounted." },
+    { text: "ext4", label: "Type", note: "The type of the filesystem." },
+    { text: "defaults,nofail", label: "Options", note: "The usual settings. `nofail` means that gull also starts if the disk is missing." },
+    { text: "0", label: "Dump", note: "This was for an old backup program. It is always 0 today." },
+    { text: "2", label: "Check", note: "The order in which filesystems are checked at the start. The main disk has 1, others have 2, and 0 means never." },
   ]}
 />
 
-Then test it twice, while gull still runs. The second line takes about five seconds:
+You do not have to type the UUID yourself. The command `lsblk -no UUID` prints only the UUID, without a headline, and you can store it in a variable:
+
+```bash
+sudo cp /etc/fstab /etc/fstab.old
+uuid=$(lsblk -no UUID /dev/sdb1)
+line="UUID=$uuid /srv/archive ext4 defaults,nofail 0 2"
+echo "$line" | sudo tee -a /etc/fstab
+```
+
+The first line makes a copy of the file, because a mistake in `/etc/fstab` can have bad consequences. The next two lines put the UUID and the other five fields together. In the last line, the option `-a` is important. It stands for "append", so `tee` adds the line at the end. Without `-a`, `tee` would replace the whole file.
+
+<Try>Run the commands, and check the result with `cat /etc/fstab`. There should be two lines that begin with `UUID=`. If you made a mistake, copy the old file back with `sudo cp /etc/fstab.old /etc/fstab` and try again.</Try>
+
+</Step>
+
+<Step>
+
+## Testing the new line
+
+gull reads this line at the next start. If it contains a mistake, you should find it now, and not when the server has to start again. Two tests are enough for this.
 
 ```bash
 sudo umount /srv/archive
@@ -169,19 +226,28 @@ sudo mount /srv/archive
 findmnt /srv/archive
 ```
 
-`mount` gets only the directory. All the rest has to come from your line.
+- `daemon-reload` is needed because `systemd` makes a unit from each line in `/etc/fstab`. This can take ten seconds. You can ignore a message about `AF_VSOCK`.
+- `findmnt --verify` is the first test. It reads the file and looks for mistakes. If everything is fine, it prints `Success, no errors or warnings detected`.
+- `mount /srv/archive` is the second test. This time you give it only the directory, so `mount` has to take everything else from your line.
+- `findmnt /srv/archive` shows whether the filesystem is really there:
+
+```console
+learner@gull:~$ findmnt /srv/archive
+TARGET       SOURCE    FSTYPE OPTIONS
+/srv/archive /dev/sdb1 ext4   rw,relatime
+```
 
 <Quiz>
 
-Suppose one digit of the UUID is wrong. What does `sudo mount /srv/archive` print?
+Imagine that one digit of the UUID in your line is wrong. What does `sudo mount /srv/archive` do?
 
-<Option feedback="So it does without `nofail`. With it, `mount` keeps the fault to itself.">`can't find UUID=…`</Option>
-<Option feedback="It has nothing else to go by. It does not look for a filesystem that might be meant.">Nothing. It takes the disk that fits best</Option>
-<Option correct>Nothing, and nothing is mounted</Option>
+<Option feedback="It would do this without nofail. But this option says that a missing filesystem is not an error, so mount prints no message.">It prints an error message</Option>
+<Option feedback="mount never guesses. If there is no filesystem with this UUID, it does not use a different one.">It mounts the filesystem with the most similar UUID</Option>
+<Option correct>It prints nothing, and it mounts nothing</Option>
 
 <Explain>
 
-`nofail` means that a missing filesystem is no error, and `mount` even ends with 0. That is why `findmnt /srv/archive` comes last. `findmnt --verify` does complain: `unreachable on boot required source`.
+With `nofail`, a missing filesystem is not an error, so `mount` prints no message and even ends with the status 0. This is why you need the last command, `findmnt /srv/archive`. If it prints nothing, the filesystem is not mounted. The first test finds this mistake too, and reports `unreachable on boot required source`.
 
 </Explain>
 
@@ -191,39 +257,46 @@ Suppose one digit of the UUID is wrong. What does `sudo mount /srv/archive` prin
 
 <Step>
 
-## What one word decides
+## Why the option `nofail` is important
 
-This is a start of gull with the same line, but without `nofail`, and with the second disk gone. For 90 seconds nothing happens. Then:
+What would happen if your line did not contain `nofail`, and one day the second disk was broken? This has been tried on gull. At the start, nothing happened for 90 seconds. Then these messages appeared:
 
-```console
-[ TIME ] Timed out waiting for device dev-d… [...]
-[DEPEND] Dependency failed for srv-archive.mount [...]
-[DEPEND] Dependency failed for local-fs.target [...]
-You are in emergency mode. [...]
-Cannot open [...], the root account is locked.
+<AnnotatedOutput
+  output={`[...] «wait:Timed out waiting for device» [...]
+[...] «mount:Dependency failed for srv-archive.mount» [...]
+[...] «target:Dependency failed for local-fs.target» [...]
+«mode:You are in emergency mode.» [...]
+«locked:Cannot open [...], the root account is locked.»
 [...]
-Press Enter to continue.
-```
+Press Enter to continue.`}
+  parts={{
+    wait: { label: "Waiting", note: "`systemd` has waited 90 seconds for the disk." },
+    mount: { label: "The mount", note: "Without the disk, `/srv/archive` cannot be mounted." },
+    target: { label: "The start", note: "This target needs all filesystems without `nofail`. It fails, so the normal start ends here." },
+    mode: { label: "Emergency mode", note: "`systemd` starts only one shell, in which `root` should repair the problem." },
+    locked: { label: "No way in", note: "On gull, `root` has no password, so nobody can use this shell." },
+  }}
+/>
 
-<Callout tone="warning" title="Do not try this here">
+In this state, the server has no network, and nobody can log in through SSH. If it is in another town, somebody has to go there, only because of a disk with old archives. With `nofail`, gull starts normally, and `/srv/archive` is an empty directory.
 
-Enter brings the same message again, and there is no other way in. You would have to reload the page and begin again.
+<Callout tone="warning" title="Do not try this on gull">
+
+You could not get out of the emergency mode here. You would have to choose "Reset the machine" and start this lesson again.
 
 </Callout>
 
-No network, no SSH, and no archive disk in a server that may stand in another town. With `nofail`, gull starts as always and `/srv/archive` is empty.
-
 <Quiz>
 
-The disk is there, and the line says `nofial`. `findmnt --verify` finds no fault. What happens at the next start?
+Somebody has typed `nofial` in place of `nofail`. `findmnt --verify` does not find this mistake. The disk is there and works. What happens at the next start?
 
-<Option correct>gull stops in emergency mode</Option>
-<Option feedback="`mount` hands the word to ext4, which does not know it and refuses the mount.">gull starts, with the archive. Unknown options are left out</Option>
-<Option feedback="That is what `nofail` would have done. Nobody has written `nofail`.">gull starts, without the archive</Option>
+<Option correct>gull stops in the emergency mode</Option>
+<Option feedback="An option with a typing mistake is not ignored. mount passes the word to ext4, and ext4 refuses to mount the filesystem because it does not know this option.">gull starts, and the archives are there, because unknown options are ignored</Option>
+<Option feedback="This would be the effect of nofail. But the correct word is not in the line, so a mount that fails is an error.">gull starts, but the archives are missing</Option>
 
 <Explain>
 
-The mount fails, and since the word that allows it to fail is not there, the start fails with it. The second test finds it: `sudo mount /srv/archive` says `Unknown parameter 'nofial'`. So run both tests, each time.
+The filesystem cannot be mounted because of the unknown word. And because the correct word `nofail` is missing, this error stops the whole start. The second test would have found the mistake: `sudo mount /srv/archive` prints `Unknown parameter 'nofial'`. So always run both tests.
 
 </Explain>
 
@@ -233,9 +306,11 @@ The mount fails, and since the word that allows it to fail is not there, the sta
 
 <Step>
 
-## Copy, compare, replace
+## Moving the archives
 
-The station has no setting for a second directory, so each old name becomes a link.
+Now you can move the archives to the new disk. The programs of the station expect them in `/var/lib/station/readings`, and there is no setting for a second directory. So you put a symbolic link in the old place of each file, and it points to the new place.
+
+It is safest to do this in three steps: copy the files, compare the copies with the originals, and only then replace the originals.
 
 ```bash
 cd /var/lib/station/readings
@@ -247,22 +322,25 @@ done
 sudo ln -s /srv/archive/2027-01.csv.gz .
 ```
 
-`-a` keeps the owner, and the archive job is `station`. `cmp` says nothing if two files are the same, and only then does the link take the old one's place. The last link leads nowhere yet: in some weeks the job makes January's archive through it. `2027-{01..12}.csv.gz` would do for the whole year.
+- With `-a`, `cp` also copies the owner and the time of each file. The archives have to belong to `station`, because the archive job adds data to them.
+- `cmp` compares two files. It succeeds only if they are the same, and only then does `ln` run.
+- With `-s`, `ln` creates a symbolic link. With `-f`, it replaces a file that has this name already.
+- The last line creates a link to a file that does not exist yet. When the archive job begins the archive for January, it writes through this link, so the new file is created on the second disk.
+
+<Try>Run these commands, and look at the result with `ls -l`. The comparison takes some seconds.</Try>
 
 <Quiz>
 
-`station-backup` packs `/var/lib/station` and `/etc/station`. What will tonight's backup hold of these archives?
+Tonight, `station-backup` packs the directories `/var/lib/station` and `/etc/station`. What will the backup contain of the 13 archives?
 
-<Option feedback="`tar` follows a link only if you ask it to, with `-h`.">All of them. `tar` reads through the links</Option>
-<Option correct>Their names, and not one reading</Option>
-<Option feedback="They are in the list of the backup, name for name. That is why nobody would notice.">Nothing. `tar` leaves links out</Option>
-<Option feedback="A link is nothing wrong for `tar`. The job ends with 0 and reports a good backup.">None, because `tar` ends with an error</Option>
+<Option feedback="tar would do this only with the option -h. Without this option, it does not follow symbolic links.">The complete archives, because `tar` follows the links</Option>
+<Option correct>Only the links, and no readings</Option>
+<Option feedback="The links are in the backup, and they have the names of the archives. This makes the problem hard to notice.">Nothing, because `tar` leaves out links</Option>
+<Option feedback="A symbolic link is not an error for tar. The job ends normally and reports a good backup.">Nothing, because `tar` stops with an error</Option>
 
 <Explain>
 
-`tar` stores a link as a link. See it with `tar -c /var/lib/station | tar -tv | grep gz`: each line begins with `l`, has a size of 0 and ends in a path.
-
-The job keeps seven backups. In a week it deletes the last one with the archives in it, and from then on they exist only once.
+`tar` stores a symbolic link as a link, which is only a short path. You can see this with `tar -c /var/lib/station | tar -tv | grep gz`: each line begins with the letter `l`, and the size is 0. The job keeps seven backups. So after a week, the last backup with the real archives is deleted, and then there is only one copy of them.
 
 </Explain>
 
@@ -272,42 +350,47 @@ The job keeps seven backups. In a week it deletes the last one with the archives
 
 <Step>
 
-## If the disk is missing
+## Your turn: complete the move
 
-With `nofail`, gull may run without the disk one day. The archive job then finds an empty directory that belongs to root, and ends with `Permission denied`. A job of root's would write there and delete the day's file.
-
-It is better if the job does not even start. `sudo systemctl edit station-archive` opens a file for these two lines:
+If the second disk is missing one day, `/srv/archive` is an empty directory that belongs to `root`. The archive job would then fail with `Permission denied`. It is better if `systemd` does not even start the job in this case. You can add this rule to the unit with `sudo systemctl edit station-archive`. Type these two lines between the two comments at the top:
 
 ```ini
 [Unit]
 RequiresMountsFor=/srv/archive
 ```
 
-Now systemd mounts the disk before it starts the job. Without the disk, the job does not start.
-
-The check starts the archive job once, and your backup job on a copy of gull that is gone afterwards. It takes about ten seconds.
+Now `systemd` mounts the disk before it starts the job. If this is not possible, the job does not start.
 
 <TaskCheck lab="archive">
 
-The 13 archives are on the second disk, whole, under their old names. gull mounts it at every start, and starts without it too. The archive job works, and only with the disk. A backup holds the archives themselves.
+1. Add the two lines to the unit `station-archive`.
+2. Change the backup job `/usr/local/sbin/station-backup`, so that a backup contains the archives themselves, and not only the links.
+
+The check then looks at the whole move: the mount, the line in `/etc/fstab`, the 13 archives, and both jobs. It starts the archive job once, and it runs the backup job on a copy of gull, so your backups are safe. This takes about ten seconds.
 
 </TaskCheck>
 
 <Hints>
 
-<Hint>You have done most of it on the way here. One thing is left that no step has changed for you: which paths does `station-backup` pack?</Hint>
+<Hint>The backup job packs the directories that are written in its line with `tar`. The archives are in a different directory now. `grep -n tar /usr/local/sbin/station-backup` shows you the line.</Hint>
 
-<Hint>`grep -n tar /usr/local/sbin/station-backup` shows the line. A path to the links is not enough, it needs one to the files. If the check stops earlier, compare what it says with `findmnt /srv/archive`, `cat /etc/fstab` and `ls -l /var/lib/station/readings`.</Hint>
+<Hint>Open the script with `sudoedit /usr/local/sbin/station-backup`, and add the directory `/srv/archive` to the list of paths. If the check finds a problem with something else, compare its message with the output of `findmnt /srv/archive`, `cat /etc/fstab` and `ls -l /var/lib/station/readings`.</Hint>
 
 <Hint>
 
-`sudoedit /usr/local/sbin/station-backup`, and add the directory at the end of the paths, in the way that the others are written:
+If you wrote the script in <See item="storage/disk-space" />, the complete line is:
 
 ```bash
 tar -czf "$tmp" /var/lib/station /etc/station /srv/archive
 ```
 
-After `-C /` they stand without the first slash, so there it is `srv/archive`. If the disk itself is in a state that you cannot sort out, reload the page: the second disk is empty again, and you can begin with the first step.
+If your line contains `-C /`, the paths have no slash at the beginning, so add `srv/archive`:
+
+```bash
+tar -czf "$tmp" -C / var/lib/station etc/station srv/archive
+```
+
+If something has gone wrong with the disk and you cannot repair it, choose "Reset the machine" in the menu above the terminal. Then the second disk is empty again, and you can start with the first step.
 
 </Hint>
 
@@ -317,55 +400,61 @@ After `-C /` they stand without the first slash, so there it is `srv/archive`. I
 
 <Step>
 
-## 4 GB that `du` cannot find
+## Files that nobody can see
+
+The experiment with the note also explains a problem that you may meet on other servers.
 
 <Quiz>
 
-On another server, `df` has 4 GB more in use on `/` than `sudo du -xs /` finds. No process holds a deleted file. A second disk is mounted at `/srv/data`. Where do you look?
+On another server, `df` says that 4 GB more are in use on `/` than `sudo du -xsh /` can find. There are no deleted files that are still open. A second disk is mounted at `/srv/data`. Where do you look?
 
-<Option feedback="`df /` does not count what is on another filesystem, and `du -x` leaves it out. It cannot be the difference.">In `/srv/data`, for large files</Option>
-<Option feedback="With `sudo`, `du` gets into every directory.">In directories that only root may read</Option>
-<Option feedback="`df` does not count those as used. They are missing from `Avail`.">Among the blocks that are kept for root</Option>
-<Option correct>In the directory that the mount at `/srv/data` covers</Option>
+<Option feedback="The files in /srv/data are on the other disk. Neither df / nor du -x counts them, so they cannot be the reason for the difference.">For large files in `/srv/data`</Option>
+<Option feedback="With sudo, du can read all directories, also the ones that are closed to other users.">In directories that only `root` may read</Option>
+<Option correct>In the directory that is covered by the mount at `/srv/data`</Option>
 
 <Explain>
 
-One night the disk was missing, and some job of root's wrote on. `sudo mount --bind / /mnt` shows the root filesystem a second time, without what is mounted on it. Whatever lies in `/mnt/srv/data` is what you are looking for. `sudo umount /mnt` ends it.
+Perhaps the disk was missing one night, and a job of `root` wrote its files into the empty directory. When the disk was mounted again, it covered these files. With `sudo mount --bind / /mnt` you can mount the main filesystem a second time, at `/mnt`, but without the disks that are mounted inside it. So you find the files in `/mnt/srv/data`. Afterwards, `sudo umount /mnt` disconnects it again.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="More options for the fourth field">
+<Reveal label="More options for /etc/fstab">
 
-| Option | It does |
+These words can stand in the fourth field, separated by commas:
+
+| Option | What it does |
 |---|---|
-| `ro` | Allows no writing |
-| `noexec` | Runs no program from there |
-| `nosuid` | Ignores the set-user-ID bit |
-| `noatime` | Does not note when a file was read |
-| `noauto` | Is not mounted at the start, only by hand |
+| `ro` | The filesystem can only be read, and nobody can write to it. |
+| `noexec` | Programs on this filesystem cannot be started. |
+| `nosuid` | The kernel ignores the setuid and setgid bits there. |
+| `noatime` | The filesystem does not store when a file was last read. |
+| `noauto` | The filesystem is not mounted at the start, but only when somebody asks for it. |
 
-The first four also work by hand: `sudo mount -o remount,ro /srv/archive` changes a filesystem that is mounted, and `remount,rw` changes it back. That lasts until it is mounted anew. What is to stay belongs in `/etc/fstab`.
+You can also change the first four while the filesystem is mounted. For example, `sudo mount -o remount,ro /srv/archive` allows only reading, and `remount,rw` allows writing again. Such a change lasts until the filesystem is unmounted. If it should stay, write it into `/etc/fstab`.
 
 </Reveal>
 
-<Reveal label="A real restart, now that the check has passed">
+<Reveal label="Testing the line with a real restart">
 
-`sudo reboot` takes about a minute. It keeps both disks as they are, and `findmnt /srv/archive` finds the archives where you left them. Do this on any server after a change to `/etc/fstab`, on a day of your choice. Otherwise the first start with the new line comes after a power cut.
+When the check has passed, you can restart gull with `sudo reboot`. This takes about a minute, and both disks keep their contents. After the restart, `findmnt /srv/archive` should show the filesystem.
+
+On a real server, this is a good habit after each change to `/etc/fstab`. You can choose a quiet time for it. Otherwise the first start with the new line may come after a power cut, when you have other problems.
 
 </Reveal>
 
 <Recap>
 
-- `mkfs` writes a filesystem, `mount` has a directory lead to it. The one is on the disk, the other in the kernel.
-- A mount covers what was in the directory. The owner that counts is that of the filesystem's own top directory.
-- A new line in `/etc/fstab` gets two tests before any restart: `findmnt --verify`, and `mount` with only the directory.
-- `nofail` decides whether a missing disk costs you its files or the whole server.
+- `mkfs` writes a filesystem to a partition, and `mount` connects it to a directory. The filesystem stays on the disk, but the mount is lost at a restart.
+- A mount covers the files that were in the directory before. The owner that counts is the owner of the top directory in the new filesystem, so run `chown` after `mount`.
+- `/etc/fstab` lists what is mounted at the start. Test a new line with `findmnt --verify` and with `mount` before you restart.
+- With `nofail`, a server also starts if a disk is missing.
+- When you move files, compare the copies before you replace the originals, and check that your backup still contains them.
 
 </Recap>
 
-What did `mkfs` write in that one second? And what becomes of a filesystem when the power goes while it is writing? <See item="storage/ext4-internals" start /> looks inside.
+In <See item="storage/ext4-internals" /> you look inside a filesystem. You find out what `mkfs` has written, and what happens if the power fails while a file is being saved.
 
 </Step>
 

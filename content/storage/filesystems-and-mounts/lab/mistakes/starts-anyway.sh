@@ -1,5 +1,5 @@
-# fails at: Without the disk it does not start
-# Nothing tells systemd that the job needs the disk.
+# fails at: Without the disk, the archive job does not start
+# Nothing tells systemd that the archive job needs the disk.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

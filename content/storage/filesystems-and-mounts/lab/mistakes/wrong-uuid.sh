@@ -1,5 +1,5 @@
-# fails at: `/etc/fstab` brings it back
-# A UUID with wrong digits. The mount from before is still there, and `mount /srv/archive` says nothing, because of nofail.
+# fails at: gull mounts it at every start
+# The UUID has wrong digits. The mount from before is still there, and `mount /srv/archive` prints nothing because of nofail.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

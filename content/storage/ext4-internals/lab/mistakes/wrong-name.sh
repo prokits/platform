@@ -1,5 +1,5 @@
-# fails at: 2025-11-30.csv is in your home directory, whole
-# The file is saved under the name that it had in lost+found.
+# fails at: The readings are in your home directory
+# The file was saved, but it still has the name from lost+found.
 cd /var/tmp
 as learner cp card.img work.img
 as learner e2fsck -y work.img

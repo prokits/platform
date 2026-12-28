@@ -1,5 +1,5 @@
-# fails at: A filesystem of the second disk is at `/srv/archive`
-# The filesystem is made, and never mounted. The archives went into the directory, and that is on the root disk.
+# fails at: The new filesystem is mounted
+# The filesystem exists, but it was never mounted. The archives were copied into the directory on the main disk.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

@@ -33,16 +33,16 @@ check_space() {
   local -a good=() empty=() damaged=() lost=()
   today=$(today)
 
-  stage "No deleted file takes up room"
+  stage "No deleted file takes up space any more"
   # On this disk, over 10 MB, without a name, and open somewhere.
   read -r pid size path < <(lsof -nP +L1 2>/dev/null |
     awk -v disk="$(stat -c %Hd,%Ld /)" '$6 == disk && $7 > 10485760 { print $2, $7, $10 }')
   if [[ -n $pid ]]; then
     unit=$(sed -n 's|.*/\(.*\.service\)$|\1|p' "/proc/$pid/cgroup")
-    fail "\`$path\` has no name any more and still takes $((size / 1048576)) MB: PID $pid, \`$(cat "/proc/$pid/comm")\`${unit:+ of \`$unit\`}, has it open."
+    fail "The file \`$path\` was deleted, but it still takes up $((size / 1048576)) MB. The process $pid, which runs the program \`$(cat "/proc/$pid/comm")\`${unit:+ for the service \`$unit\`}, still has it open. The space is free when this process ends."
   fi
 
-  stage "Seven backups, all good, today's among them"
+  stage "There are seven good backups, and one is from today"
   for path in $store/station-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].tar.gz; do
     [[ -e $path ]] || continue
     name=${path##*/station-} name=${name%.tar.gz}
@@ -62,22 +62,22 @@ check_space() {
     [[ " ${good[*]} " == *" 2026-12-$day "* ]] || lost+=("station-2026-12-$day.tar.gz")
   done
   ((${#lost[@]} == 0)) ||
-    fail "Good backups are gone that belong to the seven newest: $(some "${lost[@]}"). What is left: ${#good[@]} good, ${#empty[@]} empty. There is no copy: only \"Reset the machine\" in the terminal's menu brings them back."
+    fail "Some good backups that belong to the seven newest were deleted: $(some "${lost[@]}"). Now there are ${#good[@]} good and ${#empty[@]} empty files. There is no other copy of the deleted ones, so choose \"Reset the machine\" in the menu above the terminal, and begin again."
   ((${#empty[@]} == 0)) ||
-    fail "${#empty[@]} of the $((${#good[@]} + ${#empty[@]} + ${#damaged[@]})) backups are empty, the newest from $(date -d "${empty[-1]}" "+%-d %B")."
+    fail "Some of the files in \`$store\` are empty: ${#empty[@]} of $((${#good[@]} + ${#empty[@]} + ${#damaged[@]})). The newest empty one is from $(date -d "${empty[-1]}" "+%-d %B"). Delete the empty files before you count, because a rule that keeps seven files would keep them too."
   ((${#damaged[@]} == 0)) ||
-    fail "\`station-${damaged[-1]}.tar.gz\` is not whole: \`$(gzip -t "$store/station-${damaged[-1]}.tar.gz" 2>&1 | grep . | head -n 1 | sed 's/^gzip: //; s|/.*/||')\`"
+    fail "The backup \`station-${damaged[-1]}.tar.gz\` is not complete, so nobody can use it. \`gzip -t\` says: \`$(gzip -t "$store/station-${damaged[-1]}.tar.gz" 2>&1 | grep . | head -n 1 | sed 's/^gzip: //; s|/.*/||')\`"
   [[ ${good[-1]} == "$today" ]] ||
-    fail "There is no backup from today. The newest good one is from $(date -d "${good[-1]}" "+%-d %B")."
+    fail "There is no good backup from today. The newest good one is from $(date -d "${good[-1]}" "+%-d %B"). Run your job once with \`sudo station-backup\`, and look at its messages."
   line=$(tar -tzf "$store/station-$today.tar.gz" | grep -c "readings/$today.csv$\|station/station.conf$")
-  ((line == 2)) || fail "Today's backup does not hold both today's readings and \`station.conf\`."
-  ((${#good[@]} <= 7)) || fail "${#good[@]} backups are there. All are good, and that is $((${#good[@]} - 7)) more than seven."
+  ((line == 2)) || fail "The backup from today is not complete. It should contain the readings of today and the file \`station.conf\`. Look at the paths in the line with \`tar\`."
+  ((${#good[@]} <= 7)) || fail "There are ${#good[@]} backups, and all of them are good. But only the seven newest should be left, so $((${#good[@]} - 7)) of them are too many. Has the last line of your job been reached?"
 
   stage "At least 300 MB are free"
   free=$(df --output=avail -B 1M / | tail -n 1)
   if ((free < 300)); then
-    line=$(find / -xdev -type f -size +20M -newermt "2027-01-05 08:57" -not -path "$store/*" -printf ' `%p` is new and takes %k kB.\n' 2>/dev/null | head -n 1)
-    fail "$((free)) MB are free on \`/\`.$line"
+    line=$(find / -xdev -type f -size +20M -newermt "2027-01-05 08:57" -not -path "$store/*" -printf ' There is a large new file: `%p` takes %k kB.\n' 2>/dev/null | head -n 1)
+    fail "Only $((free)) MB are free on \`/\`.${line:- Look for the largest directories with \`du\` once more.}"
   fi
 
   try_job
@@ -87,16 +87,16 @@ check_space() {
 # everything that is written or deleted. Chapter 21 builds containers this way. leaves.sh asks this too.
 try_job() {
   local module
-  stage "The job makes a good backup and keeps the seven newest"
-  [[ -f $job ]] || fail "There is no file \`$job\`."
-  [[ -x $job ]] || fail "\`$job\` has the mode $(mode $job). Nobody can run it."
+  stage "The new job makes a backup and keeps the seven newest"
+  [[ -f $job ]] || fail "There is no file \`$job\`. The new job needs exactly this name, because \`cron\` starts it under this name every night."
+  [[ -x $job ]] || fail "The file \`$job\` cannot be run, because its mode is $(mode $job). It needs the permission \`x\`."
   grep -rqs "^[^#]*station-backup" /etc/crontab /etc/cron.* /var/spool/cron/crontabs /etc/systemd/system ||
-    fail "Nothing starts \`$job\` at night any more: no table of cron has it, and no unit."
+    fail "Nothing starts \`$job\` at night any more. It is not in a table of \`cron\`, and there is no unit for it. The line was in the file \`/etc/cron.d/station-backup\`."
   declare -fx stage fail note some sound on_a_copy
   export store job today=$(today)
   module=$(lsmod | grep -c '^overlay ')
   unshare --mount --pid --fork --kill-child bash -c on_a_copy ||
-    fail "The check has lost its copy of gull before it was done. Your backups are as they were."
+    fail "The check could not finish, because its copy of gull has disappeared. Your own backups have not changed. Try the check again."
   # The copy goes with the last of its processes. Put the kernel's part of it away too, if nobody else had it.
   ((module)) || modprobe -r overlay 2>/dev/null
   true
@@ -111,7 +111,7 @@ on_a_copy() {
     mount -t overlay -o lowerdir=/,upperdir=$lab/changes,workdir=$lab/work overlay $gull &&
     mount --rbind /dev $gull/dev && mount --rbind /sys $gull/sys && mount -t proc proc $gull/proc &&
     mount -t tmpfs tmpfs $gull/run && mount -t tmpfs tmpfs $gull/tmp && mkdir -m 1777 $gull/run/lock ||
-    fail "The check could not set up its copy of gull."
+    fail "The check could not create its copy of gull. Try it again. If it happens again, choose \"Reset the machine\" in the menu above the terminal."
   find $gull/var/lib/station/readings -type f -not -name "$today.csv" -delete
   find $gull/var/lib/station/readings -type l -delete
   head -c 1M /dev/urandom > $gull/var/lib/station/readings/2026-10.csv.gz
@@ -140,7 +140,7 @@ on_a_copy() {
       $job > $lab/output 2>&1 < /dev/null
     code=$?
     line=$(cat $lab/output $gull/run/said | grep -v 'Removing leading' | tail -n 1)
-    line=${line:+ Its last words: \`$line\`}
+    line=${line:+ Its last message was: \`$line\`}
     after=() wrong=()
     for path in $gull$store/station-*.tar.gz; do
       [[ -e $path ]] || continue
@@ -160,39 +160,39 @@ on_a_copy() {
   stock
   run
   name=station-$today.tar.gz
-  ((code != 124 && code != 137)) || fail "The job was still running after eight seconds, though it had little to pack.$line"
-  [[ -e $gull$store/$name ]] || fail "The job ended with status $code, and there is no \`$name\`.$line"
-  ((${#wrong[@]} == 0)) || fail "The job ended with status $code and left \`${wrong[-1]}\` with $(stat -c %s "$gull$store/${wrong[-1]}") bytes. \`gzip -t\` does not get to its end.$line"
+  ((code != 124 && code != 137)) || fail "The check started your job with only a few files to pack, and it was still running after eight seconds. Does it wait for something?$line"
+  [[ -e $gull$store/$name ]] || fail "The check started your job. It ended with the status $code, but it has not made the file \`$name\`.$line"
+  ((${#wrong[@]} == 0)) || fail "The check started your job. It ended with the status $code, but the file \`${wrong[-1]}\` is not a complete archive. It has $(stat -c %s "$gull$store/${wrong[-1]}") bytes, and \`gzip -t\` reports an error.$line"
   tar -tzf $gull$store/$name > $lab/list
   for path in "readings/$today.csv" readings/2026-10.csv.gz station/station.conf; do
-    grep -q "$path\$" $lab/list || fail "The job made a backup, and \`${path##*/}\` is not in it."
+    grep -q "$path\$" $lab/list || fail "Your job has made a backup, but the file \`${path##*/}\` is not in it. Look at the paths in the line with \`tar\`."
   done
   missing "${before[@]: -6}"
   ((${#gone[@]} == 0)) ||
-    fail "Nine good backups were there, the newest from $(date -d "$today - 11 days" "+%-d %B"). The job added today's and left ${#after[@]}. Of the seven newest it has deleted $(some "${gone[@]}")."
+    fail "The check gave your job nine good backups, and the newest of them was from $(date -d "$today - 11 days" "+%-d %B"). The job added a new one. But then it deleted some that belong to the seven newest: $(some "${gone[@]}"). It should count the files, and not look at their age."
   ((${#after[@]} <= 7)) ||
-    fail "Nine good backups were there, and the job added today's. Now there are ${#after[@]}, where seven should be left."
+    fail "The check gave your job nine good backups, and the job added a new one. Afterwards there were ${#after[@]} files, but only seven should be left. Does your job delete the old ones?"
   path=$(extra)
-  [[ -z $path ]] || fail "The job is done, and has left \`${path#"$lab/changes"}\` on the disk beside its backup. That takes room until somebody deletes it."
-  note "The job took one good backup from today and kept the six before it."
-  ((code == 0)) || note "It has done its work, and ended with status $code all the same. Whoever starts it takes that for a failure."
+  [[ -z $path ]] || fail "Your job has made its backup, but it has also left the large file \`${path#"$lab/changes"}\` behind. This file takes up space until somebody deletes it."
+  note "On a normal night, your job made a new backup and kept the six newest old ones."
+  ((code == 0)) || note "The job did its work, but it ended with the status $code. Other programs will think that it has failed."
 
-  stage "With a full disk it does no harm"
+  stage "With a full disk, the job does no harm"
   stock
   # 200 kB are left: enough for the start of an archive, and for no more.
   mount -o remount,size=$(($(df --output=used -k $lab | tail -n 1) + 200))k $lab
   run
-  ((code != 124 && code != 137)) || fail "With a full disk the job was still running after eight seconds.$line"
+  ((code != 124 && code != 137)) || fail "The check filled the disk and started your job, and the job was still running after eight seconds. It should stop when \`tar\` reports an error, and not try again.$line"
   missing "${before[@]}"
   ((${#gone[@]} == 0)) ||
-    fail "The disk was full and the job could make no backup. It has deleted $(some "${gone[@]}") all the same.$line"
+    fail "The disk was full, so your job could not make a new backup. But it has deleted old ones: $(some "${gone[@]}"). It should delete something only after the new backup is complete.$line"
   ((${#wrong[@]} == 0)) ||
-    fail "The disk was full. The job has left \`${wrong[-1]}\` with $(stat -c %s "$gull$store/${wrong[-1]}") bytes: it has the name of a backup and is none.$line"
+    fail "The disk was full, so your job could not make a new backup. But it has left the file \`${wrong[-1]}\` with $(stat -c %s "$gull$store/${wrong[-1]}") bytes. This file looks like a backup, but nobody can use it. The archive should get its final name only when it is complete.$line"
   path=$(extra)
-  [[ -z $path ]] || note "With a full disk it stops and leaves \`${path#"$lab/changes"}\`, which takes the last of the room until the next night."
+  [[ -z $path ]] || note "With a full disk, your job stopped, but it left the file \`${path#"$lab/changes"}\` behind. A line with \`trap\` would delete it."
   if ((code)); then
-    note "With a full disk it ended with status $code.$line"
+    note "With a full disk, your job kept the old backups and ended with the status $code, as it should.$line"
   else
-    note "With a full disk it ended with status 0. Whoever starts it takes that for success."
+    note "With a full disk, your job kept the old backups. But it ended with the status 0, so other programs will think that it was successful."
   fi
 }

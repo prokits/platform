@@ -1,5 +1,5 @@
-# fails at: `/etc/fstab` brings it back
-# Mounted by hand, and no line. After the next start the links lead nowhere.
+# fails at: gull mounts it at every start
+# The filesystem is mounted, but there is no line in /etc/fstab. After the next start, the links lead nowhere.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

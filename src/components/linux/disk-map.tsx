@@ -19,10 +19,10 @@ export type DiskMapProps = {
 };
 
 const hints: Record<Goal, string> = {
-  partition: "Make a partition and see it appear here.",
-  mounted: "Mount a filesystem of the second disk.",
-  grown: "Let one volume lie on two partitions.",
-  degraded: "Take one half of the mirror away.",
+  partition: "Create a partition. It then appears in this picture.",
+  mounted: "Mount the filesystem on the second disk.",
+  grown: "Extend a logical volume so that it uses both partitions.",
+  degraded: "Remove one of the two halves from the mirror.",
 };
 
 function reached(goal: Goal, disks: Disks) {
@@ -135,12 +135,12 @@ function Ground({ disks, node }: { disks: Disks; node: Node }) {
   for (let at = below(disks, node.id); at.length; at = [...new Map(at.flatMap((n) => below(disks, n.id)).map((n) => [n.id, n])).values()]) steps.push(at);
   if (!steps.length) return null;
   const name = (n: Node) => (n.group ? `${n.group}/${n.name}` : n.name);
-  return <><dt>Stands on</dt><dd className="font-mono">{steps.map((s) => list(s.map(name))).join(", on ")}</dd></>;
+  return <><dt>Is stored on</dt><dd className="font-mono">{steps.map((s) => list(s.map(name))).join(", on ")}</dd></>;
 }
 
 const kinds: Record<Node["kind"], string> = {
-  disk: "Disk", partition: "Partition", free: "Room no partition has", volume: "Logical volume", snapshot: "Snapshot of a volume",
-  spare: "Extents no volume has", array: "RAID array", filesystem: "Filesystem",
+  disk: "Disk", partition: "Partition", free: "Space that belongs to no partition", volume: "Logical volume", snapshot: "Snapshot of a volume",
+  spare: "Space that belongs to no volume", array: "RAID array", filesystem: "Filesystem",
 };
 
 function Details({ disks, node }: { disks: Disks; node: Node }) {
@@ -151,7 +151,7 @@ function Details({ disks, node }: { disks: Disks; node: Node }) {
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px] [overflow-wrap:anywhere] [&_dt]:font-semibold [&_dt]:text-ink-2">
         <Ground disks={disks} node={node} />
         {node.facts.map(([key, value]) => <Fragment key={key}><dt>{key}</dt><dd>{value}</dd></Fragment>)}
-        <dt>See it with</dt><dd><code className="font-bold">{node.command}</code></dd>
+        <dt>Command</dt><dd><code className="font-bold">{node.command}</code></dd>
       </dl>
     </div>
   );
@@ -193,7 +193,7 @@ export function DiskPicture({ text, live = false, failed = false, disk, gate }: 
         status={live ? { tone: "accent", text: "Live" } : { tone: "ink", text: "Recorded example" }}
         caption={<>
           {failed && `${machineFailed} `}
-          Each block stands on what is to its left. Select one to see how far down it goes. Small parts are drawn larger than they are.
+          Each box is stored on the box to its left. Select a box to see its details. Small parts are drawn larger than they really are.
         </>}>
         <div className="p-3 sm:p-4">
           <div aria-hidden className="relative mb-1 h-5 text-xs font-bold text-ink-2 sm:text-[13px]">

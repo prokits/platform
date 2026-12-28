@@ -1,5 +1,5 @@
-# fails at: The archive job can go on with them
-# The owner was set before the mount, so it is that of the directory below.
+# fails at: The archive job can use the second disk
+# The owner was changed before the mount, so only the covered directory belongs to station.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

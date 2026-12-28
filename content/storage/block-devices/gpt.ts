@@ -106,11 +106,11 @@ function entry(list: Uint8Array, n: number): { fields: Field[]; partition: Parti
   return {
     partition: { name: wide(at(56, 72)) || `${n}`, first, last },
     fields: [
-      add("first", "First sector", "accent", 32, 8, "number", "`sfdisk -l` prints it under `Start`."),
-      add("last", "Last sector", "orange", 40, 8, "number", `\`sfdisk -l\` prints it under \`End\`. ${last} - ${first} + 1 is ${size} sectors, and that times 512 is ${Number(((Number(size) * 512) / 1024 ** 2).toFixed(1))} MiB.`),
-      add("type", "Type", "violet", 0, 16, "guid", `${type === LINUX ? "The number that stands for `Linux filesystem`." : "`sfdisk -l` has a name for it."} It says what the partition is meant for, not what is in it.`),
-      add("own", "Its own GUID", "pink", 16, 16, "guid", "A number made at random for this partition alone. `sfdisk --dump` prints it as `uuid`."),
-      add("name", "Name", "green", 56, 72, "wide letters", "Two bytes for each letter, room for 36."),
+      add("first", "First sector", "accent", 32, 8, "number", "`sfdisk -l` shows this number in the column `Start`."),
+      add("last", "Last sector", "orange", 40, 8, "number", `\`sfdisk -l\` shows this number in the column \`End\`. You can calculate the size with it: ${last} - ${first} + 1 = ${size} sectors, and ${size} x 512 bytes are ${Number(((Number(size) * 512) / 1024 ** 2).toFixed(1))} MiB.`),
+      add("type", "Type", "violet", 0, 16, "guid", `${type === LINUX ? "This number stands for `Linux filesystem`." : "`sfdisk -l` shows a name for this number."} It says what the partition is meant for, and not what is really in it.`),
+      add("own", "Own GUID", "pink", 16, 16, "guid", "A random number that only this partition has. `sfdisk --dump` shows it as `uuid`."),
+      add("name", "Name", "green", 56, 72, "wide letters", "The name that you have given to the partition. Each letter takes two bytes, and there is space for 36 letters."),
     ],
   };
 }
@@ -145,19 +145,19 @@ export function readTable(text?: string): Table | undefined {
   const hasNew = letters(header.subarray(0, 8)) === "EFI PART";
 
   const oldFields: Field[] = hasOld ? [
-    { id: "ee", name: "Type", tone: "violet", at: 450, length: 1, kind: "bytes", note: old[450] === 0xee ? "`ee`: a newer table follows. A program that knows only this old one takes the disk for full and leaves it alone." : "What the first partition is meant for. `83` is Linux." },
-    { id: "from", name: "First sector", tone: "accent", at: 454, length: 4, kind: "number", note: "4 bytes in this old table. The new one has 8." },
-    { id: "count", name: "How many", tone: "orange", at: 458, length: 4, kind: "number", note: "How many sectors the entry has. 4 bytes, too." },
-    { id: "end", name: "Mark", tone: "green", at: 510, length: 2, kind: "bytes", note: "A table of the old kind ends with these two bytes." },
+    { id: "ee", name: "Type", tone: "violet", at: 450, length: 1, kind: "bytes", note: old[450] === 0xee ? "`ee` means that this disk has a table of the new kind. A program that knows only the old kind thinks that the whole disk is in use, so it does not change anything." : "What the first partition is meant for. `83` stands for Linux." },
+    { id: "from", name: "First sector", tone: "accent", at: 454, length: 4, kind: "number", note: "In the old table, this number has 4 bytes. In the new one it has 8." },
+    { id: "count", name: "Number of sectors", tone: "orange", at: 458, length: 4, kind: "number", note: "How many sectors belong to this entry. This number has 4 bytes too." },
+    { id: "end", name: "End mark", tone: "green", at: 510, length: 2, kind: "bytes", note: "Every table of the old kind ends with these two bytes." },
   ] : [];
   const headerFields: Field[] = hasNew ? [
-    { id: "efi", name: "Mark", tone: "green", at: 0, length: 8, kind: "letters", note: "A header of the new kind begins with these eight letters." },
-    { id: "list", name: "The list", tone: "accent", at: 72, length: 8, kind: "number", note: "The list of partitions begins in this sector." },
-    { id: "entries", name: "Entries", tone: "cyan", at: 80, length: 4, kind: "number", note: "The list has room for this many partitions." },
-    { id: "each", name: "Bytes each", tone: "violet", at: 84, length: 4, kind: "number", note: `An entry has this many bytes. ${number(header.subarray(80, 84))} of them fill 32 sectors.` },
-    { id: "copy", name: "The other header", tone: "orange", at: 32, length: 8, kind: "number", note: "The sector of a second header. It is the last one of the disk." },
-    { id: "disk", name: "GUID of the disk", tone: "pink", at: 56, length: 16, kind: "guid", note: "A number made at random for this table. `sfdisk -l` calls it `Disk identifier`." },
-    { id: "sum", name: "Checksum", tone: "cyan", at: 88, length: 4, kind: "bytes", note: "Worked out from the list. If the list changes and this does not, a program knows that something is wrong." },
+    { id: "efi", name: "Signature", tone: "green", at: 0, length: 8, kind: "letters", note: "Every header of a GPT begins with these eight characters." },
+    { id: "list", name: "Start of the list", tone: "accent", at: 72, length: 8, kind: "number", note: "The list of partitions begins in this sector." },
+    { id: "entries", name: "Entries", tone: "cyan", at: 80, length: 4, kind: "number", note: "The list has space for this many partitions." },
+    { id: "each", name: "Size of an entry", tone: "violet", at: 84, length: 4, kind: "number", note: `Each entry has this many bytes. So ${number(header.subarray(80, 84))} entries need 32 sectors.` },
+    { id: "copy", name: "Second header", tone: "orange", at: 32, length: 8, kind: "number", note: "There is a second header in this sector, which is the last one of the disk." },
+    { id: "disk", name: "GUID of the disk", tone: "pink", at: 56, length: 16, kind: "guid", note: "A random number for this disk. `sfdisk -l` shows it as `Disk identifier`." },
+    { id: "sum", name: "Checksum", tone: "cyan", at: 88, length: 4, kind: "bytes", note: "This value was calculated from the list. If somebody changes the list but not the checksum, programs notice that something is wrong." },
   ] : [];
   const both = hasNew ? [entry(entries, 1), entry(entries, 2)].filter((e) => e !== undefined) : [];
   const partitions = hasNew ? [1, 2, 3, 4].flatMap((n) => entry(entries, n)?.partition ?? []) : [];
@@ -171,7 +171,7 @@ export function readTable(text?: string): Table | undefined {
     sectors: [
       { number: 0, name: "Old table", bytes: old, rows: rows(old, 432, 512, 0, oldFields), groups: [{ fields: oldFields }], command: "xxd -s 432 -l 80 disk.img" },
       { number: 1, name: "Header", bytes: header, rows: rows(header, 0, 96, 512, headerFields), groups: [{ fields: headerFields }], command: "xxd -s 512 -l 96 disk.img" },
-      { number: list, name: "The list", bytes: entries, rows: rows(entries, 0, Math.max(1, both.length) * 128, base, all), groups: both.map((e) => ({ name: e.partition.name, fields: e.fields })), command: `xxd -s ${base} -l ${Math.max(1, both.length) * 128} disk.img` },
+      { number: list, name: "List", bytes: entries, rows: rows(entries, 0, Math.max(1, both.length) * 128, base, all), groups: both.map((e) => ({ name: e.partition.name, fields: e.fields })), command: `xxd -s ${base} -l ${Math.max(1, both.length) * 128} disk.img` },
     ],
   };
 }

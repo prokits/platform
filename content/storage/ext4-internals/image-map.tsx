@@ -33,15 +33,15 @@ function partNote(layout: Layout, part: Part): string {
   const many = places.length > 1;
   switch (part) {
     case "superblock":
-      return `How large the filesystem is, and which features it has. \`mount\` reads it first.${many ? ` The first is in block ${places[0][0]}. ${list(places.slice(1).map(span))} ${places.length > 2 ? "are copies" : "is a copy"}.` : ""}`;
+      return `It describes the whole filesystem: how large it is, how large its blocks are, and which features it uses. \`mount\` reads it first.${many ? ` The first superblock is in block ${places[0][0]}. ${places.length > 2 ? "The blocks" : "Block"} ${list(places.slice(1).map(span))} ${places.length > 2 ? "contain copies" : "contains a copy"}.` : ""}`;
     case "descriptors":
-      return `One entry for each group: where its bitmaps and its inode table are.${many ? " Beside each superblock there is a copy." : ""} Most of these blocks are kept free, for the day when the filesystem grows.`;
+      return `There is one entry for each group. It says where the bitmaps and the inode table of the group are.${many ? " Next to each superblock there is a copy." : ""} Most of these blocks are still empty. They are reserved, so that the filesystem can grow later.`;
     case "bitmaps":
-      return `One bit for each block and one for each inode: taken or free. mkfs has put those of all ${layout.groups.length} groups side by side, in blocks ${list(places.map(span))}.`;
+      return `They contain one bit for each block and one bit for each inode. The bit says whether it is free or in use. \`mkfs\` has put the bitmaps of all ${layout.groups.length} groups next to each other, in the blocks ${list(places.map(span))}.`;
     case "inodes":
-      return `Room for ${count(layout.inodes)} inodes of ${layout.inodeSize} bytes, in blocks ${list(places.map(span))}. mkfs has set that number. ${count(layout.free)} are free.`;
+      return `They have space for ${count(layout.inodes)} inodes of ${layout.inodeSize} bytes each, in the blocks ${list(places.map(span))}. \`mkfs\` has chosen this number, and it does not change later. ${count(layout.free)} inodes are still free.`;
     case "journal":
-      return places.length ? `Blocks ${list(places.map(span))}. Changes to the other parts are written here first. It is a file too: inode 8, without a name.` : "This filesystem has none.";
+      return places.length ? `Changes to the other parts are written here first. The journal is in the blocks ${list(places.map(span))}. It is a file too. It has the inode 8, but no name.` : "This filesystem has no journal.";
   }
 }
 
@@ -54,23 +54,23 @@ function Row({ kind, label, children }: { kind: Kind; label: string; children: R
   );
 }
 
-const types: Record<string, string> = { regular: "Regular file", directory: "Directory", symlink: "Symbolic link" };
+const types: Record<string, string> = { regular: "regular file", directory: "directory", symlink: "symbolic link" };
 
 function FileDetails({ file, files }: { file: File; files: File[] }) {
   const { extents, inode, names } = file;
-  const inside = inode === TOP ? files.filter((f) => f.inode !== TOP).flatMap((f) => f.names.map((name) => `\`${name}\` ${f.inode}`)) : [];
+  const inside = inode === TOP ? files.filter((f) => f.inode !== TOP).flatMap((f) => f.names.map((name) => `\`${name}\` (${f.inode})`)) : [];
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
       <Row kind="file" label={names.length > 1 ? "Names" : "Name"}>
-        <CodeText text={inode === TOP ? `None. The top directory is always number ${TOP}.` : `${list(names.map((name) => `\`${name}\``))}, in the list of the top directory, with the number ${inode}.`} />
+        <CodeText text={inode === TOP ? `None. This is the top directory of the filesystem, and it always has the inode ${TOP}.` : `${list(names.map((name) => `\`${name}\``))}. The name is in the list of the top directory, together with the number ${inode}.`} />
       </Row>
       <Row kind="inodes" label="Inode">
-        {`Number ${inode}, in block ${file.at}. ${types[file.type] ?? file.type}, ${count(file.size)} bytes, owner ${file.owner}. No name.`}
+        {`Number ${inode}, stored in block ${file.at}. It says: ${types[file.type] ?? file.type}, ${count(file.size)} bytes, and the owner has the UID ${file.owner}. The name is not in the inode.`}
       </Row>
       <Row kind="file" label="Blocks">
         <CodeText text={extents.length === 0
-          ? file.path !== undefined ? `None. The path \`${file.path}\` is short, so it stands in the inode.` : "None. The file is empty."
-          : `${list(extents.map(span))}: ${extents.length === 1 ? "one extent" : `${extents.length} extents`}, ${count(blocks(extents))} ${blocks(extents) === 1 ? "block" : "blocks"}.${inside.length ? ` In it: ${list(inside)}.` : ""}`} />
+          ? file.path !== undefined ? `None. The path \`${file.path}\` is so short that it is stored in the inode itself.` : "None, because the file is empty."
+          : `${list(extents.map(span))}. ${extents.length === 1 ? "This is one extent" : `These are ${extents.length} extents`} with ${count(blocks(extents))} ${blocks(extents) === 1 ? "block" : "blocks"}.${inside.length ? ` It contains the list of names: ${list(inside)}.` : ""}`} />
       </Row>
     </dl>
   );
@@ -126,14 +126,14 @@ export function ImageMap() {
 
   return (
     <div ref={ref} className="min-w-0" data-enter-passthrough>
-      <Gate done={found} hint="Put a file on your image, then choose it here." />
-      <Stage title="What is where" aspect="auto" backdrop="plain" className={labControls}
+      <Gate done={found} hint="Copy a file to your image, and then choose it here." />
+      <Stage title="The parts of a filesystem" aspect="auto" backdrop="plain" className={labControls}
         status={own ? { tone: "accent", text: "Your own.img" } : { tone: "ink", text: "Recorded example" }}
         caption={<>
           {phase === "failed" && `${machineFailed} `}
-          {phase === "ready" && answer === "none" && <>There is no <code className="font-mono">/var/tmp/own.img</code> yet, so this is one that was made before. </>}
-          {phase === "ready" && answer === "bare" && <>Your <code className="font-mono">own.img</code> has no filesystem yet, so this is one that was made before. </>}
-          The same in the terminal: <code className="font-mono font-semibold text-ink-2">{file ? `debugfs -R 'stat <${file.inode}>' own.img` : "dumpe2fs own.img"}</code>
+          {phase === "ready" && answer === "none" && <>There is no <code className="font-mono">/var/tmp/own.img</code> yet, so you see an example that was recorded before. </>}
+          {phase === "ready" && answer === "bare" && <>Your <code className="font-mono">own.img</code> has no filesystem yet, so you see an example that was recorded before. </>}
+          You can see the same facts in the terminal with <code className="font-mono font-semibold text-ink-2">{file ? `debugfs -R 'stat <${file.inode}>' own.img` : "dumpe2fs own.img"}</code>
         </>}>
         <div className="grid gap-2.5 p-3 sm:p-4" aria-hidden>
           {layout.groups.map((group) => (
@@ -144,7 +144,7 @@ export function ImageMap() {
           ))}
         </div>
         <div className="grid gap-3 border-t-2 border-line p-3 sm:px-4">
-          <div role="group" aria-label="Parts that mkfs has made" className="flex flex-wrap gap-1.5">
+          <div role="group" aria-label="Parts of the filesystem" className="flex flex-wrap gap-1.5">
             {parts.map(([id, name]) => <Chip key={id} kind={id} pressed={part === id} onClick={() => choose(id)}>{name}</Chip>)}
           </div>
           <div role="group" aria-label="Files" className="flex flex-wrap gap-1.5">

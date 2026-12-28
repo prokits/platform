@@ -1,5 +1,5 @@
-# fails at: With a full disk it does no harm
-# It tries until it works. With a full disk that is never.
+# fails at: With a full disk, the job does no harm
+# The job tries again until it is successful. With a full disk, this never happens.
 systemctl stop sensor-debug
 cat > /usr/local/sbin/station-backup <<'JOB'
 #!/bin/bash

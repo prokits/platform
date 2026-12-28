@@ -521,38 +521,38 @@
     {
       "slug": "storage",
       "title": "Disks, filesystems, LVM and RAID",
-      "summary": "Find what filled the disk, then add storage the way servers do: partitions, filesystems and mounts, a look inside ext4 and a repair, XFS and Btrfs, logical volumes that grow, and a mirrored pair of disks.",
-      "outcome": "After this chapter you can find what is filling a disk, add and mount a disk that survives a reboot, repair an ext4 filesystem, choose between ext4, XFS and Btrfs, and build and grow LVM volumes and RAID 1 arrays.",
+      "summary": "Find out what fills a disk, and add a second one: create partitions and filesystems, mount them, look inside ext4 and repair a damaged card, compare XFS and Btrfs, let a volume grow, and build a mirror of two disks.",
+      "outcome": "After this chapter you can find out what is filling a disk, add a new disk that is mounted at every start, repair an ext4 filesystem, choose between ext4, XFS and Btrfs, and build and extend LVM volumes and RAID 1 arrays.",
       "lessons": [
         {
           "slug": "disk-space",
           "title": "Disk space: df, du and a full disk",
-          "summary": "Find what fills a disk, free space without deleting what matters, and write a backup job that may fail.",
-          "minutes": 15,
+          "summary": "Find out what fills a disk, free the space safely, and write a backup job that never deletes a good backup when something goes wrong.",
+          "minutes": 18,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "block-devices",
           "title": "Block devices and partitions",
-          "summary": "See how the kernel names disks, what a partition table holds, and why fstab should use UUIDs.",
-          "minutes": 14,
+          "summary": "See how Linux names disks and divides them into partitions, and repair a partition table that was destroyed.",
+          "minutes": 18,
           "kind": "lesson",
           "hardware": false
         },
         {
           "slug": "filesystems-and-mounts",
           "title": "Filesystems, mounts and fstab",
-          "summary": "Partition and format a new disk, mount it, make it survive a reboot, and move live data onto it.",
-          "minutes": 15,
+          "summary": "Put a filesystem on a new disk, mount it at every start, and move files to it without losing any.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "ext4-internals",
           "title": "Inside ext4: inodes, extents and the journal",
-          "summary": "Look inside a filesystem with debugfs, see what a power cut leaves behind, and get the only copy of a day back from a broken memory card.",
-          "minutes": 15,
+          "summary": "Look inside an ext4 filesystem, see what a power cut leaves on the disk, and rescue the only copy of a day from a damaged memory card.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },

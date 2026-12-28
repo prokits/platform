@@ -1,5 +1,5 @@
-# fails at: The archives are on it, whole, and under their old names
-# One copy broke off, and nobody compared before the old file was replaced.
+# fails at: The archives are on the second disk
+# One copy is not complete, and nobody compared it before the original was replaced.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

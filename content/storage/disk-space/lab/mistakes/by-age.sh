@@ -1,6 +1,6 @@
-# fails at: The job makes a good backup and keeps the seven newest
-# Whatever is older than a week goes. After eleven bad nights that is every good one there is. The backups on gull were
-# put in order by hand, before the job was changed.
+# fails at: The new job makes a backup and keeps the seven newest
+# The job deletes everything that is older than a week. After eleven bad nights, this is every good backup. The backups on
+# gull were put in order by hand before the job was changed.
 systemctl stop sensor-debug
 /usr/local/sbin/station-backup
 find /var/backups/station -size 0 -delete

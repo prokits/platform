@@ -4,34 +4,35 @@ import { ImageMap } from "./image-map";
 
 <Step>
 
-The station's first logger wrote to a memory card. `/var/tmp/card.img` is that card: all its blocks in one file, with an ext4 filesystem in them. gull's own readings begin on 1 December 2025. The card has the day before, and there is no other copy of it.
+The first logger of the station stored its readings on a memory card. The file `/var/tmp/card.img` is an **image** of this card. This means that it contains all blocks of the card, one after the other, with an ext4 filesystem in them. The card contains the readings of 30 November 2025. gull does not have this day, because its own readings begin on 1 December, and there is no other copy.
 
-`mount` takes an image too, and makes the loop device by itself.
+Unfortunately, the card is damaged. In this lesson you learn how ext4 stores files, and what happens to them if the power fails. At the end, you know enough to rescue the readings.
 
-<Try>Try to open the card.</Try>
+The command `mount` can also mount an image file. It creates the loop device for it by itself.
+
+<Try>Go to the directory with `cd /var/tmp`, and try to mount the card at `/mnt`.</Try>
 
 ```console
-learner@gull:~$ cd /var/tmp
 learner@gull:/var/tmp$ sudo mount card.img /mnt
-[   57.662162] EXT4-fs (loop0): VFS: Can't find ext4 filesystem
+[...] EXT4-fs (loop0): VFS: Can't find ext4 filesystem
 [...]
 mount: /mnt: wrong fs type, bad option, bad superblock on /dev/loop0, [...]
 ```
 
+The first line comes from the kernel, which cannot find an ext4 filesystem in the image. The last line comes from `mount`. It does not know the exact reason, so it lists several possible ones.
+
 <Quiz>
 
-What does that tell you about the readings?
+What does this message tell you about the readings on the card?
 
-<Option feedback="An empty card gives the same message. So does a full one with a single bad block. The message cannot tell the two apart.">The card is empty</Option>
-<Option correct>Nothing. `mount` stopped before it came to them</Option>
-<Option feedback="`mount` has not looked at one file. It stopped at the first thing that it reads.">They are damaged, at least in part</Option>
-<Option feedback="gull runs from an ext4 filesystem, so it can read one. `mount` lists several causes, because it does not know which it is.">They are whole, but gull has no driver for the card</Option>
+<Option feedback="An empty card would give the same message. But a full card also gives it if a single important block is damaged. You cannot tell from the message which of the two it is.">The card is empty</Option>
+<Option correct>Nothing, because `mount` stopped before it looked at any file</Option>
+<Option feedback="mount has not looked at a single file. It stopped at the first block that it reads.">At least some of them are damaged</Option>
+<Option feedback="The main disk of gull has an ext4 filesystem too, so gull can read this type.">They are fine, but gull cannot read this type of filesystem</Option>
 
 <Explain>
 
-Ask the image itself: `grep -ac '^2025-11-30T' card.img` counts the lines of that day. A reading every ten seconds makes 8640 lines, and all 8640 are there. What is missing is what says where they belong.
-
-To put that right, you have to know how such a filesystem is built. Look at a healthy one first.
+You can search the image itself. The command `grep -ac '^2025-11-30T' card.img` treats the image as text and counts the lines that begin with this date. There is a reading every ten seconds, so a day has 8640 lines, and `grep` finds all 8640. The readings are still there. Only the information about where they belong is damaged.
 
 </Explain>
 
@@ -41,14 +42,52 @@ To put that right, you have to know how such a filesystem is built. Look at a he
 
 <Step>
 
-## What mkfs writes
+## Creating a filesystem that you can examine
 
-Make an image of your own, with a file and a symbolic link in it. The first line is for the programs in `/usr/sbin`, and it keeps `debugfs`, which you need soon, from opening a pager.
+To repair a filesystem, you have to know how it is built. So first look at a healthy one. These commands create a new image of 32 MB and put an ext4 filesystem into it. `mkfs.ext4` writes only to the file `own.img`, which is new, so it cannot damage anything else.
 
 ```bash
-export PATH=$PATH:/usr/sbin DEBUGFS_PAGER=cat
+cd /var/tmp
+export PATH=$PATH:/usr/sbin
 truncate -s 32M own.img
 mkfs.ext4 own.img
+```
+
+The second line lets your shell find the programs in `/usr/sbin`. The program `dumpe2fs` prints what `mkfs.ext4` has written. With `-h` it shows only the general description of the filesystem, which has about 40 lines. These are the most important ones:
+
+<AnnotatedOutput
+  prompt="$"
+  command="dumpe2fs -h own.img"
+  output={`[...]
+Filesystem magic number:  «magic:0xEF53»
+[...]
+Inode count:              «inodes:8192»
+Block count:              «blocks:32768»
+[...]
+Block size:               «size:1024»
+[...]
+Blocks per group:         «group:8192»
+[...]`}
+  parts={{
+    magic: { label: "Magic number", note: "Every ext4 filesystem contains this number at the same place. `mount` looks for it first, and on the card it did not find it." },
+    inodes: { label: "Inodes", note: "How many files and directories the filesystem can contain. `mkfs` creates one inode for every 4 KB." },
+    blocks: { label: "Blocks", note: "How many blocks the filesystem has." },
+    size: { label: "Block size", note: "The size of a block in bytes. 32768 blocks of 1024 bytes are 32 MB. Larger filesystems use blocks of 4096 bytes." },
+    group: { label: "Group size", note: "ext4 divides the blocks into groups. Here there are four groups of 8192 blocks." },
+  }}
+/>
+
+The number of inodes does not change later. If all of them are in use, you cannot create new files, even if there is a lot of free space. This is the limit that `df -i` shows, as you saw in <See item="storage/disk-space" />.
+
+</Step>
+
+<Step>
+
+## The parts of an ext4 filesystem
+
+Now put something into your filesystem: one day of readings with the name `day.csv`, and a symbolic link to it with the name `latest`. The variable `day` contains the long path of the original.
+
+```bash
 sudo mount own.img /mnt
 sudo chown learner /mnt
 day=/var/lib/station/readings/2026-12-25.csv
@@ -57,67 +96,94 @@ ln -s day.csv /mnt/latest
 sudo umount /mnt
 ```
 
-ext4 divides its blocks into groups. `mkfs` has written what describes them into the first blocks.
+The picture shows all the blocks of your image, from the first to the last. Each of the four groups has its own row. The coloured blocks at the beginning were written by `mkfs.ext4`. They describe the filesystem, and they take up some space before there is a single file.
 
-<Try>Choose the parts one after the other, then your `day.csv` and `latest`.</Try>
+<Try>Choose the parts one after the other, and read what they are for. Then choose `day.csv` and `latest`, and look where their inodes and their blocks are.</Try>
 
 <ImageMap />
 
-`mkfs` also fixes the number of inodes, here one for every 4 KB. More space would bring more of them, and nothing else does. That is the limit which `df -i` shows, in <See item="storage/disk-space" />.
+The **superblock** is the description that you have just read with `dumpe2fs`. Without it, the kernel does not know how large a block is or where the other parts are, so it cannot mount the filesystem. This is why there are copies of the superblock in other groups. You will need one of them later.
 
 </Step>
 
 <Step>
 
-## No name in the inode
+## What an inode contains
 
-`debugfs` reads an image without mounting it, so it needs no root. `<13>` is the inode with the number 13. Yours may have its blocks elsewhere.
+You know from <See item="filesystem/inodes-and-links" /> that an inode stores everything about a file except its name. Now you can look at one directly. The program `debugfs` reads an ext4 filesystem without mounting it. After `-R` you write a request for it. `stat <13>` asks for the inode with the number 13, which belongs to `day.csv`.
 
-```console
-learner@gull:/var/tmp$ debugfs -R 'stat <13>' own.img
+```bash
+export DEBUGFS_PAGER=cat
+debugfs -R 'stat <13>' own.img
+```
+
+The first line makes `debugfs` print its answer directly, and not in a pager such as `less`. The output is long, and these are the lines that matter here:
+
+<AnnotatedOutput
+  output={`Inode: 13   Type: «type:regular»    Mode:  «mode:0644» [...]
 [...]
-Inode: 13   Type: regular    Mode:  0644   Flags: 0x80000
+User:  «user:1000» [...]   Size: «size:457986»
 [...]
-User:  1000   Group:  1000   Project:     0   Size: 457986
-[...]
-crtime: 0x6b3cb128:45613b00 -- Tue Jan  5 09:00:24 2027
+crtime: [...] -- «born:Tue Jan  5 09:00:19 2027»
 [...]
 EXTENTS:
-(0-447):2360-2807
-```
+«extent:(0-447):20481-20928»`}
+  parts={{
+    type: { label: "Type", note: "`regular` is an ordinary file. Others are `directory` and `symlink`." },
+    mode: { label: "Permissions", note: "The mode, as `chmod` uses it." },
+    user: { label: "Owner", note: "The UID of the owner. 1000 is your own account." },
+    size: { label: "Size", note: "The size of the file in bytes." },
+    born: { label: "Created", note: "When the inode was created. There are three more times above this line." },
+    extent: { label: "Blocks", note: "The blocks 0 to 447 of the file are in the blocks 20481 to 20928 of the filesystem. Your numbers may be different." },
+  }}
+/>
 
-448 blocks without a gap are one <Term def="A row of neighbouring blocks that belong to a file, stored as its first block and its length.">extent</Term>, and one line. The name is not here. A directory is a file too, and its content is a list of numbers and names. `xargs -n 3` puts each entry on a line. The number in brackets is the length of the entry.
+The last line is the most important one. The file has 448 blocks, and all of them are next to each other. Such a row of neighbouring blocks is called an <Term def="A row of neighbouring blocks that belong to one file. ext4 stores it with only two numbers: the first block and the length.">extent</Term>. ext4 needs only one short entry for it, even if the row is very long. If there is not enough space in one place, a file gets several extents.
 
-```console
-learner@gull:/var/tmp$ debugfs -R 'ls' own.img | xargs -n 3
-[...]
-2 (12) .
-2 (12) ..
-11 (20) lost+found
-13 (16) day.csv
-14 (952) latest
-```
+</Step>
+
+<Step>
+
+## How a directory stores the names
+
+The inode of `day.csv` does not contain the name `day.csv`. The names are in the directory. A directory is a file too, and its contents are a list of names with their inodes. `debugfs` can print this list. `xargs -n 3` puts three words on each line, so that you can read it more easily:
+
+<AnnotatedOutput
+  prompt="$"
+  command="debugfs -R 'ls' own.img | xargs -n 3"
+  output={`[...]
+«inode: 2»  «length: (12)»  «name:.»
+«inode: 2»  «length: (12)»  «name:..»
+«inode:11»  «length: (20)»  «name:lost+found»
+«inode:13»  «length: (16)»  «name:day.csv»
+«inode:14»  «length:(952)»  «name:latest»`}
+  parts={{
+    inode: { label: "Inode", note: "The number of the inode that belongs to this name. The top directory always has the inode 2." },
+    length: { label: "Length of the entry", note: "How many bytes of the list this entry uses. The last entry gets all the space that is left in the block." },
+    name: { label: "Name", note: "The only place where the name of the file is stored." },
+  }}
+/>
 
 <Quiz>
 
-The top directory always has inode 2. Suppose that inode is wiped, and nothing else. What has `day.csv` lost?
+Suppose that the inode 2 is overwritten with zeros, and nothing else is damaged. What has the file `day.csv` lost?
 
-<Option feedback="Those are in inode 13, and nobody has touched it.">Its owner and its times</Option>
-<Option feedback="A bitmap says which blocks are taken, and the extent is in inode 13. Both are as they were.">Its blocks. They count as free now</Option>
-<Option feedback="By name, no. But the inode tables are where `mkfs` put them, and a program can go through them from the first entry to the last.">Everything. Nobody can find it any more</Option>
+<Option feedback="The owner and the times are in inode 13, and this inode is not damaged.">Its owner and its times</Option>
+<Option feedback="The numbers of its blocks are in inode 13, and the bitmap still says that these blocks are in use.">Its contents, because its blocks count as free now</Option>
+<Option feedback="You cannot find it by its name any more. But a program can go through the inode tables from the beginning to the end, and there it finds inode 13.">Everything, because nobody can find it any more</Option>
 <Option correct>Its name</Option>
 
 <Explain>
 
-The list is still in its block. But no inode says any more that this block is a directory.
+The list with the names is still in its block. But inode 2 said that this block belongs to the top directory, and this information is lost. The inode 13 and the contents of the file are complete. Remember this, because the same thing has happened to the card.
 
 </Explain>
 
 </Quiz>
 
-<Reveal label="What rm leaves on the disk">
+<Reveal label="What is left on the disk after rm?">
 
-`rm` takes the entry out of the list and marks the inode and the blocks as free. The bytes stay until something else is written there:
+`rm` deletes the name from the list, and marks the inode and the blocks as free. But it does not overwrite the contents. They stay on the disk until another file uses these blocks:
 
 ```console
 learner@gull:/var/tmp$ sudo mount own.img /mnt
@@ -127,7 +193,7 @@ learner@gull:/var/tmp$ grep -ac '^2026-12-25T' own.img
 8640
 ```
 
-If data must be gone for good one day, encrypt the disk before you write them.
+So if you sell a disk, other people may be able to read your deleted files. If this must never happen, encrypt the disk before you store anything on it.
 
 </Reveal>
 
@@ -135,27 +201,21 @@ If data must be gone for good one day, encrypt the disk before you write them.
 
 <Step>
 
-## What a power cut leaves
+## What is on the disk after a power cut?
 
-Copy an image while it is mounted, and the copy has what a power cut at that moment would leave: all that has reached the disk, and nothing that is still in the kernel's memory. `~/powercut` makes three such copies.
+When a program writes to a file, the kernel first keeps the data in memory, and writes them to the disk later. If the power fails before that, the data are lost. You can examine this without pulling a plug: copy the image while it is mounted. The copy contains only what has reached the disk until this moment, so it is exactly what a power cut would leave.
+
+The script `~/powercut` does this. It writes two files with 20000 lines each. Only for the first one, it runs `sync`, which waits until the file is on the disk:
 
 ```bash
-rm -f /mnt/safe.txt /mnt/new.txt
-
 seq 20000 > /mnt/safe.txt
 sync /mnt/safe.txt
 seq 20000 > /mnt/new.txt
-echo "Both files are written"
-
-sleep 2
-cp own.img cut-2.img
-echo "Copied after 2 seconds"
-[...]
 ```
 
-The other two follow after 7 and after 45 seconds. `cat ~/powercut` shows all of it.
+Then it copies the image three times: after 2 seconds, after 7 seconds and after 45 seconds.
 
-<Try>Start it, and answer while it runs. It takes 45 seconds.</Try>
+<Try>Start the script, and answer the question while it runs.</Try>
 
 ```bash
 sudo mount own.img /mnt
@@ -164,45 +224,36 @@ sudo mount own.img /mnt
 
 <Quiz>
 
-`new.txt` has 108,894 bytes. What will the copy made after 7 seconds have of it?
+`new.txt` has 108894 bytes. What will the copy that was made after 7 seconds contain?
 
-<Option feedback="That is the copy after 2 seconds. By now the name has reached the disk.">Nothing, not even the name</Option>
-<Option correct>The name, and 0 bytes</Option>
-<Option feedback="It could be so with a large file. This one is small, and the kernel writes it in one go, later.">The name, and the first part of the content</Option>
-<Option feedback="`seq` ended long ago, but it wrote into the kernel's memory. The disk has not seen the content yet.">The whole file</Option>
+<Option feedback="This is true for the copy after 2 seconds. After 7 seconds, the name has already been written to the disk.">Nothing of `new.txt`, not even its name</Option>
+<Option correct>The name `new.txt`, but the file has 0 bytes</Option>
+<Option feedback="This could happen with a very large file. But this file is small, and the kernel writes it in one piece, some time later.">The name `new.txt`, and the first part of its contents</Option>
+<Option feedback="The command seq has ended, but it has only written to the memory of the kernel. The contents are not on the disk yet.">The complete file</Option>
 
 <Explain>
 
-When the script has ended, look into all three:
+When the script has ended, look into all three copies:
 
 ```bash
 sudo umount /mnt
 for n in 2 7 45; do
-  echo "After $n s:"
+  echo "After $n seconds:"
   sudo mount cut-$n.img /mnt
   wc -c /mnt/*.txt
   sudo umount /mnt
 done
 ```
 
-When this page was written, it printed:
+| Copy | `safe.txt` | `new.txt` |
+|---|---|---|
+| after 2 seconds | 108894 bytes | does not exist |
+| after 7 seconds | 108894 bytes | 0 bytes |
+| after 45 seconds | 108894 bytes | 108894 bytes |
 
-```console
-After 2 s:
-108894 /mnt/safe.txt
-After 7 s:
-     0 /mnt/new.txt
-108894 /mnt/safe.txt
-108894 total
-After 45 s:
-108894 /mnt/new.txt
-108894 /mnt/safe.txt
-217788 total
-```
+The kernel writes names and inodes to the disk every 5 seconds. The contents may stay in memory for about 30 seconds, and ext4 chooses the blocks only when it writes them. Until then, the inode on the disk says that the file has 0 bytes. `safe.txt` is complete in all copies because of `sync`.
 
-Names and inodes go to the disk every 5 seconds. Content may wait in memory for about 30, and ext4 does not even choose its blocks before it writes them. Until then the inode on the disk says 0 bytes. `safe.txt` was there from the start, because `sync` waits until a file is on the disk.
-
-If `new.txt` is whole in your second copy, the kernel has written it sooner, which it may. Mount `own.img` and run the script again.
+The kernel may also write the contents earlier. If `new.txt` is already complete in your second copy, mount `own.img` again and repeat the script.
 
 </Explain>
 
@@ -212,29 +263,31 @@ If `new.txt` is whole in your second copy, the kernel has written it sooner, whi
 
 <Step>
 
-## The journal
+## What the journal is for
 
-A new file changes several blocks: a bitmap, an inode, the directory. What if the power fails between two of them? ext4 writes such changes to its <Term def="A part of the filesystem into which changes to its own structures are written first, so that they can be finished after a power cut.">journal</Term> first, and closes them with a commit block. The next mount finishes what has a commit block and leaves out what has none. It did so with your three copies: `sudo dmesg | grep 'recovery complete'`.
+When you create a file, several blocks have to change: a bitmap, an inode and a directory. If the power failed after the first of them, these parts would contradict each other. For example, a name could lead to an inode that does not exist.
 
-<Video src="/media/video/linux-power-cut.mp4" poster="/media/video/linux-power-cut.jpg" caption="Your 7 seconds again. &quot;Books&quot; are the bitmaps, the inodes and the directories. Silent, 75 seconds." label="seq writes new.txt into the kernel's memory. After 5 seconds its name and inode, with 0 bytes, are in the journal on the disk. The power fails at 7 seconds. After the restart ext4 replays the journal and new.txt is empty. The second time, sync calls fsync: the bytes reach the disk first, then the journal entry, and after another power cut the whole file is there." />
+To prevent this, ext4 first writes all the changes into the <Term def="A part of the filesystem into which changes are written first. After a power cut, the filesystem can use it to complete these changes.">journal</Term>. At the end, it adds a special block, the commit block, which means "this change is complete". After a power cut, the next `mount` reads the journal. It carries out all changes that have a commit block, and ignores the others. This has happened with your three copies too: `sudo dmesg | grep 'recovery complete'` shows a message for each of them.
 
-So the journal promises that the parts of the filesystem fit together. It does not promise that your last data are there.
+<Video src="/media/video/linux-power-cut.mp4" poster="/media/video/linux-power-cut.jpg" caption="The same experiment as yours, with a power cut after 7 seconds. In the video, &quot;books&quot; means the bitmaps, the inodes and the directories. It is silent and takes 75 seconds." label="seq writes new.txt into the kernel's memory. After 5 seconds its name and inode, with 0 bytes, are in the journal on the disk. The power fails at 7 seconds. After the restart ext4 replays the journal and new.txt is empty. The second time, sync calls fsync: the bytes reach the disk first, then the journal entry, and after another power cut the whole file is there." />
 
-<Reveal label="And the content of files?">
+So the journal makes sure that the parts of the filesystem fit together. But it does not make sure that your latest data are on the disk.
 
-`man ext4` has three ways to mount:
+<Reveal label="Does the journal also contain the contents of files?">
 
-| Option | Content of files |
+Normally it does not. This depends on an option of `mount`, and `man ext4` describes three possibilities:
+
+| Option | What happens to the contents of files |
 |---|---|
-| `data=ordered` | On the disk before the commit that speaks of it. The default |
-| `data=journal` | Goes through the journal as well, so it is written twice |
-| `data=writeback` | In any order. After a crash, old data can appear in a file |
+| `data=ordered` | They are written to their place on the disk before the commit block. This is the default. |
+| `data=journal` | They are written into the journal too. This is safer, but everything is written twice. |
+| `data=writeback` | They can be written at any time. After a crash, a file may contain old data. |
 
 </Reveal>
 
-<Reveal label="Read the journal yourself">
+<Reveal label="How to read the journal yourself">
 
-`debugfs` does not finish the journal, so it shows what is in the blocks themselves:
+`debugfs` shows what is in the blocks of an image, and it does not carry out the changes from the journal. So you can see the state before the repair:
 
 ```console
 learner@gull:/var/tmp$ sudo mount own.img /mnt
@@ -246,11 +299,11 @@ learner@gull:/var/tmp$ debugfs -R 'logdump -a' copy.img
 [...]
   FS block 2314 logged at journal block 6 (flags 0x2)
 [...]
-Found expected sequence 18, type 2 (commit block) at block 9
+Found expected sequence 10, type 2 (commit block) at block 9
 [...]
 ```
 
-Block 2314 is the top directory. `debugfs -R 'ls' copy.img` has no `note.txt` yet. After `e2fsck -p copy.img`, which finishes the journal, it has.
+The first of these lines says that the journal contains a new version of block 2314, which is the top directory. The second one is the commit block. `debugfs -R 'ls' copy.img` does not show `note.txt` yet. Now run `e2fsck -p copy.img`, which carries out the changes from the journal. After that, `note.txt` is in the list.
 
 </Reveal>
 
@@ -258,11 +311,13 @@ Block 2314 is the top directory. `debugfs -R 'ls' copy.img` has no `note.txt` ye
 
 <Step>
 
-## What a careful program does
+## How a careful program saves a file
 
-In March 2009, when ext4 was new, an Ubuntu user wrote after a crash: "After a clean reboot pretty much any file written to by any application (during the previous boot) was 0 bytes." Jonathan Corbet of LWN wrote about it: "The real solution to this problem is to fix the applications". {/* F-A63 */}
+When ext4 was new, in March 2009, a user of Ubuntu wrote about a crash of their computer: "After a clean reboot pretty much any file written to by any application (during the previous boot) was 0 bytes." You have just seen the reason for this. Jonathan Corbet of the news site LWN wrote: "The real solution to this problem is to fix the applications". {/* F-A63 */}
 
-If a program ends without an error, the kernel has its data, and the disk may not. The system call `fsync` waits until the disk has them too. `sync FILE` makes that call for you.
+A program can ask the kernel to write a file to the disk immediately, with the system call `fsync`. The call returns only when the data are really there. In a shell script, the command `sync FILE` does this.
+
+Suppose that a script regularly creates the file `list.csv` again. If it wrote directly to `list.csv`, a power cut could leave an empty file. It is safer to write a second file first, and to rename it when it is complete.
 
 <Order
   code
@@ -272,55 +327,61 @@ If a program ends without an error, the kernel has its data, and the disk may no
     "mv list.new list.csv",
     "sync .",
   ]}
-  explain="The content is on the disk before the name leads to it. Within one filesystem, mv changes only the directory, and the journal does that wholly or not at all. The last line waits until the directory is on the disk too."
+  explain="First the new contents are written to the disk, under a different name. Only then does `mv` replace the old file. Within one filesystem, `mv` changes only the directory, and because of the journal this change happens completely or not at all. The last line waits until the changed directory is on the disk too."
 >
 
-`list.csv` exists, and a script writes it anew. Put its lines in order. Whenever the power fails, `list.csv` must be the old list or the new one, whole. After the last line it must be the new one.
+Put the lines of the script in the right order. At any time, `list.csv` should be either the complete old list or the complete new list, even if the power fails. After the last line, it should be the new list.
 
 </Order>
 
-Vim does it with care too: it keeps your old file under another name until `fsync` has returned.
-
-If a program leaves out the `fsync`, ext4 helps where it can: it writes the content early when a new file is renamed over an old one (`auto_da_alloc` in `man ext4`). For a file with a new name it does nothing of the kind, as you saw.
+Many programs work in a similar way. For example, the editor Vim keeps your old file under another name until `fsync` has returned. ext4 also helps programs that forget `fsync`: if a new file replaces an old one with `mv`, it writes the contents early. But for a file with a new name, it does not do this, as you saw with `new.txt`.
 
 </Step>
 
 <Step>
 
-## Back to the card
+## Finding out what is wrong with the card
 
-`e2fsck` checks an ext4 filesystem and mends it. With `-n` it answers each of its own questions with no, and changes nothing.
+Now you know the parts of an ext4 filesystem, so you can go back to the card. The program `e2fsck` checks a filesystem and repairs it. Before each change, it asks a question. With the option `-n`, it answers every question with "no", so it only looks and changes nothing:
 
-```console
-learner@gull:/var/tmp$ e2fsck -n card.img
+<AnnotatedOutput
+  prompt="$"
+  command="e2fsck -n card.img"
+  output={`[...]
+ext2fs_open2: «magic:Bad magic number in super-block»
+e2fsck: «copy:Superblock invalid, trying backup» [...]
 [...]
-ext2fs_open2: Bad magic number in super-block
-e2fsck: Superblock invalid, trying backup blocks...
+«root:Root inode is not a directory.»  Clear? «no:no»
 [...]
-Root inode is not a directory.  Clear? no
-[...]
-Root inode not allocated.  Allocate? no
+Root inode not allocated.  Allocate? «no:no»
 
-Cannot proceed without a root inode.
-[...]
-```
+«stop:Cannot proceed without a root inode.»
+[...]`}
+  parts={{
+    magic: { label: "First damage", note: "The superblock in block 1 is destroyed. This is why `mount` failed." },
+    copy: { label: "A copy", note: "`e2fsck` uses one of the copies in the other groups, so it can continue." },
+    root: { label: "Second damage", note: "The inode 2, which belongs to the top directory, contains only zeros." },
+    no: { label: "Your answer", note: "Because of `-n`, the answer is always \"no\"." },
+    stop: { label: "End", note: "Without a top directory, the check cannot continue." },
+  }}
+/>
 
-Two faults. The first superblock is gone, but `mkfs` made copies, and `e2fsck` has found one. And inode 2, the top directory, is wiped.
+So two things are damaged: the first superblock and the inode of the top directory. Both can be repaired.
 
 <Quiz>
 
-You know the faults. What do you type next?
+You want to repair the filesystem now. Which command do you run first?
 
-<Option feedback="It would go well, today. But `e2fsck` has to guess, and `-y` says yes to every guess. After a wrong one there is no card left to begin again with.">`e2fsck -y card.img`</Option>
-<Option feedback="Read-only keeps you from writing. The kernel still needs a superblock and a top directory to get to a file.">`sudo mount -o ro card.img /mnt`</Option>
+<Option feedback="Here this would work. But e2fsck sometimes has to guess, and with -y it says yes to each of its own guesses. If one of them is wrong, you have no original for a second attempt.">`e2fsck -y card.img`, which answers all questions with "yes"</Option>
+<Option feedback="The option ro prevents changes. But the kernel still needs a superblock and a top directory to mount the filesystem.">`sudo mount -o ro card.img /mnt`</Option>
 <Option correct>`cp card.img work.img`</Option>
-<Option feedback="You get a new superblock and a new top directory, both of an empty filesystem. It also discards what was in the blocks: afterwards `grep` finds 0 of the 8640 lines.">`mkfs.ext4 card.img`</Option>
+<Option feedback="This creates a new superblock and a new top directory, but for an empty filesystem. mkfs also discards the old contents. After this command, grep finds none of the 8640 lines.">`mkfs.ext4 card.img`</Option>
 
 <Explain>
 
-What you mend is the copy. If it goes wrong, you make another.
+Always repair a copy. If something goes wrong, you can make another copy and try again. This is also true for a real card or disk: first make an image of it, and then repair the image.
 
-With a real card or disk it is the same: first an image, then the repair. That holds all the more when `dmesg` shows I/O errors. Then the disk itself is failing, and no `e2fsck` helps. Copy it while it still answers, with a program such as `ddrescue`, which goes on past the blocks that cannot be read.
+If `sudo dmesg` shows I/O errors, the disk itself is failing, and `e2fsck` cannot help. Then copy everything as soon as possible. The program `ddrescue` is made for this, because it continues when a block cannot be read.
 
 </Explain>
 
@@ -330,32 +391,49 @@ With a real card or disk it is the same: first an image, then the repair. That h
 
 <Step>
 
-## 30 November
+## Your turn: rescue the readings
+
+You need two more facts for this. If `e2fsck` finds an inode without a name, it puts the file into the directory `lost+found`. The new name consists of `#` and the number of the inode, for example `#13`. This directory belongs to `root`, so you need `sudo` to look into it.
 
 <TaskCheck lab="card">
 
-Mend a copy of the card, and put the readings of that day into your home directory as `2025-11-30.csv`, whole. `card.img` itself stays as it is.
+1. Copy the card in `/var/tmp`: `cp card.img work.img`. Do not change `card.img` itself.
+2. Repair the copy with `e2fsck work.img`. Answer a question with `y` for "yes", or with `a` for "yes to all".
+3. Mount the copy at `/mnt`, and find the file with the readings in `/mnt/lost+found`.
+4. Copy this file to `~/2025-11-30.csv`.
 
 </TaskCheck>
 
-- Without `-n`, `e2fsck` asks before each change. `y` means yes, and `a` means yes to all.
-- It gives a name to whatever has an inode and no name: `#` and the number of the inode, in the directory `lost+found`. That one belongs to root.
-- Its exit status is 1 if it has mended all it found, and 4 if faults are left. The card gave 12 with `-n`: 4, and 8 because `e2fsck` had to stop.
-- `card.sha256` has the checksum of the file, from the day when the card was new.
+You can check the result yourself. The file `/var/tmp/card.sha256` contains the checksum of the readings from the day when the card was new. Go to your home directory, and run `sha256sum -c /var/tmp/card.sha256`.
 
-<Callout tone="warning" title="Never while it is mounted">
+<Callout tone="warning" title="Never repair a filesystem that is mounted">
 
-The kernel and `e2fsck` would write to the same blocks, each without knowing of the other. `e2fsck` refuses a device that is mounted. With an image file it does not notice.
+The kernel and `e2fsck` would both write to the same blocks, and they would destroy each other's changes. `e2fsck` refuses to repair a device that is mounted, but with an image file it does not notice this. So always run `umount` first.
 
 </Callout>
 
 <Hints>
 
-<Hint>The superblock and the top directory are all that is broken. The content, its inode and its extents are untouched. After the repair the file is there, under a name that nobody gave it.</Hint>
+<Hint>The contents of the readings, their inode and their extent are not damaged. After the repair, the file is there again, but it has a number in place of its name. Look at the sizes: one day of readings has about 450 kB.</Hint>
 
-<Hint>`e2fsck work.img` mends the copy. Then mount it at `/mnt` and look with `sudo ls -l /mnt/lost+found`. The sizes tell the entries apart, and so does `sudo head -n 2` with the path of one.</Hint>
+<Hint>Mount the copy with `sudo mount work.img /mnt`, and list the files with `sudo ls -l /mnt/lost+found`. To see the beginning of a file, run for example `sudo head -n 2 '/mnt/lost+found/#13'`. The quotes make sure that the shell does not treat the `#` as the beginning of a comment.</Hint>
 
-<Hint>`sudo cp '/mnt/lost+found/#13' ~/2025-11-30.csv`, then `sudo umount /mnt`. To compare: `cd`, then `sha256sum -c /var/tmp/card.sha256`. If `card.img` itself has been changed, open the lesson again, and there is a new one.</Hint>
+<Hint>
+
+These are all the commands:
+
+```bash
+cd /var/tmp
+cp card.img work.img
+e2fsck work.img
+sudo mount work.img /mnt
+sudo cp '/mnt/lost+found/#13' ~/2025-11-30.csv
+sudo umount /mnt
+```
+
+If you have changed `card.img` itself, choose "Reset the machine" in the menu above the terminal, and you get a new card.
+
+</Hint>
 
 </Hints>
 
@@ -363,36 +441,39 @@ The kernel and `e2fsck` would write to the same blocks, each without knowing of 
 
 <Step>
 
-## Clean
+## What does "clean" mean?
+
+After a crash, `e2fsck` often runs automatically when the server starts, with the option `-p`. This option repairs simple problems without asking.
 
 <Quiz>
 
-A server has crashed. You run `e2fsck -p` on one of its filesystems, and at once it prints `clean`. What do you know?
+A server has crashed. You run `e2fsck -p` on one of its filesystems, and after a moment it prints `clean`. What do you know now?
 
-<Option feedback="It did not look at one of them. A check of the content is not among its tasks at all.">All its files are whole</Option>
-<Option feedback="It did not go through them. That takes longer, and it prints five passes.">Its bitmaps, inodes and directories fit together</Option>
-<Option correct>The superblock says that all is well</Option>
+<Option feedback="e2fsck never checks the contents of your files. It checks only whether the parts of the filesystem fit together.">All files are complete</Option>
+<Option feedback="It has not checked them. A full check takes longer, and it prints a line for each of its five passes.">The bitmaps, the inodes and the directories fit together</Option>
+<Option correct>Only that the superblock says so</Option>
 
 <Explain>
 
-`-p` finishes the journal if there is something in it. Then it believes the superblock and stops there. `e2fsck -f` looks, whatever the superblock says.
+`e2fsck -p` first carries out the changes from the journal. If the superblock then says that the filesystem is in order, it stops and checks nothing else. This is fast, and after a normal power cut it is enough. If you suspect that something is wrong, use `e2fsck -f`, which always checks everything.
 
 </Explain>
 
 </Quiz>
 
+You can delete the images that you do not need any more: `rm /var/tmp/own.img /var/tmp/cut-*.img`.
+
 <Recap>
 
-- A file is an inode with extents. Its name is in a directory, and a directory is a file with a list.
-- Names reach the disk within about 5 seconds, content within about 30. `sync FILE` waits for both.
-- The journal keeps the parts of the filesystem together. It does not keep your last data.
-- Repair a copy, never the only one, and never while it is mounted. What has lost its name is in `lost+found`.
+- The superblock describes the whole filesystem, and there are copies of it. An inode describes one file and says which blocks belong to it. The name is only in the directory.
+- After a power cut, a new file can be empty, because its name is written to the disk earlier than its contents. `sync FILE` waits until both are there.
+- The journal keeps the parts of the filesystem consistent. It does not protect your latest data.
+- To replace a file safely, write a new file, run `sync`, and then rename it with `mv`.
+- Repair a copy and never the original, and never repair a filesystem that is mounted. Files without a name are in `lost+found`.
 
 </Recap>
 
-You can clean up with `rm own.img cut-*.img`.
-
-`e2fsck` can say that names, inodes and blocks fit together. Whether the blocks still hold what was once written, it cannot say. <See item="storage/xfs-and-btrfs" start /> has a filesystem that can.
+`e2fsck` can find out whether names, inodes and blocks fit together. But it cannot find out whether a block still contains what was once written there. In <See item="storage/xfs-and-btrfs" /> you meet a filesystem that can do this.
 
 </Step>
 

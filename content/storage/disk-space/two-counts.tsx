@@ -29,16 +29,16 @@ const commands: { text: string; needs: keyof State; then: Partial<State> }[] = [
 function said({ named, open, full }: State): string {
   if (named && open) {
     return full
-      ? "The log has a name, and a program has it open as descriptor 3. Both counts have it."
-      : "The log is empty, and its blocks are free. The name is still there, and the program goes on.";
+      ? "The file has a name, and the program has it open as descriptor 3. Both commands count its 180 MB."
+      : "The file is empty now, so its blocks are free. It still has its name, and the program goes on.";
   }
-  if (named) return full ? "The program has ended. The name still leads to the file, so nothing is freed." : "An empty file with a name.";
+  if (named) return full ? "The program has ended. But the file still has a name, so its space is not freed." : "The file still has a name, but it is empty, so it does not use any blocks.";
   if (open) {
     return full
-      ? "`du` has no name to follow any more. The blocks are still taken, because descriptor 3 leads to them."
-      : "The room is back, and the program has noticed nothing. Its descriptor leads to an empty file without a name.";
+      ? "The file has no name any more, so `du` cannot find it. But the program still has it open, so its blocks are in use, and `df` counts them."
+      : "The space is free again, and the program is still running. Its descriptor leads to an empty file without a name.";
   }
-  return "No name and no program leads to the file. The filesystem has taken it apart and its blocks are free.";
+  return "The file has no name, and no program has it open. So the filesystem has deleted it, and its blocks are free.";
 }
 
 const ease = "motion-safe:transition-opacity motion-safe:duration-200";
@@ -104,7 +104,7 @@ function Count({ command, does, with: has, tone }: { command: string; does: stri
 export function TwoCounts() {
   const [state, setState] = useState(START);
   const { named, open, full } = state;
-  const gate = useGate({ hint: "Delete the log, then get its room back while the program runs." });
+  const gate = useGate({ hint: "Delete the name of the log file, and then free its space while the program is running." });
   const reached = !named && open && !full;
   useEffect(() => {
     if (reached && !gate.passed) gate.pass();
@@ -115,16 +115,16 @@ export function TwoCounts() {
   return (
     <div data-enter-passthrough>
       <Stage
-        title="One log, two counts"
+        title="One log file, two results"
         aspect="auto"
-        status={inUse !== found ? { tone: "red", text: "They disagree" } : reached ? { tone: "green", text: "Room again" } : null}
+        status={inUse !== found ? { tone: "red", text: "Different results" } : reached ? { tone: "green", text: "The space is free" } : null}
         onReset={() => setState(START)}
-        caption="Every state was tried on gull. The grey part is all other files."
+        caption="The numbers were measured on gull. The grey part stands for all the other files."
         readouts={
           <div className="grid gap-4 px-4 py-4 sm:px-5">
-            <Count command="df -h /" does="blocks in use" with={inUse} tone="bg-orange" />
-            <Count command="du -xsh /" does="what has a name" with={found} tone="bg-cyan" />
-            <p role="status" className="min-h-[4.5em] text-[0.9375rem] leading-normal sm:min-h-[3em]">
+            <Count command="df -h /" does="counts the blocks in use" with={inUse} tone="bg-orange" />
+            <Count command="du -xsh /" does="counts files with a name" with={found} tone="bg-cyan" />
+            <p role="status" className="min-h-[6em] text-[0.9375rem] leading-normal sm:min-h-[4.5em]">
               <CodeText text={said(state)} />
             </p>
           </div>

@@ -1,5 +1,5 @@
-# fails at: The archive job can go on with them
-# No link for the archive that does not exist yet. The job is going to make it on the root disk.
+# fails at: The archive job can use the second disk
+# There is no link for the archive that does not exist yet, so the job will create it on the main disk.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

@@ -1,6 +1,6 @@
 # after: systemd/writing-a-service systemd/the-journal
-# The disk is full again: a service that tomas started keeps a log open, and somebody has deleted the log. Only once,
-# and not on a machine where the work of this lesson is done: leaves.sh sets the same mark.
+# The disk is full again. A service that tomas started has a log open, and somebody has deleted the log. This happens only
+# once, and not on a machine where the work of this lesson is done: leaves.sh sets the same mark.
 mark=/var/lib/course/disk-space
 backups=(/var/backups/station/station-*.tar.gz)
 if [[ ! -e $mark ]] && ((${#backups[@]} > 7)); then

@@ -1,5 +1,5 @@
-# fails at: `/etc/fstab` brings it back
-# A good line that systemd has not read yet.
+# fails at: gull mounts it at every start
+# The line is right, but systemd has not read it yet.
 echo 'size=128M, name=archive' | sfdisk -q --label gpt /dev/sdb
 udevadm settle
 mkfs.ext4 -q -L archive /dev/sdb1

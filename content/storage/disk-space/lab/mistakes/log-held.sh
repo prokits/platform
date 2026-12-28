@@ -1,5 +1,5 @@
-# fails at: No deleted file takes up room
-# Everything else is done. The log has no name, and the service still has it open.
+# fails at: No deleted file takes up space any more
+# Everything else is done, but the service still has the deleted log open.
 cat > /usr/local/sbin/station-backup <<'JOB'
 #!/bin/bash
 cd /var/backups/station || exit 1

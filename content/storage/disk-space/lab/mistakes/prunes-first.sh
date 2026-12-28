@@ -1,5 +1,5 @@
-# fails at: With a full disk it does no harm
-# Room first, then the backup. On a night that fails, an old one goes and nothing comes.
+# fails at: With a full disk, the job does no harm
+# The job deletes an old backup first, to have space for the new one. If the night fails, there is one backup fewer.
 systemctl stop sensor-debug
 cat > /usr/local/sbin/station-backup <<'JOB'
 #!/bin/bash

@@ -1,5 +1,5 @@
-# fails at: Seven backups, all good, today's among them
-# The job is right, and counts files. The empty ones are still there, so it keeps them and deletes December.
+# fails at: There are seven good backups, and one is from today
+# The job is right, and it counts files. But the empty ones are still there, so it keeps them and deletes those of December.
 systemctl stop sensor-debug
 cat > /usr/local/sbin/station-backup <<'JOB'
 #!/bin/bash
