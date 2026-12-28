@@ -228,9 +228,9 @@ export const course: Course = {
       summary: "Describe the server in files instead of typing it: Ansible inventories, playbooks, templates, handlers and roles. Then rebuild the whole service on a blank machine and repair what breaks.",
       outcome: "After this chapter you can write idempotent Ansible playbooks and roles, and rebuild a server and its data from a playbook and backups.",
       lessons: [
-        { slug: "ansible-basics", title: "Configuration management and Ansible", summary: "Why administrators describe machines in files instead of typing, and Ansible's inventory, modules and ad-hoc commands.", minutes: 14 },
-        { slug: "playbooks", title: "Writing a playbook", summary: "Write a playbook that installs and configures the station's services, and run it twice to see idempotence.", minutes: 15, kind: "lab" },
-        { slug: "templates-and-roles", title: "Templates, handlers and roles", summary: "Generate configuration from templates and variables, reload services only when they change, and split the work into roles.", minutes: 15, kind: "lab" },
+        { slug: "ansible-basics", title: "Configuration management and Ansible", summary: "Learn why administrators describe a server in files instead of setting it up by hand, and use Ansible for the first time to bring gull into a described state.", minutes: 18 },
+        { slug: "playbooks", title: "Writing a playbook", summary: "Write a playbook that describes a part of gull, let Ansible show you what somebody has changed on the server, and repair it with one command.", minutes: 20, kind: "lab" },
+        { slug: "templates-and-roles", title: "Templates, handlers and roles", summary: "Fill in configuration files from templates and variables, restart a service only when its settings have changed, keep passwords secret, and sort the tasks into roles.", minutes: 20, kind: "lab" },
         { slug: "rebuild", title: "Project: rebuild the server from nothing", summary: "Bring the whole service back on a blank machine from your playbook and backups, then repair what the checker breaks.", minutes: 60, kind: "project" },
       ],
     },

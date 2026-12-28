@@ -1,0 +1,427 @@
+import { ScriptOrState } from "./script-or-state";
+
+<Lesson machine>
+
+<Step>
+
+You have set up a complete server: services, a web server with a certificate, a firewall, accounts and backups. Now imagine that the disk of gull breaks tonight. The readings are in your backup. But do you still know how you set up everything else?
+
+Take a moment, and try to remember which files on gull you have changed. Then run this command on **gull**, and compare its output with your list:
+
+```bash
+sudo find /etc -type f -newermt 2027-01-01
+```
+
+This command searches `/etc` for files. The option `-newermt` needs a date, and `find` only prints files that were changed after this date.
+
+Most people forget at least half of these files. Some of them you have written yourself, for example `station-api.service`. Others were changed by a command. For example, `useradd` writes into `/etc/passwd`.
+
+<Quiz>
+
+Suppose you copy all files from this list to a new Debian server. Which of your changes would still be missing?
+
+<Option feedback="The time is in the file `station-archive.timer`, and you find this file in the list.">The time at which old readings are archived</Option>
+<Option correct>The package `nginx`, and the directory `/srv/team` with its permissions</Option>
+<Option feedback="This setting is in the file `size.conf` in the directory `journald.conf.d`, and you find it in the list.">The size limit of the journal</Option>
+
+<Explain>
+
+The list only contains files in `/etc`. It does not tell you which packages you have installed, and which directories you have created in other places.
+
+So nobody could build gull again from this list, and nobody could do it from memory either.
+
+</Explain>
+
+</Quiz>
+
+In this chapter, you write down in files how gull should be set up. A program called **Ansible** reads these files, and sets up the server for you. In this lesson, you learn how this works, and you use Ansible for the first time.
+
+</Step>
+
+<Step>
+
+## The problem with a script
+
+You already know one way to write down commands: a shell script. This one sets up a small part of gull:
+
+```bash
+useradd --system station
+mkdir -m 3775 /srv/team
+echo "units = metric" >> /etc/station/station.conf
+systemctl start station-api
+```
+
+(`mkdir -m` creates a directory and gives it a mode immediately.)
+
+On an empty server, this script works well. But you do not set up a server only once. After a few weeks, you add a line to the script, and then you want to run it again.
+
+<Quiz>
+
+The script has already been run once. What happens if you run it a second time?
+
+<Option feedback="`bash` does not know what is already there. It runs every line again.">Nothing, because everything is already there</Option>
+<Option feedback="`useradd` prints an error, but then `bash` continues with the next line. It would only stop here if the script contained `set -e`.">It stops at the first line, because the account already exists</Option>
+<Option correct>Two commands print an error, and `station.conf` gets the same line again</Option>
+
+<Explain>
+
+`useradd` and `mkdir` print an error, because the account and the directory already exist. But `echo` does its work again, so the line is now in the file twice.
+
+</Explain>
+
+</Quiz>
+
+The reason is that every line of the script describes a **step**: create an account, add a line. It would be better to describe the **state** that you want: the account `station` exists, and the unit is `metric`. A program can compare such a sentence with the server, and it only changes something if the sentence is not true yet.
+
+You can run such a description as often as you like. This is called <Term def="Something is idempotent if you can do it several times, and the result is the same as after the first time.">idempotent</Term>.
+
+</Step>
+
+<Step>
+
+## Compare a script with a description
+
+In this model, you can set up gull in both ways. You also choose how gull looks before the first run.
+
+<Try>Start with `Changed by hand`. Run the script twice, and then run the description twice. Compare what you find on gull at the end.</Try>
+
+<ScriptOrState />
+
+The description has repaired the two things that somebody had changed by hand. The script could not do this, because it only knows how to create things.
+
+This is important in daily work. Over the months, a server slowly becomes different from what was written down about it: somebody tries something and forgets to change it back, or a program changes a file. This is called <Term def="The differences between a server and its description, which slowly grow over time.">drift</Term>. A description finds these differences, and it also removes them.
+
+</Step>
+
+<Step>
+
+## How Ansible works
+
+Setting up servers from a description is called <Term def="Setting up computers from files that describe how they should be, instead of typing commands on each of them.">configuration management</Term>. This idea is older than most servers. In 1993, Mark Burgess at Oslo University wrote CFEngine, because he had to look after a group of workstations. Puppet followed in 2005, and Michael DeHaan wrote Ansible in 2012. {/* F-A29 */} He took the name from the novel Ender's Game. There, an ansible is a device with which one person can command a whole fleet of ships at once. {/* F-A103 */}
+
+You run Ansible on desk, and it does this:
+
+1. It reads your description.
+2. It logs in to gull with SSH, in the same way as you do.
+3. It sends a small Python program to gull and starts it there. Such a program is called a <Term def="A small program of Ansible that takes care of one kind of thing, for example packages, files or services.">module</Term>.
+4. The module compares gull with your description, changes what is different, and reports to desk what it has done.
+
+After this, no part of Ansible stays on gull. So a server only needs two things: an SSH server and Python. gull already has both.
+
+<Reveal label="Who was the first to need this?">
+
+Burgess was a researcher in physics at that time. He wrote CFEngine to get his own work done, because the small group of workstations needed too much of his time. {/* F-A29 */} Today, the same idea is used for thousands of servers. But it is just as useful for a single one, because it answers the question from the beginning of this lesson.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Tell Ansible which servers you have
+
+On **desk**, there is a new directory for this chapter: `~/station`. It already contains a file with settings for Ansible. Go to this directory, and read the file:
+
+<AnnotatedOutput
+  command="cd ~/station; cat ansible.cfg"
+  prompt="learner@desk:~$"
+  output={`[defaults]
+«list:inventory = hosts.ini»
+«log:log_path = ansible.log»
+«python:interpreter_python = /usr/bin/python3»
+
+[ssh_connection]
+«fast:pipelining = true»
+«ssh:ssh_args = -C»`}
+  parts={{
+    list: { label: "Servers", note: "The file with the list of your servers. You create it in a moment." },
+    log: { label: "Log", note: "Ansible also writes its output into this file, so you can read it again later." },
+    python: { label: "Python", note: "Where Ansible finds Python on the server." },
+    fast: { label: "Speed", note: "Ansible sends the module directly to Python, and does not store it in a file on gull first." },
+    ssh: { label: "SSH", note: "Compress the data. For everything else, `ssh` uses your own settings in `~/.ssh/config`." },
+  }}
+/>
+
+Ansible reads these settings only if you start it in this directory. So always stay in `~/station` when you work with Ansible.
+
+The list of servers is called the <Term def="The file in which Ansible finds the names of the servers and the groups that they belong to.">inventory</Term>. Create it with these commands:
+
+```bash
+cat > hosts.ini <<END
+[servers]
+gull
+END
+```
+
+`[servers]` is the name of a group, and the lines below it are the members of this group. You will need the group for all servers that should be set up in the same way. At the moment, there is only one: `gull`. Ansible uses this name in the same way as `ssh gull`.
+
+</Step>
+
+<Step>
+
+## The first contact
+
+Ansible cannot ask you for the passphrase of your SSH key. So first log in to gull once yourself:
+
+```bash
+ssh gull hostname
+```
+
+If `ssh` asks for a passphrase, run `eval $(ssh-agent)` and `ssh-add`. Then the agent answers for you in this lesson.
+
+Now ask Ansible to contact gull. `-m` stands for module, and the name of the module is `ping`:
+
+```bash
+ansible gull -m ping
+```
+
+This takes between 15 seconds and a minute here. Ansible is a large Python program, and both computers are only emulated in your browser. On real computers, you would wait for a second or two. The lessons of this chapter give you something to think about while Ansible is working.
+
+<Quiz>
+
+You know the command `ping` from <See item="networking/addresses-and-routes" />. What do you think: what does the module `ping` do?
+
+<Option correct>It logs in to gull and starts a small Python program there</Option>
+<Option feedback="The command `ping` does this. But an answer to such a packet only shows that the computer is switched on. Ansible needs to know more than this.">It sends an ICMP packet to gull and waits for the answer</Option>
+<Option feedback="An open port shows that an SSH server is running. But Ansible also has to log in, and it needs Python.">It tests whether port 22 of gull is open</Option>
+
+<Explain>
+
+`ping` is a module like all the others, so Ansible sends it to gull and starts it there. If you get an answer, you know that the login works, and that Python works too.
+
+</Explain>
+
+</Quiz>
+
+<AnnotatedOutput
+  command="ansible gull -m ping"
+  prompt="learner@desk:~/station$"
+  output={`«host:gull» | «state:SUCCESS» => {
+      «changed:"changed": false»,
+      «pong:"ping": "pong"»
+}`}
+  parts={{
+    host: { label: "Server", note: "The name of the server from your inventory." },
+    state: { label: "Result", note: "The module has worked. If Ansible could not log in, you would read `UNREACHABLE!` here." },
+    changed: { label: "Changed", note: "Whether the module has changed something on gull. `false` means no." },
+    pong: { label: "Answer", note: "This is what the module has sent back." },
+  }}
+/>
+
+<Reveal label="What to do if you see UNREACHABLE">
+
+The message contains the error of `ssh`. If it says `Permission denied (publickey,password)`, your key has a passphrase, and Ansible could not type it. Run `eval $(ssh-agent)` and `ssh-add`, and try again.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Describe a state
+
+Now describe a first state: the package `ncdu` should be installed on gull. This program shows you which directories need the most space. You can do this with a single command on desk:
+
+<CommandParts
+  parts={[
+    { text: "ansible" },
+    { text: "servers", label: "Servers", note: "The name of a group or of a single server. If a group has twenty members, Ansible works on all twenty." },
+    { text: "-b", label: "As root", note: "Stands for become. The module runs as root with `sudo`, because only root can install packages." },
+    { text: "-m apt", label: "Module", note: "The module `apt` takes care of packages on Debian." },
+    { text: "-a 'name=ncdu state=present'", label: "Arguments", note: "Which package, and in which state. `present` means that it should be installed. `absent` would mean that it should not be there." },
+  ]}
+/>
+
+<Try>Run the command two times, one after the other. While the first run is working, think about the question.</Try>
+
+The first run ends with a long report. Look for `CHANGED` in its first line. Then comes everything that `apt` has printed on gull.
+
+<Quiz>
+
+What will Ansible report after the second run?
+
+<Option feedback="`useradd` and `mkdir` would do this, because they can only create something. But this module first looks at what is already there.">An error, because the package is already installed</Option>
+<Option correct>`SUCCESS`, and `"changed": false`</Option>
+<Option feedback="It is the same command, but you have described a state and not a step. And this state is already reached.">`CHANGED` again, because it is the same command</Option>
+
+<Explain>
+
+The module has found the package, so there was nothing to do:
+
+```console
+learner@desk:~/station$ ansible servers -b -m apt -a 'name=ncdu state=present'
+gull | SUCCESS => {
+    "cache_update_time": 1789543860,
+    "cache_updated": false,
+    "changed": false
+}
+```
+
+This is what the description in the model did too.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Why does sudo not ask for a password?">
+
+Normally, `sudo` on gull asks for the password of `learner`. For this chapter, the page has created the file `/etc/sudoers.d/ansible` on gull. It allows `learner` to use `sudo` without a password. You may have seen this file in the list of the first step.
+
+This is practical, but it has a price: everybody who has your SSH key can now do everything on gull. If you do not want this on your own server, delete such a rule and use the option `-K`. Ansible then asks for the password at the beginning of each run.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Find the right module
+
+There is a module for almost everything that you do on a server. These are the most important ones:
+
+| Module | What you describe with it |
+|---|---|
+| `apt` | Packages |
+| `user`, `group` | Accounts and groups |
+| `file` | Directories, owners and permissions |
+| `copy` | A file that comes from desk |
+| `template` | A file in which Ansible fills in some values |
+| `lineinfile` | One line in a file |
+| `systemd_service` | Whether a service is running, and whether it starts with the server |
+| `command` | Any command |
+
+The last one is different from the others. With `command`, you describe a step again, and not a state. For example, this command only asks a question, but Ansible still reports `CHANGED`:
+
+```console
+learner@desk:~/station$ ansible gull -m command -a uptime
+gull | CHANGED | rc=0 >>
+ 14:02:39 up 3 min,  2 users,  load average: 0.56, 0.51, 0.22
+```
+
+Ansible cannot know what a command does, so it assumes that something has changed. Use `command` only if there is no other module for your task.
+
+`ansible-doc -l` lists all modules, each with a short description. On desk, search this list:
+
+<MachineAnswer compute="restart" kind="text" placeholder="Name" hint="Run `ansible-doc -l | grep -i reboot`. The option `-i` ignores the difference between small and capital letters. The name of the module is in the first column." explain="This module restarts the server, and it waits until it can log in again. `ansible.builtin` is the name of the collection that is installed together with Ansible, and you can leave this part out. `ansible-doc reboot` opens the complete description. It ends with examples that you can copy.">
+
+After an update of the kernel, gull has to reboot, and Ansible should continue when gull is back. Which module does this?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## How to read a YAML file
+
+Until now, you have typed the state into the command line. From the next lesson on, you write it into files. These files use a format called **YAML**. Here you see two entries of such a file:
+
+<AnnotatedOutput
+  output={`«item:- »name: The team has a shared directory
+    «key:file:»
+      «deep:path: /srv/team»
+      mode: «quote:"3775"»
+
+«item:- »«pair:name: The program ncdu is installed»
+    «key:apt:»
+      «deep:name: ncdu»`}
+  parts={{
+    item: { label: "Hyphen", note: "A hyphen and a space begin a new entry in a list. This list has two entries." },
+    pair: { label: "Pair", note: "A name, a colon, a space, and then the value." },
+    key: { label: "Module", note: "The value of this name is everything that is indented below it." },
+    deep: { label: "Indented", note: "These lines begin further to the right, so they belong to the module above them." },
+    quote: { label: "Quotation marks", note: "They tell YAML that this is a text, and not a number." },
+  }}
+/>
+
+The indentation has a meaning here. Lines that belong together have to begin in exactly the same column. Use two spaces for each level, and never use the Tab key.
+
+The quotation marks around `3775` are important too. Without them, Ansible reads an ordinary number and not a mode. We have tried this on gull, and the new directory got the mode 7277. Its owner could not even list its contents:
+
+```console
+learner@gull:~$ ls -ld /tmp/one
+d-wSrwsrwt 2 learner learner 40 Jan  5 14:01 /tmp/one
+```
+
+So always write modes with quotation marks.
+
+</Step>
+
+<Step>
+
+## Find a mistake in a YAML file
+
+One space too many is enough, and Ansible cannot read a file any more. This happens to everybody, so it helps to know the message. In `~/station`, there is a file for practice, `practice.yml`. This command checks a file without contacting any server:
+
+<AnnotatedOutput
+  command="ansible-playbook --syntax-check practice.yml"
+  prompt="learner@desk:~/station$"
+  output={`[ERROR]: YAML parsing failed: «what:Mapping values are [...]»
+Origin: /home/learner/station/practice.yml:«place:7:14»
+
+5       file:
+6         path: /etc/station/station.conf
+«line:7          mode: "0644"»
+               «mark:^ column 14»`}
+  parts={{
+    what: { label: "Problem", note: "`Mapping values are not allowed in this context`. A mapping value is what follows a colon, so YAML did not expect a new pair here." },
+    place: { label: "Place", note: "The line, and the column in this line." },
+    line: { label: "Line", note: "The line itself, with the lines before it." },
+    mark: { label: "Column", note: "Ansible has noticed the problem here. The cause is often a little further to the left, or in the line above." },
+  }}
+/>
+
+<Quiz>
+
+What do you have to change in `practice.yml`?
+
+<Option feedback="The quotation marks are right. They tell Ansible that the mode is a text and not a number.">I remove the quotation marks around `0644`</Option>
+<Option feedback="Without this space, YAML would not recognise the pair at all. After a colon, there is always a space.">I remove the space after `mode:`</Option>
+<Option correct>I remove one space at the beginning of line 7</Option>
+
+<Explain>
+
+`path` and `mode` both belong to `file`, so they have to begin in the same column. But `mode` begins one column further to the right.
+
+Repair the file with `nano practice.yml`, and check it again. If Ansible can read the file, it only prints `playbook: practice.yml`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Sort
+  buckets={["A state", "A step"]}
+  items={[
+    { text: "The firewall is running", bucket: "A state" },
+    { text: "Add amara to the group devs", bucket: "A step" },
+    { text: "amara is a member of devs", bucket: "A state" },
+    { text: "Restart nginx", bucket: "A step" },
+    { text: "The old backup job does not exist", bucket: "A state" },
+  ]}
+  explain="You can check whether a state is true, and you can repeat it as often as you like. A step does something again each time. Restarting nginx is a good example: with each run, the web server would stop for a moment."
+>
+
+You want to write down how gull should be set up. Which of these sentences describe a state, and which describe a step?
+
+</Sort>
+
+<Recap>
+
+- A script describes steps, and a second run can cause damage. A description of a state is idempotent: you can run it as often as you like.
+- Ansible runs on desk. It logs in to the servers with SSH, starts a module there, and reports what has changed. The servers only need SSH and Python.
+- The inventory contains your servers and their groups. `ansible GROUP -m MODULE -a 'ARGUMENTS'` runs one module on them, and `-b` runs it as root.
+- In a YAML file, the indentation shows what belongs together. Write modes with quotation marks.
+
+</Recap>
+
+You have described one state on the command line. In <See item="config-management/playbooks" />, you write many of them into a file. With this file, you find a change on gull that nobody has noticed yet.
+
+</Step>
+
+</Lesson>

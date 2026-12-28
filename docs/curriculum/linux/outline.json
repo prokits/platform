@@ -831,24 +831,24 @@
         {
           "slug": "ansible-basics",
           "title": "Configuration management and Ansible",
-          "summary": "Why administrators describe machines in files instead of typing, and Ansible's inventory, modules and ad-hoc commands.",
-          "minutes": 14,
+          "summary": "Learn why administrators describe a server in files instead of setting it up by hand, and use Ansible for the first time to bring gull into a described state.",
+          "minutes": 18,
           "kind": "lesson",
           "hardware": false
         },
         {
           "slug": "playbooks",
           "title": "Writing a playbook",
-          "summary": "Write a playbook that installs and configures the station's services, and run it twice to see idempotence.",
-          "minutes": 15,
+          "summary": "Write a playbook that describes a part of gull, let Ansible show you what somebody has changed on the server, and repair it with one command.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "templates-and-roles",
           "title": "Templates, handlers and roles",
-          "summary": "Generate configuration from templates and variables, reload services only when they change, and split the work into roles.",
-          "minutes": 15,
+          "summary": "Fill in configuration files from templates and variables, restart a service only when its settings have changed, keep passwords secret, and sort the tasks into roles.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },
