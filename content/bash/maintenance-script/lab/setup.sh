@@ -1,36 +1,33 @@
 give "$HOME_L/bin/reset-practice" 755 <<'SCRIPT'
 #!/bin/bash
+# Creates the directory ~/old-readings with 45 daily files, ending today.
+# If the directory exists already, it is moved away first and not deleted.
 set -euo pipefail
 cd "$HOME"
-if [[ -e maint-practice || -L maint-practice ]]; then
-  old=$(mktemp -d "$HOME/maint-old.XXXXXX")
-  mv -- maint-practice "$old/"
-  printf 'Previous tree saved in %s\n' "$old"
+if [[ -e old-readings ]]; then
+  old=$(mktemp -d before.XXXXXX)
+  mv old-readings "$old/"
+  echo "Your old directory is now in ~/$old."
 fi
-mkdir maint-practice
-cd maint-practice
-awk -v now="$(date -u +%s)" 'BEGIN {
-  for (d=0; d<45; d++) {
-    start=now-now%86400-d*86400
-    f=strftime("%F",start,1) ".csv"
-    print "time,wind_kn,gust_kn,dir_deg,temp_c," \
-          "pressure_hpa,wave_m,flag" > f
-    for (i=0; i<99; i++)
-      print strftime("%FT%T",start+i*10,1) "Z,8,12,240,5,1010,1,ok" > f
-    close(f)
-  }
-}'
-mkdir 2026-10-01.csv
-ln -s ../maint-outside.csv 2026-10-02.csv
-printf 'Keep this note.\n' > notes
-touch -- 'old gust.csv' -west.csv 2026-13-45.csv
+mkdir old-readings
+cd old-readings
+source=/var/lib/station/readings/2026-12-18.csv
+awk -v now="$(date -u +%s)" '
+  NR == 1 { header = $0; next }
+  NR > 600 { exit }
+  { line[NR] = substr($0, 11) }
+  END {
+    for (d = 0; d < 45; d++) {
+      day = strftime("%F", now - d * 86400, 1)
+      file = day ".csv"
+      print header > file
+      for (i = 2; i <= 600; i++) print day line[i] > file
+      close(file)
+    }
+  }' "$source"
+echo "Please do not delete the readings of the last month." > README
 SCRIPT
 
-give "$HOME_L/maint-outside.csv" <<'DATA'
-Outside the practice directory.
-DATA
-
-practice=$HOME_L/maint-practice
-if [[ ! -e $practice && ! -L $practice ]]; then
+if [[ ! -e $HOME_L/old-readings ]]; then
   as "$L" "$HOME_L/bin/reset-practice"
 fi
