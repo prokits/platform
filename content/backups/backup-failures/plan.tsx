@@ -79,7 +79,7 @@ export function BackupPlan() {
             <div className="flex items-center gap-3 sm:mt-6 sm:flex-col sm:items-stretch">
               <div className="flex grow">{tile("away")}</div>
               <Switch
-                label="gull can only add"
+                label="gull can add, but not delete"
                 checked={plan.has("adds")}
                 disabled={!plan.has("away")}
                 onChange={() => flip("adds")}
@@ -88,7 +88,7 @@ export function BackupPlan() {
           </Place>
         </div>
         <div className="border-t-2 border-line px-3 py-1.5 sm:px-4">
-          <Switch label="Somebody is told when a night fails" checked={plan.has("told")} onChange={() => flip("told")} />
+          <Switch label="Somebody gets a message if the backup fails" checked={plan.has("told")} onChange={() => flip("told")} />
         </div>
         <div className="border-t-2 border-line p-3 sm:p-4">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Accidents">
@@ -116,16 +116,16 @@ export function BackupPlan() {
                   <li key={id} className="text-ink-2"><strong className={marks[state].text}>{name}.</strong> {why}</li>
                 ))}
               </ul>
-            ) : <p className="mt-2 text-ink-2">There is no copy.</p>}
+            ) : <p className="mt-2 text-ink-2">There is no copy, so everything is lost.</p>}
           </div>
           <p className="mt-2 border-t-2 border-line pt-3 text-sm font-bold">
             {saved === ACCIDENTS.length
-              ? `All six end well, with ${plan.size} parts.`
-              : `${saved} of 6 ${saved === 1 ? "ends" : "end"} well.`}
+              ? `All six accidents have a good ending. You use ${plan.size} parts.`
+              : `${saved} of the 6 accidents ${saved === 1 ? "has" : "have"} a good ending.`}
           </p>
         </div>
       </div>
-      <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">Copies are made every night. The mirror is made equal to gull each time; archives stay for 7 nights, snapshots for 30.</figcaption>
+      <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">All copies are made every night. The mirror is always an exact copy of gull. Archives are kept for 7 nights, and snapshots for 30.</figcaption>
     </figure>
   );
 }
@@ -135,7 +135,7 @@ function Place({ name, roof, burnt, children }: { name: string; roof: string; bu
     <div className="flex flex-col">
       <div className={cn("flex h-8 items-center justify-between rounded-t-lg px-3 text-sm font-bold text-bg transition-colors duration-200", burnt ? "bg-red" : roof)}>
         {name}
-        {burnt && <span>burnt</span>}
+        {burnt && <span>burned down</span>}
       </div>
       <div className="flex grow flex-col gap-2 rounded-b-lg bg-surface p-2.5">{children}</div>
     </div>

@@ -138,7 +138,7 @@ export const course: Course = {
         { slug: "packages-and-repositories", title: "Packages, repositories and signatures", summary: "Open a .deb, follow apt from a repository's signed index to the files on disk, and see what dpkg records.", minutes: 15 },
         { slug: "apt", title: "Installing, inspecting and removing software", summary: "Install nginx with apt, find which package owns a file, and remove software cleanly, settings included.", minutes: 14, kind: "lab" },
         { slug: "updates", title: "Updates and unattended upgrades", summary: "Apply updates safely, find services still running old libraries, and set up automatic security updates.", minutes: 14, kind: "lab" },
-        { slug: "heartbleed-and-xz", title: "Heartbleed, xz and trusting software", summary: "A bug and a backdoor, ten years apart, that showed how much of the internet rests on small, underfunded projects, and what distributions do about it.", minutes: 15, kind: "article" },
+        { slug: "heartbleed-and-xz", title: "Heartbleed, xz and trusting software", summary: "Three true stories: a mistake in seven lines of code, a backdoor that somebody hid on purpose, and an error made by Debian itself. They show what the signature of a package can tell you, and what it cannot.", minutes: 15, kind: "article" },
         { slug: "other-package-managers", title: "dnf, apk, pacman and building from source", summary: "Do the same jobs in the Red Hat, Alpine and Arch families, and build a program from source when there is no package.", minutes: 14 },
       ],
     },
@@ -201,7 +201,7 @@ export const course: Course = {
       summary: "Learn from the 1988 worm, read the attacks in the server's logs, write a firewall in nftables, harden SSH and accounts, apply least privilege, and pass an audit.",
       outcome: "After this chapter you can read attacks in the logs, write and test an nftables firewall, harden SSH and accounts without locking yourself out, and audit a server against a checklist.",
       lessons: [
-        { slug: "morris-worm", title: "The Morris worm and what it taught", summary: "How one program brought down thousands of machines in 1988, which doors it used, and which of them are still open today.", minutes: 13, kind: "article" },
+        { slug: "morris-worm", title: "The Morris worm and what it taught", summary: "In 1988, one program spread to thousands of computers in a single night. This article explains the four weaknesses that it used, and shows where you still find them on a server today.", minutes: 13, kind: "article" },
         { slug: "reading-attacks", title: "Reading attacks in the logs", summary: "Count failed logins by address and user name, see what an attacker can reach, and decide what to close.", minutes: 14, kind: "lab" },
         { slug: "nftables", title: "Firewalls with nftables", summary: "Write a default-deny firewall by hand with nftables, test it from outside, and keep a way back in.", minutes: 15, kind: "lab" },
         { slug: "ssh-hardening", title: "Hardening SSH and accounts", summary: "Turn off password and root logins safely, limit who may log in, lock old accounts and slow down guessing.", minutes: 14, kind: "lab" },
@@ -215,7 +215,7 @@ export const course: Course = {
       summary: "Learn from backups that failed, back up with tar, rsync and restic, restore files with their owners and permissions, and schedule backups that report their own failures.",
       outcome: "After this chapter you can decide what to back up, make and verify backups with tar, rsync and restic, restore exactly what was lost, and run backups unattended with retention and alerts.",
       lessons: [
-        { slug: "backup-failures", title: "Backups that failed", summary: "GitLab in 2017, Toy Story 2 and other backups that were not there when needed, and the rules they teach.", minutes: 13, kind: "article" },
+        { slug: "backup-failures", title: "Backups that failed", summary: "GitLab had five kinds of backups, and none of them was ready when it was needed. This article looks at real cases in which backups failed, and ends with the questions that you should ask about your own.", minutes: 13, kind: "article" },
         { slug: "tar-and-rsync", title: "Backups with tar and rsync", summary: "Make archives that keep owners, permissions and ACLs, and daily snapshots with rsync and hard links.", minutes: 15, kind: "lab" },
         { slug: "restic", title: "Encrypted, deduplicated backups with restic", summary: "You learn to make backups with restic that are encrypted, take little space and are stored on a second computer. You set them up so that somebody who breaks into the server cannot delete them.", minutes: 15, kind: "lab" },
         { slug: "restore", title: "Restoring files, directories and settings", summary: "Restore a deleted file, a directory with its owners and a broken configuration, and prove the restore is right.", minutes: 15, kind: "lab" },

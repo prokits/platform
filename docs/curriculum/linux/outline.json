@@ -503,7 +503,7 @@
         {
           "slug": "heartbleed-and-xz",
           "title": "Heartbleed, xz and trusting software",
-          "summary": "A bug and a backdoor, ten years apart, that showed how much of the internet rests on small, underfunded projects, and what distributions do about it.",
+          "summary": "Three true stories: a mistake in seven lines of code, a backdoor that somebody hid on purpose, and an error made by Debian itself. They show what the signature of a package can tell you, and what it cannot.",
           "minutes": 15,
           "kind": "article",
           "hardware": false
@@ -727,7 +727,7 @@
         {
           "slug": "morris-worm",
           "title": "The Morris worm and what it taught",
-          "summary": "How one program brought down thousands of machines in 1988, which doors it used, and which of them are still open today.",
+          "summary": "In 1988, one program spread to thousands of computers in a single night. This article explains the four weaknesses that it used, and shows where you still find them on a server today.",
           "minutes": 13,
           "kind": "article",
           "hardware": false
@@ -783,7 +783,7 @@
         {
           "slug": "backup-failures",
           "title": "Backups that failed",
-          "summary": "GitLab in 2017, Toy Story 2 and other backups that were not there when needed, and the rules they teach.",
+          "summary": "GitLab had five kinds of backups, and none of them was ready when it was needed. This article looks at real cases in which backups failed, and ends with the questions that you should ask about your own.",
           "minutes": 13,
           "kind": "article",
           "hardware": false

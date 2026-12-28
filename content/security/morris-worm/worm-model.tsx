@@ -26,7 +26,7 @@ const look = (copies: number) =>
 const key = [
   { copies: 1, text: "1 to 4 copies" },
   { copies: 5, text: `5 to ${FULL - 1}` },
-  { copies: FULL, text: `${FULL}, at a standstill` },
+  { copies: FULL, text: `${FULL} copies, cannot work any more` },
 ];
 
 /** How a guess about one number decides between a worm that nobody notices and a network that stands still. */
@@ -43,10 +43,10 @@ export function WormModel() {
       <div className="overflow-hidden rounded-xl border-2 border-line bg-surface">
         <div className="grid gap-3 px-4 pt-4 pb-2 sm:px-5">
           <div>
-            <p className="mb-1.5 font-bold" id="worm-anyway">A machine answers yes. Copy anyway?</p>
-            <Segmented aria-label="A machine answers yes. Copy anyway?" value={every} onChange={setEvery} options={choices} className="flex w-full [&_button]:h-10 [&_button]:flex-1 [&_button]:px-1" />
+            <p className="mb-1.5 font-bold" id="worm-anyway">A computer answers yes. Does the worm copy itself anyway?</p>
+            <Segmented aria-label="A computer answers yes. Does the worm copy itself anyway?" value={every} onChange={setEvery} options={choices} className="flex w-full [&_button]:h-10 [&_button]:flex-1 [&_button]:px-1" />
           </div>
-          <Switch label="Ten machines have been taught to say yes" checked={taught} onChange={setTaught} />
+          <Switch label="Ten computers always answer yes" checked={taught} onChange={setTaught} />
           <Slider label="Round" value={round} onChange={setRound} min={0} max={ROUNDS} step={1} tone="accent" format={(n) => `${n} of ${ROUNDS}`} />
         </div>
         <div className="border-y-2 border-line bg-stage px-3 py-4 sm:px-5">
@@ -68,14 +68,14 @@ export function WormModel() {
             {key.map(({ copies: n, text }) => (
               <li key={n} className="flex items-center gap-1.5"><span className={cn("size-3.5 rounded-xs", look(n))} aria-hidden />{text}</li>
             ))}
-            {taught && <li className="flex items-center gap-1.5"><span className="size-3 rounded-xs outline-2 outline-ink outline-dashed" aria-hidden />taught to say yes</li>}
+            {taught && <li className="flex items-center gap-1.5"><span className="size-3 rounded-xs outline-2 outline-ink outline-dashed" aria-hidden />always answers yes</li>}
           </ul>
         </div>
         <dl role="status" className="grid grid-cols-3 divide-x-2 divide-line text-center">
           {[
-            ["Have the worm", `${infected} of ${MACHINES}`],
+            ["Infected", `${infected} of ${MACHINES}`],
             ["Copies", all.toLocaleString("en-GB")],
-            ["At a standstill", String(full)],
+            ["Cannot work", String(full)],
           ].map(([name, value]) => (
             <div key={name} className="px-1 py-3">
               <dt className="text-[0.8125rem] font-semibold text-ink-2">{name}</dt>
@@ -85,7 +85,7 @@ export function WormModel() {
         </dl>
       </div>
       <figcaption className="mt-2.5 px-1 leading-snug text-ink-3">
-        A model with invented numbers. In each round, every copy asks one machine, chosen at random. A machine with {FULL} copies does nothing more.
+        This is a simple model with invented numbers. In each round, every copy asks one computer, which is chosen by chance. With {FULL} copies, a computer is so busy that it cannot do anything else.
       </figcaption>
     </figure>
   );

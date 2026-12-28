@@ -2,17 +2,17 @@ import { cn } from "@/lib/cn";
 
 // F-A89. All times are Eastern, as Eichin and Rochlis give them.
 const hours: { day?: string; time: string; text: string; warning?: boolean }[] = [
-  { day: "Wednesday", time: "17:01", text: "The first run in Cornell's mail logs" },
-  { time: "21:00", text: "Stanford" },
-  { time: "21:30", text: "A machine at MIT" },
-  { time: "23:00", text: "Berkeley" },
-  { day: "Thursday", time: "03:10", text: "The notice at the Media Lab" },
-  { time: "03:34", text: "Andy Sudduth writes his warning at Harvard", warning: true },
-  { time: "05:58", text: "Berkeley posts the first mend, for sendmail" },
-  { time: "18:00", text: "MIT sees that it has a second way in, fingerd" },
-  { time: "22:18", text: "Berkeley posts a mended fingerd" },
-  { day: "Friday", time: "03:40", text: "At MIT the worm runs on a network of its own, under observation" },
-  { day: "Saturday", time: "05:59", text: "The warning reaches MIT", warning: true },
+  { day: "Wednesday", time: "17:01", text: "The worm is started. The mail logs at Cornell show its first run" },
+  { time: "21:00", text: "It reaches Stanford" },
+  { time: "21:30", text: "It reaches a computer at MIT" },
+  { time: "23:00", text: "It reaches Berkeley" },
+  { day: "Thursday", time: "03:10", text: "Somebody at MIT writes the warning that you have read above" },
+  { time: "03:34", text: "An anonymous message explains how to stop the worm", warning: true },
+  { time: "05:58", text: "Berkeley publishes a repaired sendmail" },
+  { time: "18:00", text: "MIT finds out that the worm also comes in through fingerd" },
+  { time: "22:18", text: "Berkeley publishes a repaired fingerd" },
+  { day: "Friday", time: "03:40", text: "MIT lets the worm run in a separate network and watches it" },
+  { day: "Saturday", time: "05:59", text: "The anonymous message arrives at MIT", warning: true },
 ];
 
 export function Night() {
@@ -33,7 +33,7 @@ export function Night() {
           </li>
         ))}
       </ol>
-      <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">Eastern time. The hours for Stanford, Berkeley and 18:00 are approximate.</figcaption>
+      <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">All times are from the American east coast. The times for Stanford and Berkeley, and the time 18:00, are not exact.</figcaption>
     </figure>
   );
 }

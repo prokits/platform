@@ -3,8 +3,8 @@ import { cn } from "@/lib/cn";
 // F-A21, F-A98, F-A105. Hours counted from Tuesday 31 January 2017, 01:00 UTC, when the nightly snapshot was made.
 const END = 41.25;
 const rows = [
-  { name: "As it was", from: 16.33, lost: "6 h" },
-  { name: "Without the snapshot made by hand", from: 0, lost: "22 h" },
+  { name: "What really happened", from: 16.33, lost: "6 h" },
+  { name: "What would have happened without the extra snapshot", from: 0, lost: "22 h" },
 ];
 const DELETED = 22.45;
 const place = (from: number, to: number) => ({ left: `${(from / END) * 100}%`, width: `${((to - from) / END) * 100}%` });
@@ -16,7 +16,7 @@ export function TwoNumbers() {
       <div className="rounded-xl border-2 border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm font-semibold">
           <span className="flex items-center gap-2"><span className="size-3.5 rounded-[4px] bg-orange" aria-hidden />Work that is lost</span>
-          <span className="flex items-center gap-2"><span className="size-3.5 rounded-[4px] bg-accent" aria-hidden />The way back</span>
+          <span className="flex items-center gap-2"><span className="size-3.5 rounded-[4px] bg-accent" aria-hidden />Time until everything works again</span>
         </div>
         {rows.map(({ name, from, lost }) => (
           <div key={name} className="mt-4">
@@ -28,13 +28,13 @@ export function TwoNumbers() {
           </div>
         ))}
         <div className="relative mt-2 h-9 text-xs leading-tight font-semibold text-ink-3">
-          <Tick at={0} side="start" time="01:00" what="nightly" />
-          <Tick at={16.33} time="17:20" what="by hand" />
+          <Tick at={0} side="start" time="01:00" what="daily copy" />
+          <Tick at={16.33} time="17:20" what="extra copy" />
           <Tick at={DELETED} time="23:27" what="deleted" />
           <Tick at={END} side="end" time="18:14" what="online" />
         </div>
       </div>
-      <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">GitLab.com, 31 January and 1 February 2017, UTC. The way back is about the same in both, because the same disks are read.</figcaption>
+      <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">GitLab.com on 31 January and 1 February 2017. All times are in UTC. The blue part is about equally long in both lines, because the data would have come from the same slow disks.</figcaption>
     </figure>
   );
 }

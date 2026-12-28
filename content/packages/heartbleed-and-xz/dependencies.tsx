@@ -5,12 +5,12 @@ export function Dependencies() {
   return (
     <figure className="not-prose mx-auto max-w-[530px]">
       <div className="overflow-hidden rounded-xl border-2 border-line bg-stage">
-        <p className="border-b-2 border-line bg-surface px-5 py-3 text-sm font-bold">Inside the SSH server in March 2024</p>
+        <p className="border-b-2 border-line bg-surface px-5 py-3 text-sm font-bold">What was loaded into the SSH server in March 2024</p>
         <svg viewBox="0 0 420 214" className="block w-full" role="img" aria-label="On affected distributions sshd depended on libsystemd, which in turn depended on liblzma.">
           {[
-            ["sshd", "Accepts logins"],
-            ["libsystemd", "Reports readiness"],
-            ["liblzma", "Compresses data"],
+            ["sshd", "lets people log in"],
+            ["libsystemd", "talks to systemd"],
+            ["liblzma", "compresses data"],
           ].map(([name, job], i) => (
             <Block
               key={name}
@@ -30,7 +30,7 @@ export function Dependencies() {
         </svg>
       </div>
       <figcaption className="mt-2.5 px-1 text-sm leading-snug text-ink-3">
-        Each depends on the one below it. Debian later removed the first dependency, so neither library has to be loaded this way.
+        Each program or library needs the one below it. Today, the SSH server of Debian does not need libsystemd any more, so liblzma is not loaded either.
       </figcaption>
     </figure>
   );

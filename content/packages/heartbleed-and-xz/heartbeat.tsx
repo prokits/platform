@@ -50,19 +50,19 @@ export function Heartbeat() {
   const length = lengths[stop];
   const discarded = fixed && length > 1;
   const result = discarded
-    ? "No reply. The claimed data and the padding cannot both fit."
+    ? "The server does not answer. A message with this length would be longer than what has arrived."
     : stop === 0
-      ? "The reply contains Q, the one byte sent."
+      ? "The length is correct. The server sends back Q, the one byte of data."
       : stop === 1
-        ? "The reply includes all 16 bytes of padding as data."
-        : `The reply includes the padding and ${(length - 17).toLocaleString("en-GB")} bytes beyond the request.`;
+        ? "The length is too large. The server also sends back the padding. This is not dangerous yet."
+        : `The server also sends back ${(length - 17).toLocaleString("en-GB")} bytes that were never in the request.`;
 
   return (
     <figure className="not-prose mx-auto max-w-[530px] text-sm text-ink">
       <div className="overflow-hidden rounded-xl border-2 border-line bg-surface">
         <div className="px-4 pt-4 pb-2 sm:px-5">
           <Slider
-            label="Claimed length"
+            label="Length in the request"
             value={stop}
             onChange={setStop}
             min={0}
@@ -71,10 +71,10 @@ export function Heartbeat() {
             tone="accent"
             format={(i) => `${lengths[i].toLocaleString("en-GB")} ${i === 0 ? "byte" : "bytes"}`}
           />
-          <Switch label="Apply the fix of 6 April 2014" checked={fixed} onChange={setFixed} />
+          <Switch label="Turn on the fix of 6 April 2014" checked={fixed} onChange={setFixed} />
         </div>
         <div className="border-y-2 border-line bg-stage px-3 py-4 sm:px-5">
-          <p className="mb-2 font-bold">Request in bytes</p>
+          <p className="mb-2 font-bold">What the attacker sends</p>
           <dl className="mb-5 grid grid-cols-4 gap-1.5 text-center">
             {[
               ["Type (1)", "Request"],
@@ -88,10 +88,10 @@ export function Heartbeat() {
               </div>
             ))}
           </dl>
-          <p className="mb-1.5 font-bold">Server memory <span className="font-medium text-ink-2">(invented)</span></p>
+          <p className="mb-1.5 font-bold">What is stored in the memory of the server</p>
           <p className="sr-only">Q, 16 padding bytes, another user&apos;s password fern, cookie w8s and part of a key c2.</p>
           <Strip through={groups.length - 1} />
-          <p className="mt-5 mb-2 font-bold">Data in the reply</p>
+          <p className="mt-5 mb-2 font-bold">What the server sends back</p>
           <Strip reply through={discarded ? -1 : stop} />
           <p role="status" className="mt-3 min-h-10 font-semibold leading-5">
             {result}
@@ -101,7 +101,7 @@ export function Heartbeat() {
           </p>
         </div>
         <div className="px-4 py-3 sm:px-5">
-          <p className="mb-1 font-bold">{fixed ? "After the fix, before copying" : "Before the fix"}</p>
+          <p className="mb-1 font-bold">{fixed ? "The new test, which comes before the copying" : "The line that copies the data"}</p>
           <code className="block min-h-[3lh] whitespace-pre-wrap font-mono text-[0.8125rem] leading-5">
             {fixed
               ? "if (1 + 2 + payload + 16 >\n    s->s3->rrec.length)\n    return 0;"
@@ -110,7 +110,7 @@ export function Heartbeat() {
         </div>
       </div>
       <figcaption className="mt-2.5 px-1 leading-snug text-ink-3">
-        Nothing is sent. The strips show the first 26 bytes from Q, grouped by what they contain. The password belongs to another user. Only part of a key is shown.
+        The content of the memory is invented. In this example, the password and the cookie belong to another user, and the key belongs to the server.
       </figcaption>
     </figure>
   );
