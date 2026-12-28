@@ -1,0 +1,396 @@
+<Lesson machine>
+
+<Step>
+
+<See item="security/morris-worm" start /> ended with a question: if somebody had come in last week, how would you know? gull's `sshd` writes down everybody who connects, and you have read its lines about your own logins. Those are from 5 January. Write all that is older into a file, in **gull's** terminal:
+
+```bash
+sudo journalctl -u ssh \
+  --until 2027-01-05 > ssh.log
+wc -l ssh.log
+```
+
+426 lines, for three weeks in which `sshd` was started three times, and nobody who works here logged in over the network.
+
+<Quiz>
+
+What are most of these lines about?
+
+<Option feedback="It says a few lines each time. All starts and stops together make 17: `grep -c -e systemd -e 'sshd\[' ssh.log`.">The three starts of the service</Option>
+<Option feedback="They have units of their own, and `-u ssh` shows only one.">The collector and the API, which use the network too</Option>
+<Option correct>Attempts to log in, from a computer that is not one of yours</Option>
+<Option feedback="Your terminal here does not come over the network, so `sshd` never hears of it. And `sudo` writes under its own name.">You, at gull's own terminal, and your `sudo`</Option>
+
+<Explain>
+
+Look at the end with `tail -n 5 ssh.log`. The address is 10.20.0.66. That is in the same network as gull and desk, and DNS has no name for it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## One attempt, five lines
+
+`sshd` has a process for each connection, and its number stands in brackets in every line. So the number leads you through the log. This was the first connection:
+
+```console
+learner@gull:~$ grep 4446 ssh.log | cut -d ' ' -f 6-
+Invalid user test from 10.20.0.66 port 46379
+pam_unix(sshd:auth): check pass; user unknown
+pam_unix(sshd:auth): authentication failure; [...]
+Failed password for invalid user test from [...]
+Connection closed by invalid user test [...] [preauth]
+```
+
+The second and the third are from PAM, which checks passwords (<See item="access-control/pam" />). `[preauth]` means that the connection ended before anybody had proved who they are. An attempt has one line with `Failed password`, so count these:
+
+```console
+learner@gull:~$ grep -c "Failed password" ssh.log
+111
+learner@gull:~$ grep -o "for invalid user [a-z]*" ssh.log | sort | uniq -c | sort -nr
+     21 for invalid user git
+      9 for invalid user admin
+[...]
+      2 for invalid user user
+```
+
+Eight names, and together they make 60.
+
+<Quiz>
+
+Where are the other 51?
+
+<Option feedback="All 111 are from the same one. `grep 'Failed password' ssh.log | grep -vc 10.20.0.66` counts 0 others.">They came from another address</Option>
+<Option correct>They were for accounts that gull has</Option>
+<Option feedback="Each attempt gets a line of its own, the third in a connection as well. `git` came to 21 in that way.">They were second and third attempts in one connection</Option>
+<Option feedback="`uniq -c` counts what it merges, and `sort` has put the same names together before.">`uniq` has merged them</Option>
+
+<Explain>
+
+If the account exists, `sshd` leaves out two words: `Failed password for root from`. This takes both forms:
+
+```bash
+grep "Failed password" ssh.log |
+  sed -E 's/.* for (invalid user )?//' |
+  cut -d ' ' -f 1 | sort | uniq -c
+```
+
+35 were for `root`, and 16 for `pat`. The first pattern missed the very attempts that can succeed.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Why these names?">
+
+gull has no account `git`, `postgres` or `ubuntu`. Many servers do, so this list was not made for gull. `pat` is different: the name of a person, and an account that is here. The journal does not say where they had it from.
+
+`sshd` did not tell them. Type `ssh nobody-here@gull` on desk: gull asks for a password, as if the account existed. Leave with `Ctrl+C`.
+
+</Reveal>
+
+<Reveal label="A name can lie">
+
+Whoever logs in chooses the name, spaces included. This is what gull wrote when somebody on desk called themselves `root from 10.20.0.1 port 1`:
+
+```console
+Failed password for invalid user root from 10.20.0.1 port 1 from 10.20.0.3 port 56410 ssh2
+```
+
+A script that takes the first address blames the router. The end of the line is `sshd`'s own, so count from there: `awk '{ print $(NF-3) }'`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What do you search for?
+
+The same attempts, day by day:
+
+```console
+learner@gull:~$ grep "Failed password" ssh.log | cut -c 1-6 | uniq -c
+     16 Dec 27
+      8 Dec 28
+     16 Dec 29
+      9 Dec 30
+     13 Dec 31
+     13 Jan 01
+     16 Jan 02
+     12 Jan 03
+      8 Jan 04
+```
+
+<Quiz>
+
+111 times it did not work. Did it ever? Which lines do you look for?
+
+<Option correct>Those that `sshd` writes when it lets somebody in</Option>
+<Option feedback="They show when it was busiest. But each of those 48 lines stands for an attempt that failed.">Those of the three days with 16 attempts</Option>
+<Option feedback="There is none in this file. `sshd` does not call it an error when a password is right, whoever has typed it.">Those with `error` or `warning` in them</Option>
+<Option feedback="The attempts come at all hours, 04:06 as well as 11:05 and 20:30. The hour does not say whether one was successful.">Those from the middle of the night</Option>
+
+<Explain>
+
+The 111 tell you that gull can be reached from there, and that it takes passwords from anybody. <See item="security/nftables" start /> and <See item="security/ssh-hardening" /> change both. But no count of failures says whether one guess was right. You know the word that `sshd` uses then, from your own logins.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## One more search
+
+Before 5 January nobody who works here logged in over the network. So `ssh.log` should not have a single line like those about your own logins.
+
+<Try>Search the file for one.</Try>
+
+<MachineAnswer compute="entered" kind="text" placeholder="Hours and minutes" hint="After your own logins gull wrote a line with `Accepted`. The time stands at the beginning." explain="On 3 January, for `pat`, from 10.20.0.66. It was the third guess in that connection. 12 others failed on that day, and on five of the other days there were more.">
+
+At what time was somebody let in for the first time?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## One second
+
+There are two such lines:
+
+```console
+learner@gull:~$ grep Accepted ssh.log | cut -c 1-15,41-
+Jan 03 04:12:48 Accepted password for pat [...]
+Jan 04 04:09:52 Accepted publickey for pat [...] ED25519 SHA256:SwvBqEX0[...]
+```
+
+On the second day they had a key. What did they do on the first? A session gets a unit of its own, so `-u ssh` does not show its end. The tag does:
+
+```console
+learner@gull:~$ sudo journalctl -t sshd-session --since "2027-01-03 04:12:48" --until "2027-01-03 04:12:50" | cut -c 8-15,41-
+[...]
+04:12:48 pam_unix(sshd:session): session opened for user pat(uid=1001) by pat(uid=0)
+[...]
+04:12:49 pam_unix(sshd:session): session closed for user pat
+```
+
+One second. And no line says what was run in it: the journal has the logins, and not the commands. So ask the disk what changed in that minute:
+
+```bash
+sudo find / -xdev \
+  -newerct "2027-01-03 04:12" \
+  ! -newerct "2027-01-03 04:13"
+```
+
+<Quiz>
+
+What will it list?
+
+<Option feedback="That file is from 27 November. Only an interactive shell writes it, and this one ran a single command, as in `ssh gull uptime`. Besides, its owner can change it.">pat's `.bash_history`, with the commands</Option>
+<Option feedback="The collector wrote in that minute too. But it went on writing to the same file until midnight, and `find` sees only the last change.">The readings of that day</Option>
+<Option feedback="For a program one second is a long time.">Nothing. One second is too short</Option>
+<Option correct>A file in pat's home directory</Option>
+
+<Explain>
+
+Run it. It looks at every file on the disk, and takes five seconds or more:
+
+```console
+/var/log/journal/9f1c6a2be4d14c0b8d5a7e3f20c1b6d8
+/home/pat/.ssh
+/home/pat/.ssh/authorized_keys
+learner@gull:~$ sudo ssh-keygen -lf /home/pat/.ssh/authorized_keys
+256 SHA256:SwvBqEX0[...] root@localhost (ED25519)
+```
+
+The first is the journal itself. The last has one key, and it is the one of the second login. Why a key, when they had the password? A password gets changed one day. The key would still open the account.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Which time does find go by?">
+
+`stat` shows several times for a file. `-newerct` takes `Change`, the moment at which the inode last changed. `touch` can set `Modify` to any date, but not this one. A file that was changed again later has a later time, and is missing in the list.
+
+`root@localhost` is a comment. Anybody can write anything there.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## How far could they get?
+
+Both logins were into pat's account:
+
+```console
+learner@gull:~$ id pat
+uid=1001(pat) gid=1001(pat) groups=1001(pat),20(dialout)
+learner@gull:~$ sudo -l -U pat
+User pat is not allowed to run sudo on gull.
+```
+
+So they could do what pat could do, and that on 3 January: the collector still ran as pat then, and the readings were pat's files. You gave both to `station` on the 5th, in <See item="systemd/writing-a-service" />.
+
+<Sort
+  buckets={["pat could", "pat could not"]}
+  items={[
+    { text: "Change yesterday's readings", bucket: "pat could" },
+    { text: "Delete lines from the journal", bucket: "pat could not" },
+    { text: "Stop the collector", bucket: "pat could" },
+    { text: "Read amara's home directory", bucket: "pat could not" },
+    { text: "Read the names of all accounts", bucket: "pat could" },
+    { text: "Change the settings of sshd", bucket: "pat could not" },
+    { text: "Have cron run something every night", bucket: "pat could" },
+  ]}
+  explain="amara's directory has the mode 700. `/etc/passwd` is open to everybody, and any account may have a crontab. Nothing shows that they did any of this, and nothing proves that they did not. gull does not even note when a file is read."
+>
+
+What was open to them with pat's rights?
+
+</Sort>
+
+<Reveal label="Where else a way back in may be hidden">
+
+- Keys of other accounts: `sudo find /home /root -name "authorized_keys*"`. Two files, pat's and yours.
+- Jobs: `sudo ls /var/spool/cron/crontabs` and `systemctl list-timers`. pat has a table there, but no job in it since you took out the last one on the 5th.
+- New accounts: `awk -F: '$3 >= 1000' /etc/passwd`.
+- Programs that run as root, whoever starts them: `sudo find / -xdev -perm -4000`. Eleven, all from Debian's packages.
+- Changed programs: `sudo dpkg -V openssh-server sudo bash` prints nothing, so they are as Debian delivered them.
+
+</Reveal>
+
+gull looks clean otherwise. That is no proof. Somebody who has been root can have changed `find` and `dpkg` as well, and then only a new installation helps, as in <See item="config-management/rebuild" />. Here nothing points to root.
+
+</Step>
+
+<Step>
+
+## In which order?
+
+You know where they came from, when they got in, and what they left. Now you act.
+
+<Order
+  lines={[
+    "Copy the journal and the key to desk",
+    "Shut the account, for passwords and for keys",
+    "Look for everything else they left, and remove it",
+    "Give the account back, if pat still needs it",
+  ]}
+  explain="Whoever deletes the key first can never show again how the second login was possible. Then shut the account, or they come back while you clean up. If somebody from there were logged in at this moment, you would shut it before anything else."
+>
+
+Nobody from 10.20.0.66 is logged in at the moment. Put the four in order.
+
+</Order>
+
+Why to desk? Somebody who comes back to gull, and gets further, can change what lies there.
+
+<Reveal label="A copy that can be checked">
+
+`sha256sum ssh.log` prints the same line on gull and on desk as long as the two files are the same. Write it down in a third place, on paper if you like, and you can show in a year that nobody has touched the copy.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Keep it, then clean up
+
+Now the first of the four, and from the second the key. You have the journal already, as `ssh.log`. The report is for somebody who asks in half a year. It has five lines, each with a name, a colon and a value:
+
+- `address:` where they came from
+- `account:` the one they got into
+- `first:` date and time of their first attempt
+- `entered:` date and time of their first login
+- `fingerprint:` of the key that they left
+
+<TaskCheck lab="incident">
+
+On desk, `~/incident/` holds the journal of `ssh` from 27 December until 5 January, pat's `authorized_keys` as you found it, and `report.txt`. On gull that key is gone, and the rest of pat's home directory is as it was.
+
+</TaskCheck>
+
+Times are in UTC, as in the journal. If `scp` on desk asks for your passphrase, press `Ctrl+C`, run `eval $(ssh-agent)` and `ssh-add`, and type the line again. If you reload the page, the key is back on gull. Your own files stay.
+
+<Hints>
+
+<Hint>What is in `ssh.log`, and what not? Two of its lines have four of the five values, and one of its first lines has the fifth. The key itself is in none of them.</Hint>
+
+<Hint>`scp gull:FILE .` can only fetch what you may read on gull. pat's file has the mode 600, and a copy made with `sudo cp` belongs to root. In the first step `sudo` read the journal, and your shell wrote the file. That works for a key as well.</Hint>
+
+<Hint>
+
+On gull:
+
+```console
+learner@gull:~$ sudo cat /home/pat/.ssh/authorized_keys > pat_keys
+```
+
+On desk:
+
+```bash
+mkdir ~/incident
+cd ~/incident
+scp gull:ssh.log gull:pat_keys .
+grep Accepted ssh.log
+grep -m 1 10.20.0.66 ssh.log
+nano report.txt
+```
+
+When both files are there, on gull: `sudo rm /home/pat/.ssh/authorized_keys`. It has no other key in it.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Three servers
+
+<Quiz>
+
+You read the logs of three other servers, all of the same night. Which one do you look at first?
+
+<Option feedback="It is loud, and nobody got in. Turn passwords off there this week. Tonight another one is more urgent.">41,000 failures for `root`, from 300 addresses, and no login</Option>
+<Option feedback="That is what it looks like when somebody mistypes a password. A question to tomas settles it.">Two failures, then `Accepted password for tomas`, from the computer that tomas always uses</Option>
+<Option correct>No failure, and one `Accepted password for amara` at 03:20, from an address that nobody knows</Option>
+
+<Explain>
+
+The first guess was right, or the password was known. Somebody who counts failures finds nothing at all on that server.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `sshd` words a failure in two ways. Add up your numbers and compare them with the total.
+- Failures say that somebody is trying. An `Accepted` that nobody can explain says that they are in.
+- The journal knows from where, when, and into which account. It does not know what was done there. Look for files that changed in that minute, and do not take "nothing found" for proof.
+- Copy first, to another computer. Then delete.
+
+</Recap>
+
+The evidence is safe and the key is gone. Tell pat today: if that password is in use anywhere else, it is known there too. On gull it is still good, until <See item="security/ssh-hardening" /> shuts the account and shows what the obvious command overlooks.
+
+And 10.20.0.66 can still knock on every port that gull has open. Who should be able to reach what? <See item="security/nftables" start /> begins there.
+
+</Step>
+
+</Lesson>
