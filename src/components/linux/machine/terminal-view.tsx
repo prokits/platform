@@ -67,6 +67,11 @@ export function TerminalView({ on = "gull", className, handle, autoFocus = false
         screenReaderMode: true,
         macOptionIsMeta: true,
       });
+      // For the sake of screen readers xterm lets these keys pass on to the browser too, and the lesson would scroll with them.
+      term.attachCustomKeyEventHandler((event) => {
+        if (["Home", "End", "PageUp", "PageDown"].includes(event.key)) event.preventDefault();
+        return true;
+      });
       const fit = new FitAddon();
       term.loadAddon(fit);
       term.open(box);

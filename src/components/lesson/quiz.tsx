@@ -263,7 +263,7 @@ export function Explanation({ children }: { children: ReactNode }) {
     el.scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" });
   }, []);
   return (
-    <div ref={ref} className="rise-enter mt-1 scroll-mb-32 scroll-mt-24 rounded-lg bg-green-soft px-5 py-4 text-[1.0625rem] leading-relaxed text-ink [&>p+p]:mt-3">
+    <div ref={ref} className="rise-enter mt-1 scroll-mb-32 scroll-mt-24 rounded-lg bg-green-soft px-5 py-4 text-[1.0625rem] leading-relaxed text-ink [&>*+p]:mt-3 [&>p+*]:mt-3">
       {children}
     </div>
   );

@@ -37,7 +37,7 @@ refused() {
 }
 
 # The station's page, asked for as desk does it, but at any port.
-page() { curl -s -m 3 --resolve "gull:$1:10.20.0.2" "http://gull:$1/"; }
+page() { curl -skL -m 3 --connect-to ::10.20.0.2: "http://gull:$1/"; }
 
 check_open() {
   local all here open others config fault state port who pid title value
@@ -124,7 +124,7 @@ check_open() {
 
   stage "desk: \`http://gull/\` opens the station's page"
   got=$(mktemp)
-  value=$(as "$L" curl -sS -m 8 http://gull/ 2>&1 > "$got")
+  value=$(as "$L" curl -sSkL -m 8 http://gull/ 2>&1 > "$got")
   code=$?
   value=${value%%$'\n'*}
   if ((code == 28)); then
