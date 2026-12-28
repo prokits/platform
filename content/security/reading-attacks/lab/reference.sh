@@ -22,9 +22,7 @@ from=$(grep -oE '([0-9]+\.){3}[0-9]+' <<< "$in")
 as "$L" tee report.txt <<REPORT
 address: $from
 account: $(sed -E 's/.* for ([^ ]+) from .*/\1/' <<< "$in")
-first: $(grep -F -m 1 "$from" ssh.log | cut -c 1-15)
 entered: $(cut -c 1-15 <<< "$in")
-fingerprint: $(ssh-keygen -lf pat_keys | cut -d ' ' -f 2)
 REPORT
 
 # on: gull

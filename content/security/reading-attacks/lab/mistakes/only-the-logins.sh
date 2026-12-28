@@ -1,4 +1,4 @@
-# fails at: desk: `~/incident` has the journal of `ssh`, from the first attempt on
+# fails at: desk: `~/incident` contains the log
 # The two lines that matter, and not how it came to them.
 journalctl -u ssh --until 2027-01-05 | grep Accepted | as "$L" tee "$HOME_L/ssh.log" > /dev/null
 as "$L" tee "$HOME_L/pat_keys" < /home/pat/.ssh/authorized_keys > /dev/null

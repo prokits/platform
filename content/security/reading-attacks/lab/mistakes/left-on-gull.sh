@@ -1,4 +1,4 @@
-# fails at: desk: `~/incident` has the journal of `ssh`, from the first attempt on
+# fails at: desk: `~/incident` contains the log
 # Everything is kept, and it lies on the computer that somebody got into.
 as "$L" mkdir "$HOME_L/incident"
 journalctl -u ssh --until 2027-01-05 | as "$L" tee "$HOME_L/incident/ssh.log" > /dev/null

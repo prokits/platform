@@ -15,11 +15,11 @@ answer_entered() {
 check_incident() {
   local lines let_in address account print home file user left='' state=there
 
-  stage "gull: the journal still goes back to the first attempt"
+  stage "gull: the journal still has all messages about the attack"
   # gull was running all through December. If the journal has no line from before the 27th, its beginning has been deleted.
   lines=$(journalctl --until 2026-12-27 --no-pager -q -n 1)
   [[ -n $lines ]] ||
-    fail "gull's journal now begins on $(date -u -d "@$(journalctl --no-pager -q -o short-unix | awk '{ print int($1); exit }')" '+%-d %B %Y'). What came before is deleted, and with it the original of your evidence. A reload of the page brings it back, and your own files on both computers stay."
+    fail "The journal of gull now begins on $(date -u -d "@$(journalctl --no-pager -q -o short-unix | awk '{ print int($1); exit }')" '+%-d %B %Y'), so somebody has deleted the older messages. They are the original of your evidence, and you should keep them. Reload the page to get them back. Your own files stay."
 
   # "1798949568.123456 gull sshd-session[1325]: Accepted password for ..."
   lines=$(journalctl -u ssh --until 2027-01-05 --no-pager -q -o short-unix)
@@ -31,7 +31,6 @@ check_incident() {
   tell ACCOUNT "$account"
   tell PRINT "$print"
   tell LOGINS "$(sed -E 's/^([0-9]+).* port ([0-9]+).*/\1 \2/' <<< "$let_in")"
-  tell FIRST "$(grep -F -m 1 "$address" <<< "$lines" | cut -d . -f 1)"
   tell FAILED "$(sed -nE "s/^([0-9]+).*: Failed password for (invalid user )?([^ ]+) from $address port ([0-9]+).*/\1 \3 \4/p" <<< "$lines")"
 
   # Every file from which sshd takes keys, in every home directory.
@@ -110,23 +109,23 @@ other_zone() { local off=$((AT - $1 / 60 * 60)); [[ -z $EXACT ]] || off=$((AT - 
 time_in() {
   read_time "$2" && return
   case $? in
-    1) fail "\`$1:\` says \`$2\`, and there is no time of day in it." ;;
-    2) fail "\`$1:\` says \`$2\`. The time of day is there, and the day is missing." ;;
-    *) fail "\`$1:\` says \`$2\`, and no calendar has that day." ;;
+    1) fail "The report says \`$1: $2\`, but there is no time in it. Write the date and the time, for example \`27 December 2026, 07:54\`." ;;
+    2) fail "The report says \`$1: $2\`, but the date is missing. Write the date and the time, for example \`27 December 2026, 07:54\`." ;;
+    *) fail "The report says \`$1: $2\`, but this date does not exist. Check the day and the month." ;;
   esac
 }
 
 check_incident() {
-  local dir=$HOME_L/incident report=$HOME_L/incident/report.txt all value name at port missing key found entered second own
+  local dir=$HOME_L/incident report=$HOME_L/incident/report.txt all value name at port missing key found entered second
 
-  stage "desk: \`~/incident\` has the journal of \`ssh\`, from the first attempt on"
+  stage "desk: \`~/incident\` contains the log"
   if [[ ! -d $dir ]]; then
-    [[ -z $ON_GULL ]] || fail "There is no directory \`~/incident\` on desk. There is one on gull, and that is the computer that somebody got into."
-    fail "There is no directory \`~/incident\` on desk."
+    [[ -z $ON_GULL ]] || fail "The directory \`~/incident\` is on gull, but it should be on desk. The attacker has already been on gull, so the evidence is not safe there. Create the directory on desk, and copy the files with \`scp\`."
+    fail "There is no directory \`~/incident\` on desk yet. Create it with \`mkdir ~/incident\`."
   fi
   all=$(mktemp) && trap 'rm -f "$all"' EXIT
   contents "$dir" > "$all"
-  [[ -s $all ]] || fail "\`~/incident\` on desk is there, and there is no evidence in it."
+  [[ -s $all ]] || fail "The directory \`~/incident\` on desk does not contain any evidence yet. Copy the log and the key from gull into it."
   missing=0
   while read -r at port; do
     grep -qaE "Accepted [a-z]+ for $ACCOUNT from $ADDRESS port $port " "$all" || missing=$((missing + 1))
@@ -134,97 +133,76 @@ check_incident() {
   value=$(comm -13 <(grep -aoE "Failed password for (invalid user )?[^ ]+ from $ADDRESS port [0-9]+" "$all" | sed -E 's/.* for (invalid user )?([^ ]+) from .* ([0-9]+)$/\2 \3/' | sort -u) <(cut -d ' ' -f 2,3 <<< "$FAILED" | sort -u) | grep -c .)
   found=$(cut -d ' ' -f 2,3 <<< "$FAILED" | sort -u | wc -l)
   if ((missing > 0)); then
-    ((value == found)) && fail "No file in \`~/incident\` has what gull's \`sshd\` wrote about these logins."
-    fail "The files in \`~/incident\` have failed attempts, but $( ((missing > 1)) && echo "none" || echo "only one") of the lines in which gull let somebody in before 5 January."
+    ((value == found)) && fail "The log is missing in \`~/incident\`. On desk, copy it with \`scp gull:ssh.log ~/incident/\`."
+    fail "The log in \`~/incident\` contains failed attempts, but $( ((missing > 1)) && echo "none of the two successful logins" || echo "only one of the two successful logins"). It should contain all messages of \`ssh\` until 5 January."
   fi
-  ((value < found)) || fail "The files in \`~/incident\` have the logins that succeeded, and none of the attempts that failed. How it came to the first one belongs to the evidence."
-  ((value == 0)) || fail "In \`~/incident\` the failed attempts of $value connections are missing, out of $found. The journal is wanted from 27 December until 5 January."
+  ((value < found)) || fail "The log in \`~/incident\` only contains the successful logins. The failed attempts are important too, because they show how the attacker found the password. Copy the complete file \`ssh.log\`."
+  ((value == 0)) || fail "The log in \`~/incident\` is not complete, because the failed attempts of $value connections are missing. It should contain all messages of \`ssh\` from 27 December until 5 January."
   read -r entered _ <<< "$LOGINS"
   # The hour may be written for another zone, so it is left out. JSON and the export format count seconds, and a journal file
   # begins with these eight letters.
   grep -qaE "$(date -u -d "@$entered" +:%M:%S)|$entered|^LPKSHHRH" "$all" ||
-    fail "The files in \`~/incident\` have the lines, but not when each of them was written. That format leaves the time out, and gull's journal does not keep the lines for ever."
+    fail "The log in \`~/incident\` contains the messages, but not their dates and times. Create it again with \`sudo journalctl -u ssh --until 2027-01-05 > ssh.log\`, without the option \`-o\`."
 
-  stage "desk: \`~/incident\` has the key, as it was found"
+  stage "desk: \`~/incident\` contains the key of the attacker"
   found=
   while read -r key; do
     ssh-keygen -lf - <<< "$key" 2> /dev/null | grep -qF "$PRINT" && found=$key && break
   done < <(grep -aoE '(ssh|ecdsa|sk)-[a-z0-9@.-]+ AAAA[A-Za-z0-9+/=]+( [[:print:]]*)?' "$all" | sort -ru)
   if [[ -z $found ]]; then
-    value="The key that opened the second login is not in \`~/incident\`."
+    value="The key of the attacker is missing in \`~/incident\`."
     ssh-keygen -lf - < <(grep -aoE '(ssh|ecdsa|sk)-[a-z0-9@.-]+ AAAA[A-Za-z0-9+/=]+' "$all" | head -n 1) > /dev/null 2>&1 &&
-      value="There is a key in \`~/incident\`, but it is not the one that opened the second login: the fingerprints differ."
-    [[ -n $LEFT ]] || fail "$value On gull it is gone as well, so nobody can show any more what opened that login. A reload of the page puts it back there. Your own files stay."
-    fail "$value It still lies on gull."
+      value="There is a key in \`~/incident\`, but it is not the key of the attacker, because its fingerprint is different."
+    [[ -n $LEFT ]] || fail "$value You have already deleted it on gull, so you cannot copy it any more. Reload the page to get it back on gull. Your own files stay. Then copy the key before you delete it."
+    fail "$value On gull, save it with \`sudo cat $LEFT > pat_keys\`, and then copy the file \`pat_keys\` to desk."
   fi
-  [[ $(wc -w <<< "$found") -gt 2 ]] || note "The key in \`~/incident\` has lost its comment, the last word of the line on gull. Whoever wrote it, it is part of what was found."
+  [[ $(wc -w <<< "$found") -gt 2 ]] || note "The key in \`~/incident\` has lost its comment, which is the last word of the line on gull. Evidence should be complete, so it is better to copy the whole file."
 
-  stage "desk: \`~/incident/report.txt\` says what happened"
+  stage "desk: the report describes what happened"
   if [[ ! -f $report ]]; then
     value=$(find "$dir" -maxdepth 1 -iname '*report*' -printf '%f\n' | head -n 1)
-    fail "There is no \`report.txt\` in \`~/incident\`.${value:+ There is a \`$value\`.}"
+    fail "There is no file \`report.txt\` in \`~/incident\` yet.${value:+ But there is a file with the name \`$value\`. Rename it.}"
   fi
   missing=
-  for name in address account first entered fingerprint; do
+  for name in address account entered; do
     [[ -n $(line "$name") ]] || missing+="${missing:+, }\`$name:\`"
   done
-  [[ -z $missing ]] || fail "In \`report.txt\` nothing is filled in for $missing."
+  [[ -z $missing ]] || fail "The report does not contain a value for $missing yet. Each line has a name, a colon and a value, for example \`account: root\`."
 
   value=$(line address)
   if [[ ! $value =~ (^|[^0-9.])"$ADDRESS"([^0-9.]|\.?$) ]]; then
-    [[ $value =~ [0-9]+\.[0-9]+\.[0-9]+\.[0-9]+ ]] || fail "\`address:\` says \`$value\`, and there is no address in it, four numbers with dots."
-    fail "\`address:\` says \`$value\`. It was compared with the lines in gull's journal in which somebody was let in before 5 January, and those have another address."
+    [[ $value =~ [0-9]+\.[0-9]+\.[0-9]+\.[0-9]+ ]] || fail "The report says \`address: $value\`. This is not an IP address. An IP address has four numbers with dots between them."
+    fail "The report says \`address: $value\`, but the attacker used another address. You find it in the lines with \`Accepted\` in \`ssh.log\`."
   fi
 
   value=$(line account)
   if ! grep -qiE "(^|[^a-z0-9_-])$ACCOUNT([^a-z0-9_-]|$)" <<< "$value"; then
     name=$(grep -oE '[a-z0-9_-]+' <<< "${value,,}" | grep -xF "$(cut -d ' ' -f 2 <<< "$FAILED" | sort -u)" | head -n 1)
-    [[ -z $name ]] || fail "\`account:\` says \`$value\`. Passwords were tried for \`$name\` too, but no line in gull's journal says that one was accepted."
-    fail "\`account:\` says \`$value\`. It was compared with the lines in gull's journal in which somebody was let in before 5 January, and those name another account."
-  fi
-
-  value=$(line first)
-  time_in first "$value"
-  if ! is_time "$FIRST" 3; then
-    value="\`first:\` was read as $(said "$AT")."
-    other_zone "$FIRST" && fail "$value The minutes are right, and the hour is not. gull's journal is written in UTC, and a time in the report without a zone was taken for UTC."
-    ((AT < FIRST)) && fail "$value gull's journal has nothing from that address at that time. Its first line from there is later."
-    fail "$value gull's journal has an earlier line from that address."
+    [[ -z $name ]] || fail "The report says \`account: $value\`. The attacker also tried passwords for \`$name\`, but none of these attempts was successful. Look for the account in the lines with \`Accepted\`."
+    fail "The report says \`account: $value\`, but the attacker used another account. You find it in the lines with \`Accepted\` in \`ssh.log\`."
   fi
 
   value=$(line entered)
   time_in entered "$value"
   second=$(sed -n '2s/ .*//p' <<< "$LOGINS")
   if ! is_time "$entered"; then
-    value="\`entered:\` was read as $(said "$AT")."
-    other_zone "$entered" && fail "$value The minutes are right, and the hour is not. gull's journal is written in UTC, and a time in the report without a zone was taken for UTC."
-    ! is_time "$second" || fail "$value That is a login from this address, but not the first."
+    value="In the report, the time after \`entered:\` is $(said "$AT")."
+    other_zone "$entered" && fail "$value The minutes are right, but the hour is not. The journal of gull uses the time zone UTC, so write the time as you see it in \`ssh.log\`."
+    ! is_time "$second" || fail "$value This is the second successful login. Write down the first one."
     while read -r at _; do
-      is_time "$at" 0 && fail "$value At that moment gull's \`sshd\` wrote \`Failed password\`. Nobody was let in by it."
+      is_time "$at" 0 && fail "$value But this attempt failed, because the password was wrong. Look for the first line with \`Accepted\`."
     done <<< "$FAILED"
-    ((AT < entered)) && fail "$value Until then gull's \`sshd\` had let nobody in. The line that is wanted is later."
-    fail "$value gull's \`sshd\` had let somebody in before."
+    ((AT < entered)) && fail "$value But the first successful login was later. Look for the first line with \`Accepted\` in \`ssh.log\`."
+    fail "$value But the first successful login was earlier. Look for the first line with \`Accepted\` in \`ssh.log\`."
   fi
 
-  value=$(line fingerprint)
-  own=${PRINT#SHA256:}
-  key=$(sed -E 's/^.*sha256:?[[:space:]]*//I; s/[[:space:]].*$//; s/=+$//' <<< "$value")
-  if [[ $value != *"$own"* ]] && ! ssh-keygen -E md5 -lf - <<< "$found" | grep -qF "$(grep -oE '([0-9a-f]{2}:){15}[0-9a-f]{2}' <<< "$value" || echo none)"; then
-    [[ $value != *AAAA* ]] || fail "\`fingerprint:\` has the key itself, or a part of it. Its fingerprint is shorter, and begins with \`SHA256:\`."
-    key=${key%%[^A-Za-z0-9+/]*}
-    [[ ${#key} -lt 6 || $own != "$key"* ]] || fail "\`fingerprint:\` breaks off after ${#key} characters. The beginning is right."
-    [[ ${key,,} != "${own,,}" ]] || fail "\`fingerprint:\` is right but for capitals. In a fingerprint they matter."
-    ! as "$L" ssh-keygen -lf "$HOME_L/.ssh/id_ed25519.pub" 2> /dev/null | grep -qF "${key:-none}" || fail "\`fingerprint:\` has the fingerprint of your own key, the one with which desk logs in."
-    fail "\`fingerprint:\` says \`$value\`. It was compared with the one that gull's \`sshd\` wrote when it accepted a key before 5 January, and it is another."
-  fi
+  stage "gull: the attacker cannot use the key any more"
+  [[ -z $LEFT ]] || fail "The key of the attacker is still in the file \`$LEFT\` on gull, so they can log in with it, even if somebody changes the password. Delete this file. (If you have already deleted it, you have probably reloaded the page, and this has brought it back.)"
 
-  stage "gull: no account takes this key any more"
-  [[ -z $LEFT ]] || fail "The key is still in \`$LEFT\` on gull, and whoever has the private half can log in with it, whatever becomes of the password. If you had deleted it already: a reload of the page puts it back."
-
-  stage "gull: pat's account and the rest of pat's home are still there"
+  stage "gull: the account pat and its other files are still there"
   case $STATE in
-    account) fail "gull has no account \`$ACCOUNT\` any more. What belonged to it now belongs to a number." ;;
-    home) fail "The home directory of \`$ACCOUNT\` is gone from gull, and with it everything of pat's that nobody has looked at yet. Only the key was to go." ;;
-    emptied) fail "The home directory of \`$ACCOUNT\` on gull has lost more than the key: \`.bash_history\` is not there any more." ;;
+    account) fail "The account \`$ACCOUNT\` does not exist on gull any more. You should only remove the key, because pat may still need the account. Reload the page to get it back." ;;
+    home) fail "The home directory of \`$ACCOUNT\` does not exist on gull any more. You should only remove the file with the key, because the other files belong to pat, and they may contain more evidence. Reload the page to get them back." ;;
+    emptied) fail "In the home directory of \`$ACCOUNT\`, not only the key is missing, but also the file \`.bash_history\`. You should only remove the file with the key. Reload the page to get the other files back." ;;
   esac
 }

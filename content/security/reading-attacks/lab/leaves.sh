@@ -19,9 +19,7 @@ tell LOG "$(gzip -9 <<< "$lines" | base64 -w0)"
 tell KEY "$found"
 tell REPORT "address: $address
 account: $(sed -nE '1s/.* for ([^ ]+) from .*/\1/p' <<< "$let_in")
-first: $(grep -F -m 1 "$address" <<< "$lines" | cut -c 1-15)
-entered: $(head -n 1 <<< "$let_in" | cut -c 1-15)
-fingerprint: $print"
+entered: $(head -n 1 <<< "$let_in" | cut -c 1-15)"
 
 # on: desk
 dir=$HOME_L/incident
