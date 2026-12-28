@@ -1,4 +1,4 @@
-# fails at: gull: with your settings `sshd` asks nobody for a password
+# fails at: gull: nobody can log in with a password
 # sshd_config includes *.conf. This file has another name, and nobody reads it.
 groupadd ssh-users && usermod -aG ssh-users learner
 rm /etc/ssh/sshd_config.d/10-image.conf

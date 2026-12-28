@@ -1,4 +1,4 @@
-# fails at: gull: with your settings `sshd` asks nobody for a password
+# fails at: gull: nobody can log in with a password
 # Written where the old guides say, at the end of sshd_config. That is read last of all.
 groupadd ssh-users && usermod -aG ssh-users learner
 printf 'PasswordAuthentication no\nPermitRootLogin no\nAllowGroups ssh-users\n' >> /etc/ssh/sshd_config

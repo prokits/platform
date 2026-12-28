@@ -1,4 +1,4 @@
-# fails at: gull: with your settings `sshd` asks nobody for a password
+# fails at: gull: nobody can log in with a password
 # A block for pat stands above the rest. Everything below a Match belongs to it, up to the end of the file.
 groupadd ssh-users && usermod -aG ssh-users learner
 rm /etc/ssh/sshd_config.d/10-image.conf

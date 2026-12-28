@@ -45,17 +45,17 @@ export function WhoGetsIn({ gate = false }: { gate?: boolean }) {
 
   return (
     <div ref={ref} className="min-w-0" data-enter-passthrough>
-      {gate && <Gate done={done} hint="Find two logins that only the third question stops." />}
+      {gate && <Gate done={done} hint="Find two logins that are only stopped by question 3." />}
       <Stage
         title="A login from desk"
         aspect="auto"
         backdrop="plain"
         className={labControls}
-        status={reading.error ? null : stops < 0 ? { tone: "accent", text: "Gets in" } : { tone: "ink", text: `Stopped at ${stops + 1}` }}
+        status={reading.error ? null : stops < 0 ? { tone: "accent", text: "Login works" } : { tone: "ink", text: `Stopped by question ${stops + 1}` }}
         caption={
           <>
             {phase === "failed" && `${machineFailed} `}
-            {live ? "Read from gull's settings and files every few seconds. Nobody logs in." : "Recorded on gull. Its own answers follow when it is on."}
+            {live ? "The answers come from the settings and files of gull, and they are updated every few seconds. The page does not really log in." : "This is a recorded example. When the machine has started, you see the answers for your own gull."}
           </>
         }
       >
@@ -77,7 +77,7 @@ export function WhoGetsIn({ gate = false }: { gate?: boolean }) {
         </div>
         {reading.error ? (
           <p className="p-3 text-sm leading-snug [overflow-wrap:anywhere] sm:px-4">
-            <strong className="text-red">sshd does not accept its settings.</strong> It says: <code className="font-mono text-[13px]">{reading.error}</code>
+            <strong className="text-red">There is a mistake in the settings of the SSH server.</strong> The message is: <code className="font-mono text-[13px]">{reading.error}</code>
           </p>
         ) : (
           <>
@@ -105,7 +105,7 @@ export function WhoGetsIn({ gate = false }: { gate?: boolean }) {
                       <p>
                         <span className="font-bold">{i + 1}. {question}</span>{" "}
                         <strong className={after ? "text-ink-2" : yes ? "text-green" : "text-red"}>{yes ? "Yes" : "No"}</strong>
-                        {after && <span className="text-ink-2">{yes ? ", which no longer helps" : ", which would stop it too"}</span>}
+                        {after && <span className="text-ink-2">{yes ? ", but the login has already failed" : ", so this would stop the login too"}</span>}
                       </p>
                       <p className="[overflow-wrap:anywhere] text-ink-2">
                         <code className="font-mono text-[12.5px] font-semibold text-ink">{says}</code> <span className="whitespace-nowrap">({source})</span>
@@ -117,11 +117,11 @@ export function WhoGetsIn({ gate = false }: { gate?: boolean }) {
               })}
             </ol>
             <div role="status" className="grid gap-1 border-t-2 border-line p-3 text-sm sm:px-4">
-              <p className="font-bold">{stops < 0 ? "desk gets a prompt" : "desk hears"}</p>
+              <p className="font-bold">{stops < 0 ? "desk shows the prompt of gull" : "desk shows this message"}</p>
               <p className="rounded-md bg-sunken px-3 py-2 font-mono text-[12.5px] leading-snug [overflow-wrap:anywhere]">{hears}</p>
               {reading.unread && (
                 <p className="leading-snug font-semibold">
-                  This is what the files say. <code className="font-mono text-[13px] [overflow-wrap:anywhere]">{reading.unread}</code> has changed since the sshd that runs last read it.
+                  These are the settings in the files. But the file <code className="font-mono text-[13px] [overflow-wrap:anywhere]">{reading.unread}</code> has changed, and the running SSH server has not read it yet.
                 </p>
               )}
             </div>

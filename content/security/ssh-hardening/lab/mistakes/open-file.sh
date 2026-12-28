@@ -1,4 +1,4 @@
-# fails at: desk: your key lets you in
+# fails at: desk: you can log in with your key
 # Everything is closed, and learner's own file of keys can be changed by others. sshd does not go by it, and no password is
 # left to fall back on.
 groupadd ssh-users && usermod -aG ssh-users learner

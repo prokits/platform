@@ -1,4 +1,4 @@
-# fails at: gull: the `sshd` that runs has read these settings
+# fails at: gull: the running SSH server uses your settings
 # Passwords were turned off and loaded. The list came afterwards, and nobody has told sshd.
 printf 'PasswordAuthentication no\nPermitRootLogin no\n' > /etc/ssh/sshd_config.d/00-station.conf
 systemctl reload ssh

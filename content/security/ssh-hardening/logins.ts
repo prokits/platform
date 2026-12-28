@@ -90,21 +90,21 @@ const lines = (count: number) => (count === 1 ? "1 key" : `${count} keys`);
 function onTheList({ name, groups }: Account, set: Settings): Omit<Answer, "question"> {
   const list = (key: string) => set[key] ?? [];
   const root = set.permitrootlogin?.[0];
-  if (name === "root" && root === "no") return { yes: false, source: "sshd -T", says: "permitrootlogin no", note: "Not root, whatever the list says." };
+  if (name === "root" && root === "no") return { yes: false, source: "sshd -T", says: "permitrootlogin no", note: "Nobody can log in as root, even if root is in the list." };
   for (const [key, hit] of [
     ["denyusers", (entry: string) => userFits(entry, name)],
     ["denygroups", (entry: string) => groups.some((group) => fits(entry, group))],
   ] as const) {
     const entry = list(key).find(hit);
-    if (entry) return { yes: false, source: "sshd -T", says: `${key} ${entry}`, note: "Kept out by name." };
+    if (entry) return { yes: false, source: "sshd -T", says: `${key} ${entry}`, note: "This entry forbids the login." };
   }
   const users = list("allowusers");
   const allowed = list("allowgroups");
-  if (!users.length && !allowed.length) return { yes: true, source: "sshd -T", says: "no allowusers, no allowgroups", note: "There is no list, so everybody may." };
-  if (users.length && !users.some((entry) => userFits(entry, name))) return { yes: false, source: "sshd -T", says: `allowusers ${users.join(" ")}`, note: `${name} is not on it.` };
+  if (!users.length && !allowed.length) return { yes: true, source: "sshd -T", says: "no allowusers, no allowgroups", note: "There is no list, so every account is allowed." };
+  if (users.length && !users.some((entry) => userFits(entry, name))) return { yes: false, source: "sshd -T", says: `allowusers ${users.join(" ")}`, note: `${name} is not in this list.` };
   const group = allowed.find((entry) => groups.some((one) => fits(entry, one)));
-  if (allowed.length && !group) return { yes: false, source: "sshd -T", says: `allowgroups ${allowed.join(" ")}`, note: `${name} is not in it.` };
-  return { yes: true, source: "sshd -T", says: group ? `allowgroups ${group}` : `allowusers ${users.join(" ")}`, note: group ? `${name} is a member.` : `${name} is on it.` };
+  if (allowed.length && !group) return { yes: false, source: "sshd -T", says: `allowgroups ${allowed.join(" ")}`, note: `${name} is not a member of this group.` };
+  return { yes: true, source: "sshd -T", says: group ? `allowgroups ${group}` : `allowusers ${users.join(" ")}`, note: group ? `${name} is a member of this group.` : `${name} is in this list.` };
 }
 
 /** Which ways sshd offers this account, as the client prints them in brackets. */
@@ -132,37 +132,37 @@ export function login(account: Account, method: Method, reading: Reading): Login
 
   const second =
     method === "password" && takes && rootOnlyKeys
-      ? { yes: false, says: `permitrootlogin ${set.permitrootlogin[0]}`, note: "For root, keys only." }
-      : { yes: takes, says: `${word} ${set[word]?.[0] ?? "?"}`, note: takes ? "" : method === "key" ? "Keys are switched off." : "Nobody is asked for one." };
+      ? { yes: false, says: `permitrootlogin ${set.permitrootlogin[0]}`, note: "root can only log in with a key." }
+      : { yes: takes, says: `${word} ${set[word]?.[0] ?? "?"}`, note: takes ? "" : method === "key" ? "Logins with a key are switched off." : "Logins with a password are switched off." };
   const third =
     method === "key"
       ? {
           yes: keys > 0 || byCertificate,
           source: "authorized_keys",
           says: lines(keys),
-          note: byCertificate ? "A certificate that this server trusts would do as well." : keys ? "Whoever has the other half goes on." : "One line in this file, and the answer is yes.",
+          note: byCertificate ? "A certificate from a trusted authority would also work." : keys ? "Everybody who has the matching private key can continue." : "If somebody adds a key to this file, the answer is yes.",
         }
       : {
           yes: password === "set",
           source: "/etc/shadow",
           says: { set: "$y$…", locked: "!$y$…", empty: "(empty)" }[password] ?? password,
           note:
-            { set: "There is one. Whoever guesses it goes on.", locked: "Locked: an exclamation mark stands before it.", empty: "None, and sshd accepts no empty ones." }[password] ??
-            "No text gives this hash, so there is none to guess.",
+            { set: "Everybody who knows or guesses the password can continue.", locked: "The password is locked, because there is an exclamation mark in front of it.", empty: "The password is empty, and the SSH server does not accept this." }[password] ??
+            "Nobody has set a password for this account, so there is nothing to guess.",
         };
 
   const answers: Answer[] = [
-    { question: "May this account log in here?", ...onTheList(account, set) },
-    { question: method === "key" ? "Does sshd take keys?" : "Does sshd take passwords?", source: "sshd -T", ...second },
-    { question: method === "key" ? "Is there a key for it?" : "Is there a password for it?", ...third },
+    { question: "Is this account allowed to use SSH?", ...onTheList(account, set) },
+    { question: method === "key" ? "Does the SSH server accept keys?" : "Does the SSH server accept passwords?", source: "sshd -T", ...second },
+    { question: method === "key" ? "Does the account have a key?" : "Does the account have a password?", ...third },
     {
-      question: "Is the account open?",
+      question: "Is the account still valid?",
       yes: !expired,
       source: "chage -l",
       says: expires === undefined ? "never expires" : `${expired ? "expired" : "expires"} ${day(expires)}`,
-      note: expired ? "PAM says no, whatever was shown before." : "",
+      note: expired ? "An expired account cannot log in at all." : "",
     },
-    { question: "Does a shell start?", yes: !noShell, source: "/etc/passwd", says: shell, note: noShell ? "No shell. But a tunnel works." : "" },
+    { question: "Does the account have a normal shell?", yes: !noShell, source: "/etc/passwd", says: shell, note: noShell ? "Nobody gets a prompt, but a tunnel still works." : "" },
   ];
   const stops = answers.findIndex(({ yes }) => !yes);
   const hears =
