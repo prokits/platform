@@ -1,0 +1,623 @@
+import { StoredPieces } from "./stored-pieces";
+
+<Lesson machine>
+
+<Step>
+
+In <See item="backups/tar-and-rsync" />, you made an archive and two snapshots, and all of them are still on gull. This is a risk, because anybody who becomes root on gull can delete the readings and every backup of them with one command. In this lesson you will store a backup on another computer, `desk`.
+
+This backup contains secrets. For example, the file `/etc/shadow` holds the password hashes of gull's users, and the file `/srv/team/alarm.txt` holds the code of the station's door alarm. The backup should therefore meet two conditions:
+
+- **desk stores the backup, but nobody on desk can read it.**
+- **gull can store files on desk, but gull cannot do anything else there.**
+
+The backup program `restic` meets the first condition, because it encrypts all data before the data leaves your computer. {/* F-A102 */} The installation takes about 20 seconds. Start it on gull now, and answer the question while it is running:
+
+```console
+learner@gull:~$ sudo apt install restic
+```
+
+<Quiz>
+
+There are two ways to bring a backup from gull to desk. Either gull logs in to desk and sends the files (gull pushes), or desk logs in to gull and fetches them (desk pulls). If desk pulls, what must desk be allowed to do on gull?
+
+<Option feedback="learner is not allowed to read /etc/shadow or the private files of other users, so these files would be missing from the backup.">Read the files that the user `learner` can read</Option>
+<Option correct>Read every file, including `/etc/shadow`</Option>
+<Option feedback="A program on gull has to open the files before they can be sent. If desk starts this program, then desk needs permission to read the files.">Nothing special, because gull gives the files to desk</Option>
+
+<Explain>
+
+A complete backup contains every file, so desk would need a key that opens every file on gull. Anybody who broke into desk could then read all of gull's data. If gull pushes, gull only needs a place on desk where it can store files.
+
+In this lesson gull pushes. This has a disadvantage too: somebody who becomes root on gull can use gull's key to delete the backup on desk. You will come back to this problem at the end of the lesson.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Create an account on desk for the backup
+
+gull needs a key to log in to desk, and desk needs an account that this key belongs to.
+
+Start on **gull**. A backup has to run as root, because only root can read all files. The command `sudo -i` opens a shell as root, and the prompt then ends with `#`. Stay root on gull for the rest of this lesson.
+
+```console
+learner@gull:~$ sudo -i
+```
+
+Create the key in this new shell, and copy its public half to learner's home directory:
+
+```console
+root@gull:~# ssh-keygen -N '' -f ~/.ssh/id_ed25519
+root@gull:~# cp ~/.ssh/id_ed25519.pub /home/learner/
+```
+
+The option `-N ''` creates a key without a passphrase. Backups usually run at night, when nobody is there to type one.
+
+Now open the tab **desk**, where you are still `learner`. The `scp` command fetches the public key. It asks for the passphrase of your own key, or for your password on gull, `gull-lab`. For `sudo` on desk, your password is `desk-lab`.
+
+```console
+learner@desk:~$ scp gull:id_ed25519.pub gull-root.pub
+learner@desk:~$ sudo useradd --system \
+> --home-dir /srv/backup \
+> --shell /usr/sbin/nologin backup-gull
+learner@desk:~$ sudo mkdir -p /srv/backup/.ssh
+learner@desk:~$ sudo install -d -m 700 \
+> -o backup-gull /srv/backup/gull
+```
+
+- `useradd --system` creates an account for a program. Its shell is `nologin`, so nobody can work in a terminal with it.
+- `mkdir` creates the home directory of the account, `/srv/backup`. This directory belongs to root.
+- `install -d` creates the directory for the backup, `/srv/backup/gull`. This directory belongs to `backup-gull`, and the mode 700 closes it to other users.
+
+</Step>
+
+<Step>
+
+## Limit what the key can do
+
+gull's key does not open the account yet. First, desk needs the public key in the file `.ssh/authorized_keys` in the account's home directory. In <See item="ssh/ssh-keys" />, you saw that options in front of a key can limit what the key is allowed to do. These commands write the key into the file and put two options in front of it:
+
+```console
+learner@desk:~$ rule='restrict,command="internal-sftp"'
+learner@desk:~$ echo "$rule $(cat gull-root.pub)" |
+> sudo tee /srv/backup/.ssh/authorized_keys
+```
+
+The file now contains one long line:
+
+<CommandParts
+  parts={[
+    { text: "restrict", label: "Option 1", note: "Switches off everything that a key can normally do besides running a command, for example opening a terminal or forwarding a port." },
+    { text: "," },
+    { text: 'command="internal-sftp"', label: "Option 2", note: "Whatever command the other side asks for, `sshd` runs `internal-sftp` in its place. This is the part of `sshd` that stores and sends files over sftp." },
+    { text: "ssh-ed25519 AAAAC3Nz…", label: "Key", note: "The type of the key, and the public key of root on gull. It is shortened here." },
+    { text: "root@gull", label: "Comment", note: "A note for people, which says where the key comes from." },
+  ]}
+/>
+
+`sudo tee` creates the file as root, and so the file belongs to root. This is important. If the file belonged to `backup-gull`, gull could replace it over sftp with a file that has no options.
+
+<Quiz>
+
+You run `ssh backup-gull@desk id` as root on gull. What does the command print after you have confirmed desk's host key?
+
+<Option feedback="The option command= replaces every command that the other side asks for, so desk does not run id.">The user ID and the groups of `backup-gull`</Option>
+<Option feedback="This is the message of the nologin shell. But internal-sftp is a part of sshd itself, so sshd does not start a shell for it.">`This account is currently not available.`</Option>
+<Option feedback="The key is in the right file, so desk accepts it and does not need a password. The options only limit what happens after the login.">A question for the password of `backup-gull`</Option>
+<Option correct>`This service allows sftp connections only.`</Option>
+
+<Explain>
+
+Try it on gull, and answer `yes` when `ssh` asks about the host key:
+
+```console
+root@gull:~# ssh backup-gull@desk id
+[...]
+This service allows sftp connections only.
+```
+
+desk accepted the key, but it started `internal-sftp` and not `id`. So gull can now store files on desk, and it cannot run commands there. This is the second of the two conditions.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="How to make sure that this is desk's host key">
+
+Before you answer `yes`, `ssh` shows you a fingerprint. You can print the fingerprint of the real key on desk and compare the two:
+
+```console
+learner@desk:~$ ssh-keygen -lf \
+> /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+</Reveal>
+
+<Reveal label="Another way: a rule in the settings of sshd">
+
+You can also limit the account in a file in `/etc/ssh/sshd_config.d/` on desk. This rule applies to every key and every password of the account:
+
+```text
+Match User backup-gull
+    ForceCommand internal-sftp
+    DisableForwarding yes
+```
+
+The last line is necessary. Without it, the account cannot run commands, but gull can still use `ssh -W` to reach every port that desk can reach.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Create the repository
+
+`restic` stores backups in a **repository**. A repository is a directory in which `restic` encrypts everything with a password. `restic` needs to know the address of the repository and the password, so you write both into files. Run these commands as root on gull:
+
+```console
+root@gull:~# umask 077
+root@gull:~# openssl rand -base64 24 > restic.pass
+root@gull:~# cat > restic.env <<END
+> RESTIC_REPOSITORY=sftp:backup-gull@desk:/srv/backup/gull
+> RESTIC_PASSWORD_FILE=/root/restic.pass
+> END
+root@gull:~# set -a; . ./restic.env; set +a
+root@gull:~# restic init
+```
+
+- After `umask 077`, only root can read the new files that you create in this shell.
+- `openssl rand` creates a random password with 32 characters.
+- `. ./restic.env` reads the settings into the shell. `set -a` tells the shell to export them, so that `restic` can see them. `set +a` switches this off again.
+- `restic init` creates the repository. This takes about ten seconds.
+
+Never write the password into a command. Every user can see the commands of running programs with `ps`, and the shell keeps them in its history.
+
+<Quiz>
+
+Imagine that gull is destroyed in a fire tonight. The repository on desk is undamaged. What else do you need to get your files back?
+
+<Option feedback="This key only allowed gull to log in to desk. You can read the repository directly on desk, without the key.">The SSH key of root on gull</Option>
+<Option feedback="This file contains the address of the repository and the name of the password file. You can write both again from memory.">The file `restic.env`</Option>
+<Option correct>The password in `restic.pass`</Option>
+<Option feedback="If the repository were enough, everybody with access to desk could read the backup too.">Nothing else</Option>
+
+<Explain>
+
+The password was only on gull, so it is lost in the fire too. `restic init` has printed a warning about this:
+
+```text
+Losing your password means that your data is
+irrecoverably lost.
+```
+
+So keep the password in one more place, which should be neither gull nor desk. For example, you can write it on paper and lock the paper in a drawer.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Make the first backup
+
+Now make a backup of `/etc` and `/srv/team`. It takes about ten seconds. At the end, `restic` prints a summary:
+
+<AnnotatedOutput
+  command="restic backup /etc /srv/team"
+  prompt="root@gull:~#"
+  output={`Files: «new:552 new», «changed:0 changed», «same:0 unmodified»
+Dirs:  175 new, 0 changed, 0 unmodified
+[...]
+Added to the repository:
+  «added:2.012 MiB» («stored:642.869 KiB stored»)
+
+processed 552 files, «read:1.644 MiB» in 0:10
+snapshot «id:28c5ca1e» saved`}
+  parts={{
+    new: { label: "New", note: "Files that were not in the previous backup. This is the first backup, so all files are new." },
+    changed: { label: "Changed", note: "Files that have changed since the previous backup." },
+    same: { label: "Unmodified", note: "Files that are the same as in the previous backup." },
+    added: { label: "Added", note: "How much new data `restic` found. It includes the names, owners and permissions of the files." },
+    stored: { label: "Stored", note: "How much `restic` wrote to desk. This number is smaller, because `restic` compresses the data." },
+    read: { label: "Size", note: "The size of all the files together." },
+    id: { label: "Snapshot ID", note: "The name of this backup. Yours is different." },
+  }}
+/>
+
+The result of a backup is a **snapshot**. A snapshot contains all the files as they were at that moment.
+
+`restic` does not store whole files in the repository. It cuts large files into pieces of 512 KiB to 8 MiB, and calculates the SHA-256 checksum of each piece. This checksum is the name of the piece, and `restic` stores each piece only once. {/* F-A102 */}
+
+The place where a file is cut makes a big difference. This model shows you why. It uses the one line of text in `/srv/team/on-call.txt`:
+
+<StoredPieces />
+
+</Step>
+
+<Step>
+
+## Make a second backup and look at the repository
+
+<Quiz>
+
+Nothing in `/etc` and `/srv/team` has changed since your first backup. What happens if you run the same command again?
+
+<Option feedback="All the pieces are already on desk under the same checksums, so restic does not send them again.">`restic` sends all files again, and the repository becomes twice as large</Option>
+<Option correct>`restic` creates a second snapshot and adds almost no data</Option>
+<Option feedback="restic creates a snapshot every time. It records that the files were still the same at this later moment.">`restic` sees that nothing has changed and creates no snapshot</Option>
+
+<Explain>
+
+Run it, and look at the numbers in the summary:
+
+```console
+root@gull:~# restic backup /etc /srv/team
+[...]
+Files:           0 new,     0 changed,   552 unmodified
+Dirs:            0 new,     0 changed,   175 unmodified
+Added to the repository: 0 B   (0 B   stored)
+[...]
+```
+
+The second snapshot only needs a small file on desk, with a few hundred bytes. It is still complete, and you can restore every file from it.
+
+</Explain>
+
+</Quiz>
+
+The `restic snapshots` command lists all snapshots, and the option `--compact` makes the table narrower:
+
+<AnnotatedOutput
+  command="restic snapshots --compact"
+  prompt="root@gull:~#"
+  output={`ID        Time                 Host  Tags    Size
+------------------------------------------------------
+«id:28c5ca1e»  «time:2027-01-05 14:00:42»  «host:gull»          «size:1.644 MiB»
+«id:93a9d075»  «time:2027-01-05 14:00:57»  «host:gull»          «size:1.644 MiB»`}
+  parts={{
+    id: { label: "ID", note: "You use this ID in commands. The word `latest` stands for the newest snapshot." },
+    time: { label: "Time", note: "When the backup was made." },
+    host: { label: "Host", note: "The computer that the files come from. Several computers can share one repository." },
+    size: { label: "Size", note: "The size of the files that you would get back, and not the space on desk." },
+  }}
+/>
+
+The `restic ls` command lists the files in a snapshot. Its first line describes the snapshot, and then it prints one line for each file or directory:
+
+```console
+root@gull:~# restic ls latest | head -n 3
+snapshot 93a9d075 of [/etc /srv/team] at 2027-01-05 14:00:57.454054126 +0000 UTC by root@gull filtered by []:
+/etc
+/etc/.pwd.lock
+```
+
+Now find out what desk can see. The name amara is in `on-call.txt` and in `/etc/shadow`, so search the repository for it:
+
+```console
+learner@desk:~$ sudo grep -r amara /srv/backup/gull
+learner@desk:~$ echo $?
+1
+```
+
+`grep` finds nothing, and its exit status is 1. The contents of your files are encrypted, and so are the names of the files.
+
+<Reveal label="What desk can still find out">
+
+The files in the repository have a time and a size. So desk can see when you made a backup, and how much new data it contained. There is also one directory with text that is not encrypted:
+
+```console
+learner@desk:~$ sudo find /srv/backup/gull/keys \
+> -type f -exec cat {} +
+```
+
+This prints the user `root`, the host `gull` and the time when you ran `restic init`. After that comes the key of the repository, which is encrypted with your password. Somebody who has a copy of this file can try as many passwords as they like. This is why the password should be long and random.
+
+</Reveal>
+
+<Reveal label="More commands for looking into a repository">
+
+| What you want to know | Command |
+|---|---|
+| Which files are different in two snapshots? | `restic diff ID ID` |
+| How large are the files that a restore would give back? | `restic stats` |
+| How much space does the repository need? | `restic stats --mode raw-data` |
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Decide which snapshots to keep
+
+If you make a backup every night, you have 365 snapshots after one year. You do not need all of them. So you give `restic` a **policy**, which is a list of rules that say which snapshots to keep. `restic` removes the others. Here are two of these rules:
+
+- `--keep-daily 2` looks at the two newest days that have a snapshot. It keeps the last snapshot of each of these days.
+- `--keep-monthly 2` does the same with the two newest months. It keeps the last snapshot of each month.
+
+You need some older snapshots to try this. The option `--time` gives a snapshot any date you like. This loop makes three backups with different dates, and it takes about ten seconds:
+
+```console
+root@gull:~# for d in 2026-12-01 2026-12-31 2027-01-04; do
+> restic backup -q --time "$d 03:00:00" \
+> /etc /srv/team
+> done
+```
+
+<Quiz multiple>
+
+There are now five snapshots: these three, and the two that you made before, on 5 January. Which of them does `restic` keep with the rules `--keep-daily 2 --keep-monthly 2`?
+
+<Option feedback="There is a later snapshot in December, and the monthly rule keeps only the last one of each month.">The snapshot from 1 December</Option>
+<Option correct>The snapshot from 31 December</Option>
+<Option correct>The snapshot from 4 January</Option>
+<Option feedback="There is a later snapshot on 5 January, and the daily rule keeps only the last one of each day.">The first snapshot from 5 January</Option>
+<Option correct>The second snapshot from 5 January</Option>
+
+<Explain>
+
+The two newest days are 5 January and 4 January, so the daily rule keeps the last snapshot of each. The two newest months are January and December. The last snapshot in January is the second one from 5 January, which the daily rule keeps as well. The last snapshot in December is the one from 31 December.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="A policy for real backups">
+
+A common choice for a backup every night looks like this: `--keep-daily 7 --keep-weekly 4 --keep-monthly 6`. It keeps 17 snapshots at most, and the oldest one is about half a year old.
+
+`restic` applies the policy separately to each computer and to each list of directories. If you back up `/etc` and `/srv` with two separate commands, `restic` keeps up to 17 snapshots of each.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Remove old snapshots
+
+The `restic forget` command applies a policy. Run it with the option `--dry-run` first, because then `restic` only shows what it would remove. The option `-c` stands for compact and makes the list shorter.
+
+```console
+root@gull:~# restic forget -c --dry-run \
+> --keep-daily 2 --keep-monthly 2
+[...]
+unable to create lock in backend: repository is already locked by PID 804 on gull by root (UID 0, GID 0)
+[...]
+```
+
+`restic` refuses, because there is a **lock** in the repository. A lock is a small file that a `restic` command creates while it works, so that no other command removes data at the same time. Your command `restic ls latest | head -n 3` left this one behind. `head` stopped after three lines, and the signal SIGPIPE ended `restic` before it could delete its lock.
+
+Before you remove a lock, check that the process that created it has ended. Use the PID from your own message:
+
+```console
+root@gull:~# ps -p 804
+  PID TTY          TIME CMD
+root@gull:~# restic unlock
+successfully removed 1 locks
+```
+
+`ps` prints only its header, so there is no such process. If you see a `restic` process there, wait until it has finished.
+
+<Try>Repeat the dry run, and compare its two lists with your answer from the last step. Then remove all snapshots except the newest one:</Try>
+
+```console
+root@gull:~# restic forget --keep-last 1 --prune
+[...]
+4 snapshots have been removed, running prune
+[...]
+this removes:          0 blobs / 0 B
+[...]
+```
+
+`restic forget` alone only removes snapshots from the list. With `--prune`, it also deletes the pieces that no snapshot needs any more. `restic` calls these pieces blobs. Here it deletes none, because the remaining snapshot contains the same files.
+
+</Step>
+
+<Step>
+
+## Check that the backup is undamaged
+
+Suppose that a few bytes of your backup are damaged on desk's disk. Would you notice this before you need the backup? You can try it on a copy, so that the real repository stays intact. Run these commands on desk:
+
+```console
+learner@desk:~$ cd /srv/backup
+learner@desk:/srv/backup$ sudo cp -a gull gull-try
+learner@desk:/srv/backup$ f=$(sudo find gull-try/data \
+> -size +300k | head -n 1)
+learner@desk:/srv/backup$ printf oops | sudo dd of=$f \
+> bs=1 seek=5000 conv=notrunc
+```
+
+The second command copies the repository to `gull-try`. The third command finds a large file in the copy. The last one replaces four bytes inside this file with the letters `oops`. The size of the file stays the same.
+
+The `restic check` command tests a repository. With the option `-r`, you give it the address of the damaged copy:
+
+```console
+root@gull:~# restic -r $RESTIC_REPOSITORY-try check
+```
+
+<Quiz>
+
+What do you expect this command to report?
+
+<Option feedback="restic check would have to read the whole file to find the wrong bytes, and it does not do this by default.">It reports that a file is damaged</Option>
+<Option correct>It reports `no errors were found`</Option>
+<Option feedback="The password only opens the file in the directory keys, and you have not changed that file.">It reports that the password is wrong</Option>
+
+<Explain>
+
+By default, `restic check` only tests whether every file is there and has the right size. The option `--read-data` makes it read the contents of all files too. This takes about ten seconds here:
+
+```console
+root@gull:~# restic -r $RESTIC_REPOSITORY-try \
+> check --read-data
+[...]
+pack f28f5b14e6904ba3f0a1ba0e7ca24f2d2d0ed7eb1a3cee50bd5dd366169dd318 contains 2 errors: [...]
+[...]
+Fatal: repository contains errors
+```
+
+A pack is a file that contains many pieces. Now `restic` has found the damaged pack and tells you its name.
+
+</Explain>
+
+</Quiz>
+
+At the end, delete the copy on desk with `sudo rm -r gull-try`.
+
+<Reveal label="How to check a very large repository">
+
+With `--read-data`, `restic` has to fetch the whole repository over the network. For a large repository, you can divide this work over several nights. With `--read-data-subset=1/7`, `restic` reads the first of seven parts. The next night you use `2/7`, and after a week every part has been read once.
+
+</Reveal>
+
+<Reveal label="How desk can check the files without the password">
+
+The name of each file in `data/` is the SHA-256 checksum of its encrypted contents. So `sudo sha256sum $f` on desk should print the name of the file itself. For the damaged file, it prints a different checksum.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your task: back up the readings as well
+
+The repository does not contain the weather readings yet. They are in the directory `/var/lib/station`, and they are the most important data on gull.
+
+<TaskCheck lab="offsite">
+
+Make a complete backup of gull on desk. At the end, all of this should be true:
+
+- The repository on desk contains at least two snapshots with `/etc`, `/srv/team` and `/var/lib/station`.
+- The settings are in `/root/restic.env`. After `set -a; . /root/restic.env`, `restic` works without any other settings.
+- Only root can read `/root/restic.env` and the password file. Both files have the mode 600.
+- gull's key can use sftp on desk, and it cannot do anything else there.
+
+</TaskCheck>
+
+If you have followed all the steps, you only need one more command, and you run it twice. The first run takes about 15 seconds. You may use other names for the account, the key and the directories.
+
+If you reload this page, you have to start again with the account on desk, because a reload keeps only the home directories on both computers. The last hint contains all the commands.
+
+The check takes up to 20 seconds. It runs `restic check`, and it compares every file in the repository with its checksum.
+
+<Hints>
+
+<Hint>The command `restic snapshots` shows which directories each snapshot contains. You can give `restic backup` several directories in one command. If `restic` says that it does not know the repository, read the settings into your shell again with `set -a; . /root/restic.env; set +a`.</Hint>
+
+<Hint>If the check complains about permissions, look at the modes with `ls -l /root` on gull. If it complains about gull's key, look at the file `/srv/backup/.ssh/authorized_keys` on desk. The options and the key must be in the same line, with a space between them. The command `ls -la /srv/backup /srv/backup/.ssh` shows you who owns the file and the directories.</Hint>
+
+<Hint>
+
+If you have followed all the steps, run this command twice as root on gull. The second run gives you the second snapshot:
+
+```bash
+restic backup /etc /srv/team /var/lib/station
+```
+
+If you have reloaded the page, you need all the commands again. Start on gull:
+
+```bash
+sudo apt install -y restic
+sudo -i
+```
+
+You are root now. Create the key:
+
+```bash
+ssh-keygen -N '' -f ~/.ssh/id_ed25519
+cp ~/.ssh/id_ed25519.pub /home/learner/
+```
+
+Continue on desk:
+
+```bash
+scp gull:id_ed25519.pub gull-root.pub
+sudo useradd --system --home-dir /srv/backup \
+  --shell /usr/sbin/nologin backup-gull
+sudo mkdir -p /srv/backup/.ssh
+sudo install -d -m 700 -o backup-gull \
+  /srv/backup/gull
+rule='restrict,command="internal-sftp"'
+echo "$rule $(cat gull-root.pub)" |
+  sudo tee /srv/backup/.ssh/authorized_keys
+```
+
+Then go back to gull, where you are root. When `ssh` asks about desk's host key, answer `yes`:
+
+```bash
+umask 077
+openssl rand -base64 24 > restic.pass
+cat > restic.env <<END
+RESTIC_REPOSITORY=sftp:backup-gull@desk:/srv/backup/gull
+RESTIC_PASSWORD_FILE=/root/restic.pass
+END
+set -a; . ./restic.env; set +a
+ssh backup-gull@desk id
+restic init
+restic backup /etc /srv/team /var/lib/station
+restic backup /etc /srv/team /var/lib/station
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## What this backup protects you from
+
+<Sort
+  buckets={["desk cannot read the backup", "gull can only store files on desk", "Neither of the two"]}
+  items={[
+    { text: "restic encrypts the data before it sends them", bucket: "desk cannot read the backup" },
+    { text: "The line in authorized_keys begins with restrict", bucket: "gull can only store files on desk" },
+    { text: "The policy keeps seven daily snapshots", bucket: "Neither of the two" },
+    { text: "The password is on gull and on paper, but not on desk", bucket: "desk cannot read the backup" },
+    { text: "The file authorized_keys belongs to root", bucket: "gull can only store files on desk" },
+  ]}
+  explain="Encryption prevents other people from reading the backup, and the options in front of the key limit what gull can do on desk. The policy saves space, but it does not protect the backup from anybody."
+>
+
+At the beginning you had two conditions for this backup. Which of them does each of these measures help to meet?
+
+</Sort>
+
+One risk remains. Somebody who becomes root on gull finds the key and the password there, and sftp allows them to delete files on desk. `restic` cannot prevent this. Its documentation says that `restic` is "not designed to protect against attackers deleting files at the storage location". {/* F-A102 */} In <See item="backups/backup-failures" />, you read about the company Code Spaces, which lost its backups because they were "controllable from the same panel" as everything else. {/* F-A100 */}
+
+<Reveal label="How to protect a backup from being deleted">
+
+You need a copy that gull's key cannot delete. There are two common ways to get one:
+
+- You use a storage service that only allows gull to add files, and refuses to delete or change them.
+- desk makes its own copy of `/srv/backup/gull` every night, in a directory that `backup-gull` cannot open. A timer on desk starts this job, so gull has no control over it. This works well with `restic`, because `restic` never changes a file in the repository after it has written it. {/* F-A102 */}
+
+</Reveal>
+
+<Recap>
+
+- If gull pushes its backup, it only needs a place to store files on desk. If desk pulled the backup, desk would need access to every file on gull.
+- The options `restrict,command="internal-sftp"` in front of a key allow sftp and nothing else. The file `authorized_keys` must belong to root, so that nobody can remove the options over sftp.
+- `restic` encrypts the data on gull and stores each piece only once. Without the password, nobody can read the backup, and that includes you.
+- `restic forget` removes snapshots according to a policy, and `--prune` deletes the data that no snapshot needs any more.
+- `restic check --read-data` reads the whole repository and finds damaged files.
+
+</Recap>
+
+You now have a complete backup on another computer, but you have not used it yet. A backup is only useful if you can get your files back from it. You will practise this in <See item="backups/restore" />.
+
+</Step>
+
+</Lesson>
