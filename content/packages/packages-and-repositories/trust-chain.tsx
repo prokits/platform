@@ -16,8 +16,8 @@ import { cn } from "@/lib/cn";
 const real = { key: "53D61C8B", list: "470bc7cd", cow: "5b16f90f" };
 const theirs = { key: "50648557", list: "0a3f29b0", cow: "a11e1c1e" };
 
-const checks = ["Signature", "List", "Package"];
-const answers = [...checks, "Nothing"];
+const checks = ["The signature", "The list", "The package"];
+const answers = [...checks, "Nothing stops it"];
 
 type Change = {
   /** What the stranger does now, on top of all the changes before. */
@@ -30,9 +30,9 @@ type Change = {
 
 const changes: Change[] = [
   {
-    does: "They change the package. The cow has other eyes now.",
+    does: "They change the package `cowsay`. In their version, the cow has different eyes.",
     stops: 2,
-    why: "`Packages` still has the sum of the real one.",
+    why: "The list `Packages` still contains the checksum of the original package. apt calculates the checksum of the file that it got, and the two are different.",
     output: `learner@gull:~$ sudo apt install cowsay
 [...]
 Err:1 file:/srv/mirror ./ cowsay 3.03+dfsg2-8
@@ -47,9 +47,9 @@ Err:1 file:/srv/mirror ./ cowsay 3.03+dfsg2-8
 [...]`,
   },
   {
-    does: "They also write the new sum into `Packages`.",
+    does: "They also write the new checksum into the list `Packages`.",
     stops: 1,
-    why: "Now `Packages` is another file, with another sum. `InRelease` has the old one. apt does not even get as far as cowsay.",
+    why: "Now the package matches the list. But the list itself has changed, so its checksum has changed too. `InRelease` still contains the old one. apt stops already when it reads the list.",
     output: `learner@gull:~$ sudo apt update
 [...]
 Err:3 file:/srv/mirror ./ Packages
@@ -64,9 +64,9 @@ Err:3 file:/srv/mirror ./ Packages
 [...]`,
   },
   {
-    does: "They also write the sum of that list into `InRelease`.",
+    does: "They also write the checksum of the new list into `InRelease`.",
     stops: 0,
-    why: "All the sums fit now. But the signature was made for the text as it was, and only the private key can make one for the new text.",
+    why: "All the checksums are right now. But the signature was made for the old text of `InRelease`. For a new signature, they would need the secret key.",
     output: `learner@gull:~$ sudo apt update
 [...]
 Err:1 file:/srv/mirror ./ InRelease
@@ -75,9 +75,9 @@ Err:1 file:/srv/mirror ./ InRelease
 Error: The repository 'file:/srv/mirror ./ InRelease' is not signed.`,
   },
   {
-    does: "They also sign `InRelease` themselves, with a key of their own.",
+    does: "They create a key of their own and sign `InRelease` with it.",
     stops: 0,
-    why: "It is a good signature, by somebody gull does not know. The key that `Signed-By:` names is another one.",
+    why: "The signature is correct, but it was made with a key that gull does not know. gull only accepts the key that is named in `Signed-By:`.",
     output: `learner@gull:~$ sudo apt update
 [...]
 Err:1 file:/srv/mirror ./ InRelease
@@ -86,9 +86,9 @@ Err:1 file:/srv/mirror ./ InRelease
 Error: The repository 'file:/srv/mirror ./ InRelease' is not signed.`,
   },
   {
-    does: "They also get somebody to put their key on gull, in place of the real one.",
+    does: "They persuade somebody to replace the key on gull with their own key.",
     stops: 3,
-    why: "Every link fits. apt installs their cowsay as root and has nothing to complain about.",
+    why: "Now everything matches. apt installs the changed package as root and does not print any warning.",
     output: `learner@gull:~$ sudo apt install cowsay
 [...]
 Unpacking cowsay (3.03+dfsg2-8) ...
@@ -133,7 +133,7 @@ function File({ name, where, lines, touched }: { name: string; where: string; li
 }
 
 function Link({ index, state }: { index: number; state: "idle" | "fits" | "stops" | "unread" }) {
-  const said = { idle: "", fits: "fits", stops: "stops apt here", unread: "not reached" }[state];
+  const said = { idle: "", fits: "is right", stops: "is wrong, so apt stops here", unread: "is not checked any more" }[state];
   return (
     <div className="flex items-center gap-2 py-2 pl-3.5 pt-3 text-sm sm:pl-4">
       <span
@@ -158,7 +158,7 @@ export function TrustChain() {
   const [step, setStep] = useState(0);
   const [answer, setAnswer] = useState<number | null>(null);
   const next = useRef<HTMLDivElement>(null);
-  const gate = useGate({ hint: "Go through all five changes." });
+  const gate = useGate({ hint: "Go through all five changes and answer the question each time." });
 
   const change = step > 0 ? changes[step - 1] : null;
   const shown = change !== null && answer !== null;
@@ -192,14 +192,14 @@ export function TrustChain() {
       <Stage
         title="From key to package"
         aspect="auto"
-        status={shown ? (change.stops < checks.length ? { tone: "green", text: "Stopped" } : { tone: "red", text: "Installed" }) : null}
+        status={shown ? (change.stops < checks.length ? { tone: "green", text: "apt has stopped" } : { tone: "red", text: "The wrong package is installed" }) : null}
         onReset={step > 0 ? () => go(0) : undefined}
-        caption="Recorded on gull, with apt's own lists emptied before each try. Sums and keys are cut to eight characters."
+        caption="These are real answers of apt on gull. Of every checksum and key, you see only the first eight characters."
         readouts={
           <div ref={next} tabIndex={-1} className="px-4 py-4 outline-none sm:px-5">
             {change === null ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="font-medium">Nothing is changed yet. Each number is the same on both sides of its check.</p>
+                <p className="font-medium">Nothing has been changed yet. Look at the numbers: above and below each check, they are the same.</p>
                 <Button size="sm" variant="primary" onClick={() => go(1)}>Change the package</Button>
               </div>
             ) : (
@@ -208,7 +208,7 @@ export function TrustChain() {
                   <span className="tabular mr-2 font-bold text-orange">{step} of {changes.length}</span>
                   <CodeText text={change.does} />
                 </p>
-                <p id="chain-question" className="mt-3 font-bold">What stops apt?</p>
+                <p id="chain-question" className="mt-3 font-bold">What stops apt now?</p>
                 <div role="group" aria-labelledby="chain-question" className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   {answers.map((label, i) => {
                     const right = shown && i === change.stops;
@@ -231,7 +231,7 @@ export function TrustChain() {
                 <div role="status">
                   {shown && (
                     <p className="mt-4 leading-relaxed">
-                      <strong>{change.stops < checks.length ? `Check ${change.stops + 1}. ` : "Nothing. "}</strong>
+                      <strong>{change.stops < checks.length ? `${checks[change.stops]} stops it. ` : "Nothing stops it. "}</strong>
                       <CodeText text={change.why} />
                     </p>
                   )}
@@ -252,7 +252,7 @@ export function TrustChain() {
         }
       >
         <div className="px-3 pt-4 pb-5 sm:px-5">
-          <File name="course-archive.pgp" where="on gull" touched={trusted !== real.key} lines={[{ label: "key", value: trusted, changed: trusted !== real.key }]} />
+          <File name="course-archive.pgp" where="the key on gull" touched={trusted !== real.key} lines={[{ label: "key", value: trusted, changed: trusted !== real.key }]} />
           <Link index={0} state={link(0)} />
           <File
             name="InRelease"
@@ -260,7 +260,7 @@ export function TrustChain() {
             touched={step >= 3}
             lines={[
               { label: "signed with", value: signer, changed: signer !== real.key },
-              { label: "sum of Packages", value: listedList, changed: listedList !== real.list },
+              { label: "checksum of Packages", value: listedList, changed: listedList !== real.list },
             ]}
           />
           <Link index={1} state={link(1)} />
@@ -269,12 +269,12 @@ export function TrustChain() {
             where="in the source"
             touched={step >= 2}
             lines={[
-              { label: "its own sum", value: list, changed: list !== real.list },
-              { label: "sum of cowsay", value: listedCow, changed: listedCow !== real.cow },
+              { label: "its own checksum", value: list, changed: list !== real.list },
+              { label: "checksum of cowsay", value: listedCow, changed: listedCow !== real.cow },
             ]}
           />
           <Link index={2} state={link(2)} />
-          <File name="cowsay_….deb" where="in the source" touched={step >= 1} lines={[{ label: "its own sum", value: cow, changed: cow !== real.cow }]} />
+          <File name="cowsay_….deb" where="in the source" touched={step >= 1} lines={[{ label: "its own checksum", value: cow, changed: cow !== real.cow }]} />
         </div>
       </Stage>
     </div>

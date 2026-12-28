@@ -52,7 +52,7 @@ export function LoadGraph() {
 
   return (
     <Stage
-      title="Load average model"
+      title="A model of the load average"
       backdrop="plain"
       aspect={2}
       aspectMobile={1.55}
@@ -61,7 +61,7 @@ export function LoadGraph() {
         <div aria-live="polite" aria-atomic aria-busy={running}>
           <Readouts>
             {minutes.map((m, i) => (
-              <Readout key={m} label={`${m} min`} tone={tones[i]} value={fmt(last.values[i])} />
+              <Readout key={m} label={m === 1 ? "1 minute" : `${m} minutes`} tone={tones[i]} value={fmt(last.values[i])} />
             ))}
           </Readouts>
         </div>
@@ -69,24 +69,24 @@ export function LoadGraph() {
       controlColumns={1}
       controls={
         <>
-          <Slider label="Running or ready (R)" min={0} max={3} step={1} value={ready} onChange={setReady} />
-          <Slider label="Uninterruptible wait (D)" min={0} max={3} step={1} value={waiting} onChange={setWaiting} />
+          <Slider label="Processes in the state R" min={0} max={3} step={1} value={ready} onChange={setReady} />
+          <Slider label="Processes in the state D" min={0} max={3} step={1} value={waiting} onChange={setWaiting} />
           <div className="flex flex-wrap items-center gap-3">
-            <Button size="sm" variant="primary" disabled={running} onClick={() => run(1)}>Run 1 min</Button>
-            <Button size="sm" disabled={running} onClick={() => run(5)}>Run 5 min</Button>
-            <span className="tabular text-sm font-bold text-ink-2">R + D = {count}</span>
+            <Button size="sm" variant="primary" disabled={running} onClick={() => run(1)}>Let 1 minute pass</Button>
+            <Button size="sm" disabled={running} onClick={() => run(5)}>Let 5 minutes pass</Button>
+            <span className="tabular text-sm font-bold text-ink-2">Counted: {count}</span>
           </div>
         </>
       }
-      caption="The dashed line shows the task count. Each sample represents five seconds."
+      caption="This is a model, and it does not show your machine. The dashed line is the number of processes that Linux counts, and the coloured lines are the three averages. Linux calculates them again every five seconds."
     >
       {running && <Clock advance={() => { trace.advance(1, count); redraw(); }} />}
       <Plot
-        label={`Load after ${fmt(last.t)} minutes. The last sample counted ${last.count} tasks.`}
+        label={`The three load averages after ${fmt(last.t)} minutes. Linux counts ${last.count} processes at the end.`}
         x={{ window: Math.min(windowMinutes, Math.max(4, Math.ceil(last.t))) }}
         y={[0, Math.ceil(peak) + 0.2]}
         xLabel="Minutes"
-        yLabel="Tasks"
+        yLabel="Processes"
         series={[
           { id: "count", tone: "ink", dashed: true, stepped: true, width: 1.5, points: history.map(({ t, count }) => ({ t, y: count })) },
           ...minutes.map((m, i) => ({

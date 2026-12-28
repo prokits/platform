@@ -436,8 +436,8 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 6.1 | the collector has ended and nobody has restarted it | No task; machine answers from `ps` | |
 | 6.2 | pat's `map.py` uses the processor, and `watch.py` ignores `TERM` | Both have ended, `map.lock` and `map.part` are gone, `station-api` was not interrupted and gives the wind in knots | |
 | 6.3 | the collector has ended | It runs again as `pat` in a session of its own, exactly once, and a new reading arrives; its messages are in `~/collect.log` | |
-| 6.4 | a parent that does not reap its children | No zombie processes; the parent is gone or reaped them | |
-| 6.5 | | No check; machine answers from `top`, `/proc/loadavg` and `free` | |
+| 6.4 | `station-relay` of pat, a parent that never waits for its children, and a frozen filesystem on `/mnt/archive` on which `cp` hangs | No zombies, no process in the state `D`, `/mnt/archive` still mounted and writable, and a complete copy of `station.conf` that belongs to pat | |
+| 6.5 | a frozen filesystem on `/mnt/load`, `use-memory`, `/var/tmp/large-file` | No check; machine answers from `free` and `ps` | |
 | 7.1 | `~/quoting` | Copies of readings with a name of three words, made by a loop-free script with the right quotation marks | |
 | 7.2 | | `EDITOR` is exported in `~/.profile`; the function `today` in `~/.bashrc` works in a new shell | |
 | 7.3 | `~/interpreters` | `~/bin/station-today` prints one line for a day, for `yesterday` and for today; status 1 without measurements, 2 with a wrong date | |

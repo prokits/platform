@@ -319,16 +319,16 @@
         {
           "slug": "process-states",
           "title": "Process states, zombies and orphans",
-          "summary": "Read a process's state, make and reap a zombie, and see why a process in state D ignores even kill -9.",
-          "minutes": 14,
+          "summary": "Find out why some processes do not disappear even after kill -9: zombies, whose parent never asked for their exit status, and processes in the state D, which wait inside the kernel.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "top-and-load",
           "title": "top, load average and memory",
-          "summary": "Read top and free correctly: CPU use, load average, used, cached and available memory, and priorities.",
-          "minutes": 14,
+          "summary": "Find out why a computer is slow: read the load average, the use of the processor and the available memory correctly, and give less important programs a lower priority.",
+          "minutes": 20,
           "kind": "lesson",
           "hardware": false
         }
@@ -479,8 +479,8 @@
         {
           "slug": "packages-and-repositories",
           "title": "Packages, repositories and signatures",
-          "summary": "Open a .deb, follow apt from a repository's signed index to the files on disk, and see what dpkg records.",
-          "minutes": 15,
+          "summary": "Take a package apart, see what dpkg writes down about it, and follow the chain of checks with which apt makes sure that nobody has changed it.",
+          "minutes": 18,
           "kind": "lesson",
           "hardware": false
         },

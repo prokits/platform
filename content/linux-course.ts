@@ -94,8 +94,8 @@ export const course: Course = {
         { slug: "process-basics", title: "Processes and the process tree", summary: "Learn how to list the processes on a computer, what the columns of ps mean, and how to find out who started a program. You also see how the shell starts a program in three steps.", minutes: 15 },
         { slug: "signals", title: "Signals and kill", summary: "Learn how to pause a program, how to ask it to end so that it can tidy up, and what to do if it does not react. You also give a running program new settings without interrupting it.", minutes: 14, kind: "lab" },
         { slug: "jobs-and-sessions", title: "Jobs, sessions and terminals", summary: "Learn how to run programs in the background, and how to start a program that goes on when you log out or your connection breaks. At the end you bring the readings of the station back.", minutes: 15, kind: "lab" },
-        { slug: "process-states", title: "Process states, zombies and orphans", summary: "Read a process's state, make and reap a zombie, and see why a process in state D ignores even kill -9.", minutes: 14, kind: "lab" },
-        { slug: "top-and-load", title: "top, load average and memory", summary: "Read top and free correctly: CPU use, load average, used, cached and available memory, and priorities.", minutes: 14 },
+        { slug: "process-states", title: "Process states, zombies and orphans", summary: "Find out why some processes do not disappear even after kill -9: zombies, whose parent never asked for their exit status, and processes in the state D, which wait inside the kernel.", minutes: 20, kind: "lab" },
+        { slug: "top-and-load", title: "top, load average and memory", summary: "Find out why a computer is slow: read the load average, the use of the processor and the available memory correctly, and give less important programs a lower priority.", minutes: 20 },
       ],
     },
     {
@@ -135,7 +135,7 @@ export const course: Course = {
       summary: "Install and remove software with apt, follow a package from a signed repository to the disk, keep the server updated, learn from Heartbleed and the xz backdoor, and do the same jobs in other distributions.",
       outcome: "After this chapter you can install, inspect, update and remove software with apt, explain how repositories are trusted, set up automatic security updates, and work with dnf, apk and pacman.",
       lessons: [
-        { slug: "packages-and-repositories", title: "Packages, repositories and signatures", summary: "Open a .deb, follow apt from a repository's signed index to the files on disk, and see what dpkg records.", minutes: 15 },
+        { slug: "packages-and-repositories", title: "Packages, repositories and signatures", summary: "Take a package apart, see what dpkg writes down about it, and follow the chain of checks with which apt makes sure that nobody has changed it.", minutes: 18 },
         { slug: "apt", title: "Installing, inspecting and removing software", summary: "Install nginx with apt, find which package owns a file, and remove software cleanly, settings included.", minutes: 14, kind: "lab" },
         { slug: "updates", title: "Updates and unattended upgrades", summary: "Apply updates safely, find services still running old libraries, and set up automatic security updates.", minutes: 14, kind: "lab" },
         { slug: "heartbleed-and-xz", title: "Heartbleed, xz and trusting software", summary: "Three true stories: a mistake in seven lines of code, a backdoor that somebody hid on purpose, and an error made by Debian itself. They show what the signature of a package can tell you, and what it cannot.", minutes: 15, kind: "article" },

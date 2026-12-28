@@ -1,9 +1,11 @@
-# The image and this marker live for one boot. Do not restart a relay
-# the learner has stopped or freeze the archive twice.
+# Lesson 6.4: pat has a program that never asks for the exit status of its children, and a copy that cannot be finished.
+# The marker lives as long as the machine is on. If it exists, leave everything as the learner has left it.
 [[ ! -e /run/station-states.ready ]] || return 0
 
 cat > /usr/local/bin/station-relay <<'PY'
 #!/usr/bin/python3 -S
+# Sends the readings to the harbour. Not finished yet:
+# the children end without sending anything.
 import os
 import time
 
@@ -21,14 +23,14 @@ image=/run/station-archive.img
 mkdir -p /mnt/archive
 if ! mountpoint -q /mnt/archive; then
   if [[ ! -e $image ]]; then
-    # Give pat the root directory of this image at creation time.
+    # The root directory of this filesystem belongs to pat from the beginning.
     mkfs.ext4 -q -F -E root_owner=1001:1001 "$image" 8M || return 1
   fi
   mount -o loop "$image" /mnt/archive || return 1
 fi
 fsfreeze --freeze /mnt/archive || return 1
 
-# Neither child should keep the course agent's output pipe open.
+# The two programs must not keep the input, the output or the files of this script open.
 setpriv --reuid=pat --regid=pat --init-groups sh -c '
   setsid -f station-relay
   setsid -f cp /etc/station/station.conf /mnt/archive/
