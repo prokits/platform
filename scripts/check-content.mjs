@@ -288,7 +288,7 @@ for (const { id, dir } of lessonDirs) {
   else if (strays.length) error(rel, `everything inside <Lesson> must be inside a <Step> (found ${strays.length} thing(s) outside one)`);
   const stepNodes = steps.filter((n) => n.name === "Step");
   if (!isArticle && stepNodes.length < 3) error(rel, `a lesson needs at least 3 steps (found ${stepNodes.length})`);
-  if (stepNodes.length > 10) warn(rel, `${stepNodes.length} steps is long. Aim for 5 to 8, or split the lesson`);
+  if (stepNodes.length > (attr(lessonNode, "machine") !== undefined ? 11 : 10)) warn(rel, `${stepNodes.length} steps is long. Aim for 5 to 8, or split the lesson`);
 
   // Components
   let questions = 0;

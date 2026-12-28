@@ -180,7 +180,7 @@ export function InodeView({ directory = "/home/learner/links", names, gate = fal
         caption={
           <>
             <code className="break-all font-mono">{text === undefined ? "/home/learner/links" : directory}</code>
-            {cards.some((c) => !c.path) && <span className="mt-1 block">Each blue tile shows 4 KiB of allocated space, up to six tiles.</span>}
+            {cards.some((c) => !c.path) && <span className="mt-1 block">Each blue square stands for 4 kilobytes on the disk. The picture shows six squares at most.</span>}
           </>
         }
         readouts={
@@ -189,20 +189,22 @@ export function InodeView({ directory = "/home/learner/links", names, gate = fal
               {more && <strong>Only the first eight names are shown.</strong>}
               {cards.map((card) => (
                 <p key={card.id} className="break-words">
+                  {card.labels.every((l) => l.holder) ? "" : card.labels.length > 1 ? "The names " : "The name "}
                   {card.labels.map((l, i) => (
                     <span key={l.holder || l.name}>
                       {i > 0 && (i === card.labels.length - 1 ? " and " : ", ")}
                       <code className="whitespace-pre-wrap [overflow-wrap:anywhere]">{l.holder || printable(l.name)}</code>
                     </span>
                   ))}
-                  {card.labels.length > 1 ? " refer" : " refers"} to inode {number(card)}.
+                  {card.labels.length > 1 ? " lead" : " leads"} to inode {number(card)}.
                   {card.path && (
                     <>
                       {" "}
-                      The path <code className="[overflow-wrap:anywhere]">{printable(card.path)}</code> {card.broken ? "does not resolve." : "resolves."}
+                      It is a symbolic link that contains the path <code className="[overflow-wrap:anywhere]">{printable(card.path)}</code>.{" "}
+                      {card.broken ? "There is no file at this path." : "There is a file at this path."}
                     </>
                   )}
-                  {card.links === "0" && " The open descriptor keeps the file alive."}
+                  {card.links === "0" && " This file has no name any more. It still exists, because a running program has it open."}
                   <span className="sr-only">
                     {" "}
                     {card.type}, {links(card)}, {card.bytes} bytes. {card.sectors / 2} KiB allocated.
@@ -255,10 +257,10 @@ export function InodeView({ directory = "/home/learner/links", names, gate = fal
         ) : (
           <p role="status" className="px-5 py-8 text-sm font-semibold">
             {text === "missing"
-              ? "There is no directory here yet. Create it in the terminal with mkdir."
+              ? "There is no directory here yet. You can create it in the terminal with mkdir."
               : names
-                ? "None of the selected names is here yet."
-                : "This directory is empty. Create a file in the terminal to see its inode."}
+                ? "The file is not here yet."
+                : "This directory is empty. Create a file in the terminal, and you will see its inode here."}
           </p>
         )}
       </Stage>
