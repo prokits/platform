@@ -34,10 +34,12 @@ export type MachineState = {
   /** The computers of the open lesson, and the one whose terminal is in front. */
   hosts: Host[];
   front: Host;
+  /** The computers whose home directory has grown too large to be kept. */
+  full: Host[];
 };
 
 const AWAY = "gull is not up. Let it start all the way to its prompt, then check again.";
-const OFF: MachineState = { phase: "off", progress: 0, message: "", item: null, busy: false, run: 0, hosts: ["gull"], front: "gull" };
+const OFF: MachineState = { phase: "off", progress: 0, message: "", item: null, busy: false, run: 0, hosts: ["gull"], front: "gull", full: [] };
 /** A machine nobody is looking at stops after this long, and is thrown away after the second. */
 const PAUSE_AFTER = 20_000;
 const DROP_AFTER = 4 * 60_000;
@@ -128,7 +130,7 @@ async function begin(): Promise<void> {
     await openLab(lab);
     for (const computer of running()) await computer.clear();
     if (mine !== generation) return;
-    set({ phase: "ready", progress: 1, item: lab?.id ?? null, run: state.run + 1 });
+    set({ phase: "ready", progress: 1, item: lab?.id ?? null, run: state.run + 1, full: [] });
     for (const computer of running()) computer.redraw();
   } catch (error) {
     if (mine !== generation) return;
@@ -143,6 +145,12 @@ async function shutdown(): Promise<void> {
   generation++;
   starting = null;
   await Promise.all([gull.off(), desk.off()]);
+}
+
+/** Say whose home directory is too large to be kept. */
+function measure(): void {
+  const full = running().filter((computer) => computer.full).map((computer) => computer.host);
+  if (full.join() !== state.full.join()) set({ full });
 }
 
 /** Switch to the machine of the open lesson, with the learner's files. */
@@ -190,6 +198,7 @@ function save(all = false): Promise<void> {
       const home = await gull.pack();
       if (desk.engine && (desk.typed || all)) await desk.pack();
       if (from !== gull.engine) return;
+      measure();
       times[name] = from.now();
       homes = withHome(home);
       await keep({ ...homes, desk: desk.home, times });
@@ -240,6 +249,7 @@ export const machine = {
       gull.arrived = await gull.pack();
       if (desk.engine) desk.arrived = await desk.pack();
       else if (hosts.includes("desk")) await changeDesk(true);
+      measure();
       show(hosts);
       await openLab(files);
     } catch (error) {

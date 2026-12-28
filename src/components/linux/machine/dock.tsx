@@ -125,7 +125,7 @@ type Question = "reset" | "home" | "reference";
 
 export function MachineBar({ leading, trailing, onTab, onAsk }: { leading?: ReactNode; trailing?: ReactNode; onTab?: () => void; onAsk?: () => void }) {
   const lab = useContext(LessonInfoContext)?.lab;
-  const { phase, busy, hosts, front } = useMachine();
+  const { phase, busy, hosts, front, full } = useMachine();
   const both = hosts.length > 1;
   const [ask, setAsk] = useState<Question | null>(null);
   /** The terminal gets the keyboard once the menu has closed, instead of the menu's button. */
@@ -223,6 +223,11 @@ export function MachineBar({ leading, trailing, onTab, onAsk }: { leading?: Reac
           </DropdownMenu.Root>
         </div>
       </div>
+      {!ask && phase === "ready" && full.includes(front) && (
+        <p role="status" className="border-t border-panel-line bg-panel-raised px-4 py-2.5 text-sm font-medium">
+          Your home directory{both && ` on ${front}`} is over 20 MB, and this page keeps no more than that. Until you make room, new work in it is lost when you reload. <code className="font-mono font-semibold">du -sh ~/* | sort -h</code> shows what is large.
+        </p>
+      )}
       {ask && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-panel-line bg-panel-raised px-4 py-2.5 text-sm" role="alertdialog" aria-label="Are you sure?">
           <p className="min-w-0 flex-1 basis-60 font-medium">

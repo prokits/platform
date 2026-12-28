@@ -145,6 +145,8 @@ All of them run as root under `bash`, after `lab/agent/lib.sh`, which gives `sta
 `give PATH [MODE] < content`, `mode`, `owner`, `inode`, `sha`, `unit_state`, `http_code`, `wait_for`, and the names `$L`,
 `$HOME_L` and `$READINGS`. Read it before you write.
 
+- **A home directory is kept up to 20 MB**, on each computer. If it grows beyond that, the page keeps what it last had, and says
+  so above the terminal. So put nothing large there, and warn the learner if they might.
 - **`setup.sh` runs every time the lesson is opened**, on a machine that may already hold the learner's half-finished work.
   Use `give` for files in the home directory: it leaves a file alone if it is there. Everything else must be safe to run
   twice. Keep it under two seconds.

@@ -86,6 +86,8 @@ export class Computer {
   /** Its home directory as it was last kept, and as it was when the open lesson was opened. */
   home: Uint8Array | null = null;
   arrived: Uint8Array | null = null;
+  /** The home directory is too large to be kept. `home` is then what it last had when it was not. */
+  full = false;
   /** Whether a restart stops at the boot menu. */
   menu = false;
 
@@ -175,6 +177,7 @@ export class Computer {
     }
     this.home = options.home;
     this.arrived = options.home;
+    this.full = false;
     this.typed = false;
     this.engine = engine;
     for (const send of this.outputs) send(encoder.encode(this.pasting()));
@@ -244,7 +247,7 @@ export class Computer {
 
   // The home directory.
 
-  /** Read it off the machine. One that is over 20 MB is left where it is. */
+  /** Read it off the machine. If it is over 20 MB, or cannot be read, the one that was kept before stays the one to keep. */
   async pack(): Promise<Uint8Array | null> {
     const from = this.engine;
     if (!from) return this.home;
@@ -252,12 +255,15 @@ export class Computer {
     // tar says 1 when a file changed while it was read, which is no reason to lose the rest.
     // -S keeps the holes of a sparse file. Without it, a practice disk of 3 TB in here never comes to an end.
     const answer = await from.run(
-      `[ "$(du -sm ${HOME} | cut -f 1)" -le 20 ] || exit 3
+      `[ "$(du -sm --exclude=.cache ${HOME} | cut -f 1)" -le 20 ] || exit 3
 tar -C ${HOME} --exclude=./.cache --exclude=./.sudo_as_admin_successful --warning=no-file-changed -Sczf - . 2>/dev/null; [ $? -le 1 ]`,
       { seconds: 30 },
     );
-    const home = answer.code === 0 && answer.bytes.length > 0 ? answer.bytes : null;
-    if (from === this.engine) this.home = home;
+    const home = answer.code === 0 && answer.bytes.length > 0 ? answer.bytes : this.home;
+    if (from === this.engine) {
+      this.home = home;
+      this.full = answer.code === 3;
+    }
     return home;
   }
 
