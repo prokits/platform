@@ -1,7 +1,41 @@
-# fails at: A space and a leading dash
-give "$HOME_L/bin/check-readings" 755 <<'SCRIPT'
+# fails at: Complete files are ok
+# Without quotation marks, a name with a space becomes two names.
+as learner mkdir -p "$HOME_L/bin"
+as learner tee "$HOME_L/bin/check-readings" >/dev/null <<'SCRIPT'
 #!/bin/bash
-for f in $@; do
-  if [[ -s $f ]]; then echo "ok $f"; else echo "bad $f: empty"; fi
+# Checks files with measurements from other stations.
+
+# Prints what is wrong with a file, if anything.
+problem_in() {
+  local file=$1
+  if [[ ! -s $file ]]; then
+    echo "the file is empty"
+    return
+  fi
+  if [[ $(head -n 1 "$file") != time,* ]]; then
+    echo "the header is missing"
+    return
+  fi
+  if ! awk -F, 'NF != 8 { exit 1 }' "$file"; then
+    echo "a line is incomplete"
+    return
+  fi
+}
+
+bad=()
+for file in $@; do
+  problem=$(problem_in "$file")
+  if [[ $problem ]]; then
+    echo "$file: $problem"
+    bad+=("$file")
+  else
+    echo "$file: ok"
+  fi
 done
+
+echo "${#bad[@]} of $# files have a problem."
+if (( ${#bad[@]} > 0 )); then
+  exit 1
+fi
 SCRIPT
+as learner chmod u+x "$HOME_L/bin/check-readings"

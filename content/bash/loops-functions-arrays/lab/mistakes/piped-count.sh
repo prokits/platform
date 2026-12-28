@@ -1,28 +1,41 @@
-# fails at: One total per reason
-give "$HOME_L/bin/check-readings" 755 <<'SCRIPT'
+# fails at: It checks all the files and counts the problems
+# The loop after the pipe adds the names to its own copy of the array.
+as learner mkdir -p "$HOME_L/bin"
+as learner tee "$HOME_L/bin/check-readings" >/dev/null <<'SCRIPT'
 #!/bin/bash
-declare -A count
-status=0
-printf '%s\n' "$@" | while IFS= read -r f; do
-  reason=$(awk -F, '
-    NR==1 && $1!="time" {print "no header"; exit}
-    NR==1 {next}
-    NF!=8 {print "wrong number of fields"; exit}
-    $1<last {print "out of order"; exit}
-    {last=$1}
-    END {if (!NR) print "empty"}
-  ' < "$f")
-  if [[ $reason ]]; then
-    echo "bad $f: $reason"
-    ((count[$reason]++))
-    status=1
-  else
-    echo "ok $f"
+# Checks files with measurements from other stations.
+
+# Prints what is wrong with a file, if anything.
+problem_in() {
+  local file=$1
+  if [[ ! -s $file ]]; then
+    echo "the file is empty"
+    return
   fi
-  # The pipeline returns this status for the last iteration.
-  ((status==0))
+  if [[ $(head -n 1 "$file") != time,* ]]; then
+    echo "the header is missing"
+    return
+  fi
+  if ! awk -F, 'NF != 8 { exit 1 }' "$file"; then
+    echo "a line is incomplete"
+    return
+  fi
+}
+
+bad=()
+printf '%s\n' "$@" | while read -r file; do
+  problem=$(problem_in "$file")
+  if [[ $problem ]]; then
+    echo "$file: $problem"
+    bad+=("$file")
+  else
+    echo "$file: ok"
+  fi
 done
-status=$?
-for r in "${!count[@]}"; do echo "$r: ${count[$r]}"; done
-exit "$status"
+
+echo "${#bad[@]} of $# files have a problem."
+if (( ${#bad[@]} > 0 )); then
+  exit 1
+fi
 SCRIPT
+as learner chmod u+x "$HOME_L/bin/check-readings"

@@ -1,110 +1,89 @@
 answer_counter() {
-  cd "$HOME_L/incoming-check" || return 1
+  cd "$HOME_L/coast" || return 1
   n=0
-  find . -name '*.csv' -print0 |
-    while IFS= read -r -d '' f; do ((n++)); done
+  cat stations.txt | while read -r number name; do ((n++)); done
   echo "$n"
 }
 
-run_batch() {
-  local left=$((deadline-SECONDS)) status=0 input out err result
-  local file quoted reason line expected code=0
-  local -A totals=( [empty]=0 ["no header"]=0
-    ["wrong number of fields"]=0 ["out of order"]=0 )
-  printf -v input '%q ' "$@"
-  input=${input% }
-  (( left > 0 )) ||
-    fail "The 20 seconds ran out before the test with \`$input\`."
+# Runs the learner's script in the directory with the test files. Leaves its status and its output in two variables.
+run_check() {
+  local left=$((deadline - SECONDS))
+  printf -v line ' "%s"' "$@"
+  line="check-readings$line"
+  ((left > 0)) || fail "The script took so long that the check could not finish. Does it wait for something?"
+  status=0
   (cd "$tmp" || exit
    ulimit -f 64
    as "$L" timeout --kill-after=1 "$left" "$script" "$@"
   ) </dev/null >"$tmp/out" 2>"$tmp/err" || status=$?
   case $status in
-    124|137) fail "With \`$input\` the script was still running at the 20 second limit." ;;
-    153) fail "With \`$input\` the script wrote over 64 KiB." ;;
+    124|137) fail "The check ran \`$line\`, and the script was still running after 20 seconds. Perhaps a command in it waits for input." ;;
+    153) fail "The check ran \`$line\`, and the script printed far too much text." ;;
   esac
   out=$(<"$tmp/out")
   err=$(<"$tmp/err")
-  result="With \`$input\`: status $status, stdout: \`${out:0:350}\`"
-  [[ -z $err ]] || result+=", stderr: \`${err:0:100}\`"
-  result=${result//$'\n'/; }
+}
 
-  # Quote literal names before separating records. Never evaluate output
-  # as shell code. A name already printed with %q needs no change.
-  out=$'\n'$out$'\n'
-  for file; do
-    printf -v quoted '%q' "$file"
-    out=${out//"$file"/"$quoted"}
-    reason=${fault[$file]}
-    if [[ $reason ]]; then
-      expected="bad $quoted: $reason"
-      ((totals[$reason]+=1))
-      code=1
-    else
-      expected="ok $quoted"
-    fi
-    line=$'\n'$expected$'\n'
-    if [[ $out != *"$line"* ]]; then
-      if [[ $file == *$'\n'* ]]; then
-        fail "The line feed belongs to one file. There was no single report for that name. $result."
-      fi
-      fail "Missing \`$expected\`. $result."
-    fi
-    out=${out/"$line"/$'\n'}
-  done
-  (( status == code )) || fail "Expected exit $code. $result."
-
-  [[ $batch != mixed ]] || stage "One total per reason"
-  # Accept either order of count and label, and optional zero counts.
-  while IFS= read -r line; do
-    [[ $line == *[![:space:]]* ]] || continue
-    for reason in "${!totals[@]}"; do
-      expected=${totals[$reason]}
-      if [[ $line =~ ^$reason[[:blank:]:=]+$expected[[:blank:]]*$ ||
-            $line =~ ^[[:blank:]]*$expected[[:blank:]:=]+$reason$ ]]; then
-        unset 'totals[$reason]'
-        continue 2
-      fi
-    done
-    fail "Unexpected report or total \`${line:0:80}\`. $result."
-  done <<< "$out"
-  for reason in "${!totals[@]}"; do
-    (( totals[$reason] == 0 )) ||
-      fail "Missing total for $reason (${totals[$reason]}). $result."
-  done
+# The line of the report for one file: `NAME: ok`, or `NAME: ` and a description of the problem.
+expect_line() {
+  local file=$1 want=$2 found
+  found=$(grep -m 1 -F -- "$file: " <<< "$out")
+  [[ $found == "$file: "* ]] ||
+    fail "The check ran \`$line\`. There should be a line that begins with \`$file: \`, but the script printed: \`${out:0:200}\`"
+  found=${found#"$file: "}
+  if [[ $want == ok ]]; then
+    [[ $found == ok* ]] ||
+      fail "The check ran \`$line\`. The file \`$file\` is complete, but the script printed \`$file: ${found:0:80}\`."
+  else
+    [[ $found != ok* ]] ||
+      fail "The check ran \`$line\`. The script says that \`$file\` is ok, but $want."
+  fi
 }
 
 check_files() {
-  local script=$HOME_L/bin/check-readings tmp deadline batch
-  local split=$'late\nshift.csv' source=$READINGS/2026-12-18.csv
-  local -A fault=( [dry.csv]=empty [zero.csv]=empty
-    [cut.csv]="wrong number of fields" [bare.csv]="no header"
-    [back.csv]="out of order" )
-  stage "An executable check-readings"
-  [[ -f $script ]] || fail 'There is no file `~/bin/check-readings`.'
-  as "$L" test -x "$script" || fail 'Learner cannot execute `~/bin/check-readings`.'
-  tmp=$(mktemp -d) || fail "Cannot make a test directory."
+  local script=$HOME_L/bin/check-readings tmp deadline status out err line
+  local source=$READINGS/2026-12-18.csv
+  stage "There is a command check-readings"
+  [[ -f $script ]] || fail "There is no file \`~/bin/check-readings\` yet."
+  as "$L" test -x "$script" ||
+    fail "The file \`~/bin/check-readings\` is there, but you may not run it. Give it the permission with \`chmod u+x ~/bin/check-readings\`."
+  tmp=$(mktemp -d) || fail "The check could not create a directory for its test. Press the button again after a moment."
   trap "rm -f -- '$tmp'/*.csv '$tmp/out' '$tmp/err'; rmdir -- '$tmp'" EXIT
-  head -5 "$source" > "$tmp/buoy.csv"
-  head -3 "$source" > "$tmp/-outer.csv"
-  head -2 "$source" > "$tmp/sea wall.csv"
-  head -4 "$source" > "$tmp/$split"
-  : > "$tmp/dry.csv"
-  : > "$tmp/zero.csv"
-  tail -n +2 "$tmp/buoy.csv" > "$tmp/bare.csv"
-  sed '4s/,[^,]*$//' "$tmp/buoy.csv" > "$tmp/cut.csv"
-  awk 'NR!=4; NR==4 {a=$0} NR==5 {print a}' "$tmp/buoy.csv" > "$tmp/back.csv"
+  head -n 40 "$source" > "$tmp/buoy.csv"
+  head -n 30 "$source" > "$tmp/sea wall.csv"
+  : > "$tmp/ferry.csv"
+  tail -n +2 "$tmp/buoy.csv" > "$tmp/bridge.csv"
+  sed '12s/,[^,]*,[^,]*$//' "$tmp/buoy.csv" > "$tmp/old mole.csv"
   chmod 755 "$tmp"
-  deadline=$((SECONDS+20))
+  deadline=$((SECONDS + 20))
 
-  stage "A good file with status zero"
-  run_batch buoy.csv
-  stage "A space and a leading dash"
-  run_batch "sea wall.csv" -outer.csv
-  stage "Every file, even after a fault"
-  batch=mixed
-  run_batch dry.csv cut.csv bare.csv zero.csv back.csv buoy.csv
-  batch=last
-  stage "One name containing a line feed"
-  run_batch "$split"
+  stage "Complete files are ok"
+  run_check buoy.csv "sea wall.csv"
+  expect_line buoy.csv ok
+  expect_line "sea wall.csv" ok
+  ((status == 0)) ||
+    fail "The check ran \`$line\`. Both files are complete, so the exit status should be 0, but it was $status. The message was: \`${err:0:160}\`"
+
+  stage "It finds an empty file and a missing header"
+  run_check ferry.csv
+  expect_line ferry.csv "it is empty"
+  run_check bridge.csv
+  expect_line bridge.csv "its first line is not the header"
+
+  stage "It finds an incomplete line"
+  run_check "old mole.csv"
+  expect_line "old mole.csv" "line 12 of this file has only six fields. Look at every line of the file, and not only at the last one"
+
+  stage "It checks all the files and counts the problems"
+  run_check ferry.csv "old mole.csv" buoy.csv bridge.csv "sea wall.csv"
+  expect_line ferry.csv "it is empty"
+  expect_line "old mole.csv" "line 12 of this file has only six fields"
+  expect_line buoy.csv ok
+  expect_line bridge.csv "its first line is not the header"
+  expect_line "sea wall.csv" ok
+  [[ $(tail -n 1 <<< "$out") =~ (^|[^0-9])3[^0-9]+5([^0-9]|$) ]] ||
+    fail "The check ran \`check-readings\` with five files, and three of them have a problem. The last line should say \`3 of 5 files have a problem.\`, but the script printed \`$(tail -n 1 <<< "$out")\`."
+  ((status == 1)) ||
+    fail "The check ran \`check-readings\` with five files, and three of them have a problem. The exit status should be 1, but it was $status."
+  note "The check ran your script with its own files: two complete ones, one empty, one without a header, and one with an incomplete line in the middle."
 }
