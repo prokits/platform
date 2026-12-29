@@ -1,0 +1,361 @@
+<Lesson machine>
+
+<Step>
+
+A new service on gull, `station-files`, gives out the files with the readings, one file for each day. It runs as the user `station` and waits for requests on port 8081:
+
+```console
+learner@gull:~$ U=http://127.0.0.1:8081
+learner@gull:~$ curl -s $U/2027-01-12.csv | head -n 2
+time,wind_kn,gust_kn,dir_deg,temp_c,pressure_hpa,wave_m,flag
+2027-01-12T00:00:00Z,12.4,17.2,193,4.4,1012.8,1.3,ok
+```
+
+But the program has a mistake that is quite common. It adds the path from the request to the name of its own directory, and does not check it. So somebody can use `..` to leave this directory. The option `--path-as-is` tells `curl` to send the path without a change:
+
+```console
+learner@gull:~$ curl -s --path-as-is \
+    $U/../../../../etc/passwd | tail -n 2
+tomas:x:1003:1003::/home/tomas:/bin/bash
+station:x:988:988::/home/station:/usr/sbin/nologin
+```
+
+<Quiz>
+
+Why do the permissions of the files not stop this?
+
+<Option feedback="The service runs as station. You can see this with: systemctl show -p User station-files">Because the service runs as root</Option>
+<Option correct>Because every user may read `/etc/passwd`, so `station` may read it too</Option>
+<Option feedback="curl only sends the request. The program on gull opens the file.">Because `curl` ignores the permissions</Option>
+
+<Explain>
+
+From the point of view of the permissions, everything is all right: the user `station` opens a file that everybody may read. A file that only root may read, for example `/etc/shadow`, is still protected. But the program should only read the files with the readings, and there is no permission that says this.
+
+</Explain>
+
+</Quiz>
+
+The best solution would be to repair the program. But the repair can take some time, and you do not know how many other mistakes it has. In this lesson, you put a fence around the program.
+
+</Step>
+
+<Step>
+
+## Two questions for every file
+
+The permissions that you know ask **who** opens a file. For Linux, a program always acts for its user, and it can do everything that this user may do. This is true for the readings, and also for all other files.
+
+**AppArmor** adds a second question: **which program** opens the file? The answer is in a list for this program, which is called a profile. Everything that is not on the list is forbidden, even if the permissions allow it.
+
+| | Permissions | AppArmor |
+|---|---|---|
+| Question | May this user do it? | May this program do it? |
+| Who decides | The owner of the file | The administrator of the computer |
+| Valid for root | No | Yes |
+
+The kernel asks both questions, and both answers must be yes. This second kind of rule is called "mandatory access control", because the owner of a file cannot switch it off.
+
+AppArmor began in 1998 in a small Linux distribution called Immunix. Ubuntu has it by default since version 7.10, and Debian since version 10. Fedora and Red Hat Enterprise Linux use another system for the same purpose, SELinux. You read about it in the next article. {/* F-L41, F-L70 */}
+
+<Quiz>
+
+The profile of a program does not mention the file `notes.txt`. Now the owner of the file runs `chmod 777 notes.txt`. Can the program read the file?
+
+<Option feedback="With 777, the answer to the first question is yes for everybody. But the kernel asks the second question too.">Yes, because everybody may read it now</Option>
+<Option correct>No, because the profile still does not allow it</Option>
+<Option feedback="For AppArmor, it is not important who runs the program.">Only if root runs the program</Option>
+
+<Explain>
+
+`chmod` changes only the answer to the first question. The second answer comes from the profile, and only the administrator can change a profile.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Which programs have a profile?
+
+The command `aa-status` shows the profiles that are loaded into the kernel:
+
+<AnnotatedOutput
+  command="sudo aa-status"
+  output={`apparmor module is loaded.
+«all:106 profiles» are loaded.
+7 profiles are in «enforce:enforce» mode.
+   /usr/bin/man
+   [...]
+   tcpdump
+23 profiles are in «complain:complain» mode.
+   [...]
+76 profiles are in «un:unconfined» mode.
+   [...]`}
+  parts={{
+    all: { label: "Loaded", note: "Most of them belong to programs that are not installed on gull. They come with Debian." },
+    enforce: { label: "Enforce", note: "The rules are in force. What is not allowed fails." },
+    complain: { label: "Complain", note: "AppArmor writes into the journal what it would forbid, but it does not forbid anything. This mode is for testing." },
+    un: { label: "Unconfined", note: "The program is known, but there are no rules for it." },
+  }}
+/>
+
+The services of the station are not in this list. Another command answers the more important question. `aa-unconfined` lists the programs that wait for connections from the network, and says which of them have a profile. These are the programs that a stranger can reach.
+
+<MachineAnswer compute="open" unit="programs" tolerance={0} hint="Run `sudo aa-unconfined`. It takes a few seconds. Count the lines that end with `not confined`.">
+
+How many programs on gull wait for connections and have no profile?
+
+</MachineAnswer>
+
+This is normal for a Debian server. Debian brings profiles for some programs, and leaves it to the administrator to write the others. So it makes sense to begin with a program that has a known problem.
+
+</Step>
+
+<Step>
+
+## How it looks when AppArmor says no
+
+The program `tcpdump` already has a profile. `tcpdump` can write the packets from the network into a file, but its profile only allows file names with certain endings, for example `.pcap`.
+
+<Try>Run `sudo tcpdump -i lo -c 1 -w /etc/x`. This means: record one packet and write it to the file `/etc/x`. Then look at the last messages of the kernel with `sudo journalctl -k -g DENIED -n 1`.</Try>
+
+```console
+learner@gull:~$ sudo tcpdump -i lo -c 1 -w /etc/x
+tcpdump: /etc/x: Permission denied
+```
+
+Root is not allowed to write into `/etc`. Without AppArmor, this would never happen. The journal explains it:
+
+<AnnotatedOutput
+  prompt=""
+  output={`[...] «said:apparmor="DENIED"» «op:operation="mknod"»
+«prof:profile="tcpdump"» «name:name="/etc/x"» pid=865
+comm="tcpdump" «mask:requested_mask="c"» [...]`}
+  parts={{
+    said: { label: "Decision", note: "In complain mode, the word here is `ALLOWED`." },
+    op: { label: "Operation", note: "What the program wanted to do. `mknod` creates a new file, and `open` opens an existing one." },
+    prof: { label: "Profile", note: "The profile that contains the rules." },
+    name: { label: "File", note: "The full path of the file." },
+    mask: { label: "Right", note: "`c` stands for create, `r` for read and `w` for write." },
+  }}
+/>
+
+<Quiz>
+
+A program says `Permission denied`. You check the owner and the permissions of the file, and they are right. What do you do next?
+
+<Option feedback="This would make the file less safe, and it does not help if AppArmor has refused the access.">Give everybody access with `chmod 777`</Option>
+<Option correct>Search the messages of the kernel for `DENIED`</Option>
+<Option feedback="tcpdump was running as root in the example, and it did not help.">Run the program as root</Option>
+
+<Explain>
+
+The program gets the same error in both cases, so it cannot tell you who has refused the access. The kernel writes a message only for AppArmor. If there is one, you also know which rule is missing.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The beginning of a profile
+
+In your home directory, you find the beginning of a profile for the service. It is the file `station-files`:
+
+```text
+profile station-files /usr/local/bin/station-files flags=(complain) {
+  include <abstractions/base>
+  include <abstractions/python>
+
+  # The program itself, and Python, which runs it.
+  /usr/local/bin/ r,
+  /usr/local/bin/station-files r,
+  /usr/bin/python3.13 ix,
+
+  network inet stream,
+
+  # Which files may it give out?
+}
+```
+
+- The first line contains the name of the profile, the program for which it is valid, and the mode. `complain` is a good start.
+- The two lines with `include` add rules that nearly all programs need, for example for the system libraries.
+- A rule for a file consists of a path, the rights, and a **comma**. `r` means read, `w` means write, and `ix` means: start this program, and keep the profile for it.
+- `network inet stream,` allows connections with TCP over IPv4.
+
+Profiles belong into the directory `/etc/apparmor.d`. The program `apparmor_parser` loads a profile into the kernel:
+
+```bash
+sudo cp ~/station-files /etc/apparmor.d/
+sudo apparmor_parser -r /etc/apparmor.d/station-files
+ps -Z -C station-files
+```
+
+<Quiz>
+
+The option `-Z` of `ps` shows the profile of a process. The profile is loaded, but the output still says `unconfined`. Why?
+
+<Option feedback="If there were a mistake in the file, apparmor_parser would print an error.">The profile contains a mistake</Option>
+<Option correct>A profile is attached when a program starts, and this process was started before</Option>
+<Option feedback="A profile in complain mode is also shown by ps, with the word complain after its name.">`ps` does not show profiles in complain mode</Option>
+
+<Explain>
+
+The kernel looks for a profile at the moment of `exec`. So the service must be restarted once. After that, the process keeps its profile, and if you load a new version of the profile, it is valid immediately.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Watch what the program does
+
+Restart the service, wait a moment, and then send both requests again: the normal one, and the one with `..` in its path.
+
+```bash
+sudo systemctl restart station-files
+sleep 3
+U=http://127.0.0.1:8081
+curl -s $U/2027-01-12.csv | tail -n 1
+curl -s --path-as-is \
+  $U/../../../../etc/passwd | tail -n 1
+```
+
+Both still work, because the profile is in complain mode. But AppArmor has written down everything that is not in the profile:
+
+```console
+learner@gull:~$ sudo journalctl -k -g station-files -n 2
+[...] apparmor="ALLOWED" operation="open" [...]
+name="/etc/passwd" [...] requested_mask="r" [...]
+[...] apparmor="ALLOWED" operation="open" [...]
+name="/var/lib/station/readings/2027-01-12.csv" [...]
+```
+
+There is a program that turns such messages into rules. It is called `aa-logprof`. For each message, it proposes a rule, and you only have to press one key to accept it.
+
+<Quiz>
+
+`aa-logprof` proposes the two rules `/etc/passwd r,` and `/var/lib/station/readings/2027-01-12.csv r,`. You accept both. What is the result?
+
+<Option feedback="The first rule allows exactly the file that a stranger should not get.">A good profile, because it contains everything that the program needs</Option>
+<Option correct>A profile that allows the attack, and that forbids the readings of tomorrow</Option>
+<Option feedback="Both rules are correct in their form. AppArmor accepts them.">A profile with a syntax error</Option>
+
+<Explain>
+
+The journal only shows what has happened. It does not know what is right. The request for `/etc/passwd` was the attack, so it must not be in the profile. And the second rule is too narrow, because the file for tomorrow has another name. You have to decide these things yourself.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Finish the profile
+
+Now write the missing rule into `/etc/apparmor.d/station-files`, and switch from complain mode to enforce mode. For this, remove `flags=(complain)` from the first line.
+
+In the path of a rule, a star stands for any characters except `/`. Two stars also stand for `/`, so `/srv/**` means everything below `/srv`.
+
+After each change, load the profile again with `sudo apparmor_parser -r /etc/apparmor.d/station-files`.
+
+<TaskCheck
+  check="profile"
+  explain="The program still has its mistake, but the mistake is not dangerous any more. We have tried six different paths, and the kernel has refused each of them. The same profile also protects gull from mistakes in this program that nobody has found yet."
+>
+
+`station-files` gives out the readings of every day, and no other file. This is also true after a restart of gull. The program itself is not changed.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The rule needs the path of the directory with the readings, a star for the name of the file, the right to read, and a comma. The readings are in `/var/lib/station/readings`.</Hint>
+<Hint>If `apparmor_parser` prints a syntax error, look at the line before the one that it names. Usually, a comma is missing there.</Hint>
+<Hint>Write the line `/var/lib/station/readings/*.csv r,` above the closing bracket. Change the first line to `profile station-files /usr/local/bin/station-files {`. Then load the profile, and restart the service if you have not done this yet.</Hint>
+
+</Hints>
+
+Test it yourself before you use the check. The request for a reading should still work, and the request with `..` should give this answer:
+
+```text
+[Errno 13] Permission denied: '[...]/etc/passwd'
+```
+
+</Step>
+
+<Step>
+
+## What the profile can stop, and what it cannot
+
+You can start any command inside a profile, and see what it may do there. The program for this is `aa-exec`. In this example, root runs Python with the rules of `station-files`, and Python tries to open `/etc/shadow`:
+
+```console
+learner@gull:~$ sudo aa-exec -p station-files -- \
+    python3.13 -c 'open("/etc/shadow")'
+[...]
+PermissionError: [Errno 13] Permission denied: '/etc/shadow'
+```
+
+AppArmor works with the path of a file. This makes profiles easy to read, but it also has a disadvantage. We put two links with the ending `.csv` into the directory with the readings, and both lead to `/etc/hostname`:
+
+| Link | Answer of the service |
+|---|---|
+| Symbolic link | `Permission denied` |
+| Hard link | `gull` |
+
+<Quiz>
+
+Why does the hard link work?
+
+<Option feedback="The profile is in enforce mode the whole time. The request with the symbolic link was refused.">The profile was not in force at this moment</Option>
+<Option correct>A hard link is a second real name of the file, and this name fits the rule</Option>
+<Option feedback="AppArmor does not look at the owner of a file, unless the rule contains the word owner.">The file belongs to root</Option>
+
+<Explain>
+
+A symbolic link only points to another path, and AppArmor checks the path at its end. A hard link has no other path behind it, as you know from <See item="filesystem/inodes-and-links" />. To create one here, somebody needs write access to the directory, so this is not a problem on gull. SELinux does not have this gap, because it attaches a label to the file itself.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Other ways to limit a service">
+
+You have already limited services with systemd in <See item="systemd/service-sandboxing" />, for example with `ProtectSystem=` and `ProtectHome=`. These settings hide whole directories from a service. AppArmor is more precise, because it can name single files, and it is also valid for programs that are not started by systemd. You can use both at the same time.
+
+For a new service, begin with the settings of systemd, because they need only a few lines. Write a profile if a program is reachable for strangers or if it reads files from them.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- Permissions ask which user opens a file. AppArmor also asks which program does it, and its rules are valid for root too.
+- A profile in complain mode only writes messages. In enforce mode, everything that is not in the profile is forbidden.
+- Load a profile with `apparmor_parser -r`. A process gets its profile when it starts, so restart the service once.
+- If a program says `Permission denied` and the permissions are right, search for `DENIED` with `sudo journalctl -k`.
+- The journal shows what a program has done, but not what it should do. Decide about every rule yourself.
+
+</Recap>
+
+The next item is an article about SELinux, which solves the same problem in a different way. After that, you find out who has changed a file.
+
+</Step>
+
+</Lesson>

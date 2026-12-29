@@ -279,7 +279,7 @@ export const course: Course = {
       lessons: [
         { slug: "capabilities", title: "Capabilities: root in pieces", summary: "An old display asks on port 17 for the newest reading, but the service may not use this port. You learn that the power of root consists of 41 separate rights, and give the service exactly one of them.", minutes: 16, kind: "lab" },
         { slug: "pam", title: "PAM: how logins are checked", summary: "One wrong letter in one file, and sudo refuses everybody. You learn how Linux checks who somebody is, find a list of rules that accepts wrong passwords, and build a lock for accounts without locking yourself out.", minutes: 17, kind: "lab" },
-        { slug: "apparmor", title: "AppArmor: confining a program", summary: "See mandatory access control refuse what permissions allow, and write an AppArmor profile for the station collector.", minutes: 15, kind: "lab" },
+        { slug: "apparmor", title: "AppArmor: confining a program", summary: "A small service gives strangers files that it should never touch, and the permissions do not stop it. You write a profile that allows this program only what it needs, and test it with an attack.", minutes: 17, kind: "lab" },
         { slug: "selinux", title: "SELinux: labels, types and denials", summary: "On Fedora and Red Hat Enterprise Linux, SELinux decides what each program may do. This article explains how it works, how to read its messages, and how to solve the most common problems without turning it off.", minutes: 16, kind: "article" },
         { slug: "auditd", title: "Auditing with auditd", summary: "Record who changed a file and which programs ran, and search the audit log.", minutes: 13, kind: "lab" },
       ],

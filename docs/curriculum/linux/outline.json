@@ -1015,8 +1015,8 @@
         {
           "slug": "apparmor",
           "title": "AppArmor: confining a program",
-          "summary": "See mandatory access control refuse what permissions allow, and write an AppArmor profile for the station collector.",
-          "minutes": 15,
+          "summary": "A small service gives strangers files that it should never touch, and the permissions do not stop it. You write a profile that allows this program only what it needs, and test it with an attack.",
+          "minutes": 17,
           "kind": "lab",
           "hardware": false
         },
