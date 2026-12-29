@@ -87,7 +87,7 @@ function collect() {
     const px = parseFloat(style.fontSize);
     // Text that is switched off may be pale.
     const off = !!el.closest(":disabled,[aria-disabled=true],[data-disabled],[aria-hidden=true]");
-    found.push({ kind: "text", rect: box(rect), color: [r, g, b, a * opacity * (svg ? Number(style.fillOpacity) : 1)], large: px >= 24 || (px >= 18.6 && Number(style.fontWeight) >= 700), off, text: text.slice(0, 50), ...describe(el) });
+    found.push({ kind: "text", rect: box(rect), color: [r, g, b, a * opacity * (svg ? Number(style.fillOpacity) : 1)], large: px >= 24 || (px >= 18.6 && Number(style.fontWeight) >= 700), off, text: text.slice(0, 50), halo: svg && parseFloat(style.strokeWidth) >= 3 && style.paintOrder.startsWith("stroke") && parse(style.stroke)[3] > 0.9 ? parse(style.stroke).slice(0, 3) : undefined, ...describe(el) });
   }
 
   const paint = (el, css, extra, rect) => {
@@ -154,7 +154,7 @@ async function measure({ picture, found }) {
     let most = 0;
     let best = 0;
     for (const [key, n] of counts) if (n > most) [best, most] = [key, n];
-    const back = [best >> 16, (best >> 8) & 255, best & 255];
+    const back = thing.halo ?? [best >> 16, (best >> 8) & 255, best & 255];
     const [r, g, b, a] = thing.color;
     const front = [r, g, b].map((c, i) => Math.round(c * a + back[i] * (1 - a)));
     const hex = (c) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;

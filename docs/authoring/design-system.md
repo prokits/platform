@@ -11,7 +11,9 @@ something you handle rather than something you read. Colour beyond the blue alwa
 progress and right answers, and the hues tie what is drawn on a stage to its controls and readouts.
 The interactive stage is the one loud thing on any screen. Everything around it stays quiet.
 
-The course is designed light-first. A dark theme exists for people who switch to it; it is not the default.
+The course is designed light-first. A dark theme exists for people who switch to it; it is not the default,
+also not on a computer that is set to dark. The switch is in the header of every page and in the top bar of every
+lesson, article and lab (`ThemeToggle`). `@/lib/theme` keeps the choice, and paper is always printed light.
 
 ## Colour: tokens only
 
@@ -49,6 +51,18 @@ In canvas or three.js code, where classes do not reach, read the live values wit
 `panel-line`, `panel-ink`, `panel-ink-2`, `panel-cyan`, `panel-red`) as well as the ink, line and tone colours.
 
 Both themes must look right. Check your work in light **and** dark (`node scripts/shot.mjs <path> out.png --dark`).
+Four things go wrong in dark more than others:
+
+- **Blue words in a drawing.** `text-accent` is safe, but `fill-accent` and `var(--accent)` are the blue of a button, which
+  is too dark for words there. Use `fill-(--accent-ink)`, `var(--accent-ink)`, or `textVar(tone)` from `@/components/stage`.
+- **Words on a wall, a shelf or a crate.** These are light things in the dark theme, and walls are dark ones in the light
+  theme. Words on a wall take the colour of the page (`text-bg`, `var(--bg)`), never `panel-ink`.
+- **An empty track on a stage.** `sunken` cannot be told from `stage` in dark. Use `mat` there.
+- **A hole in the floor** is `--drop`, not the colour of the instrument panel.
+
+`pnpm check:themes` opens every page in both themes, measures the contrast of all words from the pixels, and lists what
+cannot be read and what vanishes in dark (`pnpm check:themes /learn/ssh --phone` for one chapter on a phone).
+`pnpm test:theme` tests the switch itself. Both need a running site: 3210 unless `SHOT_BASE` says otherwise.
 
 ## Type
 

@@ -37,7 +37,7 @@ async function check(title, run, options = {}) {
   const open = async (path) => {
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
-    page.on("console", (m) => m.type() === "error" && !/Failed to load resource|Failed to fetch|\/lab\/|Load failed|access control|NetworkError/.test(m.text()) && errors.push(m.text()));
+    page.on("console", (m) => m.type() === "error" && !/Failed to load resource|Failed to fetch|\/lab\/|Load failed|access control|NetworkError|NS_BINDING_ABORTED/.test(m.text()) && errors.push(m.text()));
     await page.goto(`${base}${path}`, { waitUntil: "load" });
     await page.getByRole("button", { name: /^Switch to the/ }).first().waitFor();
     return page;
