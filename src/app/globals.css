@@ -84,6 +84,8 @@
   --pad: #ffe9a6;
   --pad-done: #c8efd8;
   --tape: #1c2033;
+  /* a hole in the floor */
+  --drop: #111634;
   /* A map laid over the floor: cells that are blocked, and cells closed by growing them. Free floor stays the lightest. */
   --cell-blocked: rgb(21 26 48 / 0.34);
   --cell-grown: rgb(21 26 48 / 0.13);
@@ -123,7 +125,7 @@
 
     --ink: #eef1f7;
     --ink-2: #b9c0cf;
-    --ink-3: #8a92a6;
+    --ink-3: #8e96aa;
     --ink-4: #596074;
 
     --line: #252b37;
@@ -176,6 +178,7 @@
     --pad: #4b4016;
     --pad-done: #17402c;
     --tape: #04050a;
+    --drop: #04050a;
     --cell-blocked: rgb(0 0 0 / 0.62);
     --cell-grown: rgb(0 0 0 / 0.36);
     --cell-line: rgb(150 162 204 / 0.26);
@@ -185,11 +188,12 @@
     --dusk: rgb(4 6 12 / 0.4);
     --lamp-light: #ffd45c;
     --scene-shadow: rgb(0 0 0 / 0.42);
-    --panel: #0a0d1f;
-    --panel-raised: #141a38;
-    --panel-line: #262e57;
+    /* Lighter than the page here, or the panel's edge would be lost. */
+    --panel: #171e42;
+    --panel-raised: #222a54;
+    --panel-line: #323c72;
     --panel-ink: #f2f4ff;
-    --panel-ink-2: #98a2cf;
+    --panel-ink-2: #a3acd6;
     --panel-cyan: #52d6ea;
     --panel-red: #ff7a86;
 

@@ -143,7 +143,7 @@ const MiniRoom = memo(function MiniRoom({ world, at }: { world: World; at?: { x:
         const y = -drop.y - drop.h / 2;
         return (
           <g key={i}>
-            <rect x={x} y={y} width={drop.w} height={drop.h} fill="var(--panel)" />
+            <rect x={x} y={y} width={drop.w} height={drop.h} fill="var(--drop)" />
             {[1, 2].map((k) =>
               wide ? <rect key={k} x={x} y={y + (k * drop.h) / 3 - 0.02} width={drop.w} height={0.04} fill="var(--panel-ink-2)" /> : <rect key={k} x={x + (k * drop.w) / 3 - 0.02} y={y} width={0.04} height={drop.h} fill="var(--panel-ink-2)" />,
             )}

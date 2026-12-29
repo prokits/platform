@@ -74,7 +74,7 @@ function Picture({ way, port }: { way: Way; port: Port }) {
       ))}
       <line x1={`${from}%`} x2={`${x}%`} y1={TUNNEL} y2={TUNNEL} className="stroke-accent" strokeWidth={10} strokeLinecap="round" />
       <svg x="32.5%" y={TUNNEL} overflow="visible">
-        <text textAnchor="middle" y={-12} className="fill-accent text-[13px] font-bold">SSH</text>
+        <text textAnchor="middle" y={-12} className="fill-(--accent-ink) text-[13px] font-bold">SSH</text>
         <path d={right ? "M-3-3.5 3 0-3 3.5" : "M3-3.5-3 0 3 3.5"} className="fill-none stroke-surface" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       <g className={last}>

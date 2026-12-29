@@ -34,7 +34,7 @@ const NAMES = [
   "mat-edge",
   "scene-shadow",
   "lamp-light",
-  // the dark instrument panel, the same in both themes
+  // the instrument panel, dark in both themes
   "panel",
   "panel-raised",
   "panel-line",

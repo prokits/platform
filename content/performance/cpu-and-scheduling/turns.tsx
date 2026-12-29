@@ -59,7 +59,7 @@ export function Turns() {
         </div>
         <div className="grid gap-3 border-t-2 border-line bg-stage p-4">
           <p className="font-bold">Who had the processor</p>
-          <div className="flex h-8 gap-px overflow-hidden rounded-md bg-sunken" aria-hidden>
+          <div className="flex h-8 gap-px overflow-hidden rounded-md bg-mat" aria-hidden>
             {order.slice(-SHOWN).map((who, i) => <span key={i} className={cn("h-full", colours[who])} style={{ width: `calc(${100 / SHOWN}% - 1px)` }} />)}
           </div>
           <div className="flex flex-wrap gap-2">

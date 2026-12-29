@@ -122,7 +122,7 @@ function Chart({ width, height, rounds, total, keep, pop, look, now, onLook }: {
           ))}
         <line x1={m.left} x2={width - m.right} y1={bottom} y2={bottom} stroke="var(--line-strong)" strokeWidth={1.5} />
         {Array.from({ length: total }, (_, i) => (
-          <text key={i} x={x(i)} y={height - 7} textAnchor="middle" className={cn("tabular text-2xs font-semibold", i === look ? "fill-accent" : "fill-ink-3")}>
+          <text key={i} x={x(i)} y={height - 7} textAnchor="middle" className={cn("tabular text-2xs font-semibold", i === look ? "fill-(--accent-ink)" : "fill-ink-3")}>
             {i + 1}
           </text>
         ))}

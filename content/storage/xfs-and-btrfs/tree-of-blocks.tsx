@@ -84,7 +84,7 @@ function Tree({ state, choose }: { state: State; choose: (content: number) => vo
       {files.map((name, i) => <Words key={name} lines={[name]} x={[90, 270][i]} y={226} size={13} fill="var(--ink)" mono />)}
       {!kept || kept[0] === now[0]
         ? <Words lines={[kept ? "current state and snapshot" : "current state"]} x={180} y={20} size={13} fill="var(--ink)" />
-        : <><Words lines={["current state"]} x={155} y={20} size={13} fill="var(--accent)" anchor="end" /><Words lines={["snapshot"]} x={205} y={20} size={13} fill="var(--violet)" anchor="start" /></>}
+        : <><Words lines={["current state"]} x={155} y={20} size={13} fill="var(--accent-ink)" anchor="end" /><Words lines={["snapshot"]} x={205} y={20} size={13} fill="var(--violet)" anchor="start" /></>}
       {at.flatMap(({ y }, i) => [...new Set([now[i], ...(kept ? [kept[i]] : [])])].map((place) => {
         const look = looks[whose(state, place) ?? "now"];
         const left = x(i, place) - 19;

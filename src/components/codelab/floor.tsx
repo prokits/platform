@@ -51,7 +51,7 @@ export function Drops({ world }: { world: SimWorld }) {
         const fits = Math.max(width, height) >= name.length * 7.2 + 8 && Math.min(width, height) >= 16;
         return (
           <g key={i}>
-            <rect x={x} y={y} width={width} height={height} fill="var(--panel)" />
+            <rect x={x} y={y} width={width} height={height} fill="var(--drop)" />
             <rect x={x} y={y} width={width} height={height} fill={`url(#hatch-${id})`} opacity={0.9} />
             {/* The lip of the first step: a pale strip just inside the edge, and the edge itself drawn hard. */}
             <g fill="var(--panel-ink-2)" opacity={0.85}>
@@ -74,7 +74,7 @@ export function Drops({ world }: { world: SimWorld }) {
                 textAnchor="middle"
                 dominantBaseline="central"
                 fill="var(--panel-ink)"
-                stroke="var(--panel)"
+                stroke="var(--drop)"
                 strokeWidth={4}
                 paintOrder="stroke"
                 className="pointer-events-none text-xs font-bold"

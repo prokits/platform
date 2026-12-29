@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { textVar } from "@/components/stage";
 import { cn } from "@/lib/cn";
 import type { Px } from "./labels";
 
@@ -13,7 +14,7 @@ export function PxLabel({ at, tone = "ink", italic, children }: { at: Px | undef
       y={at.y}
       textAnchor="middle"
       dominantBaseline="central"
-      fill={`var(--${tone})`}
+      fill={textVar(tone)}
       stroke="var(--mat)"
       strokeWidth={4.5}
       strokeLinejoin="round"
