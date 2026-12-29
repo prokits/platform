@@ -1135,8 +1135,8 @@
         {
           "slug": "troubleshooting-method",
           "title": "A method for when things break",
-          "summary": "Six steps from symptom to fix and write-up, and two famous investigations that started from tiny clues.",
-          "minutes": 14,
+          "summary": "Six steps that lead you from a complaint to the reason, and three true stories that began with a small number.",
+          "minutes": 20,
           "kind": "lesson",
           "hardware": false
         },
