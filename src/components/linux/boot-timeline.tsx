@@ -115,7 +115,7 @@ function Timeline({ target, gate }: { target: string; gate: boolean }) {
         caption={
           <>
             {phase === "failed" && `${machineFailed} `}
-            Seconds since the kernel began. Orange: each of these could begin only when the one before it was ready. Reading a start takes gull a few seconds.
+            The numbers are seconds since the kernel was started. Each orange unit could only begin when the unit before it was ready. gull needs a few seconds to read the data of its last start.
           </>
         }
       >

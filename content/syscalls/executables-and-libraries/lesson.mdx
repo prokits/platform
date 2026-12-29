@@ -1,0 +1,343 @@
+import { LibrarySearch } from "./library-search";
+
+<Lesson machine>
+
+<Step>
+
+Tomas has copied four small programs to gull, into the directory `~/programs`. All of them have the permission to be executed, but none of them starts. Try each of them:
+
+```console
+learner@gull:~$ cd ~/programs
+learner@gull:~/programs$ ./forecast
+-bash: ./forecast: cannot execute: required file not found
+learner@gull:~/programs$ ./report.sh
+-bash: ./report.sh: cannot execute: required file not found
+learner@gull:~/programs$ ./wind-arm64
+-bash: ./wind-arm64: cannot execute binary file: Exec format error
+learner@gull:~/programs$ ./wind
+./wind: error while loading shared libraries: libunits.so: cannot open shared object file: No such file or directory
+```
+
+You will probably meet all four problems at some point: after you have downloaded a program, after you have edited a script on another computer, or after an update. In this lesson, you find the reason for each of them. To do this, you look at what happens between the moment when you press Enter and the first instruction of a program.
+
+<Quiz>
+
+`ls -l forecast` shows that the file exists. But the message says that a file was not found. What does this mean?
+
+<Option feedback="The shell passes the name to the kernel without any change, and the kernel has found this file.">The shell has looked for the program in the wrong directory</Option>
+<Option correct>The program needs another file to start, and this other file is missing</Option>
+<Option feedback="Then the message would be Permission denied.">You do not have the permission to execute the program</Option>
+
+<Explain>
+
+The word `required` in the message is important. Older versions of the shell only print `No such file or directory` in this situation, and this confuses many people. In the next steps, you find out which file is missing.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How the kernel recognises a program
+
+When you start a program, the shell calls `execve` with the name of the file. The kernel opens this file, and looks at its first bytes to find out what it is. The name does not matter, and an ending like `.sh` does not matter either.
+
+Look at the first 16 bytes of `wind` as hexadecimal numbers:
+
+<AnnotatedOutput
+  prompt="learner@gull:~/programs$"
+  command="od -A d -t x1z -N 16 wind"
+  output={`0000000 «magic:7f 45 4c 46» «bits:01» «order:01» 01 00 00 [...]`}
+  parts={{
+    magic: { label: "Format", note: "The byte 7f and the letters `ELF`. All compiled programs on Linux begin like this. ELF stands for executable and linkable format." },
+    bits: { label: "Bits", note: "`01` stands for a 32-bit program, and `02` for a 64-bit program." },
+    order: { label: "Byte order", note: "`01` means that the smallest part of a number comes first, as on every PC." },
+  }}
+/>
+
+A little later in the file, there is a number for the processor for which the program was compiled. The command `file` reads all of this for you, and prints it in words:
+
+```bash
+file wind wind-arm64
+```
+
+<MachineAnswer compute="machine" kind="text" hint="Look at the line for `wind-arm64`. The name of the processor is in the second part of the description, after the number of bits.">
+
+For which kind of processor was `wind-arm64` compiled?
+
+</MachineAnswer>
+
+This solves the first problem. `Exec format error` means that the kernel cannot do anything with this file. In most cases, somebody has downloaded a program for a different processor. You can only get the right version of it.
+
+</Step>
+
+<Step>
+
+## The interpreter of a script
+
+A script does not begin with `ELF`, but with the two characters `#!`. The kernel reads the rest of this first line as the name of an interpreter, and starts this program instead. The script becomes its argument. You know this from <See item="bash/first-scripts" />.
+
+The first line of `report.sh` looks correct in an editor. But `od -c` shows you every single character, also the invisible ones:
+
+```console
+learner@gull:~/programs$ head -n 1 report.sh | od -An -c
+   #   !   /   b   i   n   /   b   a   s   h  \r  \n
+```
+
+Before the end of the line `\n`, there is a second special character, `\r`. Windows ends each line with both characters, and Linux only with `\n`. Somebody has edited this script on Windows. So for the kernel, the interpreter is called `/bin/bash\r`, and there is no file with this name.
+
+The following command removes the character from the end of each line. You know `sed` from <See item="text-processing/sed-and-awk" />:
+
+```bash
+sed -i 's/\r$//' report.sh
+./report.sh
+```
+
+<Quiz>
+
+Which command would have shown you this problem immediately?
+
+<Option feedback="cat sends the character to the terminal, and the terminal only moves its cursor to the beginning of the line. You do not see anything.">`cat report.sh`</Option>
+<Option correct>`file report.sh`</Option>
+<Option feedback="The permissions are correct. The problem is in the contents of the file.">`ls -l report.sh`</Option>
+
+<Explain>
+
+Before the repair, `file` described the script as `ASCII text executable, with CRLF line terminators`. CR and LF are the names of the characters `\r` and `\n`. So it is worth running `file` whenever a program does not start.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A compiled program has an interpreter too
+
+`report.sh` could not start because its interpreter was missing. The program `forecast` has exactly the same problem, although it is not a script. The command `readelf` shows what is inside an ELF file, and its option `-l` prints how the program should be loaded. Compare `forecast` with `wind`, and then look at which of these files exist:
+
+```bash
+readelf -l forecast | grep interpreter
+readelf -l wind | grep interpreter
+ls /lib/ld-linux.so*
+```
+
+```console
+[Requesting program interpreter: /lib/ld-linux.so.9]
+[Requesting program interpreter: /lib/ld-linux.so.2]
+/lib/ld-linux.so.2
+```
+
+The first line is from `forecast`, the second one from `wind`, and the third one is the only file that exists.
+
+So most compiled programs also name an interpreter. It is called the **loader**, or dynamic linker, and on gull, it is the file `/lib/ld-linux.so.2`. The kernel loads your program and the loader into memory, and then it starts the loader first. The loader prepares everything, and only after that, it jumps to the beginning of your program.
+
+`forecast` asks for a loader with the number 9, and there is no such file on gull. In real life, you see this when a program was built for a distribution that uses another C library. This library has its own loader with its own name, so such a program does not start on Debian.
+
+<Quiz>
+
+What is the right way to repair `forecast`?
+
+<Option feedback="A link with this name would lead to a different loader than the one for which the program was built. This may work by chance, or the program may crash in a strange way.">Create the missing file as a link to `/lib/ld-linux.so.2`</Option>
+<Option correct>Compile the program on gull, or get the version for Debian</Option>
+<Option feedback="The file is already executable, and the kernel has started to load it.">Set the execute permission with `chmod +x`</Option>
+
+<Explain>
+
+The source code is in `source/forecast.c`. With `gcc -o forecast source/forecast.c`, you get a program that asks for the correct loader. Try it if you want to.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What the loader does
+
+The last program, `wind`, does start. Its message comes from the loader, and it says that a **shared library** is missing. A library is a collection of functions that many programs use. For example, almost every program uses the C library, `libc.so.6`, which contains `printf` and `malloc`. The ending `.so` stands for shared object.
+
+The program only contains the names of its libraries. At each start, the loader has to find the files. The command `ldd` shows you the result of this search:
+
+<AnnotatedOutput
+  prompt="learner@gull:~/programs$"
+  command="ldd wind"
+  output={`	«name:libunits.so» => «bad:not found»
+	«name:libc.so.6» => «path:/lib/i386-linux-gnu/libc.so.6» [...]
+	[...]`}
+  parts={{
+    name: { label: "Name", note: "The name of the library as the program knows it." },
+    bad: { label: "Missing", note: "The loader has not found any file with this name." },
+    path: { label: "File", note: "The file that the loader has chosen for this name." },
+  }}
+/>
+
+(The other lines are the loader itself, and a small library from the kernel.)
+
+`libunits.so` contains the function that converts metres per second to knots. The file is on gull, in `~/programs/lib`. But the loader does not search there.
+
+<MachineAnswer compute="libraries" hint="Run `objdump -p /usr/sbin/nginx | grep NEEDED`, and count the lines. This is the list in the program itself. `ldd` also shows the libraries that these libraries need.">
+
+`nginx` needs several libraries. The command `objdump -p FILE` prints what is written in a program, and its lines with `NEEDED` contain the names of the libraries. How many does `/usr/sbin/nginx` name?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Where the loader searches
+
+The loader looks in several places, always in the same order, and it takes the first library that it finds. Change the settings below, and find out when `wind` can start:
+
+<LibrarySearch />
+
+The third place needs an explanation. The loader does not search through all directories of the system, because this would take too long at each start. Instead, it reads a list, `/etc/ld.so.cache`. The command `ldconfig` creates this list from the directories in `/etc/ld.so.conf.d`, and `/usr/local/lib` is one of them. So a library that you copy there is only found after you have run `ldconfig`. When `apt` installs a library, it does this for you.
+
+If you want to watch the real loader during its search, set the variable `LD_DEBUG`:
+
+```bash
+LD_DEBUG=libs ./wind
+```
+
+</Step>
+
+<Step>
+
+## Repair the last program
+
+There are three common ways to repair a program that does not find its library:
+
+- **`LD_LIBRARY_PATH=lib ./wind`** sets the variable for one single start. This is good for a test. Do not set it for your whole session, because then all other programs also look into this directory first.
+- **Copy the library into `/usr/local/lib` and run `ldconfig`.** This is the usual way if you install a program for all users.
+- **Build the program again with `-Wl,-rpath,'$ORIGIN/lib'`.** This writes the path into the program itself. `$ORIGIN` stands for the directory of the program, so you can move the whole directory to another place.
+
+<TaskCheck lab="wind">
+
+`./wind 10` works without the variable `LD_LIBRARY_PATH`, and from every directory.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>First test whether the library itself is fine: `LD_LIBRARY_PATH=lib ./wind 10` should print the result.</Hint>
+
+<Hint>If you have copied the library, and the loader still does not find it, the list of the loader is older than your copy.</Hint>
+
+<Hint>
+
+These two commands copy the library and create the list of the loader again:
+
+```bash
+sudo cp ~/programs/lib/libunits.so /usr/local/lib/
+sudo ldconfig
+```
+
+After that, `ldd wind` shows `/usr/local/lib/libunits.so`. If you prefer the other way, build the program again in `~/programs`:
+
+```bash
+gcc -o wind source/wind.c -Llib -lunits \
+  -Wl,-rpath,'$ORIGIN/lib'
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Why programs share their libraries
+
+It would be simpler if each program contained everything that it needs. This is possible, and it is called a static program. If you build `forecast` in this way, with the option `-static`, the file has 656 kB instead of 14 kB. But the size is not the most important reason for shared libraries:
+
+- **They save memory.** At the moment, about 20 processes on gull use the C library, and its code is in memory only once.
+- **They can be repaired in one place.** In 2014, a serious mistake was found in the library OpenSSL. {/* F-A17 */} You read about it in <See item="packages/heartbleed-and-xz" />. Every distribution only had to replace this one library, and not every program that uses it.
+
+But the second point has a condition: a running program continues to use the old library, until it is started again. This is why a security update may ask you to restart some services.
+
+<Quiz>
+
+You have installed an update of `libssl`, and `nginx` has been running since last week. Which version of the library does `nginx` use?
+
+<Option feedback="The loader does its work only once, at the start of the program.">The new one, because the file on the disk has been replaced</Option>
+<Option correct>The old one, until you restart `nginx`</Option>
+<Option feedback="A program keeps everything that it has loaded. It continues to work without a break.">None, because the old file was deleted</Option>
+
+<Explain>
+
+`apt` puts a new file in the place of the old one. The old file has no name any more, but `nginx` still uses it, so the kernel keeps it. This is the same rule that you know from deleted logs. You can find such programs with `sudo lsof | grep 'DEL.*lib'`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A library that lies
+
+The variable `LD_PRELOAD` names a library that the loader should load before all others. If it contains a function with the same name as one in the C library, the program uses this one. The file `source/fake.c` contains such a function. `geteuid` should return the number of the current user, and this version always returns 0, the number of root:
+
+```bash
+gcc -shared -o fake.so source/fake.c
+LD_PRELOAD=./fake.so whoami
+LD_PRELOAD=./fake.so cat /etc/shadow
+```
+
+The first command prints `root`. But the second one says `Permission denied`.
+
+<Quiz>
+
+Why can you not read `/etc/shadow`, although `whoami` says that you are root?
+
+<Option feedback="The variable works for every program that uses the loader, and cat is one of them. But cat does not decide who may read the file.">Because `LD_PRELOAD` does not work with `cat`</Option>
+<Option correct>Because the kernel decides about the access, and it does not ask the library</Option>
+<Option feedback="No password is needed to be root. The only thing that counts is the user number that the kernel has stored for the process.">Because root would also need a password for this file</Option>
+
+<Explain>
+
+The library runs in user mode, as a part of the program. So it can only deceive the program itself. The kernel stores the user of each process in its own memory, and no library can change it there. This is the border that you met in <See item="syscalls/system-calls" />.
+
+</Explain>
+
+</Quiz>
+
+This trick has useful applications. For example, some tools use it to find mistakes in the way a program uses its memory. For programs with the setuid bit, such as `sudo`, the loader ignores `LD_PRELOAD` and `LD_LIBRARY_PATH`. Otherwise, everybody could load their own code into a program that runs with the rights of root.
+
+</Step>
+
+<Step>
+
+## Summary
+
+This table contains all the messages of this lesson. In each case, the first command to run is `file`:
+
+| Message | Reason | What you can do |
+|---|---|---|
+| `Exec format error` | The program is for another processor, or it is not a program | Get the right version |
+| `required file not found` | The interpreter in the first line of a script, or the loader of a program, does not exist | Look at it with `head -n 1` or `readelf -l` |
+| `cannot open shared object file` | The loader has not found a library | Look at it with `ldd`, then install the library |
+| `command not found` | The shell has not found any file with this name | Check the name and `PATH` |
+
+<Recap>
+
+- The kernel looks at the first bytes of a file to decide how to start it: `ELF` for a compiled program, and `#!` for a script.
+- A script and most compiled programs have an interpreter. For a compiled program, this is the loader.
+- The loader finds the shared libraries at each start. It looks into `LD_LIBRARY_PATH`, into a path in the program, and into the list that `ldconfig` creates.
+- A running program uses the old version of a library until you restart it.
+- Only use `ldd` for programs that you trust, because it may start the program. `objdump -p` only reads the file.
+
+</Recap>
+
+The loader and the kernel put a program into memory piece by piece. In the next chapter, you look at this memory: how much a program really needs, and what happens if there is not enough of it.
+
+</Step>
+
+</Lesson>

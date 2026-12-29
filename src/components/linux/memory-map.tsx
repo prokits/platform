@@ -9,13 +9,13 @@ import { Gate, labControls, machineFailed, useReading } from "./room/shared";
 
 /** `full` for pages of its own, `half` for those that others have too. Both are written out for Tailwind. */
 const kinds: Record<Kind, { name: string; full: string; half: string; says: string }> = {
-  stack: { name: "Stack", full: "bg-ink-2", half: "bg-ink-2/40", says: "The variables of the functions that are running, and where each goes back to. It grows downwards when it needs more." },
-  kernel: { name: "From the kernel", full: "bg-ink-3", half: "bg-ink-3/40", says: "A few pages that the kernel puts into every process. With them a program can read the clock without a system call." },
-  library: { name: "Libraries", full: "bg-cyan", half: "bg-cyan/40", says: "The files that the loader has mapped. Their instructions are in memory once, for everybody who uses them." },
-  file: { name: "Other files", full: "bg-orange", half: "bg-orange/40", says: "Files that the program reads as if they were memory. A page of them is read from the disk when it is first touched." },
-  fresh: { name: "Memory on request", full: "bg-violet", half: "bg-violet/40", says: "What the program has asked for with mmap. A large malloc ends here. Behind a page that nobody has written to there is nothing yet." },
-  heap: { name: "Heap", full: "bg-green", half: "bg-green/40", says: "What malloc gives out in small pieces. It grows upwards, with brk." },
-  program: { name: "The program", full: "bg-accent", half: "bg-accent/40", says: "The file itself: its instructions, its constants and its variables, each with rights of its own." },
+  stack: { name: "Stack", full: "bg-ink-2", half: "bg-ink-2/40", says: "The variables of the functions that are running at the moment. The stack grows downwards when the program needs more of it." },
+  kernel: { name: "From the kernel", full: "bg-ink-3", half: "bg-ink-3/40", says: "A few pages that the kernel adds to every process. With their help, a program can read the clock without a system call." },
+  library: { name: "Libraries", full: "bg-cyan", half: "bg-cyan/40", says: "The shared libraries that the loader has found. The instructions of a library are in memory only once, and all processes use the same copy." },
+  file: { name: "Other files", full: "bg-orange", half: "bg-orange/40", says: "Files that the program reads as if they were memory. Each page is read from the disk when the program uses it for the first time." },
+  fresh: { name: "Memory on request", full: "bg-violet", half: "bg-violet/40", says: "Memory that the program has requested with mmap. A large malloc uses it too. A page to which nobody has written does not need any real memory yet." },
+  heap: { name: "Heap", full: "bg-green", half: "bg-green/40", says: "Memory for small pieces of data. malloc takes them from here. The heap grows upwards when the program needs more of it." },
+  program: { name: "The program", full: "bg-accent", half: "bg-accent/40", says: "The file of the program itself: its instructions, its constants and its variables. Each part has its own permissions." },
 };
 const GB = 1024 ** 3;
 
@@ -198,7 +198,7 @@ export function MemoryMap({ process = "bash", gate = false }: Props) {
         waiting={live !== null && latest!.input !== wanted}
         pick={(pid) => setPicked({ run, pid })}
         gate={gate}
-        caption={live ? "Read from /proc/PID/smaps. Your own programs come first." : phase === "failed" ? machineFailed : "A recorded example. With the machine running it shows your own processes."}
+        caption={live ? "Read from the file /proc/PID/smaps. Your own programs come first." : phase === "failed" ? machineFailed : "A recorded example. With the machine running it shows your own processes."}
       />
     </div>
   );

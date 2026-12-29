@@ -1,0 +1,351 @@
+import { OpenFiles } from "./open-files";
+
+<Lesson machine>
+
+<Step>
+
+On a server, a log sometimes grows until the disk is almost full. Many administrators then empty the file with `: > log`, while the service continues to write into it. This often goes wrong in a strange way. Try it in a small version, in the directory `~/fd`.
+
+First, open a file for writing with the file descriptor 3, and write a line into it. Your shell takes the part of the service here. Then empty the file, and write one more line:
+
+```bash
+cd ~/fd
+exec 3> log
+echo first >&3
+: > log
+echo second >&3
+ls -l log
+```
+
+`exec 3> log` opens the file `log` and keeps it open as number 3, and `: > log` empties it. So the file should contain only the word `second` and the end of the line. These are 7 bytes. But `ls -l` shows 13 bytes.
+
+The command `od -c` prints every single byte of a file. The option `-An` leaves out the line numbers:
+
+```console
+learner@gull:~/fd$ od -An -c log
+  \0  \0  \0  \0  \0  \0   s   e   c   o   n   d  \n
+```
+
+In front of the word, there are six bytes with the value zero, exactly as many as the first line had.
+
+<Quiz>
+
+Why does the second line not begin at the start of the file?
+
+<Option feedback="The file was really empty for a moment. You can check this with ls -l directly after the command.">The command `: > log` did not work while the file was open</Option>
+<Option correct>Something still remembers that the next line belongs at position 6</Option>
+<Option feedback="echo only passes its text on. It does not know which file is behind the number 3.">The command `echo` always adds some empty bytes</Option>
+
+<Explain>
+
+The shell had already written six bytes, so its next line belonged at position 6. Emptying the file did not change this position. In this lesson, you find out where this position is stored, and why a real log needs `>>`.
+
+</Explain>
+
+</Quiz>
+
+Close the file again with `exec 3>&-`.
+
+</Step>
+
+<Step>
+
+## What is behind a file descriptor
+
+A file descriptor is only a small number. The position is not stored in the number, and it is not stored in the file. Between them, the kernel keeps a third thing: the **open file**. So there are three levels:
+
+1. **The file descriptor** is a number that belongs to one process. It points to an open file.
+2. **The open file** is an entry in the memory of the kernel. It stores the position, and whether the file is open for reading or for writing. The kernel creates a new one each time a program opens a file.
+3. **The inode** is the file on the disk, with its owner, its permissions and its contents. You know it from <See item="filesystem/inodes-and-links" />.
+
+You can look at all three for your own shell. `$$` is the PID of the shell, and the directory `/proc/PID/fd` contains one link for each of its descriptors:
+
+```bash
+exec 3< names
+ls -l /proc/$$/fd
+read -u 3 name
+cat /proc/$$/fdinfo/3
+```
+
+`read -u 3 name` reads one line from the descriptor 3 into the variable `name`. The file `fdinfo/3` then shows what the kernel has stored about the open file:
+
+<AnnotatedOutput
+  command="cat /proc/$$/fdinfo/3"
+  prompt="learner@gull:~/fd$"
+  output={`pos:	«pos:6»
+flags:	«flags:0100000»
+mnt_id:	25
+ino:	«ino:37117»`}
+  parts={{
+    pos: { label: "Position", note: "The next read begins at byte 6, after the line `amara`." },
+    flags: { label: "Mode", note: "How the file was opened, as an octal number. This one stands for reading." },
+    ino: { label: "Inode", note: "The number of the inode. `ls -i names` prints the same number." },
+  }}
+/>
+
+<MachineAnswer compute="position" hint="Read the second line with `read -u 3 name`, and then look at `pos` in `/proc/$$/fdinfo/3`.">
+
+Read one more line from the descriptor 3. Which position does the kernel show now?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Opened twice, or copied
+
+A process can open the same file twice. It can also make a copy of a descriptor, with `exec 5<&3`. The results look similar, but they are different: if you open the file again, the kernel creates a second open file with its own position. If you copy a descriptor, both numbers point to the same open file.
+
+Try both here. Open the file `names`, copy one of the descriptors, and then read lines with different numbers:
+
+<OpenFiles />
+
+You can do the same in the terminal, and look at the positions with `grep pos /proc/$$/fdinfo/[345]`.
+
+This is why `> out.txt 2>&1` works, which you know from <See item="text-processing/streams-and-redirection" />. The descriptor 2 becomes a copy of 1, so both use one position, and the errors are written behind the normal output. With `> out.txt 2> out.txt`, the file would be opened twice, and each of them would overwrite the text of the other one.
+
+</Step>
+
+<Step>
+
+## A child process shares the open files
+
+When the shell starts a command, it makes a copy of itself with `fork`. The copy gets the same descriptors, and they point to the same open files. So a command that reads from a file also moves the position for the shell that has started it.
+
+This is the reason for an error that many people make in their scripts. The following loop should print all four names of the file. The command `cat > /dev/null` stands for a command that reads its standard input:
+
+```console
+learner@gull:~/fd$ while read name; do
+>   echo "user $name"
+>   cat > /dev/null
+> done < names
+user amara
+```
+
+<Quiz>
+
+Why does the loop end after the first name?
+
+<Option feedback="An error would be visible, and a loop does not end because of an error in one of its commands.">The command `cat` has failed, and this has ended the loop</Option>
+<Option correct>`cat` has read the rest of the file, so nothing was left for `read`</Option>
+<Option feedback="read takes exactly one line each time. After the first line, the position was at the second name.">`read` has read the whole file at once</Option>
+
+<Explain>
+
+The standard input of the loop is the file `names`, and `cat` has inherited it. `cat` reads until the end of the file. After that, the shared position is at the end, and the next `read` finds nothing.
+
+</Explain>
+
+</Quiz>
+
+The command `ssh` also reads its standard input. So a loop that logs in to several servers ends after the first one. The solution is to give the command another standard input:
+
+```bash
+while read name; do
+  echo "user $name"
+  cat > /dev/null < /dev/null
+done < names
+```
+
+For `ssh`, you can also use the option `-n`, which does the same.
+
+</Step>
+
+<Step>
+
+## Why logs are opened with `>>`
+
+Go back to the log from the beginning. This time, open it with `>>`:
+
+```console
+learner@gull:~/fd$ rm log
+learner@gull:~/fd$ exec 3>> log
+learner@gull:~/fd$ echo first >&3
+learner@gull:~/fd$ : > log
+learner@gull:~/fd$ echo second >&3
+learner@gull:~/fd$ od -An -c log
+   s   e   c   o   n   d  \n
+```
+
+Now the second line is at the beginning, and there are no empty bytes. With `>>`, the shell passes the flag `O_APPEND` to the kernel. This flag is stored in the open file, and it tells the kernel to go to the end of the file before every single write.
+
+So every program that writes a log should open it in this way. You can then empty the log at any time. And if two programs write into the same log, they do not overwrite the lines of each other.
+
+<Quiz>
+
+`logrotate` has an option `copytruncate`: it makes a copy of the log, and then empties the original while the service continues to write. When is this a problem?
+
+<Option correct>If the service has opened its log without `O_APPEND`</Option>
+<Option feedback="With O_APPEND, the kernel looks for the end of the file at each write. After the log was emptied, this is the position 0.">If the service has opened its log with `O_APPEND`</Option>
+<Option feedback="An open file does not prevent another program from emptying it. You have done this yourself at the beginning.">If the service has opened its log at all</Option>
+
+<Explain>
+
+Such a service would continue at its old position, and the log would immediately have its old size again. Because the zeros do not need any space on the disk, `du` shows a small file, and `ls -l` shows a very large one. If you ever see this, you know the reason.
+
+</Explain>
+
+</Quiz>
+
+Close the file with `exec 3>&-`.
+
+</Step>
+
+<Step>
+
+## Too many open files
+
+Each process may only have a limited number of open files. If a program opens files again and again, and never closes them, it reaches this limit at some point. This mistake is called a **leak**, and it is common, because the program works well at first.
+
+There is such a service on gull. `tide-feed` writes the height of the tide into the log `/var/log/tide/tide.log`, once a second. Look at its last message:
+
+```bash
+sudo journalctl -u tide-feed -n 1 -o cat
+```
+
+It prints this error, which names the script, the line in it, and the log:
+
+```console
+/usr/local/bin/tide-feed: line 19:
+/var/log/tide/tide.log: Too many open files
+```
+
+The service is still running, but it does not write anything into its log any more. The command `lsof` lists the open files of a process. Its name stands for list open files:
+
+```bash
+pid=$(systemctl show -p MainPID --value tide-feed)
+sudo lsof -p $pid | tail -n 4
+```
+
+<AnnotatedOutput
+  prompt="learner@gull:~$"
+  command="sudo lsof -p $pid | tail -n 4"
+  output={`tide-feed [...]  «fd:61»«mode:w»  «type:REG»  [...]  «name:/var/log/tide/tide.log»
+tide-feed [...]  «fd:62»«mode:w»  «type:REG»  [...]  «name:/var/log/tide/tide.log»
+tide-feed [...]  «fd:63»«mode:r»  «type:REG»  [...]  «name:/usr/local/bin/tide-feed»`}
+  parts={{
+    fd: { label: "Number", note: "The file descriptor." },
+    mode: { label: "Mode", note: "`r` stands for reading, `w` for writing, and `u` for both." },
+    type: { label: "Type", note: "`REG` is a regular file. `DIR` is a directory, and `unix`, `IPv4` and `IPv6` are sockets." },
+    name: { label: "Name", note: "The file, or the address of the connection." },
+  }}
+/>
+
+The same log appears in this list about sixty times.
+
+<MachineAnswer compute="limit" hint="The file `/proc/PID/limits` contains all limits of a process. Run `grep 'open files' /proc/$pid/limits`. The first number is the one that counts.">
+
+How many files may `tide-feed` have open at the same time?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Repair the leak
+
+Most people first raise the limit, or restart the service every night. Both only delay the problem, because the program still opens one file for each line. The mistake is in the program itself. It is a short script, so you can repair it.
+
+Read it with `cat /usr/local/bin/tide-feed`. The function `add` writes one line into the log:
+
+```bash
+add() {
+  local out
+  exec {out}>> "$log" || return
+  echo "$1" >&"$out"
+}
+```
+
+With `{out}`, the shell chooses a free number itself, and stores it in the variable `out`. This works well for one line. But nothing closes this descriptor afterwards.
+
+<TaskCheck lab="leak">
+
+Change the script so that the service runs for as long as you want with only a few open files. It should add its lines to the same log, and the limit of 64 should stay.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>You have closed a descriptor in this lesson before, with `exec 3>&-`. With a variable, the same command is `exec {out}>&-`. Where does it belong?</Hint>
+
+<Hint>You can also avoid the descriptor completely: `echo "$1" >> "$log"` opens the log, writes the line, and closes the log again.</Hint>
+
+<Hint>
+
+Open the script with `sudo nano /usr/local/bin/tide-feed`, and add one line at the end of the function `add`:
+
+```bash
+add() {
+  local out
+  exec {out}>> "$log" || return
+  echo "$1" >&"$out"
+  exec {out}>&-
+}
+```
+
+The new line closes the descriptor when the line is written. Then restart the service with `sudo systemctl restart tide-feed`, because a script that is already running continues with its old contents.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## A deleted file that is still there
+
+The three levels also explain something that you saw in <See item="storage/disk-space" />: a deleted file still needs space on the disk, as long as a program has it open. The name is gone, but an open file still points to the inode. The kernel only removes an inode when no name and no open file points to it any more.
+
+This can help you in an emergency. If somebody deletes a file by mistake, and a program still has it open, you can get the contents back from `/proc`:
+
+```console
+learner@gull:~/fd$ echo "do not lose this" > note
+learner@gull:~/fd$ exec 6< note
+learner@gull:~/fd$ rm note
+learner@gull:~/fd$ ls -l /proc/$$/fd/6
+[...] /proc/537/fd/6 -> '/home/learner/fd/note (deleted)'
+learner@gull:~/fd$ cat /proc/$$/fd/6 > note
+```
+
+Close the descriptor with `exec 6<&-` afterwards.
+
+<Quiz>
+
+Somebody has deleted the log of a service that is still running. What happens to the lines that the service writes from now on?
+
+<Option feedback="The kernel does not look at the name when a program writes. It uses the open file, and this one is still valid.">The service gets an error for each line</Option>
+<Option feedback="Only opening a file creates a new name. The service has opened its log a long time ago.">The kernel creates a new file with the same name</Option>
+<Option correct>They are written into the deleted file, and nobody can see them under its old name</Option>
+
+<Explain>
+
+This is why a service has to be told when its log was renamed or deleted. Most services open their log again when they receive a certain signal, and `logrotate` sends this signal after its work.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- A file descriptor is a number of one process. It points to an open file in the kernel, and the open file points to the inode.
+- The open file stores the position. If you open a file twice, there are two positions. Copied descriptors and child processes share one position.
+- A command inside a loop can read the rest of the file that belongs to the loop. Give it another standard input with `< /dev/null`.
+- With `>>`, the kernel goes to the end of the file before each write. Logs should always be opened in this way.
+- `Too many open files` usually means that a program does not close its files. `lsof -p PID` and `/proc/PID/fd` show you which ones.
+
+</Recap>
+
+Until now, you have looked at programs that are already running. The next lesson goes one step back: what does the kernel do with the file of a program when you start it, and why does it sometimes say that a file does not exist, although you can see it?
+
+</Step>
+
+</Lesson>

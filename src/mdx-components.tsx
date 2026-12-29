@@ -30,6 +30,12 @@ import { NetfilterPath } from "@/components/linux/netfilter-path";
 import { RouteTable } from "@/components/linux/route-table";
 import { TlsChain } from "@/components/linux/tls-chain";
 import { WireView } from "@/components/linux/wire-view";
+import { TraceView } from "@/components/linux/trace-view";
+import { MemoryMap } from "@/components/linux/memory-map";
+import { BootTimeline } from "@/components/linux/boot-timeline";
+import { NamespaceView } from "@/components/linux/namespace-view";
+import { UseChecklist } from "@/components/linux/use-checklist";
+import { FlameGraph } from "@/components/linux/flame-graph";
 import { ExpansionView } from "@/components/linux/expansion-view";
 import { AnnotatedOutput } from "@/components/linux/annotated-output";
 import { CommandParts } from "@/components/linux/command-parts";
@@ -140,6 +146,13 @@ const components: MDXComponents = {
   RouteTable,
   TlsChain,
   WireView,
+  // The last level: a file of strace, the memory of a process, a start of gull, its namespaces, its resources, a profile.
+  TraceView,
+  MemoryMap,
+  BootTimeline,
+  NamespaceView,
+  UseChecklist,
+  FlameGraph,
   // Follow Bash expansions from the typed line to the program's arguments.
   ExpansionView,
   // Another item of the course by its number: "lesson 3.4".

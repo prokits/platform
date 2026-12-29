@@ -1,0 +1,359 @@
+<Lesson machine>
+
+<Step>
+
+In <See item="processes/top-and-load" />, you learned that the kernel keeps the contents of files in memory, and that it can give this memory back at any time. This is why you should look at the column `available` in the output of `free`, and not at the column `free`.
+
+Now try something similar. Write a file of 60 MB into the directory `/tmp`, and compare the numbers before and after:
+
+```console
+learner@gull:~$ free -m
+      total  used  free  shared  buff/cache  available
+Mem:    221    40   115       0          74        181
+[...]
+learner@gull:~$ head -c 60M /dev/zero > /tmp/block
+learner@gull:~$ free -m
+      total  used  free  shared  buff/cache  available
+Mem:    221    99    55      60         134        122
+[...]
+```
+
+This time, `available` is 60 MB smaller, although no program is running.
+
+<Quiz>
+
+Why can the kernel not give this memory back?
+
+<Option feedback="head has ended, and the kernel has taken back all of its memory. A file stays when the program that wrote it has ended.">The program `head` still uses it</Option>
+<Option correct>The file exists only in memory, so it would be lost</Option>
+<Option feedback="The kernel does not wait. It gives memory back at the moment when a program needs it.">The kernel only gives memory back after some minutes</Option>
+
+<Explain>
+
+On gull, `/tmp` is not a directory on the disk. Its files are in memory. You can see this with `df -h /tmp`: the first column says `tmpfs`, and not the name of a disk. So large files in `/tmp` can fill the memory of a server, although no process seems to use it. In `free`, they are in the column `shared`.
+
+Delete the file again with `rm /tmp/block`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Look into the page cache
+
+For a file on the disk, the situation is different. The directory `/var/tmp` is also for temporary files, but it is on the disk. Create the same file there. The command `fincore` then shows how much of a file is in the page cache. Its name stands for "file in core", and core is an old word for memory.
+
+```bash
+head -c 60M /dev/zero > /var/tmp/block
+sync
+fincore /var/tmp/block
+echo 1 | sudo tee /proc/sys/vm/drop_caches
+fincore /var/tmp/block
+```
+
+If you write `1` into the file `/proc/sys/vm/drop_caches`, the kernel empties the page cache. Nothing is lost, because `sync` has written everything to the disk before. `fincore` shows the difference:
+
+<AnnotatedOutput
+  command="fincore /var/tmp/block"
+  output={`«res:RES» «pages:PAGES» SIZE FILE
+«res: 0B»     «pages:0»  60M /var/tmp/block`}
+  parts={{
+    res: { label: "In memory", note: "How many bytes of the file are in the page cache. Before you emptied the cache, this was 60M." },
+    pages: { label: "Pages", note: "The same as a number of pages with 4,096 bytes each. For the complete file, there were 15360." },
+  }}
+/>
+
+Emptying the cache is useful for one thing: if you want to measure how fast a program reads from the disk, you have to do it first. On a server that works normally, it only makes everything slower for a while.
+
+<MachineAnswer compute="cached" tolerance={3} unit="MB" hint="Run `head -c 20M /var/tmp/block > /dev/null`, and then `fincore /var/tmp/block`. The number is in the column RES.">
+
+The kernel does not read a whole file into memory, but only the pages that somebody asks for, and a few more. Read the first 20 MB of the file with `head -c 20M /var/tmp/block > /dev/null`. How many MB of it are in the page cache now?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Writing goes to memory first
+
+The page cache is also used for writing. When a program writes to a file, the kernel copies the data into the page cache, and the system call `write` returns immediately. A page that is newer than its copy on the disk is called **dirty**. The kernel writes dirty pages to the disk later, usually within 30 seconds.
+
+The file `/proc/meminfo` shows how much is waiting:
+
+```console
+learner@gull:~$ head -c 60M /dev/zero > /var/tmp/block
+learner@gull:~$ grep Dirty /proc/meminfo
+Dirty:             15608 kB
+learner@gull:~$ sync
+learner@gull:~$ grep Dirty /proc/meminfo
+Dirty:                 8 kB
+```
+
+The first number is different each time, and it can also be small, because the kernel already begins to write while the command is still running. `sync` waits until all dirty pages are on the disk.
+
+<Quiz>
+
+On your own computer, you copy a film of 2 GB to a slow USB stick. `cp` has finished after three seconds. Can you pull out the stick now?
+
+<Option feedback="cp only knows that the kernel has accepted the data. It does not know when they are on the stick.">Yes, because `cp` ends only when everything is on the stick</Option>
+<Option correct>No, because most of the film is still only in memory</Option>
+<Option feedback="Closing a file does not write it to the disk. Only sync, fsync or unmounting waits for this.">Yes, because the file was closed at the end</Option>
+
+<Explain>
+
+A slow stick cannot store 2 GB in three seconds. Unmount the stick first. `umount` returns only when all dirty pages of this filesystem have been written. This is what your desktop does when you click on "Eject".
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Memory that has no copy on the disk
+
+You have now seen two kinds of memory:
+
+- **Pages from a file on the disk.** If the kernel needs memory, it can remove such a page at once. If the page is dirty, it is written to the disk first. Later, it can be read again.
+- **Pages without a file.** The variables of a program and everything that it gets from `malloc` exist only in memory. They are called **anonymous** pages. The files in a `tmpfs` have the same problem.
+
+If the memory is full of anonymous pages, the kernel cannot remove anything without destroying the data of a program. For this case, it needs a place on the disk where it can store such pages. This place is called **swap space**. It can be a partition or an ordinary file.
+
+<Quiz>
+
+A program loads a table with 100 MB into memory and then does not use it for a whole day. The server has swap space, and other programs need memory. What happens to the table?
+
+<Option feedback="The program would continue with wrong data. The kernel never does this.">The kernel deletes it, and the program has to load it again</Option>
+<Option feedback="Without swap space, this would be true.">It has to stay in memory for as long as the program is running</Option>
+<Option correct>The kernel writes it to the swap space, and reads it again when the program uses it</Option>
+
+<Explain>
+
+This is the main purpose of swap space: memory that nobody uses can leave, and there is more space for programs and files that are really needed. If the program uses the table again, there is a page fault, and the kernel reads the page from the swap space.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Create a swap file
+
+gull has no swap space yet. You create a swap file with four commands:
+
+```bash
+sudo dd if=/dev/zero of=/swapfile bs=1M count=64
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+```
+
+- `dd` writes 64 blocks of 1 MB into a new file. The kernel needs a file whose blocks really exist on the disk, so an empty file with a large size, as `truncate` creates it, is not enough.
+- `chmod 600` makes sure that only root can read the file. It will contain pieces of the memory of all programs, for example passwords.
+- `mkswap` writes a small header into the file, so that the kernel recognises it as swap space.
+- `swapon` tells the kernel to use it from now on.
+
+After that, look at the result:
+
+```console
+learner@gull:~$ sudo swapon --show
+NAME      TYPE SIZE USED PRIO
+/swapfile file  64M   0B   -2
+learner@gull:~$ free -m | grep Swap
+Swap:             63           0          63
+```
+
+The last three numbers mean: 63 MB in total, nothing used, and 63 MB free.
+
+</Step>
+
+<Step>
+
+## Watch the kernel swap
+
+Now give the kernel a reason to use the swap file. The program `~/memory/fill` asks for some memory, writes into every page, waits for three seconds, and then reads every page again. 190 MB is more than what is available on gull.
+
+At the same time, `vmstat 1` prints one line per second about the whole computer. Let it write into a file in the background:
+
+```bash
+vmstat 1 15 > ~/vmstat.txt &
+~/memory/fill 190
+sleep 4
+cat ~/vmstat.txt
+```
+
+These are some of the lines, without the columns that you do not need now:
+
+<AnnotatedOutput
+  command="cat ~/vmstat.txt"
+  output={` r  b   swpd   free [...]    si    so [...]
+ 2  0      0   7888 [...]     0     0 [...]
+ 2  0   8256   7576 [...]    76  7320 [...]
+ 0  0 «used:24000»   7660 [...]    64 «out:16504» [...]
+ 0  0  24000   7660 [...]     0     0 [...]
+ 1  0  33780   3472 [...] «in:31924» 33344 [...]`}
+  parts={{
+    used: { label: "Used", note: "How many kB are in the swap space at this moment." },
+    out: { label: "Swap out", note: "How many kB per second the kernel writes to the swap space. This happens while the program fills its memory." },
+    in: { label: "Swap in", note: "How many kB per second the kernel reads from the swap space. This happens when the program reads its pages again." },
+  }}
+/>
+
+The program needed 2.6 seconds to write all pages, but 6.1 seconds to read them again. The reason is that each page from the swap space needs space in memory, so another page has to leave first.
+
+<Quiz>
+
+On a server, `free` shows that 2 GB of the swap space are used. In `vmstat`, the columns `si` and `so` are always 0. Is this a problem?
+
+<Option feedback="The size alone does not make anything slow. Only moving pages between memory and disk costs time.">Yes, because a server should never use swap space</Option>
+<Option correct>No, because the kernel has moved unused pages there and does not need them</Option>
+<Option feedback="si and so are only 0 when nothing is moved. The pages in the swap space are still there.">The numbers cannot be right, because used swap space means that `si` is not 0</Option>
+
+<Explain>
+
+Swap space that is used is not a bad sign by itself. If `si` and `so` are high for a long time, the computer has too little memory for its work.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How to see that the memory is too small
+
+`vmstat` shows how much the kernel moves, but it does not say how much this slows down the programs. For this, the kernel has a better number. It measures how much time the processes lose because they are waiting for memory. You find it in the file `/proc/pressure/memory`. This is what it contained directly after `fill`:
+
+<AnnotatedOutput
+  command="cat /proc/pressure/memory"
+  output={`«some:some» «ten:avg10=36.19» «min:avg60=8.64» avg300=1.90 [...]
+«full:full» avg10=22.23 avg60=5.48 avg300=1.21 [...]`}
+  parts={{
+    some: { label: "Some", note: "At least one process was waiting for memory." },
+    full: { label: "Full", note: "All processes that wanted to work were waiting for memory, so nothing useful happened." },
+    ten: { label: "10 seconds", note: "During the last ten seconds, this was true for 36.19 per cent of the time." },
+    min: { label: "60 seconds", note: "The same for the last minute. The next number is for the last five minutes." },
+  }}
+/>
+
+On a healthy server, all these numbers are 0 or close to it. If `some avg300` is often above 10, more memory would really help, or a program needs less memory than it takes. The files `cpu` and `io` in the same directory show the same for the processor and for the disks.
+
+<Quiz>
+
+On which number do you base your decision to buy more memory for a server?
+
+<Option feedback="This number is small on every server that has been running for some time, because the page cache uses the rest.">`free` in the output of `free -m`</Option>
+<Option feedback="This only shows that pages have been moved at some time in the past. Perhaps nobody has needed them since then.">`used` in the line `Swap`</Option>
+<Option correct>`avg300` in `/proc/pressure/memory`</Option>
+
+<Explain>
+
+It is the only one of these numbers that says whether programs have to wait. The other two only describe how the memory is used.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Use the swap file after every start
+
+The command `swapon` is only effective until the next restart. If the kernel should always use the file, `/etc/fstab` needs a line for it. You know this file from <See item="storage/filesystems-and-mounts" />. For swap space, the line looks like this:
+
+<AnnotatedOutput
+  prompt=""
+  output={`«file:/swapfile»  «dir:none»  «type:swap»  «opt:sw»  «rest:0  0»`}
+  parts={{
+    file: { label: "File", note: "The path of the swap file. For a partition, this is its UUID." },
+    dir: { label: "Directory", note: "Swap space is not mounted into a directory, so this field is `none`." },
+    type: { label: "Type", note: "`swap` instead of a filesystem such as `ext4`." },
+    opt: { label: "Options", note: "`sw` is the usual word when there are no special options." },
+    rest: { label: "Checks", note: "Swap space is not saved with `dump` and not checked with `fsck`." },
+  }}
+/>
+
+<TaskCheck
+  check="swap"
+  explain="You can add swap space in this way to every Linux server, also while it is running. On many virtual servers, a small swap file is one of the first things that an administrator adds."
+>
+
+gull has a swap file of about 64 MB, and it uses the file again after each restart. Only root can read it. (The check switches the swap file off and on again.)
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>If you have not created the file yet, do the four commands from the step "Create a swap file" first. Then add the line to `/etc/fstab`. You can test it without a restart: `sudo swapoff /swapfile` switches the file off, and `sudo swapon -a` switches on everything that is listed in `/etc/fstab`.</Hint>
+<Hint>Add the line with `echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab`, and run `sudo systemctl daemon-reload`, so that systemd knows about the change. Then check it with `sudo swapon --show`. The option `-a` of `tee` is important, because `tee` would replace the whole file without it.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Which pages should leave first?
+
+If the kernel needs memory, it often has a choice. It can remove files from the page cache, or it can move pages of programs to the swap space. The setting `vm.swappiness` influences this choice. Its value is 60 by default. With a lower value, the kernel prefers to remove files, and with a higher value, it moves more pages of programs to the swap space.
+
+Many people believe that 60 means "begin to swap when 60 per cent of the memory is used". This is wrong. The number only compares the two kinds of pages.
+
+On gull, a visitor of the web page should not have to wait until the web server comes back from the disk. So a lower value is better here. The command `sudo sysctl vm.swappiness=20` changes the value immediately, but only until the next restart. To keep it, write the setting into a file in the directory `/etc/sysctl.d`. The name of the file has to end with `.conf`. The command `sudo sysctl -p FILE` then loads it.
+
+<TaskCheck
+  check="swappiness"
+  explain="All settings of the kernel in /proc/sys work in this way. The name of the setting is its path, with dots instead of slashes: vm.swappiness is the file /proc/sys/vm/swappiness."
+>
+
+The value of `vm.swappiness` on gull is 20, now and after each restart.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The file needs only one line: `vm.swappiness = 20`. A good name for it is `/etc/sysctl.d/60-swappiness.conf`. You can create it with `sudo nano`, or with `echo` and `sudo tee`.</Hint>
+<Hint>Run `echo 'vm.swappiness = 20' | sudo tee /etc/sysctl.d/60-swappiness.conf`, and then `sudo sysctl -p /etc/sysctl.d/60-swappiness.conf`. The first command keeps the setting for the next start, and the second one uses it now.</Hint>
+
+</Hints>
+
+<Reveal label="How much swap space does a computer need?">
+
+In old instructions, you often read "twice as much as the memory". This rule comes from a time when computers had very little memory. For a server with 64 GB, 128 GB of swap space would not help: long before it is full, the server would be so slow that nobody could use it.
+
+Today, a few GB are enough for most servers. Unused pages can leave, and if a program needs too much memory, you have some time to notice it. A laptop needs more if you want to use hibernation, because then the whole memory is written to the swap space.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- Pages from files can leave the memory at any time. Pages without a file can only leave if there is swap space.
+- Files in a `tmpfs`, such as `/tmp` on gull, use memory that the kernel cannot give back.
+- Data that a program has written are in memory first. `sync` waits until they are on the disk.
+- `mkswap` and `swapon` create swap space, and a line in `/etc/fstab` keeps it after a restart.
+- Used swap space is normal. High numbers in `si` and `so`, or in `/proc/pressure/memory`, mean that there is too little memory.
+
+</Recap>
+
+You can delete the file `/var/tmp/block` now with `rm /var/tmp/block`.
+
+Swap space gives you some time when memory runs out, but it can also be full. In the next lesson, you will see what the kernel does then, and how you can decide which program it ends.
+
+</Step>
+
+</Lesson>
