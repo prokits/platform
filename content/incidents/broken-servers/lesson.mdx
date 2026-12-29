@@ -58,7 +58,7 @@ The API on gull gives out new readings again, and only the collector reads from 
 
 <Hints>
 
-<Hint>Compare the time in `curl -s http://127.0.0.1:8080/latest` with the time that `date` shows. Then measure in the middle of the way: does the file of today still grow? You can see its last lines with `tail -n 3 /var/lib/station/readings/2027-01-12.csv`.</Hint>
+<Hint>Compare the time in `curl -s http://127.0.0.1:8080/latest` with the time that `date` shows. Then measure in the middle of the way: does the file of today still grow? You can see its last lines with `tail -n 3 /var/lib/station/readings/$(date +%F).csv`.</Hint>
 <Hint>The file does not grow, so the problem is in front of it. Read what the collector says: `sudo journalctl -u station-collect -n 5 -o cat --no-pager`. It asks the sensor, but it gets no answer. The sensor is connected to the serial port `/dev/ttyS1`. Is the collector the only program that uses this port?</Hint>
 <Hint>`sudo fuser -v /dev/ttyS1` shows all the programs that have opened the port. One of them is `cat`. Run `systemctl status` with the PID of this `cat`, and you see to which service it belongs. Then stop this service with `sudo systemctl stop sensor-debug`. The next reading arrives within 10 seconds.</Hint>
 

@@ -532,7 +532,7 @@ One row per item that uses the machine. "Start" is the snapshot the item opens w
 | 22.4 | | Machine answers from `perf stat` (and `perf report` if `perf-record` works) | `perf-record` |
 | 23.1 | | No check | |
 | 23.2 | `internals-start`; `patient 1` to `patient 3` each break one thing (chapter file) | Each machine's service restored and its cause removed | |
-| 23.3 | `drill-start`: the afternoon of a real fault; alarms from a real monitor while the learner works | Each fault fixed; `~/incident.md` exists with the headings the task lists (headings only, never the prose) | |
+| 23.3 | `internals-start`; the learner starts the incident with `sudo ~/drill start`, and can start it again. Alarms come from a real monitor (`watchman`) while they work | Each fault fixed; `~/incident.md` exists with the headings the task lists (headings only, never the prose) | |
 | 23.4 | | None (an article) | |
 
 ---

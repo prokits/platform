@@ -1151,8 +1151,8 @@
         {
           "slug": "incident-drill",
           "title": "Project: an incident under time pressure",
-          "summary": "Restore a failing service against the clock while alerts keep arriving, then write the postmortem.",
-          "minutes": 45,
+          "summary": "A storm is coming, the display in the harbour office is empty, and more alarms arrive while you search. Help first, find the reason, make sure that it does not come back, and write a report about it.",
+          "minutes": 40,
           "kind": "project",
           "hardware": false
         },

@@ -317,7 +317,7 @@ export const course: Course = {
       lessons: [
         { slug: "troubleshooting-method", title: "A method for when things break", summary: "Six steps that lead you from a complaint to the reason, and three true stories that began with a small number.", minutes: 20 },
         { slug: "broken-servers", title: "Three broken servers", summary: "gull breaks in three different ways, and each time you only hear a complaint. Every service is running, and you find the reason with the method from the last lesson.", minutes: 25, kind: "lab" },
-        { slug: "incident-drill", title: "Project: an incident under time pressure", summary: "Restore a failing service against the clock while alerts keep arriving, then write the postmortem.", minutes: 45, kind: "project" },
+        { slug: "incident-drill", title: "Project: an incident under time pressure", summary: "A storm is coming, the display in the harbour office is empty, and more alarms arrive while you search. Help first, find the reason, make sure that it does not come back, and write a report about it.", minutes: 40, kind: "project" },
         { slug: "linux-today", title: "Where Linux runs, and where to go next", summary: "Linux runs on phones, on all of the fastest supercomputers, and even on Mars. This last article looks at where it is used today, explains your very first command once more, and suggests what you can learn next.", minutes: 13, kind: "article" },
       ],
     },

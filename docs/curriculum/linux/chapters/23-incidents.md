@@ -16,7 +16,7 @@ that people need, several alarms at once, the clock running, and a report at the
 **The machine must bring** (`internals-start`): the station as it is after 16.x, with nginx, TLS, firewall and restic; and nothing of 23.2 or 23.3. What is marked
 (tried) was tried on 28 December 2026 on the machine of 8.5, without nginx: try the whole path again on the real one.
 
-**23.3 wants a saved state of its own, `drill-start`,** made from `internals-start` by playing its afternoon with the clock of gull (as `lab/net/afternoon.mjs` does): the
+**Decided on 29 December 2026: 23.3 has no saved state of its own.** `sudo ~/drill start` on `internals-start` begins the incident when the learner is ready, so it can be repeated, its traces are just as real, and nobody downloads another machine. Its hours come from the clock that gull has at that moment, so the text of the lesson names none. The first plan was: **a saved state of its own, `drill-start`,** made from `internals-start` by playing its afternoon with the clock of gull (as `lab/net/afternoon.mjs` does): the
 learner arrives twenty minutes after the change that started it all, and every trace of it is real.
 
 **Lessons build on each other** only in what the learner knows. No `# after:` between them, no `leaves.sh`.
