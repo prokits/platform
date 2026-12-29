@@ -290,7 +290,7 @@ export const course: Course = {
       summary: "A container is a group of processes with its own view of the machine and limits on what it uses. Build that from namespaces, cgroups and virtual networks, run the station's API in a container made by hand, then see what Docker and Kubernetes add.",
       outcome: "After this chapter you can use namespaces and cgroups directly, wire virtual networks, build and run a container without container tools, and explain what container engines and orchestrators add.",
       lessons: [
-        { slug: "namespaces", title: "Namespaces", summary: "Give a process its own hostname, process IDs, mounts and network with unshare, and look inside with nsenter.", minutes: 15, kind: "lab" },
+        { slug: "namespaces", title: "Namespaces", summary: "One kernel can give different answers to different processes. Look into the box of a colleague, and start one of your own with unshare.", minutes: 18, kind: "lab" },
         { slug: "cgroups", title: "Control groups", summary: "Limit memory, CPU and the number of processes with cgroups v2, directly and through systemd.", minutes: 15, kind: "lab" },
         { slug: "virtual-networks", title: "veth pairs, bridges and NAT", summary: "Wire network namespaces together with veth pairs and a bridge, and give them a way out with NAT.", minutes: 15, kind: "lab" },
         { slug: "container-by-hand", title: "Project: a container by hand", summary: "Build a container from a root filesystem, namespaces, a cgroup and a veth pair, and run the station's API inside it.", minutes: 45, kind: "project" },

@@ -1047,8 +1047,8 @@
         {
           "slug": "namespaces",
           "title": "Namespaces",
-          "summary": "Give a process its own hostname, process IDs, mounts and network with unshare, and look inside with nsenter.",
-          "minutes": 15,
+          "summary": "One kernel can give different answers to different processes. Look into the box of a colleague, and start one of your own with unshare.",
+          "minutes": 18,
           "kind": "lab",
           "hardware": false
         },
