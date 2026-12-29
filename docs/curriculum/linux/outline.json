@@ -1007,9 +1007,9 @@
         {
           "slug": "pam",
           "title": "PAM: how logins are checked",
-          "summary": "Read the PAM stacks behind login, ssh and sudo, and add a rule that locks an account after failed passwords.",
-          "minutes": 14,
-          "kind": "lesson",
+          "summary": "One wrong letter in one file, and sudo refuses everybody. You learn how Linux checks who somebody is, find a list of rules that accepts wrong passwords, and build a lock for accounts without locking yourself out.",
+          "minutes": 17,
+          "kind": "lab",
           "hardware": false
         },
         {
