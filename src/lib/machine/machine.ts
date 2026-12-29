@@ -46,7 +46,8 @@ const DROP_AFTER = 4 * 60_000;
 
 let state = OFF;
 const listeners = new Set<() => void>();
-const network: LabNetwork = new LabNetwork({ now: () => gull.engine?.now() ?? Date.now() });
+// The time server of the lab goes by gull's clock. Until gull is there, desk is told its own time, and never today's real date.
+const network: LabNetwork = new LabNetwork({ now: () => gull.now() ?? desk.now() ?? 0 });
 const gull = new Computer("gull", network);
 const desk = new Computer("desk", network);
 const computers: Record<Host, Computer> = { gull, desk };

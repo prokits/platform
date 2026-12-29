@@ -81,6 +81,8 @@ async function bootRom(): Promise<{ name: string; data: Uint8Array }> {
 export class Computer {
   readonly host: Host;
   engine: Engine | null = null;
+  /** The engine of a start that is not finished yet. */
+  private waking: Engine | null = null;
   /** Something was typed since its home directory was last kept. */
   typed = false;
   /** Its home directory as it was last kept, and as it was when the open lesson was opened. */
@@ -108,6 +110,11 @@ export class Computer {
   constructor(host: Host, network: LabNetwork) {
     this.host = host;
     this.network = network;
+  }
+
+  /** The time on its clock, from the moment it wakes up: it asks the network for the time before it is ready. */
+  now(): number | undefined {
+    return (this.engine ?? this.waking)?.now();
   }
 
   /** Switch it on from a saved state, with a home directory, and wait until its agent answers. */
@@ -148,6 +155,7 @@ export class Computer {
       initial_state: { buffer: bytes },
     });
     const engine = new Engine(vm, { time: saved.time, prefix: `p${Date.now().toString(36)}x`, network: this.network, station: this.host === "gull" });
+    this.waking = engine;
     engine.onOutput((out) => {
       this.listen(out);
       if (this.outputs.size === 0) this.backlog.push(out);
@@ -174,6 +182,8 @@ export class Computer {
     } catch (error) {
       void engine.destroy();
       throw error;
+    } finally {
+      if (this.waking === engine) this.waking = null;
     }
     this.home = options.home;
     this.arrived = options.home;
