@@ -1055,8 +1055,8 @@
         {
           "slug": "cgroups",
           "title": "Control groups",
-          "summary": "Limit memory, CPU and the number of processes with cgroups v2, directly and through systemd.",
-          "minutes": 15,
+          "summary": "Limit the processor, the memory and the number of processes of a program, first by hand and then with a slice of systemd.",
+          "minutes": 18,
           "kind": "lab",
           "hardware": false
         },
