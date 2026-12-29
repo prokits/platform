@@ -2,7 +2,7 @@ export { Stage, Readouts, Readout, StageBadge } from "./stage";
 export type { StageProps, StageStatus, ReadoutProps } from "./stage";
 export { World, useWorld } from "./world";
 export type { WorldProps, WorldApi, View, PointerPhase } from "./world";
-export { Line, Path, Trail, Dot, Disc, Box, Arrow, Label, AngleArc, Dimension, Frame, Ray, Handle, toneVar, midpoint, directionOf } from "./shapes";
+export { Line, Path, Trail, Dot, Disc, Box, Arrow, Label, AngleArc, Dimension, Frame, Ray, Handle, textVar, toneVar, midpoint, directionOf } from "./shapes";
 export type { Tone, HandleProps } from "./shapes";
 export { RoverGlyph, ArmGlyph, WorldScene } from "./glyphs";
 export type { RoverGlyphProps, ArmGlyphProps, WorldSceneProps } from "./glyphs";

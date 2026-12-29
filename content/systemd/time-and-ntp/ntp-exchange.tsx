@@ -46,7 +46,7 @@ function Moment({ n, at, side, ms }: { n: number; at: number; side: "gull" | "se
   return (
     <g>
       <circle cx={gull ? gullX : serverX} cy={at} r={5} fill={gull ? "var(--accent)" : "var(--ink)"} stroke="var(--stage)" strokeWidth={2} />
-      <text x={gull ? gullX - 12 : serverX + 12} y={at + 5} textAnchor={gull ? "end" : "start"} fontSize={14} fontWeight={700} fill={gull ? "var(--accent)" : "var(--ink)"} className="tabular">
+      <text x={gull ? gullX - 12 : serverX + 12} y={at + 5} textAnchor={gull ? "end" : "start"} fontSize={14} fontWeight={700} fill={gull ? "var(--accent-ink)" : "var(--ink)"} className="tabular">
         <tspan fontWeight={500}>{`T${n} `}</tspan>
         {clock(ms)}
       </text>

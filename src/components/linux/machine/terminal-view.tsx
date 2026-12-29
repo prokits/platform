@@ -22,7 +22,7 @@ const COLOURS = {
   magenta: "#c9a6ff",
   cyan: "#52d6ea",
   white: "#d9def8",
-  brightBlack: "#7d88bd",
+  brightBlack: "#8a95c9",
   brightRed: "#ff9aa3",
   brightGreen: "#94ecb7",
   brightYellow: "#ffe08a",

@@ -102,7 +102,8 @@ export function PathWalk() {
     >
       <div className="@container p-4">
         <div className="grid gap-x-6 gap-y-4 @md:grid-cols-[auto_minmax(0,1fr)]">
-          <div aria-hidden className="relative" style={{ height: ROW * TREE.length }}>
+          {/* Everything in here is placed by hand, so the column gets its width from this box. */}
+          <div aria-hidden className="relative @md:w-60" style={{ height: ROW * TREE.length }}>
             {TREE.map((node, row) => {
               const depth = depthOf(node);
               const above = TREE.indexOf(parentOf(node));

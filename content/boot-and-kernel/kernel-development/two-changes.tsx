@@ -19,7 +19,7 @@ function Change({ who, what, there }: { who: string; what: string; there: boolea
   const Icon = there ? Check : X;
   return (
     <li className={cn("flex items-center gap-2.5 rounded-lg border-2 px-3 py-2", there ? "border-green bg-surface" : "border-dashed border-line-strong text-ink-3")}>
-      <span className={cn("grid size-6 shrink-0 place-items-center rounded-full", there ? "bg-green text-bg" : "bg-sunken")}><Icon className="size-4" strokeWidth={3} aria-hidden /></span>
+      <span className={cn("grid size-6 shrink-0 place-items-center rounded-full", there ? "bg-green text-bg" : "bg-mat")}><Icon className="size-4" strokeWidth={3} aria-hidden /></span>
       <span className="leading-tight">
         <strong className="block">{who}</strong>
         <span className="text-[0.8125rem]">{what}</span>

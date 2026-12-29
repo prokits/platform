@@ -64,7 +64,7 @@ export function DiskArm() {
             {all.map((read, i) => (
               <li key={i} className="flex items-center gap-2">
                 <span className="tabular w-4 text-ink-3">{i + 1}</span>
-                <span className="flex h-3.5 min-w-0 flex-1 overflow-hidden rounded-xs bg-sunken" aria-hidden>
+                <span className="flex h-3.5 min-w-0 flex-1 overflow-hidden rounded-xs bg-mat" aria-hidden>
                   {i < done && parts.map(({ key, colour }) => <span key={key} className={cn("h-full", colour, key === "read" && "min-w-0.5")} style={{ width: `${(100 * read[key]) / LONGEST}%` }} />)}
                 </span>
                 <span className="tabular w-16 text-right">{i < done ? `${took(read) < 1 ? took(read).toFixed(2) : took(read).toFixed(1)} ms` : ""}</span>

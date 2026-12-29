@@ -27,6 +27,8 @@ export type Tone =
   | "bg";
 
 export const toneVar = (tone: Tone): string => `var(--${tone})`;
+/** The same for words: on a dark page the accent has a lighter blue for them. */
+export const textVar = (tone: Tone): string => (tone === "accent" ? "var(--accent-ink)" : toneVar(tone));
 
 const softVar = (tone: Tone): string =>
   tone === "accent" || tone === "red" || tone === "green" || tone === "blue" || tone === "violet" || tone === "cyan" || tone === "orange" || tone === "yellow" || tone === "pink"
@@ -243,7 +245,7 @@ function PixelLabel({ x, y, children, tone = "ink-2", size = "sm", anchor = "mid
       y={y}
       textAnchor={anchor}
       dominantBaseline="middle"
-      fill={toneVar(tone)}
+      fill={textVar(tone)}
       stroke="var(--sunken)"
       strokeWidth={3.5}
       strokeLinejoin="round"

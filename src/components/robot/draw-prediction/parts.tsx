@@ -3,7 +3,7 @@
 import { Check } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useGate } from "@/components/lesson";
-import { Dimension, Disc, Dot, Path, type PointerPhase, Readout, Readouts, type Tone, type View, toneVar, useWorld } from "@/components/stage";
+import { Dimension, Disc, Dot, Path, type PointerPhase, Readout, Readouts, type Tone, type View, textVar, useWorld } from "@/components/stage";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/cn";
@@ -70,7 +70,7 @@ export function PxText({ x, y, tone = "ink-2", children }: { x: number; y: numbe
       y={y}
       textAnchor="middle"
       dominantBaseline="middle"
-      fill={toneVar(tone)}
+      fill={textVar(tone)}
       stroke="var(--sunken)"
       strokeWidth={3.5}
       strokeLinejoin="round"

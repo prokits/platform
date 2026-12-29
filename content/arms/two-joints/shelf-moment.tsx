@@ -35,8 +35,8 @@ export function ShelfMoment() {
         <Label at={{ x: (SHELF_EDGE + SIDE.x) / 2, y: PACKAGE.y }} dy={-14} tone="ink">
           12 cm
         </Label>
-        {/* Names on the dark shelf are light. */}
-        <g style={{ "--ink-2": "var(--panel-ink)", "--sunken": "var(--wall)" } as CSSProperties}>
+        {/* The shelf is dark on the light page and light on the dark one, so its names take the colour of the page. */}
+        <g style={{ "--ink-2": "var(--bg)", "--sunken": "var(--wall)" } as CSSProperties}>
           <Label at={{ x: PACKAGE.x - 0.03, y: PACKAGE.y }} anchor="end">
             Package
           </Label>
