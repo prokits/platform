@@ -1,0 +1,303 @@
+import { WayOut } from "./way-out";
+
+<Lesson machine>
+
+<Step>
+
+In the first lesson of this chapter, the program of Tomas had a network of its own, but nobody could reach it. Now you create such a network yourself, and connect it to gull and to other computers. This is the same work that Docker does for every container.
+
+The command `ip netns add` creates a network namespace and gives it a name. So the namespace exists even if no process uses it.
+
+```console
+learner@gull:~$ sudo ip netns add box
+learner@gull:~$ sudo ip -n box address
+1: lo: <LOOPBACK> mtu 65536 [...] state DOWN [...]
+learner@gull:~$ sudo ip netns exec box ping -c 1 10.20.0.2
+ping: connect: Network is unreachable
+```
+
+- `ip -n box` runs a command of `ip` in the network of the box. There is only the card `lo`, and it is switched off.
+- `ip netns exec box` runs any other program in the network of the box, here `ping`.
+
+<Quiz>
+
+`ping` prints `Network is unreachable` immediately, and does not wait for an answer. What does this tell you?
+
+<Option feedback="Then ping would send a packet and wait. After some time, it would report that it was lost.">gull has not answered</Option>
+<Option correct>The box has not even sent a packet, because it does not know a way to this address</Option>
+<Option feedback="ping has started and printed a message, so the program itself works.">`ping` is not installed in the box</Option>
+
+<Explain>
+
+Before a computer sends a packet, it looks into its routing table, as you know from <See item="networking/addresses-and-routes" />. The table of the box is empty. Remember the difference in this lesson: `unreachable` means that the way is missing in the box itself. If there is no answer, the packet was sent and has been lost somewhere.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Connect the box with a cable
+
+In a real network, you would connect several computers with cables to a switch. Linux has both of these parts in software:
+
+- A **bridge** works like a switch. It connects all the cards that you add to it.
+- A **veth pair** works like a cable. It consists of two virtual network cards, and everything that goes into one comes out of the other.
+
+First create the bridge with the name `br0`, and give gull an address in the new network:
+
+```bash
+sudo ip link add br0 type bridge
+sudo ip address add 172.20.0.1/24 dev br0
+sudo ip link set br0 up
+```
+
+Then create the cable. One end is called `box0` and is connected to the bridge. The other end is inside the box, and is called `eth0` there:
+
+```bash
+sudo ip link add box0 type veth \
+  peer name eth0 netns box
+sudo ip link set box0 master br0 up
+sudo ip -n box address add 172.20.0.2/24 dev eth0
+sudo ip -n box link set eth0 up
+```
+
+The picture shows how far the packets of the box get. It sends real pings from inside the box.
+
+<WayOut goal="switch" />
+
+</Step>
+
+<Step>
+
+## Show the box the way out
+
+The box can now reach every address in its own network, `172.20.0.0/24`. For all other addresses, it needs a default route. In the box, this is the address of gull at the bridge:
+
+```bash
+sudo ip -n box route add default via 172.20.0.1
+```
+
+<WayOut goal="gull" />
+
+<Quiz>
+
+Now `10.20.0.2` answers, but the router with the address `10.20.0.1` does not. Why is there a difference?
+
+<Option correct>`10.20.0.2` is gull itself. For the router, gull would have to pass the packet on</Option>
+<Option feedback="The box has only one route, and it is used for both addresses.">The box has a route for only one of the two addresses</Option>
+<Option feedback="Packets do not become weaker, and there is no such limit here.">The router is too far away</Option>
+
+<Explain>
+
+gull has two addresses, `172.20.0.1` and `10.20.0.2`, but it is the same computer. A packet for one of its own addresses has already arrived. A packet for the router is not meant for gull. A normal computer throws such packets away.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Turn gull into a router
+
+A computer that passes on packets for others is a router. In Linux, one setting of the kernel switches this on:
+
+```bash
+sudo sysctl net.ipv4.ip_forward=1
+```
+
+But this is not enough on gull. In <See item="security/nftables" />, you wrote a firewall whose chain `forward` drops everything. Packets that gull passes on go through this chain. So it needs two rules. Open `/etc/nftables.conf` with `sudo nano`, and change the chain `forward` like this:
+
+```text
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+
+    ct state established,related accept
+    iifname "br0" oifname "eth0" accept
+  }
+```
+
+The second rule accepts packets that come in from the bridge and go out through the real network card. The first rule accepts the answers to them. Then load the file:
+
+```bash
+sudo nft -f /etc/nftables.conf
+```
+
+<Quiz>
+
+Why is there no rule such as `iifname "eth0" oifname "br0" accept`?
+
+<Option feedback="The answers come from eth0, so the kernel does check them in this chain.">Packets from outside do not go through this chain</Option>
+<Option correct>With it, everybody outside could open connections to the box. Answers are already allowed by the first rule</Option>
+<Option feedback="A rule can name any two cards, in both directions.">nftables does not allow this direction</Option>
+
+<Explain>
+
+The words `established,related` are only true for connections that somebody in the box has started. So the box can ask, and it gets answers, but nobody outside can begin a conversation. Your router at home works in the same way.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Follow a lost packet
+
+The router still does not answer. Everything on gull seems to be right, so it is time to look at the packets. The picture sends a ping to `192.0.2.10` every few seconds, and you only have to watch:
+
+<WayOut />
+
+<Try>Run `sudo tcpdump -ni eth0 -c 2 host 192.0.2.10`. The option `-c 2` ends the program after two packets.</Try>
+
+```console
+IP 172.20.0.2 > 192.0.2.10: ICMP echo request [...]
+IP 172.20.0.2 > 192.0.2.10: ICMP echo request [...]
+```
+
+Both packets are requests. They leave gull through its real network card, but no answer comes back.
+
+<Quiz>
+
+Look at the sender of the packets. Why does the answer not come back?
+
+<Option feedback="The packet would not be on eth0 if the firewall had dropped it.">The firewall of gull drops the request</Option>
+<Option correct>The router does not know where `172.20.0.2` is, because you invented this network on gull</Option>
+<Option feedback="Without a working card, tcpdump would not show any packets on it.">The network card of gull is broken</Option>
+
+<Explain>
+
+The other computer gets the request and wants to answer to `172.20.0.2`. But no router in the world has a route to your box. Addresses such as `172.20.0.0/24` are private, and thousands of networks use them at the same time.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Send the packets with the address of gull
+
+The router knows gull. So gull should put its own address on the packets of the box before it sends them. This is called **NAT**, which stands for network address translation. In nftables, the word for it is `masquerade`. Add this table at the end of `/etc/nftables.conf`, and load the file again:
+
+```text
+table ip boxes {
+  chain postrouting {
+    type nat hook postrouting priority srcnat;
+    ip saddr 172.20.0.0/24 oifname "eth0" masquerade
+  }
+}
+```
+
+The rule is valid for packets from the network of the boxes that go out through `eth0`. `postrouting` is the last station before a packet leaves the computer.
+
+<WayOut goal="outside" />
+
+Now run `sudo tcpdump -ni any -c 6 host 192.0.2.10`. With `any`, you see the same packet on every card that it passes:
+
+<AnnotatedOutput
+  prompt=""
+  output={`box0  P   IP «in:172.20.0.2» > 192.0.2.10: request
+br0   In  IP 172.20.0.2 > 192.0.2.10: request
+eth0  Out IP «out:10.20.0.2» > 192.0.2.10: request
+eth0  In  IP 192.0.2.10 > «back:10.20.0.2»: reply
+br0   Out IP 192.0.2.10 > «home:172.20.0.2»: reply
+box0  Out IP 192.0.2.10 > 172.20.0.2: reply`}
+  parts={{
+    in: { label: "From the box", note: "The packet comes out of the cable, and its sender is the box." },
+    out: { label: "With a new sender", note: "gull has replaced the sender with its own address." },
+    back: { label: "The answer", note: "The other computer answers to gull. It does not know that there is a box." },
+    home: { label: "Back to the box", note: "gull has remembered the connection, and puts the address of the box back in." },
+  }}
+/>
+
+</Step>
+
+<Step>
+
+## Make the network permanent
+
+The rules of the firewall are already in a file. But the bridge, the cable, the route and the setting for forwarding will be gone after a restart. In your home directory, there are two files that change this:
+
+- `box-net` is a script with the commands that you have typed. `box-net start` creates the network, and `box-net stop` removes it. Two commands are still missing. A comment in the script shows the place.
+- `box-net.service` is a unit for systemd that runs this script at every start. `Type=oneshot` means that the program ends when its work is done. With `RemainAfterExit=yes`, the service is still "active" after that, so it can be stopped later.
+
+First run `sudo ~/box-net stop`, which removes the network that you made by hand. Then complete the script, and install both files.
+
+<TaskCheck
+  check="network"
+  explain="The check has switched forwarding off, loaded your firewall again, and restarted your service. After that, the box could open a page on another computer. If you run Docker on a server, it creates exactly these parts: a bridge with the name docker0, a veth pair for each container, and rules for NAT."
+>
+
+The script is in `/usr/local/sbin/box-net`, and the unit is in `/etc/systemd/system`. After every start of gull, the box can reach `http://outside.test/`. Nobody can open a connection to the box from outside.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The two missing commands are in this lesson: the default route of the box, and the setting `net.ipv4.ip_forward`. The script runs as root, so you do not need `sudo` in it.</Hint>
+<Hint>Copy the files with `sudo cp ~/box-net /usr/local/sbin/` and `sudo cp ~/box-net.service /etc/systemd/system/`. Then run `sudo systemctl daemon-reload` and `sudo systemctl enable --now box-net`.</Hint>
+<Hint>The two lines are `ip -n box route add default via 172.20.0.1` and `sysctl -q net.ipv4.ip_forward=1`. Test the box with `sudo ip netns exec box curl http://outside.test/`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## From outside into the box
+
+Sometimes, a service in a box should be reachable from outside. For this, you turn NAT around. gull accepts connections on one of its own ports, and replaces the **receiver** with the address of the box:
+
+```text
+chain prerouting {
+  type nat hook prerouting priority dstnat;
+  iifname "eth0" tcp dport 8088 dnat to 172.20.0.2:80
+}
+```
+
+`dnat` stands for destination NAT. If you write `docker run -p 8088:80`, Docker creates a rule like this one.
+
+<Quiz>
+
+A server has a firewall whose chain `input` accepts only the ports 22 and 443. Now somebody starts a container with `docker run -p 8088:80`. Can a stranger reach port 8088?
+
+<Option feedback="This is what most people expect. But packets for the container are passed on, so they never reach the chain input.">No, because the chain `input` does not accept this port</Option>
+<Option correct>Yes, because these packets go through the chain `forward`, and Docker accepts them there</Option>
+<Option feedback="A container has its own network, but the rule with dnat connects it to the outside.">No, because the container has its own network</Option>
+
+<Explain>
+
+The receiver is replaced before the kernel decides where the packet goes. After that, the packet is not for the server itself, so `input` is not asked. Many people have made a database public by mistake in this way. If only the server itself should reach the port, write `-p 127.0.0.1:8088:80`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- A new network namespace is empty. A bridge is a switch, and a veth pair is a cable between two network namespaces.
+- A box needs an address, a default route, and a computer that forwards its packets.
+- For forwarding, `net.ipv4.ip_forward` must be 1, and the chain `forward` of the firewall must accept the packets.
+- With `masquerade`, packets leave with the address of the server. So the answers find their way back.
+- If a connection does not work, follow the packet with `tcpdump` from card to card. The last card on which you see it tells you where to look.
+
+</Recap>
+
+Now you have all the parts of a container. In the next lesson, a project, you put them together and run the API of the station in a box.
+
+</Step>
+
+</Lesson>

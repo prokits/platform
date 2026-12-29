@@ -1063,8 +1063,8 @@
         {
           "slug": "virtual-networks",
           "title": "veth pairs, bridges and NAT",
-          "summary": "Wire network namespaces together with veth pairs and a bridge, and give them a way out with NAT.",
-          "minutes": 15,
+          "summary": "Connect a box to the network with a virtual switch and a virtual cable, and follow its packets until an answer comes back.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         },
