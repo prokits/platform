@@ -33,10 +33,10 @@ export function Turns() {
         <div className="grid divide-y-2 divide-line sm:grid-cols-2 sm:divide-x-2 sm:divide-y-0">
           {names.map((name, i) => (
             <section key={name} className="grid content-start gap-3 p-4">
-              <div className="flex min-h-7 items-center gap-2">
+              <div className="flex h-7 items-center gap-2">
                 <span className={cn("size-3.5 rounded-xs", colours[i])} aria-hidden />
                 <h3 className="font-mono text-[0.9375rem] font-bold">{name}</h3>
-                {i === next && <span className="ml-auto rounded-full bg-green-soft px-2.5 py-0.5 text-[0.8125rem] font-semibold">Next</span>}
+                {i === next && <span className="ml-auto rounded-full bg-green-soft px-2.5 py-1 text-[0.8125rem] leading-none font-semibold">Next</span>}
               </div>
               <div>
                 <p className="mb-1.5 font-semibold text-ink-2">Nice value</p>

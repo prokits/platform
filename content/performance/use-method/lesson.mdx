@@ -110,7 +110,7 @@ These four commands answer most of the questions in the first minute:
 
 - `uptime` shows whether the load is rising or falling.
 - `vmstat 1` shows whether processes are waiting, and for what.
-- `iostat -dxy 1` shows how busy each disk is.
+- `iostat -dxys 1` shows how busy each disk is.
 - `pidstat 1` shows which processes use the processor.
 
 </Step>
@@ -262,7 +262,7 @@ An average mixes the busy seconds with the quiet ones. If a problem comes and go
 - "Slow" needs a number. Measure when everything is fine, so that you can compare later.
 - Ask three questions for each resource: how busy is it, is work waiting for it, and are there errors?
 - Work that has to wait is the real problem. A busy resource without a queue is fine.
-- Begin with `uptime`, `vmstat 1`, `iostat -dxy 1` and `pidstat 1`. Ignore the first line of `vmstat`.
+- Begin with `uptime`, `vmstat 1`, `iostat -dxys 1` and `pidstat 1`. Ignore the first line of `vmstat`.
 - If all resources are fine, look for a queue in the program itself.
 - An average can hide short problems.
 

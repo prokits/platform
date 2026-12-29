@@ -34,8 +34,8 @@ const commands: Record<Resource, Record<Question, [command: string, look: string
     errors: ["sudo journalctl -k -g 'out of memory'", "A line for each process that the kernel has killed, with its name and the time."],
   },
   disk: {
-    utilisation: ["iostat -dxy 1 1", "The last column, %util. It is the part of the time in which the disk was busy."],
-    saturation: ["iostat -dxy 1 1", "The column aqu-sz shows how many requests were in the queue, and r_await shows how many milliseconds a read took."],
+    utilisation: ["iostat -dxys 1 1", "The last column, %util. It is the part of the time in which the disk was busy."],
+    saturation: ["iostat -dxys 1 1", "The column aqu-sz shows how many requests were in the queue, and await shows how many milliseconds a request took."],
     errors: ["sudo journalctl -k -g 'I/O error'", "The name of the disk, and the place where it could not read or write."],
   },
   network: {

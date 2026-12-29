@@ -1111,8 +1111,8 @@
         {
           "slug": "disk-io",
           "title": "Disk I/O",
-          "summary": "Measure disk latency and saturation with iostat and pidstat, and find which process is doing the I/O.",
-          "minutes": 14,
+          "summary": "Find out why a hard disk is slow, which service uses it, and how to keep it free for important work.",
+          "minutes": 18,
           "kind": "lab",
           "hardware": false
         },
