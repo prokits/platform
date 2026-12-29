@@ -1,0 +1,342 @@
+<Lesson machine>
+
+<Step>
+
+Imagine that you have to look after a server that somebody else has set up. You have three questions about its kernel: what has it reported since the start, which drivers is it using, and how is it configured? There is one tool for each of these questions, and you will use all three in this lesson.
+
+The messages of the kernel are in a buffer in memory. The command `dmesg` prints this buffer. Only root may read it, because the messages can contain addresses that would help an attacker:
+
+```bash
+sudo dmesg --level=err,warn
+```
+
+The option `--level` shows only errors and warnings. On gull, there are about 15 lines, and this is one of them:
+
+<AnnotatedOutput
+  prompt=""
+  output={`[«time:28.023302»] [«who:drm:bochs_pci_probe» [bochs]] «what:*ERROR*» less
+than 4 MB video memory, ignoring device`}
+  parts={{
+    time: { label: "Time", note: "Seconds since the kernel was started. `sudo dmesg -T` shows the date and the time instead." },
+    who: { label: "Part", note: "The part of the kernel that is speaking. `drm` looks after graphics cards, and `bochs` is the driver for the card of gull." },
+    what: { label: "Message", note: "An error, and then the reason: the driver does not want to use this graphics card, because it has too little memory." },
+  }}
+/>
+
+<Quiz>
+
+Does an administrator of gull have to do something about this error?
+
+<Option feedback="The driver has only refused this one device. The kernel and everything else work normally.">Yes, because an error in the kernel is always dangerous</Option>
+<Option correct>No, because gull is a server without a screen, so nobody needs the graphics card</Option>
+<Option feedback="A newer driver would come to the same decision, because the card itself is too small.">Yes, the driver should be updated</Option>
+
+<Explain>
+
+Almost every computer has a few red lines in this log. So the important question is not whether there are errors, but whether they are about something that you need.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Which kernel messages are important?
+
+These words in the messages of the kernel should always get your attention:
+
+| Text in the message | Meaning |
+|---|---|
+| `I/O error` | A disk could not read or write a block. Check your backups immediately, and then the disk. |
+| `EXT4-fs error` | The filesystem has found something that is wrong. |
+| `Out of memory: Killed process` | You know this from <See item="memory/oom-killer" />. |
+| `segfault` | A program has used a wrong address, and the kernel has ended it. |
+| `Link is Down` | A network cable was pulled out, or the other end was switched off. |
+
+The buffer has a fixed size. If it is full, new messages replace the oldest ones. But the journal keeps a copy, so you can still read old messages with `sudo journalctl -k`. If you add `-b -1`, you see the messages of the start before this one.
+
+While you are searching for a problem with a device, `sudo dmesg -w` is useful. It waits and prints each new message immediately. Leave it with `Ctrl+C`.
+
+<Quiz>
+
+A server has restarted by itself during the night. You want to read the last messages of the kernel before this. Which command helps you?
+
+<Option feedback="dmesg only shows the messages since the last start. The buffer is in memory, so the old one is lost.">`sudo dmesg | tail`</Option>
+<Option correct>`sudo journalctl -k -b -1 -n 50`</Option>
+<Option feedback="This shows the end of the journal of the current start.">`sudo journalctl -k -n 50`</Option>
+
+<Explain>
+
+The option `-b -1` selects the start before the current one, and `-n 50` shows the last 50 lines. If the computer lost its power suddenly, the last seconds can be missing, because they were not on the disk yet.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The parts of the kernel
+
+The kernel does not contain a driver for every device in the world. Most drivers are separate files, which are called **modules**. The kernel loads a module when it needs it. The command `lsmod` lists the modules that are loaded at the moment:
+
+<AnnotatedOutput
+  command="lsmod | head -n 3"
+  output={`Module                  Size  Used by
+bochs                  16384  0
+«name:drm_vram_helper»        «size:16384»  «count:1» «by:bochs»`}
+  parts={{
+    name: { label: "Name", note: "The name of the module. In this list, a hyphen in the name is always shown as an underscore." },
+    size: { label: "Size", note: "How many bytes the module needs in memory." },
+    count: { label: "Users", note: "How many other modules or programs need this module. As long as this number is not 0, the module cannot be removed." },
+    by: { label: "Used by", note: "The names of these modules." },
+  }}
+/>
+
+gull uses about 70 modules. The directory `/lib/modules/6.1.0-59-686` contains 4,136 of them, so nearly all are never needed on this computer.
+
+The people who build the kernel decide for each part whether it is always there or a module. This list of decisions is in the directory `/boot`. For example, the filesystem ext4 is a module (`m`), and the part for terminals is always there (`y`):
+
+```console
+learner@gull:~$ cd /boot
+learner@gull:/boot$ grep -E 'EXT4_FS=|_TTY=' config-$(uname -r)
+CONFIG_TTY=y
+CONFIG_EXT4_FS=m
+```
+
+<MachineAnswer compute="builtin" tolerance={5} hint="Run `grep -c =y /boot/config-$(uname -r)`. The option `-c` counts the lines.">
+
+How many lines of this file end with `=y`?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## How the kernel finds the right driver
+
+You have never loaded a driver yourself on gull, and the network card still works. How does the kernel know which of the 4,136 modules it needs?
+
+Each device contains some numbers that say who has built it and what it is. The kernel puts them together into one long name. This is the name of the network card of gull:
+
+<AnnotatedOutput
+  command="cat /sys/class/net/eth0/device/../modalias"
+  output={`pci:«vendor:v00001AF4»«device:d00001041»sv00001AF4sd00000001«class:bc00sc02»i00`}
+  parts={{
+    vendor: { label: "Vendor", note: "The number of the company. `1AF4` is the number that virtual machines use for their devices." },
+    device: { label: "Device", note: "The number of the model. `1041` is a virtual network card." },
+    class: { label: "Kind", note: "The kind of device. `02` stands for a network card." },
+  }}
+/>
+
+Each driver contains a list of the numbers for which it was written. If a new device appears, the kernel reports this name, and the program `modprobe` looks for a module with a matching number. You can ask it yourself:
+
+```console
+learner@gull:~$ cd /sys/bus/pci/devices/0000:00:0a.0
+learner@gull:[...]$ sudo modprobe -R "$(cat modalias)"
+virtio_pci
+```
+
+So a driver is not only a program that controls a device. It also says which devices it can control. In <See item="boot-and-kernel/udev" />, you will meet the program that receives the report of the kernel and calls `modprobe`.
+
+<Quiz>
+
+You plug a completely new network card into an old server, and it does not appear in `ip link`. What is the most likely reason?
+
+<Option feedback="Loading by hand needs the same file, and this file must know the number of the card.">You have to load every driver by hand once</Option>
+<Option correct>No module of this old kernel contains the number of the new card</Option>
+<Option feedback="ip link shows every network card for which there is a driver, also without an address.">The card does not have an IP address yet</Option>
+
+<Explain>
+
+The card is newer than the kernel, so its number is not in any list. A newer kernel usually solves the problem. `sudo dmesg` and `/sys/bus/pci/devices` still show that the card is there.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Load a module yourself
+
+Sometimes you want to load a module by hand. A good example for a test is the module `dummy`. It creates a network card that exists only in the kernel. Administrators use such a card for an address that is always reachable, or to test a configuration.
+
+```console
+learner@gull:~$ sudo modprobe -v dummy
+insmod /lib/[...]/drivers/net/dummy.ko numdummies=0
+learner@gull:~$ ip -br link
+lo      UNKNOWN  00:00:00:00:00:00 <LOOPBACK,[...]>
+eth0    UP       00:22:15:6e:7a:d4 <BROADCAST,[...]>
+```
+
+With the option `-v`, `modprobe` shows what it is doing. It passes the option `numdummies=0` to the module, and this means: do not create any card. You did not write this option. It must come from a file:
+
+```console
+learner@gull:~$ grep -rn dummy /usr/lib/modprobe.d
+systemd.conf:18:# Do the same for dummy0.
+systemd.conf:20:options dummy numdummies=0
+```
+
+The files in `/usr/lib/modprobe.d` come from packages, and your own files belong into `/etc/modprobe.d`. An option on the command line is used after the options from the files. So you can remove the module and load it again with another number:
+
+```console
+learner@gull:~$ sudo modprobe -r dummy
+learner@gull:~$ sudo modprobe dummy numdummies=1
+learner@gull:~$ ip -br link show dummy0
+dummy0  DOWN     7a:3d:fb:cf:2c:44 <BROADCAST,NOARP>
+```
+
+After a restart, the module is not loaded any more. If you need it after every start, write its name into a file in the directory `/etc/modules-load.d`, for example `/etc/modules-load.d/dummy.conf`.
+
+<Quiz>
+
+You try to remove another module with `sudo modprobe -r ext4`. What happens?
+
+<Option feedback="The kernel would lose its own disk. It protects itself from this mistake.">The kernel removes it, and gull stops working</Option>
+<Option correct>`modprobe` refuses, because the module is in use</Option>
+<Option feedback="ext4 is a module on gull. You saw this in the last step: CONFIG_EXT4_FS=m.">`modprobe` says that `ext4` is not a module</Option>
+
+<Explain>
+
+The message is `FATAL: Module ext4 is in use.` The filesystem of gull is an ext4 filesystem, so the number of users of this module is not 0.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Forbid a module
+
+A module runs in kernel mode, so it can do everything. If it contains a mistake, an attacker can perhaps take over the whole computer with it. This is why administrators often forbid modules that a server does not need.
+
+gull is in a room of the harbour office, and many people walk past it. Nobody should be able to connect a USB stick and copy files. The driver for USB sticks is the module `usb-storage`. There are two lines for such a case:
+
+| Line | What it does |
+|---|---|
+| `blacklist usb-storage` | The module is not loaded automatically any more. It can still be loaded by hand, or because another module needs it. |
+| `install usb-storage /bin/false` | Instead of loading the module, `modprobe` runs the command `/bin/false`, which does nothing and fails. |
+
+Only the second line really forbids the module. With the command `sudo modprobe -n -v usb-storage`, you see what `modprobe` would do. The option `-n` makes sure that nothing really happens.
+
+<TaskCheck
+  check="usb"
+  explain="If somebody connects a USB stick now, the kernel reports the device, but there is no driver for it. Keyboards still work, because they use another module."
+>
+
+The module `usb-storage` cannot be loaded on gull any more, also not with `sudo modprobe usb-storage`. The setting is still there after a restart.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The setting belongs into a file in the directory `/etc/modprobe.d`. You can choose its name, but it has to end with `.conf`.</Hint>
+<Hint>Run `echo 'install usb-storage /bin/false' | sudo tee /etc/modprobe.d/no-usb-storage.conf`. Then check it with `sudo modprobe -n -v usb-storage`. The last line should be `install /bin/false`. If the module is already loaded, remove it with `sudo modprobe -r usb-storage`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## The settings of the kernel
+
+The third question was how the kernel is configured. You have already changed one setting in <See item="memory/page-cache-and-swap" />, which was `vm.swappiness`. There are about 1,000 of them. Each one is a file in the directory `/proc/sys`, and the command `sysctl` replaces the slashes in the path by dots:
+
+```console
+learner@gull:~$ cat /proc/sys/kernel/panic
+0
+learner@gull:~$ sudo sysctl kernel.panic
+kernel.panic = 0
+```
+
+The first part of the name tells you the subject:
+
+| Beginning | Subject and example |
+|---|---|
+| `kernel.` | General behaviour. With `kernel.dmesg_restrict`, only root may read the messages of the kernel. |
+| `vm.` | Memory. You know `vm.overcommit_memory` from the last chapter. |
+| `net.` | Network. With `net.ipv4.ip_forward`, the computer passes packets on like a router. |
+| `fs.` | Files. `fs.file-max` is the largest number of open files for the whole computer. |
+
+On the web, there are many long lists with the "best" settings for a fast server. Do not copy them. The default values were chosen carefully, and many of these lists were written for kernels that are ten years old. Change one setting at a time, measure whether it helps, and write the reason into the file as a comment.
+
+<Quiz>
+
+You run `sudo sysctl kernel.panic=ten`. What happens?
+
+<Option correct>The kernel refuses the value, because this setting must be a number</Option>
+<Option feedback="The kernel does not know English number words. It checks the value, and refuses what it does not understand.">The kernel uses the value 10</Option>
+<Option feedback="sysctl writes directly into the file of the kernel, so the answer comes immediately.">The value is accepted now, but there is an error at the next start</Option>
+
+<Explain>
+
+The message is `Invalid argument`. The files in `/proc/sys` look like ordinary files, but behind each of them there is a function of the kernel that checks what you write.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Let gull restart after a panic
+
+If the kernel finds a mistake in itself and cannot continue safely, it stops with a message. This is called a **kernel panic**. By default, the computer then stands still until somebody presses a button. For a server that is far away, this is not good, because somebody has to drive there.
+
+The setting `kernel.panic` changes this. Its value is a number of seconds. After this time, the kernel restarts the computer by itself. With 0, it waits for ever.
+
+<TaskCheck
+  check="panic"
+  explain="Ten seconds are enough to read the first lines on a screen, or for a camera or a serial cable to record them. After the restart, the journal and your monitoring tell you that something happened."
+>
+
+After a kernel panic, gull restarts by itself after 10 seconds. The setting is in force now and after each restart.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>It works in the same way as `vm.swappiness`: write the setting into a file in `/etc/sysctl.d`, and load this file with `sudo sysctl -p FILE`.</Hint>
+<Hint>Run `echo 'kernel.panic = 10' | sudo tee /etc/sysctl.d/60-panic.conf`, and then `sudo sysctl -p /etc/sysctl.d/60-panic.conf`.</Hint>
+
+</Hints>
+
+<Reveal label="How can you see that somebody has loaded an unusual module?">
+
+The file `/proc/sys/kernel/tainted` contains 0 as long as the kernel consists only of parts that Debian has built. If somebody loads a module from another source, the kernel changes this number, and it stays changed until the next restart. If you report a problem to the developers of the kernel, they look at this number first.
+
+Modules from Debian also contain a digital signature. Computers with Secure Boot refuse modules without a valid signature.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- `sudo dmesg` prints the messages of the kernel since the last start. `sudo journalctl -k -b -1` shows the messages of the start before.
+- Most drivers are modules. `lsmod` lists the loaded ones, and `modprobe` loads or removes a module.
+- The kernel finds a driver by the numbers of the device. Each module contains a list of the numbers that it knows.
+- Options and forbidden modules belong into `/etc/modprobe.d`. `install NAME /bin/false` really forbids a module, and `blacklist` only stops the automatic loading.
+- Each setting of the kernel is a file in `/proc/sys`. `sysctl` changes it now, and a file in `/etc/sysctl.d` changes it at each start.
+
+</Recap>
+
+In this lesson, the kernel reported a device, and a module was loaded for it. The next lesson looks at the program between them. It also decides about the names of the devices in `/dev`.
+
+</Step>
+
+</Lesson>

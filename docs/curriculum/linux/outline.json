@@ -943,40 +943,40 @@
         {
           "slug": "boot-process",
           "title": "How Linux boots",
-          "summary": "Follow the machine from power to login prompt: firmware, GRUB, the kernel, the initramfs and systemd.",
-          "minutes": 15,
+          "summary": "A server does not start, and there are three lines on its screen. You learn which programs run one after the other from the power button to the login prompt, and how to find the one that has stopped.",
+          "minutes": 16,
           "kind": "lesson",
           "hardware": false
         },
         {
           "slug": "rescue-modes",
           "title": "The kernel command line and rescue modes",
-          "summary": "Boot with a changed kernel command line, use rescue and emergency modes, and recover a machine that will not boot.",
-          "minutes": 15,
+          "summary": "One forgotten letter has locked you out of gull, and nobody else can help. You change the options of the kernel in the boot menu, get a shell of root without a password, and repair the account.",
+          "minutes": 17,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "initramfs",
           "title": "Inside the initramfs",
-          "summary": "Unpack the initramfs, read the script that finds the root filesystem, and rebuild it with a change of your own.",
-          "minutes": 13,
+          "summary": "gull does not find its disk any more. You read the script that starts Linux, find out what is missing, start with a backup, and make a new initramfs that works.",
+          "minutes": 17,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "modules-sysctl-dmesg",
           "title": "Kernel modules, sysctl and dmesg",
-          "summary": "Load and inspect kernel modules, read the kernel's messages, and change kernel settings now and at every boot.",
-          "minutes": 14,
+          "summary": "You take over a server and ask its kernel three questions: what has it reported, which drivers does it use, and how is it configured? Then you forbid a driver and change a setting so that it survives a restart.",
+          "minutes": 15,
           "kind": "lab",
           "hardware": false
         },
         {
           "slug": "udev",
           "title": "Devices and udev",
-          "summary": "Watch devices appear, and write a udev rule that gives the sensor a stable name and the right permissions.",
-          "minutes": 14,
+          "summary": "A disk gets another name each time you connect it. You watch how Linux creates the files in /dev. Then you give the weather sensor a fixed name, and start a copy when the right disk is connected.",
+          "minutes": 15,
           "kind": "lab",
           "hardware": false
         },

@@ -1,0 +1,365 @@
+<Lesson machine>
+
+<Step>
+
+A new sensor is going to be connected to the serial port of gull, which is the file `/dev/ttyS1`. This file belongs to the group `dialout`, so your account needs to be a member of this group. The installation guide of the sensor contains this command, and it has already been run on gull:
+
+```bash
+sudo usermod -G dialout learner
+```
+
+You know from <See item="permissions/users-and-groups" /> that a new group is only valid after the next login.
+
+<Try>Log out with `exit`. gull logs you in again automatically. Then run `sudo id`. The password is `gull-lab`.</Try>
+
+```console
+learner@gull:~$ sudo id
+[sudo] password for learner:
+learner is not in the sudoers file.
+learner@gull:~$ id
+uid=1000(learner) gid=1000(learner)
+groups=1000(learner),20(dialout)
+```
+
+You have the new group, but you cannot use `sudo` any more.
+
+<Quiz>
+
+What has the command from the guide done?
+
+<Option feedback="The group sudo still exists, and so does the rule for it in /etc/sudoers. But your account is not a member of the group now.">It has deleted the group `sudo`</Option>
+<Option correct>It has replaced the whole list of your groups by the group `dialout`</Option>
+<Option feedback="sudo has accepted the password. If the password were wrong, it would say: Sorry, try again.">It has changed your password</Option>
+
+<Explain>
+
+The option `-G` sets the list of additional groups. Everything that is not in the new list is removed. To add a group to the list, you also need the option `-a`, which stands for "append": `usermod -aG dialout learner`. The guide has forgotten this one letter, and `usermod` does not print a warning.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Who can still repair this?
+
+To get your group back, somebody has to run one command as root. Look at who could do this on gull:
+
+- **You** cannot, because `sudo` does not accept you any more.
+- **Another administrator** does not exist. The command `getent group sudo` shows that the group is empty now.
+- **root** cannot log in. Debian has locked the password of this account during the installation, so `su -` fails with every password.
+- **A restart** changes nothing, because the list of groups is a file on the disk. With `systemctl reboot`, you even get the answer `Access denied`.
+
+This situation is not rare. Many servers have exactly one administrator, and there are several ways to lock yourself out.
+
+But there is one program that does not know any accounts and does not ask for a password. You have used it in the last lesson: the boot loader GRUB. Everybody who can see its menu can change the options of the kernel. With the right option, you get a shell of root.
+
+For this, you have to sit in front of the computer, or you need the "console" in the control panel of your hosting provider. An SSH connection is not enough, because SSH does not run yet when GRUB shows its menu.
+
+<Reveal label="Other ways to lose sudo">
+
+These messages come from other mistakes on gull. The repair is always the same as in this lesson: get a shell of root, and undo the change.
+
+| Mistake | What `sudo` says |
+|---|---|
+| `chmod 666 /etc/sudoers` | `/etc/sudoers is world writable` |
+| `chown -R learner /etc` | `/etc/sudoers is owned by uid 1000, should be 0` |
+| `chmod -R 755 /usr` | `/usr/bin/sudo must be owned by uid 0 and have the setuid bit set` |
+
+If there is a typing mistake in a file in `/etc/sudoers.d`, the `sudo` of Debian 13 prints a warning and ignores the line. Older versions refuse to work at all. So edit these files only with `visudo`, which checks them before it saves them.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Who reads the kernel command line?
+
+GRUB gives a line of options to the kernel. Linux keeps this line in the file `/proc/cmdline`, so you can still read it later:
+
+<AnnotatedOutput
+  command="cat /proc/cmdline"
+  output={`BOOT_IMAGE=/boot/vmlinuz-6.1.0-59-686
+«root:root=UUID=84001a32-[...]» «ro:ro» «console:console=ttyS0»
+[...] «names:net.ifnames=0» [...] «quiet:quiet»`}
+  parts={{
+    root: { label: "Root disk", note: "Which filesystem becomes `/`." },
+    ro: { label: "Read-only", note: "This filesystem is read-only at the beginning." },
+    console: { label: "Console", note: "The kernel writes its messages to this device." },
+    names: { label: "Card names", note: "The network card gets its simple name, `eth0`." },
+    quiet: { label: "Quiet", note: "The kernel only shows warnings on the screen." },
+  }}
+/>
+
+It is called the kernel command line, but the kernel is not its only reader. Three programs look for their own options in it, and ignore the others:
+
+| Reader | Some of its options |
+|---|---|
+| The kernel | `quiet`, `console=` |
+| The script `/init` in the initramfs | `root=`, `ro`, `init=`, `break=` |
+| systemd and its helpers | `systemd.unit=`, `net.ifnames=` |
+
+The option `init=` is interesting for us. You know that the script `/init` replaces itself with systemd at the end of its work. With `init=`, you can tell the script to start another program instead.
+
+<Quiz>
+
+You make a typing mistake and write `quite` instead of `quiet`. What happens?
+
+<Option feedback="No program in this list stops at an unknown option, because it could be meant for another reader.">The kernel stops with an error message</Option>
+<Option correct>gull starts normally and shows many messages, because nobody knows the option `quite`</Option>
+<Option feedback="GRUB does not check the options. It only passes them on.">GRUB refuses to start the entry</Option>
+
+<Explain>
+
+Each reader ignores what it does not know. The kernel only writes a line into its log, which begins with `Unknown kernel command line parameters`. So if an option has no effect, look for a typing mistake first.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Four ways to start a computer for a repair
+
+These four options stop the start at different moments. The first one stops it as late as possible, and the last one as early as possible:
+
+- **`systemd.unit=rescue.target`** systemd mounts all filesystems, but starts almost no services. Then it asks for the password of root.
+- **`systemd.unit=emergency.target`** This is the same with even less. Only `/` is mounted, and it is read-only.
+- **`init=/bin/bash`** There is no systemd. The first program from the disk is a shell, and it runs as root.
+- **`break=bottom`** You get the small shell of the initramfs. The filesystem of the disk is mounted at `/root`.
+
+If you know the password of root, start with the first one. It is the most comfortable way, because all disks are mounted and commands like `systemctl` work.
+
+<Quiz>
+
+What do you get on gull with `systemd.unit=rescue.target`?
+
+<Option feedback="systemd does ask for a password. A shell of root without a password would be dangerous, because everybody could use it.">A shell of root without a password</Option>
+<Option correct>No shell, because the account of root is locked</Option>
+<Option feedback="The option replaces the normal target, so the network and the other services are not started.">The normal login prompt</Option>
+
+<Explain>
+
+We have tried it. gull shows this message:
+
+```console
+You are in rescue mode. [...]
+
+Cannot open access to console, the root account is locked.
+See sulogin(8) man page for more details.
+
+Press Enter to continue.
+```
+
+On Debian and Ubuntu, root is normally locked, so the first two ways do not help there. Then you need `init=/bin/bash`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Start gull with a shell instead of systemd
+
+Now do it on gull. You cannot use `sudo reboot`, so restart gull with the menu of the page.
+
+<Try>Open the menu above the terminal, and choose "Restart gull". Press `e` when you see GRUB. Go down to the line that begins with `linux`, and press `Ctrl+E`. Add a space and `init=/bin/bash` at the end. Then press `Ctrl+X`.</Try>
+
+After about 20 seconds, you see this. Nobody has asked for a password:
+
+<AnnotatedOutput
+  prompt=""
+  output={`bash: «group:cannot set terminal process group» (-1): [...]
+bash: «jobs:no job control in this shell»
+«user:root»@«host:(none)»:/«sign:#»`}
+  parts={{
+    group: { label: "Terminal", note: "Usually, a program like `getty` prepares the terminal for the shell. Here, it was not started. The message is harmless." },
+    jobs: { label: "Job control", note: "For the same reason, `Ctrl+C` does not stop a program in this shell. So do not start a program that never ends." },
+    user: { label: "User", note: "You are root." },
+    host: { label: "No name", note: "The computer does not have a name yet. systemd reads it from `/etc/hostname`, and systemd is not running." },
+    sign: { label: "Prompt of root", note: "The sign `#` is used for root. Other users see a `$`." },
+  }}
+/>
+
+This shell is the only program from the disk that is running. The command `ps ax` shows it with the PID 1, and after it only the threads of the kernel. There is no network, and `systemctl` does not work, because it needs systemd.
+
+The page cannot check your work at this time, because its helper on gull is not running either. If you want to begin again, choose "Restart gull" once more.
+
+</Step>
+
+<Step>
+
+## Why can you not change anything?
+
+You are root, so you should be able to add `learner` to the group again. But on gull, you get this answer:
+
+```console
+root@(none):/# usermod -aG sudo learner
+usermod: cannot lock /etc/passwd; try again later.
+```
+
+<Quiz>
+
+The program `usermod` creates a small lock file next to `/etc/passwd` before it changes anything. Why can it not do this here? Remember the options in `/proc/cmdline`.
+
+<Option feedback="No other program is running at all, so nobody else can have locked the file.">Another program is changing the file at the same time</Option>
+<Option correct>The filesystem is mounted read-only</Option>
+<Option feedback="The shell belongs to root, and root may write to the directory /etc.">root does not have the permission</Option>
+
+<Explain>
+
+The message says "try again later", but waiting does not help. The option `ro` has mounted the filesystem read-only. Later in the start, systemd makes it writable, but systemd is not running. The command `touch /root/x` gives a clearer message: `Read-only file system`.
+
+</Explain>
+
+</Quiz>
+
+So you have to make the filesystem writable yourself:
+
+<CommandParts
+  parts={[
+    { text: "mount" },
+    { text: "-o remount,rw", label: "Options", note: "`remount` changes the options of a filesystem that is already mounted. `rw` stands for read and write." },
+    { text: "/", label: "Filesystem", note: "The place where it is mounted." },
+  ]}
+/>
+
+<Try>Run `mount -o remount,rw /`. The command prints nothing if it was successful.</Try>
+
+</Step>
+
+<Step>
+
+## How to leave the shell safely
+
+After the repair, you want to start gull normally. First, write everything to the disk with the command `sync`. You know from <See item="memory/page-cache-and-swap" /> that Linux keeps changes in memory for some seconds. When systemd shuts down a computer, it takes care of this. In this shell, you have to do it yourself.
+
+<Quiz>
+
+What happens if you leave this shell with `exit`?
+
+<Option feedback="Nobody is waiting for the end of this shell. It is the first program, so there is no parent that could continue.">systemd continues the start</Option>
+<Option correct>The kernel stops completely, because the process with the PID 1 has ended</Option>
+<Option feedback="There is no login prompt, because no getty is running.">You see the login prompt</Option>
+
+<Explain>
+
+Linux cannot work without the PID 1. When this process ends, the kernel stops with the message `Kernel panic - not syncing: Attempted to kill init!`. Nothing is broken by this. You have to restart the computer, and the changes that you have saved with `sync` are still there.
+
+</Explain>
+
+</Quiz>
+
+The right way is `exec /sbin/init`. The shell replaces itself with systemd, exactly as the script in the initramfs usually does. systemd gets the PID 1 and continues the start, until you see the normal login prompt.
+
+If you write only `/sbin/init` without `exec`, it does not work, because then systemd is a child of the shell and gets another PID.
+
+</Step>
+
+<Step>
+
+## Get your rights back
+
+You now know everything that you need for the repair. You need the shell of root only for the most important group. After that, you can do the rest in the normal system with `sudo`.
+
+`sudo` was not the only thing that you have lost. The journal contains a line for each group that was removed:
+
+<AnnotatedOutput
+  prompt="root@(none):/# "
+  command="journalctl -t usermod --no-pager"
+  output={`[...]
+«when:Jan 12 09:00:02» gull «who:usermod»[754]:
+«what:delete 'learner' from group 'sudo'»
+[...]`}
+  parts={{
+    when: { label: "Time", note: "The moment at which the command from the guide was run." },
+    who: { label: "Program", note: "The option `-t` shows only the lines of this program." },
+    what: { label: "Change", note: "`learner` was removed from this group. Look for more lines like this one." },
+  }}
+/>
+
+<TaskCheck
+  check="rescue"
+  explain="You have repaired a server that nobody could administrate any more, and you did not need a password for it. The second group is easy to forget: the SSH server of gull only accepts members of ssh-users, so you would have noticed it at your next login over the network."
+>
+
+gull has started normally, and `learner` is a member of all the groups from before again. The new group `dialout` is still there.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>In the shell of root, you need four commands: make the filesystem writable, add `learner` to the group `sudo`, write everything to the disk, and start systemd. Do not forget the option `-a`.</Hint>
+<Hint>Run `mount -o remount,rw /`, then `usermod -aG sudo learner`, then `sync`, and then `exec /sbin/init`. When you see the prompt of `learner`, look for the other group with `sudo journalctl -t usermod`.</Hint>
+<Hint>The other group is `ssh-users`. Add it with `sudo usermod -aG ssh-users learner`, and check the result with `id learner`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Can everybody do this?
+
+You have become root without a password, and GRUB, the kernel and Debian have worked as they should. This is a rule that is valid for every computer: whoever can touch it, can control it. An attacker could also take out the disk and read it in another computer.
+
+There are three measures against it. Each one stops a stronger attacker than the one before:
+
+| Measure | What it prevents |
+|---|---|
+| A locked room, and a good password for the control panel of the provider | Strangers do not get to the menu at all. |
+| A password in GRUB, which is set with `password_pbkdf2` | Somebody at the keyboard cannot edit the entries. |
+| Encryption of the disk with LUKS | Without the passphrase, nobody can read or change the files, not even in another computer. |
+
+<Quiz>
+
+A laptop with important data was stolen on a train. Which measure protects the data?
+
+<Option feedback="The thief takes out the disk, or starts another Linux from a USB stick. GRUB is not used at all then.">A password in GRUB</Option>
+<Option feedback="The password of an account is only checked by the Linux on the disk. Another Linux does not ask for it.">A long password for the account</Option>
+<Option correct>Encryption of the disk</Option>
+
+<Explain>
+
+Permissions and passwords only work as long as the Linux on this disk is running. Encryption also protects the data when somebody else reads the disk. This is why laptops should always be encrypted. For a server, there is a disadvantage: somebody has to type the passphrase at each start.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- `usermod -G` replaces the list of groups, and `usermod -aG` adds a group to it.
+- The kernel, the script in the initramfs and systemd read their options from the same line. You find it in `/proc/cmdline`.
+- `systemd.unit=rescue.target` needs the password of root. `init=/bin/bash` gives you a shell of root without a password.
+- In this shell, the filesystem is read-only. Use `mount -o remount,rw /` before the repair. After it, use `sync` and `exec /sbin/init`.
+- Whoever has access to the boot menu has access to the computer. Only encryption protects the data then.
+
+</Recap>
+
+<Reveal label="Try it on your own computer">
+
+You can look at the menu of GRUB without changing anything. On many computers, it is hidden. Restart the computer, and hold the Shift key, or press `Esc` a few times if it has UEFI. Press `e` to see the options of your kernel, and `Esc` to leave the editor again.
+
+On Fedora and Red Hat Enterprise Linux, `rd.break` is often used instead of `init=/bin/bash`. The start stops in the initramfs, and the disk is mounted at `/sysroot`. After a repair, create the file `/.autorelabel` there, so that SELinux gives all files their labels again at the next start.
+
+</Reveal>
+
+In this lesson, the initramfs has done its work without any problem. In the next lesson, it does not find the disk.
+
+</Step>
+
+</Lesson>
