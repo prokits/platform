@@ -316,7 +316,7 @@ export const course: Course = {
       outcome: "After this chapter you can diagnose an unfamiliar fault methodically, restore a service under time pressure, write a useful postmortem, and choose what to learn next.",
       lessons: [
         { slug: "troubleshooting-method", title: "A method for when things break", summary: "Six steps that lead you from a complaint to the reason, and three true stories that began with a small number.", minutes: 20 },
-        { slug: "broken-servers", title: "Three broken servers", summary: "Use the method on three servers that each fail in a different way, and write down how you found each fault.", minutes: 15, kind: "lab" },
+        { slug: "broken-servers", title: "Three broken servers", summary: "gull breaks in three different ways, and each time you only hear a complaint. Every service is running, and you find the reason with the method from the last lesson.", minutes: 25, kind: "lab" },
         { slug: "incident-drill", title: "Project: an incident under time pressure", summary: "Restore a failing service against the clock while alerts keep arriving, then write the postmortem.", minutes: 45, kind: "project" },
         { slug: "linux-today", title: "Where Linux runs, and where to go next", summary: "Linux runs on phones, on all of the fastest supercomputers, and even on Mars. This last article looks at where it is used today, explains your very first command once more, and suggests what you can learn next.", minutes: 13, kind: "article" },
       ],

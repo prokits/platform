@@ -1143,8 +1143,8 @@
         {
           "slug": "broken-servers",
           "title": "Three broken servers",
-          "summary": "Use the method on three servers that each fail in a different way, and write down how you found each fault.",
-          "minutes": 15,
+          "summary": "gull breaks in three different ways, and each time you only hear a complaint. Every service is running, and you find the reason with the method from the last lesson.",
+          "minutes": 25,
           "kind": "lab",
           "hardware": false
         },

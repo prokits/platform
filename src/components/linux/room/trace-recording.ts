@@ -36,97 +36,99 @@ export const recordedTraces = {
      0.007809 close(4)                  = 0
      0.001695 accept4(3, NULL, NULL, SOCK_CLOEXEC <detached ...>`,
   /** The second half of strace -r getent hosts desk, with a first name server that does not answer: 23.2. */
-  dns: String.raw`     0.001065 statx(AT_FDCWD, "/etc/resolv.conf", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=95, ...}) = 0
-     0.001229 openat(AT_FDCWD, "/etc/host.conf", O_RDONLY|O_CLOEXEC) = 3
-     0.001422 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=9, ...}) = 0
-     0.001054 read(3, "multi on\n", 4096) = 9
-     0.006231 read(3, "", 4096)         = 0
-     0.001925 close(3)                  = 0
-     0.001513 futex(0xb7f14a54, FUTEX_WAKE_PRIVATE, 2147483647) = 0
-     0.003003 openat(AT_FDCWD, "/etc/resolv.conf", O_RDONLY|O_CLOEXEC) = 3
-     0.001816 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=95, ...}) = 0
-     0.004556 read(3, "nameserver 10.20.0.9\nsearch stat"..., 4096) = 95
-     0.001992 read(3, "", 4096)         = 0
-     0.001003 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=95, ...}) = 0
-     0.005883 close(3)                  = 0
-     0.001722 socket(AF_UNIX, SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK, 0) = 3
-     0.000823 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 ENOENT (No such file or directory)
-     0.001112 close(3)                  = 0
-     0.001573 socket(AF_UNIX, SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK, 0) = 3
-     0.001763 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 ENOENT (No such file or directory)
-     0.001594 close(3)                  = 0
-     0.001076 statx(AT_FDCWD, "/etc/nsswitch.conf", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=494, ...}) = 0
-     0.001977 statx(AT_FDCWD, "/", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=STATX_ATTR_MOUNT_ROOT, stx_mode=S_IFDIR|0755, stx_size=4096, ...}) = 0
-     0.000815 openat(AT_FDCWD, "/etc/nsswitch.conf", O_RDONLY|O_CLOEXEC) = 3
-     0.001019 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=494, ...}) = 0
-     0.000632 read(3, "# /etc/nsswitch.conf\n#\n# Example"..., 4096) = 494
-     0.000681 read(3, "", 4096)         = 0
-     0.001074 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=494, ...}) = 0
-     0.001959 close(3)                  = 0
-     0.000497 openat(AT_FDCWD, "/etc/hosts", O_RDONLY|O_CLOEXEC) = 3
-     0.001909 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=99, ...}) = 0
-     0.001520 _llseek(3, 0, [0], SEEK_SET) = 0
-     0.001381 read(3, "127.0.0.1\tlocalhost\n127.0.1.1\tgu"..., 4096) = 99
-     0.002387 read(3, "", 4096)         = 0
-     0.000940 close(3)                  = 0
-     0.001811 socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 3
-     0.004155 setsockopt(3, SOL_IP, IP_RECVERR, [1], 4) = 0
-     0.003207 connect(3, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.9")}, 16) = 0
-     0.002864 poll([{fd=3, events=POLLOUT}], 1, 0) = 1 ([{fd=3, revents=POLLOUT}])
-     0.001602 send(3, "\27#\1\0\0\1\0\0\0\0\0\0\4desk\7station\10intern"..., 39, MSG_NOSIGNAL) = 39
-     0.003904 poll([{fd=3, events=POLLIN}], 1, 1000) = 0 (Timeout)
-     1.002786 socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 6
-     0.001074 setsockopt(6, SOL_IP, IP_RECVERR, [1], 4) = 0
-     0.000532 connect(6, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.1")}, 16) = 0
-     0.000608 poll([{fd=6, events=POLLOUT}], 1, 0) = 1 ([{fd=6, revents=POLLOUT}])
-     0.001792 send(6, "\27#\1\0\0\1\0\0\0\0\0\0\4desk\7station\10intern"..., 39, MSG_NOSIGNAL) = 39
-     0.004710 poll([{fd=6, events=POLLIN}], 1, 1000) = 1 ([{fd=6, revents=POLLIN}])
-     0.001095 ioctl(6, FIONREAD, [137]) = 0
-     0.000569 recvfrom(6, "\27#\205\200\0\1\0\0\0\1\0\0\4desk\7station\10intern"..., 1024, 0, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.1")}, [28 => 16]) = 137
-     0.001159 close(3)                  = 0
-     0.000956 close(6)                  = 0
-     0.000858 socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 3
-     0.001517 setsockopt(3, SOL_IP, IP_RECVERR, [1], 4) = 0
-     0.001390 connect(3, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.9")}, 16) = 0
-     0.001066 poll([{fd=3, events=POLLOUT}], 1, 0) = 1 ([{fd=3, revents=POLLOUT}])
-     0.000589 send(3, "\22#\1\0\0\1\0\0\0\0\0\0\4desk\0\0\34\0\1", 22, MSG_NOSIGNAL) = 22
-     0.000846 poll([{fd=3, events=POLLIN}], 1, 1000) = 0 (Timeout)
-     1.054162 socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 6
-     0.012578 setsockopt(6, SOL_IP, IP_RECVERR, [1], 4) = 0
-     0.015287 connect(6, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.1")}, 16) = 0
-     0.009240 poll([{fd=6, events=POLLOUT}], 1, 0) = 1 ([{fd=6, revents=POLLOUT}])
-     0.000925 send(6, "\22#\1\0\0\1\0\0\0\0\0\0\4desk\0\0\34\0\1", 22, MSG_NOSIGNAL) = 22
-     0.008687 poll([{fd=6, events=POLLIN}], 1, 1000) = 1 ([{fd=6, revents=POLLIN}])
-     0.003271 ioctl(6, FIONREAD, [103]) = 0
-     0.001537 recvfrom(6, "\22#\201\203\0\1\0\0\0\1\0\0\4desk\0\0\34\0\1\0\0\6\0\1\0\0\1,\0"..., 1024, 0, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.1")}, [28 => 16]) = 103
-     0.003150 close(3)                  = 0
-     0.001095 close(6)                  = 0
-     0.009073 statx(AT_FDCWD, "/etc/resolv.conf", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=95, ...}) = 0
-     0.002417 statx(AT_FDCWD, "/etc/nsswitch.conf", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=494, ...}) = 0
-     0.003957 openat(AT_FDCWD, "/etc/hosts", O_RDONLY|O_CLOEXEC) = 3
-     0.004720 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=99, ...}) = 0
-     0.002593 _llseek(3, 0, [0], SEEK_SET) = 0
-     0.001819 read(3, "127.0.0.1\tlocalhost\n127.0.1.1\tgu"..., 4096) = 99
-     0.003946 read(3, "", 4096)         = 0
-     0.001851 close(3)                  = 0
-     0.002163 socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 3
-     0.004161 setsockopt(3, SOL_IP, IP_RECVERR, [1], 4) = 0
-     0.002345 connect(3, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.9")}, 16) = 0
-     0.003008 poll([{fd=3, events=POLLOUT}], 1, 0) = 1 ([{fd=3, revents=POLLOUT}])
-     0.007307 send(3, "\31E\1\0\0\1\0\0\0\0\0\0\4desk\7station\10intern"..., 39, MSG_NOSIGNAL) = 39
-     0.005830 poll([{fd=3, events=POLLIN}], 1, 1000) = 0 (Timeout)
-     1.008084 socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 6
-     0.000874 setsockopt(6, SOL_IP, IP_RECVERR, [1], 4) = 0
-     0.000450 connect(6, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.1")}, 16) = 0
-     0.000491 poll([{fd=6, events=POLLOUT}], 1, 0) = 1 ([{fd=6, revents=POLLOUT}])
-     0.001041 send(6, "\31E\1\0\0\1\0\0\0\0\0\0\4desk\7station\10intern"..., 39, MSG_NOSIGNAL) = 39
-     0.002503 poll([{fd=6, events=POLLIN}], 1, 1000) = 1 ([{fd=6, revents=POLLIN}])
-     0.001551 ioctl(6, FIONREAD, [76])  = 0
-     0.001286 recvfrom(6, "\31E\205\200\0\1\0\1\0\0\0\0\4desk\7station\10intern"..., 1024, 0, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.1")}, [28 => 16]) = 76
-     0.000868 close(3)                  = 0
-     0.001464 close(6)                  = 0
-     0.002429 statx(1, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFIFO|0600, stx_size=0, ...}) = 0
-     0.002620 write(1, "10.20.0.3       desk.station.int"..., 38) = 38
-     0.002881 exit_group(0)             = ?
-     0.008437 +++ exited with 0 +++`,
+  dns: String.raw`     0.000667 statx(AT_FDCWD, "/etc/resolv.conf", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=66, ...}) = 0
+     0.000690 openat(AT_FDCWD, "/etc/host.conf", O_RDONLY|O_CLOEXEC) = 3
+     0.000489 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=9, ...}) = 0
+     0.000555 read(3, "multi on\n", 4096) = 9
+     0.000440 read(3, "", 4096)         = 0
+     0.000426 close(3)                  = 0
+     0.000367 brk(0x20c1000)            = 0x20c1000
+     0.000423 futex(0xb7fb5a54, FUTEX_WAKE_PRIVATE, 2147483647) = 0
+     0.000379 openat(AT_FDCWD, "/etc/resolv.conf", O_RDONLY|O_CLOEXEC) = 3
+     0.000570 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=66, ...}) = 0
+     0.000676 read(3, "search station.internal\nnameserv"..., 4096) = 66
+     0.000482 read(3, "", 4096)         = 0
+     0.000374 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=66, ...}) = 0
+     0.000580 close(3)                  = 0
+     0.000456 socket(AF_UNIX, SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK, 0) = 3
+     0.000472 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 ENOENT (No such file or directory)
+     0.000538 close(3)                  = 0
+     0.000573 socket(AF_UNIX, SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK, 0) = 3
+     0.001533 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 ENOENT (No such file or directory)
+     0.000491 close(3)                  = 0
+     0.000400 statx(AT_FDCWD, "/etc/nsswitch.conf", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=494, ...}) = 0
+     0.000599 statx(AT_FDCWD, "/", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=STATX_ATTR_MOUNT_ROOT, stx_mode=S_IFDIR|0755, stx_size=4096, ...}) = 0
+     0.000617 openat(AT_FDCWD, "/etc/nsswitch.conf", O_RDONLY|O_CLOEXEC) = 3
+     0.002291 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=494, ...}) = 0
+     0.000584 read(3, "# /etc/nsswitch.conf\n#\n# Example"..., 4096) = 494
+     0.000597 read(3, "", 4096)         = 0
+     0.000418 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=494, ...}) = 0
+     0.000670 close(3)                  = 0
+     0.000429 openat(AT_FDCWD, "/etc/hosts", O_RDONLY|O_CLOEXEC) = 3
+     0.000491 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=62, ...}) = 0
+     0.000563 _llseek(3, 0, [0], SEEK_SET) = 0
+     0.000439 read(3, "127.0.0.1\tlocalhost\n\n::1\tlocalho"..., 4096) = 62
+     0.000580 read(3, "", 4096)         = 0
+     0.000384 close(3)                  = 0
+     0.000564 socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 3
+     0.000626 setsockopt(3, SOL_IP, IP_RECVERR, [1], 4) = 0
+     0.000476 connect(3, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.9")}, 16) = 0
+     0.000563 poll([{fd=3, events=POLLOUT}], 1, 0) = 1 ([{fd=3, revents=POLLOUT}])
+     0.000578 send(3, "\352a\1\0\0\1\0\0\0\0\0\0\4desk\7station\10intern"..., 39, MSG_NOSIGNAL) = 39
+     0.001616 poll([{fd=3, events=POLLIN}], 1, 5000) = 1 ([{fd=3, revents=POLLERR}])
+     3.066601 close(3)                  = 0
+     0.002244 socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 3
+     0.005137 setsockopt(3, SOL_IP, IP_RECVERR, [1], 4) = 0
+     0.004221 connect(3, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.1")}, 16) = 0
+     0.002017 poll([{fd=3, events=POLLOUT}], 1, 0) = 1 ([{fd=3, revents=POLLOUT}])
+     0.001438 send(3, "\352a\1\0\0\1\0\0\0\0\0\0\4desk\7station\10intern"..., 39, MSG_NOSIGNAL) = 39
+     0.006844 poll([{fd=3, events=POLLIN}], 1, 5000) = 1 ([{fd=3, revents=POLLIN}])
+     0.003173 ioctl(3, FIONREAD, [137]) = 0
+     0.000914 recvfrom(3, "\352a\205\200\0\1\0\0\0\1\0\0\4desk\7station\10intern"..., 1024, 0, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.1")}, [28 => 16]) = 137
+     0.004267 close(3)                  = 0
+     0.000839 socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 3
+     0.000870 setsockopt(3, SOL_IP, IP_RECVERR, [1], 4) = 0
+     0.000687 connect(3, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.9")}, 16) = 0
+     0.001128 poll([{fd=3, events=POLLOUT}], 1, 0) = 1 ([{fd=3, revents=POLLOUT}])
+     0.000828 send(3, "I\276\1\0\0\1\0\0\0\0\0\0\4desk\0\0\34\0\1", 22, MSG_NOSIGNAL) = 22
+     0.001172 poll([{fd=3, events=POLLIN}], 1, 5000) = 1 ([{fd=3, revents=POLLERR}])
+     3.065473 close(3)                  = 0
+     0.002222 socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 3
+     0.001732 setsockopt(3, SOL_IP, IP_RECVERR, [1], 4) = 0
+     0.001815 connect(3, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.1")}, 16) = 0
+     0.001577 poll([{fd=3, events=POLLOUT}], 1, 0) = 1 ([{fd=3, revents=POLLOUT}])
+     0.001687 send(3, "I\276\1\0\0\1\0\0\0\0\0\0\4desk\0\0\34\0\1", 22, MSG_NOSIGNAL) = 22
+     0.002749 poll([{fd=3, events=POLLIN}], 1, 5000) = 1 ([{fd=3, revents=POLLIN}])
+     0.001507 ioctl(3, FIONREAD, [103]) = 0
+     0.001602 recvfrom(3, "I\276\201\203\0\1\0\0\0\1\0\0\4desk\0\0\34\0\1\0\0\6\0\1\0\0\1,\0"..., 1024, 0, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.1")}, [28 => 16]) = 103
+     0.001607 close(3)                  = 0
+     0.001261 statx(AT_FDCWD, "/etc/resolv.conf", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=66, ...}) = 0
+     0.001400 statx(AT_FDCWD, "/etc/nsswitch.conf", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=494, ...}) = 0
+     0.001429 openat(AT_FDCWD, "/etc/hosts", O_RDONLY|O_CLOEXEC) = 3
+     0.001096 statx(3, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=62, ...}) = 0
+     0.001028 _llseek(3, 0, [0], SEEK_SET) = 0
+     0.000833 read(3, "127.0.0.1\tlocalhost\n\n::1\tlocalho"..., 4096) = 62
+     0.001101 read(3, "", 4096)         = 0
+     0.000819 close(3)                  = 0
+     0.000794 socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 3
+     0.000864 setsockopt(3, SOL_IP, IP_RECVERR, [1], 4) = 0
+     0.000745 connect(3, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.9")}, 16) = 0
+     0.000886 poll([{fd=3, events=POLLOUT}], 1, 0) = 1 ([{fd=3, revents=POLLOUT}])
+     0.001156 send(3, "D\313\1\0\0\1\0\0\0\0\0\0\4desk\7station\10intern"..., 39, MSG_NOSIGNAL) = 39
+     0.001313 poll([{fd=3, events=POLLIN}], 1, 5000) = 1 ([{fd=3, revents=POLLERR}])
+     3.073246 close(3)                  = 0
+     0.001869 socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 3
+     0.002448 setsockopt(3, SOL_IP, IP_RECVERR, [1], 4) = 0
+     0.001716 connect(3, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.1")}, 16) = 0
+     0.001623 poll([{fd=3, events=POLLOUT}], 1, 0) = 1 ([{fd=3, revents=POLLOUT}])
+     0.001222 send(3, "D\313\1\0\0\1\0\0\0\0\0\0\4desk\7station\10intern"..., 39, MSG_NOSIGNAL) = 39
+     0.005532 poll([{fd=3, events=POLLIN}], 1, 5000) = 1 ([{fd=3, revents=POLLIN}])
+     0.002231 ioctl(3, FIONREAD, [76])  = 0
+     0.001063 recvfrom(3, "D\313\205\200\0\1\0\1\0\0\0\0\4desk\7station\10intern"..., 1024, 0, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("10.20.0.1")}, [28 => 16]) = 76
+     0.005077 close(3)                  = 0
+     0.001555 statx(1, "", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT|AT_EMPTY_PATH, STATX_BASIC_STATS, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFCHR|0600, stx_size=0, ...}) = 0
+     0.001152 ioctl(1, TCGETS, {c_iflag=ICRNL|IXON|IXOFF|IMAXBEL|IUTF8, c_oflag=NL0|CR0|TAB0|BS0|VT0|FF0|OPOST|ONLCR, c_cflag=B9600|CS8|CREAD|HUPCL|CLOCAL, c_lflag=ISIG|ICANON|ECHO|ECHOE|ECHOK|IEXTEN|ECHOCTL|ECHOKE, ...}) = 0
+     0.001518 write(1, "10.20.0.3       desk.station.int"..., 38) = 38
+     0.001262 exit_group(0)             = ?
+     0.001879 +++ exited with 0 +++`,
 };

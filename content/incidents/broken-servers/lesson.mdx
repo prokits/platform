@@ -1,0 +1,298 @@
+<Lesson machine>
+
+<Step>
+
+In the last lesson, you learned an order for looking for a fault. In this lesson, you use it. gull will break in three different ways, and each time, you only hear the complaint of a colleague.
+
+There is a new program with the name `broken` in your home directory on gull. The number after its name chooses the fault. For example, `sudo ~/broken 1` breaks gull in the first way. If you want to start a search again, use the same command again.
+
+You can read this program, but then you know the reason before you have looked for it. If you are stuck, use the hints. They lead you to the reason step by step.
+
+Before you break something, look at how gull behaves when everything works:
+
+- `curl -s http://127.0.0.1:8080/latest` shows a reading that is not older than 10 seconds.
+- `time sudo true` needs less than 0.2 seconds, after you have typed your password once.
+- `time getent hosts desk` needs about 0.02 seconds.
+- `systemctl --failed` says `0 loaded units listed`.
+
+<Quiz>
+
+Imagine that gull is broken, but `systemctl --failed` still shows no units. What do you know then?
+
+<Option feedback="A program can run and still not do its work. Think of a program that waits for an answer that never arrives.">All the services do their work</Option>
+<Option correct>No service has ended with an error, but one of them may not do its work</Option>
+<Option feedback="This is possible, but the command does not tell you anything about other computers.">The fault must be on another computer</Option>
+
+<Explain>
+
+systemd knows whether a process exists. It does not know what the process should do. Remember this when you look at the three servers.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Server 1: the display does not move
+
+Break gull, and wait for about half a minute:
+
+```bash
+sudo ~/broken 1
+```
+
+Then Tomas calls you: "The display in the harbour office still shows the same wind as before. The numbers do not change any more."
+
+Find out why, and repair it. Start with the first step of the method: look at the fault yourself, with a command that you can repeat. Then find the place on the way from the sensor to the display where the readings stop.
+
+<TaskCheck
+  check="server1"
+  explain="The readings arrive again. No service had failed, and there was no message that named the reason. You found it because you followed the way of a reading."
+>
+
+The API on gull gives out new readings again, and only the collector reads from the sensor.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Compare the time in `curl -s http://127.0.0.1:8080/latest` with the time that `date` shows. Then measure in the middle of the way: does the file of today still grow? You can see its last lines with `tail -n 3 /var/lib/station/readings/2027-01-12.csv`.</Hint>
+<Hint>The file does not grow, so the problem is in front of it. Read what the collector says: `sudo journalctl -u station-collect -n 5 -o cat --no-pager`. It asks the sensor, but it gets no answer. The sensor is connected to the serial port `/dev/ttyS1`. Is the collector the only program that uses this port?</Hint>
+<Hint>`sudo fuser -v /dev/ttyS1` shows all the programs that have opened the port. One of them is `cat`. Run `systemctl status` with the PID of this `cat`, and you see to which service it belongs. Then stop this service with `sudo systemctl stop sensor-debug`. The next reading arrives within 10 seconds.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## How we found the fault of server 1
+
+There is always more than one way to find a fault, and yours may be different. This is how we did it:
+
+1. The API answered immediately, but with an old reading. So the API worked.
+2. The file of the day did not grow. So the API had no newer reading.
+3. The collector wrote `sensor timeout` into the journal every ten seconds. So it was asking, but it got no answer.
+
+The fault had to be between the collector and the sensor, and there is only the serial port between them. `fuser` shows which processes have opened it:
+
+<AnnotatedOutput
+  command="sudo fuser -v /dev/ttyS1"
+  output={`              USER      PID ACCESS COMMAND
+/dev/ttyS1:   station   470 F....  station-collect
+              «user:root»      «pid:943» «access:f....»  «command:cat»`}
+  parts={{
+    user: { label: "User", note: "The process runs as root, and not as the user `station`." },
+    pid: { label: "Process", note: "The PID of the process. The number is different on your gull." },
+    access: { label: "Kind of use", note: "The letter `f` means that the process has opened the port. A capital `F` means that it can also write to it." },
+    command: { label: "Program", note: "The command `cat` prints everything that arrives at the port." },
+  }}
+/>
+
+A serial port is different from a normal file. If two programs read the same file, both of them get the whole text. But if two programs read from a serial port, each character goes to only one of them. The answers of the sensor went to `cat`, and the collector did not see them. The missing readings are in the file `/tmp/sensor.log`.
+
+<Quiz>
+
+A colleague wants to watch the readings for a while. What is the best way?
+
+<Option feedback="Even in one minute, up to six readings would be lost.">`sudo cat /dev/ttyS1`, but only for a minute</Option>
+<Option correct>`tail -f` with the file of the day</Option>
+<Option feedback="Then there are two collectors, and they take the answers of the sensor away from each other.">Start the collector a second time</Option>
+
+<Explain>
+
+Only one program should read from the port. It writes the readings into a file, and as many people and programs as you want can read this file.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Server 2: the page shows no data
+
+This command repairs the first fault, if it is still there, and then breaks gull in the second way:
+
+```bash
+sudo ~/broken 2
+```
+
+Amara writes to you: "I have opened the page of the station on desk. The page itself appears, but there are no numbers on it. This morning, everything was fine."
+
+On desk, this command asks for the same data as the page:
+
+```bash
+curl https://gull.station.internal/api/latest
+```
+
+Find the reason and repair it. If a command does not come to an end, you can stop it with `Ctrl+C`.
+
+<TaskCheck
+  check="server2"
+  explain="Amara sees the readings again, and gull is still protected. Many people would have switched off the firewall when they saw that it was the reason. You have added the one rule that was missing."
+>
+
+From desk, the command shows a reading again. gull is protected as well as before, and your repair also survives a restart.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>After a minute, the answer is `504 Gateway Time-out`. So nginx works, but the program behind it does not answer. Ask this program directly, without nginx. Run `curl -m 5 http://127.0.0.1:8080/latest` on gull. The option `-m 5` stops the command after 5 seconds.</Hint>
+<Hint>The API does not answer on gull either, although `ss -tln` shows that it is listening on port 8080. There is no `Connection refused`, so the packets disappear on the way, although they never leave gull. Which part of gull can throw away packets? Look at its messages with `sudo journalctl -k -g dropped -n 3 --no-pager`.</Hint>
+<Hint>The firewall throws away the packets that gull sends to itself. They use the interface `lo`. The comments in `/etc/nftables.conf` have numbers, and number 2 is missing. Open the file with `sudo nano /etc/nftables.conf`, and add the line `iif "lo" accept` above `# 3. Ping`. Check the file with `sudo nft -c -f /etc/nftables.conf`, and load it with `sudo systemctl reload nftables`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## How we found the fault of server 2
+
+The error 504 told us that nginx was waiting for the API. So we asked the API directly on gull, and got no answer there either. Now desk, the cable and nginx were not suspects any more.
+
+The API was running and listening. But the request never arrived, and nobody refused it. If this happens inside a single computer, the firewall is the first thing to look at. It writes a line into the journal of the kernel when it throws away a packet:
+
+<AnnotatedOutput
+  command="sudo journalctl -k -g dropped -n 1 -o cat"
+  output={`dropped: «in:IN=lo» OUT= [...]
+«from:SRC=127.0.0.1» «to:DST=127.0.0.1» [...] «port:DPT=8080»`}
+  parts={{
+    in: { label: "Interface", note: "The packet arrived through `lo`. A computer uses this interface to talk to itself." },
+    from: { label: "Sender", note: "The address 127.0.0.1 always means \"this computer\"." },
+    to: { label: "Receiver", note: "The receiver is gull too." },
+    port: { label: "Port", note: "The API is listening on this port." },
+  }}
+/>
+
+Somebody had deleted the second rule in `/etc/nftables.conf`, which allows everything that gull sends to itself. nginx and the API are both on gull, so they could not talk to each other any more.
+
+<Quiz>
+
+All the time, `ping 127.0.0.1` worked without any problems. Why?
+
+<Option feedback="A ping to 127.0.0.1 also goes through lo, and the firewall checks it.">A ping does not go through the firewall</Option>
+<Option correct>The firewall has a separate rule that allows ping</Option>
+<Option feedback="A ping is answered by the kernel. The API does not know anything about it.">The API answers a ping faster than a request</Option>
+
+<Explain>
+
+A ping only shows that a ping works. If you have a problem with a certain port, test this port, for example with `curl`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Server 3: everything is slow
+
+Now break gull in the third way:
+
+```bash
+sudo ~/broken 3
+```
+
+Tomas comes to your desk: "gull is so slow today. I type a command, and for some seconds, nothing happens. But not always."
+
+Find the reason and repair it. Tomas has given you an important clue: it does not happen with every command. Which commands are slow, and what do they have in common? You can measure the time of a command if you write `time` in front of it.
+
+<TaskCheck
+  check="server3"
+  explain="Everything is fast again. The processor, the memory and the disk were fine all the time, so a faster computer would have been just as slow."
+>
+
+gull is as fast as before, also after a restart.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Compare `time ls` with `time sudo true` and with `time curl -s -o /dev/null http://desk/`. `vmstat 1 2` shows that the processor has almost nothing to do. So the slow commands do not work, they wait for something.</Hint>
+<Hint>`curl` has to find the address of desk, and `sudo` looks for the address of gull. So both commands ask for a name. Test this alone with `time getent hosts desk`. Then look at what it is waiting for: `strace -r -o ~/dns.trace getent hosts desk` writes all its system calls into a file, with times.</Hint>
+<Hint>`cat /etc/resolv.conf` shows two name servers, but no computer has the address `10.20.0.9`. Open the file with `sudo nano /etc/resolv.conf`, and delete this line. In `/etc/hosts`, the line for gull itself is missing too. You can add it at the end: `127.0.1.1 gull.station.internal gull`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## How we found the fault of server 3
+
+On our gull, `ls` needed 0.02 seconds, `sudo true` needed 3.2 seconds, and `getent hosts desk` even needed 9.2 seconds. So names were slow, and not gull. We recorded the system calls of `getent` with this command:
+
+```bash
+strace -r -o ~/dns.trace getent hosts desk
+```
+
+If you have recorded this file too, you see your own trace here. Otherwise, you see ours. Select the line that took the longest:
+
+<TraceView path="~/dns.trace" recording="dns" gate />
+
+`getent` asks the first name server in `/etc/resolv.conf`, which has the address 10.20.0.9. But this computer does not exist. The kernel looks for it in the network for about three seconds, and then it gives up. Only then does `getent` ask the second name server, 10.20.0.1, and this one answers immediately.
+
+`getent` had to ask three questions, and it started with the wrong server each time. This makes nine seconds.
+
+Two name servers sound safer than one. But the second one is only used after the first one has not answered, so every program has to wait first. In the end, everything worked, and so there was no error message anywhere.
+
+The line for gull in `/etc/hosts` was missing too. With this line, `sudo` finds the name of gull without asking a name server. This helps you when the network is broken and you have to repair it.
+
+</Step>
+
+<Step>
+
+## What the three servers have in common
+
+On all three servers, every service was `active (running)`, and no unit had failed. If you had looked only at this, you would have said: "Everything is fine." But the display did not move, the page was empty, and Tomas had to wait.
+
+So it is better to measure what people need from gull, and not only whether the programs are running.
+
+<Sort
+  buckets={["Server 1", "Server 2", "Server 3", "None of them"]}
+  items={[
+    { text: "How old is the last line in the file of readings?", bucket: "Server 1" },
+    { text: "Can gull get an answer from its own port 8080?", bucket: "Server 2" },
+    { text: "How long does it take to find the name desk?", bucket: "Server 3" },
+    { text: "Are all the services running?", bucket: "None of them" },
+    { text: "Is the processor very busy?", bucket: "None of them" },
+  ]}
+  explain="Each of the first three questions is about a result: a new reading, an answer, a short time. A small program could ask them every minute and call you when something is wrong. This is called monitoring, and you meet such a program in the next lesson."
+>
+
+Which question would have shown you which fault?
+
+</Sort>
+
+If you like, write down three lines for each server: what you saw, what the reason was, and which command showed it to you. For your own servers, such a list is very useful, because the same faults often come back.
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- `active (running)` only means that a process exists. It does not mean that the service does its work.
+- `sudo fuser -v FILE` shows which processes have opened a file or a device. Only one program should read from a serial port.
+- If a request on the same computer gets no answer and is not refused, look at the firewall: `sudo journalctl -k -g dropped`.
+- A ping only shows that a ping works. Test the port that you need.
+- If some commands are slow and the processor has nothing to do, something is waiting. `strace -r` shows you for what.
+- The second name server is only asked when the first one has not answered.
+- Repair the cause in the file, so that it is still repaired after a restart.
+
+</Recap>
+
+You had as much time as you wanted for these three servers. In the last project, a storm is coming, the alarms do not stop, and people are waiting for you.
+
+</Step>
+
+</Lesson>
