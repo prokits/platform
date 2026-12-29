@@ -406,7 +406,13 @@ systemd tries to start the collector again and again, but there is no such progr
 
 Your description was not complete. It contains the services, but no task copies the two programs that they start. On the old gull, nobody could notice this, because the programs had been there from the beginning. **Only an empty server shows you what is missing in a description.** This is why many teams regularly build a new server from nothing, even if they do not need one.
 
-Now add what is missing:
+</Step>
+
+<Step>
+
+## Add the two programs to the description
+
+The backup still contains the two programs, `station-collect` and `station-api`. Take them from there, and add them to the role:
 
 1. On **gull**, restore the two programs from the snapshot of 3 January, but not directly to their places. Only root can enter the directory `/tmp/old`, so copy them to `/tmp` too:
 

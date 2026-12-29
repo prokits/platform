@@ -196,7 +196,13 @@ Wind in knots
 
 For Tomas, the kernel stops at the entry with the name `tomas`, and there is no `r` in it. That the group may read the file does not matter any more. Amara has no entry with their name, so the entry of the group counts.
 
-There are two ways to remove entries. The option `-x` removes a single one, and `-b` removes all the additional ones, so that the file has only its normal permissions again:
+</Step>
+
+<Step>
+
+## Remove entries from the list
+
+You do not need the exception for Tomas any more. There are two ways to remove entries. The option `-x` removes a single one, and `-b` removes all the additional ones, so that the file has only its normal permissions again:
 
 ```console
 learner@gull:/srv$ sudo setfacl -x u:tomas notice
@@ -204,6 +210,8 @@ learner@gull:/srv$ sudo setfacl -b notice
 learner@gull:/srv$ ls -l notice
 -rw-r----- 1 pat devs 14 Dec 29 09:00 notice
 ```
+
+The `+` behind the permissions has disappeared. This means that the file has no additional entries any more.
 
 </Step>
 

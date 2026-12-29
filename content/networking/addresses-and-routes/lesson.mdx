@@ -103,7 +103,11 @@ desk compares the network part of its own address with the same bits of the othe
 
 <Subnet />
 
-If you make the prefix one bit shorter, the network has twice as many addresses. Two of them cannot be given to a computer: the first address stands for the network itself, and the last address is used to send a packet to all computers in the network.
+<Reveal label="How many addresses does a network have?">
+
+With the prefix /24, 8 bits are left for the computers, so there are 256 addresses. If you make the prefix one bit shorter, the network has twice as many. Two of the addresses cannot be given to a computer: the first one stands for the network itself, and the last one is used to send a packet to all computers in the network.
+
+</Reveal>
 
 <Reveal label="What happens if a computer has the wrong prefix length?">
 
