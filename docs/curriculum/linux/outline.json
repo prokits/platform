@@ -1071,8 +1071,8 @@
         {
           "slug": "container-by-hand",
           "title": "Project: a container by hand",
-          "summary": "Build a container from a root filesystem, namespaces, a cgroup and a veth pair, and run the station's API inside it.",
-          "minutes": 45,
+          "summary": "Build a container without Docker: a directory with its own files, namespaces, limits and no root. The station's API runs inside.",
+          "minutes": 40,
           "kind": "project",
           "hardware": false
         },

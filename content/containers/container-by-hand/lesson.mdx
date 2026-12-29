@@ -1,0 +1,384 @@
+<Lesson machine>
+
+<Step>
+
+In this project, you build a container without Docker. At the end, the API of the station runs in it, with its own files, its own processes, its own network, limits, and without the rights of root. You know all the parts from this chapter, and here you put them together.
+
+The files for the project are in the directory `~/box`:
+
+| File | What it does |
+|---|---|
+| `build` | Creates the directory of the box, `/srv/box` |
+| `enter` | Makes `/srv/box` the root directory of the new process |
+| `init` | Is process 1 of the box, and starts the API |
+| `box.service` | Starts all of this as a service of systemd |
+
+Three of the files are not finished. In each stage, you add something to them, and the check tells you when the stage is done.
+
+<Callout tone="tip" title="You can stop at any time">
+
+The project takes about 40 minutes. Your files in `~/box` are saved, but `/srv/box` and the service are not. If you continue later, run `sudo ~/box/build` first. After stage 2, also copy the files and start the service again.
+
+</Callout>
+
+<Quiz>
+
+The network of the box already exists on gull. Where does it come from?
+
+<Option correct>From the service `box-net`, which you made in the last lesson</Option>
+<Option feedback="Docker is not installed on gull. Everything here is made with the normal tools of Linux.">From Docker</Option>
+<Option feedback="A new network namespace is empty. Somebody has to connect it.">Every new process gets its own network automatically</Option>
+
+<Explain>
+
+`box-net` has created the namespace `box` with the address `172.20.0.2`, the bridge, and the rules for NAT. Your container only has to use this namespace.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Stage 1: the files of the box
+
+A container needs its own directory with all the files that its programs use. In Docker, this is called an image. How many files does the API need? The command `ldd` lists the libraries of a program:
+
+```console
+learner@gull:~$ ldd /usr/local/bin/station-api
+        linux-gate.so.1 (0xb7f72000)
+        libc.so.6 => /lib/i386-linux-gnu/libc.so.6 (...)
+        /lib/ld-linux.so.2 (0xb7f74000)
+```
+
+The first line is not a file, because the kernel provides this part itself. So there are two libraries. Read the script `~/box/build`, and then run it. It copies the API, its settings, and `busybox`, which is one program that contains a shell and many small tools.
+
+```bash
+less ~/box/build
+sudo ~/box/build
+sudo chroot /srv/box \
+  /usr/local/bin/station-api --check
+```
+
+`chroot` starts a program with another root directory. The option `--check` only tests the settings of the API. But you get an error:
+
+```console
+chroot: failed to run command
+'/usr/local/bin/station-api': No such file or directory
+```
+
+<Quiz>
+
+`ls /srv/box/usr/local/bin` shows that the file is there. What is missing?
+
+<Option feedback="The error would be Permission denied in this case.">The right to execute the file</Option>
+<Option correct>The program that loads the libraries, `/lib/ld-linux.so.2`</Option>
+<Option feedback="The program is not running yet, so it has not looked for any settings.">The file with the settings</Option>
+
+<Explain>
+
+As you know from <See item="syscalls/executables-and-libraries" />, the kernel starts `/lib/ld-linux.so.2` first, and this program loads the libraries. In the box, this file does not exist. The error message is confusing, because it only names the program that you wanted to start.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Stage 1: add the libraries
+
+The last line of `~/box/build` is a comment about the libraries. Add a command below it that copies both files into the directory `lib` of the box. The script has already changed to `/srv/box`, so you can write `lib/` as the target. Then run the script again.
+
+<TaskCheck
+  check="files"
+  explain="The whole box needs less than 5 MB, because it contains only one program, two libraries, and busybox. A complete Debian needs several hundred MB. Small images are faster to copy, and they contain fewer programs that an attacker could use."
+>
+
+`~/box/build` creates a box in which the API can start. The command `sudo chroot /srv/box /usr/local/bin/station-api --check` prints `configuration OK`.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Use the paths from the output of `ldd`. `libc.so.6` is in `/lib/i386-linux-gnu`, and `ld-linux.so.2` is in `/lib`.</Hint>
+<Hint>The line is `cp /lib/i386-linux-gnu/libc.so.6 /lib/ld-linux.so.2 lib/`. After you have saved the file, run `sudo ~/box/build`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Why chroot is not enough
+
+With `chroot`, a program sees another root directory. This function comes from Unix, and it is from 1979. {/* F-U32 */} But it is not a container:
+
+```console
+learner@gull:~$ sudo chroot /srv/box /bin/sh
+/ # mount -t proc proc /proc
+/ # ps | wc -l
+84
+/ # ls /proc/1/root/home
+amara    learner  tomas
+/ # umount /proc
+/ # exit
+```
+
+The shell still sees all the processes of gull. And because it runs as root, it finds the way back to the real files: `/proc/1/root` is the root directory of process 1.
+
+A container uses another system call, `pivot_root`. It exchanges the root directory for the whole mount namespace. After that, the old root directory can be unmounted, and then no path leads back to it. The script `~/box/enter` does this.
+
+<Order
+  lines={[
+    "Create new namespaces with unshare",
+    "Mount the readings of gull inside /srv/box",
+    "Make /srv/box the new root, and move the old one to /old",
+    "Unmount /old",
+    "Start the program of the box",
+  ]}
+  explain="The readings must be mounted before the change, because after it, their path on gull does not exist any more. For the same reason, /old is only unmounted when everything has been taken from it. The program comes last, so it never sees the old files."
+>
+
+In which order do these steps have to happen?
+
+</Order>
+
+</Step>
+
+<Step>
+
+## Look around in the box
+
+Read the script `~/box/enter`, and compare it with the order that you have found. Then start a shell in the box:
+
+```bash
+sudo unshare --mount --uts --ipc --pid --fork \
+  ~/box/enter /bin/sh
+```
+
+Try `hostname`, `ls /`, `ps` and `touch /var/lib/station/x`:
+
+```console
+/ # hostname
+box
+/ # ps
+PID   USER     COMMAND
+    1 root     /bin/sh
+   15 root     {ps} /bin/sh
+/ # touch /var/lib/station/x
+touch: /var/lib/station/x: Read-only file system
+```
+
+<Quiz>
+
+The box runs as root, but it cannot write into the directory with the readings. Which line in `enter` is responsible for this?
+
+<Option feedback="This line makes the readings visible in the box. On its own, it would also allow writing.">`mount --bind /var/lib/station var/lib/station`</Option>
+<Option correct>`mount -o remount,bind,ro var/lib/station`</Option>
+<Option feedback="This line removes the old root directory. It has nothing to do with the readings.">`umount -l /old`</Option>
+
+<Explain>
+
+A bind mount shows a directory in a second place. The first line creates it, and the second line changes it to `ro`, which means read-only. This is only true for this place. On gull, the service that measures the wind can still write its files.
+
+</Explain>
+
+</Quiz>
+
+Leave the shell with `exit`. The box disappears, because its last process has ended.
+
+</Step>
+
+<Step>
+
+## Stage 2: start the box as a service
+
+The file `~/box/box.service` starts the box with the same command, and process 1 is now `init`. The line `NetworkNamespacePath` puts the service into the network that you made in the last lesson. Install the two files, and start the service:
+
+```bash
+sudo cp ~/box/enter /usr/local/sbin/
+sudo cp ~/box/box.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start box
+curl http://172.20.0.2:8080/latest
+```
+
+`curl` cannot connect, although `systemctl status box` says that the service is running.
+
+<Quiz>
+
+In the settings of the API, there is the line `api_listen = 127.0.0.1:8080`. Why is this a problem now?
+
+<Option correct>In the box, `127.0.0.1` is the box itself, so only programs in the box can reach the API</Option>
+<Option feedback="The box has its own network, so both programs can use the same port.">The port 8080 is already used by the API on gull</Option>
+<Option feedback="Every network namespace has its own card lo, and box-net has switched it on.">There is no address `127.0.0.1` in the box</Option>
+
+<Explain>
+
+Every network namespace has its own `127.0.0.1`. This is a very common mistake with containers: a program works on a laptop, but in a container, nobody can reach it. In a container, a program usually has to listen on `0.0.0.0`, which means all addresses of the container.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Stage 2: the address and the limits
+
+Two changes are necessary:
+
+- Let `~/box/build` change the address in the settings of the box. This line does it: `sed -i 's/^api_listen.*/api_listen = 0.0.0.0:8080/' etc/station/station.conf`
+- Add three limits to the section `[Service]` of `box.service`: 16 MB of memory, 20 processes, and 20% of the processor.
+
+After a change in `build`, run it again. It stops the service, so you have to start it afterwards. After a change in `box.service`, copy the file again, and run `sudo systemctl daemon-reload`.
+
+<TaskCheck
+  check="service"
+  explain="The API now runs twice on gull: once directly, and once in your box. Both read the same files with the readings. The box uses about 1 MB of memory, which is much less than its limit."
+>
+
+The service `box` is running, also after a restart of gull. `curl http://172.20.0.2:8080/latest` prints a reading. The box may use at most 16 MB of memory, 20 processes and 20% of the processor.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The three settings are the same as in your slice from <See item="containers/cgroups" />: `MemoryMax`, `TasksMax` and `CPUQuota`.</Hint>
+<Hint>Add the line with `sed` at the end of `~/box/build`, without `sudo`. Then run `sudo ~/box/build`. Write `MemoryMax=16M`, `TasksMax=20` and `CPUQuota=20%` below the line with `NetworkNamespacePath`.</Hint>
+<Hint>At the end, run `sudo cp ~/box/box.service /etc/systemd/system/`, `sudo systemctl daemon-reload` and `sudo systemctl enable --now box`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## What root can do in the box
+
+Your box looks safe: it has its own files, and it cannot see anything of gull. But the API in it runs as root. Imagine that an attacker finds a mistake in the API and gets a shell in the box. Start this shell once more, and play the attacker:
+
+```bash
+sudo unshare --mount --uts --ipc --pid --fork \
+  ~/box/enter /bin/sh
+```
+
+```console
+/ # mknod /tmp/disk b 8 0
+/ # mkdir /tmp/m
+/ # mount -t ext4 /tmp/disk /tmp/m
+/ # head -n 1 /tmp/m/etc/shadow
+root:!*:20824:0:99999:7:::
+/ # umount /tmp/m
+/ # rm -r /tmp/m /tmp/disk
+/ # exit
+```
+
+`mknod` creates a device file. `b 8 0` is the number of the first disk, as you know from <See item="boot-and-kernel/udev" />. So the attacker mounts the whole disk of gull, and can read and change every file on it, including the passwords.
+
+<Quiz>
+
+The box has its own namespaces. Why did they not prevent this?
+
+<Option feedback="All the namespaces are there. You could see it in the output of hostname and ps.">One of the namespaces was missing</Option>
+<Option correct>Namespaces hide things, but they do not forbid anything. The kernel still sees a process of root</Option>
+<Option feedback="The disk is a device of the whole computer. There is no namespace for devices.">The disk was in the wrong namespace</Option>
+
+<Explain>
+
+This is the most important sentence of this chapter. A namespace decides what a process can see. If the process knows another way to a thing, and root knows many ways, it can still use it. To forbid something, you need the tools from the last chapter: another user, fewer capabilities, and rules for devices.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Stage 3: make the box safe
+
+Three changes close the hole:
+
+- **Another user.** In `~/box/init`, the line `"$@" &` starts the program as root. Replace it with this line, which starts it as `station`: `su -s /bin/sh station -c "exec $*" &`
+- **No way to more rights.** `NoNewPrivileges=yes` in `box.service` means that no program in the box can get more rights than it has at the start.
+- **No devices.** `DevicePolicy=closed` in `box.service` allows only harmless devices such as `/dev/null`. The disk is forbidden, even for root.
+
+`init` is a part of the box, so you have to build the box again after you have changed it.
+
+<TaskCheck
+  check="safe"
+  explain="The API is not root any more, and it has no capabilities. We have also tried the trick with mknod as root inside your box, and the kernel has refused it. If somebody gets into the API now, they can read the readings of the wind, and not much more."
+>
+
+After a restart of the service, the API in the box still answers. It runs as the user `station` without any capabilities. No program in the box can get more rights, and nobody can reach the disk, not even root.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Work in this order: change `~/box/init` and `~/box/box.service`, build the box, copy the unit, run `daemon-reload`, and start the service.</Hint>
+<Hint>Both settings belong in the section `[Service]`, for example below the limits. You can see the user of the API with `ps -o user,cmd -C station-api`. There are two of them, one on gull and one in the box.</Hint>
+<Hint>The commands are `sudo ~/box/build`, `sudo cp ~/box/box.service /etc/systemd/system/`, `sudo systemctl daemon-reload` and `sudo systemctl restart box`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## The same with a real container program
+
+Docker and Podman do not do this work themselves. They start a small program for each container. One of these programs, `crun`, is installed on gull. It needs only a directory with files, and a file `config.json` with the settings:
+
+```bash
+mkdir ~/oci
+cd ~/oci
+crun spec
+less config.json
+```
+
+`crun spec` writes an example with 180 lines. You can understand all of it now: the namespaces, the mounts, the capabilities, and `noNewPrivileges`. Let it use your directory, and start it:
+
+```bash
+sed -i 's#"rootfs"#"/srv/box"#' config.json
+sudo crun run box
+```
+
+You are in a shell inside your box, with `ps`, `ls /` and everything that you know. Leave it with `exit`. How does it compare with your own work?
+
+| | Your box | `crun` |
+|---|---|---|
+| Root directory | `pivot_root` | `pivot_root` |
+| Files | Can be changed | Read-only |
+| Capabilities | None for the API | 3 of 41 |
+| Devices | Closed | Closed |
+| System calls | All | Can be filtered |
+
+So a container is not a mysterious thing. It is a process with its own namespaces, a control group, and fewer rights.
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- An image is a directory with everything that a program needs. `ldd` shows which libraries these are.
+- `chroot` only changes the root directory. A container uses `pivot_root` in its own mount namespace, and then unmounts the old root directory.
+- In a container, `127.0.0.1` is the container itself.
+- Namespaces hide things, but they do not forbid them. Do not run the program in a container as root.
+- `crun` and `runc` do the same work for Docker, Podman and Kubernetes.
+
+</Recap>
+
+The next item is an article about the things that Docker and Kubernetes add to this. After that, a new chapter begins, and you find out why a computer is slow.
+
+</Step>
+
+</Lesson>

@@ -293,7 +293,7 @@ export const course: Course = {
         { slug: "namespaces", title: "Namespaces", summary: "One kernel can give different answers to different processes. Look into the box of a colleague, and start one of your own with unshare.", minutes: 18, kind: "lab" },
         { slug: "cgroups", title: "Control groups", summary: "Limit the processor, the memory and the number of processes of a program, first by hand and then with a slice of systemd.", minutes: 18, kind: "lab" },
         { slug: "virtual-networks", title: "veth pairs, bridges and NAT", summary: "Connect a box to the network with a virtual switch and a virtual cable, and follow its packets until an answer comes back.", minutes: 20, kind: "lab" },
-        { slug: "container-by-hand", title: "Project: a container by hand", summary: "Build a container from a root filesystem, namespaces, a cgroup and a veth pair, and run the station's API inside it.", minutes: 45, kind: "project" },
+        { slug: "container-by-hand", title: "Project: a container by hand", summary: "Build a container without Docker: a directory with its own files, namespaces, limits and no root. The station's API runs inside.", minutes: 40, kind: "project" },
         { slug: "docker-and-kubernetes", title: "What Docker and Kubernetes add", summary: "Docker does much of what you have already done by hand. This article shows what one Docker command does on gull, what images are for, what to know before you install Docker on a server, and when you need Kubernetes.", minutes: 16, kind: "article" },
       ],
     },
