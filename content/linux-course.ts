@@ -277,7 +277,7 @@ export const course: Course = {
       summary: "Beyond owners and modes: capabilities that split root's power, PAM, mandatory access control with AppArmor and SELinux, and an audit trail with auditd.",
       outcome: "After this chapter you can grant capabilities instead of root, read and change PAM stacks, work with AppArmor profiles and SELinux denials, and record and search security events.",
       lessons: [
-        { slug: "capabilities", title: "Capabilities: root in pieces", summary: "Split root's power into capabilities, let a program bind port 80 without root, and audit what each process holds.", minutes: 14, kind: "lab" },
+        { slug: "capabilities", title: "Capabilities: root in pieces", summary: "An old display asks on port 17 for the newest reading, but the service may not use this port. You learn that the power of root consists of 41 separate rights, and give the service exactly one of them.", minutes: 16, kind: "lab" },
         { slug: "pam", title: "PAM: how logins are checked", summary: "Read the PAM stacks behind login, ssh and sudo, and add a rule that locks an account after failed passwords.", minutes: 14 },
         { slug: "apparmor", title: "AppArmor: confining a program", summary: "See mandatory access control refuse what permissions allow, and write an AppArmor profile for the station collector.", minutes: 15, kind: "lab" },
         { slug: "selinux", title: "SELinux: labels, types and denials", summary: "On Fedora and Red Hat Enterprise Linux, SELinux decides what each program may do. This article explains how it works, how to read its messages, and how to solve the most common problems without turning it off.", minutes: 16, kind: "article" },

@@ -999,8 +999,8 @@
         {
           "slug": "capabilities",
           "title": "Capabilities: root in pieces",
-          "summary": "Split root's power into capabilities, let a program bind port 80 without root, and audit what each process holds.",
-          "minutes": 14,
+          "summary": "An old display asks on port 17 for the newest reading, but the service may not use this port. You learn that the power of root consists of 41 separate rights, and give the service exactly one of them.",
+          "minutes": 16,
           "kind": "lab",
           "hardware": false
         },
