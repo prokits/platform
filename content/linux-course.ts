@@ -281,7 +281,7 @@ export const course: Course = {
         { slug: "pam", title: "PAM: how logins are checked", summary: "One wrong letter in one file, and sudo refuses everybody. You learn how Linux checks who somebody is, find a list of rules that accepts wrong passwords, and build a lock for accounts without locking yourself out.", minutes: 17, kind: "lab" },
         { slug: "apparmor", title: "AppArmor: confining a program", summary: "A small service gives strangers files that it should never touch, and the permissions do not stop it. You write a profile that allows this program only what it needs, and test it with an attack.", minutes: 17, kind: "lab" },
         { slug: "selinux", title: "SELinux: labels, types and denials", summary: "On Fedora and Red Hat Enterprise Linux, SELinux decides what each program may do. This article explains how it works, how to read its messages, and how to solve the most common problems without turning it off.", minutes: 16, kind: "article" },
-        { slug: "auditd", title: "Auditing with auditd", summary: "Record who changed a file and which programs ran, and search the audit log.", minutes: 13, kind: "lab" },
+        { slug: "auditd", title: "Auditing with auditd", summary: "A setting on gull changes by itself. Record every change with a rule for the kernel, and find the program in the audit log.", minutes: 16, kind: "lab" },
       ],
     },
     {

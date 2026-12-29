@@ -1,0 +1,361 @@
+<Lesson machine>
+
+<Step>
+
+The settings of the weather station are in the file `/etc/station/station.conf`. One of them is `gale_kn`. If the wind is stronger than this number of knots, the station warns of a gale. The right value is 34. But today, it is different:
+
+```console
+learner@gull:~$ grep gale_kn /etc/station/station.conf
+gale_kn = 40
+```
+
+With this value, a warning would come too late. So you correct it.
+
+<Try>Set the value to 34 with `sudo sed -i 's/^gale_kn.*/gale_kn = 34/' /etc/station/station.conf`, and check it with `grep`. Then wait for one minute, and check it again.</Try>
+
+After a minute, the value is 40 again. Something on gull has changed the file, and it was not you.
+
+<Quiz>
+
+`ls -l` shows when the file was changed for the last time. What else can `ls -l` tell you about this change?
+
+<Option feedback="The owner in the output of ls is the user to whom the file belongs. It stays the same when root changes the file.">The user who changed the file</Option>
+<Option feedback="A file does not remember the program that wrote it.">The program that changed the file</Option>
+<Option correct>Nothing. It only shows the time</Option>
+
+<Explain>
+
+Linux stores the time of the last change together with the file, but not the user or the program. If you want to know this, you have to record it at the moment of the change. In this lesson, you learn how to do this, and then you find out what changes the value.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What the journal does not know
+
+The journal contains a message for every command that somebody runs with `sudo`. So your own correction is there. The option `-t sudo` selects the messages of the program `sudo`:
+
+```console
+learner@gull:~$ sudo journalctl -t sudo -o cat
+[...]
+ learner : TTY=ttyS0 ; PWD=/home/learner ;
+  USER=root ; COMMAND=/usr/bin/sed -i [...]
+```
+
+For a single command, this is a good answer. But a person can also open a shell for root with `sudo -i`, and then change many files in it. In this case, the journal only contains this message:
+
+```console
+ learner : TTY=ttyS0 ; PWD=/root ;
+  USER=root ; COMMAND=/bin/bash
+```
+
+You see that somebody has started a shell. You do not see what this person did there. And if a service changes the file, `sudo` is not used at all.
+
+There is a place where all these ways come together. Every program needs the kernel to open, rename or delete a file, as you know from <See item="syscalls/system-calls" />. So the kernel sees every change, and it can write it down. This is called **auditing**. It has two parts:
+
+- The **kernel** compares each system call with a list of rules. If a rule fits, the kernel creates a record.
+- The service **`auditd`** receives the records from the kernel, and writes them to the file `/var/log/audit/audit.log`.
+
+</Step>
+
+<Step>
+
+## The user number that does not change
+
+With `sudo`, a command runs as root. So if the kernel only wrote down the current user, you would read "root" in nearly every record. For this reason, a process has a second user number, the **login UID**. In the records, it is called `auid`, which is short for "audit user ID".
+
+The PAM module `pam_loginuid.so` writes this number when you log in. After that, it is passed on to every process that you start. You can read it in the file `/proc/self/loginuid`:
+
+```console
+learner@gull:~$ cat /proc/self/loginuid; echo
+1000
+learner@gull:~$ sudo cat /proc/self/loginuid; echo
+1000
+```
+
+The second command runs as root, but its login UID is still 1000, which is your number. The `echo` is only there because the file does not end with a new line.
+
+A service was not started by a person who has logged in. For example, this is the login UID of `cron`:
+
+```console
+learner@gull:~$ cat /proc/$(pgrep -x cron)/loginuid; echo
+4294967295
+```
+
+This is the largest number that fits into 32 bits. Here it means: not set.
+
+<Quiz>
+
+You run `sudo -i`, and in this shell you run `su - amara`. Then you change a file as `amara`. Which `auid` is in the record?
+
+<Option feedback="The current user of the process is amara. But the login UID was written when you logged in, and su does not change it.">The number of `amara`</Option>
+<Option feedback="Between the two commands, you were root. But this did not change the login UID.">0, the number of root</Option>
+<Option correct>1000, your own number</Option>
+
+<Explain>
+
+The login UID answers the question: who sat at the keyboard when all this began? This is the reason why administrators should log in with their own account and then use `sudo`. If three people log in directly as root, all of them have the same `auid`, and you cannot tell them apart.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Switch on the audit service
+
+The package `auditd` is already installed on gull, but the service is not running.
+
+<Try>Start the service now and for every later start of gull, with `sudo systemctl enable --now auditd`. This takes about ten seconds. Then list the rules with `sudo auditctl -l`.</Try>
+
+The program `auditctl` talks to the part of auditing that is inside the kernel. With the option `-l`, it lists the rules:
+
+```console
+learner@gull:~$ sudo auditctl -l
+No rules
+```
+
+Without rules, the log contains only a few kinds of events, for example logins and the use of `sudo`. It contains nothing about files, because you have to say which files are important to you.
+
+<Quiz>
+
+Why does Linux not simply record every access to every file?
+
+<Option correct>It would make the computer slower, and the log would be too full to find anything</Option>
+<Option feedback="The kernel handles every access, so it could record all of them.">The kernel does not see every access</Option>
+<Option feedback="Recording is allowed on your own server. But in a company, people should know about it.">It is forbidden to record so much</Option>
+
+<Explain>
+
+We have tried it on gull with a rule for every opened file. The command `find /` then needed 70 seconds instead of 2, and after four minutes, the log had grown by 36 MB. On gull, the log can have five files with 8 MB each. When they are full, the oldest one is deleted. So many useless records also push out the one record that you are looking for.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Write a rule
+
+Your rule should say: record every change in the directory `/etc/station`. It looks like this:
+
+<CommandParts
+  parts={[
+    { text: "-w /etc/station", label: "What", note: "Watch this directory, and everything in it. `-w` stands for watch. You can also write the path of a single file." },
+    { text: "-p wa", label: "Which accesses", note: "`w` means write, and `a` means a change of the attributes, for example the owner or the permissions. There is also `r` for read and `x` for execute." },
+    { text: "-k station-config", label: "Key", note: "A word of your choice. It is written into every record of this rule, so you can search for it later." },
+  ]}
+/>
+
+You could give this line to `auditctl`, and the rule would be valid immediately. But after a restart, it would be gone. To keep it, write it into a file in the directory `/etc/audit/rules.d`. The name of the file must end with `.rules`. Then `augenrules --load` collects all these files and loads them into the kernel:
+
+```bash
+echo '-w /etc/station -p wa -k station-config' |
+  sudo tee /etc/audit/rules.d/station.rules
+sudo augenrules --load
+sudo auditctl -l
+```
+
+`augenrules` prints the state of the audit system three times. You can ignore these lines. The last command should now show your rule.
+
+<Sort
+  buckets={["Recorded", "Not recorded"]}
+  items={[
+    { text: "sudo chmod 600 /etc/station/station.conf", bucket: "Recorded" },
+    { text: "cat /etc/station/station.conf", bucket: "Not recorded" },
+    { text: "sudo touch /etc/station/new.conf", bucket: "Recorded" },
+    { text: "sudo rm /etc/station/new.conf", bucket: "Recorded" },
+    { text: "sudo touch /etc/hosts", bucket: "Not recorded" },
+  ]}
+  explain="chmod changes an attribute, so the letter a fits. To create or delete a file, a program has to write into the directory, so the letter w fits. cat only reads, and the rule does not contain the letter r. The file /etc/hosts is in another directory."
+>
+
+The rule is loaded. Which of these commands does the kernel record?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Test the rule
+
+Always test a new rule with a change of your own. If the path contains a typing mistake, `auditctl` does not complain. It also accepts a rule for `/etc/statoin`, which does not exist, and then you wait for records that never come.
+
+The command `touch` is a harmless test, because it opens the file for writing but does not change its contents. After that, `ausearch` searches the log. The option `-k` selects the records with your key, and `--format text` turns each event into a sentence:
+
+```bash
+sudo touch /etc/station/station.conf
+sudo ausearch -k station-config --format text
+```
+
+The answer contains two events:
+
+```text
+At 09:00:23 01/12/2027 learner, acting as root,
+  successfully add_rule station-config using /usr/sbin/auditctl
+At 09:00:23 01/12/2027 learner, acting as root,
+  successfully opened-file /etc/station/station.conf
+  using /usr/bin/touch
+```
+
+The first event is the rule itself, because loading a rule is also recorded. The second event is your test. The words "learner, acting as root" contain both user numbers: the login UID is `learner`, and the current user is root.
+
+The date is written in the American way, with the month first. So `01/12/2027` is the 12th of January.
+
+<Quiz>
+
+You use `sed -i` to change the file, and the log shows several events for this one command. One of them says that `sed` has renamed `/etc/station/sedkmdcZl` to `/etc/station/station.conf`. What has happened?
+
+<Option feedback="The strange name comes from sed. It is a temporary file, and this is the normal way in which sed works.">Somebody has attacked the server</Option>
+<Option correct>`sed` has written a new file, and then put it in the place of the old one</Option>
+<Option feedback="The rule is loaded once. The events are different steps of the same command.">The rule was loaded several times</Option>
+
+<Explain>
+
+The option `-i` looks as if `sed` changed the file directly. In reality, `sed` writes the new version into a temporary file, and renames it at the end. The audit log shows each of these steps, because each of them is a separate system call. Many editors work in the same way.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Read a complete event
+
+The sentences are good for an overview, but they leave out many details. The option `-i` shows the complete records. It is short for "interpret": numbers are replaced by names where this is possible. This is a part of the event for your `touch`:
+
+<AnnotatedOutput
+  command="sudo ausearch -k station-config -i"
+  output={`[...]
+type=PROCTITLE msg=audit([...]«nr::168») :
+«title:proctitle=touch /etc/station/station.conf»
+[...]
+type=SYSCALL msg=audit([...]:168) :
+arch=i386 «call:syscall=openat» «ok:success=yes» [...]
+«auid:auid=learner» «uid:uid=root» [...]
+«comm:comm=touch» exe=/usr/bin/touch [...]`}
+  parts={{
+    nr: { label: "Number", note: "The number of the event. An event consists of several records, and all of them have the same number." },
+    title: { label: "Command line", note: "The complete command line of the process, with all its arguments. This is often the most useful part." },
+    call: { label: "System call", note: "What the process asked the kernel to do. `openat` opens a file." },
+    ok: { label: "Result", note: "With `no`, the kernel has refused the access." },
+    auid: { label: "Login UID", note: "Who logged in. For a service, you find the word `unset` here. In the sentences, this is written as `system`." },
+    uid: { label: "Current user", note: "The user whose rights the process had." },
+    comm: { label: "Name", note: "The name of the process. For a script, this is the name of the script, while `exe` is the shell that runs it." },
+  }}
+/>
+
+<Quiz>
+
+An event contains `auid=unset`, `uid=root` and `exe=/usr/bin/dash`. What do you know about it?
+
+<Option feedback="An administrator who has logged in has a login UID, also after sudo.">An administrator has made the change with `sudo`</Option>
+<Option correct>A service has made the change, and it is a shell script</Option>
+<Option feedback="The value unset is normal for all processes that systemd starts directly.">The record is damaged</Option>
+
+<Explain>
+
+`unset` means that no login came before the change. `dash` is the shell behind `/bin/sh` on Debian. So the process was a script that runs as root in the background. Its name is in `comm`, and its path is in `proctitle`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Find out what changes the value
+
+Now you have everything you need. Correct the value once more, wait for a minute, and then ask the log what has happened. When you have found the program, find out what starts it every minute, and stop it. You know the necessary commands from the chapter about systemd.
+
+<TaskCheck
+  check="audit"
+  explain="The software of the new wind sensor has brought a small script and a timer. Every minute, the script wrote its own default value into the settings of the station. Without the audit log, you would have had to guess. With it, the name of the script was in the record."
+>
+
+`gale_kn` is 34 and stays 34, also after a restart of gull. Every change in `/etc/station` is recorded with the key `station-config`, also after a restart. The log already contains a change that you have made yourself.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Look at the last event with `sudo ausearch -k station-config -i | tail -n 7`. The line with `proctitle` contains the path of the program.</Hint>
+<Hint>Something must start this program regularly. Search the units of systemd for its name with `grep -r NAME /etc/systemd/system`, and look at the list of `systemctl list-timers`.</Hint>
+<Hint>Run `sudo systemctl disable --now sensor-defaults.timer`. After that, set the value to 34 again.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## What the log does not tell you
+
+The audit log is a good witness, but it has limits. It is better to know them before you need the log.
+
+**Processes that are older than the service.** Try to change the file without `sudo`, and look for the event:
+
+```console
+learner@gull:~$ echo x >> /etc/station/station.conf
+-bash: /etc/station/station.conf: Permission denied
+learner@gull:~$ sudo ausearch -sv no -k station-config
+<no matches>
+```
+
+The option `-sv no` selects accesses that the kernel has refused. There should be one, but the log is empty. Your shell was started before you switched on auditing, and the kernel only observes processes that begin later. Start a new shell with `bash`, repeat both commands in it, and the event is there. On a real server, restart the computer once after you have enabled `auditd`.
+
+**A person with the rights of root.** Root can stop the service and delete the log. So the log is not a protection against an attacker who has become root. If this is important for you, let `auditd` send the records to another computer immediately. There, the attacker cannot delete them.
+
+**Messages of AppArmor.** While `auditd` is running, it also receives the messages of AppArmor. They are now in `/var/log/audit/audit.log`, and not in the journal any more. If you search for `DENIED` and the journal is empty, look there:
+
+```bash
+sudo grep DENIED /var/log/audit/audit.log
+```
+
+<Reveal label="Which files should you watch on a server?">
+
+Begin with files that change rarely and that are important: `/etc/passwd`, `/etc/shadow`, `/etc/sudoers` and `/etc/sudoers.d`, `/etc/ssh`, `/etc/systemd/system`, and the settings of your own services. A record for one of these files is always interesting. Do not watch directories in which programs write all the time, for example `/var/log` or `/tmp`.
+
+There is also a newer form for rules. It is longer, but the kernel handles it faster. If you load several rules with `-w`, `augenrules` reminds you of this with the message `Old style watch rules are slower`. This is your rule in the new form, on one line:
+
+```text
+-a always,exit -F arch=b32 -F dir=/etc/station -F perm=wa -F key=station-config
+```
+
+On a computer with 64 bits, write `arch=b64`, and add a second line with `arch=b32` for older programs.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- The kernel sees every change to a file. With a rule, it creates a record, and `auditd` writes the record to `/var/log/audit/audit.log`.
+- The login UID, `auid`, is the user who logged in. It stays the same after `sudo` and `su`. For services, it is not set.
+- A rule consists of a path, the kinds of access, and a key. Write it into a file in `/etc/audit/rules.d`, load it with `augenrules --load`, and test it with a change of your own.
+- `ausearch -k KEY --format text` gives an overview, and `ausearch -k KEY -i` shows every detail.
+- Watch a few important files, and not everything.
+
+</Recap>
+
+In this chapter, you have taken rights away from programs: with capabilities, with AppArmor, and with SELinux. In the next chapter, you go one step further. A container does not only have fewer rights. It cannot even see the rest of the computer.
+
+</Step>
+
+</Lesson>

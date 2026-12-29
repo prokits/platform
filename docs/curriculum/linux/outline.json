@@ -1031,8 +1031,8 @@
         {
           "slug": "auditd",
           "title": "Auditing with auditd",
-          "summary": "Record who changed a file and which programs ran, and search the audit log.",
-          "minutes": 13,
+          "summary": "A setting on gull changes by itself. Record every change with a rule for the kernel, and find the program in the audit log.",
+          "minutes": 16,
           "kind": "lab",
           "hardware": false
         }
