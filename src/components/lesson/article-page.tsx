@@ -3,6 +3,7 @@
 import { BookOpen, Check, X } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { ThemeToggle } from "@/components/site/theme-toggle";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { progress, useLessonProgress, useProgressReady } from "@/lib/progress/store";
@@ -66,6 +67,7 @@ export function ArticlePage({ sections, children }: { sections: Section[]; child
             <span ref={bar} className="block h-full origin-left scale-x-0 rounded-full bg-green" />
           </div>
           <p className="tabular w-14 shrink-0 text-right text-sm font-bold text-ink-3">{info?.minutes ?? 0} min</p>
+          <ThemeToggle className="-ml-1 sm:-ml-2" />
         </div>
       </header>
 

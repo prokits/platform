@@ -111,88 +111,91 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-[data-theme="dark"] {
-  color-scheme: dark;
+/* For the screen only: a printer leaves out the backgrounds, and pale ink on white paper cannot be read. */
+@media screen {
+  [data-theme="dark"] {
+    color-scheme: dark;
 
-  --bg: #0f1218;
-  --surface: #161a22;
-  --sunken: #0a0c11;
-  --raised: #1e232e;
+    --bg: #0f1218;
+    --surface: #161a22;
+    --sunken: #0a0c11;
+    --raised: #1e232e;
 
-  --ink: #eef1f7;
-  --ink-2: #b9c0cf;
-  --ink-3: #8a92a6;
-  --ink-4: #596074;
+    --ink: #eef1f7;
+    --ink-2: #b9c0cf;
+    --ink-3: #8a92a6;
+    --ink-4: #596074;
 
-  --line: #252b37;
-  --line-strong: #394152;
+    --line: #252b37;
+    --line-strong: #394152;
 
-  /* A blue that carries white text is too dark to be text on a dark page, so writing has a lighter one. */
-  --accent: #4060f5;
-  --accent-ink: #8199ff;
-  --accent-hover: #4666f8;
-  --accent-press: #3956e6;
-  --accent-edge: #2a44c9;
-  --on-accent: #ffffff;
-  --mark: rgb(255 213 46 / 0.3);
+    /* A blue that carries white text is too dark to be text on a dark page, so writing has a lighter one. */
+    --accent: #4060f5;
+    --accent-ink: #8199ff;
+    --accent-hover: #4666f8;
+    --accent-press: #3956e6;
+    --accent-edge: #2a44c9;
+    --on-accent: #ffffff;
+    --mark: rgb(255 213 46 / 0.3);
 
-  --red: #f47272;
-  --green: #45c483;
-  --blue: #5aa9ff;
-  --violet: #a78bfa;
-  --cyan: #41c6d9;
-  --orange: #ff9650;
-  --yellow: #ffd43b;
-  --pink: #f783ac;
+    --red: #f47272;
+    --green: #45c483;
+    --blue: #5aa9ff;
+    --violet: #a78bfa;
+    --cyan: #41c6d9;
+    --orange: #ff9650;
+    --yellow: #ffd43b;
+    --pink: #f783ac;
 
-  --red-edge: #b94a4a;
-  --green-edge: #2a8f5c;
+    --red-edge: #b94a4a;
+    --green-edge: #2a8f5c;
 
-  --red-soft: rgb(244 114 114 / 0.14);
-  --green-soft: rgb(69 196 131 / 0.14);
-  --blue-soft: rgb(90 169 255 / 0.14);
-  --violet-soft: rgb(167 139 250 / 0.14);
-  --cyan-soft: rgb(65 198 217 / 0.14);
-  --orange-soft: rgb(255 150 80 / 0.14);
-  --yellow-soft: rgb(255 212 59 / 0.14);
-  --pink-soft: rgb(247 131 172 / 0.14);
-  --accent-soft: rgb(74 107 255 / 0.18);
+    --red-soft: rgb(244 114 114 / 0.14);
+    --green-soft: rgb(69 196 131 / 0.14);
+    --blue-soft: rgb(90 169 255 / 0.14);
+    --violet-soft: rgb(167 139 250 / 0.14);
+    --cyan-soft: rgb(65 198 217 / 0.14);
+    --orange-soft: rgb(255 150 80 / 0.14);
+    --yellow-soft: rgb(255 212 59 / 0.14);
+    --pink-soft: rgb(247 131 172 / 0.14);
+    --accent-soft: rgb(74 107 255 / 0.18);
 
-  --grid: rgb(255 255 255 / 0.05);
-  --grid-strong: rgb(255 255 255 / 0.11);
+    --grid: rgb(255 255 255 / 0.05);
+    --grid-strong: rgb(255 255 255 / 0.11);
 
-  --stage: #0b0e17;
-  --stage-dot: #1c2233;
-  --mat: #1c2233;
-  --mat-dot: #2e3752;
-  --mat-edge: #05070c;
-  --wall: #7c88ba;
-  --wall-edge: #4a5482;
-  --crate: #c9955a;
-  --crate-edge: #96693a;
-  --crate-tape: #e2bd88;
-  --pad: #4b4016;
-  --pad-done: #17402c;
-  --tape: #04050a;
-  --cell-blocked: rgb(0 0 0 / 0.62);
-  --cell-grown: rgb(0 0 0 / 0.36);
-  --cell-line: rgb(150 162 204 / 0.26);
-  --tyre: #0e1222;
-  --visor: #0b0f2c;
-  --eye: #d9f8ff;
-  --dusk: rgb(4 6 12 / 0.4);
-  --lamp-light: #ffd45c;
-  --scene-shadow: rgb(0 0 0 / 0.42);
-  --panel: #0a0d1f;
-  --panel-raised: #141a38;
-  --panel-line: #262e57;
-  --panel-ink: #f2f4ff;
-  --panel-ink-2: #98a2cf;
-  --panel-cyan: #52d6ea;
-  --panel-red: #ff7a86;
+    --stage: #0b0e17;
+    --stage-dot: #1c2233;
+    --mat: #1c2233;
+    --mat-dot: #2e3752;
+    --mat-edge: #05070c;
+    --wall: #7c88ba;
+    --wall-edge: #4a5482;
+    --crate: #c9955a;
+    --crate-edge: #96693a;
+    --crate-tape: #e2bd88;
+    --pad: #4b4016;
+    --pad-done: #17402c;
+    --tape: #04050a;
+    --cell-blocked: rgb(0 0 0 / 0.62);
+    --cell-grown: rgb(0 0 0 / 0.36);
+    --cell-line: rgb(150 162 204 / 0.26);
+    --tyre: #0e1222;
+    --visor: #0b0f2c;
+    --eye: #d9f8ff;
+    --dusk: rgb(4 6 12 / 0.4);
+    --lamp-light: #ffd45c;
+    --scene-shadow: rgb(0 0 0 / 0.42);
+    --panel: #0a0d1f;
+    --panel-raised: #141a38;
+    --panel-line: #262e57;
+    --panel-ink: #f2f4ff;
+    --panel-ink-2: #98a2cf;
+    --panel-cyan: #52d6ea;
+    --panel-red: #ff7a86;
 
-  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 6px -2px rgb(0 0 0 / 0.5), 0 16px 40px -8px rgb(0 0 0 / 0.6);
-  --shadow-bar: 0 -2px 0 var(--line);
+    --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 6px -2px rgb(0 0 0 / 0.5), 0 16px 40px -8px rgb(0 0 0 / 0.6);
+    --shadow-bar: 0 -2px 0 var(--line);
+  }
 }
 
 @theme inline {
@@ -607,14 +610,23 @@
 .shiki span {
   color: var(--shiki-light);
 }
-[data-theme="dark"] .shiki,
-[data-theme="dark"] .shiki span {
-  color: var(--shiki-dark);
+@media screen {
+  [data-theme="dark"] .shiki,
+  [data-theme="dark"] .shiki span {
+    color: var(--shiki-dark);
+  }
 }
 
 /* -------------------------------------------------------------------------- */
 /*  Motion                                                                    */
 /* -------------------------------------------------------------------------- */
+
+/* While the theme changes (lib/theme.ts), colours do not fade. */
+[data-theme-switch] *,
+[data-theme-switch] ::before,
+[data-theme-switch] ::after {
+  transition: none !important;
+}
 
 /* A lesson step arriving on the page: an occasional event, so it earns a little motion. */
 .step-enter {

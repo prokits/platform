@@ -1,8 +1,10 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import { Figtree, Gabarito, IBM_Plex_Mono, Shantell_Sans } from "next/font/google";
 import "katex/dist/katex.min.css";
 import "./globals.css";
+import { ThemeKeeper } from "@/components/site/theme-toggle";
 import { site } from "@/lib/site";
+import { themeScript } from "@/lib/theme";
 
 const figtree = Figtree({
   variable: "--font-figtree",
@@ -38,19 +40,6 @@ export const metadata: Metadata = {
   description: site.description,
 };
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#ffffff" },
-  ],
-};
-
-/**
- * Runs before first paint so the page never flashes the wrong theme.
- * The course is designed in daylight; the dark theme is there for people who ask for it.
- */
-const themeScript = `(function(){var t="light";try{if(localStorage.getItem("setpoint:theme")==="dark")t="dark"}catch(e){}document.documentElement.dataset.theme=t})()`;
-
 /** Whether scrollbars take up room here, as they do with a mouse. globals.css gives those a look of their own. */
 const scrollbarScript = `(function(){var d=document.createElement("div");d.style.cssText="position:absolute;visibility:hidden;overflow:scroll;width:60px;height:60px";document.body.appendChild(d);if(d.offsetWidth>d.clientWidth)document.documentElement.dataset.scrollbars="classic";d.remove()})()`;
 
@@ -62,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="flex min-h-full flex-col">
         <script dangerouslySetInnerHTML={{ __html: scrollbarScript }} />
+        <ThemeKeeper />
         {children}
       </body>
     </html>

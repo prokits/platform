@@ -19,6 +19,7 @@ import { cn } from "@/lib/cn";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { CodeText } from "@/components/codelab/inline";
+import { ThemeToggle } from "@/components/site/theme-toggle";
 import { progress, useLessonProgress, useProgressReady } from "@/lib/progress/store";
 import {
   EMPTY_STEP_UI,
@@ -374,6 +375,7 @@ function LessonTopBar({ count, reached, backHref, title }: { count: number; reac
         <p className="tabular w-14 shrink-0 text-right text-sm font-bold text-ink-3">
           {Math.min(reached + 1, count)} of {count}
         </p>
+        <ThemeToggle className="-ml-1 sm:-ml-2" />
       </div>
     </header>
   );
