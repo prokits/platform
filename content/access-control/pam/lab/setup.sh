@@ -11,3 +11,6 @@ END
   install -d /var/lib/course
   (cd /etc/pam.d && sha256sum common-* sudo sudo-i su su-l sshd login) > /var/lib/course/pam
 fi
+# The check of this lesson types twelve passwords. The normal hash of a password needs one or two seconds of work each time on
+# this machine, so the password of learner gets a hash that needs less. It is still the same password.
+sed -i 's|^learner:[^:]*:|learner:$y$j75$OZBoeemtwz7TABUTblO6L/$Z8YTezpoU9nGADdyVVmZcmdfZ8Sj8QTe/RglPvTs6D6:|' /etc/shadow

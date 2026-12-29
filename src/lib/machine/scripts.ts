@@ -137,7 +137,7 @@ export async function runCheck(files: LabFiles, name: string, run: Run, probe: (
   if (hosts.length === 0) return { ...all, ok: false, error: "This check is not available on this machine." };
   const told = new Told();
   for (const on of hosts) {
-    const answer = await run(on, `${load(files)}\n${told.script}${call}; printf '\\001E\\n'`, { seconds: 30 });
+    const answer = await run(on, `${load(files)}\n${told.script}${call}; printf '\\001E\\n'`, { seconds: 60 });
     told.read(answer.text);
     const { probes = [], ...part } = readCheck(answer.text, answer.code);
     const before = all.stages.length;
