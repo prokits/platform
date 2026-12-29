@@ -1,0 +1,26 @@
+# https://www.docker.com/blog/docker-0-9-introducing-execution-drivers-and-libcontainer/
+Thanks to libcontainer, Docker out of the box can now manipulate namespaces, control groups, capabilities, apparmor profiles, network interfaces and firewalling rules – all in a consistent and predictable way, and without depending on LXC or any other userland package. This drastically reduces the number of moving parts
+
+# https://www.docker.com/blog/docker-11-year-anniversary/
+The problem Docker was looking to solve? “Shipping code to the server is hard.”
+
+# https://docs.docker.com/engine/network/packet-filtering-firewalls/
+Packets are routed before the firewall rules can be applied,
+effectively ignoring your firewall configuration.
+
+# https://docs.docker.com/engine/security/
+First of all, only trusted users should be allowed to control your
+Docker daemon.
+
+# https://docs.docker.com/engine/logging/drivers/json-file/
+The maximum size of the log before it is rolled. A positive integer plus a unit modifier (k, m, or g; case-insensitive). Defaults to -1 (unlimited).
+
+# https://www.theregister.com/2014/05/23/google_containerization_two_billion/
+"Everything at Google runs in a container," Joe Beda, a senior staff software engineer at Google, explained in some slides shown at the Gluecon conference
+
+# https://kubernetes.io/docs/concepts/overview/
+You can describe the desired state for your deployed containers using Kubernetes,
+
+# https://kubernetes.io/docs/concepts/workloads/pods/
+The shared context of a Pod is a set of Linux namespaces, cgroups, and
+potentially other facets of isolation - the same things that isolate a container.

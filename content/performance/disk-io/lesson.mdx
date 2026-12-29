@@ -1,0 +1,272 @@
+import { DiskArm } from "./disk-arm";
+
+<Lesson machine>
+
+<Step>
+
+gull is slow again, but this time the reason is different. A service with the name `gauge-log` writes the water level of the harbour to a disk, one line per second. It also measures how long the disk needs for each line, and writes this into the journal:
+
+```console
+learner@gull:~$ sudo journalctl -u gauge-log \
+  -n 3 -o cat
+line written in 0.520 s
+line written in 0.448 s
+line written in 0.483 s
+```
+
+A line is only about 25 bytes long. Half a second is a very long time for this. `vmstat` shows you that the processor is not the reason:
+
+<AnnotatedOutput
+  command="vmstat 1 2"
+  output={`procs -----memory---- [...] -----cpu-----
+ r  b   swpd   free  [...]  us sy id wa
+ 0  8      0  38072  [...]   5  7 83  5
+ «r:0»  «b:8»      0  38072  [...]   1  1  0 «wa:98»`}
+  parts={{
+    r: { label: "Running", note: "No process wants to use the processor." },
+    b: { label: "Blocked", note: "Eight processes are waiting for a disk." },
+    wa: { label: "Waiting for a disk", note: "For 98% of the time, the processor had nothing to do, because everybody was waiting." },
+  }}
+/>
+
+<Quiz>
+
+Would `gauge-log` be faster on a computer with two processors?
+
+<Option feedback="The column us shows 1. So the programs calculate almost nothing.">Yes, because `gauge-log` would have its own processor</Option>
+<Option correct>No, because nobody is waiting for the processor</Option>
+<Option feedback="The disk would still have the same amount of work. It does not matter how many processors send it.">Yes, because the disk would work faster</Option>
+
+<Explain>
+
+The queue is in front of the disk, so only something that changes the disk or its work can help. In this lesson, you find out who gives so much work to the disk, and you limit it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Why a hard disk is slow
+
+The water level is on an old hard disk with the name `/dev/nbd0`, and you find its files in `/srv/gauge`. In this course, the disk is a program that needs as much time as a real one.
+
+In a hard disk, there is a round platter that turns all the time, and an arm that moves across it. To read a block of data, the disk has to do three things: it moves the arm to the right place, it waits until the platter has turned far enough, and then it reads. Try out how long this takes for eight blocks of 4 kB:
+
+<DiskArm />
+
+Reading itself is fast, but moving takes about 10 milliseconds each time. When we read a large file on gull from the beginning to the end, we got 57 MB per second. When we read small pieces of it at random places, we got only 0.4 MB per second.
+
+Real hard disks can do about 70 to 80 random reads per second. An SSD has no moving parts, so it does not have this problem. In 2016, Samsung promised up to 330,000 for one of its SSDs. {/* F-L110 */}
+
+</Step>
+
+<Step>
+
+## How to read iostat
+
+The command `iostat` shows how much work each disk has. The options are easier to remember if you know what the letters mean: `d` shows only the disks, `x` shows more columns, `y` leaves out the average since the start, and `s` keeps the lines short. The numbers mean "measure for five seconds, once".
+
+<AnnotatedOutput
+  command="iostat -dxys 5 1 nbd0"
+  output={`Device    tps   kB/s [...] await [...] aqu-sz  %util
+nbd0   «tps:110.40» «kb:445.60» [...] «await:75.69» [...]   «queue:8.51» «util:100.00»`}
+  parts={{
+    tps: { label: "Requests", note: "How many requests the disk finished per second. The letters stand for transfers per second." },
+    kb: { label: "Data", note: "How many kilobytes were read and written per second." },
+    await: { label: "Time", note: "How many milliseconds one request took on average. The time in the queue is included." },
+    queue: { label: "Queue", note: "How many requests were waiting or being worked on, on average." },
+    util: { label: "Busy", note: "In how much of the time the disk had something to do." },
+  }}
+/>
+
+We stopped all other work and measured how the numbers change with the number of processes that read at random places:
+
+| Processes | Requests per second | Time for one | Queue | Busy |
+|---|---|---|---|---|
+| 1 | 107 | 9.9 ms | 1.09 | 100% |
+| 2 | 107 | 19.5 ms | 2.14 | 100% |
+| 8 | 110 | 75.7 ms | 8.51 | 100% |
+
+The disk is already completely busy with one process. More processes do not make it faster. They only make the queue longer, and so everybody waits longer.
+
+<NumericAnswer answer={38} tolerance={4} unit="ms" explain="Four requests are always in the queue, and the disk finishes 107 of them per second. So one request takes 4 divided by 107 seconds, which is about 37 milliseconds. We measured 39.9. This rule is called Little's law. John Little proved it in 1961, and it is also true for the queue in a supermarket.">
+
+{/* F-L108 */}
+
+What do you expect for four processes? How long does one request take?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## Find the processes that use the disk
+
+In the last lesson, you used `pidstat` for the processor. With the option `-d`, it shows the disks. You need `sudo` to see the processes of other users:
+
+```console
+learner@gull:~$ sudo pidstat -d 5 1
+   UID   PID   kB_rd/s   kB_wr/s [...]  Command
+   988   921      0.00      3.92 [...]  gauge-log
+ 63078   983     53.33      0.00 [...]  seek
+ 63078   984     54.12      0.00 [...]  seek
+ 63078   985     54.12      0.00 [...]  seek
+[...]
+```
+
+There are eight processes with the name `seek`, and each of them reads about 53 kB per second. This does not look like much. But they read small pieces at random places, and this is the most expensive kind of work for a hard disk.
+
+You also want to know who has started them. `ps` can show the service of each process, if you ask for the column `unit`:
+
+```bash
+ps -C seek -o pid,stat,unit,comm
+```
+
+<Quiz>
+
+To which service do the `seek` processes belong? Run the command on gull.
+
+<Option feedback="This is the service that has to wait. It has only one process, and its name is gauge-log.">`gauge-log`</Option>
+<Option correct>`tide-search`</Option>
+<Option feedback="This service is the disk itself. It answers the requests, but it does not send any.">`old-disk`</Option>
+
+<Explain>
+
+`tide-search` looks for storm tides in the old records. The letter `D` in the column `STAT` means that a process is waiting for a disk. If you see many processes with a `D`, look at `iostat` next.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Two ways to help
+
+Amara says that the search is important, but it has time until Friday. So you should not stop it. There are two settings that can slow it down:
+
+- `IOSchedulingClass=idle` gives the search the lowest priority. The disk should work for it only when nobody else has a request.
+- `IOReadIOPSMax=/dev/nbd0 20` is a limit. The search may send no more than 20 read requests per second to this disk. IOPS means "input and output operations per second".
+
+We tried both on gull:
+
+| Setting for the search | Reads per second | One line of `gauge-log` |
+|---|---|---|
+| None | 107 | 0.4 to 0.5 s |
+| Lowest priority | 107 | 0.25 s |
+| Limit of 20 | 20 | 0.02 to 0.1 s |
+| The search is stopped | 0 | 0.03 s |
+
+<Quiz>
+
+Why does a line still take 0.25 seconds with the lowest priority?
+
+<Option feedback="The setting worked, because the time went down from about 0.45 to 0.25 seconds.">The kernel ignores the setting</Option>
+<Option correct>Requests that the disk has already received are finished first, and there are many of them</Option>
+<Option feedback="The line is written in full, and it is very short.">Only half of the line is written</Option>
+
+<Explain>
+
+A priority decides who is next, but it cannot take back a request that is already on its way to the disk. `gauge-log` has to wait for several of them, and for each line it needs the disk more than once. A limit keeps the queue short from the beginning.
+
+</Explain>
+
+</Quiz>
+
+A priority has one advantage: like a weight for the processor, it does not waste any time. With the limit, the disk has nothing to do for 80% of the time, and the search takes five times as long. So a limit is the right choice only if you know how fast the important work has to be.
+
+</Step>
+
+<Step>
+
+## Make the disk fast enough
+
+Now you know the number that you have to reach: one line of `gauge-log` should be on the disk within 0.15 seconds.
+
+You already know the command `systemctl set-property`. The value of this setting contains a space, so put the whole setting in quotation marks. The check watches both services for seven seconds.
+
+<TaskCheck
+  check="disk"
+  explain="The search needs more time now, but the water level is on the disk almost immediately. You did not need a faster disk. You only had to decide whose work can wait."
+>
+
+The service `tide-search` has a limit for the disk `/dev/nbd0`, also after a restart of gull. One line of `gauge-log` is on the disk within 0.15 seconds, and both services continue to work.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>You want to change `tide-search`, and not `gauge-log`. The name of the setting is in the list of the last step.</Hint>
+<Hint>`sudo systemctl set-property tide-search "IOReadIOPSMax=/dev/nbd0 20"`. After this, look at the new lines with `sudo journalctl -u gauge-log -n 5 -o cat`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Does the program have to wait?
+
+Why does `gauge-log` have to wait for the disk at all? In the chapter about memory, you saw that the kernel puts new data into the page cache first, and writes it to the disk later. Normally, a program does not notice how slow the disk is.
+
+But if the power fails, everything is lost that is only in the page cache. So `gauge-log` opens its file with `O_DSYNC`. This means: "Continue only when the data is really on the disk." Databases do something similar when they save an important change. The system call `fsync` does the same for a file that is already open.
+
+This safety costs a lot of time. We wrote 200 lines to the old disk in two ways, while nothing else was using it:
+
+| Way | Time |
+|---|---|
+| Wait for the disk after each line | 5.7 s |
+| Write all lines, and wait once at the end | 0.4 s |
+
+<Quiz>
+
+For which of these programs is it a good idea to wait only once per minute?
+
+<Option feedback="The bank would tell a customer that the money has arrived, and after a power failure, nobody would know about it.">A program of a bank that confirms payments</Option>
+<Option correct>A program that saves the temperature of a room every second</Option>
+<Option feedback="An e-mail server tells the sender that it has received the message. Then the sender deletes its own copy.">A server that receives e-mails and confirms them</Option>
+
+<Explain>
+
+Ask yourself what happens if the last minute is missing after a power failure. For the temperature of a room, this is usually no problem. But if your program has already told somebody "I have saved it", it must be true.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="A mistake in the kernel of gull">
+
+While we were making this lesson, `iostat` showed 0% in the column `%util`, although eight processes were waiting. And when we set a limit for the disk, the whole kernel stopped.
+
+Both happen only in the first five minutes after the start, and only on 32-bit computers such as gull. The kernel counts time in small steps, and on these computers, the counter starts again at zero from time to time. The developers let this happen for the first time five minutes after the start, so that they find mistakes with it early. {/* F-L107 */} In this case, it has worked: we found two of them. This is why the program `tide-search` waits until gull has been running for five minutes.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- A high number under `wa` and many processes under `b` in `vmstat` mean that work is waiting for a disk.
+- A hard disk is slow at random places, because it has to move its arm each time.
+- `iostat -dxys 5 1` shows the work of each disk. `await` is the time for one request, and `aqu-sz` is the length of the queue.
+- A long queue does not make a disk faster. It only makes everybody wait longer.
+- `sudo pidstat -d 5 1` shows which processes use the disk, and `ps -o unit` shows their service.
+- `IOReadIOPSMax=` limits a service, and `IOSchedulingClass=idle` gives it the lowest priority.
+- A program that waits for the disk after each line is safe but slow.
+
+</Recap>
+
+Until now, one program was slow because of other programs. But sometimes nobody else is using the computer, and a program is still slow. Then you have to look inside the program, and you learn this in the next lesson.
+
+</Step>
+
+</Lesson>

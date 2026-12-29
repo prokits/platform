@@ -42,7 +42,7 @@ globalThis.self = {
   onmessage: null,
 };
 
-const { course } = await import("../content/course.ts");
+const courses = [(await import("../content/course.ts")).course, (await import("../content/linux-course.ts")).course];
 const { resolveScene, resolveWorlds, withAutopilot, withRover, RACE_SEEDS, ROOM_SEEDS } = await import("@/lib/python/scenes");
 const { clipWorld } = await import("@/lib/python/replay");
 const { BUILDING_SEEDS } = await import("@/lib/python/building-pool");
@@ -213,7 +213,8 @@ function testAll(title, labs, number) {
   });
 }
 
-for (const [c, chapter] of course.chapters.entries()) {
+// The courses share their folder, not their numbers. An article is a file like the others, and has nothing to run.
+for (const [c, chapter] of courses.flatMap((course) => [...course.chapters.entries()])) {
   for (const [l, lesson] of chapter.lessons.entries()) {
     const number = `${c + 1}.${l + 1}`;
     const route = `${chapter.slug}/${lesson.slug}`;

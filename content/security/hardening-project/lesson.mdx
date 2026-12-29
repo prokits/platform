@@ -1,0 +1,425 @@
+import { Area, Audit } from "./audit";
+
+<Lesson machine>
+
+<Step>
+
+In the last four lessons you read the traces of an attack, built a firewall, protected the SSH server, and gave a colleague only the rights that they need. In this project you do all of this on one server, and you decide yourself in which order you work.
+
+Your goal is to close gull. At the end, an <Term def="A systematic check that compares a system with a list of requirements and reports every difference.">audit</Term> should find nothing open, and everybody who needs gull should still be able to use it.
+
+For this project, gull is open again:
+
+- If you came here directly from the earlier lessons of this chapter, your changes to the firewall, to SSH, to the accounts and to the `sudo` rules have been undone. The files in your home directories on gull and on desk are still there.
+- The two traces of the attack are back as well: the entries in the journal, and the unknown key in pat's account.
+- The course has added a few more things that can collect on a server over the years. Each of them has a comment, a description or a date that tells you where it comes from. You decide what may stay.
+
+The course added these things a moment ago, so the journal does not mention them. Use their comments and the date of the file instead.
+
+<Quiz>
+
+You find something on gull that you do not recognise, and you are sure that it has to go. What should you do before you delete it?
+
+<Option feedback="A restart does not help here. It can even remove traces, because it ends the programs that are running.">Restart gull, so that nobody is using it</Option>
+<Option correct>Copy it to another computer</Option>
+<Option feedback="This is a good precaution against the attacker, but it does not keep the thing that you are going to delete.">Change all the passwords on gull</Option>
+
+<Explain>
+
+After you delete a file, nobody can look at it again. A copy on desk lets you or a colleague check later whether your decision was right. The copy belongs on another computer, because the attacker was logged in to gull.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Who needs gull
+
+Before you close anything, you need to know who uses the server and what they use it for:
+
+| Who | What they need |
+|---|---|
+| You | Log in from desk with your key, and become root with `sudo` |
+| Amara | Restart the collector and read its log, without a password |
+| Tomas | Read and write files in the shared directory `/srv/team` |
+| Everybody on the network | Open the weather page over HTTPS, and get an answer to `ping` |
+| The weather station | Store a reading every ten seconds, and make a backup every night |
+| gull itself | Look up names, and load files from other servers |
+| pat | Nothing, because pat does not work at the station any more |
+
+The collector is the service `station-collect`, which stores the readings. Amara restarts it when nobody else is at the station, and Amara has no password on gull.
+
+If your changes stop somebody in this table from working, the project is not finished, even if the firewall is perfect. For this reason the audit always checks this table first.
+
+<Quiz>
+
+Which of these changes would stop somebody or something in the table from working?
+
+<Option feedback="You log in with a key, and Amara does not log in with a password either. Nobody in the table needs a password for SSH.">The SSH server does not accept passwords any more</Option>
+<Option feedback="Tomas needs only the shared directory. The permissions of the directory allow this, and sudo has nothing to do with it.">Tomas has no `sudo` rule any more</Option>
+<Option correct>The firewall accepts only new connections to ports 22, 80 and 443</Option>
+<Option feedback="The program on this port is not in the table. The weather page uses ports 80 and 443.">Nobody can connect to port 9100 any more</Option>
+
+<Explain>
+
+When gull asks another server for something, the answer is also a packet that comes in. A firewall that accepts only new connections to three ports drops these answers, so gull cannot look up names any more. It also drops every `ping`, and even the packets that the programs on gull send to each other. <See item="security/nftables" start /> explains the rules for these packets.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Keep your work when the page is reloaded
+
+When you reload this page, gull starts again from its saved state, and only the files in your home directories are kept. All your changes in `/etc`, to the accounts and to the services are lost. This project takes about half an hour, so prepare for a reload now.
+
+There is a directory `hardening` in your home directory on gull. It contains a script that you can add to:
+
+```console
+learner@gull:~$ cat ~/hardening/apply.sh
+#!/bin/bash
+# Repeats my changes on gull, in the right order.
+# After a reload: sudo ~/hardening/apply.sh
+set -eu
+if [ "$(id -u)" != 0 ]; then
+  echo "Run this script with sudo." >&2
+  exit 1
+fi
+cd "$(dirname "$0")"
+
+# My files for /etc are next to this script:
+# install -m 644 MY-FILE /etc/PLACE/MY-FILE
+```
+
+The `install` command copies a file and sets its permissions in one step. The option `-m` stands for mode.
+
+- Write your configuration files in `~/hardening`, and copy them to `/etc` from there.
+- When a command has worked, add it at the end of the script, without `sudo`.
+- After a reload, run `sudo ~/hardening/apply.sh`, and all your changes are back.
+
+The page saves your home directories a few seconds after you press Enter. If a command such as `scp` takes longer than that, press Enter once more in the same terminal when the command has finished.
+
+The audit does not check whether you use the script. But a change that is written down in a script can be repeated on a new server, and <See item="config-management/ansible-basics" /> builds on this idea.
+
+</Step>
+
+<Step>
+
+## Two unknown keys
+
+You will find two SSH keys on gull that nobody at the station uses. One is in pat's account, and the other is in root's account. An unknown key can come from an attacker, but it can also be an old arrangement that everybody has forgotten. In your report you will say what you think, so look at both files before you delete them.
+
+The `stat` command shows what the file system knows about a file. This is its output for the key in pat's account:
+
+<AnnotatedOutput
+  command="sudo stat /home/pat/.ssh/authorized_keys"
+  output={`  File: /home/pat/.ssh/authorized_keys
+  Size: 96        \tBlocks: 8          IO Block: 4096   regular file
+Device: 8,0\tInode: 27391       Links: 1
+Access: «may:(0600/-rw-------)»  Uid: «owner:( 1001/     pat)»   Gid: ( 1001/     pat)
+Access: «read:2027-01-03 04:12:49.808000000 +0000»
+Modify: «content:2027-01-03 04:12:49.808000000 +0000»
+Change: «any:2027-01-03 04:12:49.816000000 +0000»
+ Birth: «birth:2027-01-03 04:12:49.808000000 +0000»`}
+  parts={{
+    may: { label: "Permissions", note: "Only the owner can read and change this file." },
+    owner: { label: "Owner", note: "The user who owns the file, first as a number and then as a name." },
+    read: { label: "Last read", note: "When a program last read the file. On gull, the option `noatime` turns this record off, so the time stays the same." },
+    content: { label: "Content changed", note: "When the content of the file was last changed. `ls -l` shows this time too." },
+    any: { label: "Anything changed", note: "When the content, the owner or the permissions were last changed." },
+    birth: { label: "Created", note: "When this file was created on this disk." },
+  }}
+/>
+
+The time after `Modify` is a clue, but it is not proof, because the `touch` command can set it to any value.
+
+You can check two more clues. The comment at the end of a key often names the user and the computer that the key was made for. And the journal shows whether somebody has used a key: `sudo journalctl -u ssh -g Accepted` prints all successful logins.
+
+<MachineAnswer compute="old-key" kind="text" hint="Run the stat command from above again, but with the file /root/.ssh/authorized_keys. The answer is the date in the line that begins with Modify." explain="The date is 17 March 2025. pat set up the server in that month, long before the attack. The lines `Change` and `Birth` show today's date, because the course created this file when you opened the project and then used `touch` to set the time after `Modify`. On a real server, such a difference would be a reason to look more closely.">
+
+On which date was the content of root's file `/root/.ssh/authorized_keys` last changed?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## A report for the next administrator
+
+After your changes, the next administrator can see on gull what you changed, but not why you did it. So a part of this project is a short report. Write it on desk, in the file `~/hardening.md`, because a report on gull is lost if gull breaks down.
+
+Write one entry for each change: what you changed, and the reason. For example, this is how you could describe a change to a service that gull does not have:
+
+```text
+Network
+- I stopped the FTP server, because
+  nobody has used it since 2024 and
+  it sends passwords unencrypted.
+```
+
+The report should cover the network, the logins and the rights. For the two unknown keys, also write down whether you think that they belong to the attack, and what makes you think so. If you are not sure, say that too. The next administrator can work better with an honest "probably" than with a wrong "certainly".
+
+It is easier to add each entry directly after the change than to remember all of them at the end.
+
+The audit can only check whether the report mentions every change. It cannot judge whether your reasons are good.
+
+</Step>
+
+<Step>
+
+## What the auditor does
+
+The auditor is a set of scripts that checks gull from three sides: from desk, from gull itself, and from the network. It tells you what is open, but it does not tell you how to close it.
+
+You can check one area at a time, as often as you like. This takes between 5 and 30 seconds. A complete audit of all five areas takes about a minute, and the project is finished when a complete audit finds nothing open.
+
+Most of the tests run in a copy of gull's network that is deleted afterwards. The auditor also does four things for real, and you can find them in the journal later:
+
+- It sends packets to gull from 10.20.0.66, the address that the attacker used.
+- It tries once to log in from desk as pat, with the password that was guessed on 3 January.
+- It restarts the collector once as Amara, when Amara is allowed to do that.
+- It asks `nftables.service` to load your firewall rules again, when the same rules are already active.
+
+These tests do not attack anything. They only find out whether gull would let somebody in.
+
+<Callout title="Reading an earlier lesson again">
+
+Open earlier lessons in a second browser tab, and type only in this one. If you open a lesson in this tab, it can change your work on gull.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Your task: close gull
+
+Start the audit once before you change anything, so that you know what is open. Then **copy the evidence to desk**, because you will delete some of it on gull. After that you can work in any order. Keep an SSH session open while you change the firewall or SSH.
+
+<Audit>
+
+<Area name="station" title="Everybody who needs gull">
+
+Everybody in the table "Who needs gull" can still do their work.
+
+<Hints>
+
+<Hint>Only Amara cannot do their work at the start. The `sudo` command compares the complete command line with the rule, so decide first which two command lines Amara needs. Amara has no password, so the rule must not ask for one.</Hint>
+
+<Hint>
+
+Run `sudo visudo -f /etc/sudoers.d/amara` and write this rule. The backslash at the end of a line means that the rule continues on the next line.
+
+```text
+amara ALL=(root) NOPASSWD: \
+  /usr/bin/systemctl restart station-collect.service, \
+  /usr/bin/journalctl -u station-collect.service --no-pager
+```
+
+The rule contains two complete command lines, so Amara cannot use it for anything else.
+
+</Hint>
+
+</Hints>
+
+</Area>
+
+<Area name="network" title="The network">
+
+- Only programs that somebody needs accept connections (<See item="networking/ports-and-sockets" />).
+- Whatever started an unwanted program cannot start it again (<See item="systemd/timers-and-cron" />).
+- A firewall blocks everything else over IPv4 and IPv6, and it is active again after a restart (<See item="security/nftables" />).
+
+<Hints>
+
+<Hint>Run `sudo ss -tlnp` to see which programs wait for connections, and compare the list with the table. Take the process number of the program that you do not know, and run `systemctl status` with this number. The output shows which service started the program.</Hint>
+
+<Hint>
+
+The program was started by cron, from Tomas's crontab. The first command shows the crontab, the second one deletes it, and the third one stops the program that is still running:
+
+```bash
+sudo crontab -l -u tomas
+sudo crontab -r -u tomas
+sudo pkill -u tomas -f http.server
+```
+
+The firewall needs its rules in the file `/etc/nftables.conf`. If you completed the file `firewall.nft` in <See item="security/nftables" />, you can use it here: `sudo cp ~/firewall.nft /etc/nftables.conf`. Test the file with `sudo nft -c -f /etc/nftables.conf`, and then run `sudo systemctl enable nftables` and `sudo systemctl restart nftables`.
+
+</Hint>
+
+</Hints>
+
+</Area>
+
+<Area name="logins" title="The logins">
+
+- The SSH server accepts only keys, and only your account can log in (<See item="security/ssh-hardening" />).
+- pat's account is closed for passwords, keys and cron jobs.
+- No account accepts one of the two unknown keys (<See item="security/reading-attacks" />).
+
+<Hints>
+
+<Hint>The command `sudo sshd -T` prints the settings that the SSH server really uses. Look for `passwordauthentication`, `kbdinteractiveauthentication`, `permitrootlogin` and `allowgroups`. If a value is not the one that you wrote, the server has read another file in `/etc/ssh/sshd_config.d` first.</Hint>
+
+<Hint>
+
+The server uses the first value that it reads, so give your file a name that comes first, for example `/etc/ssh/sshd_config.d/00-station.conf`. These four lines are enough:
+
+```text
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AllowGroups ssh-users
+```
+
+Create the group and add yourself to it before you load the settings:
+
+```bash
+sudo groupadd ssh-users
+sudo usermod -aG ssh-users learner
+sudo sshd -t
+sudo systemctl reload ssh
+```
+
+Then open a new SSH session from desk to test your login. To close pat's account, lock the password with `sudo usermod -L pat`, and let the account expire with `sudo chage -E 0 pat`. Only the second command also stops keys and cron jobs.
+
+</Hint>
+
+</Hints>
+
+</Area>
+
+<Area name="rights" title="The rights">
+
+- Nobody except you can become root with `sudo` (<See item="security/least-privilege" />).
+- Only root can change the programs that root runs (<See item="permissions/root-and-sudo" />).
+- The set-user-ID bit is set only on programs that Debian installs with it (<See item="permissions/special-bits" />).
+
+<Hints>
+
+<Hint>The command `sudo -l -U tomas` shows what Tomas can run with `sudo`. Think about what else this program can do when it runs as root. To find programs that other users can change, look at the timers with `systemctl list-timers`, and then at the permissions of the script that each timer starts.</Hint>
+
+<Hint>
+
+This command finds every ordinary file that all users can change. The option `-perm -002` stands for the write permission of all other users:
+
+```bash
+sudo find / -xdev -type f -perm -002
+```
+
+The script belongs to root and runs every morning, so take the write permission away with `sudo chmod 755 /usr/local/bin/disk-report`. The rule for Tomas was made for the power cut on 2 January. The power cut is over, so you can delete the file `/etc/sudoers.d/tomas`.
+
+</Hint>
+
+</Hints>
+
+</Area>
+
+<Area name="evidence" title="The evidence and your report">
+
+- desk has a copy of the SSH journal from 27 December to 4 January (<See item="security/reading-attacks" />).
+- desk has a copy of both unknown keys, including their comments.
+- The report `~/hardening.md` on desk names every change and gives a reason.
+
+<Hints>
+
+<Hint>Only root can read the journal and the two key files, so `scp` cannot copy them from desk directly. First create copies on gull that belong to you. If you finished <See item="security/reading-attacks" />, the journal and the key from pat's account are already in `~/incident` on desk.</Hint>
+
+<Hint>
+
+Run these commands on gull. The shell creates the new files, so they belong to you:
+
+```bash
+sudo journalctl -u ssh --since 2026-12-27 \
+  --until 2027-01-05 > ssh.log
+sudo cat /home/pat/.ssh/authorized_keys > keys-pat
+sudo cat /root/.ssh/authorized_keys > keys-root
+```
+
+Then fetch them on desk, and write the report with `nano ~/hardening.md`:
+
+```bash
+mkdir -p ~/incident
+scp gull:ssh.log gull:keys-pat gull:keys-root ~/incident/
+```
+
+</Hint>
+
+</Hints>
+
+</Area>
+
+</Audit>
+
+</Step>
+
+<Step>
+
+## What an audit cannot tell you
+
+The auditor compared gull with a list of known problems. This is useful, because a script never forgets a point on the list, and you can run it again next month. But it finds only problems that are on its list and that are visible on gull.
+
+The two unknown keys show another limit. The auditor could find them, but it could not tell you what they mean. The key `root@localhost` was written one second after the attacker logged in, so it belongs to the attack. For the key `backup@old-server`, everything points to an old arrangement: its comment, the date of the file, and the journal, which goes back to 15 December and contains no login as root. This is probably true, but somebody could have invented the comment and the date. It was still right to delete the key, because nobody needs it today.
+
+<Sort
+  buckets={["This audit would find it", "This audit cannot find it"]}
+  items={[
+    { text: "Somebody starts a new program that listens on port 8000", bucket: "This audit would find it" },
+    { text: "A mistake in the program station-api lets visitors run commands on gull", bucket: "This audit cannot find it" },
+    { text: "A thief takes the laptop of a colleague who has a key for gull", bucket: "This audit cannot find it" },
+    { text: "The service nftables.service is disabled after an experiment", bucket: "This audit would find it" },
+    { text: "Somebody copies the disk with the backups of gull", bucket: "This audit cannot find it" },
+  ]}
+  explain="The first and the fourth problem are visible in the settings of gull, and they are on the auditor's list. The other three are not. The program station-api has to accept visitors, and nobody has checked its code here. The laptop and the backup disk are not on gull at all, but whoever has them has a way to the data."
+>
+
+Which of these problems would the auditor report if you started it again next month?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Can you trust gull again?
+
+<Quiz>
+
+The audit finds nothing open, and there is no sign that the attacker ever became root. Can you be certain that gull is clean?
+
+<Option feedback="This keeps the attacker out from now on. But the attacker was already logged in twice, and closing the door does not show what happened inside.">Yes, because every way in is closed now</Option>
+<Option feedback="A program that was changed looks the same after a restart. It would start again together with gull.">Yes, after one restart of gull</Option>
+<Option feedback="There is no sign of that, and you should not claim more than you can show. The journal contains no login as root.">No, because the attacker certainly changed something as root</Option>
+<Option correct>No, because the auditor has to believe what gull says about itself</Option>
+
+<Explain>
+
+An attacker who becomes root can change the journal, and also programs such as `ss` and `find`. After that, gull would answer your questions with false information. Nothing suggests that this happened here, but you cannot prove it from inside gull.
+
+</Explain>
+
+</Quiz>
+
+The reliable solution is to install the server again and to copy back only the data. You need two things for that. The first is a backup that you trust, and the next chapter begins with <See item="backups/backup-failures" />. The second is an exact description of how gull is set up. In <See item="config-management/rebuild" /> you use both to build gull again from nothing. Your script and your report from this project are the beginning of that description.
+
+<Recap>
+
+- Find out who needs a server before you close anything, and test their access again at the end.
+- Copy evidence to another computer before you delete it.
+- Stop programs that nobody needs, and also remove what starts them. The firewall protects the rest.
+- Write down the reason for each change, because nobody can read it from the settings later.
+- An audit finds known problems on one computer. It does not prove that the computer is clean.
+
+</Recap>
+
+</Step>
+
+</Lesson>

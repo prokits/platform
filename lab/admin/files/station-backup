@@ -1,0 +1,17 @@
+#!/bin/sh
+# Nightly backup of the station: readings and settings.
+# Now and then a file changes while tar reads it, so try up to five times.
+STAMP=$(date +%F)
+TMP=/var/tmp/station-backup.tar
+FILE=/var/backups/station/station-$STAMP.tar.gz
+
+try=1
+until tar -cf $TMP /var/lib/station /etc/station 2> /run/station-backup.err; do
+    logger -t station-backup "try $try: $(grep -v 'Removing leading' /run/station-backup.err | head -n 1)"
+    [ $try -eq 5 ] && break
+    try=$((try + 1))
+    sleep 300
+done
+gzip -c $TMP > $FILE
+rm -f $TMP
+logger -t station-backup "finished: $(basename $FILE), $(stat -c %s $FILE) bytes"

@@ -1,0 +1,491 @@
+<Lesson machine>
+
+<Step>
+
+The people at the station would still like to have metric units. In <See item="filesystem/editors" /> you prepared a copy of the settings, but the real file is still the old one. You are not allowed to change it:
+
+```console
+learner@gull:~$ grep units /etc/station/station.conf
+units = imperial
+learner@gull:~$ ls -l /etc/station/station.conf
+-rw-r--r-- 1 root root 292 Mar 14  2025 /etc/station/station.conf
+learner@gull:~$ touch /etc/station/station.conf
+touch: cannot touch '/etc/station/station.conf': Permission denied
+```
+
+If a file exists already, `touch` only sets its date to the current time. So it is a harmless way to test whether you may write to a file.
+
+The permissions give the `w` only to the owner, and this is `root`. Every Linux system has a user with this name. It is the account of the administrator, and nearly all files of the system belong to it. The settings in `/etc`, the programs in `/usr/bin` and the list of all users can be changed only by `root`.
+
+In this lesson you learn how to do something as `root`, and how to do it safely. At the end you will change the units in the real file.
+
+</Step>
+
+<Step>
+
+## Running one command as `root`
+
+You do not have to log in as `root`. If you write `sudo` in front of a command, this one command runs as `root`. You have used it a few times already. Now you can check what it does with `id -u`, which prints only the number of the user:
+
+<Try>Run these three commands. When `sudo` asks for a password, type `gull-lab` and press Enter. Nothing appears on the screen while you type it.</Try>
+
+```console
+learner@gull:~$ id -u
+1000
+learner@gull:~$ sudo id -u
+[sudo] password for learner: 
+0
+learner@gull:~$ id -u
+1000
+```
+
+The number of `root` is always 0. The second command ran with this number, and after that you were `learner` again. Your shell did not change. Only the one command had the rights of `root`.
+
+After you have typed the password, `sudo` does not ask again for some minutes. With `sudo -k` you can make it forget this at once, for example before you leave your desk.
+
+<Quiz>
+
+Look at the line in which `sudo` asks for the password. Whose password does it want?
+
+<Option feedback="The line says: password for learner. With the password of root you would not need sudo, because you could log in as root directly.">The password of `root`</Option>
+<Option correct>Your own password</Option>
+<Option feedback="sudo has no password of its own. It uses the passwords of the user accounts.">A special password for `sudo`</Option>
+
+<Explain>
+
+`sudo` wants to be sure that you are the person at the keyboard, and not somebody who found your terminal open. Whether you may run the command at all is decided by a list of rules, which you will see in a moment.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What `root` may do, and what the danger is
+
+In the first lesson of this chapter you learned which questions the kernel asks before a program may open a file. For the user with the number 0, it does not ask them. `root` can read and change every file, no matter which permissions it has. For example, you can now look into the home directory of pat:
+
+```console
+learner@gull:~$ sudo ls -a /home/pat
+.  ..  .bash_history  .bash_logout  .bashrc  .profile
+```
+
+This is useful, but it also means that nobody stops you when you make a mistake. If you run `rm -r` with a wrong path as `learner`, you can lose your own files. If you do the same as `root`, you can lose the whole system. These habits protect you:
+
+- Use `sudo` only for commands that need it. Try a command without `sudo` first.
+- Read the command once more before you press Enter, above all the paths.
+- Respect the files of other people. That you can read them does not mean that you should.
+
+<Reveal label="What even root cannot do">
+
+There are a few limits for `root` too. A file without any `x` cannot be run, although `root` can read it. The program `env` starts the program that you write after it:
+
+```console
+learner@gull:~$ cp /bin/true no-x
+learner@gull:~$ chmod a= no-x
+learner@gull:~$ sudo head -c 1 no-x | wc -c
+1
+learner@gull:~$ sudo env ./no-x
+env: ‘./no-x’: Permission denied
+```
+
+The command `chattr` can mark a file so that nobody can change or delete it, not even `root`. The letter `i` stands for "immutable", which means that something cannot be changed. `root` has to remove this mark first:
+
+```console
+learner@gull:~$ sudo chattr +i no-x
+learner@gull:~$ sudo rm -f no-x
+rm: cannot remove 'no-x': Operation not permitted
+learner@gull:~$ sudo chattr -i no-x
+learner@gull:~$ sudo rm no-x
+```
+
+If a disk is mounted only for reading, `root` cannot write to it either.
+
+</Reveal>
+
+<Reveal label="The rights of root in 41 parts">
+
+Inside the kernel, the power of `root` is divided into separate rights, which are called <Term def="One part of the rights of root. The kernel can give a process some of these parts without the others.">capabilities</Term>. The kernel version on gull knows 41 of them. The file `status` of a process shows which ones the process has, as one long number:
+
+```console
+learner@gull:~$ grep CapEff /proc/$$/status
+CapEff:	0000000000000000
+learner@gull:~$ sudo grep CapEff /proc/self/status
+CapEff:	000001ffffffffff
+```
+
+Your shell has none, and a process of `root` has all of them. To see their names, run `/usr/sbin/capsh --decode=000001ffffffffff`. For example, `cap_dac_override` is the right to ignore the permissions of files. With capabilities you can give a program one of these rights without making it `root`. You learn how in <See item="access-control/capabilities" />.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Running a command as another user
+
+`sudo` can also run a command as a user who is not `root`. For this you use the option `-u`, which stands for "user", and write the name after it.
+
+This is very useful for tests. In <See item="permissions/permission-bits" />, pat had to tell you that they could not read your note. Now you can test it yourself:
+
+```console
+learner@gull:~$ sudo -u pat cat ~/bits/note.txt
+cat: /home/learner/bits/note.txt: Permission denied
+```
+
+`cat` ran as the user `pat`, so the kernel refused, in the same way as it did for pat. If you do not have this note any more, the message is still the same, because pat cannot get into your home directory at all.
+
+When somebody tells you that they get an error message, you can use this to see exactly what they see. And when you have changed some permissions, you can check whether the right people can use the file now.
+
+<MachineAnswer compute="pat" hint="Run sudo -u pat id. The answer is the number after uid=, in front of the name in brackets." explain="The kernel knows pat only by the number 1001. In the next lesson you will see where this number comes from, and why it is more important than the name. You could also have run `sudo -u pat id -u`. The first `-u` belongs to `sudo`, and the second one belongs to `id`.">
+
+Run the command `id` as the user `pat`. Which user ID does pat have?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## How `sudo` decides what you may do
+
+Not every user may use `sudo`. When you run it, it does these things, one after the other:
+
+1. It reads its rules from the file `/etc/sudoers` and looks for a rule that fits you and your command.
+2. It asks for your password, if you have not typed it recently in this terminal.
+3. It prepares a clean environment, so that settings of your shell cannot change what the command does.
+4. It starts the command as `root`, or as the user after `-u`, and writes a line into the log.
+
+You can ask `sudo` for the rules that apply to you. The option `-l` stands for "list":
+
+<AnnotatedOutput
+  command="sudo -l"
+  output={`[...]
+    «env:env_reset», [...]
+    «path:secure_path=/usr/[...]»,
+    [...]
+User learner may run [...] on gull:
+    «as:(ALL : ALL)» «what:ALL»`}
+  parts={{
+    env: { label: "Clean environment", note: "`sudo` does not pass the variables of your shell on to the command. You learn more about them in the chapter about bash." },
+    path: { label: "Safe directories", note: "`sudo` looks for the command only in these directories. So nobody can put a false program with the same name somewhere else." },
+    as: { label: "As whom", note: "The user and the group that you may choose. `ALL` means any user and any group." },
+    what: { label: "Which commands", note: "The commands that you may run. `ALL` means every command." },
+  }}
+/>
+
+So you may run every command as every user. You have this right because you belong to the group `sudo`, and there is a rule for this group in `/etc/sudoers`.
+
+<Quiz>
+
+A new colleague should get the same rights as you. What is the best way?
+
+<Option feedback="If several people use one account, you cannot see in the log who did what. And when one of them leaves, everybody has to learn a new password.">Tell them your password, so that they can use your account</Option>
+<Option correct>Give them an account of their own, and add it to the group `sudo`</Option>
+<Option feedback="Then every user could change the rules. This is so dangerous that sudo does not work any more if everybody may write to this file.">Give everybody the permission `w` for `/etc/sudoers`</Option>
+
+<Explain>
+
+Every person has their own account and their own password, and the rule for the group gives them the rights. When the colleague leaves, you remove them from the group. You learn how to do this in the next lesson.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Every use of `sudo` is in the log
+
+`sudo` writes down every command that it runs. The messages go into the log of the system, which is called the journal. The command `journalctl` prints it:
+
+<AnnotatedOutput
+  prompt="$"
+  command="sudo journalctl -t sudo -n 8 --no-pager"
+  output={`[...]
+[...]  «who:learner» : TTY=ttyS0 ; [...] ; «as:USER=root» ; «what:COMMAND=/usr/bin/id -u»
+[...]`}
+  parts={{
+    who: { label: "Who", note: "The user who typed the command." },
+    as: { label: "As whom", note: "The user as whom the command ran." },
+    what: { label: "What", note: "The complete command. `sudo` writes the full path of the program." },
+  }}
+/>
+
+The option `-t sudo` selects the messages of the program `sudo`, and `-n 8` prints only the last eight. With `--no-pager`, they appear directly on the screen and not in `less`. Each line begins with the date and the time.
+
+There is an older command for the same purpose, which is called `su`. It starts a new shell as another user, for example `su - pat`. But it asks for the password of **the other user**. With `su -` you would become `root`, and for this you need the password of `root`.
+
+On gull, `root` has no password that works, so nobody can log in as `root` directly. Debian and Ubuntu are often set up like this. Nobody has to share a password, and the log shows which person did what.
+
+<Quiz>
+
+You want to run the command `id` as the user `pat`. You do not know pat's password. Which command can you use?
+
+<Option feedback="su asks for the password of the other user, which is pat's password in this case.">`su - pat`</Option>
+<Option correct>`sudo -u pat id`</Option>
+<Option feedback="This runs id as root, because there is no other user after sudo.">`sudo id pat`</Option>
+
+<Explain>
+
+`sudo` asks for your own password, and then its rules decide whether you may do it. `su` does not have such rules. It only asks for the password of the other user.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Working as root for a longer time">
+
+If you have to run many commands as `root`, you can start a shell with `sudo -s` or `sudo -i`. With `sudo -s`, you stay in your current directory. With `sudo -i`, the shell starts as if `root` had logged in, so you are in the directory `/root`. The prompt ends with `#` instead of `$` to warn you.
+
+Every command that you type is then run as `root`, until you leave the shell with `exit`. The log of `sudo` contains only the start of the shell, and not the commands that you type in it. So `sudo` in front of each command is the better choice in most cases.
+
+</Reveal>
+
+<Reveal label="Who wrote sudo, and what it says the first time">
+
+Bob Coggeshall and Cliff Spencer wrote the first version of `sudo` around 1980 at a university in Buffalo, in the state of New York. {/* F-A03 */}
+
+On many systems, `sudo` prints a short lecture when you use it for the first time. One of its three points is: "Think before you type." {/* F-A04 */} On gull you did not see it, because Debian builds `sudo` without the lecture. You can check this with `sudo sudo -V | grep -o without-lecture`. If `root` runs `sudo -V`, it prints all options with which the program was built, and `without-lecture` is one of them.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Writing into a file of `root`
+
+Suppose you want to add a line to a file that belongs to `root`. The file `/run/station-trial` is an empty file for practising. The first idea does not work:
+
+```console
+learner@gull:~$ sudo echo x >> /run/station-trial
+-bash: /run/station-trial: Permission denied
+```
+
+Look at the beginning of the message. It comes from `bash`, and not from `sudo` or `echo`. You know from <See item="text-processing/streams-and-redirection" /> that the shell opens the file before it starts the command. Your shell runs as `learner`, so it may not write to this file. `sudo` was not even started.
+
+The solution is a program that opens the file by itself and runs as `root`. The `tee` command does exactly this. It writes everything that it reads into a file, and with the option `-a` it adds the text at the end:
+
+<Try>Add a line to the file with `tee`, and check the result.</Try>
+
+```console
+learner@gull:~$ echo x | sudo tee -a /run/station-trial
+x
+learner@gull:~$ cat /run/station-trial
+x
+```
+
+`tee` also prints the text on the screen, so you see the `x` twice.
+
+<Quiz>
+
+You want to add a line with **your own** groups to the file `/run/station-trial`. The command `id` prints them. Which command line is right?
+
+<Option correct>`id | sudo tee -a /run/station-trial`</Option>
+<Option feedback="Here id runs as root, so it prints the groups of root. And tee runs as learner, so it may not write to the file.">`sudo id | tee -a /run/station-trial`</Option>
+<Option feedback="tee can write to the file here. But id runs as root too, so the line contains the groups of root and not yours.">`sudo id | sudo tee -a /run/station-trial`</Option>
+
+<Explain>
+
+The two programs in the pipe can run as different users. `id` should run as you, because it should print your groups. Only `tee` needs the rights of `root`, because it opens the file.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Allowing somebody a single command
+
+A rule for `sudo` can also be much smaller than yours. Suppose pat looks after some jobs that run at fixed times. The program that starts these jobs is called `cron`. Sometimes pat has to restart it, but they do not need any other rights. This rule allows it:
+
+<CommandParts
+  parts={[
+    { text: "pat", label: "Who", note: "The user who gets the right. A percent sign in front of the name would mean a group, as in the rule for the group `sudo`: `%sudo ALL=(ALL:ALL) ALL`." },
+    { text: "ALL", label: "Where", note: "The computers for which the rule is valid. If you have only one, write `ALL`." },
+    { text: "=" },
+    { text: "(root)", label: "As whom", note: "The user as whom the command runs." },
+    { text: "/usr/bin/systemctl", label: "Program", note: "The complete path of the program." },
+    { text: "restart cron", label: "Arguments", note: "The rule allows the program only with exactly these arguments." },
+  ]}
+/>
+
+You write such a rule into a small file of its own in the directory `/etc/sudoers.d`. But never open such a file with a normal editor, because a mistake in it can stop `sudo` for everybody. The command `visudo` opens an editor and checks the rules before it saves them. After the option `-f` you write the name of the file.
+
+<Try>Run `sudo visudo -f /etc/sudoers.d/pat-cron`. Type the rule on one line: `pat ALL=(root) /usr/bin/systemctl restart cron`. Save it with `Ctrl+O` and Enter, and leave the editor with `Ctrl+X`. If there is a mistake, `visudo` asks "What now?". Press `e` and Enter to edit the rule again.</Try>
+
+Now ask `sudo` what pat may do. The option `-U`, with a capital letter, chooses the user whose rules are listed:
+
+```console
+learner@gull:~$ sudo -l -U pat
+[...]
+User pat may run the following commands on gull:
+    (root) /usr/bin/systemctl restart cron
+```
+
+<Reveal label="Two details that people often miss">
+
+**The name of the file.** `sudo` ignores all files in `/etc/sudoers.d` whose names contain a dot. If you call the file `pat.conf`, the rule has no effect, and there is no message. So always check the result with `sudo -l -U`.
+
+**The permissions of the file.** The command `sudo visudo -c` checks all rules on the computer. For your new file it says that the permissions should be `0440`, which means that only `root` and its group may read it. You can set them with `sudo chmod 440 /etc/sudoers.d/pat-cron`:
+
+```console
+learner@gull:~$ sudo visudo -c
+/etc/sudoers: parsed OK
+/etc/sudoers.d/README: parsed OK
+/etc/sudoers.d/pat-cron: bad permissions, should be mode 0440
+learner@gull:~$ sudo chmod 440 /etc/sudoers.d/pat-cron
+learner@gull:~$ sudo visudo -c
+/etc/sudoers: parsed OK
+/etc/sudoers.d/README: parsed OK
+/etc/sudoers.d/pat-cron: parsed OK
+```
+
+On a real server, keep a second terminal open in which you are already `root` while you change the rules. If something goes wrong, you can repair it there.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When one command gives all rights
+
+You have to be careful with the command that you allow. Suppose somebody should only read one file as `root`, so you allow them `sudo less` for this file. This looks harmless. But `less` has a feature that you have not used yet: if you type `!` and a command, `less` runs this command.
+
+<Try>Run `sudo less /etc/station/station.conf`. Type `!id` and press Enter. Press Enter again to go back to the file, and leave `less` with `q`.</Try>
+
+```console
+uid=0(root) gid=0(root) groups=0(root)
+!done  (press RETURN)
+```
+
+`less` runs as `root`, so every program that it starts runs as `root` too. With `!bash` you would get a shell in which you can do everything. The log of `sudo` would only show the command `less`, and none of the commands that were run from it.
+
+Many programs can start other programs: editors such as Vim and nano, but also `find`, `awk` and `tar`. If you allow somebody one of these with `sudo`, you give them all rights of `root`.
+
+<Quiz>
+
+Somebody should be able to restart the program `cron`, and nothing else. Which command do you allow in the rule?
+
+<Option feedback="Then this person could restart and stop every service, and also change how services are started. The rule should contain the arguments too.">`/usr/bin/systemctl`</Option>
+<Option correct>`/usr/bin/systemctl restart cron`</Option>
+<Option feedback="A shell runs every command that the person types. This is the same as giving them all rights.">`/usr/bin/bash`</Option>
+
+<Explain>
+
+If the rule contains the arguments, `sudo` compares them too. It accepts only this exact command. The program `systemctl restart` also does not let the person type further commands, as `less` does.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Editing a system file safely
+
+To change a file of `root`, you could run `sudo nano FILE`. But then the whole editor runs as `root`, and you have seen what this means. There is a better command for this purpose, which is called `sudoedit`. It works in three steps:
+
+1. It copies the file to a temporary file that belongs to you.
+2. It opens this copy in your editor. The editor runs as `learner`, with your normal rights.
+3. When you save the copy and leave the editor, `sudoedit` writes the new contents into the original file.
+
+The owner and the permissions of the original file stay the same.
+
+<Try>Run `sudoedit /run/station-trial`. Look at the name of the file at the top of the editor. Add a line of text, save it with `Ctrl+O` and Enter, and leave the editor with `Ctrl+X`. Then print the file with `cat /run/station-trial`.</Try>
+
+At the top of nano you see a name such as `/var/tmp/station-trial.R3NljUSY`. This is the temporary copy. `sudoedit` deletes it at the end.
+
+If you leave the editor without a change, `sudoedit` tells you that the file is unchanged, and does nothing.
+
+<Reveal label="Why you should not use sudo mv for this">
+
+You could also change a copy in your home directory and put it into place with `sudo`. But there is a difference between two commands that look similar.
+
+`sudo cp` writes the contents into the file that is already there. The inode stays the same, so the owner and the permissions stay the same too.
+
+`sudo mv` replaces the name. After that, the name leads to **your** file, which belongs to you:
+
+```console
+learner@gull:~$ sudo mv ~/station.conf.new /etc/station/station.conf
+learner@gull:~$ ls -l /etc/station/station.conf
+-rw-r--r-- 1 learner learner 290 Dec 29 09:00 /etc/station/station.conf
+```
+
+Now an ordinary user can change the settings of the station at any time. This is a common mistake, and nobody notices it for a long time, because everything still works. If it happens to you, repair it with `sudo chown root:root` and the name of the file.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your turn: change the units of the station
+
+Now you can do what you prepared in chapter 3. Before you change an important file, make a backup of it. The option `-a` of `cp` keeps the date and the owner:
+
+```console
+learner@gull:~$ cd /etc/station
+learner@gull:/etc/station$ sudo cp -a station.conf station.conf.bak
+```
+
+<TaskCheck lab="units">
+
+1. Make the backup with the two commands above.
+2. Open the file `station.conf` with `sudoedit`.
+3. Change the line `units = imperial` to `units = metric`, and nothing else.
+4. Save the file, leave the editor, and check your change.
+
+The file should still belong to `root:root` and have the permissions `644`.
+
+</TaskCheck>
+
+To check your change, compare the two files. `diff` should show only this one line:
+
+```console
+learner@gull:/etc/station$ diff station.conf.bak station.conf
+10c10
+< units = imperial
+---
+> units = metric
+```
+
+The programs of the station read this file only when they start, so they do not use the new setting yet. You learn how to tell them in <See item="processes/signals" />. If you load this page again, the machine starts with its original settings. Only your home directory is kept.
+
+<Hints>
+
+<Hint>In the directory `/etc/station`, the command is `sudoedit station.conf`. The line with the units is near the end of the file. Replace only the word `imperial`.</Hint>
+
+<Hint>If the check says that the owner is wrong, you have probably used `mv`. Run `sudo chown root:root /etc/station/station.conf` and `sudo chmod 644 /etc/station/station.conf`. If you want to start again from the backup, run `sudo cp -a /etc/station/station.conf.bak /etc/station/station.conf`.</Hint>
+
+<Hint>Run `sudoedit /etc/station/station.conf`. In nano, go to the line `units = imperial` with the cursor keys, delete the word `imperial` and type `metric`. Save with `Ctrl+O` and Enter, and leave with `Ctrl+X`.</Hint>
+
+</Hints>
+
+<Recap>
+
+- `root` is the administrator and has the number 0. The kernel does not check the permissions of files for `root`.
+- `sudo COMMAND` runs one command as `root`, and `sudo -u USER COMMAND` runs it as another user. It asks for your own password and writes every use into the log.
+- The shell opens the file after `>` before `sudo` starts. To write into a file of `root`, use `| sudo tee -a FILE`.
+- Write rules with `visudo`, and check them with `sudo -l -U USER`. Do not allow programs that can start other programs.
+- Edit system files with `sudoedit`, and make a backup before that.
+
+</Recap>
+
+<Reveal label="Optional: try this on your own Linux computer">
+
+Run `sudo -l` on a computer that you look after. Compare the last lines with gull: as which users may you run something there, and which commands? The group that gives these rights can have a different name on your computer, and `id` shows your groups. Do not change the rules yet.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

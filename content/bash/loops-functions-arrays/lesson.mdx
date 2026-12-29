@@ -1,0 +1,502 @@
+<Lesson machine>
+
+<Step>
+
+Six other stations on the coast have sent you their measurements from the morning of 12 December. Before you add these files to your archive, you want to know whether they are complete. In this lesson you write a script that checks any number of files and tells you which ones have a problem.
+
+The files are in the directory `~/coast`. There is also a list of the stations, which you will need later:
+
+```console
+learner@gull:~$ cd ~/coast
+learner@gull:~/coast$ ls
+ east.csv        'north pier.csv'   west.csv
+ harbour.csv     'south pier.csv'
+ lighthouse.csv   stations.txt
+```
+
+First, you want to know the strongest gust at each station. For one file, you can find it with a pipeline that you know from chapter 4. But you need the same pipeline six times, once for each file. A <Term def="A part of a script that runs several times, for example once for every file.">loop</Term> repeats commands for you.
+
+<Try>Run this loop. You can paste all four lines at once.</Try>
+
+```bash
+for file in *.csv; do
+  gust=$(cut -d, -f3 "$file" | sort -n | tail -n 1)
+  echo "$file: $gust kn"
+done
+```
+
+```console
+east.csv: 24.8 kn
+harbour.csv: 15.1 kn
+lighthouse.csv:  kn
+north pier.csv: 13.1 kn
+south pier.csv: 15.7 kn
+west.csv: 17.6 kn
+```
+
+This is what happened:
+
+- Bash replaced `*.csv` with the names of the six files.
+- It put the first name into the variable `file`, and ran the commands between `do` and `done`.
+- Then it put the second name into `file` and ran the same commands again, and so on until the last name.
+
+The line for `lighthouse.csv` contains no number. Something is wrong with this file, and your script will find out what it is.
+
+</Step>
+
+<Step>
+
+## Give the loop names, not text
+
+The names after `in` can come from a pattern such as `*.csv`. You will also see scripts that take them from the output of `ls`. Two of the files have a space in their names, so try to predict what happens then.
+
+<Quiz>
+
+How many lines does the loop `for file in $(ls *.csv); do echo "$file"; done` print?
+
+<Option feedback="This is what the author of such a loop expects. But bash does not know which spaces belong to a name.">Six, one for each file</Option>
+<Option correct>Eight, because two names are cut into two parts</Option>
+<Option feedback="ls prints one name in each line here, and bash splits this text at the ends of the lines too.">One, because the output of `ls` is one long text</Option>
+
+<Explain>
+
+Run it, and you will see `north`, `pier.csv`, `south` and `pier.csv` as separate lines. The output of a command is only text, and bash splits it at every space, as you saw in <See item="bash/expansion-and-quoting" />. The quotes around `"$file"` come too late to help.
+
+</Explain>
+
+</Quiz>
+
+When you write `for file in *.csv`, bash looks for the names itself, and it does so after it has split the line. Each name stays in one piece. So use a pattern after `in`, and put quotes around the variable inside the loop.
+
+<Reveal label="What if no file matches the pattern?">
+
+Then bash leaves the pattern as it is, and the loop runs once with the text `*.csv`. In a script you can skip this case at the beginning of the loop:
+
+```bash
+for file in *.csv; do
+  [[ -e $file ]] || continue
+  echo "$file"
+done
+```
+
+The test `-e` asks whether something with this name exists. The command `continue` ends the current round of the loop and goes on with the next name.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A script for any number of files
+
+Your script should work with one file and with a hundred. In the last lesson you used `$1` for the first argument. When you do not know how many arguments there will be, use all of them:
+
+<CommandParts
+  parts={[
+    { text: "for file in" },
+    { text: "\"$@\"", label: "All arguments", note: "Bash replaces this with everything that was written after the name of the script. Each argument stays in one piece, but only if you write the quotation marks." },
+    { text: "; do" },
+  ]}
+/>
+
+<Try>Create the script with `nano ~/bin/check-readings`, and paste these lines into it. Then make it runnable with `chmod u+x ~/bin/check-readings`.</Try>
+
+```bash
+#!/bin/bash
+# Checks files with measurements from other stations.
+for file in "$@"; do
+  if [[ -s $file ]]; then
+    echo "$file: ok"
+  else
+    echo "$file: the file is empty"
+  fi
+done
+```
+
+The test `-s` is true if the file exists and is not empty. The word `else` is new: the commands after it run if the test is false. Now check all the files:
+
+```console
+learner@gull:~/coast$ check-readings *.csv
+east.csv: ok
+harbour.csv: ok
+lighthouse.csv: the file is empty
+north pier.csv: ok
+south pier.csv: ok
+west.csv: ok
+```
+
+If you see `command not found`, type `exit` and let gull log you in again. Then go back to the files with `cd ~/coast`.
+
+</Step>
+
+<Step>
+
+## Giving a group of commands a name
+
+A file can have other problems too. Look at the first line of two files:
+
+```console
+learner@gull:~/coast$ head -n 1 west.csv
+time,wind_kn,gust_kn,dir_deg,temp_c,pressure_hpa,wave_m,flag
+learner@gull:~/coast$ head -n 1 "south pier.csv"
+2026-12-12T08:19:50Z,11.2,15.2,192,7.5,1009.1,1.0,ok
+```
+
+The file from the south pier has no header. With every new check, the loop would become longer and harder to read. It is better to move the checks into a <Term def="A group of commands with a name. You run it by writing the name, like any other command.">function</Term>, which is a group of commands with a name.
+
+<Try>Replace everything in the script with this version, and run `check-readings *.csv` again.</Try>
+
+```bash
+#!/bin/bash
+# Checks files with measurements from other stations.
+
+# Prints what is wrong with a file, if anything.
+problem_in() {
+  local file=$1
+  if [[ ! -s $file ]]; then
+    echo "the file is empty"
+    return
+  fi
+  if [[ $(head -n 1 "$file") != time,* ]]; then
+    echo "the header is missing"
+    return
+  fi
+}
+
+for file in "$@"; do
+  problem=$(problem_in "$file")
+  if [[ $problem ]]; then
+    echo "$file: $problem"
+  else
+    echo "$file: ok"
+  fi
+done
+```
+
+- `problem_in() { … }` defines the function. Bash remembers the commands, but it does not run them yet.
+- `problem_in "$file"` runs the function. You call it like any other command, and `$( )` collects what it prints.
+- Inside the function, `$1` is the first argument of the function, and not of the script.
+- `return` ends the function, so an empty file is not checked for a header.
+- `[[ … != time,* ]]` is true if the first line does not begin with `time,`.
+- `[[ $problem ]]` is true if the variable contains any text.
+
+The line for the south pier should now say `the header is missing`.
+
+</Step>
+
+<Step>
+
+## Variables that belong to a function
+
+In the function, you wrote `local file=$1`. The word `local` means that this variable exists only inside the function. This example shows what happens without it:
+
+```bash
+count() {
+  n=0
+  for file in *.csv; do
+    ((n++))
+  done
+  echo "There are $n files."
+}
+```
+
+The command `((n++))` adds 1 to the number in `n`.
+
+<Quiz>
+
+You paste the function into your terminal, and then you run `n=100`, `count` and `echo $n`. What does the last command print?
+
+<Option feedback="A function does not have its own variables unless you ask for it with local. It changed the variable n of your shell.">100, because the function has its own `n`</Option>
+<Option correct>6, because the function changed your `n`</Option>
+<Option feedback="The function begins with n=0, so the old value is lost.">106, because the function continued to count from 100</Option>
+
+<Explain>
+
+Try it. Then add the line `local n` at the beginning of the function and repeat the test: now your `n` keeps the value 100. In a long script, such mistakes are hard to find, because the wrong value appears far away from its cause. So make every variable of a function `local`, unless the rest of the script needs it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Collecting names in an array
+
+When you check a hundred files, you do not want to search through a hundred lines for the bad ones. The script should collect their names and count them at the end. A normal variable holds one text. An <Term def="A variable that holds a list of values. Each value stays separate, even if it contains spaces.">array</Term> holds a list of texts, and each of them stays separate.
+
+<Try>Try an array in your terminal first.</Try>
+
+```console
+learner@gull:~/coast$ bad=(lighthouse.csv)
+learner@gull:~/coast$ bad+=("south pier.csv")
+learner@gull:~/coast$ echo "${#bad[@]}"
+2
+learner@gull:~/coast$ wc -l "${bad[@]}"
+   0 lighthouse.csv
+  60 south pier.csv
+  60 total
+```
+
+| You write | Meaning |
+|---|---|
+| `bad=()` | make an empty array |
+| `bad+=("$file")` | add one element at the end |
+| `${#bad[@]}` | the number of elements |
+| `"${bad[@]}"` | all elements, each in one piece |
+| `${bad[0]}` | the first element, because bash counts from 0 |
+
+Now use it in the script. Three changes are necessary: write `bad=()` in the line before the loop, write `bad+=("$file")` after the line `echo "$file: $problem"`, and add this at the very end:
+
+```bash
+echo "${#bad[@]} of $# files have a problem."
+if (( ${#bad[@]} > 0 )); then
+  exit 1
+fi
+```
+
+```console
+learner@gull:~/coast$ check-readings *.csv | tail -n 1
+2 of 6 files have a problem.
+```
+
+<Reveal label="Arrays with names instead of numbers">
+
+In an <Term def="An array in which each value has a text as its key instead of a number.">associative array</Term>, you choose a text for each element, for example the kind of a problem. You have to create it with `declare -A`:
+
+```bash
+declare -A count
+for word in empty header empty; do
+  ((count[$word]++))
+done
+for word in "${!count[@]}"; do
+  echo "$word: ${count[$word]}"
+done
+```
+
+This prints `empty: 2` and `header: 1`. `${!count[@]}` with the exclamation mark gives you all the names in the array. Bash does not keep them in a certain order.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Reading a list line by line
+
+Did every station send a file? The file `stations.txt` contains the telephone extension and the name of each station:
+
+```console
+learner@gull:~/coast$ head -n 3 stations.txt
+271 west
+272 east
+273 north pier
+```
+
+To go through the lines of a file, use `while` together with `read`:
+
+```bash
+while read -r number name; do
+  if [[ ! -f $name.csv ]]; then
+    echo "No file from $name. Please call $number."
+  fi
+done < stations.txt
+```
+
+- `read` reads one line. It puts the first word into `number`, and everything that is left into `name`. This is why `north pier` stays together.
+- The option `-r` tells `read` to leave backslashes in the text as they are. Always use it.
+- `while` repeats the commands as long as `read` succeeds. At the end of the file, `read` returns 1, and the loop ends.
+- `< stations.txt` after `done` connects the file with the standard input of the whole loop.
+
+<Try>Run the loop. Which station do you have to call?</Try>
+
+<Reveal label="If you want the complete line without changes">
+
+`read` removes spaces at the beginning and at the end of a line. To keep them, write `while IFS= read -r line; do`. The variable `IFS` contains the characters at which `read` splits a line, and here it is empty for this one command.
+
+</Reveal>
+
+<Reveal label="When a loop is the wrong tool">
+
+A loop in bash is slow when it has to read many lines. Here, both commands count the 8,641 lines of one day:
+
+```console
+learner@gull:~/coast$ day=/var/lib/station/readings/2026-12-08.csv
+learner@gull:~/coast$ time while read -r line; do ((n++)); done < $day
+
+real    0m1.568s
+[...]
+learner@gull:~/coast$ time awk 'END { print NR }' $day
+8641
+
+real    0m0.069s
+[...]
+```
+
+`awk` was more than twenty times as fast. A good rule is: let bash loop over files, and let `awk`, `grep` or `sort` work on the lines inside them.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A counter that forgets
+
+How many stations are in the list? This loop looks right, but it gives the wrong answer:
+
+```bash
+n=0
+cat stations.txt | while read -r number name; do
+  ((n++))
+done
+echo $n
+```
+
+<MachineAnswer compute="counter" hint="Paste the lines into the terminal. The number that the last line prints is the answer." explain="The list has seven lines, and the loop really counted to 7. But bash runs each part of a pipeline in a process of its own. The loop got a copy of `n`, counted with its copy, and when the process ended, the copy was gone. The `n` in your shell was never changed.">
+
+Which number does `echo $n` print?
+
+</MachineAnswer>
+
+Without the pipe, the loop runs in your own shell, and the counter keeps its value. If the lines come from a file, use `done < stations.txt` as before. If they come from a command, write it like this:
+
+```bash
+n=0
+while read -r number name; do
+  ((n++))
+done < <(grep pier stations.txt)
+echo $n
+```
+
+Now you get 2, for the two piers. `<(…)` lets a program read the output of a command as if it were a file. You will learn more about it in <See item="bash/advanced-redirection" />. Note the space between the two `<` signs.
+
+</Step>
+
+<Step>
+
+## Your turn: find the incomplete file
+
+One of the files was cut off during the transfer, but your script still says `ok`. Look at its last two lines:
+
+```console
+learner@gull:~/coast$ tail -n 2 harbour.csv
+2026-12-12T08:29:30Z,10.7,15.0,209,7.3,1018.0,1.1,ok
+2026-12-12T08:29:40Z,10.5,14.8,2
+```
+
+<TaskCheck lab="files">
+
+Add a third check to the function `problem_in` in `~/bin/check-readings`. It should print a message such as `a line is incomplete` if any line of the file does not have exactly eight fields.
+
+When it works, `check-readings *.csv` reports `3 of 6 files have a problem.`
+
+</TaskCheck>
+
+This command finds such lines. It prints nothing, but it returns the exit status 1 if there is a line that does not have eight fields, and 0 if all lines are complete:
+
+```bash
+awk -F, 'NF != 8 { exit 1 }' harbour.csv
+```
+
+<Hints>
+
+<Hint>The new check has the same form as the two others: `if`, the test, `then`, an `echo`, `return` and `fi`. Its place is after the check for the header, inside the function.</Hint>
+
+<Hint>`if` can use any command as its test, so you do not need `[[ ]]` here. An exclamation mark in front of `awk` means "if this did not succeed". In the function, the file is called `"$file"`.</Hint>
+
+<Hint>
+
+This is the complete script. The new part is the third `if` in the function.
+
+```bash
+#!/bin/bash
+# Checks files with measurements from other stations.
+
+# Prints what is wrong with a file, if anything.
+problem_in() {
+  local file=$1
+  if [[ ! -s $file ]]; then
+    echo "the file is empty"
+    return
+  fi
+  if [[ $(head -n 1 "$file") != time,* ]]; then
+    echo "the header is missing"
+    return
+  fi
+  if ! awk -F, 'NF != 8 { exit 1 }' "$file"; then
+    echo "a line is incomplete"
+    return
+  fi
+}
+
+bad=()
+for file in "$@"; do
+  problem=$(problem_in "$file")
+  if [[ $problem ]]; then
+    echo "$file: $problem"
+    bad+=("$file")
+  else
+    echo "$file: ok"
+  fi
+done
+
+echo "${#bad[@]} of $# files have a problem."
+if (( ${#bad[@]} > 0 )); then
+  exit 1
+fi
+```
+
+</Hint>
+
+</Hints>
+
+<Reveal label="There is one more problem to find">
+
+The script says that `east.csv` is fine, but this station sent the two halves of its file in the wrong order. Every line begins with the time, so the lines of a good file are sorted. `sort -C` does not sort anything. It only checks the order, and returns 1 if it is wrong:
+
+```console
+learner@gull:~/coast$ tail -n +2 east.csv | sort -C
+learner@gull:~/coast$ echo $?
+1
+```
+
+`tail -n +2` leaves out the header. If you like, add this as a fourth check: `if ! tail -n +2 "$file" | sort -C; then`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+A colleague moves the line `bad+=("$file")` from the loop into the function `problem_in`. After that, the script still prints every problem, but its last line says `0 of 6 files have a problem.` Why?
+
+<Option correct>`$(problem_in "$file")` runs the function in a process of its own, with a copy of the array</Option>
+<Option feedback="Without local, a function can change the variables of the script. The reason is the way in which the function is called here.">A function can never change a variable of the script</Option>
+<Option feedback="Nothing in the loop empties the array. The line bad=() stands before the loop and runs only once.">The array is emptied in every round of the loop</Option>
+
+<Explain>
+
+It is the same effect as in the loop after a pipe. `$( )` starts a process, and only the printed text comes back from it. All changes to variables are lost. So let the function print its result, and collect the results in the loop.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `for file in *.csv` runs its commands once for each file. Use a pattern after `in`, and not the output of `ls`.
+- `"$@"` stands for all arguments of a script or of a function.
+- A function is a group of commands with a name. Give it its own variables with `local`.
+- An array holds a list. `bad+=("$file")` adds an element, and `"${bad[@]}"` gives you all of them.
+- `while read -r … done < file` goes through a file line by line.
+- A loop after a pipe, and a function inside `$( )`, work with copies of your variables.
+
+</Recap>
+
+</Step>
+
+</Lesson>

@@ -1,0 +1,72 @@
+[
+  {
+    "text": "How does Unix spread when a 1956 consent decree\nprevents AT&T from selling it as a product?",
+    "startMs": 0,
+    "endMs": 10000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Bell Labs ships Unix source code\nto universities under licence.",
+    "startMs": 10000,
+    "endMs": 17000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "They pay for the tapes and shipping.",
+    "startMs": 17000,
+    "endMs": 24000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Berkeley extends Version 6 Unix.\nIts second distribution adds vi and the C shell.",
+    "startMs": 24000,
+    "endMs": 32000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "DARPA pays Berkeley to go on. In 1983, 4.2BSD\nadds TCP/IP networking to Unix 32/V.",
+    "startMs": 32000,
+    "endMs": 40000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "AT&T settles the antitrust case.\nIt sells Unix System V.",
+    "startMs": 40000,
+    "endMs": 46500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The Bell System breaks up on 1 January 1984.",
+    "startMs": 46500,
+    "endMs": 52000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Berkeley replaces AT&T code. In 1991 it releases\nNet/2, which anyone can distribute.",
+    "startMs": 52000,
+    "endMs": 59000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "BSDi sells BSD/386. In 1992, AT&T’s subsidiary\nUnix System Laboratories sues BSDi.",
+    "startMs": 59000,
+    "endMs": 66000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The case slows BSD work until 1994.\nTanenbaum thinks the delay helps Linux catch on.",
+    "startMs": 66000,
+    "endMs": 75000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

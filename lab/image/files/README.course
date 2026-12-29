@@ -1,0 +1,9 @@
+How this course looks at the machine
+====================================
+
+course-agent (source: course-agent.c beside this file) runs as root and answers the
+page's questions over a serial port. The checks for each lab are in items/, one
+folder a lab, and lib.sh holds what they share. They look at the machine's state:
+files, owners, processes, services. They do not read what you type.
+
+You have sudo, so you could change them. That would only fool you.

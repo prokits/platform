@@ -1,0 +1,263 @@
+import { HalveTheWay } from "./halve-the-way";
+
+<Lesson machine>
+
+<Step>
+
+In 1986, the computers of the Lawrence Berkeley Laboratory in California had a small problem. The accounts showed how much each user had to pay for the time on the computer, and there was a mistake of 75 cents in them. Clifford Stoll, who looked after the computers, was asked to find out why. {/* F-A16 */}
+
+Most people would not spend a day on 75 cents. Stoll did, and at the end of this lesson, you read what he found.
+
+In every chapter of this course, you knew which part of Linux was meant. In real life, you only hear: "It does not work." You know enough to find almost every fault on gull now. What you still need is an order in which you do things, so that you do not get lost.
+
+This lesson shows you such an order. In the next two lessons, you use it.
+
+<Quiz>
+
+Tomas says: "The display is broken." What do you do first?
+
+<Option feedback="Sometimes this helps. But then you do not know what was wrong, and it can happen again tomorrow.">Restart gull</Option>
+<Option correct>Ask what exactly Tomas sees, and since when</Option>
+<Option feedback="You do not know yet whether the display has anything to do with nginx.">Read the configuration of nginx</Option>
+
+<Explain>
+
+"Broken" can mean many things: an empty page, an error message, or a number that does not change any more. Each of them leads you to a different place.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Six steps
+
+This order works for a display, a printer and a rocket:
+
+1. **Describe it.** What exactly is wrong, for whom, and since when?
+2. **Look for changes.** What is different from yesterday?
+3. **Find the place.** Which part still works, and which one does not?
+4. **Test one idea.** What would you see if your idea were wrong?
+5. **Repair one thing,** and repeat the test from step 1.
+6. **Write it down.** What was the reason, and how did you find it?
+
+<Order
+  lines={[
+    "Tomas sees the reading of 14:03, and it does not change",
+    "The configuration of the firewall was changed at 14:02",
+    "On gull, the page works. From desk, it does not",
+    "With the old rules of the firewall, the page works from desk too",
+    "The old rules are back in the file, and Tomas sees new readings",
+    "A short note for Amara explains what has happened",
+  ]}
+  explain="Each step makes the next one easier. If you know the time, you can look for a change at this time. And if you know the change, you often know the place."
+>
+
+Here are the notes of a repair, but the order is wrong. Sort them.
+
+</Order>
+
+</Step>
+
+<Step>
+
+## Describe the fault with a number
+
+A good description contains what somebody did, what they saw, and what they expected. The time is very important too, because you will need it in the logs. Try to see the fault yourself, with a command that you can repeat. At the end, the same command shows you whether your repair has worked.
+
+<Quiz>
+
+Which description helps you most?
+
+<Option feedback="You do not know what is slow, how slow it is, or how it was before.">"The website is very slow today, and everybody is complaining."</Option>
+<Option correct>"Since about 14:00, the page needs 60 seconds and then shows the error 504. From desk and from my phone."</Option>
+<Option feedback="This is already an explanation, and it may be wrong. You would look only at the network.">"There is something wrong with the network."</Option>
+
+<Explain>
+
+The second one contains a time, a number, an error code and two computers. You can already see that it is not a problem of a single computer. Be careful with descriptions that contain a reason. Write down what somebody saw, and not what they believe.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Look for changes
+
+A computer that worked yesterday and is not changed will usually work today. So if something is broken, something has changed. A book by engineers at Google recommends this question as one of the first. {/* F-A110 */} On gull, these commands help you:
+
+| Command | What it shows |
+|---|---|
+| `sudo journalctl --since 14:00` | Everything that happened since 14:00 |
+| `sudo journalctl -t sudo` | Which commands somebody has run with `sudo` |
+| `tail /var/log/apt/history.log` | Which packages were installed or updated |
+| `systemctl list-timers` | Which jobs run automatically, and when they ran last |
+
+The next command finds files in `/etc` that were changed recently:
+
+<CommandParts
+  parts={[
+    { text: "sudo find /etc", label: "Command", note: "Look at all files and directories in /etc." },
+    { text: "-type f", label: "Kind", note: "Show only files." },
+    { text: "-newermt '2 hours ago'", label: "Time", note: "Show only those that were changed in the last two hours. You can also write a time, for example '2027-01-12 14:00'." },
+  ]}
+/>
+
+Ask people too, in a friendly way: "Has anybody changed something today?" Do not ask who is guilty. If your colleagues are afraid of this question, they will not answer it the next time.
+
+</Step>
+
+<Step>
+
+## Find the place
+
+A reading has a long way from the sensor to the display. If nothing arrives at the end, you could check each part from the beginning. But there is a faster way: measure in the middle. If the reading arrives there, the first half works, and you can forget it. If it does not arrive, you can forget the second half.
+
+Find at least two of the five faults. Try to measure as few times as possible.
+
+<HalveTheWay />
+
+With five parts, you save only one or two measurements. With a hundred parts, you need about seven measurements and not a hundred.
+
+</Step>
+
+<Step>
+
+## Test one idea
+
+When you know the place, you have an idea what the reason could be. Now it is tempting to look only for things that support this idea. It is better to ask: "What would I see if I were wrong?" Then do exactly this test.
+
+<Quiz>
+
+From desk, the page does not open. You think that the firewall on gull is the reason. Which test shows you whether you are wrong?
+
+<Option feedback="A firewall with a wrong rule is running too. This does not tell you anything about the reason.">Check whether the service `nftables` is running</Option>
+<Option correct>Open the page on gull itself. If it does not work there either, it is not the firewall</Option>
+<Option feedback="There will be rules, and you can always find one that looks suspicious.">Read all the rules of the firewall</Option>
+
+<Explain>
+
+The packets from gull to itself do not pass the rules for other computers. So the test has two different results: one if you are right, and one if you are wrong. A test that always gives the same result is no test.
+
+</Explain>
+
+</Quiz>
+
+Then change only **one** thing, and repeat the command from the first step. If you change three things and it works, you do not know which one helped. You also do not know whether the two others have broken something new.
+
+</Step>
+
+<Step>
+
+## What an error message tells you
+
+The first look at a message can save you a lot of time, because each one means something different. The most important question is: has somebody answered?
+
+| What you see | What it means | Where to look |
+|---|---|---|
+| `Connection refused`, immediately | The computer answers, but no program is listening there | The service and its port |
+| `Connection timed out`, after a long time | A packet was lost, or a firewall has thrown it away | Firewall, network |
+| Connected, but no answer | The program is there, but it is busy or waiting | The program, with `strace -p` |
+| `502 Bad Gateway` | nginx works, but nobody listens behind it | The API |
+| `504 Gateway Time-out` | nginx works, but the program behind it does not answer | The API |
+| `Permission denied` | Somebody has decided that this is not allowed | Owner, access list, AppArmor |
+
+<Sort
+  buckets={["Somebody has answered", "Nobody has answered"]}
+  items={[
+    { text: "Connection refused", bucket: "Somebody has answered" },
+    { text: "Connection timed out", bucket: "Nobody has answered" },
+    { text: "404 Not Found", bucket: "Somebody has answered" },
+    { text: "502 Bad Gateway", bucket: "Somebody has answered" },
+  ]}
+  explain="A refusal is an answer too: the kernel of the other computer has sent it. So you know that the network works, and that the computer is switched on. If nobody answers, start with the way to the computer."
+>
+
+Has somebody answered?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Help first, and search later
+
+There is one question that you should ask even before step 2: does somebody need this now?
+
+The engineers at Google write: "Stopping the bleeding should be your first priority." They compare it with pilots, who learn that they have to fly the plane first when something goes wrong, and only then look for the reason. {/* F-A110 */} So you may restart a service, use the backup, or switch off a new function, although you do not understand the problem yet.
+
+But a restart also removes traces. If you have half a minute, save them first:
+
+```bash
+sudo ss -tnp > ~/before.txt
+ps aux >> ~/before.txt
+```
+
+<Quiz>
+
+Why should you still look for the reason after a restart has helped?
+
+<Option feedback="A restart does not damage a service. This is a normal thing to do.">Because the restart has damaged something</Option>
+<Option correct>Because the reason is still there, and the problem can come back at any time</Option>
+<Option feedback="The journal is kept on the disk. A restart of a service does not delete it.">Because the restart has deleted the journal</Option>
+
+<Explain>
+
+A restart gives you time, but it does not explain anything. Use this time to look for the reason while nobody is waiting for you.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Two true stories
+
+**Half a second.** In March 2024, Andres Freund noticed that a login with SSH took 0.8 seconds on one computer. Before, it had taken only 0.3 seconds. Many people would have ignored this. Freund looked at what the processor was doing, and found a secret back door in the program `xz`. It was already in the test versions of several distributions. {/* F-A19 */} You know this story from <See item="packages/heartbleed-and-xz" />. Now you also know the tools for such a search: `time`, `perf` and `strace`.
+
+**27 minutes.** On 2 July 2019, many websites did not work, because the servers of the company Cloudflare were completely busy. At first, people there suspected an attack. But three minutes before the first alarm, a new rule for their firewall had been sent to all computers in the world. This rule contained a pattern that needed a huge amount of time from the processor. After 18 minutes, they knew which part it was, and one of them used `strace` to be sure. After 25 minutes, they had switched it off. {/* F-A112 */}
+
+Freund could only notice the problem because he knew how long a login normally takes. At Cloudflare, the reason was the last change before the first alarm.
+
+</Step>
+
+<Step>
+
+## The end of the 75 cents
+
+Clifford Stoll found out that somebody had used nine seconds of computer time without paying for it. This user did not have an account. Stoll followed them for months, and at the end, the trail led to Markus Hess, a man in Hanover in Germany. He had searched American computers for information, and sold what he found to the KGB, the secret service of the Soviet Union. {/* F-A16 */}
+
+The number was very small. But accounts that are calculated by a computer should not be wrong at all, and Stoll took this seriously.
+
+You can only notice such things if you know what is normal. So write it down for your own servers while everything works: how long does a login take, how long does a page take, and how much of the disk is used?
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- Describe the fault with a time, a number and a command that you can repeat.
+- Ask what has changed. `journalctl --since` and `find -newermt` show you the changes of the last hours.
+- Measure in the middle of the way. Each measurement removes half of the parts.
+- Choose a test that shows you when you are wrong, and change only one thing at a time.
+- "Refused" means that somebody has answered. "Timed out" means that nobody has.
+- If people are waiting, help first. Save the traces before you restart something.
+
+</Recap>
+
+In the next lesson, you get three broken servers. The complaint is all that you know.
+
+</Step>
+
+</Lesson>

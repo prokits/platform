@@ -1,0 +1,415 @@
+<Lesson machine>
+
+<Step>
+
+People often ask you how windy it was on a certain day. You know how to find the answer with `awk`, but nobody wants to type such a long command every time. In this lesson you turn it into a command of your own, called `station-today`. When it is finished, you can use it like this:
+
+```console
+learner@gull:~$ station-today yesterday
+2026-12-28: average 10.2 kn, strongest gust 19.9 kn
+```
+
+A <Term def="A text file with commands. When you run it, a program such as bash carries out the commands one after the other.">script</Term> is a text file with commands. You begin with a version that knows only one day, and then you improve it step by step.
+
+<Try>Create the directory for your own commands with `mkdir -p ~/bin`, and open the new file with `nano ~/bin/station-today`. Copy these lines into it with the button at the right, paste them into the editor with `Ctrl+Shift+V` (on a Mac with `Cmd+V`), and save the file.</Try>
+
+```bash
+# Prints one line about a day at the weather station.
+day=2026-12-12
+file=/var/lib/station/readings/$day.csv
+
+awk -F, -v day="$day" '
+  NR > 1 { sum += $2; n++; if ($3 > gust) gust = $3 }
+  END {
+    printf "%s: average %.1f kn, ", day, sum / n
+    printf "strongest gust %.1f kn\n", gust
+  }
+' "$file"
+```
+
+- The first line is a comment. Bash ignores everything after a `#`.
+- The next two lines set variables: the day, and the path of the file for this day.
+- The `awk` program is similar to the ones in <See item="text-processing/sed-and-awk" />. It adds up the wind in column 2 and remembers the highest gust in column 3. With `-v day="$day"`, it gets a copy of your variable, so that it can print the date. At the end, it prints everything on one line, because only the second `printf` contains `\n`.
+
+Now let bash read the file and run the commands in it:
+
+```console
+learner@gull:~$ bash ~/bin/station-today
+2026-12-12: average 8.8 kn, strongest gust 16.4 kn
+```
+
+</Step>
+
+<Step>
+
+## Making the script a real command
+
+You do not want to type `bash` and the path every time. Two things are missing before you can run the script by its name. The first is the permission `x`, which you know from chapter 5. The second is a line that tells the kernel which program should read this file:
+
+<CommandParts
+  parts={[
+    { text: "#!", label: "Marker", note: "The first two characters of the file. When the kernel sees them, it knows that this is a script and not a program in machine code." },
+    { text: "/bin/bash", label: "Interpreter", note: "The program that reads the script and carries it out. For a Python script, this would be the path of Python." },
+  ]}
+/>
+
+This line is called the <Term def="The first line of a script. It begins with #! and names the program that runs the script.">shebang</Term>. It has to be the very first line of the file, without an empty line or a space in front of it. The idea came from Bell Labs, where Unix was developed. {/* F-A08 */}
+
+<Try>Open the script again, and add `#!/bin/bash` as the first line. Then make the file runnable, and start it by its name.</Try>
+
+```console
+learner@gull:~$ chmod u+x ~/bin/station-today
+learner@gull:~$ station-today
+2026-12-12: average 8.8 kn, strongest gust 16.4 kn
+```
+
+If you see `command not found`, the directory `~/bin` is not in your `PATH` yet. Type `exit`, and gull logs you in again. After that, bash finds the script. If you see `Permission denied`, the `chmod` command is missing.
+
+<Reveal label="What the kernel does with this line">
+
+You can watch the start of the script with `strace`:
+
+```console
+learner@gull:~$ strace -e trace=execve ~/bin/station-today
+execve("/home/learner/bin/station-today", [...]) = 0
+2026-12-12: average 8.8 kn, strongest gust 16.4 kn
+[...]
+```
+
+There is only one `execve`, which is the system call that starts a program. Your shell asked the kernel to start the script. The kernel read the first line, and then started `/bin/bash` itself and gave it the path of your file.
+
+</Reveal>
+
+<Reveal label="Three mistakes in the first line, and how to recognise them">
+
+The directory `~/interpreters` contains three small scripts that do not work. Try them:
+
+```console
+learner@gull:~$ cd ~/interpreters
+learner@gull:~/interpreters$ ./sh-test
+./sh-test: 2: [[: not found
+learner@gull:~/interpreters$ ./nope
+-bash: ./nope: cannot execute: required file not found
+learner@gull:~/interpreters$ ./crlf
+-bash: ./crlf: cannot execute: required file not found
+```
+
+- `sh-test` begins with `#!/bin/sh`. On Debian, this is not bash but a smaller shell called dash, and it does not know the command `[[`.
+- `nope` begins with `#!/bin/nope`, and there is no such program. The file that was "not found" is the interpreter, and not your script.
+- `crlf` was written on Windows. There, every line ends with an additional invisible character. The kernel takes it as a part of the name and looks for a program that does not exist. You can see the character with `cat -A crlf`, where it is printed as `^M`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Telling the script which day you mean
+
+A script can read what you write after its name. These words are its arguments, and bash stores them in variables that have numbers as names:
+
+<CommandParts
+  parts={[
+    { text: "station-today", label: "$0", note: "The name with which the script was started." },
+    { text: "2026-12-08", label: "$1", note: "The first argument. The next ones are `$2`, `$3` and so on. The variable `$#` contains the number of arguments." },
+  ]}
+/>
+
+<Try>In the script, change the line `day=2026-12-12` to `day=$1`. Save it, and ask for two different days.</Try>
+
+```console
+learner@gull:~$ station-today 2026-12-08
+2026-12-08: average 24.8 kn, strongest gust 59.4 kn
+learner@gull:~$ station-today 2026-12-12
+2026-12-12: average 8.8 kn, strongest gust 16.4 kn
+```
+
+<Quiz>
+
+What happens now if you run `station-today` without a date?
+
+<Option feedback="The script does not know that you mean today. You will teach it this in the next step.">It prints the line for today</Option>
+<Option feedback="Bash does not complain about an argument that is missing. It uses an empty text for $1.">Bash stops with the message that `$1` is missing</Option>
+<Option correct>`awk` complains that it cannot open the file `.csv`</Option>
+
+<Explain>
+
+`$1` is empty, so `day` is empty too, and the path becomes `/var/lib/station/readings/.csv`. You saw in <See item="bash/expansion-and-quoting" /> that bash uses an empty text for a variable that does not exist.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A value for the case that nobody gives one
+
+When somebody runs `station-today` without a date, they probably mean today. Bash has a form of a variable for this. You write the replacement directly into it:
+
+<CommandParts
+  parts={[
+    { text: "${" },
+    { text: "1", label: "Variable", note: "The first argument. When you write more than the name, the braces are necessary." },
+    { text: ":-", label: "If it is empty", note: "If the variable is empty or does not exist, use the text that follows." },
+    { text: "today", label: "Replacement", note: "The text that is used in this case." },
+    { text: "}" },
+  ]}
+/>
+
+The word `today` is not a date yet. But the `date` command understands it. With the option `-d`, it does not print the current date, but the date that you describe. It understands `today`, `yesterday`, `2 days ago` and many other forms, and also a normal date.
+
+<Try>Change the line with `day=` once more. Then try the script in the three ways below.</Try>
+
+```bash
+day=$(date -d "${1:-today}" +%F)
+```
+
+```console
+learner@gull:~$ station-today
+2026-12-29: average 10.2 kn, strongest gust 17.2 kn
+learner@gull:~$ station-today yesterday
+2026-12-28: average 10.2 kn, strongest gust 19.9 kn
+learner@gull:~$ station-today 2026-12-08
+2026-12-08: average 24.8 kn, strongest gust 59.4 kn
+```
+
+Your result for today is a little different, because the station is still measuring.
+
+</Step>
+
+<Step>
+
+## Did it work? The exit status
+
+Every program returns a number when it ends. You already know this number from the chapter about processes: it is the exit status. The number 0 means that everything went well, and every other number means that something went wrong. You do not see it on the screen, but the variable `$?` contains the status of the last command:
+
+```console
+learner@gull:~$ ls /srv
+mirror
+learner@gull:~$ echo $?
+0
+learner@gull:~$ ls /nope
+ls: cannot access '/nope': No such file or directory
+learner@gull:~$ echo $?
+2
+```
+
+The status is important because other commands can react to it. The two signs `&&` mean "and if this worked", and `||` means "or if this did not work":
+
+```console
+learner@gull:~$ cd /var/lib/station/readings
+learner@gull:/var/lib/station/readings$ grep -q gale 2026-12-08.csv && echo "There was a gale"
+There was a gale
+learner@gull:/var/lib/station/readings$ grep -q gale 2026-12-12.csv || echo "There was no gale"
+There was no gale
+```
+
+With the option `-q`, `grep` prints nothing. It only returns 0 if it has found something, and 1 if not.
+
+<MachineAnswer compute="bad-date" hint="Run date -d 2026-02-30 +%F first, and then echo $? directly after it." explain="`date` prints the message `invalid date` and returns 1, because February never has 30 days. In a moment, your script will use this to recognise a wrong date.">
+
+Which exit status does `date` return if you ask it for a day that does not exist? Try it with `date -d 2026-02-30 +%F`.
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Checking something with `if`
+
+What does your script do for a day without measurements? Go back to your home directory with `cd`, and try the first of November:
+
+```console
+learner@gull:~$ station-today 2026-11-01
+awk: cannot open "/var/lib/station/readings/2026-11-01.csv" (No such file or directory)
+```
+
+You know what this message means, but somebody else who uses your script may not. It is better if the script checks the file first and prints a message that everybody understands. Add these lines after the line with `file=`:
+
+```bash
+if [[ ! -f $file ]]; then
+  echo "There are no measurements for $day." >&2
+  exit 1
+fi
+```
+
+This is how you read them:
+
+- `if` runs the command that follows it. If its exit status is 0, bash runs the commands between `then` and `fi`. Otherwise it skips them. `fi` is `if` written backwards.
+- `[[ ! -f $file ]]` is a test. `-f` asks whether there is a file with this name, and the exclamation mark means "not". There must be a space after `[[` and before `]]`.
+- `>&2` sends the text to the standard error, where messages about problems belong.
+- `exit 1` ends the script with the status 1, so that others can see that it did not work.
+
+<Try>Save the script, and ask for the same day again. Look at the status with `echo $?` afterwards.</Try>
+
+```console
+learner@gull:~$ station-today 2026-11-01
+There are no measurements for 2026-11-01.
+learner@gull:~$ echo $?
+1
+```
+
+</Step>
+
+<Step>
+
+## The most useful tests
+
+You will need tests in nearly every script. These are the most common ones:
+
+| Test | It is true if |
+|---|---|
+| `[[ -f $x ]]` | there is an ordinary file with this name |
+| `[[ -d $x ]]` | there is a directory with this name |
+| `[[ -r $x ]]` | you may read the file |
+| `[[ -z $x ]]` | the variable is empty |
+| `[[ $x = yes ]]` | the variable contains exactly the text `yes` |
+| `(( n > 9 ))` | the number in `n` is greater than 9 |
+
+Use the double brackets for texts and files, and the double parentheses for numbers. If you mix them up, you get no message, but a wrong result:
+
+```console
+learner@gull:~$ [[ 10 > 9 ]] && echo "10 is greater"
+learner@gull:~$ (( 10 > 9 )) && echo "10 is greater"
+10 is greater
+```
+
+In `[[ … ]]`, the sign `>` compares two texts, as in a dictionary. The text `10` comes before `9` there, because `1` comes before `9`.
+
+<Quiz>
+
+A script should continue only if the directory `/srv/archive` exists. Which line is right?
+
+<Option feedback="The option -f is true only for ordinary files. For a directory it is false, so the script would always stop.">`[[ -f /srv/archive ]] || exit 1`</Option>
+<Option feedback="Two ampersands mean: and if this worked. So the script would stop exactly when the directory exists.">`[[ -d /srv/archive ]] && exit 1`</Option>
+<Option correct>`[[ -d /srv/archive ]] || exit 1`</Option>
+
+<Explain>
+
+`-d` tests for a directory. If there is none, the test fails, and then the command after `||` runs and ends the script.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="The older test with single brackets">
+
+In many scripts you see single brackets, for example `[ -f "$file" ]`. This is the older form, and it works in every shell. Here, `[` is an ordinary command, so all the rules about splitting and quotes apply. If you forget the quotes and the variable is empty, you get a strange message:
+
+```console
+learner@gull:~$ x=""
+learner@gull:~$ [ $x = ok ]
+-bash: [: =: unary operator expected
+```
+
+Bash has removed the empty variable, so `[` got only `= ok`. In `[[ … ]]`, bash does not split variables, so this cannot happen. In scripts for bash, use the double brackets.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your turn: what if the date is wrong?
+
+There is one more case in which the script does not behave well. Try it with a date that does not exist:
+
+```console
+learner@gull:~$ station-today 2026-02-30
+date: invalid date ‘2026-02-30’
+There are no measurements for .
+```
+
+`date` has noticed the mistake, but the script went on with an empty day. Change it so that it stops at this point.
+
+<TaskCheck lab="day">
+
+If `date` fails, the script should print a line on the standard error that says how to use it, for example `Usage: station-today [DATE]`, and end with the status 2. By convention, 2 means that the command was used in a wrong way.
+
+Everything else should work as before: a date, `yesterday`, no argument, and a day without measurements.
+
+</TaskCheck>
+
+You can use `if` for this, with the line `day=…` as its command. An exclamation mark in front of a command means "if this did **not** work".
+
+<Hints>
+
+<Hint>The structure is the same as in the step before: `if`, then the command, then `; then`, a message with `>&2`, an `exit` and `fi`. Only the command and the number are different.</Hint>
+
+<Hint>The first line is `if ! day=$(date -d "${1:-today}" +%F); then`. If a line sets a variable from a command, its exit status is the status of this command.</Hint>
+
+<Hint>
+
+This is the complete script. If you have lost the overview, replace everything in the file with it:
+
+```bash
+#!/bin/bash
+# Prints one line about a day at the weather station.
+if ! day=$(date -d "${1:-today}" +%F); then
+  echo "Usage: station-today [DATE]" >&2
+  exit 2
+fi
+file=/var/lib/station/readings/$day.csv
+
+if [[ ! -f $file ]]; then
+  echo "There are no measurements for $day." >&2
+  exit 1
+fi
+
+awk -F, -v day="$day" '
+  NR > 1 { sum += $2; n++; if ($3 > gust) gust = $3 }
+  END {
+    printf "%s: average %.1f kn, ", day, sum / n
+    printf "strongest gust %.1f kn\n", gust
+  }
+' "$file"
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Why it is worth the effort
+
+Your script prints its results on the standard output and its messages on the standard error, and its exit status says whether it worked. So it behaves like all the other commands on Linux, and you can combine it with them. This line writes the result into a file, and prints the file only if everything went well:
+
+```bash
+station-today yesterday > ~/report.txt && cat ~/report.txt
+```
+
+<Quiz>
+
+You run the same line with a wrong date: `station-today 2026-02-30 > ~/report.txt && cat ~/report.txt`. What happens?
+
+<Option correct>The messages appear on the screen, and `cat` does not run</Option>
+<Option feedback="The sign > redirects only the standard output. The messages go to the standard error, so they still appear on the screen.">The messages are written into `report.txt`, and `cat` does not run</Option>
+<Option feedback="The script ends with the status 2. The command after && runs only if the status is 0.">The messages appear on the screen, and `cat` prints an empty file</Option>
+
+<Explain>
+
+If your script had printed its messages on the standard output, they would now be in the report, and somebody might read them as a result. And without `exit 2`, bash would think that everything was fine.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A script is a text file with commands. Its first line, `#!/bin/bash`, says which program runs it, and it needs the permission `x`.
+- `$1` is the first argument. `${1:-today}` uses `today` if there is none.
+- Every command returns an exit status. 0 means success. `$?` contains the last one, and `if`, `&&` and `||` react to it.
+- Use `[[ … ]]` to test files and texts, and `(( … ))` for numbers.
+- Send messages to the standard error with `>&2`, and end with `exit` and a number if something went wrong.
+
+</Recap>
+
+</Step>
+
+</Lesson>

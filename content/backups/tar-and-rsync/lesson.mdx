@@ -1,0 +1,596 @@
+import { SnapshotMap } from "./snapshot-map";
+
+<Lesson machine>
+
+<Step>
+
+In the last article, you read about companies that had backups, but could not get their data back. On gull, there are seven archives in the directory `/var/backups/station`, and nobody has ever unpacked one of them. In this lesson, you will make backups in two different ways. Each time, you will also test whether you get the files back as they were.
+
+Start with a backup of `/etc`, the directory with the settings of the whole system. You know `tar` from <See item="storage/disk-space" />, where you wrote the backup job of gull. It packs many files into one single file, which is called an **archive**:
+
+```console
+learner@gull:~$ sudo tar -cf /tmp/etc.tar /etc
+tar: Removing leading `/' from member names
+```
+
+The option `-c` stands for create, and `-f` for the name of the archive file. The message is not an error. `tar` stores the paths without the first slash, for example `etc/passwd`. This is useful when you unpack the archive, because the files go into the directory that you choose, and they do not replace the files of the running system.
+
+Create the directory `/tmp/back`, and unpack the archive there:
+
+```bash
+mkdir /tmp/back
+```
+
+<CommandParts
+  parts={[
+    { text: "tar" },
+    { text: "-x", label: "Extract", note: "Unpack the files from an archive." },
+    { text: "-f /tmp/etc.tar", label: "File", note: "The name of the archive." },
+    { text: "-C /tmp/back", label: "Directory", note: "Go to this directory first, and unpack the files there. Without this option, `tar` uses the current directory." },
+  ]}
+/>
+
+<Quiz>
+
+There is no error message, and the exit status is 0. On gull, the file `/etc/passwd` belongs to root. Who owns the copy `/tmp/back/etc/passwd`?
+
+<Option feedback="The archive contains this information. But only root can create files for another user, and you have not used sudo for the second command.">root, because the archive says so</Option>
+<Option correct>learner, because you have unpacked the archive</Option>
+<Option feedback="It is true that root has made the archive. But the owner of the copy depends on the user who unpacks it.">root, because root has made the archive</Option>
+
+<Explain>
+
+All files in `/tmp/back` belong to you now:
+
+```console
+learner@gull:~$ ls -l /tmp/back/etc/{passwd,shadow}
+-rw-r--r-- 1 learner learner [...] /tmp/back/etc/passwd
+-rw-r----- 1 learner learner [...] /tmp/back/etc/shadow
+```
+
+You ran the second command without `sudo`, and only root can create files for another user. So `tar` had to leave the owner out. It did not print a message about this.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Restore the owners too
+
+The contents of the files are right. But a system with this `/etc` would not work, because many programs check who owns their settings. For example, this command tests the settings of `sudo`. The options `-O` and `-P` also test the owner and the permissions, and `-f` chooses the file:
+
+```console
+learner@gull:~$ sudo visudo -c -O -P -f /tmp/back/etc/sudoers
+/tmp/back/etc/sudoers: wrong owner (uid, gid) should be (0, 0)
+[...]
+```
+
+`(0, 0)` are the numbers of the user root and the group root. With this file, nobody could use `sudo` any more.
+
+So unpack the archive again, and use `sudo` this time. `tar` replaces the files that are already there:
+
+```console
+learner@gull:~$ sudo tar -xf /tmp/etc.tar -C /tmp/back
+learner@gull:~$ ls -l /tmp/back/etc/{passwd,shadow}
+-rw-r--r-- 1 root root   [...] /tmp/back/etc/passwd
+-rw-r----- 1 root shadow [...] /tmp/back/etc/shadow
+```
+
+Now the owners are right. If you run `visudo` again, it prints `parsed OK` for the file.
+
+You need root for both directions:
+
+- **When you pack the files**, because only root can read all of them. Without `sudo`, `tar` prints `Permission denied` for files such as `/etc/shadow`, and they are missing from the archive.
+- **When you unpack them**, because only root can give a file to another user.
+
+<Reveal label="What if you restore the files on a different computer?">
+
+`tar` stores the owner of each file twice: as a name and as a number. When you unpack the archive as root, `tar` uses the name. If there is no user with this name on the computer, it uses the number. But perhaps this number belongs to somebody else there.
+
+If you restore a whole system on an empty disk, use the option `--numeric-owner`. Then `tar` always uses the numbers, and they fit the `/etc/passwd` from the same archive.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A permission that gets lost
+
+Now do the same with `/srv/team`. This directory belongs to the group `devs`, and it contains the file `alarm.txt` with the code of the door alarm:
+
+```console
+learner@gull:~$ cat /srv/team/alarm.txt
+Door alarm of the station. Code: 5190
+learner@gull:~$ getfacl -cp /srv/team/alarm.txt
+user::rw-
+user:learner:r--
+group::---
+mask::r--
+other::---
+```
+
+The file has an ACL, as you know it from <See item="permissions/acls" />. (The option `-c` leaves out the first three lines of the output, and `-p` leaves out a message about the path.) The owner is amara. You are in the list, so you can read the file. The other members of the group `devs` cannot, because the entry `group::---` is empty.
+
+Pack the directory and unpack it again. This time, use `sudo` for both commands:
+
+```console
+learner@gull:~$ sudo tar -cf /tmp/team.tar /srv/team
+tar: Removing leading `/' from member names
+learner@gull:~$ sudo tar -xf /tmp/team.tar -C /tmp/back
+```
+
+<Quiz>
+
+tomas is a member of the group `devs`. Who can read the copy `/tmp/back/srv/team/alarm.txt`?
+
+<Option feedback="For this, tar would have to store the ACL. It only does this if you ask for it, and it does not tell you.">amara and you, as before</Option>
+<Option correct>amara and tomas, but not you</Option>
+<Option feedback="It is true that your entry is lost. But remember what ls -l shows in the place of the group if a file has an ACL: it is the mask, and the mask was r--.">Only amara</Option>
+<Option feedback="root has unpacked the archive, so the file belongs to amara again, and amara can read it.">Only root</Option>
+
+<Explain>
+
+Try it:
+
+```console
+learner@gull:~$ cat /tmp/back/srv/team/alarm.txt
+cat: /tmp/back/srv/team/alarm.txt: Permission denied
+learner@gull:~$ sudo -u tomas cat /tmp/back/srv/team/alarm.txt
+Door alarm of the station. Code: 5190
+```
+
+`tar` has only stored the mode of the file, which is 640. For a file with an ACL, the middle digit is the mask. For a file without an ACL, it is the permission of the group. So the group `devs` can read the copy now.
+
+You have lost a permission, and tomas has got one that he should not have.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Compare the copy with the original
+
+`tar` has not printed a warning. So how can you notice such a mistake before you need the backup? You unpack the archive in an empty directory, and compare the files with the originals.
+
+`rsync` is a good program for this. You used `rsync -ainc` in <See item="ssh/file-transfer" />: it shows every difference, compares the contents, and does not change anything. The new option `-A` also compares the ACLs:
+
+```console
+learner@gull:~$ sudo rsync -ainc -A /srv/team/ /tmp/back/srv/team/
+.f.......a. alarm.txt
+```
+
+Each letter stands for one kind of difference. The `a` stands for ACL. All other places are dots, so the contents, the size, the time, the permissions and the owner are the same.
+
+Now make a better archive. The option `--acls` tells `tar` to store the ACLs. You also need it when you unpack the archive, because otherwise `tar` ignores them:
+
+```console
+learner@gull:~$ sudo tar --acls -cf /tmp/team2.tar /srv/team
+tar: Removing leading `/' from member names
+learner@gull:~$ sudo tar --acls -xf /tmp/team2.tar -C /tmp/back
+learner@gull:~$ sudo rsync -ainc -A /srv/team/ /tmp/back/srv/team/
+```
+
+`rsync` prints nothing, so there are no differences any more.
+
+<Reveal label="What do other commands leave out?">
+
+Suppose that a file has an ACL and a second name, a hard link. This table shows what is lost if you copy it as root:
+
+| Command | What is lost |
+|---|---|
+| `cp -r` | owner, group, time, ACL, hard links |
+| `cp -a` | nothing |
+| `tar` | ACL |
+| `tar --acls` | nothing |
+| `rsync -a` | ACL, hard links |
+| `rsync -aAH` | nothing |
+
+</Reveal>
+
+<Reveal label="Extended attributes">
+
+Some files have one more kind of information, the <Term def="Small named values that are attached to a file. For example, a capability is stored in this way.">extended attributes</Term>. For example, `ping` has a <Term def="A single right of root that a program can have, for example the right to send special network packets.">capability</Term>, so that every user can use it:
+
+```console
+learner@gull:~$ /usr/sbin/getcap /usr/bin/ping
+/usr/bin/ping cap_net_raw=ep
+```
+
+`rsync` copies them with the option `-X`. `tar` needs the option `--xattrs`, and for this capability also `--xattrs-include='*'`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## How an archive is built
+
+`tar` came to Unix in January 1979, and its name is short for tape archive. {/* F-A24 */} At that time, people stored their backups on magnetic tapes. You can only write a tape from the beginning to the end. So an archive is very simple: it contains one file after the other, and in front of each file, there are 512 bytes with information about it.
+
+You can see this in a small archive. Pack only the file `/etc/hostname`:
+
+```bash
+tar -cf /tmp/t.tar /etc/hostname
+```
+
+The empty space in an archive is filled with zero bytes. In this command, `tr` turns them into new lines, and `grep .` removes the lines that are empty:
+
+<AnnotatedOutput
+  prompt="learner@gull:~$"
+  command="tr '\0' '\n' < /tmp/t.tar | grep ."
+  output={`«name:etc/hostname»
+«mode:0000644»
+«ids:0000000»
+«ids:0000000»
+«size:00000000005»
+«time:14765042634»
+[...]
+«owner:root»
+«owner:root»
+«contents:gull»`}
+  parts={{
+    name: { label: "Name", note: "The path without the first slash." },
+    mode: { label: "Mode", note: "The permissions, as you know them from `chmod`." },
+    ids: { label: "Owner, as numbers", note: "The user and the group. 0 is root." },
+    size: { label: "Size", note: "5 bytes. All numbers here are octal numbers, like the mode." },
+    time: { label: "Time", note: "The time of the last change, in seconds since 1970." },
+    owner: { label: "Owner, as names", note: "The user and the group again." },
+    contents: { label: "Contents", note: "Here begins the file itself." },
+  }}
+/>
+
+There is no place for an ACL in this list. With `--acls`, `tar` writes it into an additional entry in front of the file. There is also no table of contents, neither at the beginning nor at the end of the archive.
+
+<Quiz>
+
+While you were making a compressed archive, the disk became full. So only the first half of the file `etc.tar.gz` was written. What can you still get out of it?
+
+<Option correct>All files from the first half</Option>
+<Option feedback="This is true for a .zip file, because its table of contents is at the end. An archive of tar does not have one, so it cannot be missing.">Nothing, because the table of contents is missing</Option>
+<Option feedback="The name of each file is directly in front of its contents. The names are not stored together at the beginning.">All names, but only half of the contents</Option>
+<Option feedback="gzip reads the file from the beginning to the end too. It prints an error only when it reaches the place where the rest is missing.">Nothing, because `gzip` needs the complete file</Option>
+
+<Explain>
+
+You can try it. `-z` compresses an archive with `gzip`, and `-t` lists the names in it. `head -c 200K` copies the first 200 kB:
+
+```console
+learner@gull:~$ sudo tar -czf /tmp/etc.tar.gz /etc
+tar: Removing leading `/' from member names
+learner@gull:~$ tar -tf /tmp/etc.tar.gz | wc -l
+1220
+learner@gull:~$ head -c 200K /tmp/etc.tar.gz > /tmp/cut.tar.gz
+learner@gull:~$ tar -tf /tmp/cut.tar.gz | wc -l
+[...]
+tar: Unexpected EOF in archive
+tar: Error is not recoverable: exiting now
+736
+```
+
+736 of the 1,220 names are still there, but the contents of the last file are not complete.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="How does tar store an ACL?">
+
+It stores the list as text. The archive from the last step contains this entry:
+
+```console
+learner@gull:~$ tr '\0' '\n' < /tmp/team2.tar | grep -A 4 acl
+81 SCHILY.acl.access=user::rw-
+user:learner:r--
+group::---
+mask::r--
+other::---
+```
+
+</Reveal>
+
+<Reveal label="gzip or xz?">
+
+`-z` compresses the archive with `gzip`, and `-J` with `xz`. For `/etc` on gull, the archive has 2.4 MB without compression. With `gzip`, it has 463 kB after one second. With `xz`, it has 397 kB, but this takes three seconds.
+
+When you unpack an archive, you do not need these options. `tar` finds out by itself how the archive is compressed.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Four ways to check an archive
+
+It takes time to unpack a large archive and to compare everything. There are also faster checks, but they find fewer mistakes:
+
+| Command | What it does | Example of a mistake that it finds |
+|---|---|---|
+| `gzip -t etc.tar.gz` | reads the file to its end | The disk was full, and the end is missing. |
+| `tar -tvf etc.tar.gz` | lists all names, with owners and permissions | Somebody has forgotten `/srv/team`. |
+| `sudo tar -df etc.tar.gz -C /` | compares the archive with the files on the disk | A file has changed since the backup. |
+| unpack the archive, and compare with `rsync` | does what you will do on the bad day | The ACLs are missing. |
+
+The option `-d` of `tar` stands for difference. Try it after you have changed something. `touch` gives a file a new time:
+
+```console
+learner@gull:~$ sudo touch /etc/motd
+learner@gull:~$ sudo tar -df /tmp/etc.tar -C /; echo $?
+etc/motd: Mod time differs
+1
+```
+
+The exit status is 0 if there are no differences, 1 if there are some, and 2 after an error.
+
+Now use the same check for `/tmp/team.tar`, your first archive of `/srv/team`. The ACL is missing there:
+
+```console
+learner@gull:~$ sudo tar -df /tmp/team.tar -C /; echo $?
+0
+```
+
+`tar` does not find the mistake, because it does not compare ACLs. So the fast checks are good for every night. But from time to time, somebody has to unpack a backup and compare the files. This is the only check that tests everything.
+
+</Step>
+
+<Step>
+
+## A directory for every day
+
+`/var/lib/station` contains the readings of the last 30 days, about 13 MB. Only the file of today changes. The backup job of gull makes an archive of this directory every night. So each night, it stores 29 files again that are already in the archive of the night before.
+
+`rsync` can do this better. It creates a new directory for each day, and for a file that has not changed, it does not make a copy. It creates a **hard link** to the file in the directory of the day before. You know hard links from <See item="filesystem/inodes-and-links" />: one file has two names.
+
+Suppose that Monday is over. Make a copy of the readings in the directory `mon`:
+
+```console
+learner@gull:~$ mkdir /tmp/snap; cd /tmp/snap
+learner@gull:/tmp/snap$ rsync -a /var/lib/station/ mon/
+```
+
+Wait for ten seconds, so that the station can store a new reading. Then make the copy for Tuesday:
+
+<CommandParts
+  parts={[
+    { text: "rsync -a" },
+    { text: "--link-dest=../mon", label: "Older copy", note: "If a file is the same there, create a hard link to it. This path starts in the new directory `tue`, so it needs the two dots." },
+    { text: "/var/lib/station/", label: "From", note: "The original. The slash at the end means: the contents of this directory." },
+    { text: "tue/", label: "To", note: "The new directory." },
+  ]}
+/>
+
+Such a copy is called a **snapshot**. It shows how the directory looked at one moment.
+
+<Quiz>
+
+The command `du -sh` shows how much space a directory needs. `du -sh mon` prints 13M, and `du -sh tue` also prints 13M. What do you expect from `du -sh mon tue`?
+
+<Option feedback="This would be right if tue contained copies. But most files in tue are only a second name for a file in mon, and du counts each file only once.">13M for `mon`, and 13M for `tue`</Option>
+<Option feedback="This would be right if nothing had changed. But the station has stored a new reading in the file of today.">13M for `mon`, and 0 for `tue`</Option>
+<Option correct>13M for `mon`, and about 250K for `tue`</Option>
+
+<Explain>
+
+`du` counts a file for the first directory in which it finds it:
+
+```console
+learner@gull:/tmp/snap$ du -sh mon tue
+13M     mon
+256K    tue
+```
+
+The 256 kB are the file of today. You can see the difference with `ls -li`, which prints the inode number first. The number after the permissions says how many names the file has:
+
+```console
+learner@gull:/tmp/snap$ ls -li */readings/2027-01-0[45].csv
+69 -rw-r--r-- 2 [...] mon/readings/2027-01-04.csv
+70 -rw-r--r-- 1 [...] mon/readings/2027-01-05.csv
+69 -rw-r--r-- 2 [...] tue/readings/2027-01-04.csv
+73 -rw-r--r-- 1 [...] tue/readings/2027-01-05.csv
+```
+
+The file of 4 January is one file with two names. The file of today got a new line, so `rsync` had to make a complete copy of it.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Can tar also store only what is new?">
+
+With the option `-g`, `tar` writes a list of the files that it has packed. The next archive with the same list contains only what has changed since then:
+
+```console
+learner@gull:~$ sudo tar -czf /tmp/1.tgz -g /tmp/list /var/lib/station
+[...]
+learner@gull:~$ sudo tar -czf /tmp/2.tgz -g /tmp/list /var/lib/station
+[...]
+learner@gull:~$ ls -lh /tmp/?.tgz
+-rw-r--r-- 1 root root 1.5M Jan  5 14:00 /tmp/1.tgz
+-rw-r--r-- 1 root root  31K Jan  5 14:00 /tmp/2.tgz
+```
+
+This is called an incremental backup. It is small, but it makes the restore more difficult. To get the files of Thursday back, you have to unpack the archives of Monday, Tuesday, Wednesday and Thursday, one after the other. If the archive of Tuesday is damaged, the files that changed on Tuesday are wrong or missing.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When a change reaches both snapshots
+
+A shared file saves space, but it also has a disadvantage. Try it with two files in the directory `tue`. The first command adds a line to one file, and the second one deletes the last line of another file:
+
+```bash
+echo oops >> tue/readings/2027-01-03.csv
+sed -i '$d' tue/readings/2027-01-02.csv
+```
+
+<Try>Run both commands in `/tmp/snap`, and watch the picture. Which of the two changes also reaches the directory `mon`?</Try>
+
+<SnapshotMap />
+
+- **`>>` changes the file itself.** It opens the file and writes into it. This is called writing **in place**. The file has two names, so you see the change in both directories. Look at it with `tail -n 1 mon/readings/2027-01-03.csv`.
+- **`sed -i` creates a new file.** It writes the new contents into a second file, and then it gives this file the old name. In the directory `mon`, the name still leads to the old file.
+
+`rsync` works like `sed -i`. This is why the snapshot of the next night does not damage the older ones. With the option `--inplace`, however, `rsync` writes into the files that already exist. So never use this option for snapshots.
+
+Therefore, nobody should work with the files in a snapshot. If you want to change something, make a copy of the file first.
+
+<Reveal label="Which programs write in place?">
+
+| They write into the same file | They create a new file |
+|---|---|
+| `>`, `>>`, `tee`, `nano` | `sed -i` |
+| `cp`, if the file already exists | `mv`, if the file already exists |
+| `rsync --inplace` | `rsync` |
+
+`chmod` and `chown` change the inode. All names lead to the same inode, so these two commands also change every snapshot.
+
+</Reveal>
+
+<Reveal label="What happens to tue if you delete mon?">
+
+Nothing. `rm -r mon` deletes only the names in `mon`. The files that also have a name in `tue` stay on the disk. So you can always delete the oldest snapshot, and all others are still complete. Try it, and look at the picture.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Who may read your backup?
+
+Until now, you have only practised in `/tmp`. Before you make a real backup, look at the permissions of your first archive:
+
+```console
+learner@gull:~$ ls -l /tmp/etc.tar
+-rw-r--r-- 1 root root 2488320 Jan  5 14:00 /tmp/etc.tar
+```
+
+root has created this file, but everybody can read it. The archive contains a copy of `/etc/shadow`, so every user on gull can now read the password hashes. In the first step, you have even unpacked this file yourself. On gull, you are not allowed to read the original.
+
+A backup contains everything, so it has to be protected as well as the most secret file in it. The simplest way is a directory that only root can open. Then it does not matter which permissions the files in it have. This is important for the snapshots too. Their files belong to the user `station`, as they should. Without a protected directory, a program that runs as `station` could change them.
+
+The command `install` can create such a directory in one step. With `sudo install -d -m 700 NAME`, it creates a directory that belongs to root and has the mode 700.
+
+Before you continue, delete the archives from your practice and the unpacked files, so that nobody can read them any more. With `-f`, `rm` does not print an error if one of them does not exist:
+
+```bash
+cd
+sudo rm -rf /tmp/back /tmp/etc.tar* /tmp/team*.tar
+sudo rm -f /tmp/cut.tar.gz
+```
+
+</Step>
+
+<Step>
+
+## Your task: a real backup on the second disk
+
+The directory `/srv/archive` is on the second disk of gull. If the first disk breaks, a backup there is still safe.
+
+1. Create the directory `/srv/archive/backup`, and in it the directory `snapshots`. Only root should be able to open them.
+2. Pack `/etc` and `/srv/team` into one compressed archive in `/srv/archive/backup`. It should contain the ACLs too.
+3. Make a snapshot of `/var/lib/station` in the directory `snapshots`. You can choose its name.
+4. Make a second snapshot next to it. It should share all files that have not changed with the first one.
+
+<TaskCheck lab="backup">
+
+On the second disk, there is a complete archive of `/etc` and `/srv/team`, and there are two snapshots of the readings. Only root can read them.
+
+</TaskCheck>
+
+You need `sudo` for all of these commands. The check unpacks your archive and compares it with the disk, so it takes up to ten seconds.
+
+Do all four steps without a pause. If you reload the page, the second disk is as it was at the beginning, and your backup is gone.
+
+<Hints>
+
+<Hint>You know all commands from this lesson: `install -d` for step 1, `tar` with `--acls` for step 2, and `rsync` for steps 3 and 4. You can write several directories at the end of one `tar` command. `sudo du -sh` with the names of both snapshots shows you whether they share their files.</Hint>
+
+<Hint>If `rsync` prints `--link-dest arg does not exist`, the path after `--link-dest` is wrong, and it has copied all files. The path starts in the new directory, so it begins with `../`. Delete the second snapshot with `sudo rm -r`, and make it again. Also check that the path `/var/lib/station/` ends with a slash both times.</Hint>
+
+<Hint>
+
+These are the complete commands. The variable `b` contains the name of the directory, so you do not have to type it each time:
+
+```bash
+b=/srv/archive/backup
+sudo install -d -m 700 $b $b/snapshots
+sudo tar --acls -czf $b/etc-team.tar.gz \
+  /etc /srv/team
+sudo rsync -aA /var/lib/station/ \
+  $b/snapshots/first/
+sudo rsync -aA --link-dest=../first \
+  /var/lib/station/ $b/snapshots/second/
+```
+
+A script that runs every night would use the date as the name of the snapshot, for example with `$(date +%F)`.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## What belongs in a backup?
+
+One day, the disk of gull may break, and you have to install the system on a new one. You already have `/etc`, `/srv/team` and `/var/lib/station` in your backup.
+
+<Sort
+  buckets={["Back it up", "Leave it out"]}
+  items={[
+    { text: "/usr/local, with the programs of the station", bucket: "Back it up" },
+    { text: "/proc", bucket: "Leave it out" },
+    { text: "The list from apt-mark showmanual", bucket: "Back it up" },
+    { text: "/usr/bin, with the programs from packages", bucket: "Leave it out" },
+    { text: "/var/cache/apt", bucket: "Leave it out" },
+    { text: "/home", bucket: "Back it up" },
+    { text: "/var/spool/cron/crontabs", bucket: "Back it up" },
+  ]}
+  explain="Back up everything that you cannot get from another place. The packages bring the programs in /usr/bin again, so the list of the packages is enough. apt-mark showmanual prints the packages that somebody has installed on purpose. /proc is not on a disk, because the kernel creates its contents. A cache only contains files that can be downloaded again."
+>
+
+What else should be in the backup, and what can you leave out?
+
+</Sort>
+
+There is one more directory that you should leave out: the backup itself. Otherwise, each new backup would contain all older ones.
+
+<Reveal label="How to change the backup job of gull">
+
+The backup job of gull runs every night at three o'clock. It packs the whole directory `/srv/archive`, and your new backup is in there now. In the script, you can leave a directory out with the option `--exclude`. It has to come before the names of the directories:
+
+```bash
+tar -czf "$tmp" --exclude=srv/archive/backup \
+  -C / var/lib/station etc/station srv/archive
+```
+
+</Reveal>
+
+<Recap>
+
+- `tar -c` packs files into an archive, `tar -x` unpacks them, and `tar -t` lists them. Use `sudo` when you pack and also when you unpack, because otherwise the owners are lost.
+- `tar` only stores ACLs with the option `--acls`, and `rsync` only copies them with `-A`. Without these options, they do not print a warning.
+- To test a backup completely, unpack it in an empty directory, and compare it with the originals.
+- With `rsync --link-dest`, each snapshot looks complete, but the files that have not changed are stored only once. Never change a file in a snapshot.
+- A backup contains secrets, so only root should be able to read it.
+
+</Recap>
+
+Your backup is on a second disk now, but this disk is still in gull. Somebody who becomes root on gull can delete the readings and all backups with one command. In <See item="backups/restic" start />, you will store encrypted backups on desk.
+
+</Step>
+
+</Lesson>

@@ -1,0 +1,446 @@
+<Lesson machine>
+
+<Step>
+
+gull is slow today. Every command takes a little longer than usual, so you want to know which program uses the processor. The command `top` shows you this. It lists the processes that use the processor most at the moment, and it updates the list every three seconds.
+
+<Try>Run `top` and wait until the list has been updated twice. Look at the first process in the list. Then press `q` to leave `top`.</Try>
+
+Above the list there are some lines about the whole computer, which you can ignore for now. The list itself looks like this:
+
+<AnnotatedOutput
+  command="top"
+  output={`[...]
+«pid:  PID» «user:USER   »  [...] S  «cpu:%CPU»  %MEM     TIME+ «cmd:COMMAND»
+«pid:  690» «user:pat    »  [...] R  «cpu:97.2»   3.0   0:06.29 «cmd:map.py »
+«pid:  694» «user:learner»  [...] R  «cpu: 3.8»   2.0   0:00.40 «cmd:top    »`}
+  parts={{
+    pid: { label: "PID", note: "The number of the process." },
+    user: { label: "User", note: "The user that the process runs as." },
+    cpu: { label: "Processor", note: "How much of the processor the process has used since the last update, in per cent." },
+    cmd: { label: "Program", note: "The name of the program." },
+  }}
+/>
+
+The program `map.py` uses nearly the whole processor, and it belongs to pat. All other programs have to wait for their turn. In this lesson you learn how to pause such a program, how to end it properly, and how to give a program new settings while it runs.
+
+<MachineAnswer compute="map-pid" hint="Run top and look for map.py in the last column. The PID is the first number on this line. You can also run pgrep -u pat map.py." explain="You need this number in the next step. You can print it again at any time with `pgrep -u pat map.py`. The option `-u pat` finds only the processes of pat.">
+
+Which PID does `map.py` have on your machine?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Pausing a program
+
+You do not know what pat needs this program for, so you should not end it yet. But you can pause it. The command `kill` does this. Its name sounds dangerous, but the command only sends a <Term def="A short message to a process. It has a number and a name, but no text.">signal</Term> to a process. A signal is a short message, and there are different signals for different purposes. The signal that pauses a process is called `STOP`.
+
+<CommandParts
+  parts={[
+    { text: "sudo", label: "As root", note: "You may send signals only to your own processes. This one belongs to pat, so you need the rights of `root`." },
+    { text: "kill", label: "Command", note: "Sends a signal to a process." },
+    { text: "-STOP", label: "Signal", note: "The name of the signal. Without a name, `kill` sends the signal `TERM`, which asks a program to end." },
+    { text: "690", label: "Process", note: "The PID of the process that should get the signal. You can write several numbers." },
+  ]}
+/>
+
+<Try>Run the first command without `sudo`, with your own number instead of `690`. Then do it with `sudo`. If you are asked for the password, it is `gull-lab`.</Try>
+
+```console
+learner@gull:~$ kill -STOP 690
+-bash: kill: (690) - Operation not permitted
+learner@gull:~$ sudo kill -STOP 690
+learner@gull:~$ ps -o pid,stat,cmd -p 690
+  PID STAT CMD
+  690 Ts   /usr/bin/python3 -S /srv/pressure-map/map.py
+```
+
+The state is now `T`, which means that the process has been stopped. It still exists, and it keeps its memory and its open files, but it does not get the processor any more. If you run `top` again, `map.py` has disappeared from the top of the list.
+
+You can send the signal `CONT` to let the program continue. Its name stands for "continue". Leave the program paused for now.
+
+</Step>
+
+<Step>
+
+## The signals that you need most often
+
+You have already sent signals with the keyboard. `Ctrl+C` sends the signal `INT`, and `Ctrl+Z` sends the signal `TSTP`. These seven are the most important ones:
+
+| Signal | Number | What it means | What the program normally does |
+|---|---|---|---|
+| `HUP` | 1 | The terminal has gone. Some programs then read their settings again. | It ends. |
+| `INT` | 2 | Somebody pressed `Ctrl+C`. | It ends. |
+| `KILL` | 9 | The kernel ends the program immediately. | It ends. |
+| `TERM` | 15 | Please finish your work and end. | It ends. |
+| `CONT` | 18 | Continue after a pause. | It continues. |
+| `STOP` | 19 | Pause. | It is paused. |
+| `TSTP` | 20 | Somebody pressed `Ctrl+Z`. | It is paused. |
+
+`kill -l` prints all signals with their numbers. There the names begin with `SIG`, for example `SIGTERM`. You can write `kill -TERM`, `kill -SIGTERM` or `kill -15`, and they all do the same.
+
+The last column says "normally", because a program can decide what it does with a signal. It can ignore the signal, or it can run a piece of its own code. This piece of code is called a <Term def="The part of a program that runs when a certain signal arrives.">handler</Term>. Only `KILL` and `STOP` cannot be ignored or handled.
+
+<Quiz>
+
+A program is running in your terminal. You press `Ctrl+C` several times, but the program goes on. What is the most likely reason?
+
+<Option correct>The program ignores the signal `INT` or has its own handler for it</Option>
+<Option feedback="Ctrl+C works for every user. The signal goes to the program that is running in your own terminal.">Only `root` may use `Ctrl+C`</Option>
+<Option feedback="The kernel can send a signal to a process at any time, also while the process is working.">A program cannot receive a signal while it is working</Option>
+
+<Explain>
+
+The signal has arrived, but the program has decided to do something else with it. The editor vim, for example, does not end when you press `Ctrl+C`, because you could lose your text. Later in this lesson you meet a program that ignores signals, and you learn how to end it.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Signals that the kernel sends by itself">
+
+The kernel sends some signals without being asked by anybody:
+
+- `SEGV` (11): the program has tried to use memory that does not belong to it. This is a mistake in the program. Normally the program ends, and the shell prints "Segmentation fault".
+- `PIPE` (13): the program writes into a pipe that nobody reads any more. You met this signal in <See item="text-processing/pipes" />.
+- `CHLD` (17): a child of the process has ended or has been paused. Normally this signal is ignored.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What the program of pat does with `TERM`
+
+Before you end a program that you do not know, find out what it does. The programs of pat are in the directory `/srv/pressure-map`.
+
+<Try>Run `ls /srv/pressure-map`, and then `cat /srv/pressure-map/map.py`. You do not have to understand all of it.</Try>
+
+There are two programs, `map.py` and `watch.py`, and two more files that `map.py` has created:
+
+- `map.part` is the map that is not finished yet.
+- `map.lock` is a lock file. Such a file is a sign that says: this program is already running. If somebody starts `map.py` a second time, it finds the lock file and refuses to start. Otherwise two programs would write into the same file.
+
+Both files are useless when the program has ended, so somebody has to delete them. `map.py` does this by itself. This is the part of the program that you should look at:
+
+<AnnotatedOutput
+  output={`«name:def finish(signum, frame):»
+«part:    os.unlink('map.part')»
+«lock:    os.unlink('map.lock')»
+«end:    raise SystemExit»
+[...]
+«tell:signal.signal(signal.SIGTERM, finish)»`}
+  parts={{
+    name: { label: "Handler", note: "Here begins a piece of code with the name `finish`." },
+    part: { label: "Deletes the map", note: "`unlink` deletes a name, as `rm` does." },
+    lock: { label: "Deletes the lock", note: "After this, the program can be started again." },
+    end: { label: "Ends", note: "Now the program ends by itself." },
+    tell: { label: "For TERM", note: "This line tells the kernel: if the signal `TERM` arrives, run `finish`." },
+  }}
+/>
+
+So if you send `TERM`, the program tidies up first and then ends. Many programs do something similar. A database, for example, writes its last changes to the disk.
+
+</Step>
+
+<Step>
+
+## Asking a program to end
+
+You can test this with a copy of your own. Copy the two programs into your home directory. They work in the directory in which they are, so your copy does not disturb the original.
+
+<Try>Make the copy and start it in the background. Wait for about three seconds before you run `ls`, because the program needs some time to start.</Try>
+
+```console
+learner@gull:~$ mkdir ~/map
+learner@gull:~$ cp /srv/pressure-map/*.py ~/map
+learner@gull:~$ ~/map/map.py &
+[1] 700
+learner@gull:~$ ls ~/map
+map.lock  map.part  map.py  watch.py
+```
+
+The shell prints two numbers. You can ignore the one in brackets until the next lesson. The second number is the PID of the new process, and the shell also keeps it in `$!`. So you do not have to type it: `kill $!` sends the signal `TERM` to the program that you started last in the background.
+
+<Try>Send the signal and look into the directory again.</Try>
+
+```console
+learner@gull:~$ kill $!
+learner@gull:~$ ls ~/map
+map.py  watch.py
+[1]+  Done                    ~/map/map.py
+```
+
+The program has deleted its two files and has ended. The line with `Done` comes from the shell, which tells you that your program in the background has finished.
+
+<Quiz>
+
+Now suppose that you use `kill -KILL` instead of `kill`, and that you start `map.py` again after that. What happens?
+
+<Option feedback="The handler belongs to the signal TERM. The signal KILL cannot have a handler, so finish does not run.">It starts normally, because `finish` has deleted the lock file</Option>
+<Option correct>It refuses to start, because the lock file is still there</Option>
+<Option feedback="The kernel closes the open files of a process that ends, but it does not delete them from the directory.">It starts normally, because the kernel deletes the files of a process that ends</Option>
+
+<Explain>
+
+With `KILL`, the program does not get a chance to run any more code. For the kernel, `map.lock` is a file like every other, and nobody deletes it. You will see this in the next step.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What is left behind after `KILL`
+
+Now test your prediction. You find the advice "use `kill -9`" in many places on the internet. The number 9 is the signal `KILL`, so this is the same as `kill -KILL`.
+
+<Try>Start your copy again, and wait for three seconds. End it with `KILL`, look into the directory, and then try to start the program again.</Try>
+
+```console
+learner@gull:~$ ~/map/map.py &
+[1] 707
+learner@gull:~$ kill -KILL $!
+learner@gull:~$ ls ~/map
+map.lock  map.part  map.py  watch.py
+[1]+  Killed                  ~/map/map.py
+learner@gull:~$ ~/map/map.py
+map.lock exists: refusing to start
+```
+
+This time the shell says `Killed` and not `Done`. The two files are still there, and the program does not start any more. Before you delete a lock file by hand, make sure that the program is really not running. Here you know it, so you can tidy up:
+
+```console
+learner@gull:~$ rm ~/map/map.lock ~/map/map.part
+```
+
+This is why you should try `TERM` first and use `KILL` only if there is no other way.
+
+<Reveal label="What the shell says about a program that was ended by a signal">
+
+You know that every program returns an exit status, and that `$?` contains the status of the last command. If a signal has ended the program, the shell uses 128 plus the number of the signal. Run `sleep 60`, press `Ctrl+C`, and print the status:
+
+```console
+learner@gull:~$ echo $?
+130
+```
+
+`INT` has the number 2, and 128 plus 2 is 130. In the same way, 143 means `TERM`, and 137 means `KILL`. You will find these numbers in the logs of servers. `map.py` ends by itself after `TERM`, so its status is 0 and the shell says `Done`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When a program ignores `TERM`
+
+The second program of pat, `watch.py`, waits for the finished map. It tells the kernel that it wants to ignore the signals `INT` and `TERM`. Try this with your copy too.
+
+<Try>Start the copy of `watch.py`, wait for a second, and send it the signal `TERM`. Then ask `ps` whether it is still there.</Try>
+
+```console
+learner@gull:~$ ~/map/watch.py &
+[1] 715
+learner@gull:~$ kill $!
+learner@gull:~$ ps -o pid,stat,cmd -p $!
+  PID STAT CMD
+  715 S    /usr/bin/python3 -S /home/learner/map/watch.py
+```
+
+`kill` did not print an error, but the program is still running. `kill` only delivers the signal. It does not wait, and it does not tell you what the program does with the signal. So always look afterwards.
+
+You have asked politely, and the program has ignored it. Now the signal `KILL` is right:
+
+```console
+learner@gull:~$ kill -KILL $!
+[1]+  Killed                  ~/map/watch.py
+```
+
+This is the order that administrators use:
+
+1. Send `TERM`, which is `kill` without an option.
+2. Wait for some seconds, and check with `ps` or `pgrep` whether the program has ended. A large program may need more time to tidy up.
+3. Send `KILL` only if the program is still there. Then check whether it has left files behind.
+
+<Reveal label="The three steps in one line">
+
+You may find a line like this in a script:
+
+```bash
+kill PID; sleep 5; kill -0 PID && kill -KILL PID
+```
+
+`kill -0` does not send a signal. It only checks whether the process exists and whether you may send signals to it. The sign `&&` means that the next command runs only if this one was successful. The line has a weakness: if the program has ended and another one has got the same number in the meantime, the wrong program is killed.
+
+</Reveal>
+
+<Reveal label="Which signals does a process ignore or handle?">
+
+`ps` has a column for each of the two questions. The numbers are hexadecimal, and each signal is one bit:
+
+```console
+learner@gull:~$ ps -o pid,ignored,caught,comm -u pat
+  PID          IGNORED           CAUGHT COMMAND
+[...]
+  689 0000000001005002 0000000000000000 watch.py
+  691 0000000001001000 0000000000004002 map.py
+```
+
+The signal with the number 15 is the 15th bit from the right. Written as a hexadecimal number, this bit is `4000`. The signal 2 is the second bit, which is `2`. `watch.py` has both of them in the column `IGNORED`, because `5002` is `4000` plus `1000` plus `2`. `map.py` has both of them in the column `CAUGHT`, which means that it has a handler for them.
+
+The same numbers are in the file `/proc/PID/status`, in the lines `SigIgn` and `SigCgt`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Giving a program new settings while it runs
+
+In <See item="permissions/root-and-sudo" /> you changed the units of the station from `imperial` to `metric`. (If you have loaded the page again since then, this lesson has made the same change for you.) But a program usually reads its settings only when it starts, so `station-api` still uses the old ones.
+
+You can ask `station-api` for the latest reading. It answers over the network, like a web server. The command `curl` fetches an address and prints the answer:
+
+```console
+learner@gull:~$ grep units /etc/station/station.conf
+units = metric
+learner@gull:~$ curl localhost:8080/latest
+{"time":"2026-12-29T09:00:00Z","wind_mph":10.4,"gust_mph":13.6, [...]
+```
+
+The wind is still given in `mph`, which means miles per hour. You could end the program and start it again, but then nobody would get an answer in the meantime. There is a better way. Search for "SIGHUP" in the manual page with `man station-api`:
+
+```text
+On SIGHUP it reads its settings again.
+```
+
+`HUP` stands for "hang up". It was made for terminals that were connected by telephone, and it told a program that somebody had hung up. Programs without a terminal do not need it for this, so many of them use it to read their settings again. {/* F-A05 */} A program without a handler for `HUP` ends when it gets this signal, so always look into the manual first.
+
+<Try>Run `sudo kill -HUP $(pidof station-api)`. The command between `$(` and `)` gives you the PID. Then ask for the latest reading again.</Try>
+
+<MachineAnswer compute="wind" unit="knots" tolerance={0.5} hint="Run curl localhost:8080/latest. The name wind_kn stands for the wind in knots, and the number comes after the colon. If you still see wind_mph, the program has not received the signal HUP yet." explain="The name of the value has changed from `wind_mph` to `wind_kn`. The program has read its settings again without a break. Run `ps -o pid,lstart,cmd -p $(pidof station-api)` to check it: `lstart` shows when a process started, and this time has not changed.">
+
+How strong is the wind now, according to `station-api`?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Sending a signal by name
+
+Looking for a number first and then typing it can be tiresome. The command `pkill` does both. It finds processes in the same way as `pgrep`, with the same options, and sends them a signal:
+
+- `pkill -STOP map.py` pauses all processes whose name contains `map.py`.
+- `pkill -u pat map.py` sends `TERM` to these processes, but only if they belong to pat.
+- `pkill -f station` sends `TERM` to all processes with the word `station` anywhere in their command line.
+
+This is quick, but you can easily hit more than you want. So first run `pgrep -a` with exactly the same options, and look at the list. If the list is right, press the Up key and replace `pgrep -a` with `pkill`.
+
+```console
+learner@gull:~$ pgrep -a -u pat
+475 /bin/sh -c /usr/local/bin/station-api
+477 /usr/local/bin/station-api
+689 /usr/bin/python3 -S /srv/pressure-map/watch.py
+691 /usr/bin/python3 -S /srv/pressure-map/map.py
+```
+
+The command `killall` is similar, but it needs the exact name of the program.
+
+<Quiz>
+
+You want to end the program `map.py` of pat, and nothing else. A copy of `map.py` that you started yourself should go on. Which command is right?
+
+<Option feedback="Without a name, this ends all programs of pat. In the list above you see that station-api is one of them, and then nobody can ask for the readings any more.">`sudo pkill -u pat`</Option>
+<Option feedback="This finds every process with this name, so your own copy would end too.">`sudo pkill map.py`</Option>
+<Option correct>`sudo pkill -u pat map.py`</Option>
+
+<Explain>
+
+The process has to fit both conditions: it belongs to pat, and its name contains `map.py`. You can check this beforehand with `pgrep -a -u pat map.py`, which prints one line.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Your turn: end the two programs of pat
+
+You have asked pat about the slow server, and this is the answer: "Sorry, I forgot these two programs. I do not need them any more. Please end `map.py` and `watch.py`. Let the map tidy up after itself, because I want to use the directory again."
+
+There is one thing that you should know. `map.py` is still paused, and a paused program cannot run its handler. If you send `TERM` now, the signal waits until the program continues.
+
+<TaskCheck lab="signals">
+
+1. Let `map.py` continue with the signal `CONT`, and then ask it to end.
+2. End `watch.py` too. Remember that it ignores some signals.
+3. Check with `pgrep -a -u pat` that both programs have ended, and with `ls /srv/pressure-map` that `map.lock` and `map.part` are gone.
+
+The program `station-api` must not be interrupted, and it should give the wind in knots.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>These are the programs in `/srv/pressure-map` and not your copies in `~/map`. They belong to pat, so you need `sudo`. Run `pgrep -a -u pat` to get the two numbers.</Hint>
+
+<Hint>For `map.py` you need two signals: first `CONT`, and then `TERM`. For `watch.py` you need the signal that no program can ignore. If you have used `KILL` for `map.py`, its two files are still there. Check that the program is not running any more, and delete them with `sudo rm`.</Hint>
+
+<Hint>Run `sudo pkill -CONT -u pat map.py`, then `sudo pkill -u pat map.py`, and then `sudo pkill -KILL -u pat watch.py`. If the wind is still given in miles per hour, run `sudo kill -HUP $(pidof station-api)`. If you have ended `station-api` by mistake, choose "Reset the machine" in the menu above the terminal and begin again with this step.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You run `sudo kill 812`, and no error message appears. One second later the process 812 is still running. What does this mean?
+
+<Option feedback="kill does not wait for the program, so it cannot know whether the program has finished.">The program has finished its work and will disappear soon</Option>
+<Option correct>The signal was sent, but the program may still be tidying up, or it ignores the signal</Option>
+<Option feedback="If you were not allowed to send the signal, you would see the message: Operation not permitted.">You are not allowed to end this process</Option>
+
+<Explain>
+
+`kill` prints an error only if the process does not exist or if you may not send a signal to it. What the program does with the signal is another question. Wait for some seconds, and look again before you use `KILL`.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `kill` sends a signal to a process. Without an option, this is `TERM`, which asks the program to end.
+- `STOP` pauses a program, and `CONT` lets it continue.
+- A program can ignore a signal or react with its own handler. This is not possible with `KILL` and `STOP`.
+- Send `TERM` first, wait, and look. Use `KILL` only if this does not help, because the program cannot tidy up then.
+- Many programs read their settings again when they get `HUP`. Look into the manual before you use it.
+- `pkill` finds processes by their name. Check with `pgrep -a` first.
+
+</Recap>
+
+The readings are still missing, because nobody has started the collector again. You do this in <See item="processes/jobs-and-sessions" />.
+
+<Reveal label="Optional: try this on your own Linux computer">
+
+Start `sleep 300 &` in one terminal. In a second terminal, find its number with `pgrep -a sleep`, and pause it with `kill -STOP` and the number. Look at its state with `ps -o pid,stat,cmd -p` and the number, and let it continue. Then end it, and look at the message that the shell prints in the first terminal.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

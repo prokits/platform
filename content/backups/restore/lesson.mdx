@@ -1,0 +1,463 @@
+import { SnapshotLanes } from "./snapshot-lanes";
+
+<Lesson machine>
+
+<Step>
+
+In <See item="backups/restic" />, you made a backup of gull on desk. In this lesson, you will use it, because something has gone wrong. The course has prepared this bad day for you:
+
+- **On desk, there are three backups of gull.** They were made at three o'clock in the morning on 3, 4 and 5 January. They replace the snapshots from your last lesson.
+- **Today, somebody wanted to clean up on gull and made several mistakes.** Nobody knows exactly what is missing now.
+
+Begin on **desk**, and look at the station in the way its users see it. The first command asks for the headers of the page. The second one asks the API for the newest reading:
+
+```console
+learner@desk:~$ curl -I https://gull/
+HTTP/1.1 404 Not Found
+[...]
+learner@desk:~$ curl https://gull/api/latest
+<html>
+<head><title>502 Bad Gateway</title></head>
+[...]
+```
+
+`404` means that nginx cannot find the page. `502` means that nginx is working, but the program behind it, `station-api`, does not answer. So at least two things are broken.
+
+<Quiz>
+
+You have a complete backup from last night. What should you do first?
+
+<Option feedback="This would also replace files that are newer than the backup. For example, all readings since three o'clock would be lost.">Restore the whole backup over the files on gull</Option>
+<Option feedback="nginx is running, because it has answered you. And systemd already starts station-api again every two seconds. It fails each time, because something that it needs is missing.">Restart nginx and `station-api`</Option>
+<Option correct>Find out which files are missing or different</Option>
+
+<Explain>
+
+A restore replaces files. So you first need to know which files are damaged, and which files are newer than the backup and must stay. `restic` can tell you both.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Save the current state before you repair anything
+
+Your first command is another backup. This may look strange, because gull is broken. But there are two good reasons for it:
+
+- If you make a mistake during the repair, you can go back to this state.
+- `restic` can compare this backup with the one from last night. Then you see what has happened today.
+
+Log in as root on **gull**, read the settings of `restic`, and make the backup. It takes about ten seconds. Stay root for the rest of this lesson.
+
+```console
+learner@gull:~$ sudo -i
+root@gull:~# set -a; . ./restic.env; set +a
+root@gull:~# restic backup /etc /srv/team \
+> /var/lib/station
+/srv/team does not exist, skipping
+[...]
+snapshot b93fa8fe saved
+```
+
+The first line of the output shows one of the problems: the whole directory `/srv/team` is missing. Now list the snapshots:
+
+```console
+root@gull:~# restic snapshots --compact
+ID        Time                 Host  Tags    Size
+-------------------------------------------------------
+545ace09  2027-01-03 03:00:00  gull          13.368 MiB
+32bf5562  2027-01-04 03:00:00  gull          13.799 MiB
+3f411308  2027-01-05 03:00:00  gull          14.230 MiB
+b93fa8fe  2027-01-05 14:02:23  gull          14.424 MiB
+-------------------------------------------------------
+4 snapshots
+```
+
+You will need the last three IDs in almost every command, so store them in variables. **The IDs on your computer are different, so copy them from your own list:**
+
+```console
+root@gull:~# jan4=32bf5562
+root@gull:~# jan5=3f411308
+root@gull:~# now=b93fa8fe
+```
+
+If you close this shell later, you have to read the settings and set the variables again.
+
+</Step>
+
+<Step>
+
+## Compare last night with now
+
+The `restic diff` command compares two snapshots. Give it the older one first:
+
+<AnnotatedOutput
+  prompt="root@gull:~#"
+  command="restic diff $jan5 $now"
+  output={`[...]
+«mod:M»    /etc/hosts
+«gone:-»    /etc/station/station.conf
+«gone:-»    /srv/
+«gone:-»    /srv/team/
+«gone:-»    /srv/team/alarm.txt
+«gone:-»    /srv/team/on-call.txt
+«mod:M»    /var/lib/station/readings/2026-12-08.csv
+«mod:M»    /var/lib/station/readings/2027-01-05.csv
+[...]`}
+  parts={{
+    mod: { label: "Modified", note: "The file is in both snapshots, but its contents are different." },
+    gone: { label: "Missing", note: "The file or directory was there last night, and now it is missing." },
+  }}
+/>
+
+If there were new files, they would have a plus sign in front of them.
+
+This is the complete list of everything that has changed since three o'clock. But not every change is a mistake. For example, the collector adds a line to the file of today every ten seconds, so `2027-01-05.csv` has to be different.
+
+<MachineAnswer compute="damaged" kind="text" placeholder="Name of the file" hint="Look at the lines that begin with M, in the directory readings. The name of each file is the day of its readings. The collector only writes to the file of today." explain="The collector finished this file at the end of 8 December, the day of the storm. Since then, nothing should have written to it. In the next step, you will see what has happened to it.">
+
+One more file with readings has changed, although nobody should have changed it. Which file is it?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Look at the files that have changed
+
+`restic diff` tells you which files have changed, but not how. For this, you can use `restic dump`. It prints one file from a snapshot. Here you send its output to `diff`, and the `-` tells `diff` to read the first file from the pipe:
+
+```console
+root@gull:~# restic dump $jan5 /etc/hosts | diff - /etc/hosts
+4a5
+> 10.20.0.20	webcam
+```
+
+The `>` marks a line that is only in the current file. Tomas has added this line today, so that gull can find the new webcam by its name. This change is right, and it has to stay.
+
+Now compare the end of the damaged file in the backup with the end of the same file on gull. The path is long, so store it in a variable first. `od -c` prints every byte, so you can also see bytes that are not normal characters:
+
+```console
+root@gull:~# storm=/var/lib/station/readings/2026-12-08.csv
+root@gull:~# restic dump $jan5 $storm | tail -n 1
+2026-12-08T23:59:50Z,19.5,26.9,153,7.8,1014.6,2.2,ok
+root@gull:~# tail -c 48 $storm | od -c
+0000000  \0  \0  \0  \0  \0  \0  \0  \0  \0  \0 [...]
+*
+0000060
+```
+
+`\0` is a byte with the value zero, and the `*` means that the next lines are the same. The whole file contains only such bytes, so the readings of the storm are gone.
+
+<Try>Look at the file with `ls -l $storm`. Would you have noticed the damage in this output?</Try>
+
+The size, the owner and the date are the same as before. Only a comparison with the backup shows that the file is damaged.
+
+</Step>
+
+<Step>
+
+## Find out when the website broke
+
+The page of the station still answers with `404`. But there is no file of nginx in your list. This means that the settings of nginx are the same as last night, so the mistake must be older. Compare the two older backups:
+
+```console
+root@gull:~# restic diff $jan4 $jan5
+[...]
+M    /etc/nginx/sites-available/station
+M    /var/lib/station/readings/2027-01-04.csv
++    /var/lib/station/readings/2027-01-05.csv
+[...]
+```
+
+Somebody has changed the settings of the website between the two backups. This command shows what is different:
+
+```console
+root@gull:~# site=/etc/nginx/sites-available/station
+root@gull:~# restic dump $jan4 $site | diff - $site
+15c15
+<     root /var/www/station;
+---
+>     root /var/www/weather;
+```
+
+The line with `<` is from the backup of 4 January, and the line with `>` is the current one. nginx looks for the page in `/var/www/weather`, but this directory does not exist.
+
+<Quiz>
+
+What does this mean for the backup of 5 January?
+
+<Option feedback="The backup is not damaged. restic has stored the file exactly as it was at three o'clock.">The backup is damaged, so you cannot use any file from it</Option>
+<Option correct>It contains the wrong settings for the website, but you can use it for other files</Option>
+<Option feedback="restic does not know which settings are right. It stores what it finds, and each snapshot contains only one version of a file.">It contains both versions of the settings, and you can choose one</Option>
+
+<Explain>
+
+A backup also stores mistakes. If you kept only the newest snapshot, the right settings would be lost now. This is why the policy from the last lesson keeps several days, weeks and months.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Choose a backup for each file
+
+Now you know what has happened, so you can plan the repair. The picture shows the six files that you have met, from the first backup until now.
+
+<Try>Choose each of the three backups, and look which files are right in it.</Try>
+
+<SnapshotLanes />
+
+<Sort
+  buckets={["From 5 January", "From 4 January", "Do not restore it"]}
+  items={[
+    { text: "/etc/station/station.conf", bucket: "From 5 January" },
+    { text: "/etc/hosts", bucket: "Do not restore it" },
+    { text: "The settings of the website", bucket: "From 4 January" },
+    { text: "The directory /srv/team", bucket: "From 5 January" },
+    { text: "The readings of today", bucket: "Do not restore it" },
+    { text: "The readings of 8 December", bucket: "From 5 January" },
+  ]}
+  explain="For each damaged file, use the newest backup in which the file is still right. /etc/hosts and the readings of today are newer than every backup, and they are not damaged. So an old version from a backup would only destroy something."
+>
+
+From which backup do you restore each of these files?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Restore one file next to the original
+
+Begin with `station.conf`, because without it `station-api` cannot start. The `restic restore` command copies files from a snapshot back to the disk:
+
+<CommandParts
+  parts={[
+    { text: "restic restore" },
+    { text: "$jan5", label: "Snapshot", note: "The backup from which the files should come." },
+    { text: "--target /tmp/restore", label: "Target", note: "The directory in which `restic` creates the files. It is created if it does not exist." },
+    { text: "--include /etc/station/station.conf", label: "Only this", note: "Restore only this file. Without this option, `restic` restores the whole snapshot." },
+  ]}
+/>
+
+With a target such as `/tmp/restore`, nothing on gull is replaced yet. So you can look at the file first, and then copy it to its place:
+
+```console
+root@gull:~# restic restore $jan5 --target /tmp/restore \
+> --include /etc/station/station.conf
+[...]
+root@gull:~# ls -l /tmp/restore/etc/station
+-rw-r--r-- 1 root root 290 Dec 29 14:22 station.conf
+root@gull:~# cat /tmp/restore/etc/station/station.conf
+[...]
+```
+
+`restic` has created the full path of the file below `/tmp/restore`. This is the file that `station-api` needs, so copy it to its place. The option `-a` keeps the owner, the permissions and the time of the file:
+
+```console
+root@gull:~# cp -a /tmp/restore/etc/station/station.conf \
+> /etc/station/
+```
+
+You do not have to start the service, because systemd tries it again every two seconds. Check it on **desk**:
+
+```console
+learner@desk:~$ curl https://gull/api/latest
+{"time":"2027-01-05T14:02:10Z","wind_kn":17.4, [...]}
+```
+
+The API is working again, and the most urgent problem is solved.
+
+</Step>
+
+<Step>
+
+## Restore a directory with its permissions
+
+`/srv/team` is missing completely, so you cannot replace anything by mistake. Here you can use `/` as the target, and `restic` creates the files directly in their old place. With `--dry-run -vv`, `restic` only shows you what it would do:
+
+```console
+root@gull:~# restic restore $jan5 --target / \
+> --include /srv/team --dry-run -vv
+[...]
+restored  /srv/team/alarm.txt with size 38 B
+restored  /srv/team/on-call.txt with size 46 B
+restored  /srv/team
+restored  /srv
+[...]
+```
+
+<Quiz>
+
+Suppose that you forget `--include /srv/team`, and run the command without `--dry-run`. What happens to the line for the webcam in `/etc/hosts`?
+
+<Option feedback="restic restores the files that are in the snapshot, and /etc/hosts is one of them. The version in the snapshot does not contain the line.">It stays, because `restic` only creates files that are missing</Option>
+<Option correct>It is lost, because `restic` replaces the file with the version from last night</Option>
+<Option feedback="restic does not merge two versions of a file. It writes the whole file from the snapshot.">It stays, because `restic` adds the old lines to the file</Option>
+
+<Explain>
+
+With the target `/`, `restic` replaces every file that is different from the snapshot. So always check the option `--include` before you press Enter, and use `--dry-run` first.
+
+</Explain>
+
+</Quiz>
+
+The list contains only what you want, so run the command without `--dry-run`. Then look at the result:
+
+```console
+root@gull:~# restic restore $jan5 --target / \
+> --include /srv/team
+root@gull:~# ls -la /srv/team
+drwxrwsr-t  2 root  devs 4096 Dec 30 09:12 .
+[...]
+-rw-r-----+ 1 amara devs   38 Dec 30 09:12 alarm.txt
+-rw-rw-r--  1 amara devs   46 Dec 30 09:12 on-call.txt
+```
+
+The files belong to `amara` again, and the directory has its special permissions `s` and `t`. The `+` shows that the ACL of `alarm.txt` is back too. You can check it with `getfacl /srv/team/alarm.txt`. With a normal copy, you would have to repair all of this by hand.
+
+</Step>
+
+<Step>
+
+## When restic skips a damaged file
+
+What does `restic` do if a file already exists? You can decide this with the option `--overwrite`:
+
+| Value | Which files are replaced |
+|---|---|
+| `always` (the default) | every file with different contents |
+| `if-changed` | only files with a different size or a different time |
+| `if-newer` | only files that are newer in the backup |
+| `never` | none, so only missing files are created |
+
+`if-changed` is much faster if there are many large files, because `restic` does not have to read all of them.
+
+<Quiz>
+
+Remember what `ls -l` showed you for the file `2026-12-08.csv`. What would `restic` do with this file if you used `--overwrite if-changed`?
+
+<Option correct>It would skip the file, and the zeros would stay</Option>
+<Option feedback="To notice this, restic would have to read the file. With if-changed, it only compares the size and the time.">It would notice the zeros and replace the file</Option>
+<Option feedback="restic does not report an error. It says that the file is unchanged, and this is why the mistake is dangerous.">It would stop with an error</Option>
+
+<Explain>
+
+You can try it with `--dry-run -vv`:
+
+```console
+root@gull:~# restic restore $jan5 --target / \
+> --include $storm --overwrite if-changed \
+> --dry-run -vv
+[...]
+unchanged /var/lib/station/readings/2026-12-08.csv [...]
+[...]
+```
+
+The size and the time are the same as in the backup, so `restic` believes that the file has not changed. `rsync -a` would make the same mistake, as you saw in <See item="ssh/file-transfer" />. So if you repair damaged files, use the default, `always`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Your task: repair the rest
+
+Two things are still broken: the readings of 8 December, and the website.
+
+1. Restore the file with the readings of 8 December.
+2. Restore the settings of the website. Choose the right backup, then test the settings with `nginx -t`, and reload nginx with `systemctl reload nginx`.
+3. Open the page again on desk with `curl -I https://gull/`. The answer should be `200 OK`.
+
+<TaskCheck lab="recovered">
+
+The station works as before. All damaged files are back with their old contents, owners and permissions. The line for the webcam and the readings of today are still there.
+
+</TaskCheck>
+
+If you reload this page, the bad day begins again, and your repairs are lost.
+
+<Hints>
+
+<Hint>You have used the right command two times already: `restic restore` with a snapshot, a target and `--include`. The paths of the two files are in the variables `$storm` and `$site`. Try it with `--dry-run -vv` first.</Hint>
+
+<Hint>If the page still answers with `404`, look at the line with `root` in the file `/etc/nginx/sites-available/station`. If it contains `/var/www/weather`, you have used a backup in which the settings were already wrong. If it contains `/var/www/station`, nginx has not read the file again yet.</Hint>
+
+<Hint>
+
+Run these commands as root on gull. The readings come from 5 January, and the settings of the website from 4 January:
+
+```bash
+restic restore $jan5 --target / --include $storm
+restic restore $jan4 --target / --include $site
+nginx -t
+systemctl reload nginx
+```
+
+If the variables are empty because you have opened a new shell, read the settings with `cd; set -a; . ./restic.env; set +a`, and set the variables again. The paths are `/var/lib/station/readings/2026-12-08.csv` and `/etc/nginx/sites-available/station`.
+
+If the line for the webcam is missing now, you can add it again: `echo "10.20.0.20 webcam" >> /etc/hosts`.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Check the result, and measure the time
+
+How can you be sure that you have not forgotten anything? Make one more backup, and compare it with last night. Use the ID that `restic backup` prints at the end:
+
+```console
+root@gull:~# restic backup /etc /srv/team \
+> /var/lib/station
+[...]
+snapshot f51bb78b saved
+root@gull:~# restic diff $jan5 f51bb78b
+[...]
+M    /etc/hosts
+M    /etc/nginx/sites-available/station
+M    /var/lib/station/readings/2027-01-05.csv
+[...]
+```
+
+Only three files are different from last night, and you can explain each of them: the new line for the webcam, the repaired website, and the readings of today.
+
+On a real server, there is one more question: how long does it take to restore everything? In 2017, GitLab lost about 300 GB of data by accident. {/* F-A21 */} The company got the data back from a test system, but "copying the data from the staging to the production host took around 18 hours". {/* F-A98 */}
+
+<NumericAnswer answer={4.6} unit="MB per second" tolerance={0.4} hint="300 GB are 300,000 MB. 18 hours are 18 times 3,600 seconds. Divide the first number by the second one." explain="This is slower than many internet connections at home. The network was not the problem: the disks of the test system, from which the data came, were slow. Nobody had measured this before the accident. So test a complete restore before you need it, and write down how long it takes.">
+
+If this was 300 GB of data, how many MB per second did GitLab copy?
+
+</NumericAnswer>
+
+<Recap>
+
+- First find out what is missing or different. `restic diff` compares two snapshots, and `restic dump` prints one file from a snapshot.
+- Save the current state before you repair anything, because it contains changes that are newer than the last backup.
+- The newest backup is not always the right one. For each file, use the newest backup in which the file is still right.
+- `restic restore` with `--include` restores only what you name, with the owners, permissions and ACLs. Use `--dry-run -vv` first, or restore to an empty directory.
+- `--overwrite if-changed` skips damaged files if their size and time are still the same.
+
+</Recap>
+
+Until now, you have started each backup yourself. In <See item="backups/scheduled-backups" />, gull makes a backup every night, and you make sure that somebody notices when it fails.
+
+</Step>
+
+</Lesson>

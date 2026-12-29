@@ -1,0 +1,100 @@
+[
+  {
+    "text": "Follow Unix from a PDP-7 at Bell Labs in 1969\nto the systems that share its ideas.",
+    "startMs": 0,
+    "endMs": 8000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The First Edition manual appears in 1971.",
+    "startMs": 8000,
+    "endMs": 13000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "In summer 1973, the team rewrites\nthe Unix kernel in C.",
+    "startMs": 13000,
+    "endMs": 20000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Universities get Unix source code.\nBerkeley extends Version 6 to make 1BSD.",
+    "startMs": 20000,
+    "endMs": 27000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Berkeley adds TCP/IP networking to BSD.\nAT&T sells System V.",
+    "startMs": 27000,
+    "endMs": 34000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "In 1983, Richard Stallman announces GNU,\na Unix-compatible system.",
+    "startMs": 34000,
+    "endMs": 40000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "GNU takes ideas from Unix.\nTanenbaum writes MINIX for teaching.",
+    "startMs": 40000,
+    "endMs": 46000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "In 1991, the Linux kernel runs with GNU tools.",
+    "startMs": 46000,
+    "endMs": 52000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Two free BSDs grow from 386BSD in 1993.",
+    "startMs": 52000,
+    "endMs": 58000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Mac OS X draws on BSD and NeXTSTEP.",
+    "startMs": 58000,
+    "endMs": 63000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Distributions package Linux and tools.\nSlackware starts with SLS.",
+    "startMs": 63000,
+    "endMs": 69000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Ubuntu builds on Debian.\nAndroid uses a modified Linux kernel.",
+    "startMs": 69000,
+    "endMs": 76000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "GNU and Linux share Unix ideas.\nThey have their own code.",
+    "startMs": 76000,
+    "endMs": 82000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Debian 13 lacks a 32-bit kernel, so gull\nuses Linux 6.1 from Debian 12.",
+    "startMs": 82000,
+    "endMs": 90000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

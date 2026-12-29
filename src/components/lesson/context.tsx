@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import type { LabFiles } from "@/lib/machine/machine";
 
 /** The one primary thing the learner can do in a step right now, shown on the lesson bar (e.g. "Check answer"). */
 export type StepAction = { label: string; disabled: boolean; run: () => void };
@@ -124,10 +125,16 @@ export type LessonInfo = {
   chapterNumber: number;
   lessonNumber: number;
   hardware: boolean;
+  /** Slug of the course the lesson belongs to. */
+  course: string;
   backHref: string;
   next: { title: string; href: string; chapterTitle: string; newChapter: boolean } | null;
+  /** With no lesson after this one: the ids of those the course has out, so its ending counts and offers only them. */
+  published?: string[];
   /** Which step each code lab is in, by lab id, so a link to a lab can open the lesson at its step. */
   labs?: Record<string, number>;
+  /** The scripts for the lesson's Linux machine, when it has one. */
+  lab?: LabFiles;
 };
 
 export const LessonInfoContext = createContext<LessonInfo | null>(null);

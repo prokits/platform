@@ -1,0 +1,299 @@
+import { DocumentFile, DocumentPage, UsenetPost } from "@/components/linux/history";
+import { Dependencies } from "./dependencies";
+import { Heartbeat } from "./heartbeat";
+
+<Article>
+
+In the lessons before this one, you installed packages, and `apt` checked their signatures. So you know that every package on gull really comes from Debian. But is the program inside the package good? This is a different question, and no signature can answer it.
+
+This article tells three true stories in which the answer was no. In the first story, somebody made a small mistake, and nobody noticed it for two years. In the second one, somebody changed a program on purpose, so that they could get into other people's servers. In the third one, Debian itself made the mistake. At the end, you will see what this means for a server that you look after.
+
+## Heartbleed: a mistake in seven lines
+
+**OpenSSL** is a library for encrypted connections. When you open a page with `https`, the web server often uses OpenSSL to encrypt the data. So a mistake in this library is a mistake in a large part of the internet.
+
+On the last evening of the year 2011, a new function was added to OpenSSL, the **heartbeat**. {/* F-A46 */} It answers the question: are you still there? One computer sends some data to the other one, and the other one has to send the same data back. If the answer arrives, the connection still works.
+
+A heartbeat request contains a type, a length, the data, and some bytes that fill the rest of the message, which are called **padding**. The length says how long the data is. For example, "3" and then "abc".
+
+These are the lines that write the answer. One of them contains a serious mistake. Read the notes under the code first, and then try to find it: {/* F-A46 */}
+
+<div className='[&_pre_code]:min-w-0 [&_pre_code]:whitespace-pre-wrap'>
+<DocumentFile
+  path="OpenSSL, 4817504"
+  about="31 December 2011"
+  text={`
++ buffer = OPENSSL_malloc(1 + 2 + payload + padding);
++ bp = buffer;
++
++ /* Enter response type, length and copy payload */
++ *bp++ = TLS1_HB_RESPONSE;
++ s2n(payload, bp);
++ memcpy(bp, pl, payload);
+`}
+  marks={[
+    { text: "OPENSSL_malloc", note: "The program reserves memory for the answer. The sum in the brackets says how many bytes it needs." },
+    { text: "s2n(payload, bp)", note: "The program writes the length into the answer. The variable payload contains the length that was in the request." },
+    { text: "memcpy(bp, pl, payload)", note: "The program copies the data. It copies as many bytes as payload says. pl is the place of the data in the request, and bp is the place in the answer." },
+  ]}
+  caption="A part of the change. It was written by Robin Seggelmann and checked by Stephen Henson. The plus signs mark new lines."
+  source="https://github.com/openssl/openssl/commit/4817504d069b4c5082161b02a22116ad75f822b1"
+/>
+</div>
+
+The mistake is that the program believes the length. This number comes from the other computer, and the other computer can lie.
+
+Imagine that somebody sends only one letter, `Q`, but writes that the length is 65,535. The program reserves enough memory for the answer, so nothing goes wrong there. Then it copies 65,535 bytes, beginning at the letter `Q`. After the first byte, the data is already over. But the program does not stop. It continues with whatever is stored behind it in the memory of the server: the passwords of other users, or the secret key of the server. Then it sends all of this back. {/* F-A46, F-A32, F-A17 */}
+
+<Try>Move the slider to the right, one step at a time, and look at the data in the reply. From which step on does the server send something that does not belong to the request? Stay on this step and turn on the fix.</Try>
+
+{/* F-A46, F-A32 */}
+<Heartbeat />
+
+You have only changed one number. The request was always equally long. The server could have noticed this, because it knows how many bytes have really arrived. It only had to compare the two numbers.
+
+### How the mistake was repaired
+
+This comparison was added on 6 April 2014, more than two years later. In these lines, `s->s3->rrec.length` is the number of bytes that have really arrived: {/* F-A32, F-A46 */}
+
+<div className='[&_pre_code]:min-w-0 [&_pre_code]:whitespace-pre-wrap'>
+<DocumentFile
+  path="OpenSSL, 96db902"
+  about="6 April 2014"
+  text={`
++ /* Read type and payload length first */
++ if (1 + 2 + 16 > s->s3->rrec.length)
++     return 0; /* silently discard */
++ hbtype = *p++;
++ n2s(p, payload);
++ if (1 + 2 + payload + 16 > s->s3->rrec.length)
++     return 0; /* silently discard per RFC 6520 sec. 4 */
++ pl = p;
+`}
+  marks={[
+    { text: "1 + 2 + 16", note: "The shortest possible request has one byte for the type, two for the length and sixteen for the padding. If even less has arrived, the program stops here." },
+    { text: "n2s(p, payload)", note: "Now the program reads the length that the other computer has sent." },
+    { text: "1 + 2 + payload + 16", note: "The program calculates how long the message should be. If this is more than what has arrived, the length is a lie. The program stops and sends no answer." },
+  ]}
+  caption="The new lines, written by Stephen Henson."
+  source="https://github.com/openssl/openssl/commit/96db9023b881d7cd9f379b0c154650d6c108e9a3"
+/>
+</div>
+
+The last comment mentions "RFC 6520 sec. 4". An **RFC** is a document that describes a rule for the internet, and this one describes the heartbeat. In section 4, you find this sentence: {/* F-A46, F-A32 */}
+
+> If the payload_length of a received HeartbeatMessage is too large, the received HeartbeatMessage MUST be discarded silently.
+
+In other words: if the length is too large, the program must throw the message away. Robin Seggelmann was one of the authors of this document. He knew the rule, and still he forgot it in his own code. He said later that it was a mistake and not done on purpose. {/* F-A47 */} Stephen Henson checked the code and did not notice it either. This can happen to very good programmers. When you check code, it is easy to see what is there. It is much harder to see what is missing.
+
+### What happened then
+
+The mistake was published on 7 April 2014, together with a repaired version. {/* F-A17 */} It had been found by Neel Mehta from Google, and at about the same time by the company Codenomicon in Finland. {/* F-A32, F-A47 */} This company gave it the name **Heartbleed**. Such mistakes also get an official number, so that everybody can be sure that they talk about the same one. The number of Heartbleed is CVE-2014-0160.
+
+About half a million web servers had the problem. This was 17% of all the servers with a valid certificate. {/* F-A47 */} Attackers were quick. On the day after the announcement, somebody stole the social insurance numbers of 900 people from the tax office of Canada, in only six hours. {/* F-A47 */}
+
+### Who was paid to look?
+
+After this, many people asked how such an important library could have such a mistake for two years. A part of the answer is money. Steve Marquess collected money for OpenSSL. He wrote that the project usually got about 2,000 dollars in donations each year, and that only one person worked on it full time. {/* F-A48 */} Then he turned the question round:
+
+> So the mystery is not that a few overworked volunteers missed this bug; the mystery is why it hasn’t happened more often.
+
+Many large companies used OpenSSL on their servers, but hardly any of them paid for the work. On 24 April 2014, the Linux Foundation started a programme that pays for work on such projects. {/* F-A47 */}
+
+## The backdoor in xz
+
+Ten years later, something happened that was worse, because it was not a mistake.
+
+Andres Freund was testing something on a Debian system in March 2024. He noticed that logging in with SSH took longer than usual. Before, it had taken 0.299 seconds. Now it took 0.807 seconds. {/* F-A19, F-A50 */} Most people would not even notice half a second, or they would forget about it. He wanted to know the reason. This is what he found:
+
+<UsenetPost
+  headers={[
+    ["Date", "Fri, 29 Mar 2024 08:51:26 -0700"],
+    ["From", "Andres Freund"],
+    ["To", "oss-security@...ts.openwall.com"],
+    ["Subject", "backdoor in upstream xz/liblzma leading to ssh server compromise"],
+  ]}
+  body={`
+Hi,
+After observing a few odd symptoms around liblzma (part of the xz package) on
+Debian sid installations over the last weeks (logins with ssh taking a lot of
+CPU, valgrind errors) I figured out the answer:
+The upstream xz repository and the xz tarballs have been backdoored.
+At first I thought this was a compromise of debian's package, but it turns out
+to be upstream.
+`}
+  marks={[
+    { text: "valgrind", note: "This is a tool that finds mistakes in how a program uses its memory. You will meet it again in the third story." },
+    { text: "upstream", note: "Upstream means the project that writes the program. Debian only takes the program from there and makes a package from it." },
+  ]}
+  caption="The beginning of the message from 29 March 2024. It was sent to a mailing list about security."
+  source="https://www.openwall.com/lists/oss-security/2024/03/29/4"
+/>
+
+**xz** is a program that makes files smaller, similar to `gzip`. The code that does this is in a library with the name `liblzma`. A **backdoor** is a hidden way into a system that somebody has built on purpose. So Freund says: somebody has hidden a backdoor in xz. At first he thought that it was only in the package of Debian. Then he found it in the original project.
+
+The backdoor was in the versions 5.6.0 and 5.6.1. Whoever had the right secret key could run any command on such a server, without a password. {/* F-A33 */} Its number is CVE-2024-3094. {/* F-A19 */}
+
+This leaves two questions. How could somebody get a backdoor into xz? And what does a program for compressing files have to do with logging in?
+
+### How somebody got the trust of the project
+
+For many years, one person looked after xz, Lasse Collin. In 2021, somebody with the name Jia Tan began to help. This person worked on the project for more than two years. {/* F-A33 */}
+
+At the same time, other people put pressure on Collin. They complained on the mailing list that everything was too slow, and that the project needed somebody new. Today, people think that these names were invented and belonged to the attack. {/* F-A33 */} This is one of these messages, and below it is the answer of Collin: {/* F-A49 */}
+
+<UsenetPost
+  headers={[["From", "Jigar Kumar"], ["To", "xz-devel"], ["Date", "7 June 2022"]]}
+  body={`
+Progress will not happen until there is new maintainer. XZ for C has
+sparse commit log too. Dennis you are better off waiting until new
+maintainer happens or fork yourself. Submitting patches here has no
+purpose these days. The current maintainer lost interest or doesn't
+care to maintain anymore. It is sad to see for a repo like this.
+`}
+  caption="The message, as Collin quoted it in his answer."
+  source="https://www.mail-archive.com/xz-devel@tukaani.org/msg00567.html"
+/>
+
+<UsenetPost
+  headers={[["From", "Lasse Collin"], ["To", "xz-devel"], ["Date", "8 June 2022"]]}
+  body={`
+I haven't lost interest but my ability to care has been fairly limited
+mostly due to longterm mental health issues but also due to some other
+things. Recently I've worked off-list a bit with Jia Tan on XZ Utils and
+perhaps he will have a bigger role in the future, we'll see.
+It's also good to keep in mind that this is an unpaid hobby project.
+`}
+  caption="A part of Collin's answer on the next day."
+  source="https://www.mail-archive.com/xz-devel@tukaani.org/msg00567.html"
+/>
+
+It is sad to read this today. Collin was not well, he worked without money, and he was looking for help. Then somebody friendly and hard-working appeared. He did what everybody would have advised him to do. {/* F-A49 */}
+
+So Jia Tan got the permission to publish new versions. In February 2024, the backdoor was added. {/* F-A33 */} Until today, nobody knows who Jia Tan really was, or if it was one person or a group. {/* F-A33, F-A49 */}
+
+### How the backdoor was hidden
+
+The source code of xz is public. Why did nobody see the backdoor? It was divided into two parts, and each of them looked harmless. {/* F-A50 */}
+
+1. **Two test files.** A program that makes files smaller needs examples for its tests, also examples of damaged files. Nobody is surprised if such a file contains data that makes no sense. The backdoor was hidden in two of these files. But no test ever used them.
+2. **One changed line.** Something had to take the backdoor out of these files and put it into the program. This was done by one line in the instructions for compiling. And this line was not in the public Git repository, where people read the code. It was only in the archive that the project published for each new version.
+
+Debian and other distributions compile their packages from this archive. So they compiled something that nobody had read.
+
+There was one more trick. The line only did its work when somebody built a package for Debian or for a system with RPM. If you compiled xz yourself to look for the problem, you got a clean program. Freund thought that this was done to make the search more difficult. {/* F-A50 */}
+
+### What xz has to do with SSH
+
+The SSH server on Linux is the program `sshd`. It does not compress anything with xz. But look at what happened on Debian and some other distributions: {/* F-A50 */}
+
+- When a service has started, systemd wants to know that it is ready. The original SSH server could not send this message, so the distributions had added this function.
+- For this function, they used the library `libsystemd`.
+- `libsystemd` can do many different things, and for one of them it needs the library `liblzma` from xz.
+
+So whenever somebody logged in, the code from xz was in the memory of the SSH server too:
+
+<Dependencies />
+
+This is how a change in xz could open the SSH server. Many experts check the code of the SSH server very carefully. Hardly anybody had looked at a small library that is loaded together with it.
+
+Debian has changed this. Its SSH server now sends the message without `libsystemd`. {/* F-A51 */}
+
+<Callout tone="tip" title="Try it on gull">
+
+The command `ldd` lists all the libraries that a program needs. Ask it about the SSH server:
+
+```sh
+ldd /usr/sbin/sshd
+```
+
+Look for the names `libsystemd` and `liblzma` in the list. Neither of them is there any more. {/* F-A51 */}
+
+<Terminal />
+
+</Callout>
+
+### How Debian took the new version back
+
+Debian has a test version, which is called unstable. New programs come there first. Version 5.6.1 was in it for only one day before Debian took it back. These are two entries from the list of changes. The newer entry is at the top, so begin to read at the bottom: {/* F-A51 */}
+
+<DocumentPage
+  title="Debian, xz-utils"
+  about="28 and 27 March 2024"
+  body={`
+xz-utils (5.6.1+really5.4.5-1) unstable; urgency=critical
+
+  * Non-maintainer upload by the Security Team.
+  * Revert back to the 5.4.5-0.2 version
+
+...
+
+xz-utils (5.6.1-1) unstable; urgency=medium
+
+  * Non-maintainer upload.
+  * Import 5.6.1 (Closes: #1067708).
+`}
+  marks={[
+    { text: "5.6.1+really5.4.5-1", note: "The security team replaces version 5.6.1 with the older version 5.4.5. Both numbers are in the name." },
+    { text: "5.6.1-1", note: "This is the first package with the bad version 5.6.1, from 27 March 2024." },
+  ]}
+  caption="Two entries from Debian's list of changes for xz. The upper one is from 28 March 2024."
+  source="https://metadata.ftp-master.debian.org/changelogs//main/x/xz-utils/xz-utils_5.8.1-1+deb13u2_changelog"
+/>
+
+Why is this strange name necessary? Remember how `apt upgrade` works: it only installs a package if its version is higher than the installed one. If Debian had published a package with the number 5.4.5, all the computers with 5.6.1 would have ignored it. The name `5.6.1+really5.4.5` counts as higher than `5.6.1`. So a normal upgrade installs it, and the good old program is inside. {/* F-A51 */}
+
+The backdoor never reached the stable version of Debian. {/* F-A19 */} This is a good argument for using a stable version on a server. New versions are first used by people who test them, and with some luck, one of them notices the problem. But it was really luck this time. The whole world was protected because one person wondered about half a second.
+
+## When Debian made the mistake itself
+
+When Freund began to search, he first thought that the mistake was in Debian's package. This was a reasonable idea, because something like this had already happened.
+
+In May 2006, a volunteer from Debian made a small change in OpenSSL. This is the entry from the list of changes: {/* F-A52 */}
+
+> Don't add uninitialised data to the random number generator.  This stop valgrind from giving error messages in unrelated code.
+
+The reason was a good one. Many programmers used the tool Valgrind to find mistakes in their own programs, and it always complained about OpenSSL. After the change, it was quiet.
+
+But OpenSSL needs random numbers to create a secret key. If somebody can guess the random numbers, they can guess the key. The change removed more than it should. Nearly all the sources of randomness were gone. After that, OpenSSL on Debian and Ubuntu could only create 32,768 different keys. {/* F-A52 */} This sounds like a lot, but a computer can try all of them in a short time.
+
+This was discovered two years later, in May 2008. The repair was as small as the mistake. {/* F-A52 */} But now think about a server in this situation. You install the repaired package. Is the server safe?
+
+It is not. The new version creates good keys, but the old keys are still in their files, and they can still be guessed. You have to find every key that was created in these two years, create a new one, and replace the old one in every place where it is used. An update repairs the program. It does not repair what the program has already made.
+
+## What a signature can tell you, and what it cannot
+
+You know from <See item="packages/packages-and-repositories" /> how the signature works. It proves that you got exactly the file that Debian has published. In all three stories, this was true. Everybody got the right file, with a valid signature, and the problem was inside.
+
+So there are three different questions, and you need a different tool for each of them:
+
+| Question | What helps |
+|---|---|
+| Does the package really come from Debian? | The signature |
+| Was the package really made from the public source code? | Reproducible builds |
+| Is the source code good? | People who have the time to read it |
+
+You do not know the second tool yet. Normally, you have to believe that somebody has compiled the program from the source code that they show you. A build is called **reproducible** if somebody else can compile the same source code and gets exactly the same file, bit by bit. {/* F-A53 */} Then everybody can check it. Debian tests its packages for this all the time. {/* F-A53 */}
+
+But for xz, this would not have been enough. If you compile the same bad archive again, you get the same bad program again. For the third question, there is no tool. Somebody has to read the code, and somebody has to know who is allowed to publish it.
+
+In April 2024, two foundations warned that the attack on xz was probably not the only one. Something similar had been tried at another project. They described how you can recognise it: {/* F-A54 */}
+
+> Friendly yet aggressive and persistent pursuit of maintainer or their hosted entity (foundation or company) by relatively unknown members of the community.
+
+This means: somebody whom hardly anybody knows is very friendly, but they ask again and again for more rights in the project.
+
+## What you can do on your own server
+
+You cannot read the source code of everything that you install. But these habits make a real difference:
+
+- **Use the stable version of the distribution.** Other people have used the programs for some time before they come to you.
+- **Install security updates quickly.** A new version with new functions can wait. A security update cannot, as the tax office of Canada found out. In <See item="packages/updates" />, you have seen how to do this, and how to find services that still use the old version of a library.
+- **Run few services.** For every program that accepts connections from outside, you should know why you need it. A service that is not running cannot be attacked.
+- **Know how to check whether you are affected.** When a problem is published, you need two answers. Is the package installed, and in which version? `dpkg -l xz-utils` tells you. Does this service use the library? `ldd /usr/sbin/sshd` tells you.
+- **Write down your keys.** Note which keys the server uses, when they were created, and where they are used. If something like the third story happens again, you will need this list.
+- **Help the small projects.** If your work depends on a program that one tired person looks after in their free time, ask this person what would help them. {/* F-A48, F-A49 */}
+
+<Sources ids={["F-A46", "F-A32", "F-A17", "F-A47", "F-A48", "F-A19", "F-A50", "F-A33", "F-A49", "F-A51", "F-A52", "F-A53", "F-A54"]} />
+
+</Article>

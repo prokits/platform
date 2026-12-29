@@ -1,0 +1,338 @@
+<Lesson machine>
+
+<Step>
+
+In <See item="memory/virtual-memory" />, you saw that `malloc` only gives a promise to a program. How much can the kernel promise? The program `~/memory/promise` asks for 50 MB again and again, until the kernel refuses. It does not use any of this memory:
+
+```console
+learner@gull:~$ ~/memory/promise
+The kernel has promised 3000 MB.
+VmSize:	 3075072 kB
+VmRSS:	    1584 kB
+```
+
+gull has only 221 MB of memory and a small swap file. So the kernel has promised more than ten times as much as there is. It stopped at 3,000 MB because the program had no addresses left.
+
+<Quiz>
+
+What happens if the program now starts to write into all this memory?
+
+<Option feedback="malloc has already returned, and the program has an address for each page. There is no second call that could fail.">`malloc` returns an error</Option>
+<Option feedback="The kernel has nothing that it could give to the program, so waiting would not help. Nobody would give any memory back.">The program waits until other programs give memory back</Option>
+<Option correct>At some point, the kernel has to end a process, because there is no more memory</Option>
+
+<Explain>
+
+Each write to a new page causes a page fault, and the kernel needs a free page for it. If the page cache is empty and the swap file is full, there is no free page any more. A page fault cannot return an error, because the program is in the middle of an instruction. So the only way to get memory is to end a process.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Why the kernel promises too much
+
+This behaviour is called **overcommit**. It looks careless, but there is a good reason for it. Most programs ask for more memory than they will ever use. And after a `fork`, both processes would need a complete copy of the memory in the worst case, but in practice, they share almost all of it. If the kernel only made promises that it could keep in every case, a large part of the memory would always be reserved and empty.
+
+So the kernel promises more than it has, and this works well nearly all the time. For the rest of the cases, there is the **OOM killer**. OOM stands for "out of memory". This part of the kernel chooses one process and ends it with the signal `KILL`, so that all others can continue.
+
+<Quiz>
+
+A database has used 150 MB for weeks. Now somebody starts a program that grows until the memory is full. Which process does the OOM killer end?
+
+<Option feedback="The kernel does not look for the guilty process. It does not know which one has grown last.">Always the new program, because it has caused the problem</Option>
+<Option feedback="The age of a process does not matter for the decision.">Always the oldest process</Option>
+<Option correct>The process that uses the most memory at this moment, and this can be the database</Option>
+
+<Explain>
+
+This is why the OOM killer often surprises people. The service that disappears during the night is often not the one that had the problem. You can influence the choice, and this is the main subject of this lesson.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Can you forbid overcommit?">
+
+Yes. With `vm.overcommit_memory=2`, the kernel only promises what it can keep. Then `malloc` fails as soon as the limit is reached, and `fork` can fail too, although nothing would be copied. Only programs that can handle such errors work well with this setting. Some administrators use it for large database servers. On other computers, it usually causes more problems than it solves.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## How the OOM killer chooses
+
+The kernel gives each process a number of points, the **OOM score**. The process with the highest score is ended first. The command `ps` can show this number. The next command sorts the processes by it and shows the first ones:
+
+```bash
+ps -eo oom,oomadj,rss,user,comm --sort=-oom | head
+```
+
+<AnnotatedOutput
+  command="ps -eo oom,oomadj,rss,user,comm --sort=-oom | head"
+  output={` OOM OOMADJ  RSS USER     COMMAND
+ «score:794»     «adj:0» «rss:56328» amara    «name:map-cache»
+ 756   100 10136 learner  systemd
+ 735   100  1088 learner  (sd-pam)
+ 682     0  7148 root     systemd-logind
+ 681     0  6676 systemd+ systemd-timesyn
+ [...]`}
+  parts={{
+    score: { label: "Score", note: "The OOM score. It depends mostly on how much memory the process uses, compared with the whole computer." },
+    adj: { label: "Correction", note: "A number from -1000 to 1000 that is added to the score. An administrator can set it. With -1000, a process is never chosen." },
+    rss: { label: "Memory", note: "The memory of the process in kB. `map-cache` uses about 55 MB." },
+    name: { label: "Name", note: "`map-cache` is a small service for this lesson. It keeps pictures of the weather map in memory." },
+  }}
+/>
+
+The service `map-cache` belongs to Amara. It works correctly, and it has not grown for a long time. But it is the largest process on gull, so it would be the first one that is ended.
+
+</Step>
+
+<Step>
+
+## Call the OOM killer yourself
+
+You do not have to fill the memory to see the OOM killer. The kernel has a few emergency functions, and you can start them with a letter in the file `/proc/sysrq-trigger`. The letter `f` calls the OOM killer once. This is only for tests, so never do it on a server that other people need.
+
+```bash
+echo f | sudo tee /proc/sysrq-trigger
+```
+
+The kernel writes its message directly into your terminal:
+
+<AnnotatedOutput
+  prompt=""
+  output={`Out of memory: Killed process «pid:831 (map-cache)» total-vm:64184kB,
+«rss:anon-rss:51476kB», file-rss:4852kB, shmem-rss:0kB,
+«uid:UID:1002» pgtables:76kB «adj:oom_score_adj:0»`}
+  parts={{
+    pid: { label: "Process", note: "The PID and the name of the process that was ended." },
+    rss: { label: "Memory", note: "How much anonymous memory the process used. This is the memory that is free again now." },
+    uid: { label: "User", note: "The number of the user. 1002 is Amara." },
+    adj: { label: "Correction", note: "The correction of its score. 0 means that nobody has changed it." },
+  }}
+/>
+
+`map-cache` had no chance to save anything, because a process cannot catch the signal `KILL`. systemd has noticed the end of the service, and it knows the reason:
+
+```console
+learner@gull:~$ systemctl show -p Result map-cache
+Result=oom-kill
+```
+
+If a service has disappeared and you do not know why, this is the first thing to check.
+
+</Step>
+
+<Step>
+
+## Read the report of the kernel
+
+Before the line with `Killed process`, the kernel writes a long report about the memory of the computer. It ends with a table of all processes. Look at its last lines with `sudo dmesg | tail -n 30`:
+
+<AnnotatedOutput
+  command="sudo dmesg | tail -n 30"
+  output={`Tasks state (memory values in pages):
+[  pid  ]   uid  tgid total_vm      rss [...] name
+[    469]   988   469      708      376 [...] station-api
+[    537]     0   537     2725      948 [...] sshd
+[    557]  1000   557     2586     1134 [...] bash
+[    831]  1002   831    «vm:16046»    «rss:14082» [...] map-cache
+[...]
+oom-kill:«who:constraint=CONSTRAINT_NONE»,[...],global_oom,[...]`}
+  parts={{
+    vm: { label: "Promised", note: "How many pages the kernel has promised to the process." },
+    rss: { label: "In memory", note: "How many pages of the process were in memory. One page has 4 kB." },
+    who: { label: "Limit", note: "`CONSTRAINT_NONE` means that the memory of the whole computer was at its end. For a service with its own limit, this would be `CONSTRAINT_MEMCG`." },
+  }}
+/>
+
+This table is useful on the morning after such an event, because it shows the state of the whole computer at that moment. The process with the largest `rss` often tells you what the real problem was. But be careful with the unit: these numbers are pages, and not kB.
+
+<MachineAnswer compute="rss" unit="MB" tolerance={2} hint="Find the line of `map-cache` in the output of `sudo dmesg | tail -n 30`, and take the fifth number, in the column rss. Multiply it by 4 to get kB, and divide the result by 1,024.">
+
+How many MB of memory did `map-cache` use, according to this table?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Protect a service
+
+You can change the score of a service with a line in its unit:
+
+```ini
+[Service]
+OOMScoreAdjust=-900
+```
+
+A process with a negative correction is chosen much later. With a positive correction, it is chosen earlier. For example, on your own computer, systemd gives your desktop programs a positive number, so that a browser is ended before a part of the system.
+
+A process may raise its own number at any time, but only root may make it smaller. The command `choom` shows this:
+
+```console
+learner@gull:~$ choom -n 500 -p $$
+pid 557's OOM score adjust value changed from 0 to 500
+learner@gull:~$ choom -n -900 -p $$
+choom: failed to set score adjust value: Permission denied
+```
+
+<Quiz>
+
+An administrator wants to make a server safer, and sets `OOMScoreAdjust=-1000` for all of its ten services. What happens when the memory is full?
+
+<Option feedback="The correction only changes who is chosen. It does not create any memory.">Nothing is ended any more, and the server continues to work</Option>
+<Option correct>The kernel ends something else, perhaps the login shell of the administrator, and the memory is still full</Option>
+<Option feedback="The kernel never chooses a process with -1000.">The kernel ignores the settings, because they are all the same</Option>
+
+<Explain>
+
+The small processes that are left do not use much memory, so ending them does not help. If nothing is left, the kernel stops completely with a panic. So protect one or two services that are really important, and make sure that another process can be ended instead.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Why it is better not to wait for the OOM killer
+
+The OOM killer is only the last resort. We filled the memory of gull completely for a test, without swap space. Before the kernel ended a process, the whole computer stood still for 50 seconds. No program answered, and no key had any effect. The kernel had removed the code of all programs from memory, and it read this code from the disk again and again.
+
+On a real server, this can take many minutes. So it is better if one program cannot use the memory of all the others in the first place. You know the setting for this from <See item="systemd/service-sandboxing" />: `MemoryMax=` limits the memory of a service. If the service reaches the limit, the OOM killer still ends a process, but it looks only at the processes of this one service.
+
+If there is swap space, you need a second setting. Without it, the service can continue in the swap space when it reaches its limit:
+
+```ini
+[Service]
+MemoryMax=60M
+MemorySwapMax=0
+```
+
+On gull, this makes a clear difference. A job that needs too much memory is ended after about 5 seconds with these two lines. Without the second line, it fills the whole swap file first, and it takes more than 20 seconds until the kernel ends it.
+
+<Quiz>
+
+A service reaches its limit of 60 MB, while 100 MB of the memory of gull are still free. What happens?
+
+<Option feedback="The limit belongs to the service, and the kernel does not make an exception because there is enough memory.">Nothing, because there is still enough memory</Option>
+<Option correct>The kernel ends a process of this service</Option>
+<Option feedback="The other services have nothing to do with this limit. This is exactly the advantage of it.">The kernel ends the largest process on gull</Option>
+
+<Explain>
+
+Before it does this, the kernel tries to remove files that belong to the service from the page cache. If this is not enough, a process of the service is ended.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Give a job a limit
+
+Tomas has written a new job for gull. The service `station-year` should print the average and the strongest wind of this year. Before they put it into a timer, they ask you to make sure that it cannot harm the other services.
+
+**Do not start the job yet.** Set the limits first.
+
+<TaskCheck
+  check="limit"
+  explain="Whatever is wrong with this job, it can now only harm itself. Such a limit is a good idea for every job that reads data of an unknown size."
+>
+
+The service `station-year` can use 60 MB of memory at most, and no swap space. (The check starts the job once, and waits until it is ended. This takes about ten seconds.)
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The limits belong into the section `[Service]` of the unit. You can add them with `sudo systemctl edit station-year`, as in <See item="systemd/service-sandboxing" />. The two settings are in the last step.</Hint>
+<Hint>There is also a command that does everything at once: `sudo systemctl set-property station-year.service MemoryMax=60M MemorySwapMax=0`. It writes both settings into a file for this service, so they are also valid after a restart. The ending `.service` is necessary, because the service is not running.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Repair the job
+
+Now you can start the job without any danger:
+
+```console
+learner@gull:~$ sudo systemctl start station-year
+Job for station-year.service failed because [...]
+learner@gull:~$ systemctl show -p Result station-year
+Result=oom-kill
+```
+
+So the job really needs more than 60 MB. A higher limit would be the wrong answer, because the readings of this year are only a few MB in total. Something in the program must be wrong.
+
+Read it with `cat /usr/local/bin/station-year`. It is a script with an `awk` program, which has three parts: `BEGIN` runs before the first line of data, the middle part runs once for each line, and `END` runs after the last one. Find the part that needs so much memory.
+
+<TaskCheck
+  check="job"
+  explain="The job now needs about 10 MB instead of more than 1 GB. If a program needs too much memory, the reason is very often that it stores data which it could use immediately."
+>
+
+The service `station-year` ends without an error, with the limit from the last step. It prints the correct average and the correct maximum. (The check starts the job once.)
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Look at the part `BEGIN`. The loop creates one place in the table `wind` for every second of a year. These are more than 31 million places. Do the other two parts need all these places?</Hint>
+<Hint>`awk` creates a new place in a table at the moment when the program writes into it. So the loop is not necessary, and you can delete the whole part from `BEGIN {` to the `}` that belongs to it.</Hint>
+<Hint>Open the file with `sudoedit /usr/local/bin/station-year`. Delete these five lines: `BEGIN {`, the comment, the line with `for`, `wind[second] = 0`, and the `}` below. Save the file, and start the job with `sudo systemctl start station-year`. You find its result with `sudo journalctl -u station-year -n 5`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Quiz>
+
+In the morning, you see that the web server was ended by the OOM killer at 03:12. What do you look at first?
+
+<Option feedback="The web server was probably only the largest process. A restart brings it back, but the same thing will happen next night.">The configuration of the web server, because it was ended</Option>
+<Option correct>The table in the report of the kernel, to see which process had grown</Option>
+<Option feedback="At this time, everything is normal again. The process that caused the problem may have ended long ago.">The output of `top`, to see which process uses a lot of memory now</Option>
+
+<Explain>
+
+First find out whether the whole computer or only one service was at its limit. Then look for the process that had grown, and find out why. At the end, give this process a limit, so that it cannot harm the others again.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- The kernel promises more memory than there is. If the programs use all of it, the OOM killer has to end a process.
+- It chooses the process with the highest OOM score. This is usually the largest one, and not the one that caused the problem.
+- `systemctl show -p Result` and the kernel log tell you whether a service was ended for this reason. The table in the log counts pages of 4 kB.
+- `OOMScoreAdjust=` protects a service, but then another process is ended.
+- `MemoryMax=` together with `MemorySwapMax=0` limits the damage to one service. This is better than waiting for the OOM killer.
+
+</Recap>
+
+You now know how the kernel looks after processes, files and memory. In the next chapter, you go back to the moment before all this: how does the kernel start, and what can you do if it does not?
+
+</Step>
+
+</Lesson>

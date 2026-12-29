@@ -1,0 +1,592 @@
+Captured on 27 December 2026 in the official container images (x86_64), as root: fedora:45, alpine:3.25 and archlinux:latest.
+Commands follow a line that begins with #. Used in 9.5.
+
+==== fedora ====
+
+# rpm -q jq; dnf -q makecache
+package jq is not installed
+Metadata cache created.
+
+# dnf -q search oniguruma
+Matched fields: name (exact)
+ oniguruma.i686	Regular expressions library
+ oniguruma.x86_64	Regular expressions library
+Matched fields: name, summary
+ oniguruma-devel.i686	Development files for oniguruma
+ oniguruma-devel.x86_64	Development files for oniguruma
+Matched fields: summary
+ rust-onig+default-devel.noarch	Rust bindings for the Oniguruma regular expression library
+ rust-onig+generate-devel.noarch	Rust bindings for the Oniguruma regular expression library
+ rust-onig+posix-api-devel.noarch	Rust bindings for the Oniguruma regular expression library
+ rust-onig+print-debug-devel.noarch	Rust bindings for the Oniguruma regular expression library
+ rust-onig+std-pattern-devel.noarch	Rust bindings for the Oniguruma regular expression library
+ rust-onig-devel.noarch	Rust bindings for the Oniguruma regular expression library
+ rust-onig_sys+bindgen-devel.noarch	Rust bindings for oniguruma
+ rust-onig_sys+default-devel.noarch	Rust bindings for oniguruma
+ rust-onig_sys+generate-devel.noarch	Rust bindings for oniguruma
+ rust-onig_sys+posix-api-devel.noarch	Rust bindings for oniguruma
+ rust-onig_sys+print-debug-devel.noarch	Rust bindings for oniguruma
+ rust-onig_sys-devel.noarch	Rust bindings for oniguruma
+
+# dnf -q info jq
+Available packages
+Name           : jq
+Epoch          : 0
+Version        : 1.8.2
+Release        : 5.fc45
+Architecture   : i686
+Download size  : 234.5 KiB
+Installed size : 519.1 KiB
+Source         : jq-1.8.2-5.fc45.src.rpm
+Repository     : fedora
+Summary        : Command-line JSON processor
+URL            : https://jqlang.org/
+License        : MIT AND ICU AND CC-BY-3.0
+Description    : lightweight and flexible command-line JSON processor
+               : 
+               :  jq is like sed for JSON data \xe2\x80\x93 you can use it to slice
+               :  and filter and map and transform structured data with
+               :  the same ease that sed, awk, grep and friends let you
+               :  play with text.
+               : 
+               :  It is written in portable C, and it has zero runtime
+               :  dependencies.
+               : 
+               :  jq can mangle the data format that you have into the
+               :  one that you want with very little effort, and the
+               :  program to do so is often shorter and simpler than
+               :  you'd expect.
+Vendor         : Fedora Project
+
+Name           : jq
+Epoch          : 0
+Version        : 1.8.2
+Release        : 5.fc45
+Architecture   : x86_64
+Download size  : 222.4 KiB
+Installed size : 472.4 KiB
+Source         : jq-1.8.2-5.fc45.src.rpm
+Repository     : fedora
+Summary        : Command-line JSON processor
+URL            : https://jqlang.org/
+License        : MIT AND ICU AND CC-BY-3.0
+Description    : lightweight and flexible command-line JSON processor
+               : 
+               :  jq is like sed for JSON data \xe2\x80\x93 you can use it to slice
+               :  and filter and map and transform structured data with
+               :  the same ease that sed, awk, grep and friends let you
+               :  play with text.
+               : 
+               :  It is written in portable C, and it has zero runtime
+               :  dependencies.
+               : 
+               :  jq can mangle the data format that you have into the
+               :  one that you want with very little effort, and the
+               :  program to do so is often shorter and simpler than
+               :  you'd expect.
+Vendor         : Fedora Project
+
+# dnf -y install jq
+Updating and loading repositories:
+Repositories loaded.
+Package    Arch   Version         Repository      Size
+Installing:
+ jq        x86_64 0:1.8.2-5.fc45  fedora     472.4 KiB
+Installing dependencies:
+ oniguruma x86_64 0:6.9.10-5.fc45 fedora     771.0 KiB
+
+Transaction Summary:
+ Installing:         2 packages
+
+Total size of inbound packages is 445 KiB. Need to download 445 KiB.
+After this operation, 1 MiB extra will be used (install 1 MiB, remove 0 B).
+[1/2] jq-0:1.8.2-5.fc45.x86_64          100% | 190.6 KiB/s | 222.4 KiB |  00m01s
+[2/2] oniguruma-0:6.9.10-5.fc45.x86_64  100% | 185.7 KiB/s | 223.0 KiB |  00m01s
+--------------------------------------------------------------------------------
+[2/2] Total                             100% | 248.9 KiB/s | 445.4 KiB |  00m02s
+Running transaction
+[1/4] Verify package files              100% | 666.0   B/s |   2.0   B |  00m00s
+[2/4] Prepare transaction               100% | 166.0   B/s |   2.0   B |  00m00s
+[3/4] Installing oniguruma-0:6.9.10-5.f 100% |  39.7 MiB/s | 773.1 KiB |  00m00s
+[4/4] Installing jq-0:1.8.2-5.fc45.x86_ 100% |   3.1 MiB/s | 474.6 KiB |  00m00s
+Complete!
+
+# rpm -qf /usr/bin/jq
+jq-1.8.2-5.fc45.x86_64
+
+# rpm -ql jq
+/usr/bin/jq
+/usr/lib/.build-id
+/usr/lib/.build-id/41
+/usr/lib/.build-id/41/c9e72e1ccfad924a32e46000d86a488d4467bd
+/usr/lib/.build-id/a9
+/usr/lib/.build-id/a9/e25d16ecc15350418db40cfb35976bba4a899b
+/usr/lib64/libjq.so.1
+/usr/lib64/libjq.so.1.0.4
+/usr/share/doc/jq
+/usr/share/doc/jq/AUTHORS
+/usr/share/doc/jq/NEWS.md
+/usr/share/doc/jq/README.md
+/usr/share/licenses/jq
+/usr/share/licenses/jq/COPYING
+/usr/share/man/man1/jq.1.gz
+
+# rpm -q --requires jq
+glibc >= 2.43.9000-23
+libc.so.6()(64bit)
+libc.so.6(GLIBC_2.14)(64bit)
+libc.so.6(GLIBC_2.2.5)(64bit)
+libc.so.6(GLIBC_2.3)(64bit)
+libc.so.6(GLIBC_2.3.4)(64bit)
+libc.so.6(GLIBC_2.33)(64bit)
+libc.so.6(GLIBC_2.34)(64bit)
+libc.so.6(GLIBC_2.36)(64bit)
+libc.so.6(GLIBC_2.38)(64bit)
+libc.so.6(GLIBC_2.4)(64bit)
+libc.so.6(GLIBC_2.7)(64bit)
+libc.so.6(GLIBC_ABI_DT_RELR)(64bit)
+libc.so.6(GLIBC_ABI_GNU2_TLS)(64bit)
+libjq.so.1()(64bit)
+libm.so.6()(64bit)
+libm.so.6(GLIBC_2.2.5)(64bit)
+libm.so.6(GLIBC_2.23)(64bit)
+libm.so.6(GLIBC_2.29)(64bit)
+libm.so.6(GLIBC_2.35)(64bit)
+libm.so.6(GLIBC_2.38)(64bit)
+libm.so.6(GLIBC_2.39)(64bit)
+libm.so.6(GLIBC_2.43)(64bit)
+libm.so.6(GLIBC_2.44)(64bit)
+libonig.so.5()(64bit)
+rpmlib(CompressedFileNames) <= 3.0.4-1
+rpmlib(FileDigests) <= 4.6.0-1
+rpmlib(PayloadFilesHavePrefix) <= 4.0-1
+rpmlib(PayloadIsZstd) <= 5.4.18-1
+rtld(GNU_HASH)
+
+# rpm -V jq; echo $?
+0
+
+# dnf -q repoquery --whatrequires oniguruma | head -4
+bat-0:0.26.1-4.fc45.x86_64
+bfs-0:4.1.2-2.fc45.x86_64
+git-delta-0:0.19.1-7.fc45.x86_64
+git-delta-0:0.23.0-2.fc45.x86_64
+
+# dnf -q history list
+ID Command line                            Date and time       Action(s) Altered
+ 3 dnf -y install jq                       2026-12-27 09:59:17                 2
+ 2 dnf5 --config /kiwi_dnf5.config -y --di 2026-11-01 06:47:42                 1
+ 1 dnf5 --config /builddir/result/image/bu 2026-11-01 06:47:33               149
+
+# dnf -q history info last
+Transaction ID : 3
+Begin time     : 2026-12-27 09:59:17
+Begin rpmdb    : 52ec5286770397773430494a1c357089d5166bb8789ef6ea06b2d8537418089c
+End time       : 2026-12-27 09:59:17
+End rpmdb      : 4aa7a420dd0b86d8aa696767b326891f535fac80b2d94950c0c14e98ac2a633c
+User           : 0 Super User <root>
+Status         : Ok
+Releasever     : 45
+Description    : dnf -y install jq
+Comment        : 
+Packages altered:
+  Action  Package                          Reason     Repository
+  Install jq-0:1.8.2-5.fc45.x86_64         User       fedora
+  Install oniguruma-0:6.9.10-5.fc45.x86_64 Dependency fedora
+
+
+# dnf -q check-upgrade openssl-libs curl
+Upgrades
+curl.x86_64         8.21.0-13.fc45 updates
+openssl-libs.x86_64 1:4.0.4-1.fc45 updates
+
+# dnf -q advisory list --security | head -5
+Name                   Type     Severity                              Package              Issued
+FEDORA-2026-37b304a832 security Low                curl-8.21.0-13.fc45.x86_64 2026-12-11 01:33:01
+FEDORA-2026-37b304a832 security Low             libcurl-8.21.0-13.fc45.x86_64 2026-12-11 01:33:01
+FEDORA-2026-3dc7e56d1e security Important           pcre2-10.49-1.fc45.x86_64 2026-11-08 17:08:59
+FEDORA-2026-3dc7e56d1e security Important    pcre2-syntax-10.49-1.fc45.noarch 2026-11-08 17:08:59
+
+# dnf -y remove jq
+Package    Arch   Version         Repository      Size
+Removing:
+ jq        x86_64 0:1.8.2-5.fc45  fedora     472.4 KiB
+Removing unused dependencies:
+ oniguruma x86_64 0:6.9.10-5.fc45 fedora     771.0 KiB
+
+Transaction Summary:
+ Removing:           2 packages
+
+After this operation, 1 MiB will be freed (install 0 B, remove 1 MiB).
+Running transaction
+[1/3] Prepare transaction               100% | 117.0   B/s |   2.0   B |  00m00s
+[2/3] Removing jq-0:1.8.2-5.fc45.x86_64 100% | 483.0   B/s |  15.0   B |  00m00s
+[3/3] Removing oniguruma-0:6.9.10-5.fc4 100% | 466.0   B/s |  14.0   B |  00m00s
+Complete!
+
+# dnf -y history undo last
+Updating and loading repositories:
+Repositories loaded.
+Package    Arch   Version         Repository      Size
+Installing:
+ jq        x86_64 0:1.8.2-5.fc45  fedora     472.4 KiB
+Installing dependencies:
+ oniguruma x86_64 0:6.9.10-5.fc45 fedora     771.0 KiB
+
+Transaction Summary:
+ Installing:         2 packages
+
+Total size of inbound packages is 445 KiB. Need to download 445 KiB.
+After this operation, 1 MiB extra will be used (install 1 MiB, remove 0 B).
+[1/2] oniguruma-0:6.9.10-5.fc45.x86_64  100% |  71.9 KiB/s | 223.0 KiB |  00m03s
+>>> Status code: 403 for https://mirrors.tuna.tsinghua.edu.cn/fedora/releases/45/Everything/x86_64/os/Packages/o/oniguruma-6.9.10-5.fc45.x86_64.rpm (IP: 101.6.1
+>>> Status code: 403 for http://mirrors.tuna.tsinghua.edu.cn/fedora/releases/45/Everything/x86_64/os/Packages/o/oniguruma-6.9.10-5.fc45.x86_64.rpm (IP: 101.6.15
+[2/2] jq-0:1.8.2-5.fc45.x86_64          100% |  70.4 KiB/s | 222.4 KiB |  00m03s
+>>> Status code: 403 for https://mirrors.tuna.tsinghua.edu.cn/fedora/releases/45/Everything/x86_64/os/Packages/j/jq-1.8.2-5.fc45.x86_64.rpm (IP: 101.6.15.130) -
+>>> Status code: 403 for http://mirrors.tuna.tsinghua.edu.cn/fedora/releases/45/Everything/x86_64/os/Packages/j/jq-1.8.2-5.fc45.x86_64.rpm (IP: 101.6.15.130) - 
+--------------------------------------------------------------------------------
+[2/2] Total                             100% | 109.6 KiB/s | 445.4 KiB |  00m04s
+Running transaction
+[1/4] Verify package files              100% | 666.0   B/s |   2.0   B |  00m00s
+[2/4] Prepare transaction               100% | 181.0   B/s |   2.0   B |  00m00s
+[3/4] Installing oniguruma-0:6.9.10-5.f 100% |  68.6 MiB/s | 773.1 KiB |  00m00s
+[4/4] Installing jq-0:1.8.2-5.fc45.x86_ 100% |   8.3 MiB/s | 474.6 KiB |  00m00s
+Complete!
+
+# dnf repo list
+repo id               repo name
+fedora                Fedora 45 - x86_64
+fedora-cisco-openh264 Fedora 45 openh264 (From Cisco) - x86_64
+updates               Fedora 45 - x86_64 - Updates
+
+# ls /etc/pki/rpm-gpg | head; find / -name '*.repo' -not -path '/proc/*' 2>/dev/null
+/usr/share/dnf5/repos.d/fedora-updates.repo
+/usr/share/dnf5/repos.d/fedora-cisco-openh264.repo
+/usr/share/dnf5/repos.d/fedora.repo
+/usr/share/dnf5/repos.d/fedora-updates-testing.repo
+
+# rpm -qa | wc -l
+151
+
+
+==== alpine ====
+
+# apk update -q
+
+# apk search -e jq
+jq-1.8.2-r0
+
+# apk info jq
+jq-1.8.2-r0 description:
+A lightweight and flexible command-line JSON processor
+
+jq-1.8.2-r0 webpage:
+https://jqlang.github.io/jq/
+
+jq-1.8.2-r0 installed size:
+343 KiB
+
+
+# apk add jq
+(1/2) Installing oniguruma (6.9.10-r0)
+(2/2) Installing jq (1.8.2-r0)
+Executing busybox-1.38.0-r9.trigger
+OK: 9135 KiB in 18 packages
+
+# apk info -W /usr/bin/jq
+/usr/bin/jq is owned by jq-1.8.2-r0
+
+# apk info -L jq
+jq-1.8.2-r0 contains:
+usr/bin/jq
+usr/lib/libjq.so.1
+usr/lib/libjq.so.1.0.4
+
+
+# apk info -R jq
+jq-1.8.2-r0 depends on:
+so:libc.musl-x86_64.so.1
+so:libonig.so.5
+
+
+# apk info -r oniguruma
+oniguruma-6.9.10-r0 is required by:
+jq-1.8.2-r0
+
+
+# cat /etc/apk/world
+alpine-baselayout
+alpine-keys
+alpine-release
+apk-tools
+busybox
+jq
+musl-utils
+
+# apk list --upgradable
+apk-tools-3.0.15-r0 x86_64 {apk-tools} (GPL-2.0-only) [upgradable from: apk-tools-3.0.12-r0]
+busybox-1.38.0-r13 x86_64 {busybox} (GPL-2.0-only) [upgradable from: busybox-1.38.0-r9]
+busybox-binsh-1.38.0-r13 x86_64 {busybox} (GPL-2.0-only) [upgradable from: busybox-binsh-1.38.0-r9]
+libapk-3.0.15-r0 x86_64 {apk-tools} (GPL-2.0-only) [upgradable from: libapk-3.0.12-r0]
+ssl_client-1.38.0-r13 x86_64 {busybox} (GPL-2.0-only) [upgradable from: ssl_client-1.38.0-r9]
+
+# time apk upgrade
+Preupgrading:
+(1/2) Upgrading libapk (3.0.12-r0 -> 3.0.15-r0)
+(2/2) Upgrading apk-tools (3.0.12-r0 -> 3.0.15-r0)
+Executing busybox-1.38.0-r9.trigger
+Continuing with the main upgrade transaction:
+(1/3) Upgrading busybox (1.38.0-r9 -> 1.38.0-r13)
+  Executing busybox-1.38.0-r13.post-upgrade
+(2/3) Upgrading busybox-binsh (1.38.0-r9 -> 1.38.0-r13)
+(3/3) Upgrading ssl_client (1.38.0-r9 -> 1.38.0-r13)
+Executing busybox-1.38.0-r13.trigger
+OK: 9139 KiB in 18 packages
+real	0m 0.59s
+user	0m 0.47s
+sys	0m 0.04s
+
+# apk del jq
+(1/2) Purging jq (1.8.2-r0)
+(2/2) Purging oniguruma (6.9.10-r0)
+Executing busybox-1.38.0-r13.trigger
+OK: 8248 KiB in 16 packages
+
+# apk stats
+installed:
+  packages: 16
+  dirs: 99
+  files: 110
+  bytes: 8446238
+  triggers: 1
+available:
+  names: 69081
+  packages: 28645
+atoms:
+  num: 61425
+
+
+# ls -la /lib/apk/db /etc/apk
+/etc/apk:
+total 32
+drwxr-xr-x    1 root     root          4096 Dec 27 09:59 .
+drwxr-xr-x    1 root     root          4096 Dec 27 09:59 ..
+-rw-r--r--    1 root     root             7 Dec 15 11:44 arch
+drwxr-xr-x    2 root     root          4096 Dec 15 11:44 keys
+drwxr-xr-x    2 root     root          4096 Dec 15 11:44 protected_paths.d
+-rw-r--r--    1 root     root            83 Dec 15 11:44 repositories
+-rw-r--r--    1 root     root            74 Dec 27 09:59 world
+
+/lib/apk/db:
+total 36
+drwxr-xr-x    1 root     root          4096 Dec 27 09:59 .
+drwxr-xr-x    1 root     root          4096 Dec 15 11:44 ..
+-rw-r--r--    1 root     root         15170 Dec 27 09:59 installed
+-rw-------    1 root     root             0 Dec 27 09:59 lock
+-rw-r--r--    1 root     root          1924 Dec 27 09:59 scripts.tar.gz
+-rw-r--r--    1 root     root            95 Dec 27 09:59 triggers
+
+# rc-service --list 2>&1 | head -3
+/w/run.sh: eval: line 2: rc-service: not found
+
+# apk add -q openrc && rc-status 2>&1 | head; ls /etc/init.d | head -20
+Service 'hwdrivers' needs non existent service 'dev'
+Service 'machine-id' needs non existent service 'dev'
+ * Caching service dependencies ... [ ok ]
+Runlevel: default
+Dynamic Runlevel: hotplugged
+Dynamic Runlevel: needed/wanted
+Dynamic Runlevel: manual
+backlight
+binfmt
+bootmisc
+cgroups
+consolefont
+devfs
+dmesg
+firstboot
+fsck
+functions.sh
+hostname
+hwclock
+hwdrivers
+killprocs
+local
+localmount
+loopback
+machine-id
+modloop
+modules
+
+
+==== arch ====
+
+# sed -i 's/^#DisableSandbox.*//; s/^\[options\]$/[options]\nDisableSandbox/' /etc/pacman.conf; pacman -Sy
+:: Synchronizing package databases...
+ core downloading...
+ extra downloading...
+
+# pacman -Ss '^jq$'
+extra/jq 1.8.2-1
+    Command-line JSON processor
+
+# pacman -Si jq
+Repository      : extra
+Name            : jq
+Version         : 1.8.2-1
+Description     : Command-line JSON processor
+Architecture    : x86_64
+URL             : https://jqlang.github.io/jq/
+Licenses        : MIT
+Groups          : None
+Provides        : None
+Depends On      : glibc  oniguruma
+Optional Deps   : None
+Conflicts With  : None
+Replaces        : None
+Download Size   : 208.09 KiB
+Installed Size  : 480.87 KiB
+Packager        : Felix Yan <felixonmars@archlinux.org>
+Build Date      : Sat Jun 20 17:10:39 2026
+Validated By    : SHA-256 Sum  Signature
+
+
+# pacman -Syu --noconfirm > /tmp/up.log 2>&1; grep -E '^Packages|^Total|^Net' /tmp/up.log | cut -c1-150; tail -3 /tmp/up.log
+Total Download Size:    24.23 MiB
+Total Installed Size:  107.89 MiB
+Net Upgrade Size:        2.39 MiB
+(10/11) Arming ConditionNeedsUpdate...
+(11/11) Reloading system bus configuration...
+  Skipped: Current root is not booted.
+
+# pacman -S --noconfirm jq
+resolving dependencies...
+looking for conflicting packages...
+
+Package (2)      New Version  Net Change  Download Size
+
+extra/oniguruma  6.9.10-3       0.87 MiB       0.22 MiB
+extra/jq         1.8.2-1        0.47 MiB       0.20 MiB
+
+Total Download Size:   0.42 MiB
+Total Installed Size:  1.34 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+ oniguruma-6.9.10-3-x86_64 downloading...
+ jq-1.8.2-1-x86_64 downloading...
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+installing oniguruma...
+installing jq...
+:: Running post-transaction hooks...
+(1/1) Arming ConditionNeedsUpdate...
+
+# pacman -Qo /usr/bin/jq
+/usr/bin/jq is owned by jq 1.8.2-1
+
+# pacman -Ql jq
+jq /usr/
+jq /usr/bin/
+jq /usr/bin/jq
+jq /usr/include/
+jq /usr/include/jq.h
+jq /usr/include/jv.h
+jq /usr/lib/
+jq /usr/lib/libjq.so
+jq /usr/lib/libjq.so.1
+jq /usr/lib/libjq.so.1.0.4
+jq /usr/lib/pkgconfig/
+jq /usr/lib/pkgconfig/libjq.pc
+jq /usr/share/
+jq /usr/share/doc/
+jq /usr/share/doc/jq/
+jq /usr/share/doc/jq/AUTHORS
+jq /usr/share/doc/jq/COPYING
+jq /usr/share/doc/jq/NEWS.md
+jq /usr/share/doc/jq/README.md
+jq /usr/share/licenses/
+jq /usr/share/licenses/jq/
+jq /usr/share/licenses/jq/COPYING
+jq /usr/share/man/
+jq /usr/share/man/man1/
+jq /usr/share/man/man1/jq.1.gz
+
+# pacman -Qi jq
+Name            : jq
+Version         : 1.8.2-1
+Description     : Command-line JSON processor
+Architecture    : x86_64
+URL             : https://jqlang.github.io/jq/
+Licenses        : MIT
+Groups          : None
+Provides        : None
+Depends On      : glibc  oniguruma
+Optional Deps   : None
+Required By     : None
+Optional For    : None
+Conflicts With  : None
+Replaces        : None
+Installed Size  : 480.87 KiB
+Packager        : Felix Yan <felixonmars@archlinux.org>
+Build Date      : Sat Jun 20 17:10:39 2026
+Install Date    : Sun Dec 27 09:58:22 2026
+Install Reason  : Explicitly installed
+Install Script  : No
+Validated By    : Signature
+
+
+# pacman -Qkk jq
+warning: jq: /usr/share/doc (No such file or directory)
+warning: jq: /usr/share/man (No such file or directory)
+jq: 25 total files, 2 altered files
+
+# pacman -Fy; pacman -F dig
+:: Synchronizing package databases...
+ core downloading...
+ extra downloading...
+extra/apparmor 5.0.2-2
+    etc/apparmor.d/dig
+extra/bind 9.20.32-1
+    usr/bin/dig
+extra/epic4 2.10.11-4
+    usr/share/epic/script/dig
+extra/gstreamer-docs 1.28.10-2
+    usr/share/doc/gstreamer/html/assets/js/search/dig
+
+# pacman -Q | wc -l
+139
+
+# pacman -Rs --noconfirm jq
+checking dependencies...
+
+Package (2)  Old Version  Net Change
+
+oniguruma    6.9.10-3      -0.87 MiB
+jq           1.8.2-1       -0.47 MiB
+
+Total Removed Size:  1.34 MiB
+
+:: Do you want to remove these packages? [Y/n] 
+:: Processing package changes...
+removing jq...
+removing oniguruma...
+:: Running post-transaction hooks...
+(1/1) Arming ConditionNeedsUpdate...
+
+# tail -8 /var/log/pacman.log
+[2026-12-27T09:58:22+0000] [PACMAN] Running 'pacman -Fy'
+[2026-12-27T09:58:22+0000] [PACMAN] synchronizing package lists
+[2026-12-27T09:58:44+0000] [PACMAN] Running 'pacman -Rs --noconfirm jq'
+[2026-12-27T09:58:44+0000] [ALPM] transaction started
+[2026-12-27T09:58:44+0000] [ALPM] removed jq (1.8.2-1)
+[2026-12-27T09:58:44+0000] [ALPM] removed oniguruma (6.9.10-3)
+[2026-12-27T09:58:44+0000] [ALPM] transaction completed
+[2026-12-27T09:58:44+0000] [ALPM] running '35-systemd-update.hook'...
+
+# pacman -Qu | head -3; echo "exit $?"
+exit 0
+

@@ -1,0 +1,312 @@
+<Lesson machine>
+
+<Step>
+
+The station will soon get a second server, and it should have the same programs as gull. A colleague has sent you the list of the packages on the new server. You want to know which packages are still missing there.
+
+A <Term def="A program together with everything that belongs to it, in the form in which Debian distributes it.">package</Term> is the form in which Debian installs programs. You will learn more about packages in chapter 9. For now, you only need one command, which prints the names of all the packages on gull:
+
+```bash
+dpkg-query -W -f '${Package}\n'
+```
+
+The `comm` command compares two sorted lists line by line. With the option `-23`, it prints only the lines that are in the first list and not in the second one. `comm` expects the names of two files, but you have only one file, `new-server.txt`, and even this one is not sorted. You could save sorted copies of both lists first. Bash offers a shorter way:
+
+<Try>Go to the directory `~/redirect`, and run this command.</Try>
+
+```bash
+cd ~/redirect
+comm -23 <(dpkg-query -W -f '${Package}\n' | sort) \
+  <(sort new-server.txt)
+```
+
+In `<(…)` you write a command. Bash runs it, and `comm` can read its output as if it were a file. This is called <Term def="A form in bash that lets a program read the output of a command as if it were a file. You write it as <(command).">process substitution</Term>.
+
+<MachineAnswer compute="missing" hint="Count the lines that the command prints. You can also add | wc -l at the end." explain="These programs have to be installed on the new server. If you swap the two lists, you see the opposite: the packages that only the new server has.">
+
+How many packages of gull are missing on the new server?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## What the program really receives
+
+You can see how this works if you let `echo` print the argument instead of using it:
+
+```console
+learner@gull:~/redirect$ echo <(date)
+/dev/fd/63
+learner@gull:~/redirect$ cat <(date)
+Tue Dec 29 09:00:42 AM UTC 2026
+```
+
+Bash has replaced `<(date)` with a path. Behind this path is a pipe, and the `date` command writes into the other end of it. A program such as `cat` or `comm` opens the path like any other file and reads what comes out. So it does not notice that there is no real file.
+
+<Quiz>
+
+You want to compare the lines 1 to 5 of two files with `diff`. Which command is right?
+
+<Option feedback="$( ) inserts the text itself. diff would look for files whose names are the contents of these lines.">`diff $(head -n 5 a.txt) $(head -n 5 b.txt)`</Option>
+<Option feedback="A pipe has only one input, and diff ignores it here, because it needs two file names.">`head -n 5 a.txt b.txt | diff`</Option>
+<Option correct>`diff <(head -n 5 a.txt) <(head -n 5 b.txt)`</Option>
+
+<Explain>
+
+`$(…)` gives a program text, and `<(…)` gives it the name of a file. Use the second form when a program expects a file name, or when it has to read two outputs at the same time.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Two things to keep in mind">
+
+A pipe can be read only once, from the beginning to the end. A program that jumps back in a file or opens it twice does not work with `<(…)`.
+
+The program also does not learn whether the command inside failed. If you misspell a file name in `<(sort new-server.txt)`, you see a message from `sort`, but `comm` simply gets an empty list. In a script, check first that the files exist.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Several lines of text in one command
+
+Scripts often have to write several lines of text, for example a message or a file with settings. You could use one `echo` for each line, but there is a better form:
+
+<CommandParts
+  parts={[
+    { text: "cat" },
+    { text: "<<", label: "Here-document", note: "The two signs mean that the input of the command follows directly here, in the next lines." },
+    { text: "EOF", label: "End word", note: "The word that ends the text. You can choose any word. Many people use EOF, which stands for end of file." },
+  ]}
+/>
+
+<Try>Paste these four lines into the terminal.</Try>
+
+```bash
+cat <<EOF
+Dear $USER,
+today is $(date +%A).
+EOF
+```
+
+```console
+Dear learner,
+today is Tuesday.
+```
+
+This form is called a <Term def="Several lines of text inside a script or a command that become the standard input of a command.">here-document</Term>. Bash sends all the lines up to the end word to the standard input of `cat`, and `cat` prints them. The end word must be alone in its line, without a space in front of it.
+
+Bash has also replaced `$USER` and `$(date +%A)` in the text. This is useful for templates. To write the text into a file, add a redirection to the first line, for example `cat > letter.txt <<EOF`.
+
+</Step>
+
+<Step>
+
+## When the text should stay as it is
+
+Sometimes you do not want bash to replace anything. If your text is itself a script, for example, a `$` in it should stay a `$`. In this case, put quotation marks around the end word in the first line:
+
+```console
+learner@gull:~/redirect$ cat <<'EOF'
+> Dear $USER,
+> EOF
+Dear $USER,
+```
+
+<Quiz>
+
+A script should create a small second script in this way. What will be in the file `greet`?
+
+```bash
+name=Amara
+cat > greet <<EOF
+echo "Good morning, $name. It is $(date +%H:%M)."
+EOF
+```
+
+<Option feedback="This would be right with 'EOF' in quotation marks. Without them, bash replaces variables and commands in the text.">The line exactly as it is written here</Option>
+<Option correct>A line with `Amara` and with the time at which the file was created</Option>
+<Option feedback="Bash treats both in the same way. Without quotation marks around EOF, it replaces variables and also runs the commands in $( ).">A line with `Amara` and with `$(date +%H:%M)`</Option>
+
+<Explain>
+
+So `greet` will always show the same time. If it should show the current time whenever somebody runs it, the text has to stay as it is, and you need `<<'EOF'`.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="A file that belongs to root">
+
+Later you will often create files in `/etc` in this way. Your own shell may not write there, so a `>` does not work, even with `sudo` in front of `cat`. Use `tee` instead, as in <See item="permissions/root-and-sudo" />:
+
+```bash
+sudo tee /etc/motd <<'EOF'
+Welcome to gull, the weather station.
+EOF
+```
+
+`/etc/motd` is the message that gull prints after somebody has logged in.
+
+</Reveal>
+
+<Reveal label="Only one line">
+
+For a single line, there is a short form with three signs. It is called a here-string:
+
+```console
+learner@gull:~/redirect$ tr a-z A-Z <<< "storm warning"
+STORM WARNING
+```
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A descriptor of your own
+
+You know the three streams of every process: 0 is the standard input, 1 is the standard output, and 2 is the standard error. These numbers are file descriptors, and a process can have more of them. In <See item="bash/robust-scripts" />, you opened a descriptor with the number 9 for a lock.
+
+The command `exec` with a redirection changes the descriptors of your shell itself. This line opens the file `log` for writing and gives it the number 3:
+
+```bash
+exec 3> log
+```
+
+<Try>Run the line above, and look at the table of your shell. Then write something into the file with `echo "Started" >&3`.</Try>
+
+<FdTable pid="shell" gate />
+
+Now you can write to this file as often as you like. `>&3` means "send the output to the descriptor 3". The file stays open between the commands, so the second line does not overwrite the first one:
+
+```console
+learner@gull:~/redirect$ echo "Finished" >&3
+learner@gull:~/redirect$ cat log
+Started
+Finished
+```
+
+When you do not need it any more, close it:
+
+```bash
+exec 3>&-
+```
+
+<Reveal label="A log of everything that a script prints">
+
+Put this line at the beginning of a script. After that, all its output and all its messages appear on the screen and are also added to a file:
+
+```bash
+exec > >(tee -a ~/script.log) 2>&1
+```
+
+`>(…)` is the opposite of `<(…)`: bash gives you a path into which you can write, and the command in the parentheses reads it.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The loop that stopped too early
+
+The script `send-all` should send the weather report to five stations. It reads their names from the file `stations.txt`, one after the other:
+
+```console
+learner@gull:~/redirect$ cat send-all
+#!/bin/bash
+# Sends the weather report to all stations in the list.
+cd ~/redirect || exit 1
+while read -r station; do
+  ./deliver "$station"
+done < stations.txt
+learner@gull:~/redirect$ wc -l stations.txt
+5 stations.txt
+```
+
+The script `deliver` is only an example here. It takes the place of a command such as `ssh`, which would connect to the station.
+
+<MachineAnswer compute="sent" hint="Start the script with ./send-all and count the lines that it prints." explain="The loop is correct, and there was no error message. The reason is that `deliver` and `read` share the same standard input. `read` took the first line of the list. Then `deliver` read its standard input until the end, and so it swallowed the four other names. When `read` wanted the next line, nothing was left.">
+
+To how many stations does the script really send the report?
+
+</MachineAnswer>
+
+This happens to many people when they use `ssh` in a loop for the first time, because `ssh` reads its standard input too. `ffmpeg` and some other programs do the same.
+
+</Step>
+
+<Step>
+
+## Your turn: reach all the stations
+
+<TaskCheck lab="send">
+
+Change the script `~/redirect/send-all` so that it sends the report to all the stations in the list. Do not change `deliver`, because you could not change `ssh` either.
+
+</TaskCheck>
+
+There are two good solutions. You can give the list a descriptor of its own, so that it is separate from the standard input. For this, `read` has the option `-u`: with `-u 3`, it reads from the descriptor 3. Or you can give `deliver` another, empty input. The file `/dev/null` is always empty.
+
+<Hints>
+
+<Hint>For the first solution, you have to change two lines: the one with `read`, and the one with `done`. In the second line, a number in front of the `<` says which descriptor you mean.</Hint>
+
+<Hint>For the second solution, only the line with `./deliver` changes. Redirect its input with `< /dev/null`.</Hint>
+
+<Hint>
+
+This is the script with the first solution. The list arrives on the descriptor 3, so `deliver` cannot take anything from it.
+
+```bash
+#!/bin/bash
+# Sends the weather report to all stations in the list.
+cd ~/redirect || exit 1
+while read -r -u 3 station; do
+  ./deliver "$station"
+done 3< stations.txt
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You want to see which lines are different in the settings of two servers. The order of the lines does not matter. Which command does this without leaving any files behind?
+
+<Option feedback="This works, but afterwards there are two new files in your directory.">`sort a.conf > a; sort b.conf > b; diff a b`</Option>
+<Option correct>`diff <(sort a.conf) <(sort b.conf)`</Option>
+<Option feedback="Here, diff would receive the contents of the files as arguments, and not two file names.">`diff "$(sort a.conf)" "$(sort b.conf)"`</Option>
+
+<Explain>
+
+This is one of the most useful forms for an administrator. With `ssh` instead of `sort`, you can even compare files on two computers directly, as you will see in chapter 12.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `<(command)` gives a program the output of a command under the name of a file. Use it to compare two outputs.
+- `<<EOF` sends the following lines to a command. Bash replaces variables in them. With `<<'EOF'`, the text stays as it is.
+- `exec 3> file` opens a descriptor of your own, `>&3` writes to it, and `exec 3>&-` closes it.
+- A command inside a `while read` loop can swallow the rest of the list. Read the list with `read -u 3` and `done 3< file`, or give the command the input `< /dev/null`.
+
+</Recap>
+
+</Step>
+
+</Lesson>

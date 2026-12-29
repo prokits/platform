@@ -1,0 +1,339 @@
+<Lesson machine>
+
+<Step>
+
+Tomas is testing a new program for the tides. The program runs on gull, but it should not disturb the station. So Tomas has started it in a small box of its own. Such a box is usually called a container. Its first process has the name `tide-box`:
+
+```console
+learner@gull:~$ hostname
+gull
+learner@gull:~$ P=$(pgrep -x tide-box)
+learner@gull:~$ sudo nsenter -t $P -u hostname
+tidepool
+```
+
+The first command asks for the name of the computer, and the answer is `gull`. The last command asks the same question from inside the box, and the answer is `tidepool`. You will learn later in this lesson how `nsenter` works.
+
+<Quiz>
+
+How many Linux kernels are running on gull at the moment?
+
+<Option feedback="A virtual machine has a kernel of its own. This box is not a virtual machine.">Two, one for gull and one for the box</Option>
+<Option correct>One, and it gives different answers to different processes</Option>
+<Option feedback="The program does not need its own kernel, but it needs one. Without a kernel, it could not open a file or use the network.">One, but the program in the box does not use it</Option>
+
+<Explain>
+
+The program of Tomas is a normal process, and `ps` on gull shows it. It uses the same kernel as all other processes. But when it asks for the name of the computer, the kernel looks into another table.
+
+</Explain>
+
+</Quiz>
+
+This is the main idea behind containers. In this chapter, you build one yourself.
+
+</Step>
+
+<Step>
+
+## Which table does a process use?
+
+Some answers of the kernel depend on the process that asks. For example: what is the name of this computer? Which processes are running? Which network cards are there? The kernel keeps the answers in tables, and such a table is called a **namespace**.
+
+At the start of the computer, there is one namespace of each kind, and all processes use it. You find the namespaces of a process in the directory `/proc/PID/ns`. Compare your shell with the process in the box:
+
+```console
+learner@gull:~$ readlink /proc/$$/ns/uts
+uts:[4026531838]
+learner@gull:~$ sudo readlink /proc/$P/ns/uts
+uts:[4026532139]
+```
+
+`uts` is the kind of the namespace that contains the name of the computer. The number in brackets is the number of the table. The two numbers are different, so the two processes use different tables. If the numbers were the same, both would get the same answers.
+
+A new process uses the same namespaces as its parent. This is the reason why nearly all processes on gull share the first ones.
+
+<Quiz>
+
+You start `sleep 100` in your shell. Which number does `/proc/PID/ns/uts` of the `sleep` process contain?
+
+<Option feedback="A new namespace is only created if a program asks for it.">A new number, because it is a new process</Option>
+<Option correct>`4026531838`, the same number as your shell</Option>
+<Option feedback="This is the namespace of the box. Your shell does not use it, so its child does not use it either.">`4026532139`</Option>
+
+<Explain>
+
+`sleep` is a child of your shell, and it uses the namespaces of its parent. You can see the parent of each process with `ps -ef`, in the column `PPID`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The namespaces on gull
+
+The command `sudo lsns` lists all namespaces. The same information is in this picture, which reads it from your machine every few seconds. Each frame is one namespace, and the processes that use it are inside. The buttons at the top select the kind of namespace.
+
+<NamespaceView kind="net" gate />
+
+Select the process of the box and look at its details. Then look at the other kinds. You will find some old friends: `station-collect` has a network of its own. This comes from the line `PrivateNetwork=yes`, which you wrote in <See item="systemd/service-sandboxing" />. So systemd uses namespaces too.
+
+</Step>
+
+<Step>
+
+## Give a process its own name for the computer
+
+The command `unshare` creates new namespaces, and then starts a program in them. The options select the kinds. With `--uts`, you get a new namespace for the name of the computer.
+
+<CommandParts
+  parts={[
+    { text: "sudo" },
+    { text: "unshare", label: "Program", note: "It stops sharing a namespace with its parent. Only root may do this." },
+    { text: "--uts", label: "Kind", note: "The name of the computer. UTS stands for Unix Time-sharing System, which is an old name from the source code." },
+    { text: 'sh -c "hostname box; hostname"', label: "What runs inside", note: "A small shell that changes the name to `box`, and then prints the name." },
+  ]}
+/>
+
+<Quiz>
+
+You run this command, and after that you run `hostname` in your own shell. What do the two commands print?
+
+<Option feedback="Your own shell still uses the old table, and nobody has changed this table.">`box` and `box`</Option>
+<Option correct>`box` and `gull`</Option>
+<Option feedback="The small shell is allowed to change the name, because it runs as root.">`gull` and `gull`</Option>
+
+<Explain>
+
+The new namespace begins as a copy of the old one, so the name in it is `gull` at first. The small shell changes the name in the copy. The table of gull stays as it was. When the small shell ends, nobody uses the new table any more, and the kernel deletes it.
+
+</Explain>
+
+</Quiz>
+
+Behind this are only two system calls. `strace` shows them:
+
+```console
+learner@gull:~$ sudo strace -f \
+    -e trace=unshare,sethostname \
+    unshare --uts hostname box
+unshare(CLONE_NEWUTS)                   = 0
+sethostname("box", 3)                   = 0
+```
+
+</Step>
+
+<Step>
+
+## Give a process its own process numbers
+
+With the option `--pid`, the program gets a new list of processes, which is empty at first. So its first process has the number 1. Two more options belong to it:
+
+- `--fork` starts the program as a child of `unshare`. This is necessary because a running process cannot change its own number.
+- `--mount-proc` gives the box its own directory `/proc`.
+
+```console
+learner@gull:~$ sudo unshare --pid --fork \
+    --mount-proc ps -ef
+UID        PID  PPID  C STIME TTY          TIME CMD
+root         1     0 99 09:00 pts/0    00:00:00 ps -ef
+```
+
+`ps` sees only one process, and this is `ps` itself.
+
+<Quiz>
+
+You leave out `--mount-proc`. Then `ps -ef` shows all the processes of gull again. Why?
+
+<Option correct>`ps` reads the directory `/proc`, and this is still the one of gull</Option>
+<Option feedback="The option --pid is still there, so the namespace is new.">Without this option, the box has no new list of processes</Option>
+<Option feedback="ps would also show all processes if a normal user ran it.">`ps` runs as root, and root may see everything</Option>
+
+<Explain>
+
+`ps` does not ask the kernel directly. It reads the files in `/proc`, as you know from <See item="processes/process-basics" />. The box has a new list of processes, but the old `/proc` is still mounted. A namespace does not hide anything that you can still reach in another way.
+
+</Explain>
+
+</Quiz>
+
+From the outside, a process in a box is a normal process with a normal number. The kernel knows both numbers:
+
+```console
+learner@gull:~$ grep NSpid /proc/$P/status
+NSpid:	814	1
+```
+
+On gull, `tide-box` has the number 814. In its own box, it has the number 1.
+
+</Step>
+
+<Step>
+
+## The whole picture in a video
+
+The video shows what you have done so far, and then continues with files, the network and limits. You build these parts in the next lessons.
+
+<Video src="/media/video/linux-namespaces.mp4" poster="/media/video/linux-namespaces.jpg" caption="One kernel, several views of it. The video has no sound and takes 110 seconds." label="Three processes ask the kernel for the name of the computer, for the list of processes and for the network card. All of them get the same answers, because they use the same tables. Then station-api is started with its own table for the name, and the kernel tells it the name box. With its own list of processes, it is process 1 inside and process 865 on gull. With its own mount table, it uses /srv/box as its root directory. A virtual cable connects its network to a bridge on gull. A control group limits its memory, its processor time and its number of processes. A virtual machine runs a kernel of its own, but a container asks the kernel of gull directly." />
+
+</Step>
+
+<Step>
+
+## Look into a box from outside
+
+The command `nsenter` is the opposite of `unshare`. It does not create a namespace. It starts a program in the namespaces of a process that is already running. The option `-t` stands for target and names this process. The other options select the kinds:
+
+| Option | What the program sees |
+|---|---|
+| `-u` | The name of the computer |
+| `-p` | The list of processes |
+| `-m` | The mounted filesystems |
+| `-n` | The network |
+| `-a` | All of them |
+
+This is useful in practice. Many containers do not contain programs such as `ss` or `ping`. With `-n` alone, you use the programs of gull, but they see the network of the box.
+
+<MachineAnswer compute="port" unit="" tolerance={0} hint="Run `ss -tln` on gull first. The port is not in this list. Then run the same command with `sudo nsenter -t $P -n` in front of it.">
+
+The program of Tomas waits for connections. On which port?
+
+</MachineAnswer>
+
+Nobody can reach this port from gull or from the internet, because the network of the box has no connection to gull. You build such a connection in the lesson after the next one.
+
+</Step>
+
+<Step>
+
+## The first process has special rules
+
+In your home directory, there is a small script, `box.sh`. It should become the first process of your own box:
+
+```bash
+#!/bin/sh
+# The first process of my box.
+hostname box
+while true; do
+  sleep 1
+done
+```
+
+Start it in the background, and then ask it to end with `kill`:
+
+```bash
+sudo unshare --uts --pid --fork --mount-proc ~/box.sh &
+B=$(pgrep -x box.sh)
+sudo kill $B
+pgrep -x box.sh
+```
+
+The last command still prints a number. The process has not ended.
+
+You know the reason from process 1 of gull. If systemd ended, the whole computer would stop. So the kernel protects process 1: a signal only reaches it if it has a **handler** for this signal. This rule is also valid for the first process of every box. {/* F-L87 */}
+
+In a script, `trap` creates such a handler, as you know from <See item="bash/robust-scripts" />. The signal `KILL` always works if it comes from outside:
+
+```bash
+sudo kill -9 $B
+```
+
+<Quiz>
+
+You stop a Docker container with `docker stop`. It takes ten seconds, although the program inside has nothing to do. What is probably the reason?
+
+<Option feedback="Ten seconds is a very long time for a computer. Removing a container takes less than one second.">Docker has to delete the files of the container</Option>
+<Option correct>The program is process 1 of the container and has no handler for `TERM`. After ten seconds, Docker sends `KILL`</Option>
+<Option feedback="The kernel delivers a signal immediately, also into a box.">Signals need more time to reach a container</Option>
+
+<Explain>
+
+`docker stop` sends `TERM` and waits for ten seconds. Many programs rely on the default behaviour, which means that `TERM` ends them. For process 1, there is no default behaviour. This is one of the most common problems with containers, and now you know its cause.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Start your own box
+
+Now build a box that behaves well. Add one line to `~/box.sh`, so that the script ends when it receives the signal `TERM`. Then start the box again in the background.
+
+<TaskCheck
+  check="box"
+  explain="Your box has its own name and its own list of processes, and it ends when somebody asks it to. Try it: with sudo kill and the number from pgrep -x box.sh, it disappears after about one second."
+>
+
+A box with the name `box` is running. `~/box.sh` is its process number 1, a `ps` in the box would show only the processes of the box, and the signal `TERM` ends it. gull still has its own name.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The line begins with `trap`. After it, write the command that should run, in quotation marks, and then the name of the signal. The command `exit 0` ends a script.</Hint>
+<Hint>Add the line `trap "exit 0" TERM` below the line with `hostname box`. If an old box is still running, end it with `sudo kill -9 $(pgrep -x box.sh)`.</Hint>
+<Hint>Start the box with `sudo unshare --uts --pid --fork --mount-proc ~/box.sh &`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Boxes without root, and all the kinds
+
+Until now, you have used `sudo` for every box. There is one kind of namespace that a normal user may create: the **user namespace**. In it, you have the number 0, so you are root there:
+
+```console
+learner@gull:~$ unshare --user --map-root-user bash
+root@gull:~# id
+uid=0(root) gid=0(root) groups=0(root),65534(nogroup)
+root@gull:~# touch /etc/x
+touch: cannot touch '/etc/x': Permission denied
+root@gull:~# exit
+```
+
+But for the files of gull, you are still `learner`. You are only root for the things that belong to your own namespaces. If you add `--uts`, for example, you may change the name in your own table. In this way, a user can start containers without any special rights. This is called "rootless".
+
+There are eight kinds of namespaces. They were added to Linux one after the other, over 18 years. {/* F-L42, F-L86 */}
+
+| Kind | What it contains | Since |
+|---|---|---|
+| Mount | Mounted filesystems | 2002 |
+| UTS | Name of the computer | 2006 |
+| IPC | Shared memory between processes | 2006 |
+| PID | Process numbers | 2008 |
+| Network | Network cards, addresses, firewall | 2008 |
+| User | User numbers and rights | 2013 |
+| Cgroup | View of the control groups | 2016 |
+| Time | Time since the start | 2020 |
+
+Nobody has ever planned "the container" as one function of the kernel. A container is only a process that has its own table of several kinds.
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- A namespace is a table that the kernel uses to answer the questions of a process. Processes with different tables get different answers.
+- `unshare` starts a program in new namespaces. `nsenter` starts a program in the namespaces of a running process. `lsns` lists all of them.
+- For new process numbers, use `--pid --fork --mount-proc` together.
+- The first process of a box only receives signals for which it has a handler. Give it one for `TERM`.
+- A namespace changes what a process can see. It does not limit how much memory or processor time the process uses.
+
+</Recap>
+
+The last point is a problem: a program in your box could still use all the memory of gull. In the next lesson, you give it limits.
+
+</Step>
+
+</Lesson>

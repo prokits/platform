@@ -1,0 +1,172 @@
+import { BackupPlan } from "./plan";
+import { TwoNumbers } from "./two-numbers";
+
+<Article>
+
+A **backup** is a copy of your data that you make for the day when something goes wrong. Everybody knows that backups are important, and nearly every company has some. But when the bad day comes, a surprising number of these backups do not work.
+
+In this chapter, you will build a good backup for gull. Before you start, this article looks at some real cases in which the backup failed. You will see that the technology was hardly ever the problem. In most cases, somebody had forgotten to ask one simple question. At the end of the article, you will have a short list of these questions.
+
+## A deleted database at GitLab
+
+GitLab.com is a website where programmers store their projects. On 31 January 2017, a Tuesday, one of its administrators wanted to finish work. It was about eleven o'clock in the evening. But then there was a problem with the database, and they stayed to repair it. {/* F-A105 */}
+
+GitLab had two database servers. The first one, `db1`, contained the projects, comments and accounts of all users. The second one, `db2`, received every change from the first one, so that it could take over if `db1` broke. That evening, `db2` had stopped receiving the changes. To start the copying again, its data directory had to be empty. So the administrator typed the command that deletes everything in this directory. {/* F-A21 */}
+
+After one or two seconds, they saw that the command was running on the wrong server. It was `db1`. They stopped it at once, but about 300 GB of data had been there before, and only 4.5 GB were left. {/* F-A105 */}
+
+This kind of mistake happens to everybody who works with several servers. The command is right, but it is typed into the wrong window. So look at the name in your prompt before you delete anything. GitLab later changed its prompt so that you can see more clearly on which server you are. {/* F-A98 */}
+
+The mistake itself was not the worst part. GitLab had backups, and there were even five different kinds.
+
+### Why none of the five backups helped
+
+The administrators went through them one after the other: {/* F-A21, F-A105 */}
+
+1. **A daily copy of the database.** A program called `pg_dump` should write the whole database into a file each day. But the program was from an older version than the database. It noticed this, printed an error message and stopped. The files were there, but they contained only a few bytes.
+2. **A second copy of these files at Amazon.** The directory was empty. Old files were deleted there automatically, and no new ones had arrived for a long time.
+3. **Daily snapshots of the disks.** A **snapshot** is a copy that shows how a disk looked at one moment. They were turned on for other servers, but not for the database. Everybody had thought that the other backups were good enough.
+4. **The second database server.** It was the one that had caused the problem, and it had been emptied on purpose.
+5. **A daily snapshot of the database for tests.** This one worked. It was only made so that the programmers could test new functions with real data. Nobody had thought of it as a backup.
+
+During the whole night, GitLab wrote down everything in a public document. There, the administrators came to this conclusion: {/* F-A105 */}
+
+> So in other words, out of five backup/replication techniques deployed none are working reliably or set up in the first place. We ended up restoring a six-hour-old backup.
+
+How could the daily copy fail for so long without anybody noticing it? In fact, the server had sent an email about it every time. But the mail server that should receive these emails did not accept them, because a signature was missing. "This means we were never aware of the backups failing, until it was too late", wrote GitLab. {/* F-A21 */}
+
+And why was there a backup that was six hours old? This was luck. In the afternoon, somebody had needed new test data and had made an extra snapshot by hand. It was the same person who deleted the directory a few hours later. {/* F-A105, F-A21 */}
+
+## Two numbers for every backup
+
+This picture shows how much GitLab lost, and how long it took until the website worked again. Compare the two lines. The second one shows what would have happened without the lucky snapshot from the afternoon:
+
+<TwoNumbers />
+
+**The orange part is the work that is lost.** It begins at the last good copy and ends at the accident. Everything that the users did in this time is gone. At GitLab, this was about 5,000 projects, 5,000 comments and 700 new accounts. {/* F-A21 */} The highest loss that you want to accept is called the <Term def="Recovery point objective. It says how much work you accept to lose. It is measured in time, for example: at most 24 hours.">RPO</Term>. If you make a copy more often, you lose less.
+
+**The blue part is the time that you need to get everything back.** At GitLab, it took 18 hours, because the good snapshot was on the slow disks of the test system. {/* F-A98 */} The longest time that you want to accept is called the <Term def="Recovery time objective. It says how long it may take until everything works again, for example: at most 4 hours.">RTO</Term>. It depends on where the copy is and how quickly you can read it.
+
+You will find these two words in many contracts. It is important to decide about both numbers before something happens. On the bad day, you cannot change them any more.
+
+Why had nobody noticed that the backups did not work? GitLab asked this question again and again, until it found the deepest reason. It was not a technical one. Nobody was responsible: "there was no ownership, as a result nobody was responsible for testing this procedure". {/* F-A98 */} So one of the improvements was that one person now has this task. {/* F-A98 */}
+
+## The film that was only nearly complete
+
+The next story is from 1998. The film studio Pixar was working on *Toy Story 2*. Oren Jacob, who worked there, told it fourteen years later, and other people remember some details differently. {/* F-A106, F-A22 */}
+
+One day, he and two colleagues looked into the directory of one of the characters. Each time they looked, it contained fewer files. Somewhere, somebody had run the command `rm -r -f *`, which deletes everything without asking, in the wrong directory. They called the people in the server room, and these pulled out the plug of the server. But 90% of the film was already gone.
+
+At first, nobody was very worried, because there were backups on tape. After two days, all the files were back. To be sure, they produced about 2,000 test pictures, one from each part of the film. All of them looked good, and everybody continued to work.
+
+One week later, they noticed that something was wrong. Some files were missing, and others were much older than they should be. The backup program could not write files larger than 4 GB, so a part of the film had never been on the tapes. The program had wanted to write this into its log. But the log was on a disk that was completely full, so the log was empty.
+
+Now they had a difficult problem:
+
+> If only 10 percent of the show is not on the tape, which 10 percent? I don't know.
+
+If you have no backup, you lose your data. If your backup is nearly complete and you do not know it, you also lose all the work that you do afterwards.
+
+Then one of the colleagues, Galyn Susman, remembered something. She had been working from home since the birth of her child, and she had a complete copy of the film on a computer there. It was two weeks old. They drove to her house, wrapped the computer in blankets, and brought it to the studio on the back seat with a seat belt around it. After that, people compared 30,000 files by hand, from Friday until Monday morning. {/* F-A106 */}
+
+So the film was saved by a copy in a different house. Nobody had planned this copy as a backup, just like the snapshot at GitLab.
+
+## Two copies in the same building
+
+In March 2021, there was a fire in a data centre in Strasbourg. It belonged to OVH, a large French company that rents out servers. One building burned down completely. Everything that was stored there was lost, the data of the customers and also their backups. {/* F-A99 */}
+
+Some of the customers had been careful. They had thought that their backup was in a different place: {/* F-A107 */}
+
+- **Bati Courtage** had paid for a backup. The contract said that it was separated from the server. But in fact, both were in the same building.
+- **Bluepad** had rented the server in a place with the name SBG1 and had stored the backup in a place with the name SBG2. After the fire, OVH said that both were in the same building.
+
+Two years later, a court decided that OVH had to pay money to both of them. {/* F-A107 */} But the data did not come back.
+
+This can also happen to a government. In September 2025, a battery started to burn in a data centre in South Korea, where more than a third of the government's systems were running. All 647 systems in the building had to be turned off. There was a second data centre for such a case, but it was only ready for a small part of them. {/* F-A101 */}
+
+So a different name does not mean a different place. If somebody sells you a backup, ask for the address of the building.
+
+## Two copies with the same password
+
+The company Code Spaces stored the source code of other people. In June 2014, somebody got the password of its account at Amazon and demanded money. The company tried to lock the attacker out. But the attacker was still logged in and began to delete everything. {/* F-A100 */}
+
+Code Spaces had copies, and it had backups. "But those were all apparently controllable from the same panel", as one report says. So the attacker could delete the backups with the same account. After seven years, this was the end of the company. {/* F-A100 */}
+
+Today, such attacks are very common. The attacker encrypts your files and demands money for them. If you have a good backup, you do not have to pay. So the attacker looks for the backup first and deletes it. For every copy, you should therefore ask: who can delete it, and what do they need for that?
+
+## Build a backup for gull
+
+This scene shows gull at the station. At the moment, the readings are stored on its disk, and seven older copies, so-called archives, are stored on the same disk. Below, there are six accidents that could happen. Click on each of them to see what would be left.
+
+<Try>Turn on more copies until all six accidents have a good ending. Then turn off everything that is not necessary. How few parts do you need?</Try>
+
+{/* F-A21, F-A99, F-A100 */}
+<BackupPlan />
+
+Three parts are enough:
+
+1. Snapshots in a different building.
+2. A key that lets gull add new snapshots, but not delete old ones.
+3. A message to somebody if the backup fails.
+
+Only the first of these three is a copy. The other two are rules, and they are just as important.
+
+The other parts are still useful, but for different reasons. The second disk is called a **RAID**, and you know it from <See item="storage/raid" />. If one disk breaks, gull continues to work without a pause. But if you delete a file, it is deleted on both disks at the same moment. So a RAID is not a backup. The copy on desk is useful too, because you can get your files back very quickly. But every mistake on gull is also on desk after the next night.
+
+There is one thing that this scene does not show. In it, only one accident happens at a time. In real life, two things can go wrong together. GitLab had five kinds of backups, and it nearly was not enough.
+
+## The rule of 3-2-1
+
+If you read about backups, you will often find the rule "3-2-1". The American government explains it like this: {/* F-A97 */}
+
+> 3 - Keep 3 copies of any important file: 1 primary and 2 backups.
+>
+> 2 - Keep the files on 2 different media types to protect against different types of hazards.
+>
+> 1 - Store 1 copy offsite (e.g., outside your home or business facility).
+
+"Offsite" means in a different place. The rule comes from a book for photographers. {/* F-A97 */} It is a good rule, and it would have helped the customers in Strasbourg. But look at the other stories again. The rule does not contain these three questions:
+
+- **Has somebody tried to get the data back?** GitLab had more than three copies in its plan, but nobody had ever tested them.
+- **Does somebody notice when the backup fails?** At GitLab, the emails were not accepted. At Pixar, the log was empty.
+- **Who can delete the copies?** At Code Spaces, one account was enough for everything.
+
+If you add these three questions to the rule, you have a good test for every backup.
+
+## What GitLab and Pixar did well
+
+It is also worth looking at how both companies treated the people who had made the mistake.
+
+GitLab wrote about its problem in public while it was still happening, and about 5,000 people watched the repair in a live video. The administrator had even written their own name into the public notes. In the final report, GitLab left the name out, because other people may not want to see their name there. {/* F-A98 */} At Pixar, all people in the building got an email about ten minutes after the accident. Nobody lost their job. {/* F-A106 */}
+
+This is kind, and it is also practical. If people are afraid of losing their job, they try to hide a mistake at first. Then valuable time is lost.
+
+GitLab did not forbid the command `rm` after this night. It described a different aim, and this is also the aim of this chapter: {/* F-A98 */}
+
+> An ideal environment is one in which you can make mistakes but easily and quickly recover from them with minimal to no impact.
+
+## How good is the backup of gull?
+
+<Callout tone="tip" title="Try it on gull">
+
+The readings of the station are in the directory `/var/lib/station`. The backups are in `/var/backups/station`. The command `df -h` shows on which disk a directory is stored. Ask it about both:
+
+```bash
+df -h /var/lib/station /var/backups/station
+```
+
+Compare the first column of the two lines.
+
+<Terminal />
+
+</Callout>
+
+Both directories are on the same disk. If this disk breaks tonight, the readings are lost, and all seven backups are lost with them. This is what you will do about it in this chapter:
+
+- **You will test whether you can get the data back.** In <See item="backups/tar-and-rsync" start />, you will see what an archive can lose without telling you. In <See item="backups/restore" />, you will delete things and get them back.
+- **You will protect the copies.** In <See item="backups/restic" start />, you will store encrypted copies on desk, and you will decide what the key of gull may do there.
+- **You will find out when a backup fails.** In <See item="backups/scheduled-backups" start />, the backup runs every night. You will not wait for a message about an error, because this message may get lost. You will check every night that there is a new copy.
+
+<Sources ids={["F-A105", "F-A21", "F-A98", "F-A106", "F-A22", "F-A99", "F-A107", "F-A101", "F-A100", "F-A97"]} />
+
+</Article>

@@ -1,0 +1,275 @@
+import { Averages } from "./averages";
+
+<Lesson machine>
+
+<Step>
+
+Somebody calls you and says: "The server is slow today." This is not a fault that you can repair. First you have to find out what "slow" means, and for this you need a number. `curl` can measure how long an answer takes:
+
+```console
+learner@gull:~$ curl -s -o /dev/null \
+  -w '%{time_total}\n' http://127.0.0.1:8080/latest
+0.005486
+```
+
+The option `-o /dev/null` throws the answer away, and `-w '%{time_total}\n'` prints the time in seconds. So the API needs about 5 milliseconds.
+
+<Quiz>
+
+Is this slow or fast? What do you need to decide this?
+
+<Option feedback="A faster computer gives you other numbers. But they do not tell you whether gull behaves differently today.">The same measurement on a faster computer</Option>
+<Option correct>The same measurement on a day when everything was fine</Option>
+<Option feedback="The load average is a useful number, but it does not tell you how long an answer normally takes.">The load average of gull</Option>
+
+<Explain>
+
+A number is only useful if you can compare it with another one. So measure your servers when everything is fine, and write the numbers down with the date. On the day of the phone call, you repeat the same commands and see immediately what has changed.
+
+</Explain>
+
+</Quiz>
+
+In this chapter, you learn how to find the reason when a computer is slow. This lesson shows you a method that works for every kind of problem.
+
+</Step>
+
+<Step>
+
+## Three questions for every resource
+
+Many people begin with the tool that they know best. They look until they see something strange, and then they change it. Sometimes this works, but often it only takes time.
+
+A better way is a checklist. Brendan Gregg, an expert for performance, described it in 2012 and called it the **USE method**. {/* F-A34 */} The word "use" consists of the first letters of three questions:
+
+| Letter | Question |
+|---|---|
+| **U**tilisation | How busy is it? |
+| **S**aturation | Is work waiting for it? |
+| **E**rrors | Has something gone wrong? |
+
+You ask these questions for each **resource** of the computer: the processor, the memory, the disks and the network. In this way, you do not forget anything. And if a resource has three good answers, you do not have to think about it any more.
+
+The first two questions are easy to confuse. Think of a ferry with 100 places. If 100 people are on it, its utilisation is 100%, and this is fine as long as nobody else wants to come. If 40 more people are waiting at the harbour, the ferry is also saturated. Only these 40 people have a problem.
+
+<Quiz>
+
+The processor of a server has been 100% busy for an hour, and no process has to wait for it. Is this a problem?
+
+<Option feedback="A high utilisation alone does not make anything slower. It only means that the processor is used well.">Yes, because 100% is too much</Option>
+<Option correct>No, because all processes get as much time as they need</Option>
+<Option feedback="An error would be a message from the hardware, for example about a processor that is too hot.">Yes, because this is an error</Option>
+
+<Explain>
+
+A computer that calculates something for an hour should use its whole processor. It becomes a problem when other processes have to wait. So look at the saturation before you say that a resource is too small.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The checklist for gull
+
+This table asks all twelve questions. Press "Measure", and it reads the values from your machine. Then select a cell to see where the number comes from, and which command shows you the same.
+
+<UseChecklist gate />
+
+At the moment, gull has almost nothing to do, so the table should not show a problem. This is what a healthy computer looks like.
+
+</Step>
+
+<Step>
+
+## The first minute at a slow computer
+
+In practice, you do not have such a table, but a few commands. The most useful one is `vmstat`. The number 1 means that it prints a new line every second:
+
+<AnnotatedOutput
+  command="vmstat 1"
+  output={`procs -----memory---- [...] -----cpu-----
+ r  b   swpd   free  [...]  us sy id wa
+ 0  0      0 105884  [...]   5  6 87  2
+ «r:0»  «b:0»      0 «free:105884»  [...]   «us:0  0» «id:100»  «wa:0»`}
+  parts={{
+    r: { label: "Running", note: "How many processes want the processor now. If this number is higher than the number of processors, some of them are waiting." },
+    b: { label: "Blocked", note: "How many processes are waiting for a disk." },
+    free: { label: "Free memory", note: "In kB. A small number is normal, because Linux uses free memory for the page cache." },
+    us: { label: "Working", note: "How much of the time the processor worked: `us` for programs, and `sy` for the kernel." },
+    id: { label: "Idle", note: "How much of the time the processor had nothing to do." },
+    wa: { label: "Waiting for a disk", note: "The processor had nothing to do, but at least one process was waiting for a disk." },
+  }}
+/>
+
+The first line is different: it is the average since the computer was started. So ignore it, and look at the lines after it.
+
+These four commands answer most of the questions in the first minute:
+
+- `uptime` shows whether the load is rising or falling.
+- `vmstat 1` shows whether processes are waiting, and for what.
+- `iostat -dxys 1` shows how busy each disk is.
+- `pidstat 1` shows which processes use the processor.
+
+</Step>
+
+<Step>
+
+## Case 1: "Everything takes longer today"
+
+In your home directory, there is a small program that makes gull slow. It knows three different problems. Start the first one, and wait for about ten seconds:
+
+```bash
+sudo ~/case 1
+```
+
+Now use the checklist, or `vmstat 1`, which you can end with Ctrl+C. Do not look for a guilty process yet. Find the resource first.
+
+<UseChecklist />
+
+<Quiz>
+
+Which resource has a problem, and how do you know it?
+
+<Option correct>The processor. It is 100% busy, and about three processes want it at the same time</Option>
+<Option feedback="Look at the column free or available. There is still enough memory, and nothing is swapped.">The memory. Nearly all of it is used</Option>
+<Option feedback="The disks have almost nothing to do. The columns b and wa of vmstat are 0.">The disk. Several processes are waiting for it</Option>
+
+<Explain>
+
+In `vmstat`, the column `r` shows 3 and `id` shows 0. gull has only one processor, so there is always somebody who has to wait. Now you can ask who it is. `pidstat 2 1` shows three processes with the name `forecast`. Each of them gets about a third of the processor, and `%wait` says that it waits for the rest of the time.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Case 2: "Saving a file takes half a second"
+
+The second problem needs a few seconds until it starts. Wait until the message "Case 2 has started" appears, and then for ten more seconds:
+
+```bash
+sudo ~/case 2
+```
+
+Look at the checklist again, and also at `uptime` and `vmstat 1`:
+
+<UseChecklist />
+
+<Quiz>
+
+The load average rises and rises, but the processor does nearly nothing. How is this possible?
+
+<Option feedback="The load average is the average of the last minutes, but it rises here. So something is happening now.">The load average still shows the processes of case 1</Option>
+<Option correct>On Linux, the load average also counts the processes that wait for a disk</Option>
+<Option feedback="The kernel counts correctly. It only counts something that many people do not expect.">The kernel has made a mistake</Option>
+
+<Explain>
+
+Eight processes read from a slow disk, and all of them are waiting for it. In `vmstat`, you find them in the column `b`, and `wa` is above 90. Since 1993, Linux counts such processes in the load average. {/* F-A38 */} So a high load does not always mean that you need a faster processor. Here, a second processor would not help at all.
+
+</Explain>
+
+</Quiz>
+
+The disk in this case is a program that imitates an old hard disk. The real disks of gull are in the memory of your browser, and they are much too fast to be a problem. You work with this disk again in the lesson after the next one.
+
+</Step>
+
+<Step>
+
+## Case 3: "The display shows nothing"
+
+Start the third problem, and measure the API:
+
+```bash
+sudo ~/case 3
+curl -m 5 http://127.0.0.1:8080/latest
+```
+
+The option `-m 5` lets `curl` give up after five seconds, and this is what happens. So the problem is clearly there. Now ask the checklist:
+
+<UseChecklist />
+
+All the resources are fine. This is also an important result: in less than a minute, you have found out that a faster computer would not help. The reason must be in the program itself.
+
+Programs can have a queue too. For a program that waits for connections, `ss -tln` shows it in the column `Recv-Q`. This is the number of visitors who are waiting for the program:
+
+```console
+learner@gull:~$ ss -tln
+State   Recv-Q  Send-Q  Local Address:Port  [...]
+LISTEN  0       511           0.0.0.0:80    [...]
+LISTEN  1       16          127.0.0.1:8080  [...]
+```
+
+<Quiz>
+
+`sudo ss -tnp` shows that a program with the name `visitor` is connected to the API, but it does not say anything. What is the reason for the problem?
+
+<Option feedback="Nobody uses the processor at the moment. The API is waiting.">The API needs too much time to calculate the answer</Option>
+<Option correct>The API talks to one visitor at a time, and it waits for this one. All others have to queue</Option>
+<Option feedback="The connection to the API works. You can see it in the output of ss.">The firewall blocks the port 8080</Option>
+
+<Explain>
+
+`strace` would show that the API stands in the system call `read` and waits for the words of this visitor. This is a weakness of the program, because one visitor can stop it for everybody. In front of a program like this one, you put a web server such as nginx, which handles many visitors at once and gives up on those who are silent.
+
+</Explain>
+
+</Quiz>
+
+End the problem with `sudo ~/case 0`.
+
+</Step>
+
+<Step>
+
+## Be careful with averages
+
+Many monitoring programs show one value for every minute, or for every five minutes. This minute was recorded on gull. At first, you see only one value for the whole minute.
+
+<Averages />
+
+<Quiz>
+
+A visitor complains that a page sometimes takes ten seconds. The graph of the monitoring program shows that the processor was never busier than 25%. What do you think?
+
+<Option feedback="The average of a minute can hide several seconds in which the processor was completely busy.">The processor cannot be the reason</Option>
+<Option correct>The processor could be busy for a few seconds each time. You need a value for every second</Option>
+<Option feedback="It is a good idea to take such complaints seriously, because the visitor has seen what happened.">The visitor is wrong</Option>
+
+<Explain>
+
+An average mixes the busy seconds with the quiet ones. If a problem comes and goes, run `vmstat 1` while it happens. Brendan Gregg describes a customer whose processors seemed to be never busier than 80%. In reality, they were at 100% again and again, for a few seconds each time. {/* F-A109 */}
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- "Slow" needs a number. Measure when everything is fine, so that you can compare later.
+- Ask three questions for each resource: how busy is it, is work waiting for it, and are there errors?
+- Work that has to wait is the real problem. A busy resource without a queue is fine.
+- Begin with `uptime`, `vmstat 1`, `iostat -dxys 1` and `pidstat 1`. Ignore the first line of `vmstat`.
+- If all resources are fine, look for a queue in the program itself.
+- An average can hide short problems.
+
+</Recap>
+
+In case 1, three programs wanted the same processor. In the next lesson, you decide which of them gets it first.
+
+</Step>
+
+</Lesson>

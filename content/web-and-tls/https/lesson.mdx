@@ -1,0 +1,468 @@
+<Lesson machine>
+
+<Step>
+
+In the last lesson, you learned how a browser checks a certificate. Now you give gull a certificate of its own, so that its page opens with HTTPS. Press `Go` to see what happens at the moment:
+
+<DeskBrowser url="https://gull.station.internal/" />
+
+An address with `https://` leads to port 443, but no program on gull listens on this port yet. To change this, nginx needs two things:
+
+- a **private key** that only gull has
+- a **certificate** that desk trusts
+
+Where can you get a certificate? If your server has a public name, you can get one from Let's Encrypt. This authority does not charge any money, and in 2025, more than 700 million websites used it. {/* F-A85 */}
+
+For gull, this is not possible. Names that end with `.internal` are reserved for private networks, so a public authority cannot confirm that one of them belongs to you. {/* F-A35 */} That is why you create your own authority in this lesson. Companies do this too, for the servers in their own networks.
+
+</Step>
+
+<Step>
+
+## The plan
+
+You will create the authority on desk. Then it signs a certificate for gull. While you do this, one rule is important: **a private key never leaves the computer on which it was created.** Everybody who has a copy of gull's private key can pretend to be gull.
+
+So gull does not send its private key to the authority. It sends a <Term def="A file that contains a public key and the names for which it should be used. An authority creates a certificate from it. It is also called a CSR, a certificate signing request.">certificate request</Term>, which only contains its public key and its names.
+
+<Order
+  lines={[
+    "gull creates a private key and a certificate request",
+    "You copy the request to desk",
+    "The authority on desk signs it, and this creates the certificate",
+    "You copy the certificate to gull",
+    "nginx uses the private key and the certificate",
+  ]}
+  explain="Only the request and the certificate travel through the network. Both are public, so nobody can misuse them. You know this idea from the certificates for SSH: the authority signs a public key, and it never sees the private one."
+>
+
+How does gull get its certificate? Put the steps in the right order.
+
+</Order>
+
+</Step>
+
+<Step>
+
+## Create the authority on desk
+
+An authority consists of two files: a private key, and a certificate that contains the name of the authority. There is no other authority above it, so it signs its own certificate. Create both files on **desk**:
+
+```bash
+mkdir -p ~/ca && cd ~/ca
+openssl req -x509 -noenc \
+  -newkey ec -pkeyopt ec_paramgen_curve:P-256 \
+  -subj "/CN=Station CA" -days 3650 \
+  -addext "keyUsage=critical,keyCertSign,cRLSign" \
+  -keyout ca.key -out ca.crt
+```
+
+<CommandParts
+  parts={[
+    { text: "-x509", label: "Certificate", note: "Create a certificate that is signed with its own key." },
+    { text: "-noenc", label: "No passphrase", note: "This is fine for our lab. The key of a real authority should have a passphrase." },
+    { text: "-newkey ec", label: "New key", note: "Also create a private key. `-pkeyopt` chooses its type, P-256." },
+    { text: "-subj", label: "Name", note: "The name of the authority is Station CA." },
+    { text: "-days 3650", label: "Ten years", note: "This is how long the certificate is valid." },
+    { text: "-addext", label: "Purpose", note: "This key may only sign certificates, and lists of certificates that are not valid any more." },
+  ]}
+/>
+
+Now `ca.key` contains the private key, and `ca.crt` contains the certificate.
+
+<Quiz>
+
+The certificate is needed on gull. Why do you not create the authority on gull too?
+
+<Option feedback="An authority can sign a certificate for every computer, also for the one on which it is stored.">An authority cannot sign a certificate for its own computer</Option>
+<Option correct>If somebody breaks into gull, they could create certificates for any name</Option>
+<Option feedback="A certificate is self-signed if it was signed with its own key. The authority has a different key from gull, even if both are stored on the same computer.">The certificate of gull would be self-signed</Option>
+
+<Explain>
+
+With gull's private key, an attacker can only pretend to be gull. But with `ca.key`, they can pretend to be every other server too, for example your bank, and desk trusts them. A web server receives requests from many people, so it is not a safe place for this key.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="What if the directory ca already contains files?">
+
+`user_ca` and `host_ca` belong to the authorities for SSH from <See item="ssh/ssh-certificates" />. You do not need them here, but do not delete them.
+
+If `ca.key` already exists, you have done this step before, and the page has saved your home directory. Then keep the file, and go to the next step. If you run the command again, it replaces the old key without a warning.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Create a private key and a request on gull
+
+Now create the files for gull. Run these commands on **gull**:
+
+```bash
+sudo mkdir /etc/nginx/tls
+names=DNS:gull.station.internal,DNS:gull
+sudo openssl req -new -noenc \
+  -newkey ec -pkeyopt ec_paramgen_curve:P-256 \
+  -subj "/CN=gull.station.internal" \
+  -addext "subjectAltName=$names" \
+  -keyout /etc/nginx/tls/gull.key -out gull.csr
+```
+
+The command is similar to the one on desk, but there are two differences:
+
+- `-new` creates a request, and `-x509` is missing. So the result is not a certificate yet.
+- `subjectAltName` is the list of names. You have seen such a list in the certificate of Debian. A visitor can use the long name `gull.station.internal` or the short name `gull`, so the list needs both. The second line of the block stores them in the variable `names`.
+
+Check who can read the private key:
+
+```console
+learner@gull:~$ sudo ls -l /etc/nginx/tls
+total 4
+-rw------- 1 root root 241 Jan  5 14:00 gull.key
+```
+
+Only root can read it, and this is how it should be. The request is in your home directory. On **desk**, copy it into the directory `ca`:
+
+```bash
+cd ~/ca
+scp gull:gull.csr .
+```
+
+If `scp` asks for the passphrase of your SSH key, type it.
+
+<Reveal label="What if you reload the page during this lesson?">
+
+The page saves your home directories, but all other files return to their old state. So the directory `/etc/nginx/tls` and the private key of gull are gone. In this case, come back to this step and create a new key and a new request. Your authority on desk still exists.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Read the request, and sign it
+
+With its signature, an authority confirms everything that is in a certificate. So read the request before you sign it. On **desk**, `-text` shows you its contents:
+
+```console
+learner@desk:~/ca$ openssl req -in gull.csr -noout -text
+[...]
+        Subject: CN=gull.station.internal
+[...]
+                X509v3 Subject Alternative Name: 
+                    DNS:gull.station.internal, DNS:gull
+[...]
+```
+
+The request contains two names, and both belong to gull. So you can sign it. The certificate will be valid for 90 days:
+
+```bash
+openssl x509 -req -in gull.csr \
+  -CA ca.crt -CAkey ca.key -days 90 \
+  -copy_extensions copy -out gull.crt
+```
+
+The option `-copy_extensions copy` is important. Without it, `openssl` does not copy the list of names into the certificate. Check that the names are there:
+
+```console
+learner@desk:~/ca$ openssl x509 -in gull.crt -noout -issuer -ext subjectAltName
+issuer=CN=Station CA
+X509v3 Subject Alternative Name: 
+    DNS:gull.station.internal, DNS:gull
+```
+
+<Quiz>
+
+Somebody sends you a request, and you sign it without reading it. What could happen?
+
+<Option feedback="Your private key stays in its file. The certificate only contains a signature that was made with this key.">They can find out your private key</Option>
+<Option correct>They get a certificate for a name that does not belong to them</Option>
+<Option feedback="A request is harmless, because everybody can create one. But your signature turns it into a certificate, and desk will trust it.">Nothing, because a request is public</Option>
+
+<Explain>
+
+A request can contain the name of any server. It can even contain the line `CA:TRUE`, and then its owner could sign certificates too. For this reason, `openssl` only copies the list if you ask for it.
+
+A public authority also has to check that the name really belongs to the person who sends the request.
+
+</Explain>
+
+</Quiz>
+
+Now copy the certificate to gull:
+
+```bash
+scp gull.crt gull:
+```
+
+</Step>
+
+<Step>
+
+## Tell nginx to use the certificate
+
+On **gull**, copy the certificate into the directory with the private key. Then open the settings of the website:
+
+```bash
+sudo cp gull.crt /etc/nginx/tls/
+sudoedit /etc/nginx/sites-available/station
+```
+
+Add these three lines after the line `listen 80;`:
+
+```nginx
+    listen 443 ssl;
+    ssl_certificate     /etc/nginx/tls/gull.crt;
+    ssl_certificate_key /etc/nginx/tls/gull.key;
+```
+
+The first line tells nginx to listen on port 443 too, and to use TLS there. The other two lines contain the paths of the certificate and the private key. Test the settings, and reload nginx:
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+<Quiz>
+
+In <See item="web-and-tls/nginx" />, you saw that the worker of nginx runs as `www-data`. But only root can read the private key. How can the worker use it?
+
+<Option correct>The master reads the file as root, and the worker gets the key from it</Option>
+<Option feedback="This would be a second file with the private key. But `sudo ls /etc/nginx/tls` only shows one.">nginx has saved a copy that `www-data` can read</Option>
+<Option feedback="The signature in the certificate comes from the authority. But at the beginning of each connection, gull has to prove that it has the private key.">The worker does not need the key, because the certificate is already signed</Option>
+
+<Explain>
+
+The master reads both files when nginx starts, and at each `reload`. Then it starts a worker, which receives the key in its memory. So no other user has to read the file.
+
+This also means that nginx does not notice a new certificate until you reload it. You will need this later.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## desk does not trust your authority yet
+
+Now open the page on **desk**:
+
+```console
+learner@desk:~/ca$ curl https://gull.station.internal/
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+[...]
+```
+
+You know this message from the last lesson. gull sends a certificate that was signed by Station CA, but this authority is not in the list on desk.
+
+If you search for this message on the internet, many people recommend the option `-k`. Try it:
+
+```bash
+curl -k https://gull.station.internal/
+```
+
+The page opens.
+
+<Quiz>
+
+What do you know about a connection that you have opened with `curl -k`?
+
+<Option feedback="With -k, `curl` does not check the name either. Try `curl -k https://10.20.0.2/`. This address is not in the certificate, but the page opens.">It is encrypted, and it leads to gull</Option>
+<Option correct>It is encrypted, but I do not know who is at the other end</Option>
+<Option feedback="TLS still encrypts the connection. But `curl` does not check the certificate any more.">It is not encrypted</Option>
+
+<Explain>
+
+This is the situation from the beginning of the last lesson: an attacker on the way can show you any certificate, and `curl -k` accepts it. So `-k` only hides the problem. The right solution is to tell desk about your authority.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Add your authority to the list
+
+desk has a directory for authorities that you add yourself. Copy the certificate of your authority there, and then update the list. `sudo` asks for the password of desk, which is `desk-lab`:
+
+```bash
+sudo cp ~/ca/ca.crt \
+  /usr/local/share/ca-certificates/station-ca.crt
+sudo update-ca-certificates
+```
+
+The name of the file has to end with `.crt`, because `update-ca-certificates` ignores all other files. The command needs about ten seconds, and then it prints `1 added, 0 removed`. Now try the page again, this time without `-k`:
+
+```bash
+curl https://gull.station.internal/
+```
+
+It opens, because desk trusts your authority. If you sign a certificate for another server later, you do not have to change anything on desk. But each computer that should open the page needs the file `ca.crt`.
+
+Here you see the chain of gull. It is short, because your authority has signed the certificate directly:
+
+<Try>Check that all four questions are answered with yes. Then choose the address `10.20.0.2` or another date, and read the error message.</Try>
+
+<TlsChain source="gull" gate="trusted" />
+
+</Step>
+
+<Step>
+
+## Send all visitors to HTTPS
+
+There is still one problem. If somebody opens `http://gull/`, they get the page without encryption. It would be better if gull sent them to the address with `https://`. This line does it:
+
+```nginx
+return 301 https://$host$request_uri;
+```
+
+The status 301 tells the browser to use another address from now on. nginx replaces `$host` with the name that the visitor has used, and `$request_uri` with the path.
+
+This line is only for visitors on port 80. If nginx also used it on port 443, it would send the visitors to the same address again and again. So you need a separate `server` block for each port. On **gull**, change the file `/etc/nginx/sites-available/station`:
+
+1. Remove the line `listen 80;` from the block. Now this block is only used for port 443.
+2. Write a second `server` block above it. It contains three lines: `listen 80;`, then `server_name gull.station.internal gull;`, and then the line with `return`.
+3. Test the settings, and reload nginx.
+4. On desk, check the result with `curl -i http://gull/api/latest`.
+
+<TaskCheck lab="https">
+
+On desk, the page and the API work with `https://gull.station.internal/` and `https://gull/`. All addresses with `http://` lead to the same address with `https://`.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The two blocks stand one below the other in the file, and not inside each other. Each of them begins with `server {` and ends with its own `}`.</Hint>
+
+<Hint>If `curl` still shows the page for `http://gull/`, nginx has probably not read your changes yet. If the check says that `/api/latest` returns a 404, the block for port 443 has lost its `location` block.</Hint>
+
+<Hint>
+
+This is the new block. Write it above the block that is already there, and do not forget to remove `listen 80;` from the old one:
+
+```nginx
+server {
+    listen 80;
+    server_name gull.station.internal gull;
+    return 301 https://$host$request_uri;
+}
+```
+
+Then run `sudo nginx -t && sudo systemctl reload nginx`.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Renew the certificate in time
+
+Your certificate is only valid for 90 days. This command connects to gull like a browser, and prints the last day of the certificate that it receives:
+
+```console
+learner@desk:~$ openssl s_client -connect gull:443 < /dev/null 2> /dev/null | openssl x509 -noout -enddate
+notAfter=Apr  5 14:00:45 2027 GMT
+```
+
+The time for public certificates is getting shorter too. Since March 2026, they are valid for 200 days at most, and from March 2029, it will only be 47 days. {/* F-A86 */} So people do not renew them by hand any more. A program does it, for example with a timer as in <See item="systemd/timers-and-cron" />.
+
+<Quiz>
+
+In March, a program replaces the file `/etc/nginx/tls/gull.crt` with a new certificate. But on 6 April, desk reports `certificate has expired`. What is the reason?
+
+<Option feedback="desk does not store the certificate of gull. gull sends it again for each connection.">desk still has the old certificate</Option>
+<Option correct>nginx still uses the old certificate</Option>
+<Option feedback="The same authority has signed the new certificate, so desk trusts it.">desk does not trust the new certificate</Option>
+
+<Explain>
+
+nginx read the old certificate in January, and nobody has reloaded it since then. So the program also has to run `systemctl reload nginx` after each renewal.
+
+If you want to monitor the date, use the command above. It shows the certificate that visitors really get, and not only the file.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="How can a script notice that a certificate expires soon?">
+
+`-checkend` needs a number of seconds. Here it is two weeks:
+
+```console
+learner@gull:~$ openssl x509 -in /etc/nginx/tls/gull.crt -noout -checkend 1209600
+Certificate will not expire
+```
+
+If the certificate expires within this time, the exit status of the command is 1. So a script can send a warning.
+
+</Reveal>
+
+<Reveal label="How does this work for a server with a public name?">
+
+There, one program does all the steps of this lesson, and it also renews the certificate. For nginx and Let's Encrypt, the command can be `sudo certbot --nginx`.
+
+The authority wants to see that the name belongs to you. So the program puts a file on your web server or an entry into DNS, because only the owner of the name can do this. {/* F-A116 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+Open the old address without the `s`. Press `Go`, and look at the address and the lock:
+
+<DeskBrowser url="http://gull/" gate="https" />
+
+gull has sent the browser to the address with `https://`, and desk trusts the certificate.
+
+<Sort
+  buckets={["Settings of nginx", "New certificate", "List on desk"]}
+  items={[
+    { text: "Failed to connect to port 443", bucket: "Settings of nginx" },
+    { text: "unable to get local issuer certificate", bucket: "List on desk" },
+    { text: "no alternative certificate subject name matches", bucket: "New certificate" },
+    { text: "Maximum (50) redirects followed", bucket: "Settings of nginx" },
+  ]}
+  explain="If nobody listens on port 443, or if the redirect never ends, the settings of nginx are wrong. If a name is missing, the authority has to sign a new certificate. If only the authority is unknown, the certificate is fine, but this computer needs the file ca.crt."
+>
+
+Later, you do the same for another server, and desk shows one of these messages. What do you have to change?
+
+</Sort>
+
+<Reveal label="Is the first request to http://gull/ still a risk?">
+
+Yes. This request is not encrypted, so an attacker on the way could answer it and send the visitor to another website. With the header line `Strict-Transport-Security`, a website can tell browsers to use only HTTPS from now on. The header also says for how long.
+
+Do not use it while you are still testing. A browser remembers it for the complete time, even if you change your mind. {/* F-A117 */}
+
+</Reveal>
+
+<Recap>
+
+- A private key stays on the computer on which it was created. Only the request and the certificate are copied.
+- An authority should read a request before it signs it. `-copy_extensions copy` puts the names from the request into the certificate.
+- Each computer that should trust gull needs the certificate of the authority, `ca.crt`. The option `-k` does not solve the problem.
+- nginx reads the private key and the certificate at its start and at a `reload`. So reload it after each renewal.
+
+</Recap>
+
+Now the connection to gull is safe, but this does not protect gull itself. Programs on its open ports still answer everybody. In November 1988, a single program used mistakes in such services to spread through the internet. {/* F-A15 */} <See item="security/morris-worm" start /> tells you how this happened.
+
+</Step>
+
+</Lesson>

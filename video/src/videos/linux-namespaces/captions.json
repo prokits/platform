@@ -1,0 +1,135 @@
+[
+  {
+    "text": "How can one kernel give different answers?",
+    "startMs": 0,
+    "endMs": 5000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "What is this computer called?\nThe kernel answers gull.",
+    "startMs": 5000,
+    "endMs": 10500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Which processes are running?\nEveryone sees the whole list.",
+    "startMs": 10500,
+    "endMs": 16000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Which network card? All see eth0.\nSame tables, same answers.",
+    "startMs": 16000,
+    "endMs": 21500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Start station-api with its own hostname table:\na UTS namespace.",
+    "startMs": 21500,
+    "endMs": 27500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "It writes box in its table.",
+    "startMs": 27500,
+    "endMs": 32000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The same kernel checks different tables.\nTwo hear gull. One hears box.",
+    "startMs": 32000,
+    "endMs": 38500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Start it in a new PID namespace too.\nIt's process 1.",
+    "startMs": 38500,
+    "endMs": 44500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "On gull, that same process is number 865.",
+    "startMs": 44500,
+    "endMs": 49500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "You can see in from gull.\nIt can't see out.",
+    "startMs": 49500,
+    "endMs": 55000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "With its own mount table, it uses /srv/box\nas its root. That's 4.6 MB.",
+    "startMs": 55000,
+    "endMs": 62000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Its own network starts with only lo.",
+    "startMs": 62000,
+    "endMs": 67000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A veth pair connects it to the bridge on gull.",
+    "startMs": 67000,
+    "endMs": 72500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "It could still take all the memory\nand processor time.",
+    "startMs": 72500,
+    "endMs": 78500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A control group sets limits:\n16 MB of memory, 20 processes.",
+    "startMs": 78500,
+    "endMs": 84500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "At most a fifth of the processor.\nMemory in use: 0.4 MB.",
+    "startMs": 84500,
+    "endMs": 91000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A virtual machine runs its own kernel\non imitation hardware.",
+    "startMs": 91000,
+    "endMs": 97000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The container asks gull's kernel directly.",
+    "startMs": 97000,
+    "endMs": 102000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A container is a process like any other.\nThe kernel gives it other answers.",
+    "startMs": 102000,
+    "endMs": 110000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

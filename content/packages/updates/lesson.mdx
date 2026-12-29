@@ -1,0 +1,424 @@
+<Lesson machine>
+
+<Step>
+
+Every program contains mistakes, and some of them allow an attacker to break into a computer. When somebody finds such a mistake, Debian repairs it and offers a new version of the package. But this only helps if you also install it. In this lesson, you update gull, make sure that the new versions are really used, and let gull install updates by itself in the future.
+
+Nobody has updated gull since September. This command lists all packages for which the source has a newer version:
+
+<AnnotatedOutput
+  command="apt list --upgradable"
+  output={`[...]
+«name:openssl»/course «new:3.5.10-1~deb13u1» i386
+  [upgradable from: «old:3.5.7-1~deb13u2»]
+sudo/course 1.9.16p2-3+deb13u9 i386
+  [upgradable from: 1.9.16p2-3+deb13u2]
+[...]`}
+  parts={{
+    name: { label: "Package", note: "The name of the package. After the slash, you see the source that offers the new version." },
+    new: { label: "New", note: "The version that you can install." },
+    old: { label: "Installed", note: "The version that is on gull now." },
+  }}
+/>
+
+(In the terminal, each package is on one long line. If the list opens in `less`, leave it with `q`.)
+
+There are eleven packages, and some of them are important for the security of a server. `openssl` encrypts data, `sudo` gives root rights to users, and `openssh-server` lets people log in over the network.
+
+</Step>
+
+<Step>
+
+## What has changed in sudo?
+
+Before you install an update, you may want to know what it changes. Each package contains a list of its changes, which is called a **changelog**. On a server with an internet connection, `apt changelog sudo` shows the newest list. gull has no connection, so you will find this list in the file `sudo-changes.txt` in your home directory. The newest entry is at the top. This is the second one, a little shortened:
+
+<AnnotatedOutput
+  prompt="$"
+  command="less sudo-changes.txt"
+  output={`[...]
+sudo («version:1.9.16p2-3+deb13u8») «kind:trixie-security»; [...]
+
+  * add upstream patch fixing «cve:CVE-2026-155025»
+[...]
+ -- Marc Haber [...]  «date:Mon, 21 Dec 2026» [...]`}
+  parts={{
+    version: { label: "Version", note: "The entry describes the changes that came with this version." },
+    kind: { label: "Kind", note: "trixie is the name of Debian 13. The word security tells you that this is a security update." },
+    cve: { label: "Repaired", note: "The number of the security problem that was repaired." },
+    date: { label: "Date", note: "When this version was made, and who made it." },
+  }}
+/>
+
+A number such as `CVE-2026-155025` is a <Term def="A number for one known security problem. All lists, news and programs in the world use the same number for it.">CVE number</Term>. Everybody in the world uses the same number for this problem, so you can search for it and find out how dangerous it is.
+
+Look at the versions of the newest entries. The first part, `1.9.16`, is always the same. Debian repairs the mistakes, but it does not add new functions to a version that it has already published. So an update rarely changes how a program works. {/* F-D30 */}
+
+<MachineAnswer compute="regression" kind="text" placeholder="deb13u…" hint="Open the file with `less ~/sudo-changes.txt` and read the first entry. It begins with the words This is a regression update. After that, it names the version that has caused the problem. You only need the end of it, which begins with `deb13u`." explain="The security update of 19 December repaired several problems, but on some computers `sudo` did not work any more after it. The repair came four days later. So an update can also break something. You will come back to this at the end of the lesson.">
+
+Now read the entry at the top. It repairs a mistake that an earlier update had caused. Which update was this?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## The difference between update and upgrade
+
+There are three commands with similar names, and the first one does not install anything:
+
+| Command | What it does |
+|---|---|
+| `apt update` | It downloads the newest list of packages from the source. |
+| `apt upgrade` | It installs the new versions. It never removes a package. |
+| `apt full-upgrade` | It does the same, but it may also remove a package if this is necessary. |
+
+<Quiz>
+
+On another server, a script has run `apt update` every night for two years. Nobody has done anything else. What do you find on this server?
+
+<Option correct>Programs that are two years old, and a new list of packages</Option>
+<Option feedback="The name of the command sounds like this. But apt update only downloads the list, and it does not install anything.">Programs with all security updates</Option>
+<Option feedback="This can happen after an upgrade, and you will see it in a moment. But on this server, nobody has run an upgrade.">New programs on the disk, but the old ones are still running</Option>
+
+<Explain>
+
+You always need both commands. `apt update` comes first, because `apt upgrade` uses the list that is stored on the disk. With an old list, it would not know about the newest versions.
+
+</Explain>
+
+</Quiz>
+
+Sometimes you want to keep one package as it is, for example because a new version does not work with another program. The command `apt-mark hold` does this. Later in this lesson, you will need one package that still has an update, so hold back `tzdata`, which contains the time zones of the world:
+
+```bash
+sudo apt-mark hold tzdata
+```
+
+A package on hold does not get any updates, not even security updates. So do not forget it. `apt-mark showhold` lists all packages that are on hold.
+
+<Reveal label="Can I go back to the old version?">
+
+You can ask for a certain version with `apt install NAME=VERSION`. But this only works if the source still has it, and most sources only have the newest one:
+
+```console
+learner@gull:~$ sudo apt install jq=1.7.1-6+deb13u1
+[...]
+Error: Version '1.7.1-6+deb13u1' for 'jq' was not found
+```
+
+So if you want to be able to go back, prepare this before the update. Keep a copy of the old `.deb` file, or make a copy of the whole disk.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Install the updates
+
+<Try>Run `sudo apt upgrade`. The password is `gull-lab`. Read the plan, and press Enter to continue. This takes two or three minutes on gull. Do not interrupt it, and read on while it works.</Try>
+
+`apt` is now replacing the files of ten packages. But what happens to a program that is running at this moment and uses one of these files?
+
+You know from <See item="filesystem/inodes-and-links" /> that a file consists of two things: a name in a directory, and an inode that belongs to the contents. `dpkg` does not write into the old file. It creates a new file with a new inode, and then it gives the name to the new file. The old file has no name any more. But it is not deleted as long as a program uses it.
+
+So a program that was started before the upgrade goes on working with the old file. This is good, because nothing crashes during an upgrade. But it also means that the program still contains the old security problem.
+
+<Quiz>
+
+The service `systemd-journald` stores the messages of all programs. It has been running since gull was started, and it uses the library of OpenSSL. The upgrade has now replaced this library. Which version does `systemd-journald` use after that?
+
+<Option correct>The old one, until somebody restarts the service</Option>
+<Option feedback="The name of the file leads to the new version now. But the service opened the file long ago, and it does not look up the name again.">The new one, because the old file is not in its directory any more</Option>
+<Option feedback="An upgrade does not disturb running programs. The kernel keeps the old file for them.">None, because the service ends when its library is replaced</Option>
+
+<Explain>
+
+If somebody starts `curl` or `sudo` after the upgrade, these programs use the new library, because they are new processes. Only the processes that were already running still have the old one. There is one exception: the package of the SSH server restarts its own service.
+
+</Explain>
+
+</Quiz>
+
+When the upgrade has finished, you may see the lines `Failed to connect to system scope bus` and `Reload daemon failed`. They are harmless.
+
+</Step>
+
+<Step>
+
+## Look at the files that a process uses
+
+You can check this. For each process, the kernel offers a file with the name `maps` in the directory `/proc/PID`. It lists all files that the process has in its memory. Look for the library of OpenSSL, which is called `libcrypto`, in the process number 1. This is `systemd` itself:
+
+<AnnotatedOutput
+  prompt="$"
+  command="sudo grep -m 1 libcrypto /proc/1/maps"
+  output={`b6da9000-b6e25000 r--p 00000000 08:00 «inode:36235»
+  «path:/usr/lib/i386-linux-gnu/libcrypto.so.3» «gone:(deleted)»`}
+  parts={{
+    inode: { label: "Inode", note: "The number of the inode of this file." },
+    path: { label: "Path", note: "The name that the file had when the process opened it." },
+    gone: { label: "Deleted", note: "This file does not have a name any more. So the process still uses the old library." },
+  }}
+/>
+
+Now ask for the inode of the file that has this name today:
+
+```console
+learner@gull:~$ ls -i /usr/lib/i386-linux-gnu/libcrypto.so.3
+27408 /usr/lib/i386-linux-gnu/libcrypto.so.3
+```
+
+The two numbers are different, so these are two different files. Your numbers may not be the same as the ones here, but they are different from each other too.
+
+<Quiz>
+
+You run `openssl version`, and it prints `OpenSSL 3.5.10`, which is the new version. What does this tell you about the services that are running?
+
+<Option feedback="There is only one file with this name now. But the old file still exists without a name, and the services that were already running use it.">All of them use version 3.5.10 now</Option>
+<Option feedback="A process does not open a library again. It keeps the file that it has opened at its start.">They will use version 3.5.10 as soon as they need the library again</Option>
+<Option correct>Nothing</Option>
+
+<Explain>
+
+You have just started the command `openssl`, so it is a new process with the new library. This is a common mistake: somebody checks the version, sees the new number, and believes that everything is fine. For a service that is already running, you have to look at its process.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Find all services with old files
+
+You do not want to look at every process yourself. The program `needrestart` does it for you. It looks for processes that use old files, and it also tells you how to restart each of them:
+
+```bash
+sudo apt install needrestart
+sudo needrestart -r l
+```
+
+The option `-r` says what it should do about these services, and the letter `l` stands for list. So it only shows a list and does not restart anything. This is the important part of the output:
+
+<AnnotatedOutput
+  prompt="$"
+  command="sudo needrestart -r l"
+  output={`[...]
+«kernel:Running kernel seems to be up-to-date.»
+
+Services to be restarted:
+ «service:systemctl restart systemd-journald.service»
+ «manager:/etc/needrestart/restart.d/systemd-manager»
+ «service:systemctl restart systemd-udevd.service»
+ «user:/etc/needrestart/restart.d/systemd-user»
+
+Service restarts being deferred:
+ «later:systemctl restart systemd-logind.service»
+[...]`}
+  parts={{
+    kernel: { label: "Kernel", note: "There is no newer kernel on the disk, so you do not have to restart the computer because of the kernel." },
+    service: { label: "Services", note: "Two services that use old files, and the commands that restart them." },
+    manager: { label: "Process 1", note: "`systemd` itself. It needs a special command, which you will use in the next step." },
+    user: { label: "Your login", note: "A second `systemd` that looks after the programs of your own login." },
+    later: { label: "Later", note: "This service looks after the logins of all users. `needrestart` does not want to restart it while people are working." },
+  }}
+/>
+
+If you did the last lesson without reloading the page, `nginx` is in your list too.
+
+</Step>
+
+<Step>
+
+## Restart the services
+
+Now restart everything that is in the list. The first command is for the two services, the second one is for the `systemd` of your login, and the third one is for process 1:
+
+```bash
+sudo systemctl restart systemd-journald systemd-udevd
+sudo systemctl restart user@1000
+sudo systemctl daemon-reexec
+```
+
+If `nginx` is in your list, run `sudo systemctl restart nginx` too. The number 1000 in the second command is the number of your account.
+
+<Try>Run these commands, and then run `sudo needrestart -r l` again. Only `systemd-logind` should be left.</Try>
+
+`systemd-logind` can wait until gull is restarted the next time.
+
+<Reveal label="How can process 1 use a new library without a restart?">
+
+You cannot end the process 1, because the kernel would stop the whole computer. So `systemctl daemon-reexec` does something different. `systemd` writes down everything that it knows about its services. Then it calls `exec` and replaces itself with a new copy of `systemd`, and this new copy reads the notes.
+
+You know `exec` from <See item="processes/process-basics" />: it starts a different program in the same process. You can see this with `ps`. The number and the start time are the same as before, but the command is different:
+
+```console
+learner@gull:~$ ps -o pid,lstart,cmd -p 1
+  PID                  STARTED CMD
+    1 Tue Jan  5 08:58:57 2027 /usr/lib/systemd/systemd --system --deserialize=3
+```
+
+Before that, the command was `/sbin/init`. The services did not notice anything.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When you should restart the whole computer
+
+It is not always enough to restart a few services. This depends on what was updated:
+
+| What is new | What you have to restart |
+|---|---|
+| A library such as OpenSSL | The services that use it |
+| The C library, `libc6` | Nearly all programs use it, so it is easier to restart the computer |
+| The kernel | The computer, because the old kernel runs until then |
+
+The command `sudo reboot` restarts the computer. On gull, this takes about a minute. If you are not sure which services are affected, this is the safest solution. For a real server, choose a time at which nobody needs it, and tell the users before you do it.
+
+Some packages tell you that a restart is necessary. They create the file `/run/reboot-required`. So if this file exists, plan a restart. But only a few packages do this. If the file is missing, a restart can still be necessary.
+
+Some people are proud of a server that has been running for 900 days without a restart. Now you know what this means: its kernel is at least 900 days old too, and it has not received any security updates in this time.
+
+</Step>
+
+<Step>
+
+## Why does gull not install updates by itself?
+
+There is a program for automatic updates on gull, `unattended-upgrades`, and it has been there since the beginning. But it has never installed anything. Three things are necessary, and you can check each of them:
+
+1. **The settings of `apt` have to ask for it.** `apt-config dump | grep Periodic` shows two settings. The value `1` means every day, so this is all right.
+2. **Somebody has to start it.** Two timers of `systemd` do this. A timer starts a service at a certain time. `systemctl list-timers --all 'apt*'` prints `0 timers listed`, so both of them are switched off.
+3. **The source has to be allowed.** The program only accepts packages from sources that are in its list.
+
+You can check the third point with a test run. The option `--dry-run` means that nothing is really installed, and `-v` prints more messages.
+
+<Try>Release the package that you have held back, so that there is an update to find. Then start the test run. It takes up to 20 seconds.</Try>
+
+```bash
+sudo apt-mark unhold tzdata
+sudo unattended-upgrade --dry-run -v
+```
+
+<AnnotatedOutput
+  prompt="$"
+  command="sudo unattended-upgrade --dry-run -v"
+  output={`[...]
+Allowed origins are: «allowed:origin=Debian,codename=trixie,[...]»
+[...]
+«result:No packages found that can be upgraded unattended» [...]`}
+  parts={{
+    allowed: { label: "Allowed", note: "The list of sources that the program accepts. All of them have the origin `Debian`." },
+    result: { label: "Result", note: "The program has not found any package that it may install, although there is an update for `tzdata`." },
+  }}
+/>
+
+The reason is the origin of the source on gull. `apt-cache policy` shows it after the letter `o`:
+
+```console
+learner@gull:~$ apt-cache policy
+[...]
+ 500 file:/srv/mirror ./ Packages
+     release o=Course,a=course,n=course,l=Course,c=
+```
+
+The origin is `Course`, and this name is not in the list. So even with the timers, the program would find nothing to install, every morning, and it would not report an error.
+
+</Step>
+
+<Step>
+
+## Your turn: switch on automatic updates
+
+Now you repair the two things that are missing.
+
+The allowed sources are listed in the file `/etc/apt/apt.conf.d/50unattended-upgrades`. This file belongs to a package, so do not change it. Create a file of your own in the same directory. `apt` reads all files in it and adds your list to the first one. Your file needs only this line:
+
+```text
+Unattended-Upgrade::Origins-Pattern { "origin=Course"; };
+```
+
+<TaskCheck lab="updates">
+
+Make gull install the updates from its source every day.
+
+1. Create the file `/etc/apt/apt.conf.d/52station` with `sudoedit`, and write the line above into it.
+2. Enable and start the two timers `apt-daily.timer` and `apt-daily-upgrade.timer`. The first one downloads the list, and the second one installs the updates.
+3. Test it: `sudo systemctl start apt-daily-upgrade` does now what the timer will do every morning. It needs up to half a minute and does not print anything. After that, `apt list --upgradable` should not show `tzdata` any more.
+
+The check also looks at the upgrade and the restarts from the earlier steps.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The command for the timers is the same as for a service: `sudo systemctl enable --now`, followed by both names. Write out the ending `.timer`, because otherwise `systemctl` would look for a service.</Hint>
+
+<Hint>If `tzdata` is still in the list, run `sudo unattended-upgrade --dry-run -v` again. `Allowed origins are:` should end with `origin=Course`, with a capital C. If it is missing, look at the name of your file. `apt` ignores a file whose name has an ending such as `.txt`.</Hint>
+
+<Hint>Write the line `Unattended-Upgrade::Origins-Pattern { "origin=Course"; };` into the file with `sudoedit /etc/apt/apt.conf.d/52station`. Then run `sudo systemctl enable --now apt-daily.timer apt-daily-upgrade.timer`, then `sudo apt-mark unhold tzdata`, and then `sudo systemctl start apt-daily-upgrade`. If you have reloaded the page, gull is in the state from the beginning of the lesson. In this case, also run `sudo apt upgrade`, and then `sudo reboot`, which restarts all services at once.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Is it a good idea to update automatically?
+
+You have seen in the changelog of `sudo` that an update can break something. So should a server install updates without asking anybody?
+
+- **For a single server, yes.** Nobody looks at it every day, and attackers read the lists of security problems too. The updates of Debian are small, and they rarely cause problems. If you have changed a file with settings and `dpkg` would have to ask you about it, the program does not install this update and leaves it to you.
+- **For a large number of servers, do it in two steps.** Update a few of them first, and the others some days later. If something breaks, it does not break everywhere.
+
+The log files are in the directory `/var/log/unattended-upgrades`. Look at them from time to time.
+
+<Reveal label="Can the services be restarted automatically too?">
+
+Yes, `needrestart` can do this. Create the file `/etc/needrestart/conf.d/station.conf` with this line, in which `a` stands for automatic:
+
+```perl
+$nrconf{restart} = 'a';
+```
+
+`unattended-upgrades` can also restart the whole computer if the file `/run/reboot-required` exists. For this, add the line `Unattended-Upgrade::Automatic-Reboot "true";` to your file `52station`.
+
+</Reveal>
+
+<Quiz>
+
+On another Debian server, nginx comes from the source of the nginx project. `apt list --upgradable` shows a newer version of nginx. Every morning, there is a new line in the log of `unattended-upgrades`: `No packages found that can be upgraded unattended`. What is missing?
+
+<Option feedback="If the timer were switched off, there would not be a new line every morning.">The timer has to be enabled</Option>
+<Option feedback="The server already knows that there is a newer version, so its list is up to date.">Somebody has to run `apt update`</Option>
+<Option correct>The origin of this source has to be added to the allowed ones</Option>
+
+<Explain>
+
+At the beginning, only the sources of Debian are allowed. This is a careful choice. If you add another source, its owners can change your server every morning, and you do not see it. So only add a source that you really trust.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `apt update` downloads the list of packages, and `apt upgrade` installs the new versions.
+- A process that was already running goes on using the old files. `sudo needrestart -r l` shows which services you have to restart.
+- After an update of the kernel or of the C library, restart the whole computer.
+- Automatic updates need three things: the settings, the timers and an allowed source. `sudo unattended-upgrade --dry-run -v` tests whether the program finds something to install.
+
+</Recap>
+
+From tomorrow on, gull trusts its source every morning and installs what it finds there. In <See item="packages/heartbleed-and-xz" start />, you read what can happen when such trust is abused.
+
+</Step>
+
+</Lesson>

@@ -1,0 +1,388 @@
+import { WhoGetsIn } from "./who-gets-in";
+
+<Lesson machine>
+
+<Step>
+
+The attacker guessed the password of `pat` on 3 January. In this lesson, you make sure that this cannot happen again: gull will only accept keys, and only from people who really need to log in.
+
+First, find out what gull accepts at the moment. On **desk**, try to log in as `pat`. The option `BatchMode=yes` tells `ssh` not to ask you anything:
+
+```console
+learner@desk:~$ ssh -o BatchMode=yes pat@gull
+pat@gull.station.internal: Permission denied (publickey,password).
+```
+
+The words in brackets are the important part of this message. They show which kinds of login the server accepts for this account. Here, it accepts a key (`publickey`) and also a password.
+
+<Quiz>
+
+In <See item="security/nftables" />, you allowed SSH only for desk. Is it still a problem that the password of `pat` is known?
+
+<Option feedback="The firewall blocks 10.20.0.66. But it does not check any passwords, and it accepts every login from desk.">No, because the firewall blocks the attacker</Option>
+<Option correct>Yes, because the password still works on desk</Option>
+<Option feedback="You have already removed the key that the attacker had added. The password is the part that still works.">Yes, because the attacker still has a key for this account</Option>
+
+<Explain>
+
+The firewall only decides which computers can reach the SSH server. The SSH server itself decides who can log in. People can guess a password, but nobody can guess a private key. So the best solution is to switch off passwords completely.
+
+</Explain>
+
+</Quiz>
+
+You need your own key for this. On **desk**, check that you can log in with it:
+
+```bash
+ssh -S none gull hostname
+```
+
+If `ssh` asks for the passphrase of your key, run `eval $(ssh-agent)` and `ssh-add` once. Then you do not have to type it again during this lesson.
+
+</Step>
+
+<Step>
+
+## Switch off passwords
+
+The SSH server is called `sshd`. Its settings are in the file `/etc/ssh/sshd_config`. Your own settings go into separate files in the directory `/etc/ssh/sshd_config.d`. On **gull**, create such a file with one line:
+
+```bash
+echo "PasswordAuthentication no" |
+  sudo tee /etc/ssh/sshd_config.d/station.conf
+```
+
+Then check it, and reload the server:
+
+```bash
+sudo sshd -t
+sudo systemctl reload ssh
+```
+
+`sshd -t` (a small t, for test) prints nothing, so there are no mistakes in the files. Now look at the result. `sshd -T` with a capital T prints all settings with their final values:
+
+```console
+learner@gull:~$ sudo sshd -T | grep ^password
+passwordauthentication yes
+```
+
+The value is still `yes`, although you have just written `no`. So another file must contain a different value. This command searches all settings of SSH for the line:
+
+```bash
+sudo grep -ri ^passwordauth /etc/ssh
+```
+
+<MachineAnswer compute="overruled" kind="text" placeholder="File name" hint="The command prints two lines. The name of the file is in front of the colon. Look for the line that ends with yes." explain="The server reads the files in the order of their names, and it uses the first value that it finds. `10-image.conf` comes before `station.conf`, so its value counts, and your line has no effect.">
+
+Which file switches passwords on?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Your file has to come first
+
+The file `10-image.conf` was created for this lesson, but this really happens. If you rent a server, it often contains a file like this from the company that has prepared it.
+
+You could change this file. But it is safer to give your own file a name that comes first, because then it wins against all other files. On **gull**, rename it:
+
+```console
+learner@gull:~$ cd /etc/ssh/sshd_config.d
+learner@gull:/etc/ssh/sshd_config.d$ sudo mv station.conf 00-station.conf
+learner@gull:/etc/ssh/sshd_config.d$ sudo sshd -T | grep ^password
+passwordauthentication no
+```
+
+Now the final value is `no`.
+
+<Quiz>
+
+You have renamed the file, but you have not reloaded the server since then. What does desk show if you try to log in as `pat` now?
+
+<Option feedback="`sshd -T` has read the files again. But the SSH server that is running is another process, and it read the files before you renamed yours.">`Permission denied (publickey).`</Option>
+<Option correct>`Permission denied (publickey,password).`</Option>
+<Option feedback="The server is still running. It does not stop when somebody changes its files.">`Connection refused`</Option>
+
+<Explain>
+
+The running server still uses the old settings, so it still accepts passwords. Reload it on **gull**, and then try the login on **desk** again:
+
+```console
+learner@gull:~$ sudo systemctl reload ssh
+learner@desk:~$ ssh -o BatchMode=yes pat@gull
+pat@gull.station.internal: Permission denied (publickey).
+```
+
+Now the word `password` is missing. So remember the difference: `sshd -T` shows what is in the files. Only a login from another computer shows what the running server does.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="What if desk cannot connect to gull at all?">
+
+After several failed logins, the SSH server blocks the address of the client for 15 to 20 seconds. Wait for a moment, and try again. The last step of this lesson explains this.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Locking a password is not enough
+
+`pat` does not need the account on gull any more, because the collector now runs as `station`. So you should close this account too. On **gull**, lock its password:
+
+```console
+learner@gull:~$ sudo usermod -L pat
+learner@gull:~$ sudo passwd -S pat
+pat L 2025-03-14 0 99999 7 -1
+```
+
+The letter `L` means that the password is locked.
+
+Now imagine that an attacker has added a key to this account, like on 3 January. For this lesson, there is such a key on **desk**, in the file `~/pat_key`.
+
+<Quiz>
+
+What happens if you run `ssh -S none -i pat_key pat@gull hostname` on desk?
+
+<Option feedback="You have only locked the password. For a login with a key, the server does not need the password.">The login fails, because the account is locked</Option>
+<Option correct>The login works, and the command prints `gull`</Option>
+<Option feedback="The setting `PasswordAuthentication no` means the opposite: keys are now the only way to log in.">The login fails, because the server does not accept keys</Option>
+
+<Explain>
+
+Try it on desk. The login works, because `usermod -L` only locks the password. To close the whole account, you give it an end date, as in <See item="permissions/users-and-groups" />. The value 0 stands for 1 January 1970, so the account has expired:
+
+```console
+learner@gull:~$ sudo chage -E 0 pat
+learner@desk:~$ ssh -S none -i pat_key pat@gull hostname
+Your account has expired; please contact your system administrator.
+Connection closed by 10.20.0.2 port 22
+```
+
+Now the key does not work any more either. The server checks the end date at each login.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Four ways to close an account
+
+If you search for this on the internet, you find different recommendations. We have tried each of them on gull. The table shows what is still possible after it:
+
+| | Key | Tunnel | Cron jobs |
+|---|---|---|---|
+| `usermod -L` | works | works | run |
+| Shell `nologin` | no shell | works | run |
+| Key deleted | refused | refused | run |
+| `chage -E 0` | refused | refused | stop |
+
+Many guides recommend to change the shell of the account to `/usr/sbin/nologin`. Then nobody gets a prompt. But a tunnel, as in <See item="ssh/ssh-tunnels" />, does not need a shell. So somebody with a key could still use gull to reach other computers or the API.
+
+Only `chage -E 0` stops everything in this table. But a program that is already running continues in all four cases. You can find such programs with `ps -u pat`.
+
+<Quiz>
+
+Tomas leaves the station for three months, and will need the account again after that. What do you do?
+
+<Option correct>I run `sudo chage -E 0 tomas`</Option>
+<Option feedback="This deletes the account, but not all of its files. After three months, you would have to create everything again.">I delete the account with `sudo userdel tomas`</Option>
+<Option feedback="This only locks the password. If there is a key for this account, it still works.">I run `sudo usermod -L tomas`</Option>
+
+<Explain>
+
+`chage -E 0` closes the account, but it does not delete anything. After three months, `sudo chage -E -1 tomas` removes the end date, and everything works as before.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="When can you delete an account?">
+
+`sudo userdel pat` removes the account, but its other files stay on the disk. They then belong to the number 1001 instead of a name. If you create a new account later, it can get the same number, and then these files belong to the wrong person.
+
+So close the account first, and wait until you are sure that nobody needs it. Then look at the files with `sudo find / -xdev -user pat`, decide what happens to them, and delete the account after that.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Who else could log in?
+
+You have closed the account `pat`. But four other accounts on gull have a shell too: `root`, `learner`, `amara` and `tomas`. What stops an attacker from using one of them?
+
+When somebody tries to log in, gull checks five things. The picture shows them as questions. If the answer to one of them is no, the login fails.
+
+<Try>Choose an account and a kind of login. Find two logins that are only stopped by question 3.</Try>
+
+<WhoGetsIn gate />
+
+For `root`, `amara` and `tomas`, only the missing key stops a login. If an attacker can add a single line to the file `authorized_keys` of one of these accounts, they can log in. On 3 January, this took one second. So you need another protection.
+
+<Reveal label="How can an account exist without a password?">
+
+`sudo passwd -Sa` shows an `L` for most accounts. The reason is in the second field of the file `/etc/shadow`:
+
+- `$y$…` is the hash of a password.
+- `!$y$…` is a locked password. `usermod -U` removes the exclamation mark again.
+- `!` or `*` means that nobody has ever set a password. No password can have this hash, so nobody can guess it.
+- An empty field is dangerous, because this account does not need a password. The SSH server refuses such a login, but `su` accepts it.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Allow only certain people
+
+You know this idea from the firewall: write down who is allowed, and refuse everybody else. These four settings do this for SSH:
+
+- `PasswordAuthentication no` switches off passwords.
+- `KbdInteractiveAuthentication no` switches off a second way to ask for a password. On Debian, this is already the default.
+- `PermitRootLogin no` means that nobody can log in as root. People who need root log in with their own account, and then use `sudo`.
+- `AllowGroups ssh-users` only allows the members of the group `ssh-users`. If somebody new comes to the station, you add them to the group, and you do not have to change the settings.
+
+Be careful with the last setting. If you are not in the group yourself, you lock yourself out.
+
+<Order
+  lines={[
+    "Create the group, and add yourself to it",
+    "Write the settings into the file",
+    "Check the file with sshd -t",
+    "Reload the SSH server",
+    "Test a new login from desk",
+    "Close the old session",
+  ]}
+  explain="The group has to exist before you use it in the settings, because sshd -t does not notice if it is missing. The old session stays open until the end. A reload does not close it, so you can use it to repair a mistake."
+>
+
+Imagine that you are logged in to a server through SSH, and there is no other way to reach it. In which order do you change the settings?
+
+</Order>
+
+<Reveal label="Can a setting count for only one account?">
+
+Yes. After a line such as `Match User backup`, all following settings only count for this account, until the next `Match` or the end of the file. So put such blocks at the end. If you write a setting for everybody below such a line, it has no effect for the others.
+
+`sshd -T` can show you the values for one certain login: `sudo sshd -T -C user=root,addr=10.20.0.66`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Secure the SSH server of gull
+
+Now do this on **gull**:
+
+1. Create the group `ssh-users`, and add the account `learner` to it.
+2. Write the four settings into the file `/etc/ssh/sshd_config.d/00-station.conf`.
+3. Check the settings with `sudo sshd -t`, and reload the service `ssh`.
+4. Test a new login on **desk** with `ssh -S none gull hostname`.
+
+<TaskCheck lab="hardening">
+
+Nobody can log in to gull with a password, and nobody can log in as root. Only members of one group are allowed to log in, and you are the only member. The account `pat` is closed.
+
+</TaskCheck>
+
+The check starts a copy of the SSH server and tries to log in to it as root, `pat` and others. If you have reloaded the page, your settings, the group and the end date of `pat` are gone, and you have to create them again.
+
+<Hints>
+
+<Hint>`sudo groupadd NAME` creates a group. `sudo usermod -aG GROUP learner` adds an account to it. Do not forget the `a`, because without it, the account loses all its other groups.</Hint>
+
+<Hint>`sudo sshd -T | grep -E '^(pass|kbd|permitr|allow)'` shows the final values of all four settings. `id learner` shows your groups, and `sudo chage -l pat` shows whether the account has expired.</Hint>
+
+<Hint>
+
+Run these commands on gull:
+
+```bash
+sudo groupadd ssh-users
+sudo usermod -aG ssh-users learner
+cd /etc/ssh/sshd_config.d
+sudo tee 00-station.conf <<END
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AllowGroups ssh-users
+END
+sudo sshd -t
+sudo systemctl reload ssh
+sudo chage -E 0 pat
+```
+
+Then test the login on desk:
+
+```bash
+ssh -S none gull hostname
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Quiz>
+
+Some guides recommend another port for SSH, for example 2222 instead of 22. What is the advantage?
+
+<Option feedback="`nmap -p-` tries all 65,535 ports. And the SSH server sends its name at the beginning of each connection, so an attacker recognises it immediately.">Attackers cannot find the SSH server any more</Option>
+<Option correct>There are fewer failed attempts in the journal, but it is not more secure</Option>
+<Option feedback="A key works in the same way on every port.">Keys are more secure on another port</Option>
+
+<Explain>
+
+Many programs only try port 22, so your journal is easier to read. But everybody who really looks for your SSH server can find it. Do not rely on the fact that nobody knows the port.
+
+</Explain>
+
+</Quiz>
+
+There can also be a mistake in the SSH server itself. In July 2024, the developers of OpenSSH repaired a mistake with which an attacker could run programs as root without any login. {/* F-A95 */} Your four settings do not help against such a mistake. So install updates, and let the firewall only accept the computers that need SSH.
+
+<Reveal label="How does the SSH server slow down an attacker?">
+
+Since version 9.8, the SSH server counts the failed logins of each address: {/* F-A95 */}
+
+```console
+learner@gull:~$ sudo sshd -T | grep ^persourcepenalties
+persourcepenalties crash:90 authfail:5 noauth:1 [...] max:600 min:15 [...]
+```
+
+Each failed login adds a penalty of five seconds. When an address reaches 15 seconds, the server refuses all its connections until this time is over. If the attempts continue, this can last up to ten minutes. The attacker from January only tried a few passwords per day, so this did not stop them.
+
+</Reveal>
+
+<Recap>
+
+- A password can be guessed, but a private key cannot. So a server that can be reached through the network should only accept keys.
+- The SSH server uses the first value that it finds. `sshd -T` shows the final values, and a new login from another computer shows what the running server does.
+- `usermod -L` only locks the password. `chage -E 0` closes the whole account.
+- Allow only the members of one group. Create the group first, and test a new login before you close the old session.
+
+</Recap>
+
+Now you are the only person who can log in to gull. But `learner` can do everything there with `sudo`. For a colleague who only needs to restart one service, this would be far too much. In <See item="security/least-privilege" />, you give an account only the rights that it needs.
+
+</Step>
+
+</Lesson>

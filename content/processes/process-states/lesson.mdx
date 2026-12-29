@@ -1,0 +1,398 @@
+<Lesson machine>
+
+<Step>
+
+pat asks you for help: "I wanted to copy the file `station.conf` into the archive, but the command `cp` does not finish. And my program `station-relay` leaves more and more processes behind. What is wrong?"
+
+First look at the processes of pat. With the option `-u pat`, `ps` shows only the processes of this user. The picture shows the interesting lines, and your numbers will be different.
+
+<AnnotatedOutput
+  command="ps -u pat -o pid,ppid,stat,cmd"
+  output={`  PID  PPID STAT CMD
+[...]
+«relay:  695     1 Ss   [...]/station-relay»
+«copy:  697     1 Ds   cp [...]/station.conf /mnt/archive/»
+«ended:  709   695 Z    [station-relay] <defunct>»
+«ended:  714   695 Z    [station-relay] <defunct>»`}
+  parts={{
+    relay: { label: "The program", note: "This is the program `station-relay` of pat. Its state begins with `S`, so it sleeps. This is normal." },
+    copy: { label: "The copy", note: "This is the `cp` that does not finish. Its state begins with `D`." },
+    ended: { label: "Left behind", note: "These are the processes that pat means. Their state is `Z`, and `ps` adds the word `<defunct>`, which means \"no longer working\"." },
+  }}
+/>
+
+<Try>Run the command, wait for about ten seconds, and run it again. How many lines with `<defunct>` are there now?</Try>
+
+Every six seconds there is one more of them. You have seen the letters `D` and `Z` in the table in <See item="processes/process-basics" />, but only with one sentence each. In this lesson you learn what they mean, why pat has such processes, and what you can do about them.
+
+</Step>
+
+<Step>
+
+## Trying it with `KILL`
+
+In <See item="processes/signals" /> you learned that no program can ignore the signal `KILL`. So it seems to be the right signal for both problems.
+
+<Try>Look up two numbers in your own list: the PID of `cp`, and the PID of one line with `<defunct>`. Send `KILL` to both of them, and then look at them again. If you are asked for the password, it is `gull-lab`.</Try>
+
+```console
+learner@gull:~$ sudo kill -KILL 697 709
+learner@gull:~$ ps -o pid,ppid,stat,cmd -p 697,709
+  PID  PPID STAT CMD
+  697     1 Ds   cp /etc/station/station.conf /mnt/archive/
+  709   695 Z    [station-relay] <defunct>
+```
+
+`kill` did not print an error, so the signal was sent to both processes. But both of them are still there.
+
+What you learned about `KILL` is still true, because neither of the two has ignored the signal. There are two different reasons:
+
+- The process with the state `Z` has already ended. There is no program any more that a signal could end.
+- The process with the state `D` is in the middle of an operation inside the kernel. It cannot end before this operation is finished.
+
+So the two processes need two different solutions. You begin with the state `Z`, and `cp` has to wait until later in this lesson.
+
+</Step>
+
+<Step>
+
+## What is left of a process that has ended
+
+You know the three steps with which a shell starts a program: fork, exec and wait. In the third step, the parent waits for its child and receives the exit status.
+
+When a child ends, the kernel frees its memory and closes its files. But it has to keep two things: the PID and the exit status. The parent may ask for the status later, so the kernel keeps both until it does. A process of which only this is left is called a <Term def="A process that has ended, but whose parent has not asked for its exit status yet.">zombie</Term>. You can check that it does not use any memory:
+
+```console
+learner@gull:~$ ps -o pid,stat,vsz,rss,cmd -p 709
+  PID STAT    VSZ   RSS CMD
+  709 Z         0     0 [station-relay] <defunct>
+```
+
+The two columns for the memory, `VSZ` and `RSS`, contain only zeros. The command line was in the memory too, so `ps` cannot show it any more. It writes the name of the program in brackets instead.
+
+Every process is a zombie for a very short time when it ends. Normally you do not notice it, because the parent asks for the exit status immediately.
+
+<Quiz>
+
+You find one zombie on a server. A colleague is afraid that it makes the server slow. What do you answer?
+
+<Option feedback="A zombie has no program that could run, so it never gets the processor.">It uses the processor, so we should remove it as soon as possible</Option>
+<Option correct>It does not slow anything down, but its parent probably contains a mistake</Option>
+<Option feedback="The program has ended and its memory has been freed, so it cannot continue.">It is only waiting for work, and it will continue later</Option>
+
+<Explain>
+
+One zombie is harmless. But it is a sign that a program does not take care of its children, so it is worth looking at the parent.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Can a large number of zombies become a problem?">
+
+Yes. Every zombie keeps its PID, and it counts as a process of its user. There is a limit for the number of processes that one user may have, and `ulimit -u` prints it:
+
+```console
+learner@gull:~$ ulimit -u
+1645
+```
+
+When a user has reached this limit, no new program can be started. The shell then prints a message like this one:
+
+```text
+bash: fork: retry: Resource temporarily unavailable
+```
+
+The program of pat stops after 40 children, so this cannot happen here.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Finding the parent of the zombies
+
+You cannot do anything with the zombie itself. The process that you have to look at is its parent, because only the parent can ask for the exit status. The column `PPID` shows you which process this is.
+
+The picture below shows the processes of pat as a tree. Each zombie has an orange border.
+
+<Try>Wait until the picture says "Live". Select one of the zombies, and read what is left of it. Then look at the line that leads to its parent, and wait until a new zombie appears.</Try>
+
+<ProcessTree root="pat" />
+
+<MachineAnswer compute="parent" hint="Run ps -u pat -o pid,ppid,stat,cmd and look at a line with the state Z. The second number in this line is the PID of the parent." explain="All the zombies have the same parent, so there is one program that you have to look at. This is the first step whenever you find a zombie: read the column `PPID`, and find out which program this is.">
+
+Which PID does the parent of the zombies have?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## A program that does not ask
+
+Now you know that `station-relay` is the parent. pat has written it in the language Python, so you can read it with `cat /usr/local/bin/station-relay`. This is the important part:
+
+<AnnotatedOutput
+  output={`«loop:for reading in range(40):»
+«fork:    if os.fork() == 0:»
+«exit:        os._exit(0)»
+«sleep:    time.sleep(6)»`}
+  parts={{
+    loop: { label: "40 times", note: "The program does the following lines 40 times." },
+    fork: { label: "Fork", note: "The program asks for a copy of itself. In the copy, which is the child, `fork` gives the number 0." },
+    exit: { label: "The child ends", note: "Only the child runs this line. It ends immediately with the exit status 0." },
+    sleep: { label: "The parent goes on", note: "The parent waits for six seconds. Then it starts the next child." },
+  }}
+/>
+
+There is a fork, but the third step is missing: the parent never waits for its child. In Python, this would be the line `os.wait()`. Only pat can repair this in the program.
+
+When a child ends, the kernel sends the signal `CHLD` to its parent. So you may read the advice to send this signal once more. You can test it without disturbing pat, because you may start this program too. It is then a process of your own.
+
+<Try>Start `station-relay` yourself, and wait for about 15 seconds. Then send it the signal, and look at the list again.</Try>
+
+```console
+learner@gull:~$ station-relay &
+[1] 747
+learner@gull:~$ kill -CHLD $!
+learner@gull:~$ ps -o pid,ppid,stat,cmd
+  PID  PPID STAT CMD
+  525   504 Ss   -bash
+  747   525 S    /usr/bin/python3 -S /usr/local/bin/station-relay
+  749   747 Z    [station-relay] <defunct>
+  751   747 Z    [station-relay] <defunct>
+  753   747 Z    [station-relay] <defunct>
+  755   525 R+   ps -o pid,ppid,stat,cmd
+```
+
+Nothing has changed. The signal helps only if the parent has a handler for it that asks for the exit status, and this program has none.
+
+</Step>
+
+<Step>
+
+## When the parent ends first
+
+Your own `station-relay` is still running in the background, and it has some zombies. There is one more thing that you can do: end the parent.
+
+<Quiz>
+
+You end your `station-relay` with `kill $!`. What happens to its zombies?
+
+<Option feedback="Every process needs a parent. If a parent ends, the kernel gives its children a new one.">They stay until the computer is restarted, because nobody can ask for their exit status any more</Option>
+<Option feedback="Their program and their memory are gone, so nothing is left that could run.">They start to work again, because the parent does not hold them back any more</Option>
+<Option correct>They disappear, because they get a new parent, which asks for their exit status</Option>
+
+<Explain>
+
+The new parent is `systemd`, the process with the PID 1. One of its tasks is to take over all processes that have lost their parent. It asks for the exit status of each of them as soon as they have ended, so the zombies disappear immediately.
+
+</Explain>
+
+</Quiz>
+
+<Try>Run `kill $!`, and then `ps -o pid,ppid,stat,cmd`. Your zombies are gone.</Try>
+
+A process whose parent has ended is called an <Term def="A process whose parent has ended. It gets a new parent, usually the process 1, and goes on normally.">orphan</Term>. An orphan is not a problem, because it goes on working normally. You can create one. The parentheses start a second shell, which starts `sleep` in the background and ends immediately:
+
+```console
+learner@gull:~$ (sleep 200 &)
+learner@gull:~$ ps -C sleep -o pid,ppid,stat,cmd
+  PID  PPID STAT CMD
+  758     1 S    sleep 200
+```
+
+`sleep` has the parent 1 now, and its state is `S`. The programs that went on after the broken connection in <See item="processes/jobs-and-sessions" /> were orphans too. So these are two very different things: a zombie has ended, and an orphan is still running.
+
+</Step>
+
+<Step>
+
+## A wait that cannot be interrupted
+
+Now to `cp`, which has the state `D`. A process often has to wait, and normally it has the state `S` while it waits. A signal can wake it up. This is why `sleep 60` ends immediately when you press `Ctrl+C`.
+
+But some waits must not be interrupted. For example, suppose that the disk is writing a piece of a file into the memory of a process at this moment. If the process ended now, the kernel could not finish this operation properly. So the kernel lets the process wait in such a way that no signal can wake it. This is called <Term def="A wait inside the kernel that no signal can interrupt. ps shows it as the state D.">uninterruptible sleep</Term>, and `ps` shows it as `D`, which stands for "disk". Usually it takes only a few milliseconds, so you rarely see it.
+
+The signal `KILL` that you have sent is not lost. The kernel remembers it, and the process will end as soon as its wait is over. This table compares the four states in which a process does not work:
+
+| State | What the process waits for | What `KILL` does |
+|---|---|---|
+| `S` | a key, a message or a certain time | It ends the process immediately. |
+| `T` | the signal `CONT` | It ends the process immediately. |
+| `D` | something inside the kernel | It ends the process when this wait is over. |
+| `Z` | nothing, because it has ended | It does nothing. |
+
+<Reveal label="Seeing the signal that is still waiting">
+
+A signal that was sent but has not reached the program yet is called "pending". `ps` has a column with this name:
+
+```console
+learner@gull:~$ ps -o pid,stat,pending,comm -p $(pidof cp)
+  PID STAT          PENDING COMMAND
+  697 Ds   0000000000000100 cp
+```
+
+Each signal is one bit in this hexadecimal number. `100` is the ninth bit from the right, and 9 is the number of `KILL`. If you send the signal several times, the number does not change.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Finding out what a process waits for
+
+So a signal does not help `cp`. You have to find out what it is waiting for, and repair that. `ps` has two useful columns for this question. `comm` is the name of the program, and `wchan` is the name of the function in the kernel in which the process is waiting. Only `root` can see `wchan` for the processes of other users.
+
+<AnnotatedOutput
+  command="sudo ps -u pat -o comm,wchan"
+  output={`COMMAND         WCHAN
+sh              «child:do_wait          »
+[...]
+station-api     «net:inet_csk_accept  »
+station-collect «time:hrtimer_nanosleep»
+[...]
+cp              «lock:percpu_rwsem_wait»`}
+  parts={{
+    child: { label: "For a child", note: "This shell has started one of the programs of the station, and it waits until this program ends." },
+    net: { label: "For a connection", note: "`station-api` waits until somebody asks it for a reading over the network." },
+    time: { label: "For a certain time", note: "`station-collect` sleeps until it is time for the next reading." },
+    lock: { label: "For a lock", note: "`cp` waits for a lock inside the kernel. This name does not tell you yet what the lock belongs to." },
+  }}
+/>
+
+You can see more in the file `stack` of the process. It lists the functions of the kernel that have called each other. The newest one is at the top, so read the list from the bottom to the top:
+
+```console
+learner@gull:~$ sudo cat /proc/$(pidof cp)/stack
+[<0>] percpu_rwsem_wait+0x105/0x120
+[<0>] mnt_want_write+0x8d/0xc0
+[<0>] path_openat+0x9c7/0x1030
+[...]
+```
+
+You can ignore the numbers. The names tell you what has happened:
+
+1. `path_openat`: the kernel wants to open a file for `cp`.
+2. `mnt_want_write`: for this it needs the permission to write to a mounted filesystem. The letters `mnt` stand for "mount".
+3. `percpu_rwsem_wait`: it does not get this permission, so it waits.
+
+So there is nothing wrong with `cp`. The problem is the filesystem to which it wants to write.
+
+</Step>
+
+<Step>
+
+## A filesystem that is frozen
+
+`cp` wants to write to the directory `/mnt/archive`. The command `findmnt` shows which filesystem is mounted there:
+
+```console
+learner@gull:~$ findmnt /mnt/archive
+TARGET       SOURCE     FSTYPE OPTIONS
+/mnt/archive /dev/loop0 ext4   rw,relatime
+```
+
+The letters `rw` stand for "read and write", so writing should be possible. But there is something that `findmnt` does not show: a filesystem can be **frozen**. Backup programs do this for a moment, so that nothing changes while they make their copy. As long as the filesystem is frozen, you can still read files, but every process that wants to write has to wait in the state `D`.
+
+Normally the backup program unfreezes the filesystem after some seconds. Here it has not done this, and so `cp` waits forever. You can unfreeze the filesystem yourself with the command `fsfreeze`:
+
+<CommandParts
+  parts={[
+    { text: "sudo fsfreeze", label: "Command", note: "Freezes a filesystem or unfreezes it. Only `root` may do this." },
+    { text: "-u", label: "Unfreeze", note: "The letter stands for \"unfreeze\". With `-f`, the command freezes the filesystem." },
+    { text: "/mnt/archive", label: "Where", note: "The directory at which the filesystem is mounted." },
+  ]}
+/>
+
+You will use this command in the next step. On other computers, processes in the state `D` often have a different cause: a disk that is broken and does not answer, or a directory on another server that cannot be reached any more. You can proceed in the same way there: find out what the process is waiting for, and repair that. If this is not possible, only a restart of the computer removes the process.
+
+<Reveal label="Does a time limit help?">
+
+The command `timeout 2` runs another command and ends it after two seconds. You can test whether this also works with a frozen filesystem. Run `sudo -v` first, because a job in the background cannot ask for the password.
+
+```console
+learner@gull:~$ sudo -u pat timeout 2 touch /mnt/archive/test &
+[1] 715
+learner@gull:~$ ps -C timeout,touch -o pid,ppid,stat,etime,cmd
+  PID  PPID STAT     ELAPSED CMD
+  719   718 S          00:04 timeout 2 touch /mnt/archive/test
+  720   719 D          00:04 touch /mnt/archive/test
+```
+
+After four seconds, both commands are still there. `timeout` has sent the signal `TERM`, but `touch` is in the state `D`, so it cannot react. This is important if you write scripts that work with other disks or servers: a time limit does not always protect you. When the filesystem accepts changes again, `touch` ends. It leaves an empty file behind, which you can delete with `sudo -u pat rm /mnt/archive/test`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your turn: help pat
+
+Now you know the reasons for both problems, so you can solve them.
+
+<TaskCheck lab="states">
+
+1. End the program `station-relay` of pat, so that its zombies disappear. pat will repair the program later.
+2. Unfreeze the filesystem on `/mnt/archive`. It should stay mounted.
+3. Check with `ps -u pat -o pid,stat,cmd` that there is no `Z` and no `D` any more.
+4. Run `ls -l /mnt/archive`. The file `station.conf` is empty if your `KILL` has ended `cp` before it could copy anything. In this case, make the copy again as the user `pat`.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The zombies have already ended, so a signal to them changes nothing. Send the signal to their parent. For `cp` you do not need a signal. It ends by itself when the filesystem accepts changes again.</Hint>
+
+<Hint>You can end the parent with `sudo pkill station-relay`. The command for the filesystem is in the last step. To run a command as pat, write `sudo -u pat` in front of it. The original file is `/etc/station/station.conf`.</Hint>
+
+<Hint>Run `sudo pkill station-relay`, then `sudo fsfreeze -u /mnt/archive`, and then `sudo -u pat cp /etc/station/station.conf /mnt/archive/`. The first command ends the parent, and `systemd` takes over the zombies. The second one lets the waiting `cp` go on, and your `KILL` ends it. The third one makes the copy again. If you have used `umount`, choose "Reset the machine" in the menu above the terminal, and begin again with this step.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+On a server, somebody wants to end a program with `kill -9`, but it does not disappear. `ps` shows the state `D`. What do you do next?
+
+<Option feedback="The kernel has not forgotten the first KILL. It takes effect when the wait is over, and more signals change nothing.">Send the signal again until the process ends</Option>
+<Option correct>Find out with `wchan` and `stack` what the process is waiting for</Option>
+<Option feedback="This helps with a zombie. A process in the state D would only get a new parent, and it would go on waiting.">End its parent, so that `systemd` takes it over</Option>
+
+<Explain>
+
+The process ends as soon as its wait is over. So look for the thing that it is waiting for, for example a frozen filesystem, a broken disk or a server that does not answer, and repair that.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A zombie has the state `Z`. It has ended, and its parent has not asked for the exit status yet. Look at the parent in the column `PPID`.
+- When the parent ends, `systemd` takes over its children, and the zombies disappear.
+- An orphan is a process that is still running and whose parent has ended. This is normal.
+- A process in the state `D` waits inside the kernel, and no signal can interrupt it. `KILL` takes effect only when the wait is over.
+- The column `wchan` of `ps` and the file `/proc/PID/stack` show what a process is waiting for in the kernel. You need `sudo` for both of them.
+
+</Recap>
+
+Processes in the state `D` do not use the processor, but they make a computer look very busy in the statistics. You see this in <See item="processes/top-and-load" />.
+
+<Reveal label="Optional: try this on your own Linux computer">
+
+Run `ps -eo stat,pid,ppid,cmd | grep '^Z'`. The state is the first column here, so this finds all zombies. If there is one, look for its parent. Then run `ps x -o stat,comm,wchan | less`, and look at the functions in which your own programs are waiting. The letter `x` adds your processes that have no terminal.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

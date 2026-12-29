@@ -1,48 +1,61 @@
 #!/usr/bin/env node
 /**
- * Write content/course.ts from docs/curriculum/outline.json.
+ * Write each course's outline file in content/ from its plan in docs/curriculum/.
  *
  *   node scripts/build-outline.mjs
  *
- * The plan in docs/curriculum/ is where the outline is edited. This script copies it into the file the app reads,
- * after checking that it has the right shape. Run it again whenever outline.json changes.
+ * The plans in docs/curriculum/ are where the outlines are edited. This script copies them into the files the app
+ * reads, after checking that they have the right shape. Run it again whenever an outline.json changes.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const outline = JSON.parse(readFileSync(join(ROOT, "docs/curriculum/outline.json"), "utf8"));
+
+/** The courses in the order the site shows them. `slug` is the course's address, /courses/<slug>. */
+const COURSES = [
+  { slug: "robotics", name: "Robotics", from: "docs/curriculum/outline.json", to: "content/course.ts" },
+  { slug: "linux", name: "Linux", from: "docs/curriculum/linux/outline.json", to: "content/linux-course.ts" },
+];
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const KINDS = new Set(["lesson", "lab", "project", "checkpoint"]);
+const KINDS = new Set(["lesson", "article", "lab", "project", "checkpoint"]);
 const problems = [];
 const need = (ok, text) => void (ok || problems.push(text));
 
-need(typeof outline.title === "string" && outline.title.trim(), "course has no title");
-need(typeof outline.summary === "string" && outline.summary.trim(), "course has no summary");
-need(Array.isArray(outline.chapters) && outline.chapters.length > 0, "course has no chapters");
+// A lesson's address is /learn/<chapter>/<lesson>, without the course, so a chapter slug can be used only once.
 const chapterSlugs = new Set();
-for (const [c, chapter] of (outline.chapters ?? []).entries()) {
-  const at = `chapter ${c + 1} (${chapter.slug})`;
-  need(SLUG.test(chapter.slug ?? ""), `${at}: bad slug`);
-  need(!chapterSlugs.has(chapter.slug), `${at}: duplicate slug`);
-  chapterSlugs.add(chapter.slug);
-  for (const field of ["title", "summary", "outcome"]) need(typeof chapter[field] === "string" && chapter[field].trim(), `${at}: missing ${field}`);
-  need(Array.isArray(chapter.lessons) && chapter.lessons.length > 0, `${at}: no lessons`);
-  const seen = new Set();
-  for (const [l, lesson] of (chapter.lessons ?? []).entries()) {
-    const where = `${at} lesson ${l + 1} (${lesson.slug})`;
-    need(SLUG.test(lesson.slug ?? ""), `${where}: bad slug`);
-    need(!seen.has(lesson.slug), `${where}: duplicate slug`);
-    seen.add(lesson.slug);
-    for (const field of ["title", "summary"]) need(typeof lesson[field] === "string" && lesson[field].trim(), `${where}: missing ${field}`);
-    need(Number.isFinite(lesson.minutes) && lesson.minutes >= 2 && lesson.minutes <= 90, `${where}: minutes out of range`);
-    need(lesson.kind === undefined || KINDS.has(lesson.kind), `${where}: unknown kind "${lesson.kind}"`);
+const plans = COURSES.map((course) => ({ ...course, outline: JSON.parse(readFileSync(join(ROOT, course.from), "utf8")) }));
+for (const { slug: courseSlug, outline } of plans) {
+  need(typeof outline.title === "string" && outline.title.trim(), `${courseSlug}: course has no title`);
+  need(typeof outline.summary === "string" && outline.summary.trim(), `${courseSlug}: course has no summary`);
+  need(Array.isArray(outline.chapters) && outline.chapters.length > 0, `${courseSlug}: course has no chapters`);
+  for (const level of outline.levels ?? []) {
+    for (const field of ["title", "summary", "stop"]) need(typeof level[field] === "string" && level[field].trim(), `${courseSlug} level "${level.title}": missing ${field}`);
+    need((outline.chapters ?? []).some((chapter) => chapter.slug === level.first), `${courseSlug} level "${level.title}": no chapter "${level.first}"`);
+  }
+  for (const [c, chapter] of (outline.chapters ?? []).entries()) {
+    const at = `${courseSlug} chapter ${c + 1} (${chapter.slug})`;
+    need(SLUG.test(chapter.slug ?? ""), `${at}: bad slug`);
+    need(!chapterSlugs.has(chapter.slug), `${at}: duplicate slug`);
+    chapterSlugs.add(chapter.slug);
+    for (const field of ["title", "summary", "outcome"]) need(typeof chapter[field] === "string" && chapter[field].trim(), `${at}: missing ${field}`);
+    need(Array.isArray(chapter.lessons) && chapter.lessons.length > 0, `${at}: no lessons`);
+    const seen = new Set();
+    for (const [l, lesson] of (chapter.lessons ?? []).entries()) {
+      const where = `${at} lesson ${l + 1} (${lesson.slug})`;
+      need(SLUG.test(lesson.slug ?? ""), `${where}: bad slug`);
+      need(!seen.has(lesson.slug), `${where}: duplicate slug`);
+      seen.add(lesson.slug);
+      for (const field of ["title", "summary"]) need(typeof lesson[field] === "string" && lesson[field].trim(), `${where}: missing ${field}`);
+      need(Number.isFinite(lesson.minutes) && lesson.minutes >= 2 && lesson.minutes <= 90, `${where}: minutes out of range`);
+      need(lesson.kind === undefined || KINDS.has(lesson.kind), `${where}: unknown kind "${lesson.kind}"`);
+    }
   }
 }
 if (problems.length) {
-  console.error(`outline.json has ${problems.length} problem(s):\n  - ${problems.join("\n  - ")}`);
+  console.error(`The outlines have ${problems.length} problem(s):\n  - ${problems.join("\n  - ")}`);
   process.exit(1);
 }
 
@@ -54,17 +67,22 @@ const lessonLine = (lesson) => {
   return `        { ${parts.join(", ")} },`;
 };
 
-const out = `import type { Course } from "@/lib/course/types";
+const levelLines = (levels) =>
+  levels ? `\n  levels: [\n${levels.map((l) => `    { title: ${q(l.title)}, first: ${q(l.first)}, summary: ${q(l.summary)}, stop: ${q(l.stop)} },`).join("\n")}\n  ],` : "";
+
+const file = ({ slug, name, from, outline }) => `import type { Course } from "@/lib/course/types";
 
 /**
- * The course outline: the single source the app reads for chapters, lessons and their order.
+ * The outline of "${outline.title.trim()}": the single source the app reads for its chapters, lessons and their order.
  *
- * GENERATED from docs/curriculum/outline.json by scripts/build-outline.mjs. Edit the JSON and run the script;
+ * GENERATED from ${from} by scripts/build-outline.mjs. Edit the JSON and run the script;
  * do not edit this file by hand. A lesson shows as "Soon" until content/<chapter>/<lesson>/lesson.mdx exists.
  */
 export const course: Course = {
+  slug: ${q(slug)},
+  name: ${q(name)},
   title: ${q(outline.title)},
-  summary: ${q(outline.summary)},
+  summary: ${q(outline.summary)},${levelLines(outline.levels)}
   chapters: [
 ${outline.chapters
   .map(
@@ -82,6 +100,9 @@ ${chapter.lessons.map(lessonLine).join("\n")}
   ],
 };
 `;
-writeFileSync(join(ROOT, "content/course.ts"), out);
-const lessons = outline.chapters.flatMap((c) => c.lessons);
-console.log(`content/course.ts: ${outline.chapters.length} chapters, ${lessons.length} lessons, ${lessons.reduce((s, l) => s + l.minutes, 0)} minutes.`);
+
+for (const plan of plans) {
+  writeFileSync(join(ROOT, plan.to), file(plan));
+  const lessons = plan.outline.chapters.flatMap((c) => c.lessons);
+  console.log(`${plan.to}: ${plan.outline.chapters.length} chapters, ${lessons.length} lessons, ${lessons.reduce((s, l) => s + l.minutes, 0)} minutes.`);
+}

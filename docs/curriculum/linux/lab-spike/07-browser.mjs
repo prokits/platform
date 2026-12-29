@@ -1,0 +1,18 @@
+import http from "node:http"; import { createReadStream, statSync } from "node:fs"; import { join, dirname } from "node:path"; import { fileURLToPath } from "node:url";
+import { chromium, firefox, webkit } from "playwright";
+const R = join(dirname(fileURLToPath(import.meta.url)), ".."); let sent = 0;
+const files = { "/libv86.js": "node_modules/v86/build/libv86.js", "/v86.wasm": "node_modules/v86/build/v86.wasm", "/seabios.bin": "seabios.bin", "/vgabios.bin": "vgabios.bin", "/deb2.state.zst": "out/deb2.state.zst", "/root.img": "disk/root.img" };
+const page = `<!doctype html><script src=/libv86.js></script><script>
+window.go = async (n) => { const t0 = performance.now(); const vm = new V86({ wasm_path: "/v86.wasm", bios: { url: "/seabios.bin" }, vga_bios: { url: "/vgabios.bin" }, memory_size: 256<<20, vga_memory_size: 2<<20, autostart: true, disable_speaker: true, disable_keyboard: true, disable_mouse: true,
+ initial_state: { url: "/deb2.state.zst" }, hda: { url: "/root.img", async: true, size: ${statSync(join(R, "disk/root.img")).size} }, hdb: { buffer: new ArrayBuffer(512<<20) }, net_device: { type: "virtio", relay_url: "inbrowser" } });
+ let log = ""; vm.add_listener("serial0-output-byte", (b) => log += String.fromCharCode(b)); await new Promise((r) => vm.add_listener("emulator-ready", r)); const ready = performance.now() - t0;
+ let k = 0; const run = async (c) => { const id = "Q" + n + "x" + (++k) + "_", s = performance.now(); vm.serial0_send(c + '; echo "' + id + '""END"\\n'); while (!log.includes(id + "END")) { if (performance.now() - s > 60000) return "TIMEOUT " + log.slice(-300); await new Promise((r) => setTimeout(r, 5)); } return Math.round(performance.now() - s) + " ms"; };
+ const first = await run("true"); return { ready: Math.round(ready) + " ms", first, ls: await run("ls -l /etc >/dev/null"), man: await run("man ls | head -3 >/dev/null"), status: await run("systemctl status ssh >/dev/null"), restart: await run("sudo systemctl restart nginx"), apt: await run("sudo apt-get install -y cowsay >/dev/null 2>&1"), md5: await run("head -c 20M /dev/zero | md5sum >/dev/null") }; };
+</script>`;
+const srv = http.createServer((q, s) => { if (q.url === "/") { s.setHeader("content-type", "text/html"); return s.end(page); } const f = files[q.url.split("?")[0]]; if (!f) { s.statusCode = 404; return s.end(); }
+  const p = join(R, f), size = statSync(p).size, m = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? ""); s.setHeader("accept-ranges", "bytes"); s.setHeader("content-type", f.endsWith("wasm") ? "application/wasm" : f.endsWith("js") ? "text/javascript" : "application/octet-stream");
+  if (m) { const a = +m[1], b = m[2] ? +m[2] : size - 1; sent += b - a + 1; s.writeHead(206, { "content-range": `bytes ${a}-${b}/${size}`, "content-length": b - a + 1 }); return createReadStream(p, { start: a, end: b }).pipe(s); }
+  if (q.method === "HEAD") { s.setHeader("content-length", size); return s.end(); } if (f.includes("root.img")) { console.log("whole disk asked for"); } sent += size; s.setHeader("content-length", size); createReadStream(p).pipe(s); }).listen(3291);
+for (const [name, b] of Object.entries({ chromium, firefox, webkit })) { sent = 0; let br; try { br = await b.launch(); const p = await br.newPage(); p.on("pageerror", (e) => console.log(name, "error", e.message.slice(0, 200))); await p.goto("http://localhost:3291/"); console.log(name, JSON.stringify(await p.evaluate(() => window.go(1))), "sent MB", (sent / 1e6).toFixed(1));
+  if (name === "chromium") console.log("heap MB", await p.evaluate(() => Math.round(performance.memory.usedJSHeapSize / 1e6))); } catch (e) { console.log(name, "FAILED", e.message.slice(0, 300)); } await br?.close(); }
+srv.close(); process.exit(0);

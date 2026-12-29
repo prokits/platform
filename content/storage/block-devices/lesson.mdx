@@ -1,0 +1,447 @@
+import { TableBytes } from "./table-bytes";
+
+<Lesson machine>
+
+<Step>
+
+At the end of the last lesson, all the backups of gull were on the same disk as the data. But gull has a second disk that nobody uses. In this lesson you learn how Linux sees a disk, how the disks get their names, and how you divide a disk into parts. In the next lesson you use the second disk for real.
+
+The command `lsblk` lists the disks of a computer. Its name stands for "list block devices":
+
+<AnnotatedOutput
+  command="lsblk"
+  output={`«name:NAME» [...]  «size: SIZE» RO «type:TYPE» «where:MOUNTPOINTS»
+«name:sda » [...]  «size:   2G»  0 «type:disk» «where:/»
+«name:sdb » [...]  «size:   1G»  0 «type:disk» 
+«name:sr0 » [...]  «size:1024M»  1 «type:rom »`}
+  parts={{
+    name: { label: "Name", note: "The name of the device in the directory `/dev`. So the first disk is `/dev/sda`." },
+    size: { label: "Size", note: "How much fits on the device." },
+    type: { label: "Type", note: "`disk` is a whole disk. `rom` is a drive for CDs. There is no CD in it, so you can ignore this line." },
+    where: { label: "Mounted at", note: "The directory where the filesystem on this device is mounted. For `sdb` this is empty." },
+  }}
+/>
+
+Everything that gull has is on `sda`. The disk `sdb` has always been in this computer, but there is nothing on it. The picture below shows both disks, and it changes when you change something later:
+
+<DiskMap />
+
+A disk can be divided into **partitions**. Each partition is then used like a disk of its own. `lsblk` lists the partitions of a disk directly below it, with the type `part`.
+
+<Quiz>
+
+How many partitions does the disk `sda` have?
+
+<Option feedback="A partition would have a line of its own below sda, with the type part. There is only one line for sda, and it has the type disk.">One, and it contains `/`</Option>
+<Option correct>None</Option>
+<Option feedback="Many installers create several partitions. Then lsblk would show a line for each of them below sda.">At least two, one for starting the computer and one for the files</Option>
+
+<Explain>
+
+On gull, the filesystem uses the whole disk and begins at its first byte. A disk does not need any partitions. They are useful if you want to have several things on one disk, for example two filesystems.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A disk is a row of numbered sectors
+
+<Figure src="/media/linux/storage/block-devices/laptop-hard-drive.webp" alt="An opened laptop hard drive: a shiny metal disc fills most of the case, and a thin arm reaches over its edge from the side." caption="The hard drive of a laptop without its cover." credit="https://commons.wikimedia.org/wiki/File:Laptop-hard-drive-exposed.jpg" width={1280} height={980} maxWidth={400} plate />
+
+In a hard drive, a metal disc turns, and a small arm reads and writes the data. An SSD contains no moving parts, only memory chips. But the kernel does not have to know this. For the kernel, every disk is the same thing: a long row of **sectors**. A sector is a piece of 512 bytes. The sectors have numbers that begin with 0, and the kernel reads or writes them by their number.
+
+A device that works like this is called a <Term def="A device that stores data in pieces of a fixed size. Each piece can be read or written by its number.">block device</Term>. You can see it in the first letter of `ls -l`, and you can ask the kernel how many sectors a disk has:
+
+```console
+learner@gull:~$ ls -l /dev/sdb
+brw-rw---- 1 root disk 8, 16 Jan  5 08:57 /dev/sdb
+learner@gull:~$ cat /sys/block/sdb/size
+2097152
+```
+
+The `b` at the beginning stands for "block device". 2097152 sectors of 512 bytes are exactly 1 GB.
+
+A disk knows nothing about files. It does not know names, owners or permissions, and it does not know which sectors belong together. All of this is the work of a filesystem. In the next step you see what follows from this.
+
+</Step>
+
+<Step>
+
+## Reading a file directly from the disk
+
+Because a disk consists of numbered pieces, you can read the contents of a file without opening the file. You only need to know where it is stored. The command `filefrag -e` tells you this. It counts in blocks of 4096 bytes, which are 8 sectors each:
+
+```console
+learner@gull:~$ sudo filefrag -e ~/about-gull.txt
+[...]
+ ext: [...]        physical_offset: length: [...]
+   0: [...]      14900..     14900:      1: [...]
+[...]
+```
+
+The number under `physical_offset` is the place on the disk. So this file is in block 14900 of `/dev/sda`. The command `dd` can copy exactly this block:
+
+<CommandParts
+  parts={[
+    { text: "sudo dd", label: "Command", note: "`dd` copies blocks from one place to another." },
+    { text: "if=/dev/sda", label: "From", note: "The letters stand for \"input file\". Here it is the whole first disk." },
+    { text: "bs=4096", label: "Block size", note: "How large one block is, in bytes." },
+    { text: "skip=14900", label: "Leave out", note: "How many blocks `dd` skips before it begins to copy." },
+    { text: "count=1", label: "How many", note: "How many blocks it copies." },
+    { text: "status=none", label: "No report", note: "Without this, `dd` prints how much it has copied." },
+  ]}
+/>
+
+This command only reads, so it cannot damage anything. Without the word `of=`, which stands for "output file", `dd` prints the data on the screen.
+
+<Try>Run `filefrag`, and then `dd` with your own number after `skip=`.</Try>
+
+```console
+learner@gull:~$ sudo dd if=/dev/sda bs=4096 skip=14900 count=1 status=none
+gull is a small server at a coastal weather station.
+[...]
+```
+
+Nobody has checked the permissions of the file, because you have not opened it. So whoever may read `/dev/sda` can read every file on it. This is why only `root` and the members of the group `disk` may do this.
+
+</Step>
+
+<Step>
+
+## The names of the disks
+
+The name of a disk tells you which kind of disk it is:
+
+| Name | Where you find it |
+|---|---|
+| `sda`, `sdb` | disks with SATA or USB, and the disks of gull |
+| `nvme0n1` | an SSD with NVMe |
+| `vda` | the disk of a virtual machine |
+| `mmcblk0` | an SD card, for example in a Raspberry Pi |
+| `loop0` | a file that is used as a disk |
+| `md0` | several disks that work together as one, which you build in <See item="storage/raid" /> |
+
+A partition gets the name of its disk and a number, for example `sda1`. If the name of the disk ends with a digit, there is a `p` in between, for example `nvme0n1p2`.
+
+The kernel gives out the letters in the order in which the disks answer when the computer starts. So `sdb` can be a different disk after the next start. On gull, this happens in about one of fifty starts. For this reason, there are other names too. The service `udev` creates links to each disk:
+
+- The links in `/dev/disk/by-path` name the place where the disk is plugged in.
+- The links in `/dev/disk/by-id` name the disk itself, by its model and its serial number.
+- The links in `/dev/disk/by-uuid` name the filesystem. Every filesystem gets a random number when it is created, the <Term def="A long random number that identifies something. The letters stand for universally unique identifier. No two filesystems get the same one.">UUID</Term>.
+
+<Try>Run `ls -l /dev/disk/by-*`. There is no link to `sdb` in `by-uuid`, because `sdb` has no filesystem yet.</Try>
+
+<Quiz multiple>
+
+Suppose that `sdb` contains the archive of the station. Somebody opens gull to clean it, and then plugs in the two disks the other way round. Which names still lead to the archive?
+
+<Option feedback="The letters depend on the order in which the disks answer. In the other place, this disk will probably be sda.">`/dev/sdb`</Option>
+<Option feedback="This link names the place, and now the other disk is plugged in there.">Its link in `by-path`</Option>
+<Option correct>Its link in `by-id`</Option>
+<Option correct>Its link in `by-uuid`</Option>
+
+<Explain>
+
+There is also a difference between these two. If a disk is failing and you copy it to a new disk block by block, the new disk has a different serial number, but the UUID of the filesystem is still the same. So when you tell the system which filesystem it should mount, use the UUID. You do this in <See item="storage/filesystems-and-mounts" />.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A disk for practising
+
+Before you change a real disk, practise with one that nobody needs. You do not need any hardware for this. A file is a row of bytes too, so it can play the part of a disk.
+
+```bash
+cd /var/tmp
+PATH=$PATH:/usr/sbin
+truncate -s 64M disk.img
+```
+
+The programs for disks are in the directory `/usr/sbin`, where your shell does not look for commands. The second line adds this directory to the list. The third line creates a file of 64 MB that contains only zeros.
+
+The list of the partitions on a disk is called a **partition table**. The program `sfdisk` writes one. It reads from its standard input what it should do:
+
+```bash
+sfdisk disk.img <<END
+label: gpt
+size=24M, name=one
+name=two
+END
+```
+
+The first line chooses the kind of table. After that, there is one line for each partition. The second partition has no `size=`, so it gets all the space that is left. `sfdisk` prints a long report, and this table is near its end:
+
+<AnnotatedOutput
+  output={`Device     «start:Start»    «end:End» «count:Sectors» «size:Size» «type:Type»
+disk.img1  «start: 2048»  «end:51199»   «count:49152»  «size:24M» «type:Linux filesystem»
+disk.img2  «start:51200» «end:129023»   «count:77824»  «size:38M» «type:Linux filesystem»`}
+  parts={{
+    start: { label: "Start", note: "The number of the first sector of the partition." },
+    end: { label: "End", note: "The number of its last sector. The second partition starts directly after the first one." },
+    count: { label: "Sectors", note: "How many sectors it has." },
+    size: { label: "Size", note: "The same size, but easier to read." },
+    type: { label: "Type", note: "What the partition is meant for. There is no filesystem in it yet." },
+  }}
+/>
+
+<Callout tone="warning" title="Always check the name of the disk">
+
+For these programs, `disk.img`, `/dev/sdb` and `/dev/sda` are all the same kind of thing. In this lesson you run them without `sudo`, so the kernel does not let you write to the real disks. With `sudo`, one wrong letter can destroy all the data of a server.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## What a partition really is
+
+`sfdisk` has written three things into the first sectors of the file:
+
+- Sector 0 contains a table of an older kind. It has one entry, which says that the whole disk is in use. This protects the disk from old programs that do not know the new kind of table. {/* F-A62 */}
+- Sector 1 contains the header of the new table. This kind of table is called <Term def="GUID partition table. It is a list of partitions at the beginning of a disk, with a header in front of it. Each entry has 128 bytes.">GPT</Term>.
+- The list of the partitions begins in sector 2. Each partition has an entry of 128 bytes.
+
+The picture shows these bytes in your own file. Each byte is written as two hexadecimal digits, and the coloured bytes belong together.
+
+Numbers are stored with the smallest byte first, so you have to read them backwards. For example, `00 08` means `0800`. The shell can convert this for you: `echo $((0x0800))` prints 2048.
+
+<Try>Open "List" in the picture. Find the first and the last sector of the partition `one` in the bytes, and compare them with the output of `sfdisk`.</Try>
+
+<TableBytes />
+
+So a partition is mainly two numbers in a list: its first and its last sector. The rest of the entry says what the partition is meant for and what it is called.
+
+<Reveal label="Why does the first partition start at sector 2048?">
+
+The table ends with sector 33, so the first partition could start much earlier. But many disks work with larger pieces inside, for example with 4096 bytes, although they report sectors of 512 bytes. They are faster if a partition starts at a multiple of this size. 2048 sectors are exactly 1 MiB, and this is a multiple of nearly all such sizes.
+
+SSDs have one more special feature. They work better if the system tells them which sectors are not used by any file. The command `fstrim` does this. Many servers run it once a week with the timer `fstrim.timer`, which is switched off on gull.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## How the kernel uses the table
+
+Until now, `disk.img` is an ordinary file, and the kernel does not know that it should be a disk. The command `losetup` turns it into a block device, which is called a loop device. Only `root` may do this:
+
+<CommandParts
+  parts={[
+    { text: "sudo losetup", label: "Command", note: "Creates a loop device for a file." },
+    { text: "-f", label: "Find a name", note: "Uses the first name that is free, usually `/dev/loop0`." },
+    { text: "P", label: "Partitions", note: "Lets the kernel read the partition table, so that each partition gets a device of its own." },
+    { text: "--show", label: "Show", note: "Prints the name of the new device." },
+    { text: "disk.img", label: "File", note: "Your practice disk." },
+  ]}
+/>
+
+<Try>Run `sudo losetup -fP --show disk.img`. Then run `lsblk`, and look at the picture. If the new device is not called `loop0`, use your name in the next command.</Try>
+
+<DiskMap />
+
+There are two new devices now, `loop0p1` and `loop0p2`. Write a line to the very beginning of the second one. The command `tee` writes its input to the device:
+
+```bash
+echo "gull was here" | sudo tee /dev/loop0p2
+```
+
+You have written to sector 0 of `loop0p2`. The kernel has added the first sector of the partition to this number, and has written the line at that place in `disk.img`.
+
+<MachineAnswer compute="place" unit="bytes" hint="Multiply the first sector of the partition two by 512, because a sector has 512 bytes. If it starts at sector 51200, run echo $((51200 * 512))." explain="You can check this. The command `grep -obUa 'gull was here' disk.img` prints the same number in front of your line. So the kernel has done nothing more than an addition.">
+
+At which byte of `disk.img` does your line begin? Look up the first sector of the partition `two` in the output of `sfdisk`, and calculate it.
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Why there is a new kind of table
+
+The older kind of table is still in use on many computers. It is called "dos" or MBR, and it came with the operating system PC DOS 2.0 in 1983. It has space for four partitions, and it uses 4 bytes for each number. {/* F-A62 */}
+
+At that time, nobody thought of a disk with 3 TiB. You can create one, because `truncate` can make a file that is much larger than the real disk:
+
+```bash
+truncate -s 3T big.img
+printf 'label: dos\ntype=83\n' | sfdisk big.img
+```
+
+This time, `sfdisk` writes a table of the old kind. The number 83 stands for Linux. There is no size, so the partition should get the whole disk.
+
+<Quiz>
+
+Try to predict the result before you run the commands. How large will the partition be?
+
+<Option feedback="The last sector of this disk has the number 6,442,450,943. This number is too large for 4 bytes.">3 TiB</Option>
+<Option feedback="Four is only the maximum. A single partition may use as much as the numbers allow.">768 GiB, a quarter of the disk</Option>
+<Option correct>2 TiB</Option>
+<Option feedback="sfdisk prints a warning, but then it creates a partition that is as large as possible.">There will be no partition, only an error message</Option>
+
+<Explain>
+
+With 4 bytes you can count to about 4.3 billion. If each sector has 512 bytes, this is 2 TiB. The rest of the disk cannot be used. A GPT has 8 bytes for each number, so it can use the whole disk:
+
+```console
+learner@gull:/var/tmp$ printf 'label: gpt\nname=all\n' | sfdisk -q big.img
+[...]
+learner@gull:/var/tmp$ sfdisk -l big.img | tail -n 1
+big.img1    2048 6442448895 6442446848   3T Linux filesystem
+```
+
+`big.img` is a sparse file, as in <See item="storage/disk-space" />, so it uses only 40 kB. You can delete it now with `rm big.img`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What happens if the table is lost?
+
+Suppose that somebody destroys the partition table of a disk by mistake. You can try this with your practice disk. This command writes zeros over its first 34 sectors, which are the old table, the header and the complete list:
+
+<CommandParts
+  parts={[
+    { text: "dd if=/dev/zero", label: "From", note: "This device gives bytes with the value 0 without end." },
+    { text: "of=disk.img", label: "To", note: "\"Output file\". Check this name before you press Enter. It should be your practice disk, and not a real one." },
+    { text: "count=34", label: "How many", note: "34 blocks. Without `bs=`, a block has 512 bytes, so these are the sectors 0 to 33." },
+    { text: "conv=notrunc", label: "Keep the rest", note: "Without this, `dd` would cut off the file after these blocks." },
+  ]}
+/>
+
+<Quiz>
+
+Before you run it: what will be lost forever?
+
+<Option feedback="The zeros end with sector 33, and the partition one starts at sector 2048. So the contents of the partitions are not touched.">Everything that is in the two partitions</Option>
+<Option feedback="This would be true for the old kind of table. But a GPT has a second copy.">The first and the last sector of each partition. The contents are still there, but nobody knows where they begin</Option>
+<Option correct>Nothing</Option>
+
+<Explain>
+
+Run the command, and then compare `sfdisk -l disk.img` with `lsblk`. `sfdisk` reads the disk, and it finds no partitions any more. But `lsblk` asks the kernel, and the kernel still remembers the numbers that it read when you created the loop device.
+
+If this happens to a real disk, do not restart the computer, because then the kernel forgets the numbers. Write them down first: `cat /sys/block/loop0/loop0p2/start` prints the first sector of the second partition, and the file `size` in the same directory contains the number of sectors. In the next step you find the copy, and repair the table with it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Repairing the table with its copy
+
+Every GPT is on the disk twice, once at the beginning and once at the end. {/* F-A62 */} The program `gdisk` can find the copy and repair the first table with it.
+
+<Try>Start `gdisk disk.img`. It prints several warnings, because something is really wrong. Look for these four lines:</Try>
+
+<AnnotatedOutput
+  output={`Main header: «bad:ERROR»
+Backup header: «good:OK»
+Main partition table: «bad:ERROR»
+Backup partition table: «good:OK»`}
+  parts={{
+    bad: { label: "Destroyed", note: "The header and the list at the beginning of the disk. You have overwritten them with zeros." },
+    good: { label: "The copy", note: "The second header and the second list at the end of the disk are not damaged." },
+  }}
+/>
+
+`gdisk` is waiting for an answer now. Type these letters one after the other, and press Enter after each of them:
+
+| You type | What it does |
+|---|---|
+| `1` | It uses the table that `gdisk` has found. |
+| `r` | It opens the menu for repairs. |
+| `b` | It creates the first header from the copy. |
+| `c`, then `y` | It creates the first list from the copy. |
+| `w`, then `y` | It writes both to the disk, and ends `gdisk`. |
+
+Before `gdisk` writes, it warns you that existing partitions will be overwritten. This is fine here, because the new numbers are the same as the old ones. Then check the result:
+
+```console
+learner@gull:/var/tmp$ sfdisk -l disk.img | tail -n 2
+disk.img1   2048  51199   49152  24M Linux filesystem
+disk.img2  51200 129023   77824  38M Linux filesystem
+learner@gull:/var/tmp$ sudo head -n 1 /dev/loop0p2
+gull was here
+```
+
+The partitions are back, and your line is still there.
+
+<MachineAnswer compute="copy" hint="Your disk has 64 MB, which are 131072 sectors. The first one has the number 0, so the last one has the number 131071." explain="The second header is always in the very last sector of the disk, and the second list is directly in front of it. You can also find it with `grep -obUa 'EFI PART' disk.img`. This prints the byte at which each header begins.">
+
+The second header is in the last sector of the disk. Which number does this sector have on your practice disk?
+
+</MachineAnswer>
+
+<Reveal label="Keeping a copy of the table in another place">
+
+The copy at the end of the disk does not help you if the whole disk is broken. You can also save the table as text, and write it back later:
+
+```bash
+sfdisk --dump disk.img > table.txt
+sfdisk disk.img < table.txt
+```
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You could now create a partition table with one partition on the second disk of gull. What could you do with the new device `/dev/sdb1` then?
+
+<Option correct>Read and write its sectors by their number, but nothing more</Option>
+<Option feedback="Try this with sudo mount /dev/loop0p1 /mnt. You get an error message with the words wrong fs type, because there is no filesystem in the partition.">Mount it and store files on it</Option>
+<Option feedback="The kernel can read a partition table at any time. You have seen this with losetup.">Nothing, until the computer has been restarted</Option>
+
+<Explain>
+
+A partition is only a row of sectors. Names, owners, sizes and the information about which block belongs to which file are the work of a filesystem. A filesystem can be on a whole disk, on a partition or in a file. It works in the same way in all three places.
+
+</Explain>
+
+</Quiz>
+
+You do not need the practice disk any more. This removes the loop device and deletes the file:
+
+```bash
+sudo losetup -D
+rm /var/tmp/disk.img
+```
+
+<Recap>
+
+- For the kernel, a disk is a row of numbered sectors. Whoever may read the device can read every file on it.
+- `lsblk` shows the disks, their partitions and where they are mounted.
+- The name `/dev/sdb` can belong to a different disk after a restart. The links in `/dev/disk/by-id` name the disk, and those in `/dev/disk/by-uuid` name the filesystem.
+- A partition is an entry in a list, with its first and its last sector.
+- A GPT is on the disk twice. If the table is lost, the files are still there.
+
+</Recap>
+
+The second disk of gull is still empty. In <See item="storage/filesystems-and-mounts" /> it gets a partition table and a filesystem.
+
+</Step>
+
+</Lesson>

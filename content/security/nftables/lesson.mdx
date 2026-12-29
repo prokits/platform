@@ -1,0 +1,449 @@
+<Lesson machine>
+
+<Step>
+
+At the moment, every computer in the network can connect to every open port of gull. In this lesson, you set up a firewall, which decides which computers may connect to which port.
+
+First, find out which ports are open. The `nmap` command tries to connect to the 1000 most common ports of a computer. Run it on **desk**:
+
+```console
+learner@desk:~$ nmap gull
+[...]
+Not shown: 996 closed tcp ports (conn-refused)
+PORT     STATE SERVICE
+22/tcp   open  ssh
+80/tcp   open  http
+443/tcp  open  https
+9100/tcp open  jetdirect
+[...]
+```
+
+You know the first three ports: SSH, and the page of the station with HTTP and HTTPS. But port 9100 is new. The name `jetdirect` does not help you, because `nmap` takes it from a list of well-known ports. It belongs to a kind of printer, and gull has no printer.
+
+Find out on **gull** which program uses this port. The first command shows you the number of its process, after `pid=`. Write this number after `systemctl status`:
+
+```bash
+sudo ss -tlnp | grep 9100
+systemctl status NUMBER
+```
+
+<MachineAnswer compute="forgotten" kind="text" placeholder="Name of the service" hint="The first line of `systemctl status` begins with the name of the service." explain="Tomas created this service in July for a test, and then forgot about it. You can see this in its unit file with `systemctl cat metrics-test`. It tells everybody how busy gull is, it runs as root, and it starts together with gull.">
+
+Which service uses port 9100?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Close what nobody needs
+
+Nobody needs this service any more. So the best solution is to switch it off, because a port that is closed does not need a firewall. On **gull**, run:
+
+```bash
+sudo systemctl disable --now metrics-test
+```
+
+gull needs the other programs. But not everybody has to reach them. For example, you only administer gull from desk, so no other computer needs SSH.
+
+<Sort
+  buckets={["Everybody", "Only desk", "Nobody"]}
+  items={[
+    { text: "Ports 80 and 443, the page", bucket: "Everybody" },
+    { text: "Port 22, SSH", bucket: "Only desk" },
+    { text: "Port 8080, the API behind nginx", bucket: "Nobody" },
+    { text: "Ping, to check whether gull is running", bucket: "Everybody" },
+    { text: "A port that somebody opens next month by mistake", bucket: "Nobody" },
+  ]}
+  explain="The last example is the reason why a good firewall does not contain a list of forbidden ports. You cannot forbid something that you do not know yet. So the firewall contains a list of everything that is allowed, and it blocks the rest."
+>
+
+Which computers outside gull should be able to reach these?
+
+</Sort>
+
+This is an old principle. In 1975, Jerome Saltzer and Michael Schroeder wrote: "Base access decisions on permission rather than exclusion." {/* F-A96 */}
+
+</Step>
+
+<Step>
+
+## How the firewall in the kernel works
+
+The firewall is a part of the Linux kernel, and it is called nftables. You control it with the `nft` command. These are the most important terms:
+
+- A <Term def="A fixed point in the kernel that packets pass on their way: prerouting, input, forward, output and postrouting.">hook</Term> is a fixed point that packets pass on their way through the kernel. All packets that are meant for gull itself pass the hook `input`.
+- A <Term def="A list of rules. If it belongs to a hook, the kernel checks every packet at this hook with it.">chain</Term> is a list of rules that belongs to a hook. Each rule describes certain packets, and says what happens to them: `accept` lets a packet in, and `drop` throws it away.
+- The <Term def="It decides what happens to a packet if no rule of the chain has decided: accept or drop.">policy</Term> of a chain decides about all packets for which there is no rule.
+
+The kernel checks the rules from top to bottom. As soon as one of them decides about a packet, it does not look at the rest.
+
+<Video src="/media/video/linux-netfilter.mp4" poster="/media/video/linux-netfilter.jpg" caption="A packet from 10.20.0.66 and a packet from desk both arrive for port 22. The video is silent and takes 98 seconds." label="A packet from 10.20.0.66 to port 22 of gull passes the hook prerouting and comes to input. There it is held against five rules, one after the other. None of them lets it in, the last one writes it down, and the policy drops it. The sender hears nothing. A packet from desk to the same port matches the third rule, whose set of trusted addresses has desk in it, and reaches sshd. The kernel keeps the connection in a table, so that every later packet of it is accepted by the first rule. The same rule lets in the name server's answer to a question that gull has asked. Packets that gull passes on go through forward, and those it sends go through output." />
+
+<Quiz>
+
+A chain has the policy `drop` and two rules. The first rule is `tcp dport 22 accept`, and the second rule is `ip saddr 10.20.0.66 drop`. Now 10.20.0.66 sends a packet to port 22. What happens?
+
+<Option feedback="The second rule describes this sender. But the kernel does not look for the most exact rule. It uses the first one that matches.">The second rule drops the packet</Option>
+<Option feedback="The policy is only used if no rule has decided about the packet. Here, a rule has decided.">The policy drops the packet</Option>
+<Option correct>The first rule accepts the packet</Option>
+
+<Explain>
+
+The first rule accepts all packets for port 22, so the kernel never reaches the second rule. The order of the rules is important.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="What are iptables, ufw and firewalld?">
+
+`iptables` is the older command for the same part of the kernel, and you still find it in many guides. nftables replaced it in January 2014, and Debian has used it since Debian 10. If you run `iptables` on Debian today, it creates rules for nftables. {/* F-A10, F-A94 */}
+
+`ufw` and `firewalld` are programs that write such rules for you. They are not installed on gull. Only use one of these ways on a server, because they can delete each other's rules.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## How to write a rule
+
+A rule first describes a packet, and then says what happens to it. This is an example with all parts that you need today:
+
+<CommandParts
+  parts={[
+    { text: 'iif "eth0"', label: "Interface", note: "The packet arrives on this network interface. `eth0` is the network card, and `lo` is for packets that gull sends to itself." },
+    { text: " " },
+    { text: "ip saddr 10.20.0.66", label: "Sender", note: "The address of the sender. Instead of an address, you can write the name of a list, for example `@trusted`." },
+    { text: " " },
+    { text: "tcp dport 22", label: "Port", note: "The port on gull. For several ports, use braces: `tcp dport { 80, 443 }`." },
+    { text: " " },
+    { text: "drop", label: "Decision", note: "What happens to the packet if everything before is true: `accept` or `drop`." },
+  ]}
+/>
+
+You can leave out every part that is not important for your rule. For example, `iif "lo" accept` accepts all packets that gull sends to itself, no matter which port they use.
+
+<Quiz>
+
+Which rule allows everybody to open the page of the station?
+
+<Option feedback="This rule only accepts packets from the computers in the list `trusted`. But everybody should be able to open the page.">`ip saddr @trusted tcp dport { 80, 443 } accept`</Option>
+<Option correct>`tcp dport { 80, 443 } accept`</Option>
+<Option feedback="This rule only describes packets that gull sends to itself. The packets of visitors arrive on `eth0`.">`iif "lo" tcp dport { 80, 443 } accept`</Option>
+
+<Explain>
+
+The page is for everybody, so the rule does not need to look at the sender. It only contains the ports and the decision.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Complete the rules for gull
+
+On **gull**, your home directory contains the file `firewall.nft`. It is nearly complete, but there are five gaps, which are marked with `____`. Open the file:
+
+```bash
+nano firewall.nft
+```
+
+Fill in the gaps from top to bottom:
+
+1. The list `trusted` needs the address of desk, 10.20.0.3.
+2. The policy decides about all packets for which there is no rule. They should not come in.
+3. Rule 2 should accept all packets that gull sends to itself.
+4. Rule 5 should accept packets for port 22, but only from the computers in the list `trusted`.
+5. Rule 6 should accept packets for ports 80 and 443 from everybody.
+
+When you have saved the file, let `nft` check it. The option `-f` stands for file, and `-c` means that `nft` only checks the file and does not use it yet:
+
+```bash
+sudo nft -c -f firewall.nft
+```
+
+If the command prints nothing, it has found no mistakes. Otherwise, it prints the number of the line and marks the wrong place. Compare your lines with these:
+
+<Reveal label="Show the five solutions">
+
+```text
+elements = { 10.20.0.3 }
+
+policy drop;
+
+# 2.
+iif "lo" accept
+
+# 5.
+ip saddr @trusted tcp dport 22 accept
+
+# 6.
+tcp dport { 80, 443 } accept
+```
+
+</Reveal>
+
+<Reveal label="What do the other lines in the file mean?">
+
+- `flush ruleset` deletes all old rules first. Without this line, you would have every rule twice after the second time.
+- `table inet filter` is a table with chains for both IPv4 and IPv6.
+- `limit rate 5/minute log` writes a message into the journal when a packet is not accepted, but at most five per minute. Otherwise, a single run of `nmap` would create about two thousand messages.
+- `chain forward` is for packets that gull passes on to other computers. At the moment, there are none.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Why gull needs each rule
+
+With the policy `drop`, the firewall blocks everything that you have not allowed. This also affects packets that you may not think of, for example the answers to gull's own requests. They arrive at the hook `input` too. Rule 1 accepts them, because they belong to a connection that gull has opened itself.
+
+<Sort
+  buckets={["Rule 1: existing connections", "Rule 2: gull to itself", "Rule 5: SSH"]}
+  items={[
+    { text: "gull does not get an answer from the DNS server", bucket: "Rule 1: existing connections" },
+    { text: "nginx cannot reach the API on 127.0.0.1", bucket: "Rule 2: gull to itself" },
+    { text: "You cannot log in from desk any more", bucket: "Rule 5: SSH" },
+    { text: "gull cannot download updates", bucket: "Rule 1: existing connections" },
+  ]}
+  explain="People often forget the first two rules when they write a firewall for the first time. Then the server seems to work, but it cannot find any names, and its own programs do not reach each other."
+>
+
+Each of these problems appears if one of the rules is missing. Which rule is it?
+
+</Sort>
+
+<Reveal label="What is rule 4 for?">
+
+With IPv4, a computer uses ARP to find the hardware address of its neighbour, as in <See item="networking/addresses-and-routes" />. The firewall for IP packets does not see these messages. But IPv6 uses normal IPv6 packets for this, so you have to allow them. Without rule 4, nobody could reach gull through IPv6.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Do not lock yourself out
+
+You can reach most servers only through the network. If you make a mistake in the rules for SSH, you cannot log in any more, and then you cannot repair the mistake either. Many administrators have had to drive to a server for this reason.
+
+There is a simple way to avoid this. Before you load the rules, you start a timer that deletes them again after two minutes. If everything works, you stop the timer. If you have locked yourself out, you only have to wait.
+
+<CommandParts
+  parts={[
+    { text: "systemd-run", label: "Timer", note: "Runs a single command at a later time." },
+    { text: " " },
+    { text: "--on-active=120", label: "When", note: "In 120 seconds." },
+    { text: " " },
+    { text: "--unit=undo-firewall", label: "Name", note: "You need this name to stop the timer." },
+    { text: " " },
+    { text: "nft flush ruleset", label: "Command", note: "Delete all rules of the firewall." },
+  ]}
+/>
+
+<Quiz>
+
+Imagine that you have loaded the rules, and the timer is running. How can you find out whether it is safe to stop the timer?
+
+<Option feedback="`nft` only checks whether the rules are written correctly. It cannot know whether you have typed the right address.">`nft` has not reported any mistakes</Option>
+<Option feedback="Rule 1 accepts all packets of existing connections. So this session also works if the rule for SSH is wrong.">The SSH session that I have already opened still works</Option>
+<Option correct>I can log in again from desk with a new connection</Option>
+
+<Explain>
+
+Only a new connection has to pass the rule for SSH. So always test a new login, and do not close your old session before that.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Load the rules
+
+Now do it for gull. Start the timer, and then load the rules on **gull**. The part after `&&` only runs if the timer was started:
+
+```bash
+sudo systemd-run --on-active=120 \
+  --unit=undo-firewall \
+  --timer-property=AccuracySec=1s \
+  nft flush ruleset && sudo nft -f firewall.nft
+```
+
+`AccuracySec=1s` tells systemd to be exact. Otherwise, the timer could be up to a minute late.
+
+You have two minutes now. On **desk**, open a new connection to gull. The option `-S none` makes sure that `ssh` does not use a connection that is already open:
+
+```bash
+ssh -S none gull hostname
+```
+
+If the command prints `gull`, your rules work. Then stop the timer on **gull**, so that the rules stay:
+
+```bash
+sudo systemctl stop undo-firewall.timer
+```
+
+If you were too slow, the timer has deleted the rules. This is not a problem. Start again with the first command. You can see the rules that gull uses at the moment with `sudo nft list ruleset`.
+
+<Reveal label="What happens if you mistype the address of desk?">
+
+You can try it, because the timer protects you. This creates a second file with a wrong address, 10.20.0.30, and loads it for 30 seconds:
+
+```bash
+sed 's/10.20.0.3/10.20.0.30/' firewall.nft > typo.nft
+sudo systemd-run --on-active=30 \
+  --unit=undo-firewall \
+  --timer-property=AccuracySec=1s \
+  nft flush ruleset && sudo nft -f typo.nft
+```
+
+On desk, `ssh -S none gull hostname` does not print anything now, because gull does not answer. Wait for half a minute. Then the timer deletes the rules, and the login works.
+
+After this, gull has no rules at all. Load the right ones again with `sudo nft -f firewall.nft`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Test the rules with real packets
+
+This page can send a packet to gull that seems to come from 10.20.0.66, the computer of the attacker. The kernel then reports which rules it has checked.
+
+<Try>Send a packet to port 22 from 10.20.0.66, and then send one from desk. Look at the rule that decides each time.</Try>
+
+<NetfilterPath ports={[22, 443, 9100]} gate="both" />
+
+Rule 7 has written a message about the packet of the attacker into the journal. The option `-k` shows the messages of the kernel, and `-g` searches for a text:
+
+<AnnotatedOutput
+  command="sudo journalctl -k -g SRC=10.20.0.66 -n 1 --no-pager"
+  output={`Jan 05 14:00:39 gull kernel: «what:dropped:» IN=eth0 [...]
+  «from:SRC=10.20.0.66» DST=10.20.0.2 [...]
+  PROTO=TCP SPT=49152 «port:DPT=22» [...]`}
+  parts={{
+    what: { label: "Our text", note: "This is the text from rule 7. The kernel writes it in front of the message." },
+    from: { label: "Sender", note: "`SRC` stands for source. `DST` is the destination, which is gull." },
+    port: { label: "Port on gull", note: "`DPT` is the destination port. `SPT` is the port that the sender has used." },
+  }}
+/>
+
+(In the journal, the message is one long line.) The SSH server does not write anything about this packet, because it never received it.
+
+<Reveal label="What is the difference between drop and reject?">
+
+With `drop`, the sender does not get an answer, so their program waits until it gives up. With `reject`, gull answers immediately that the connection was refused. This is more friendly to people who have only mistyped a port.
+
+`drop` does not hide your server, because ports 80 and 443 still answer. You can use either of them. The check in the next step accepts both.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Load the rules at every start
+
+At the moment, the rules are only in the memory of the kernel. When gull starts again, they are gone. Debian has a service for this, `nftables.service`. At each start, it loads the rules from the file `/etc/nftables.conf`, before the network is switched on. But this service is not enabled yet.
+
+1. Copy your file to `/etc/nftables.conf`.
+2. Enable the service `nftables`, so that it runs at each start.
+3. Let the service load the file now with `sudo systemctl reload-or-restart nftables`.
+
+<TaskCheck lab="firewall">
+
+gull loads your rules at every start. Everybody can open the page and ping gull, but only desk can use SSH. Nobody can reach any other port, and the service on port 9100 is switched off.
+
+</TaskCheck>
+
+The check sends four packets from 10.20.0.66. If you have reloaded the page, your file `firewall.nft` is still there, but the service `metrics-test` is running again.
+
+<Hints>
+
+<Hint>`systemctl is-enabled nftables` shows whether the service runs at each start. `sudo nft list ruleset` shows the rules that the kernel uses at the moment. If it prints nothing, the rules are not loaded.</Hint>
+
+<Hint>If the check says that a timer is still running, stop it with `sudo systemctl stop undo-firewall.timer`, and load the rules again.</Hint>
+
+<Hint>
+
+Run these commands on gull:
+
+```bash
+sudo systemctl disable --now metrics-test
+sudo cp firewall.nft /etc/nftables.conf
+sudo systemctl enable nftables
+sudo systemctl reload-or-restart nftables
+```
+
+If the check finds a mistake in the rules, compare your file with the solutions in the step "Complete the rules for gull".
+
+</Hint>
+
+</Hints>
+
+<Reveal label="Should you use reload or restart after a change?">
+
+Use `sudo systemctl reload nftables`. It loads the complete file, or nothing at all if there is a mistake in it. In this case, the old rules stay. `restart` deletes the old rules first, so a mistake in the file leaves gull without a firewall.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+Run `nmap gull` on desk again. At the beginning of the lesson, it reported 996 `closed` ports, because gull answered that nobody was listening there. Now it reports 997 `filtered` ports, because gull does not answer at all.
+
+But a firewall cannot stop every attack. It only looks at the sender and the port, and not at the contents of a request.
+
+<Sort
+  buckets={["Blocked", "Not blocked"]}
+  items={[
+    { text: "10.20.0.66 guesses passwords through SSH", bucket: "Blocked" },
+    { text: "A request to port 443 uses a mistake in nginx", bucket: "Not blocked" },
+    { text: "Tomas forgets another test service on port 9200", bucket: "Blocked" },
+    { text: "Somebody on desk guesses the password of pat", bucket: "Not blocked" },
+  ]}
+  explain="Port 443 is open for everybody, so nginx still needs its updates. And desk is allowed to use SSH, so everybody who works on desk can try passwords."
+>
+
+What do your rules block?
+
+</Sort>
+
+<Reveal label="What about packets that leave gull?">
+
+There is no chain for the hook `output`, so gull can send everything. You could add such a chain with the policy `drop`. Then you would need a rule for everything that gull sends, for example for DNS, the time and updates.
+
+This is more work, but it can stop a harmful program on gull from sending data to somebody. It can also stop a tunnel with `ssh -R`, as in <See item="ssh/ssh-tunnels" />. The rules for `input` do not stop such a tunnel, because gull opens the connection itself.
+
+</Reveal>
+
+<Recap>
+
+- First switch off the services that nobody needs. Then allow what is needed, and let the policy drop everything else.
+- The kernel checks the rules from top to bottom, and the first decision counts. Do not forget existing connections and the interface `lo`.
+- Before you load new rules, start a timer that deletes them again. Then test a new login.
+- The rules stay after a restart if they are in `/etc/nftables.conf` and the service `nftables` is enabled.
+
+</Recap>
+
+The attacker at 10.20.0.66 cannot reach the SSH server any more. But the password that they guessed on 3 January still works from every computer in the list `trusted`. In <See item="security/ssh-hardening" />, you switch off logins with passwords completely.
+
+</Step>
+
+</Lesson>

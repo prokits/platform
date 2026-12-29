@@ -1,0 +1,257 @@
+import { DockerRun } from "./docker-run";
+
+<Article>
+
+In the last lesson, you built a container by hand. You needed two scripts and about 45 minutes for it. With Docker, you can create the same container with one command:
+
+```console
+root@gull:~# docker run -d --name api --hostname box -p 8088:8080 \
+    --memory 16m --cpus 0.2 --pids-limit 20 --user 988 --cap-drop ALL \
+    -v /var/lib/station:/var/lib/station:ro station-api
+2c3506d78f43fcc347add367e5a63e34618525f347f267284eccb3132b0794f4
+root@gull:~# curl http://127.0.0.1:8088/latest
+{"time":"2027-01-05T09:02:40Z","wind_kn":18.0,"gust_kn":24.9, …}
+```
+
+To write this article, we installed Docker on a copy of gull and gave it the directory from your last lesson. Then we looked at what Docker had done. (You cannot do this on your own gull, because Docker needs 197 MB, and there is not enough free space.) {/* F-L88 */}
+
+The article answers three questions. What does Docker do that you have not already done yourself? What should you know before you install it on a server? And what is Kubernetes for?
+
+## What one Docker command does
+
+After we had started the container, we looked for its parts with the tools that you know: `lsns` for the namespaces, `nft list ruleset` for the firewall rules, and the files in `/sys/fs/cgroup` for the limits. Choose each part of the command, and compare what Docker has done with your own lines from the last lesson. {/* F-L88 */}
+
+<DockerRun />
+
+You have already done nearly all of this by hand. Docker uses the same functions of the kernel, and you do not need a big program for them. Somebody even wrote the most important Docker commands as a shell script with about a hundred lines, and called it Bocker. {/* F-L97 */}
+
+The kernel itself does not know what a container is. It only knows namespaces, which were added one after the other between 2002 and 2020, {/* F-L86 */} and control groups, which engineers at Google began to develop in 2006. {/* F-L42 */} When a process has its own namespaces and its own control group, we call it a container.
+
+## The programs behind Docker
+
+The command `docker` does very little itself. It sends your request to a service, and this service uses other programs. When our container was running, these programs were involved:
+
+| Program | What it does | Memory |
+|---|---|---|
+| `dockerd` | Receives the requests from `docker`, builds images, and sets up the network | 37 MB |
+| `containerd` | Stores the images, and starts and stops containers | 15.5 MB |
+| `containerd-shim` | Is the parent process of one container, and keeps its output and its exit status | 8 MB |
+| `runc` | Creates the namespaces and the control group, starts the program, and then ends | 0 |
+| `station-api` | Your program in the container | 1.5 MB |
+
+{/* F-L88 */}
+
+Why are there so many programs? This has historical reasons. The first version of Docker, in 2013, used another tool for the work with the kernel, which was called LXC. {/* F-L43 */} A year later, Docker could do this without LXC: {/* F-L89 */}
+
+> Docker out of the box can now manipulate namespaces, control groups, capabilities, apparmor profiles, network interfaces and firewalling rules – all in a consistent and predictable way, and without depending on LXC or any other userland package.
+
+You know all the things in this list from the last two chapters.
+
+In 2015, Docker and other companies agreed on a common standard, the Open Container Initiative (OCI). It says what a container consists of: a directory with the files, and a file `config.json` with the settings. {/* F-L90 */} The part of Docker that starts containers became a separate program, `runc`. The program `crun`, which you used at the end of the last lesson, does the same work. Because all these programs read the same files, you can replace one with another. For example, Kubernetes stopped using Docker in 2022, and has used `containerd` or a similar program since then. The images from Docker still worked. {/* F-L96 */}
+
+## What is really new: images
+
+In 2013, Solomon Hykes showed Docker to the public for the first time, at a conference for Python programmers. He described the problem that it solves in one sentence: "Shipping code to the server is hard." {/* F-L100 */} So Docker was not mainly about namespaces. It was about bringing a program to a server.
+
+You know why this is hard. `station-api` works on gull because the right version of the C library is installed, because there is an account `station` with the number 988, and because the directory with the readings exists. If one of these things is different on another server, the program does not work there. In your own container, all of this was in the directory `/srv/box`, and it had a size of only 4.7 MB. You could copy this directory to another server, and the program would work there too.
+
+Docker calls such a directory with all its files an **image**. You describe in a text file how the image is created. This file is called a `Dockerfile`:
+
+```dockerfile
+FROM scratch
+COPY box/ /
+COPY station.conf /etc/station/
+USER 988
+CMD ["/usr/local/bin/station-api"]
+```
+
+- `FROM` names the image with which you begin. `scratch` is empty. Most images begin with a small distribution, for example `debian:13`, and then install packages with `apt`.
+- `COPY` copies files from your computer into the image.
+- `USER` sets the user as whom the program runs.
+- `CMD` is the program that is started in the container.
+
+### An image consists of layers
+
+For every line that changes files, Docker creates a **layer**. A layer is a `tar` archive that only contains the files from this step. You can list the layers of an image: {/* F-L88 */}
+
+```console
+root@gull:~# docker history --format 'table {{.Size}}\t{{.CreatedBy}}' station-api
+SIZE      CREATED BY
+0B        /bin/sh -c #(nop)  CMD ["/usr/local/bin/stat…
+0B        /bin/sh -c #(nop)  USER 988
+288B      /bin/sh -c #(nop) COPY file:3c6dd1d608e54729…
+4.69MB    /bin/sh -c #(nop) COPY dir:2bb6f28bfe1ca3393…
+```
+
+This saves a lot of time and space. If you change `station.conf`, Docker only has to build and send the layer with 288 bytes again, and not the one with 4.69 MB.
+
+Layers also help when you start several containers from the same image. The kernel puts the layers on top of each other with a special filesystem, which is called **overlay**. Every container gets an empty directory as its top layer. It reads the files from the layers below, and everything that it writes is stored in its own top layer. So ten containers do not need ten copies of the image. In our test, the second container only needed 24 kB. {/* F-L88 */}
+
+### Deleted files are still in the image
+
+What happens when a container deletes a file from a lower layer? The lower layer must not change, because other containers use it too. We tried it, and deleted `/bin/ping` in a container. Then we looked at its top layer from outside: {/* F-L88 */}
+
+```console
+root@gull:~# docker diff three
+C /bin
+D /bin/ping
+C /etc
+A /etc/motd
+root@gull:/var/lib/docker/overlay2/f2fe2c8d…/diff# ls -l bin/ping
+c--------- 2 root root 0, 0 Jan  5 09:02 bin/ping
+```
+
+`docker diff` lists the changes: `A` means added, `C` means changed, and `D` means deleted. In the top layer, there is now a special file with the same name, a character device with the numbers 0, 0. It tells the kernel that this file should be hidden. But the file itself is still in the layer below.
+
+This is important for your secrets. If one line of a `Dockerfile` copies a password into the image, and the next line deletes it, the password is still in the image. Everybody who gets the image can read it.
+
+### How images get to a server
+
+A server that stores images and gives them to other computers is called a **registry**. Every image is identified by a SHA-256 checksum of its contents. So you can be sure that your server runs exactly the same files that you have tested before.
+
+## A container is not a small computer
+
+People often compare containers with virtual machines, but there is an important difference. This example shows it. First, we ask gull for the version of its kernel, and then we ask a container on gull:
+
+```console
+root@gull:~# uname -r
+6.1.0-59-686
+root@gull:~# docker run --rm station-api /bin/sh -c 'uname -r'
+6.1.0-59-686
+```
+
+A virtual machine has a kernel of its own. A container uses the kernel of the host, together with all other containers and programs. {/* F-L88 */} So if there is a security hole in this kernel, or in the program that starts the container, an attacker may be able to leave the container and take over the host. This has happened several times:
+
+- In 2019, a container could overwrite the program `runc` on the host. {/* F-L71 */}
+- In 2024, `runc` did not close a directory of the host before it started the program in the container. An attacker could use this directory to reach all files of the host. {/* F-L95 */}
+
+Both problems were repaired with a normal update of the package. So updates of the kernel and of `runc` are very important on a server with containers.
+
+Docker protects the host better than your own script did. If you do not use any options, the program runs as root in the container, but it has only 14 of the 41 capabilities. {/* F-L88 */} In addition, a filter blocks about 44 of the more than 300 system calls. {/* F-L94 */} In the last lesson, you could reach the disk of gull from your container with `mknod`. In a Docker container, this does not work.
+
+But the option `--privileged` turns off this protection. The container then gets all 41 capabilities and can use all devices of the host. {/* F-L88 */} Some guides on the internet recommend this option when something does not work. Do not follow this advice. Find out which single right is missing, and only give the container this one.
+
+If you have to run programs from people whom you do not know, use virtual machines instead.
+
+## Four things to know before you install Docker
+
+Docker changes several things on your server, and some of these changes surprise even experienced administrators. We saw all of the following on our copy of gull. {/* F-L88 */}
+
+### 1. Docker ignores your firewall rules
+
+Our copy of gull had the firewall from <See item="security/nftables" />. It only accepts the ports 22, 80 and 443. But after we had started the container with `-p 8088:8080`, desk could connect to port 8088.
+
+You can explain this with the path of a packet. Docker changes the destination of the packet to the address of the container, and this happens before the kernel decides where the packet goes. After this, the packet is not for gull any more, but for another "computer". So it does not go through the chain `input`, but through the chain `forward`, and your firewall has no rules there. The firewall tool `ufw` on Ubuntu has the same problem. Docker's documentation says that this is "effectively ignoring your firewall configuration". {/* F-L94 */}
+
+If only programs on the same server should use the container, for example nginx, write the address in front of the port: `-p 127.0.0.1:8088:8080`. Then other computers cannot reach it.
+
+### 2. Members of the group docker are root
+
+Many guides tell you to add your account to the group `docker`, so that you do not have to type `sudo` any more. But look at what a member of this group can do:
+
+```console
+learner@gull:~$ docker run --rm --user 0 -v /:/host station-api /bin/cat /host/etc/shadow
+root:!*:20161:0:99999:7:::
+```
+
+This command starts a container, gives it all files of gull in the directory `/host`, and reads the file with the passwords. There was no `sudo`, and Docker did not ask for a password. Docker's documentation says that only "trusted users" should have access. {/* F-L94 */} So only add an account to this group if you would also give it all rights with `sudo`.
+
+### 3. Stopping a container can take ten seconds
+
+In our test, `docker stop api` took 13 seconds, and then the state of the container was `Exited (137)`. This number is 128 + 9, so the program was killed with the signal 9, `KILL`.
+
+You know the reason from your own container. `docker stop` first sends the signal `TERM`. But `station-api` is process 1 in the container, and process 1 ignores `TERM` if it has no handler for it. After ten seconds, Docker sends `KILL`. With the option `--init`, Docker starts a small program as process 1, which passes the signal on. Then stopping took only 2 seconds.
+
+### 4. The logs can fill your disk
+
+By default, Docker writes the output of each container into a file, and the size of this file is unlimited. {/* F-L98 */} You know from <See item="storage/disk-space" /> what happens when a disk is full. You can send the output to the journal of gull instead, because the journal has a limit, as you saw in <See item="systemd/the-journal" />. Write this setting into the file `/etc/docker/daemon.json`:
+
+```json
+{ "log-driver": "journald" }
+```
+
+### And after some months: old images
+
+There is one more problem, and you only notice it after some time. `unattended-upgrades` installs security updates for the packages on gull. But every image contains its own copies of the libraries, for example of OpenSSL, and these are not updated. The security hole stays in the image until somebody builds the image again. So if you use containers, you also need a plan for building them again regularly.
+
+## Kubernetes: containers on many computers
+
+Everything until now was about one computer. If this computer fails at night, all its containers stop, and nobody starts them on another one.
+
+Google had to solve this problem many years ago. In 2014, the Google engineer Joe Beda said in a talk that "everything at Google runs in a container", and that Google started more than 2 billion containers every week. {/* F-L91 */} Nobody can start so many containers by hand. A program called Borg decided on which computer each container should run. In June 2014, Google published a new program with the same idea as free software. It is called **Kubernetes**. {/* F-L91 */}
+
+You do not give Kubernetes commands such as "start this container". You describe how everything should look at the end:
+
+<AnnotatedOutput
+  output={`apiVersion: apps/v1
+kind: «kind:Deployment»
+metadata: { name: station-api }
+spec:
+    replicas: «replicas:3»
+    selector: { matchLabels: { app: station-api } }
+    template:
+      metadata: { labels: { app: station-api } }
+      spec:
+        containers:
+          - name: api
+            image: «image:registry.example/station-api:1.4»
+            resources:
+              limits: { «limits:memory: 16Mi, cpu: 200m» }`}
+  parts={{
+    kind: { label: "Kind", note: "A `Deployment` describes a program that should always be running." },
+    replicas: { label: "Number", note: "Three containers of this program should run at the same time." },
+    image: { label: "Image", note: "The image, with the name of its registry and its version." },
+    limits: { label: "Limits", note: "How much each container may use. `200m` is 200 thousandths of a CPU core, the same as `--cpus 0.2`." },
+  }}
+/>
+
+This is called the **desired state**. {/* F-L101 */} Kubernetes compares it with the real state again and again, and if something is different, it corrects it. For example, if one of the computers fails, only two of the three containers are left. Kubernetes notices this, and starts a new one on another computer. If you want to install a new version, you change the line `image`, and Kubernetes replaces one container after the other.
+
+You have used the same idea before, on one computer: `Restart=on-failure` starts a service again when it has failed, and in chapter 16, you described with Ansible how a server should look.
+
+Kubernetes also gives each container an address, sends requests only to the containers that answer, and gives them their settings and passwords. On each computer, a program called `kubelet` receives the orders. It uses `containerd` and `runc`, which you know from the table above.
+
+Kubernetes puts one or more containers into a group, which is called a **pod**. Its documentation explains this word with things that you have built yourself: {/* F-L93 */}
+
+> The shared context of a Pod is a set of Linux namespaces, cgroups, and potentially other facets of isolation - the same things that isolate a container.
+
+So your knowledge from this chapter is useful here too. The limit `memory: 16Mi` becomes the file `memory.max` in a control group. If Kubernetes reports that a container was `OOMKilled`, you find the details with `journalctl -k` on the computer where it was running.
+
+## Do you need Docker or Kubernetes?
+
+| Your situation | What you can use |
+|---|---|
+| You have one server, and all your programs are packages of Debian | systemd is enough. It can also use namespaces and control groups, for example with `PrivateTmp`, `ProtectSystem` and `MemoryMax`. |
+| Your programs need different versions of the same library, or other people build them for you | Containers on one server. A systemd unit can start each of them. |
+| You have many servers and many teams, and there are new versions every day | Kubernetes, and people who look after it |
+
+In a survey by the foundation behind Kubernetes, 82 percent of the people who use containers also use Kubernetes in production. {/* F-C18 */} But this does not mean that you need it. It brings its own database and its own network, and there are three new versions every year. {/* F-C17 */} If something does not work, you may have to look for the reason in all of these parts. gull is one computer with three programs, so systemd is enough here.
+
+<Callout tone="tip" title="Try it on gull">
+
+You can start a very small container on gull with `crun`. It contains only one file, the program `busybox`. This program contains a shell and more than 260 small commands, and it does not need any libraries:
+
+```bash
+mkdir -p tiny/rootfs/bin && cd tiny
+cp /usr/bin/busybox rootfs/bin/sh
+crun spec
+sudo crun run tiny
+```
+
+`crun spec` creates the file `config.json` with standard settings, and `crun run` starts the container. Inside, try the commands `ps`, `hostname`, `ls /` and `mount`, and leave the container with `exit`. Then read `config.json`. It has 180 lines, and you know everything that it describes: namespaces, capabilities, mounts and limits. {/* F-L88 */}
+
+<Terminal />
+
+</Callout>
+
+<Callout tone="note" title="On Fedora and Red Hat Enterprise Linux">
+
+These systems use Podman instead of Docker. Podman has the same options and uses the same images. Its documentation says that you can set `alias docker=podman` and use the commands that you know. {/* F-L99 */} It works without a service such as `dockerd`: `podman run` starts the container and then ends. Normal users can also start containers without root. For this, Podman uses a user namespace, like the one that you created with `unshare --map-root-user`. You can also install Podman on Debian.
+
+</Callout>
+
+Now you know what a container is, from the kernel to Kubernetes. In the next chapter, you look at another common problem: a server works, but it is too slow. In <See item="performance/use-method" />, you learn how to find the reason step by step.
+
+<Sources ids={["F-L88", "F-L97", "F-L86", "F-L42", "F-L43", "F-L89", "F-L90", "F-L96", "F-L100", "F-L71", "F-L95", "F-L94", "F-L98", "F-L91", "F-L101", "F-L93", "F-C17", "F-C18", "F-L99"]} />
+
+</Article>

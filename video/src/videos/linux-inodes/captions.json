@@ -1,0 +1,86 @@
+[
+  {
+    "startMs": 0,
+    "endMs": 5300,
+    "text": "Follow a name from its directory to an inode.",
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "startMs": 5300,
+    "endMs": 10000,
+    "text": "The inode locates the data blocks.",
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "startMs": 10000,
+    "endMs": 16000,
+    "text": "ln adds a second name for the same inode.",
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "startMs": 16000,
+    "endMs": 22000,
+    "text": "Both hard links share one inode. Nothing is copied.",
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "startMs": 22000,
+    "endMs": 27000,
+    "text": "ln -s creates a symbolic link.",
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "startMs": 27000,
+    "endMs": 32000,
+    "text": "Its own inode stores the path report.csv.",
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "startMs": 32000,
+    "endMs": 38000,
+    "text": "rm removes one name.\nbackup.csv still reaches the data.",
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "startMs": 38000,
+    "endMs": 44000,
+    "text": "The symbolic link breaks.\nIts path still says report.csv.",
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "startMs": 44000,
+    "endMs": 51000,
+    "text": "Bash opens backup.csv on file descriptor 3.",
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "startMs": 51000,
+    "endMs": 58000,
+    "text": "rm removes the last name,\nbut Bash still holds the file open.",
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "startMs": 58000,
+    "endMs": 63000,
+    "text": "Bash closes descriptor 3.",
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "startMs": 63000,
+    "endMs": 70000,
+    "text": "Linux frees the blocks once the last name\nand the last open descriptor are gone.",
+    "timestampMs": null,
+    "confidence": null
+  }
+]

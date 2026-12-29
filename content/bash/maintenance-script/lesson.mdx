@@ -1,0 +1,535 @@
+<Lesson machine>
+
+<Step>
+
+Every day, the station writes one more file with readings, and one day the disk will be full. The readings of last month are still valuable, but hardly anybody looks at them. So it makes sense to compress them: a compressed file contains the same readings, but it needs much less space.
+
+In this project you write a tool that does this, called `archive-old`. It takes everything from this chapter together: options, loops, functions, tests, a temporary file and a lock. It also deletes files that cannot be replaced, so it has to be written with care.
+
+You do not work on the real readings. The directory `~/old-readings` contains 45 daily files to practise with:
+
+```console
+learner@gull:~$ cd ~/old-readings
+learner@gull:~/old-readings$ ls -l | head -n 3
+total 1444
+-rw-r--r-- 1 learner learner 31808 Dec 29 09:00 2026-11-15.csv
+-rw-r--r-- 1 learner learner 31808 Dec 29 09:00 2026-11-16.csv
+```
+
+How much space can you save? `gzip` is the usual program for compressing a file. With the option `-c`, it writes the result to the standard output and does not touch the file, so you can count the bytes:
+
+```console
+learner@gull:~/old-readings$ gzip -c 2026-12-01.csv | wc -c
+3994
+```
+
+The file has 31,808 bytes, and the compressed version has 3,994. This is about one eighth.
+
+If something goes wrong while you practise, run `reset-practice`. It moves the directory away and creates a new one with all the files.
+
+</Step>
+
+<Step>
+
+## Planning the steps in the right order
+
+For each old file, the tool has to do four things:
+
+- compress the file and write the result into the directory `archive`, under a temporary name
+- compare the copy with the original
+- give the copy its final name
+- delete the original
+
+The computer can stop between any two of these steps, for example because the power fails or because the disk is full. At every moment, there must be at least one complete copy of the readings.
+
+<Quiz>
+
+When is it safe to delete the original?
+
+<Option feedback="If gzip was successful, the copy is probably fine. But you have not compared it yet, and once the original is gone, you cannot compare it any more.">Directly after `gzip` has finished without an error</Option>
+<Option feedback="At this point the copy still has its temporary name. If the script stops now, it deletes its temporary file, and then both copies are gone.">After the comparison, and before the copy gets its final name</Option>
+<Option correct>At the very end, when the copy has its final name</Option>
+
+<Explain>
+
+Until the very end, the original is there. If the script stops shortly before the last step, there are two complete copies, which does no harm. But the next run will find a copy in the archive, and your script has to know what to do then.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What the tool should do
+
+It helps to write down first how a tool should behave. This is how people will use yours:
+
+```text
+archive-old [-n] [-k DAYS] DIR
+```
+
+`DIR` stands for the directory with the files. Square brackets mean that a part is optional.
+
+- **`-k DAYS`** says how many days to keep. Without it, the tool keeps 30 days. A file is old if the date in its name is earlier than that.
+- **`-n`** only shows what would happen. It does not change anything. Many tools have such an option, because people like to look before they delete something.
+- **The files.** The tool works with files whose name is a date, such as `2026-11-15.csv`. It leaves everything else alone.
+- **The output.** The tool prints one line for each old file: `archived FILE`, `would archive FILE` or `failed FILE`. The last line gives the numbers, for example `total 4, failed 0`.
+- **Problems with one file.** The tool keeps the original and goes on with the next file. At the end, the exit status is 1.
+- **Wrong use.** If the options are wrong, the tool prints on the standard error how to use it, and ends with the status 2. If the directory does not exist, the status is 1.
+
+When you have finished, it will look like this:
+
+```console
+learner@gull:~/old-readings$ archive-old -k 40 .
+archived 2026-11-15.csv
+archived 2026-11-16.csv
+archived 2026-11-17.csv
+archived 2026-11-18.csv
+total 4, failed 0
+```
+
+</Step>
+
+<Step>
+
+## Reading the options
+
+Bash has a command that reads options for you. It is called `getopts`, and you use it in a `while` loop. Each round of the loop takes one option.
+
+<Try>Create the file with `nano ~/bin/archive-old`, and paste this beginning. Then make it runnable with `chmod u+x ~/bin/archive-old`.</Try>
+
+```bash
+#!/bin/bash
+# Compresses old daily files into the directory "archive".
+set -euo pipefail
+
+usage() {
+  echo "Usage: archive-old [-n] [-k DAYS] DIR" >&2
+  exit 2
+}
+
+only_show=no
+keep=30
+while getopts nk: option; do
+  case $option in
+    n) only_show=yes ;;
+    k) keep=$OPTARG ;;
+    *) usage ;;
+  esac
+done
+shift $((OPTIND - 1))
+if (( $# != 1 )) || [[ ! $keep =~ ^[0-9]+$ ]]; then
+  usage
+fi
+cd "$1" || exit 1
+```
+
+- `getopts nk: option` knows the options `-n` and `-k`. The colon after `k` means that this option needs a value. `getopts` puts the letter into the variable `option`, and the value into `OPTARG`.
+- `case … esac` compares a text with several patterns and runs the commands after the first one that fits. Each part ends with `;;`. The `*` fits everything, so it catches unknown options.
+- `shift` removes arguments from the beginning of the list. `OPTIND` contains the position of the first argument that is not an option. So after this line, `$1` is the directory.
+- `[[ ! $keep =~ ^[0-9]+$ ]]` is true if `keep` does not consist only of digits. You know this pattern from <See item="text-processing/regular-expressions" />.
+
+<Try>Test it with a wrong option and with a wrong number.</Try>
+
+```console
+learner@gull:~/old-readings$ archive-old -x .
+/home/learner/bin/archive-old: illegal option -- x
+Usage: archive-old [-n] [-k DAYS] DIR
+learner@gull:~/old-readings$ archive-old -k two .
+Usage: archive-old [-n] [-k DAYS] DIR
+```
+
+If you see `command not found`, type `exit`, let gull log you in again, and go back to `~/old-readings`.
+
+</Step>
+
+<Step>
+
+## Finding the old files
+
+`ls -l` shows when a file was written, but this is not the date that you need. If somebody copies the files, they all get a new time. The reliable date is the one in the name.
+
+Dates in the form `2026-11-15` have a useful property: if you compare them as text, the earlier date comes first. So you only need the first day that you want to keep:
+
+<MachineAnswer compute="boundary" kind="text" hint="The command is date -u -d '40 days ago' +%F. Copy the date with its hyphens." explain="A file from this day is exactly 40 days old, so `-k 40` still keeps it. All files with an earlier date are archived.">
+
+Which day was 40 days ago? Use the option `-d` of `date`, as in <See item="bash/first-scripts" />, and add `-u` for the time in UTC, because the station uses UTC.
+
+</MachineAnswer>
+
+<Try>Add these lines at the end of your script. For now, they only show the files.</Try>
+
+```bash
+first_kept=$(date -u -d "$keep days ago" +%F)
+total=0
+failed=0
+for file in ????-??-??.csv; do
+  [[ -f $file ]] || continue
+  [[ ${file%.csv} < $first_kept ]] || continue
+  total=$((total + 1))
+  echo "would archive $file"
+done
+echo "total $total, failed $failed"
+```
+
+- In a pattern, each `?` stands for exactly one character. So `????-??-??.csv` fits the daily files, and not `README`.
+- `${file%.csv}` is the name without `.csv` at the end, so only the date is left.
+- `continue` skips the rest of the round if one of the tests fails.
+
+```console
+learner@gull:~/old-readings$ archive-old -n -k 40 .
+would archive 2026-11-15.csv
+would archive 2026-11-16.csv
+would archive 2026-11-17.csv
+would archive 2026-11-18.csv
+total 4, failed 0
+```
+
+</Step>
+
+<Step>
+
+## Archiving one file
+
+Now write the function that archives a single file. Its place is after the function `usage`. This is the frame:
+
+```bash
+# Archives one file. Deletes it when the copy is safe.
+archive_one() {
+  local file=$1
+  local copy=archive/$file.gz
+  # 1. Create the directory "archive" if necessary.
+  # 2. Compress the file into archive/unfinished.
+  # 3. Compare archive/unfinished with the original.
+  # 4. Rename archive/unfinished to "$copy".
+  # 5. Delete the original.
+}
+```
+
+Write one command under each comment. You know the commands for the steps 1, 2, 4 and 5. For step 3, two commands work together:
+
+```bash
+zcat archive/unfinished | cmp -s - "$file"
+```
+
+`zcat` prints the contents of a compressed file. `cmp` compares two files byte by byte. Here, the first one is `-`, which means the standard input. With `-s`, `cmp` prints nothing. It only returns 0 if both are the same, and 1 if not.
+
+<Quiz>
+
+You will call this function in an `if`, to find out whether it was successful. The script begins with `set -e`. What happens inside the function if `gzip` fails because the disk is full?
+
+<Option feedback="This would be true if the function were called on a line of its own. In the test of an if, bash switches -e off for the whole function.">The script stops at this line because of `set -e`</Option>
+<Option feedback="A function does not end by itself when a command in it fails. It continues with the next line.">The function ends and returns the status of `gzip`</Option>
+<Option correct>The function continues with the next line, and at the end it deletes the original</Option>
+
+<Explain>
+
+You saw this in <See item="bash/robust-scripts" />. So write `|| return 1` after each of the first four commands. Then the function ends at the first failure, and it never reaches the line that deletes the original.
+
+</Explain>
+
+</Quiz>
+
+<Hints>
+
+<Hint>`mkdir -p` creates a directory and does not complain if it exists. For step 2, use `gzip -c` and a redirection.</Hint>
+
+<Hint>
+
+This is the complete function:
+
+```bash
+# Archives one file. Deletes it when the copy is safe.
+archive_one() {
+  local file=$1
+  local copy=archive/$file.gz
+  mkdir -p archive || return 1
+  gzip -c "$file" > archive/unfinished || return 1
+  zcat archive/unfinished | cmp -s - "$file" || return 1
+  mv archive/unfinished "$copy" || return 1
+  rm "$file"
+}
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Putting the parts together
+
+In the loop, replace the line `echo "would archive $file"` with these lines. `elif` stands for "else if": bash runs this test only if the first one was false.
+
+```bash
+  if [[ $only_show = yes ]]; then
+    echo "would archive $file"
+  elif archive_one "$file"; then
+    echo "archived $file"
+  else
+    echo "failed $file"
+    failed=$((failed + 1))
+  fi
+```
+
+Three things from <See item="bash/robust-scripts" /> are still missing. Two of them belong directly after the line with `cd`: the lock, and the command that tidies up.
+
+```bash
+exec 9< .
+if ! flock -n 9; then
+  echo "Another run is working in this directory." >&2
+  exit 1
+fi
+trap 'rm -f archive/unfinished' EXIT
+```
+
+Here, the script opens the directory itself and takes the lock on it. So it does not need an additional file, and `-n` really changes nothing. Because only one run can work in the directory, a fixed name for the temporary file is safe.
+
+The third thing is the exit status. Add this at the very end:
+
+```bash
+if (( failed > 0 )); then
+  exit 1
+fi
+```
+
+<Try>Let `shellcheck` read your script. When it finds nothing any more, run the script for real, and look at the result.</Try>
+
+```console
+learner@gull:~/old-readings$ shellcheck ~/bin/archive-old
+learner@gull:~/old-readings$ archive-old -k 40 .
+[...]
+total 4, failed 0
+learner@gull:~/old-readings$ ls archive
+2026-11-15.csv.gz  2026-11-16.csv.gz  2026-11-17.csv.gz  2026-11-18.csv.gz
+```
+
+</Step>
+
+<Step>
+
+## Does it work on a normal day?
+
+<TaskCheck lab="normal">
+
+Let your script be tested on a normal day. The check creates its own directories and runs `~/bin/archive-old` in them, so your practice files stay as they are.
+
+</TaskCheck>
+
+This is what the check looks at:
+
+- Without options, exactly the files that are older than 30 days are archived.
+- A second run finds nothing to do and is successful.
+- With `-n`, nothing changes in the directory, not even a new empty directory `archive`.
+- Files with other names stay as they are, and so does a directory whose name looks like a daily file.
+- With wrong options, or if the directory does not exist, the script prints a message on the standard error and ends with the right status.
+
+If a test fails, the message tells you what the check did, so that you can do the same yourself and watch.
+
+<Hints>
+
+<Hint>Create a new practice directory with `reset-practice`, and repeat what the message describes. With `bash -x ~/bin/archive-old -n -k 40 .`, you see every command that the script runs, with the values of its variables.</Hint>
+
+<Hint>Compare the order of the parts in your script: first the functions, then the options, `cd`, the lock and the `trap`, and then the loop and the last lines. The directory `archive` should be created only in the function `archive_one`.</Hint>
+
+<Hint>
+
+This is the complete script as it should be at this point:
+
+```bash
+#!/bin/bash
+# Compresses old daily files into the directory "archive".
+set -euo pipefail
+
+usage() {
+  echo "Usage: archive-old [-n] [-k DAYS] DIR" >&2
+  exit 2
+}
+
+# Archives one file. Deletes it when the copy is safe.
+archive_one() {
+  local file=$1
+  local copy=archive/$file.gz
+  mkdir -p archive || return 1
+  gzip -c "$file" > archive/unfinished || return 1
+  zcat archive/unfinished | cmp -s - "$file" || return 1
+  mv archive/unfinished "$copy" || return 1
+  rm "$file"
+}
+
+only_show=no
+keep=30
+while getopts nk: option; do
+  case $option in
+    n) only_show=yes ;;
+    k) keep=$OPTARG ;;
+    *) usage ;;
+  esac
+done
+shift $((OPTIND - 1))
+if (( $# != 1 )) || [[ ! $keep =~ ^[0-9]+$ ]]; then
+  usage
+fi
+cd "$1" || exit 1
+
+exec 9< .
+if ! flock -n 9; then
+  echo "Another run is working in this directory." >&2
+  exit 1
+fi
+trap 'rm -f archive/unfinished' EXIT
+
+first_kept=$(date -u -d "$keep days ago" +%F)
+total=0
+failed=0
+for file in ????-??-??.csv; do
+  [[ -f $file ]] || continue
+  [[ ${file%.csv} < $first_kept ]] || continue
+  total=$((total + 1))
+  if [[ $only_show = yes ]]; then
+    echo "would archive $file"
+  elif archive_one "$file"; then
+    echo "archived $file"
+  else
+    echo "failed $file"
+    failed=$((failed + 1))
+  fi
+done
+echo "total $total, failed $failed"
+if (( failed > 0 )); then
+  exit 1
+fi
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## What if a copy is already there?
+
+There is one case that your script does not handle yet. Suppose the power failed after the copy got its final name and before the original was deleted. The next run finds the original and compresses it again. Then `mv` replaces the copy in the archive without asking.
+
+In this case it does no harm, because both copies are the same. But what if the file in the archive is a different one? Perhaps somebody has corrected the readings of this day. Then your script would destroy the corrected version.
+
+<Quiz>
+
+There is an old file `2026-11-15.csv`, and the archive already contains `2026-11-15.csv.gz`. What should a careful script do?
+
+<Option feedback="If the script was interrupted after the copy was finished, this file would never be tidied up, and a person would have to look at it.">Always report `failed`, and leave both files alone</Option>
+<Option correct>Compare the two. If they are the same, delete the original. If not, report `failed`</Option>
+<Option feedback="If the two files are different, the script would delete readings that exist nowhere else.">Delete the original, because there is already a copy</Option>
+
+<Explain>
+
+If both are the same, the script only finishes the work of the last run. If they are different, only a person can decide which of them is right, so the script leaves both of them alone and reports the problem.
+
+</Explain>
+
+</Quiz>
+
+<Try>Change your function `archive_one` so that it does this. Before the line with `gzip`, test with `[[ -e $copy ]]` whether the copy exists.</Try>
+
+<Hints>
+
+<Hint>You need `if`, `else` and `fi`. In the first part, compare `$copy` with the original. The three commands that create a new copy belong in the second part. `mkdir` and `rm` stay outside.</Hint>
+
+<Hint>
+
+This is the function with both cases:
+
+```bash
+# Archives one file. Deletes it when the copy is safe.
+archive_one() {
+  local file=$1
+  local copy=archive/$file.gz
+  mkdir -p archive || return 1
+  if [[ -e $copy ]]; then
+    zcat "$copy" | cmp -s - "$file" || return 1
+  else
+    gzip -c "$file" > archive/unfinished || return 1
+    zcat archive/unfinished | cmp -s - "$file" || return 1
+    mv archive/unfinished "$copy" || return 1
+  fi
+  rm "$file"
+}
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Does it work on a bad day?
+
+Now the check creates the situations that nobody likes to test on a real server:
+
+- There is no space left on the disk.
+- The archive already contains a right copy of one file and a wrong copy of another.
+- `gzip` reports success, but the copy is wrong.
+- Two runs start in the same directory at the same time.
+- The script is ended with the signal `TERM` while it is compressing.
+
+<TaskCheck lab="faults">
+
+After each of these accidents, there must be a complete copy of all the readings, and no unfinished file. The next run should finish the work without help.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The message says what the check did and which file was wrong afterwards. If an original has disappeared, one of the commands in `archive_one` has no `|| return 1` after it.</Hint>
+
+<Hint>If an unfinished file was left behind, look at the line with `trap`. The name in it has to be the same as in the function. If both runs worked at the same time, the lines with `exec 9< .` and `flock` are missing, or they come too late.</Hint>
+
+<Hint>Take the complete script from the last hint of the step "Does it work on a normal day?", and replace the function `archive_one` in it with the function from the step after it.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+You have written a tool that you could use on a real server. It would survive a full disk, a second run and a power failure without losing a single reading. Many tools that people use every day are less careful.
+
+<Quiz>
+
+A few weeks later, somebody asks: "All the old readings are in `archive`, so do we still need a backup?" What do you answer?
+
+<Option feedback="The comparison shows that a copy was right on the day it was made. It does not protect the copy against a broken disk or a mistake later.">No, because the script has compared every copy</Option>
+<Option correct>Yes, because the archive is on the same disk</Option>
+<Option feedback="Compressed files are as reliable as other files. The problem is the place where they are stored.">Yes, because compressed files are less reliable</Option>
+
+<Explain>
+
+An archive saves space, and a backup saves you from a loss. If the disk breaks, or if somebody deletes the wrong directory, the archive is gone too. You set up real backups on a second computer in <See item="backups/restic" />.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Write down how a tool should behave before you write it.
+- `getopts` reads options, and `case` decides what to do with them.
+- Keep the original until the copy is complete, compared and has its final name.
+- A script should be able to run again after every accident, and finish the work that was left.
+- An option such as `-n`, which only shows what would happen, is worth the effort in every tool that deletes something.
+
+</Recap>
+
+For now, you have to start the tool yourself. In <See item="systemd/timers-and-cron" /> you learn how to let gull start a command every night.
+
+</Step>
+
+</Lesson>

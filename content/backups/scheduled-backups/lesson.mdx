@@ -1,0 +1,544 @@
+import { SilentNights } from "./silent-nights";
+
+<Lesson machine>
+
+<Step>
+
+In <See item="backups/restore" />, you could repair gull because there was a backup from last night. But so far, every backup on desk was started by hand. Sooner or later, a person forgets this. From now on, gull should make a backup every night without your help.
+
+This leads to a second problem. A backup that nobody starts is also a backup that nobody watches:
+
+- In <See item="systemd/the-journal" />, you found out that the old backup job of gull had failed on eleven nights, and nobody had noticed it.
+- At GitLab, the server even sent an email about each failed backup. But these emails never arrived. {/* F-A21 */}
+
+So in this lesson, you will build three things:
+
+1. **A service and a timer on gull.** They make a backup every night.
+2. **A report on gull.** If the backup fails, you see a message at your next login.
+3. **A check on desk.** If no new backup has arrived, you also see a message there.
+
+At first, the third part may look unnecessary, because the second part already reports a failure. But it is the most important part of this lesson. Later, you will see several nights on which the report on gull says nothing, although there is no backup.
+
+</Step>
+
+<Step>
+
+## Write a service for the backup
+
+In <See item="systemd/timers-and-cron" />, you wrote a service and a timer for the archive. The backup needs the same two files. Begin with the service. If you are still root on **gull**, leave this shell with `exit`. Then run `sudoedit /etc/systemd/system/station-backup.service`, and write these lines:
+
+```ini
+[Unit]
+Description=Backup of gull on desk
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/root/restic.env
+ExecStart=/usr/bin/restic backup \
+    --exclude=/srv/archive/backup \
+    /etc /srv/team /srv/archive \
+    /usr/local /var/lib/station
+ExecStart=/usr/bin/restic forget --prune \
+    --keep-daily 7 --keep-weekly 4 \
+    --keep-monthly 6
+```
+
+- `EnvironmentFile=` names a file with variables. systemd reads them before it starts `restic`, so `restic` finds the address of the repository and the password.
+- `User=root` also sets the variable `HOME`. `restic` needs it to find its cache in `/root/.cache`.
+- There are two lines with `ExecStart=`. This is allowed for the type `oneshot`, and systemd runs the two commands one after the other.
+- A `\` at the end of a line means that the command continues in the next line.
+
+This backup contains two more directories than before. If you ever have to build gull again on an empty computer, you also need the monthly archives in `/srv/archive` and the programs of the station in `/usr/local`. `--exclude` leaves out your own backups from <See item="backups/tar-and-rsync" />.
+
+<Reveal label="There is already a script with the name station-backup">
+
+`cron` starts the script `/usr/local/sbin/station-backup` every night at three o'clock. You improved it in <See item="storage/disk-space" />. It packs the readings into an archive on gull's own disk.
+
+You can keep this script, because such an archive is useful if you delete a file by mistake. But it does not help you if the disk breaks. Your new service only has the same name. It does not use the script.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Run the service once
+
+Before a timer starts the service at night, test it by hand. This first run takes up to a minute, because `restic` has to read all files in the new list of directories. Start it, and answer the question while it is running:
+
+```console
+learner@gull:~$ sudo systemctl daemon-reload
+learner@gull:~$ sudo systemctl start station-backup
+```
+
+<Quiz>
+
+Imagine that `restic backup` fails one night, because desk cannot be reached. What does systemd do with the second command, `restic forget`?
+
+<Option feedback="A shell script would do this. But in a unit, systemd only continues with the next command if the one before it was successful.">It runs the command anyway, because each line is independent</Option>
+<Option correct>It does not run the command, and the service has failed</Option>
+<Option feedback="systemd only starts a service again if the unit contains a line with Restart=. This one does not.">It repeats the first command until it works</Option>
+
+<Explain>
+
+The service is only successful if all of its commands are successful. This is useful for you in two ways. If there is no new backup, the service does not remove any old ones. And the state `failed` can start your report, as you will see soon.
+
+</Explain>
+
+</Quiz>
+
+`systemctl` prints nothing, so the backup has worked. You find the output of `restic` in the journal. The option `-o cat` leaves out the time and the name in front of each line:
+
+```console
+learner@gull:~$ sudo journalctl -u station-backup \
+> -o cat --no-pager
+[...]
+processed 615 files, 31.984 MiB in 0:40
+snapshot 60966514 saved
+Applying Policy: keep 7 daily, 4 weekly, 6 monthly snapshots
+[...]
+Finished station-backup.service - Backup of gull on desk.
+[...]
+```
+
+The line that begins with `Finished` comes from systemd. It only writes this line if both commands have worked.
+
+<Reveal label="Which limits fit this service?">
+
+In <See item="systemd/service-sandboxing" />, you gave each service only the rights that it needs. A backup has to read every file on gull, but it does not have to change any of them, except its own cache. These lines in the section `[Service]` allow exactly this:
+
+```ini
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/root/.cache
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+```
+
+`CAP_DAC_READ_SEARCH` is the special right to read every file and to open every directory. The service has no other special right of root any more. For example, it cannot change files that belong to other users.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Start the backup every night
+
+Now the service needs a timer with the same name. You know all the lines for it, so try to write the file `/etc/systemd/system/station-backup.timer` yourself:
+
+- It should start the backup every night at 3:30. At this time, the old backup job and the archive have already finished.
+- If gull was off at 3:30, the timer should start the backup later.
+- You need a section `[Install]`, so that you can enable the timer.
+
+<Reveal label="Show the file">
+
+```ini
+[Unit]
+Description=Backup of gull on desk, every night
+
+[Timer]
+OnCalendar=03:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+</Reveal>
+
+Enable the timer and start it. Then look at its status:
+
+```console
+learner@gull:~$ sudo systemctl enable --now station-backup.timer
+learner@gull:~$ systemctl status --no-pager station-backup.timer
+● station-backup.timer - Backup of gull on desk, every night
+[...]
+    Trigger: Wed 2027-01-06 03:30:00 UTC; 13h left
+   Triggers: ● station-backup.service
+[...]
+```
+
+The line `Trigger:` contains the time of the next backup, and the line `Triggers:` contains the service that the timer will start. If you see a different time, test your expression with `systemd-analyze calendar "03:30"`.
+
+</Step>
+
+<Step>
+
+## Prepare a message for a failed backup
+
+If the backup fails tonight, `systemctl --failed` will list it. But this only helps if somebody runs the command. It is better if the message appears in a place where you look anyway. On gull, this is the login: everybody who logs in sees the contents of all files in the directory `/etc/motd.d`. The letters `motd` stand for "message of the day".
+
+You find two files for this in the directory `~/report` on **gull**. The script `report-failure` receives the name of a unit. It writes this name, the time, and the last messages of the unit into a file in `/etc/motd.d`. The second file is the unit that starts this script:
+
+```console
+learner@gull:~$ cat ~/report/report-failure@.service
+[Unit]
+Description=Report that %i has failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/report-failure %i
+```
+
+The name of this unit has an `@` before `.service`. This makes it a <Term def="A unit file that is used for many units. The text between the @ and the ending is different for each of them, and in the file, %i stands for this text.">template</Term>, which you can use for many units. For example, if systemd starts `report-failure@abc.service`, it uses this file and replaces `%i` with `abc`.
+
+Copy both files to their places:
+
+```bash
+cd ~/report
+sudo cp report-failure /usr/local/sbin/
+sudo cp report-failure@.service /etc/systemd/system/
+```
+
+Now your service needs the setting `OnFailure=`, which starts another unit when the service fails. Open `station-backup.service` again with `sudoedit`, and add this line to the section `[Unit]`:
+
+<CommandParts
+  parts={[
+    { text: "OnFailure=", label: "If it fails", note: "If this service fails, systemd starts the unit that is named here." },
+    { text: "report-failure@", label: "Template", note: "The unit file that you have just copied." },
+    { text: "%n", label: "This unit", note: "systemd replaces `%n` with the full name of the unit in which the line stands. Here this is `station-backup.service`." },
+    { text: ".service", label: "Ending", note: "The ending of the unit that systemd should start." },
+  ]}
+/>
+
+After that, run `sudo systemctl daemon-reload`.
+
+</Step>
+
+<Step>
+
+## Test the message with a real failure
+
+Before you rely on this message, find out whether it really appears. For this, let the backup fail once. Stop the SSH server on **desk**, so that gull cannot reach the repository:
+
+```console
+learner@desk:~$ sudo systemctl stop ssh
+```
+
+Now start the backup on **gull**. It fails after one or two seconds. Then log out with `exit`. The terminal logs you in again by itself, and you see the message:
+
+```console
+learner@gull:~$ sudo systemctl start station-backup
+Job for station-backup.service failed [...]
+learner@gull:~$ exit
+```
+
+<AnnotatedOutput
+  output={`«unit:station-backup.service» failed on «host:gull», [...]
+Its last messages:
+[...]
+[...] «why:port 22: Connection refused»
+[...]
+[...] «result:Failed with result 'exit-code'.»
+[...]`}
+  parts={{
+    unit: { label: "Unit", note: "The name of the unit that has failed. The script has received it from `%n`." },
+    host: { label: "Computer", note: "The computer on which this happened. This is important if you look after several computers. After its name, you also see the time." },
+    why: { label: "Reason", note: "The last message of `ssh`, which `restic` uses to reach desk. No program on desk listens on port 22." },
+    result: { label: "Result", note: "A note from systemd. `exit-code` means that a command ended with an exit status that stands for an error." },
+  }}
+/>
+
+The message stays there until somebody deletes the file. So solve the problem first, and then delete the message:
+
+```console
+learner@desk:~$ sudo systemctl start ssh
+learner@gull:~$ sudo rm /etc/motd.d/station-backup.service
+```
+
+On a real server, you often do not log in for weeks. There, the script should also send the message to your phone or to the chat of your team, for example with `curl`.
+
+</Step>
+
+<Step>
+
+## What happens if the backup never ends?
+
+When you stopped the SSH server, `restic` noticed it immediately. A different fault is more dangerous: desk accepts the connection, but then it does not answer any more. You can imitate this with the signal `STOP`, which pauses a process:
+
+```console
+learner@desk:~$ sudo systemctl kill -s STOP ssh
+learner@gull:~$ sudo systemctl start --no-block station-backup
+learner@gull:~$ systemctl status --no-pager station-backup
+● station-backup.service - Backup of gull on desk
+[...]
+     Active: activating (start) since [...]; 20s ago
+[...]
+```
+
+With `--no-block`, `systemctl` does not wait until the service has finished. The state `activating (start)` means that a command of the service is still running.
+
+<Quiz>
+
+How long does systemd wait for this backup?
+
+<Option feedback="This is the limit for most other services when they start. For the type oneshot, there is no such limit, because systemd cannot know how long the work takes.">90 seconds, and then it ends the backup</Option>
+<Option feedback="At 3:30, the timer sees that the service is still running, so it does nothing. This means that there is no backup tomorrow night either.">Until the timer starts the next backup</Option>
+<Option correct>For ever</Option>
+
+<Explain>
+
+One night on which desk hangs would therefore stop all backups after it too. And because the service has not failed, you would not get a message.
+
+</Explain>
+
+</Quiz>
+
+The solution is one more line. First let the SSH server on desk continue. The backup then continues too:
+
+```console
+learner@desk:~$ sudo systemctl kill -s CONT ssh
+```
+
+Then add this line to the section `[Service]` of your service, and run `sudo systemctl daemon-reload`:
+
+```ini
+TimeoutStartSec=30min
+```
+
+If the backup is still running after 30 minutes, systemd ends it. The service has then failed, and this starts your report. Choose a time that is much longer than your longest good backup.
+
+<Reveal label="How to see the limit at work without waiting for 30 minutes">
+
+You know `systemd-run` from <See item="systemd/service-sandboxing" />. Here it starts a command that needs 60 seconds, with a limit of 5 seconds. The option `--wait` waits for the end and prints the result:
+
+```console
+learner@gull:~$ sudo systemd-run --wait \
+> -p Type=oneshot -p TimeoutStartSec=5 sleep 60
+[...]
+Finished with result: timeout
+Main processes terminated with: code=killed, status=15/TERM
+Service runtime: 5.272s
+[...]
+```
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When the backup does not even start
+
+<Quiz>
+
+Next Monday, somebody wants to test something and switches off your timer with `sudo systemctl disable --now station-backup.timer`. In the evening, they forget to switch it on again. What do you see when you log in to gull on Tuesday morning?
+
+<Option feedback="OnFailure= only works if the service fails. But nobody has started the service, so it could not fail.">The message that the backup has failed</Option>
+<Option feedback="For systemd, this is not a fault. Somebody with the rights of root has given an order, and systemd has followed it.">A message that the timer is switched off</Option>
+<Option correct>Nothing</Option>
+
+<Explain>
+
+After a good night, you also see nothing. So if gull says nothing, this can have two meanings: the backup has worked, or nobody has even tried to make one. You cannot see the difference.
+
+</Explain>
+
+</Quiz>
+
+Your report on gull is like a chain. The timer has to start the service, the service has to fail, and the script has to write the message. If one part of this chain is missing, you hear nothing.
+
+So do not only wait for a message about a failure. **Look for the success.** Each good night leaves something behind: a new snapshot on desk. Another computer can check every morning whether this snapshot is there. If it is missing, something has gone wrong. The check does not have to know what it was.
+
+<Try>Choose each of the seven nights. Compare what the two computers show you the next morning.</Try>
+
+<SilentNights />
+
+Such a check is called a **dead man's switch**. It raises the alarm when a sign that you expect does not come any more.
+
+</Step>
+
+<Step>
+
+## How desk can find out whether there is a new backup
+
+desk does not have the password of the repository, so it cannot read your backup. But this is not necessary. `restic` stores one small file for each snapshot, and desk can see these files:
+
+<AnnotatedOutput
+  command="sudo ls -l /srv/backup/gull/snapshots"
+  prompt="learner@desk:~$"
+  output={`[...]
+[...] 378 «time:Jan  5 14:00» «id:ca1cf0cf»f4d9370a3a3d[...]
+[...] 409 «time:Jan  5 14:01» «id:60966514»f2fd3c928861[...]`}
+  parts={{
+    time: { label: "Time", note: "When this file arrived on desk." },
+    id: { label: "Snapshot", note: "The name of the file is a long checksum. Its first eight characters are the ID that `restic snapshots` shows you." },
+  }}
+/>
+
+So the question is: is there a file in this directory that is less than a day old? The `find` command can answer it:
+
+<CommandParts
+  parts={[
+    { text: "sudo find" },
+    { text: "/srv/backup/gull/snapshots", label: "Where", note: "The directory in which `find` should look." },
+    { text: "-type f", label: "Only files", note: "Without this, `find` would also print the directory itself. The directory gets a new date even if a file in it is deleted, so its date proves nothing." },
+    { text: "-mtime -1", label: "New", note: "Only files that were changed less than one day ago, which means in the last 24 hours. With `+1`, `find` would print old files." },
+  ]}
+/>
+
+<Try>Run this command on **desk**. It should print the snapshots that you have made today.</Try>
+
+<Quiz>
+
+Tomas suggests a different check: `find … -type f -mtime +1`. If this command prints something, there is an old snapshot, and desk shows a message. What happens with this check?
+
+<Option correct>It shows a message every day, even if all backups work</Option>
+<Option feedback="It would do this if there was only one snapshot, and each backup replaced it. But the policy keeps snapshots from many days.">It works like your check, because an old snapshot means that there is no new one</Option>
+<Option feedback="After a few days, there are always files that are older than a day. The command prints all of them.">It never shows a message, because each night brings a new snapshot</Option>
+
+<Explain>
+
+Your policy keeps snapshots for months, so there are always old ones. They do not tell you whether last night worked. Only a new snapshot does.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Your task: let desk check the backup
+
+On **desk**, the directory `~/report` contains the two files for the report, and also the service `check-backup` with a timer for six o'clock in the morning. The service runs the script `/usr/local/sbin/check-backup`, which does not exist yet. If this script ends with an exit status other than 0, the service has failed, and desk writes a message.
+
+1. Copy the script `~/report/report-failure` to `/usr/local/sbin`, and the three units from `~/report` to `/etc/systemd/system`.
+2. Write the script `/usr/local/sbin/check-backup`, and make it executable. If there is no snapshot from the last 24 hours, it prints a short message and ends with `exit 1`.
+3. Enable the timer `check-backup.timer`, and start it.
+
+<TaskCheck lab="nightly">
+
+gull makes a complete backup every night and tells you if it fails or hangs. desk tells you if no new backup has arrived.
+
+</TaskCheck>
+
+The check needs about 15 seconds. On gull, it replaces `restic` for a moment with a small program that makes no backup, and starts your service twice. The second time, this program fails. On desk, it sets the dates of the snapshots back by three days for a moment. After that, everything is as before.
+
+If you reload this page, only the files in your home directories are left. The last hint contains all commands.
+
+<Hints>
+
+<Hint>You have already used the right `find` command. In the script, you can store its output in a variable: `new=$(find …)`. Then test whether the variable is empty, with `[ -z "$new" ]`. The script runs as root, so it does not need `sudo`.</Hint>
+
+<Hint>Test the script by hand with `sudo check-backup; echo $?`. It should print 0, because you have made a backup today. If `sudo` says `command not found`, the script is not executable or is in the wrong directory. If the check complains about a part on gull, read the message and go back to the step in which you wrote this part.</Hint>
+
+<Hint>
+
+Run `sudoedit /usr/local/sbin/check-backup` on **desk**, and write these lines:
+
+```bash
+#!/bin/bash
+new=$(find /srv/backup/gull/snapshots -type f -mtime -1)
+if [ -z "$new" ]; then
+  echo "No new backup of gull in the last 24 hours."
+  exit 1
+fi
+```
+
+If `find` finds a new snapshot, the variable is not empty, and the script ends with the status 0. Then run the other commands:
+
+```bash
+cd ~/report
+sudo chmod 755 /usr/local/sbin/check-backup
+sudo cp report-failure /usr/local/sbin/
+sudo cp *.service *.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now check-backup.timer
+```
+
+If you have reloaded the page, you also need the part on **gull** again. Write the service and the timer as before. This is the complete service:
+
+```ini
+[Unit]
+Description=Backup of gull on desk
+OnFailure=report-failure@%n.service
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/root/restic.env
+ExecStart=/usr/bin/restic backup \
+    --exclude=/srv/archive/backup \
+    /etc /srv/team /srv/archive \
+    /usr/local /var/lib/station
+ExecStart=/usr/bin/restic forget --prune \
+    --keep-daily 7 --keep-weekly 4 \
+    --keep-monthly 6
+TimeoutStartSec=30min
+```
+
+Then run these commands on gull. The last one takes up to a minute:
+
+```bash
+cd ~/report
+sudo cp report-failure /usr/local/sbin/
+sudo cp report-failure@.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now station-backup.timer
+sudo systemctl start station-backup
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Files that change during the backup
+
+While `restic` reads the files, gull continues to work. For the readings, this is not a problem, because the collector only adds lines at the end of a file. In the worst case, the last line is missing in the backup.
+
+But a database often changes several places in its files at once. If `restic` reads one place before the change and another place after it, the copy is a mixture of two states, and the database may not be able to use it. There are two common solutions:
+
+- **Export the data first.** Most databases have a command that writes all data into a separate file, for example `pg_dump` for PostgreSQL. You then back up this file.
+- **Make a snapshot of the volume.** With LVM, as in <See item="storage/lvm" />, you can keep the state of a whole volume and back up this state. For the database, the copy looks like its files after a power cut, and most databases can repair this at the next start.
+
+<Sort
+  buckets={["Copy the files directly", "Export first", "Snapshot of the volume"]}
+  items={[
+    { text: "The settings in /etc", bucket: "Copy the files directly" },
+    { text: "A small database with the users of a website", bucket: "Export first" },
+    { text: "The readings of the station, one new line every ten seconds", bucket: "Copy the files directly" },
+    { text: "A very large database on LVM, for which an export would take a whole day", bucket: "Snapshot of the volume" },
+  ]}
+  explain="Text files that rarely change, or that only grow at the end, need no special care. For a database, an export is the simplest solution. If it is too large for this, a snapshot of the volume takes only a moment, and the database can continue to work."
+>
+
+Which way fits each of these cases?
+
+</Sort>
+
+<Reveal label="What neither of your two reports notices">
+
+Both reports only tell you whether there is a new snapshot. They do not tell you whether it contains everything. For example, in <See item="backups/restore" />, the directory `/srv/team` was missing. `restic` only wrote one line about it and continued:
+
+```text
+/srv/team does not exist, skipping
+```
+
+In your service, this line would only appear in the journal. The backup is successful, but it is not complete. So restore some files from time to time, for example on the first day of each month, and compare them with the originals.
+
+</Reveal>
+
+<Recap>
+
+- A service with `EnvironmentFile=` can use the settings of `restic`, and a timer with `Persistent=true` starts it every night.
+- `OnFailure=` starts another unit when a service fails. With a template such as `report-failure@.service`, one file is enough for all services.
+- A service of the type `oneshot` has no time limit. With `TimeoutStartSec=`, a backup that hangs also becomes a failure.
+- If the backup is never started, there is no failure, and so there is no message. Therefore a different computer has to check whether a new snapshot has arrived.
+- Test each report by causing the fault yourself.
+
+</Recap>
+
+If the disk of gull breaks tonight, all data are safe on desk. But you would still have to install the programs and set up the services again by hand. In <See item="config-management/ansible-basics" />, you learn how to describe a server in files, so that a program can do this work for you.
+
+</Step>
+
+</Lesson>

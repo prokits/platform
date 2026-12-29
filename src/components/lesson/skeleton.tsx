@@ -11,8 +11,8 @@ export function LessonSkeleton() {
       <div className="sticky top-0 z-30 bg-bg">
         <div className="mx-auto flex h-16 max-w-[1120px] items-center gap-3 px-3 sm:gap-5 sm:px-5">
           <Link
-            href="/learn"
-            aria-label="Close lesson and return to the course"
+            href="/#courses"
+            aria-label="Close lesson and return to the courses"
             className="inline-flex size-10 shrink-0 items-center justify-center rounded-md text-ink-2"
           >
             <X className="size-[1.375rem]" strokeWidth={2.25} />

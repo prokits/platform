@@ -1,0 +1,323 @@
+<Lesson machine>
+
+<Step>
+
+The most important files on a server are text files: settings, logs, and data such as the weather readings. Some of them have many thousands of lines, so you cannot read them from beginning to end. In this lesson you learn to look at large files and to find the lines that you need.
+
+The example is a real question. On 8 December there was a storm at the station. When did it begin? The station stores a reading every ten seconds, so the file of that day has more than eight thousand lines. If you print it with `cat`, everything runs past much too fast.
+
+The `less` command shows a file one screen at a time and waits for you. You know it already, because `man` uses it to show the manual. The keys are the same:
+
+| Key | What it does |
+|---|---|
+| `Space` and `b` | one screen down, and one screen back up |
+| `/` then a word, then Enter | searches for the word |
+| `n` | goes to the next place where the word appears |
+| `G` and `g` | goes to the end of the file, and back to the beginning |
+| `q` | closes the file |
+
+When the wind is very strong, the last value in a line is not `ok` but `gale`.
+
+<Try>Run `cd /var/lib/station/readings` and then `less 2026-12-08.csv`. Type `/gale` and press Enter. The first line that contains `gale` moves to the top of the screen.</Try>
+
+<MachineAnswer compute="storm" kind="text" placeholder="HH:MM:SS" hint="The line at the top of the screen begins with the date and the time, for example 2026-12-08T10:20:30Z. The time is the part between the T and the Z." explain="The first reading with `gale` is from 12:58:50. The letter T separates the date from the time, and the Z means that this is universal time (UTC), which does not depend on the time zone.">
+
+At what time was the first reading with `gale` on 8 December?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Looking at the beginning or the end of a file
+
+Often you do not need the whole file. The `head` command prints the first ten lines of a file, and the `tail` command prints the last ten. With the option `-n` you choose the number of lines.
+
+<Try>Look at the first three lines and at the last two lines of the file.</Try>
+
+```console
+learner@gull:/var/lib/station/readings$ head -n 3 2026-12-08.csv
+time,wind_kn,gust_kn,dir_deg,temp_c,pressure_hpa,wave_m,flag
+2026-12-08T00:00:00Z,18.8,25.0,221,6.7,1014.2,2.1,ok
+2026-12-08T00:00:10Z,18.9,26.1,224,6.6,1014.2,2.1,ok
+learner@gull:/var/lib/station/readings$ tail -n 2 2026-12-08.csv
+2026-12-08T23:59:40Z,19.4,26.0,155,7.9,1014.5,2.2,ok
+2026-12-08T23:59:50Z,19.5,26.9,153,7.8,1014.6,2.2,ok
+```
+
+The first line of the file is not a reading. It is a header, which says what the values in each line mean. For example, `wind_kn` is the wind in knots, and `gust_kn` is the strongest gust.
+
+The `wc` command counts. Its name stands for "word count", but with the option `-l` it counts lines.
+
+<MachineAnswer compute="readings-of-day" hint="Run wc -l 2026-12-08.csv. The number that it prints includes the header, so subtract one." explain="The file has 8641 lines. One of them is the header, so there are 8640 readings. This is exactly right: a day has 86400 seconds, and the station takes a reading every ten seconds. So on this day the station did not miss a single reading.">
+
+How many readings did the station take on 8 December? Remember that the header is not a reading.
+
+</MachineAnswer>
+
+<Reveal label="Everything except the first line">
+
+`tail` has a second way of counting. With a plus sign, the number says at which line `tail` should begin. So `tail -n +2 2026-12-08.csv` prints everything from the second line to the end of the file. This is the usual way to leave out a header.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Watching a file while it grows
+
+Many programs add lines to a file while they are running. This is true for logs, and it is true for the file with today's readings. With the option `-f`, the `tail` command does not stop at the end of the file. It waits, and as soon as a new line is added, it prints this line. The letter stands for "follow".
+
+<Try>Run `tail -f 2026-12-29.csv` and wait for at least ten seconds. When you have seen a new reading, stop the command with `Ctrl+C`.</Try>
+
+If you have been working on this server for more than a day, today's file has a different name. `ls -ltr` shows you the newest file at the end of the list.
+
+Administrators use `tail -f` when they try to solve a problem. They follow the log in one window and repeat the action that fails in another one, and they see immediately what the program writes.
+
+<Quiz>
+
+You have started `tail -f` on a log. No prompt appears, and nothing is printed for a whole minute. What is going on?
+
+<Option correct>`tail` is waiting, because no new line has been added to the file</Option>
+<Option feedback="If the file did not exist, tail would print an error message immediately.">The file does not exist</Option>
+<Option feedback="tail has not crashed. With -f it runs until you stop it, whether there are new lines or not.">`tail` has crashed, and you have to close the terminal</Option>
+
+<Explain>
+
+With `-f`, `tail` never ends by itself. If nothing happens, the program that writes the file has had nothing to write. Press `Ctrl+C` to stop `tail` and get your prompt back.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Files that are compressed">
+
+The readings of the older months are in compressed files, whose names end in `.gz`. If you print such a file with `cat`, you see only unreadable characters. The commands `zless` and `zcat` do the same as `less` and `cat`, but they decompress the text first. For example, `zless 2026-11.csv.gz` shows the readings of November. The file on the disk stays compressed.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Finding lines with `grep`
+
+In `less` you search for one place after the other. The `grep` command searches through a file by itself and prints every line that contains the text you are looking for.
+
+<CommandParts
+  parts={[
+    { text: "grep", label: "Command", note: "Searches for text in files." },
+    { text: "-m 2", label: "Option", note: "Stops after two lines. The letter stands for \"maximum\". Without this option you would see all of them." },
+    { text: "gale", label: "What to look for", note: "The text that a line must contain. It can be anywhere in the line." },
+    { text: "2026-12-08.csv", label: "Where to look", note: "The file to search. You can also name several files, or use a wildcard such as `*.csv`." },
+  ]}
+/>
+
+```console
+learner@gull:/var/lib/station/readings$ grep -m 2 gale 2026-12-08.csv
+2026-12-08T12:58:50Z,24.9,34.1,184,9.0,1006.9,2.8,gale
+2026-12-08T13:00:20Z,24.8,34.0,187,9.0,1006.8,2.8,gale
+```
+
+This is the same time that you found in `less`, but `grep` needed only a moment.
+
+Sometimes you do not want to see the lines. There are two options for this:
+
+- `-c` prints only the number of lines that were found. The letter stands for "count".
+- `-l` prints only the names of the files in which something was found. The letter stands for "list".
+
+<Try>Find out on which days there was a storm: run `grep -l gale *.csv`.</Try>
+
+<MachineAnswer compute="count" hint="Run grep -c gale 2026-12-08.csv." explain="There are 3192 readings with `gale`. One reading stands for ten seconds, so there were strong gusts in about nine hours of this day in total.">
+
+How many readings with `gale` are there on 8 December?
+
+</MachineAnswer>
+
+<Callout tone="note" title="Where the name comes from">
+
+In 1973 a colleague asked Ken Thompson, one of the authors of Unix, how to search a file that was too large for the text editor. The editor had a command for searching, which was written `g/re/p`. Thompson made a separate program from this part of the editor and gave it the name of the command. {/* F-U12 */} The letters stand for "global", "regular expression" and "print".
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Seeing what is around a line
+
+If you find an interesting line in a log, you often want to know what happened directly before and after it. The option `-C 1` prints one more line on each side. The letter stands for "context". The option `-n` prints the number of each line.
+
+<AnnotatedOutput
+  command="grep -n -m 1 -C 1 gale 2026-12-19.csv"
+  prompt="$"
+  output={`«number:8384»«sign:-»2026-12-19T23:17:00Z,22.9,«gust:32.3»,[...],«found:ok»
+«number:8385»«sign::»2026-12-19T23:17:10Z,23.5,«gust:34.1»,[...],«found:gale»
+«number:8386»«sign:-»2026-12-19T23:17:20Z,23.2,«gust:32.7»,[...],«found:ok»`}
+  parts={{
+    number: { label: "Line number", note: "The number of the line in the file." },
+    sign: { label: "Found or not", note: "A colon means that this line contains the text. A hyphen means that the line is shown only because it is next to such a line." },
+    gust: { label: "Gust", note: "The strongest gust, in knots. This is the third value of each line." },
+    found: { label: "Status", note: "Only the line in the middle contains `gale`, the text that `grep` was looking for." },
+  }}
+/>
+
+On 19 December, the first strong gust reached 34.1 knots. Ten seconds before and ten seconds after it, the gusts were a little below 34 knots. So the station writes `gale` when a gust reaches 34 knots or more.
+
+If you need the lines on one side only, use `-B 5` for five lines before the match, or `-A 5` for five lines after it. The letters stand for "before" and "after".
+
+<Quiz>
+
+A program writes the line `ERROR: cannot continue` into its log and then stops. You want to know what led to the error. Which command helps you?
+
+<Option feedback="-A prints the lines after the match. But the program stopped at this point, so there is nothing interesting after it.">`grep -A 20 ERROR program.log`</Option>
+<Option correct>`grep -B 20 ERROR program.log`</Option>
+<Option feedback="This tells you only how many lines contain ERROR.">`grep -c ERROR program.log`</Option>
+
+<Explain>
+
+`-B 20` prints the twenty lines before the error. The cause of a problem is usually there, because the program writes what it does before it fails.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## More options that you will need
+
+You do not have to remember all of these at once. Come back to this table when you need it, or look in `man grep`.
+
+| Option | What it does | The letter stands for |
+|---|---|---|
+| `-i` | treats capital letters and small letters as the same | ignore case |
+| `-v` | prints the lines that do **not** contain the text | invert |
+| `-r` | searches all files in a directory, and in the directories below it | recursive |
+| `-F` | takes the text exactly as it is written, without special characters | fixed |
+
+The option `-r` is useful when you know a setting but not the file that it is in. For example, where does the station's program get the limit of 34 knots from?
+
+```console
+learner@gull:/var/lib/station/readings$ grep -r gale /etc/station
+/etc/station/station.conf:gale_kn = 34
+```
+
+`grep` found one line in the directory `/etc/station`. If `grep` searches more than one file, it writes the name of the file in front of each line, followed by a colon. So the setting is in the file `station.conf`, and it is called `gale_kn`.
+
+Some characters have a special meaning for `grep`. For example, a full stop stands for any character. You learn about this in <See item="text-processing/regular-expressions" start />. Until then, use `-F` when you search for a text with full stops, stars or brackets.
+
+<MachineAnswer compute="problems" hint="Run grep -c retry 2026-12-28.csv. The option -c counts the lines instead of printing them." explain="If the sensor does not answer, the station asks a second time and writes `retry` at the end of the line. A few of these on a day are normal. If the number suddenly becomes much higher, somebody should look at the cable of the sensor.">
+
+When the sensor does not answer at the first attempt, the reading ends with `retry`. How often did this happen on 28 December?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## `grep` looks at the whole line
+
+There is one mistake that you should know. `grep` does not know what the values in a line mean. It only looks for characters, and it finds them anywhere in the line. Suppose you are looking for a gust of 34 knots, and you try this:
+
+```console
+learner@gull:/var/lib/station/readings$ grep -m 1 34 2026-12-08.csv
+2026-12-08T00:34:00Z,17.8,24.3,217,6.5,1014.1,2.0,ok
+```
+
+The gust in this line is only 24.3 knots. `grep` found the `34` in the time, `00:34:00`.
+
+<Quiz>
+
+Which of these searches prints exactly the readings from 13 o'clock on 8 December?
+
+<Option feedback="This also finds 13 in other places, for example in a wind speed of 13.2 or in a pressure of 1013 hectopascals.">`grep 13 2026-12-08.csv`</Option>
+<Option correct>`grep T13: 2026-12-08.csv`</Option>
+<Option feedback="This also finds minutes and seconds. For example, the time 10:13:20 contains 13 and a colon.">`grep 13: 2026-12-08.csv`</Option>
+
+<Explain>
+
+The letter `T` is directly in front of the hour, and the colon is directly after it. Together they appear in only one place of the line. When you use `grep`, add the characters around the value, so that the text can match in one place only.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="How a script finds out whether grep found something">
+
+Every program returns a number to the shell when it ends. This number is called the exit status, and the shell keeps it in `$?`. You can print it with `echo $?` directly after a command. `grep` uses three values:
+
+- `0` means that at least one line was found.
+- `1` means that no line was found.
+- `2` means that there was an error, for example because the file does not exist.
+
+The difference between 1 and 2 is important. If you mistype the name of a log and conclude from the empty output that there were no errors, you have checked nothing at all. You will use the exit status in <See item="bash/first-scripts" start />.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your turn: a list of all storm readings
+
+The harbour office asks you for a list of all readings with `gale` in the last thirty days. They would like to have one file with the original lines, in the order of time.
+
+You already know the command that finds the lines. You need two more things:
+
+- If `grep` searches several files, it writes the name of the file in front of each line. The office does not need these names. The option `-h` leaves them out.
+- The sign `>` after a command writes its output into a file instead of on the screen. For example, `ls > list.txt` creates the file `list.txt`.
+
+<TaskCheck lab="gales">
+
+Search all daily files, `*.csv` in the directory `/var/lib/station/readings`, for `gale`. Write the lines into the file `gales.txt` in your home directory, without the names of the files.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Begin with the search and look at the result on the screen: `grep gale *.csv`. Every line begins with the name of a file. Then add the option that leaves out the names.</Hint>
+
+<Hint>You are in the directory `/var/lib/station/readings`, and you may not create files there. So write the full path of the new file after the `>` sign: `~/gales.txt`.</Hint>
+
+<Hint>The complete command is `grep -h gale *.csv > ~/gales.txt`. The shell replaces `*.csv` with the names in alphabetical order. The names begin with the date, so the lines are in the order of time as well. Look at the result with `less ~/gales.txt`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You run `grep -m 1 gale *.csv` because you want to see the very first storm reading of the month. But you get three lines, from three different days. Why?
+
+<Option correct>The option `-m 1` applies to each file separately</Option>
+<Option feedback="The lines around a match are shown only with the options -A, -B or -C.">Two of the lines only show what is around the first match</Option>
+<Option feedback="The shell starts grep only once, with all the names. You can check this with echo grep -m 1 gale *.csv.">The shell starts `grep` again for each file</Option>
+
+<Explain>
+
+`grep` stops after the first match in a file and then goes on with the next file. Three of the files contain the word `gale`, so there are three lines. The first of them is the one you want, because the shell passes the files in alphabetical order.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `less` shows a long file one screen at a time. Search with `/`, and leave with `q`.
+- `head` and `tail` print the beginning and the end of a file. `tail -f` waits for new lines, and `Ctrl+C` stops it.
+- `wc -l` counts the lines of a file.
+- `grep` prints the lines that contain a text. `-c` counts them, `-l` lists the files, `-v` reverses the search, and `-C` shows the lines around a match.
+- `grep` looks at the whole line, so search for a text that can appear in one place only.
+
+</Recap>
+
+</Step>
+
+</Lesson>

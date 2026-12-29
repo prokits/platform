@@ -50,7 +50,7 @@ export function GhostChips({ lab, kind }: { lab: LabController; kind: LabKind })
       ) : (
         <>
           {/* The names scroll sideways when they do not fit; the button that clears them stays put. */}
-          <div className="scroll-quiet flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+          <div className="flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
             {ghosts.map((ghost, i) => {
               const bold = emphasis === ghost.run;
               const name = labels.earlier[i] ?? `Run ${ghost.run}`;

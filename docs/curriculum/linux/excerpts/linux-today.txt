@@ -1,0 +1,19 @@
+# https://spectrum.ieee.org/nasa-designed-perseverance-helicopter-rover-fly-autonomously-mars
+It's kind of an open-source victory, because we're flying an open-source operating system and an open-source flight software framework and flying commercial parts that you can buy off the shelf if you wanted to do this yourself someday.
+
+# https://groups.google.com/g/comp.os.minix/c/dlNtH7RRrGA/m/SwRavCzVE7gJ
+and it probably never will support anything other than AT-harddisks, as that's all I have :-(.
+
+# https://www.zdnet.com/article/to-the-space-station-and-beyond-with-linux/
+"We migrated key functions from Windows to Linux because we needed an operating system that was stable and reliable -- one that would give us in-house control. So if we needed to patch, adjust, or adapt, we could."
+
+# https://www.redhat.com/en/services/training/ex200-red-hat-certified-system-administrator-rhcsa-exam
+As with all Red Hat performance-based exams, configurations must persist after reboot without intervention.
+
+# https://www.chiark.greenend.org.uk/~sgtatham/bugs.html
+detail. State what you saw, and also state what you expected to see.
+
+# not a quotation
+the year of Linux on the desktop
+it just does that
+is it just me, or

@@ -1,0 +1,385 @@
+<Lesson machine>
+
+<Step>
+
+gull is running, and all its services work. But it will not survive the next restart. Last night, the configuration was tidied up, and a file in the directory `/boot` was made again without a check. Nobody has restarted gull since then, so nobody has noticed it.
+
+These are the files that GRUB can load. The picture leaves out the first columns and two other files:
+
+<AnnotatedOutput
+  command="ls -lh /boot"
+  output={`«new:16M Jan 11 22:14» «image:initrd.img-6.1.0-59-686»
+«old:16M Jan  6 07:40» initrd.img-6.1.0-59-686«bak:.bak»
+«kernel:5.5M» Jan  6 07:40 vmlinuz-6.1.0-59-686`}
+  parts={{
+    new: { label: "New", note: "This is the file that was made last night." },
+    image: { label: "initramfs", note: "The file that GRUB loads together with the kernel." },
+    old: { label: "Old", note: "The size is the same, but this file is five days older." },
+    bak: { label: "Backup", note: "The file from before. The program `update-initramfs` has kept it." },
+    kernel: { label: "Kernel", note: "The kernel is three times smaller than the initramfs." },
+  }}
+/>
+
+You know from <See item="boot-and-kernel/boot-process" /> what the initramfs is for: the kernel unpacks it into memory, and it helps the kernel to find the disk.
+
+<Quiz>
+
+Why has gull not had any problems until now?
+
+<Option feedback="gull always uses the first file, unless somebody edits the entry in GRUB.">Because gull is using the backup</Option>
+<Option correct>Because the initramfs is only used during the start</Option>
+<Option feedback="The kernel does not check the content of the file at all. It would only notice a damaged archive during the start.">Because the kernel has repaired the file</Option>
+
+<Explain>
+
+After systemd has started, the initramfs is removed from memory, and the file in `/boot` is not needed until the next start. This is why mistakes in `/boot` often stay hidden for months, until somebody restarts the server because of an update.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Look inside the archive
+
+The file is a compressed archive. The command `lsinitramfs` lists its contents without unpacking it:
+
+<Try>Run `lsinitramfs /boot/initrd.img-$(uname -r) | less`. The command `uname -r` prints the version of the running kernel, so you do not have to type it.</Try>
+
+You find a small but complete Linux, with the directories that you know from every other Linux:
+
+| Name in the archive | What it is for |
+|---|---|
+| `init` | The script that the kernel starts as the first program |
+| `scripts/` | Parts of this script, for example the search for the disk |
+| `usr/bin/busybox` | One program that contains small versions of more than 200 commands, for example `ls`, `mount` and `sh` |
+| `usr/lib/modules/` | About 50 drivers. The disk of gull has more than 4,000 of them in `/lib/modules`. |
+| `conf/`, `etc/` | Settings |
+
+<MachineAnswer compute="files" unit="names" tolerance={0} hint="Put `wc -l` behind the pipe instead of `less`. It counts the lines.">
+
+How many names does this archive contain?
+
+</MachineAnswer>
+
+<Reveal label="Which format does this archive have?">
+
+It is an archive in the format `cpio`, which is even older than `tar`, and it is compressed with `gzip`. The kernel can unpack this format without the help of any program. This is necessary, because there are no programs yet at this moment.
+
+The name `initrd` stands for "initial RAM disk". This was an older method, for which the file had to be the image of a whole filesystem, and the kernel needed a driver for this filesystem. The method is hardly used any more, but the name has stayed in `/boot` and in the menu of GRUB. {/* F-L66 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Read the script that starts Linux
+
+The first program of your Linux is a shell script with 342 lines, and you can read shell scripts. Unpack the archive into a new directory. This takes about ten seconds:
+
+```bash
+unmkinitramfs /boot/initrd.img-$(uname -r) ~/i
+less ~/i/init
+```
+
+These are the most important lines, with their line numbers:
+
+<AnnotatedOutput
+  prompt=""
+  output={`[...]
+ 14 «proc:mount -t proc» [...] proc /proc
+[...]
+ 89 «options:for x in $(cat /proc/cmdline)»; do
+[...]
+227 «drivers:load_modules»
+[...]
+254 «root:mountroot»
+[...]
+340 «exec:exec run-init» [...] "\${rootmnt}" "\${init}" [...]
+341 «wrong:echo "Something went badly wrong» [...]`}
+  parts={{
+    proc: { label: "/proc", note: "The script needs `/proc`, because the kernel shows its command line there." },
+    options: { label: "Options", note: "The script reads the options from GRUB one after the other, for example `root=` and `init=`." },
+    drivers: { label: "Drivers", note: "It loads the drivers from a list in the archive. The list is `conf/modules`." },
+    root: { label: "Disk", note: "This function waits until the disk with the right UUID appears, and mounts it." },
+    exec: { label: "Change", note: "`run-init` deletes the files of the initramfs from memory, makes the disk the new `/`, and replaces itself with systemd." },
+    wrong: { label: "Last line", note: "Can this line ever run?" },
+  }}
+/>
+
+<Quiz>
+
+When does the script reach line 341?
+
+<Option feedback="After a successful exec, the script does not exist any more, so its next line cannot run.">At every start, after systemd has started</Option>
+<Option correct>Only if `exec` has failed, for example because the program was not found</Option>
+<Option feedback="At a shutdown, other programs do the work. This script has disappeared since the start.">When gull is shut down</Option>
+
+<Explain>
+
+You know this from <See item="syscalls/system-calls" />: `exec` replaces the running program. If it is successful, nobody comes back to the script. So the line after `exec` is always an error message.
+
+</Explain>
+
+</Quiz>
+
+Remove the directory again with `rm -rf ~/i`, because it needs 45 MB.
+
+</Step>
+
+<Step>
+
+## Restart gull and see what happens
+
+Now restart gull. Do not change anything in the menu of GRUB.
+
+<Try>Run `sudo reboot`, and wait. After the start of the kernel, the script waits for the disk for about 30 seconds. During this time, it repeats a message of `mdadm`, which you can ignore.</Try>
+
+At the end, you do not see a login prompt, but this:
+
+<AnnotatedOutput
+  prompt=""
+  output={`«gave:Gave up waiting for root file system device.»
+«causes:Common problems:»
+ - Boot args (cat /proc/cmdline)
+[...]
+ - Missing modules (cat /proc/modules; ls /dev)
+«alert:ALERT!  UUID=84001a32-[...] does not exist.»
+Dropping to a shell!
+[...]
+«prompt:(initramfs)»`}
+  parts={{
+    gave: { label: "What failed", note: "The function `mountroot` has waited for the disk and has not found it." },
+    causes: { label: "Causes", note: "The script suggests two causes and the commands with which you can check them: a wrong option from GRUB, or a missing driver." },
+    alert: { label: "Missing disk", note: "No disk has a filesystem with this UUID." },
+    prompt: { label: "Shell", note: "You are in a small shell of root, inside the initramfs. It belongs to `busybox`." },
+  }}
+/>
+
+This screen looks bad, but your data is most likely safe. The script has not found the disk, so it has also not changed anything on it.
+
+<Quiz>
+
+Which stages of the start have worked?
+
+<Option feedback="The message comes from a script. Somebody must have loaded and started this script.">None of them</Option>
+<Option correct>The firmware, GRUB and the kernel</Option>
+<Option feedback="systemd is a program on the disk, and the disk was not found.">All of them except the login prompt</Option>
+
+<Explain>
+
+GRUB has found the disk, because it uses the functions of the firmware. It has loaded the kernel, and the kernel has started the script `/init`. Only the script cannot continue.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Find out what is missing
+
+The shell of the initramfs has more than 200 commands, and this is enough for an examination. Follow the suggestions from the message.
+
+<Try>Run `cat /proc/cmdline`, then `cat /proc/partitions`, and then `modprobe ata_piix`. You know the name of this driver from the lesson about the start.</Try>
+
+```console
+(initramfs) cat /proc/cmdline
+BOOT_IMAGE=[...] root=UUID=84001a32-[...] ro [...]
+(initramfs) cat /proc/partitions
+(initramfs) modprobe ata_piix
+modprobe: module ata_piix not found in modules.dep
+```
+
+The file `/proc/partitions` contains one line for each disk and each partition that the kernel knows.
+
+<Quiz>
+
+What do these three answers tell you?
+
+<Option feedback="A disk with a damaged filesystem would still be in the list, because the kernel would know the device.">The filesystem on the disk is damaged</Option>
+<Option correct>The kernel sees no disk at all, because the driver for it is not in the initramfs</Option>
+<Option feedback="The UUID is the same as before. And even with a wrong UUID, the disk would be in the list.">The option `root=` contains a wrong UUID</Option>
+
+<Explain>
+
+The option from GRUB is right. The list of disks is empty, so the problem is not the filesystem, but the connection to the disk. The driver `ata_piix` controls this connection on gull, and the initramfs does not contain it. The file exists on the disk, but without the driver you cannot reach it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Start gull with the backup
+
+Fortunately, there is still the initramfs from before. GRUB can load it, because GRUB does not need the driver.
+
+<Try>Restart gull with `reboot -f`. In the menu, press `e`, go down to the last line, which begins with `initrd`, and press `Ctrl+E`. Add `.bak` directly after the name, without a space. Then press `Ctrl+X`.</Try>
+
+After the change, the line looks like this:
+
+```text
+initrd /boot/initrd.img-6.1.0-59-686.bak
+```
+
+gull starts, and you see the normal login prompt. You have changed the entry only for this one start, so the next start without a change will fail again.
+
+Remember this way for your own servers. Debian also keeps the previous kernel after an update, together with its own initramfs. In the menu of GRUB, you find it under "Advanced options". So never remove the old kernel before the new one has started successfully.
+
+</Step>
+
+<Step>
+
+## Compare the two files
+
+You now have a good and a bad initramfs, so you can ask Linux for the difference. The form `<(command)` gives the output of a command to `diff` as if it were a file:
+
+```console
+learner@gull:~$ cd /boot
+learner@gull:/boot$ N=initrd.img-$(uname -r)
+learner@gull:/boot$ diff <(lsinitramfs $N) <(lsinitramfs $N.bak)
+155a156,158
+> usr/lib/modules/[...]/drivers/ata
+> usr/lib/modules/[...]/drivers/ata/ata_piix.ko
+> usr/lib/modules/[...]/drivers/ata/libata.ko
+```
+
+The sign `>` marks lines that exist only in the second file. So the driver `ata_piix` and its helper `libata` are missing in the new initramfs.
+
+The program `update-initramfs` decides which drivers it puts into the archive. Two files in `/etc/initramfs-tools` control this:
+
+- `initramfs.conf` contains the line `MODULES=list`. It means that only the drivers from a list are used. This makes the archive small. Most computers have `MODULES=most` here, which includes the drivers for nearly all disks.
+- `modules` is this list.
+
+<Quiz>
+
+Look into the file `/etc/initramfs-tools/modules`. Which driver from the old archive is not in the list?
+
+<Option feedback="This is the general driver for disks. It is in the list, but it needs a second driver for the controller on the main board.">`sd_mod`</Option>
+<Option correct>`ata_piix`</Option>
+<Option feedback="This is the driver for the filesystem of gull, and it is in the list.">`ext4`</Option>
+
+<Explain>
+
+The name `ata_piix` sounds like very old hardware, so it was removed from the list last night. In fact, it is the driver for the disk controller of gull. Before you remove a driver from this list, check with `lsmod` whether the computer is using it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Repair the initramfs
+
+You could now copy the backup over the bad file, and gull would start again. But the next update of the kernel makes a new initramfs from the same list, and the driver would be missing again. So repair the list, and then make the archive again with `sudo update-initramfs -u`. The option `-u` stands for update.
+
+There is one trap: `update-initramfs` keeps the file from before as `.bak`, and this time, the file from before is the bad one. After the command, your good backup is gone. So copy it first:
+
+```bash
+cd /boot
+sudo cp initrd.img-$(uname -r).bak initrd.img-good
+```
+
+And before you restart, look into the new file with `lsinitramfs`. This takes two seconds, and you find a mistake while gull is still running.
+
+<TaskCheck
+  check="initramfs"
+  explain="gull starts by itself again, and it will also do so after the next update of the kernel. Keep this order for every change in /boot: make a copy, make the change, look at the result, and only then restart."
+>
+
+gull starts without any help. The driver `ata_piix` is in the list and in the initramfs, and gull was restarted with the new file.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>You need five steps: copy the good file, add the driver to `/etc/initramfs-tools/modules`, make the archive again, check that it contains the driver, and restart.</Hint>
+<Hint>Add the driver with `echo ata_piix | sudo tee -a /etc/initramfs-tools/modules`. Then run `sudo update-initramfs -u`, which takes up to a minute. You can ignore its warning about `zstd`.</Hint>
+<Hint>Check the new file with `lsinitramfs /boot/initrd.img-$(uname -r) | grep ata_piix`. If you see the name of the driver, run `sudo reboot`, and do not change anything in the menu.</Hint>
+
+</Hints>
+
+<Reveal label="Run your own command in the initramfs">
+
+You can add your own scripts to the archive. The directory `/etc/initramfs-tools/scripts` has a subdirectory for each moment of the start. Scripts in `init-bottom` run directly after the disk was mounted. Save this one there as `station`, and make it executable:
+
+```bash
+#!/bin/sh
+if [ "$1" = prereqs ]; then exit 0; fi
+echo "Disk mounted after $(cut -d ' ' -f 1 /proc/uptime) seconds" > /run/station-initramfs
+```
+
+`update-initramfs` asks each script with the word `prereqs` whether another script has to run before it. This script answers nothing. After `sudo update-initramfs -u` and a restart, you can read the result:
+
+```console
+learner@gull:~$ cat /run/station-initramfs
+Disk mounted after 9.92 seconds
+```
+
+The directory `/run` is a filesystem in memory. The script `/init` hands it over to systemd, so the file is still there.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Why does GRUB use a UUID and not /dev/sda?
+
+The option `root=UUID=84001a32-[...]` is long, and `root=/dev/sda` seems to do the same. When we built gull for this course, we used the short form at first. Most of the time, it worked. But about one start in fifty ended at the prompt `(initramfs)`, although the initramfs was fine.
+
+gull had two disks at that time. These are the messages of the kernel from one of the failed starts:
+
+```text
+sd 0:0:1:0: [sda] [...] (1.07 GB/1.00 GiB)
+sd 0:0:0:0: [sdb] [...] (2.10 GB/1.95 GiB)
+```
+
+The disk with Linux is the larger one.
+
+<Quiz>
+
+Why did these starts fail?
+
+<Option feedback="Both disks are in the messages, with the right sizes. So the kernel has found them.">The larger disk was not found</Option>
+<Option correct>The larger disk had got the name `sdb` this time</Option>
+<Option feedback="The size of the disk is not important for the start. The same disk worked in the other 49 starts.">The larger disk was too large for the option</Option>
+
+<Explain>
+
+The kernel examines its disks at the same time. The first one that answers gets the name `sda`. Usually it was the disk with Linux, but sometimes the other one was faster. The UUID is stored in the filesystem itself, so it is always right. This is also the reason why you use it in `/etc/fstab`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- The initramfs is an archive with a small Linux. `lsinitramfs` lists it, and `unmkinitramfs` unpacks it.
+- Its script `/init` reads the options from GRUB, loads drivers, mounts the disk, and replaces itself with systemd.
+- The prompt `(initramfs)` means that the script has not found the disk. If `/proc/partitions` is empty, a driver is missing.
+- In GRUB, you can choose another initramfs or an older kernel for one start.
+- `update-initramfs -u` makes the archive again. Copy the good file first, and check the new one with `lsinitramfs` before you restart.
+
+</Recap>
+
+The initramfs has loaded the driver for the disk from a list. But gull has many more drivers, and nobody has written a list for them. In the next lesson, you see how the kernel finds them.
+
+</Step>
+
+</Lesson>

@@ -1,0 +1,366 @@
+<Lesson machine>
+
+<Step>
+
+Somebody has restarted a server, and it does not come back. On its screen, you see only these three lines:
+
+```console
+Loading Linux 6.1.0-59-686 ...
+error: file `/boot/vmlinuz-6.1.0-59-686' not found.
+
+Press any key to continue...
+```
+
+To solve such a problem, you have to know how a computer starts. Several programs run one after the other, and each one starts the next. So the first question is always the same: which program is speaking here?
+
+<Quiz>
+
+Is Linux already running at this moment?
+
+<Option feedback="Linux itself is the file vmlinuz. It was not found, so it cannot be running.">Yes, because the message contains the word Linux</Option>
+<Option correct>No, another program is trying to load Linux and cannot find it</Option>
+<Option feedback="There is a message about a file, so some program has already read the disk.">No, because the computer has no power</Option>
+
+<Explain>
+
+The file `/boot/vmlinuz-6.1.0-59-686` contains the kernel. The message comes from GRUB, the program that loads the kernel into memory. At the end of this lesson, you will be able to say for each such screen which program has stopped, and what you can do.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## From power to login
+
+Between the power button and the login prompt, five programs do their work. The video shows them on gull:
+
+<Video src="/media/video/linux-boot.mp4" poster="/media/video/linux-boot.jpg" caption="From power to login. The video is silent and takes 115 seconds." label="The processor first runs the firmware from a chip on the board. The firmware checks the hardware and loads the boot loader GRUB from the disk. GRUB offers a menu, copies the kernel and the initramfs from /boot into memory, and jumps into the kernel. The kernel sets up memory and processor. It needs a driver for the disk, but the driver is a file on this disk. So the kernel unpacks the initramfs, a small filesystem in memory, and runs its script /init as process 1. The script loads the driver, mounts the disk, and uses exec to run /sbin/init from the disk, which is systemd. systemd starts the units, many of them side by side, and a getty shows the login prompt." />
+
+<Order
+  lines={[
+    "The firmware on the main board loads the boot loader from the disk",
+    "GRUB loads the kernel and the initramfs into memory",
+    "The kernel takes over the memory and the processor",
+    "The script /init in the initramfs finds and mounts the disk",
+    "systemd starts the services and shows the login prompt",
+  ]}
+  explain="Each program knows only how to find the next one. If one of them fails, everything after it does not happen, and the screen shows the last message of the program that has failed."
+>
+
+Put the five stages in the right order.
+
+</Order>
+
+</Step>
+
+<Step>
+
+## Restart gull and look at the menu
+
+Now follow the start on gull. In the lessons of this chapter, the page shows the menu of GRUB when gull starts, because gull has no screen of its own. The menu works like on a real computer.
+
+GRUB waits for five seconds. If you press a key during this time, it waits for you. These are the keys that you need:
+
+| Key | What it does |
+|---|---|
+| Up, Down | Move the cursor |
+| `Enter` | Start the selected entry |
+| `e` | Edit the selected entry before you start it |
+| `Ctrl+E` | Go to the end of the line |
+| `Ctrl+X` | Start with your changes |
+| `Esc` | Leave the editor without a change |
+
+<Try>Restart gull with `sudo reboot`. When you see the menu, press `e`. Move down to the line that begins with `linux`, and go to its end with `Ctrl+E`. Delete the word `quiet` with the backspace key, and press `Ctrl+X`.</Try>
+
+The option `quiet` tells the kernel to show only warnings. Without it, you see more than 300 messages. You do not have to read them now. The start takes about 45 seconds.
+
+<Quiz>
+
+Will gull show all these messages again at the next start?
+
+<Option feedback="GRUB has changed the entry only in memory. It did not write anything to the disk.">Yes, because you have changed the entry in the menu</Option>
+<Option correct>No, the change was only valid for this one start</Option>
+<Option feedback="A normal user can edit the entry too, because GRUB does not know the accounts of Linux. But the change is not saved.">Only if root has made the change</Option>
+
+<Explain>
+
+GRUB reads its menu from the disk at each start, and the editor never writes to the disk. This is very useful: if you make a mistake in the editor, you only have to restart the computer.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The first messages of Linux
+
+The kernel keeps its messages, so you can read them later without any hurry. The command `sudo dmesg | less` shows them. These six lines are landmarks, which you find in the log of nearly every Linux computer:
+
+<AnnotatedOutput
+  prompt=""
+  output={`[    0.000000] «linux:Linux version 6.1.0-59-686» [...]
+[    0.049984] «line:Kernel command line»: [...]
+[    0.128389] «memory:Memory: 210588K/245368K available»
+[    0.839852] «unpack:Trying to unpack rootfs image as initramfs...»
+[    4.725478] «init:Run /init as init process»
+[   10.019758] «disk:EXT4-fs (sda): mounted filesystem»`}
+  parts={{
+    linux: { label: "Kernel runs", note: "The first message of every Linux kernel. GRUB has finished its work. The number in front counts the seconds from this moment." },
+    line: { label: "Options", note: "The line that GRUB has given to the kernel. This is the line that you have just edited." },
+    memory: { label: "Memory", note: "The kernel has found out how much memory there is." },
+    unpack: { label: "Unpack", note: "The kernel unpacks the second file that GRUB has loaded, the initramfs." },
+    init: { label: "First program", note: "The kernel has finished its preparations, and starts the first ordinary program, which gets the PID 1." },
+    disk: { label: "Disk", note: "This program has found the disk and mounted it." },
+  }}
+/>
+
+If the start stops somewhere, look for the last landmark that was reached. Then you know which part to examine.
+
+<MachineAnswer compute="init" unit="seconds" tolerance={1} hint="Run `sudo dmesg | grep 'Run /init'`. The number is at the beginning of the line.">
+
+How many seconds after its start did the kernel of gull run the first program? Look at the last start of your gull.
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Before the kernel: the firmware
+
+When a computer gets power, the memory is empty. But the processor needs a program from the first moment. This program is called the **firmware**, and it is stored in a chip on the main board. It checks the hardware and then looks for a boot loader on a disk. There are two kinds of firmware for PCs:
+
+| | BIOS | UEFI |
+|---|---|---|
+| Used in | PCs until about 2010, and many virtual machines | Nearly all newer PCs and servers |
+| What it can read | Single blocks of a disk | Files on a partition with the filesystem FAT |
+| What it starts | The program in the first 512 bytes of the disk | A file, for example `/EFI/debian/grubx64.efi` |
+
+A program with 512 bytes can do very little. Its only job is to load a larger part of GRUB from a fixed place on the disk, and this part can finally read filesystems like ext4. So GRUB itself starts in several stages, because each of them only knows how to find the next one. {/* F-L65 */}
+
+gull has a BIOS. You can find out which kind a computer has with `ls /sys/firmware/efi`. This directory exists only if the computer was started by a UEFI firmware.
+
+<Quiz>
+
+You take the disk out of an old server with BIOS and put it into a new server that only has UEFI. The new server says that there is no bootable device. The files on the disk are fine. What is missing?
+
+<Option feedback="The kernel is still on the disk, and it works on both computers. But nobody loads it.">A new kernel for UEFI</Option>
+<Option correct>A FAT partition with a boot loader file, because UEFI does not use the first 512 bytes</Option>
+<Option feedback="The firmware has found the disk, but nothing on it that it can start.">A driver for the disk in the firmware</Option>
+
+<Explain>
+
+UEFI looks for a file on a FAT partition, the "EFI system partition". The old disk does not have one, because the BIOS did not need it. The solution is to create such a partition and to install GRUB once more, for UEFI.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The menu of GRUB is a file
+
+GRUB reads its menu from the file `/boot/grub/grub.cfg`. Each entry of the menu is a list of commands. Two of them are important. You can print them with `grep`:
+
+<AnnotatedOutput
+  command="grep -m 2 -E '^\s(linux|initrd)' /boot/grub/grub.cfg"
+  output={`	linux	«kernel:/boot/vmlinuz-6.1.0-59-686» «root:root=UUID=84001a32-[...]»
+«ro:ro» console=ttyS0 [...] «quiet:quiet»
+	initrd	«initrd:/boot/initrd.img-6.1.0-59-686»`}
+  parts={{
+    kernel: { label: "Kernel", note: "The file with the kernel." },
+    root: { label: "Root disk", note: "The UUID of the filesystem that becomes `/`. The script in the initramfs reads this value and mounts this filesystem." },
+    ro: { label: "Read-only", note: "The filesystem is mounted read-only at first, so that it can be checked. systemd makes it writable later." },
+    quiet: { label: "Quiet", note: "The option that you have removed for one start." },
+    initrd: { label: "initramfs", note: "The file with the small filesystem for the memory." },
+  }}
+/>
+
+Do not edit this file. At its top, there is a warning, because the program `update-grub` writes the file again at each update of the kernel. Your own settings belong into the file `/etc/default/grub`, and then you run `sudo update-grub`.
+
+<Quiz>
+
+You want to see all messages of the kernel at every start. What do you do?
+
+<Option feedback="This works until the next update of the kernel. Then update-grub writes the file again, and your change is lost.">Remove `quiet` from `/boot/grub/grub.cfg`</Option>
+<Option correct>Remove `quiet` from `/etc/default/grub`, and run `sudo update-grub`</Option>
+<Option feedback="This is a file with the messages of the kernel. It has no influence on the next start.">Remove `quiet` from `/proc/cmdline`</Option>
+
+<Explain>
+
+In `/etc/default/grub`, the word is in the line `GRUB_CMDLINE_LINUX_DEFAULT="quiet"`. The program `update-grub` reads this file, looks for all kernels in `/boot`, and then writes a new menu.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Who has written GRUB?">
+
+The name stands for "GRand Unified Bootloader". Erich Boleyn wrote the first version in 1995, in order to start the GNU Hurd, the kernel of the GNU project. Four years later, GRUB became an official GNU package. The version that is used today, GRUB 2, was written again from the beginning. Ubuntu has used it since October 2009. {/* F-L65 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Why the kernel needs an initramfs
+
+After the kernel has started, it should mount the disk and run systemd from it. For this, it needs a driver for the disk. On gull, this is the module `ata_piix`, and it is a file on the disk:
+
+```console
+learner@gull:~$ find /lib/modules -name ata_piix.ko
+/lib/modules/6.1.0-59-686/kernel/drivers/ata/ata_piix.ko
+```
+
+<Quiz>
+
+The kernel cannot read the disk without this driver, and the driver is on the disk. How is this solved?
+
+<Option feedback="GRUB is not running any more when the kernel works. And the kernel does not use the slow functions of the firmware.">The kernel asks GRUB to read the file</Option>
+<Option feedback="Then every kernel would have to contain the drivers for all disks in the world. Some systems do this for a few common drivers, but Debian does not.">All drivers for disks are a fixed part of the kernel</Option>
+<Option correct>GRUB has loaded a copy of the driver into memory, together with the kernel</Option>
+
+<Explain>
+
+GRUB can read the disk with the help of the firmware. So it loads two files: the kernel, and an archive that contains a very small Linux with the necessary drivers. This archive is the **initramfs**.
+
+</Explain>
+
+</Quiz>
+
+The kernel unpacks the archive into memory and runs the script `/init` in it. This script gets the PID 1. It loads the driver, waits until the disk appears, and mounts it. At the end, the script calls `exec`, which you know from <See item="processes/process-basics" />: it replaces itself with the program `/sbin/init` from the disk. This is systemd, so systemd still has the PID 1. {/* F-L66 */}
+
+In <See item="boot-and-kernel/initramfs" />, you will open this archive and repair one.
+
+</Step>
+
+<Step>
+
+## How long does a start take?
+
+As soon as systemd is running, it starts the units that you know from <See item="systemd/units-and-targets" />. The command `systemd-analyze` shows how much time was needed:
+
+<AnnotatedOutput
+  command="systemd-analyze"
+  output={`Startup finished in «kernel:10.480s (kernel)» + «user:22.174s (userspace)»
+= 32.655s
+graphical.target reached after «target:22.169s in userspace».`}
+  parts={{
+    kernel: { label: "Kernel", note: "From the first message of the kernel until systemd has started. The work of the initramfs is included." },
+    user: { label: "Userspace", note: "From the start of systemd until all the units have been started." },
+    target: { label: "Target", note: "The target at the end. On a server without a screen, this only means that all services are running." },
+  }}
+/>
+
+If you want to make a start faster, you first need to know what takes so long. There are two commands for this question, and they give different answers. `systemd-analyze blame` lists the units that needed the most time. But systemd starts many units at the same time. If a slow unit does not keep anybody waiting, the start does not become faster without it.
+
+The command `systemd-analyze critical-chain` shows only the units that the others had to wait for. Both commands need about ten seconds on gull. The next picture shows the same information about the start that you have just made:
+
+<BootTimeline gate />
+
+Look for a unit in the list "What took longest" that is not on the chain. If you removed this unit, the login prompt would not appear any earlier.
+
+</Step>
+
+<Step>
+
+## Which unit should you remove?
+
+This is the chain of one of our starts of gull. You read it from the bottom to the top:
+
+<AnnotatedOutput
+  command="systemd-analyze critical-chain"
+  output={`multi-user.target «at:@22.166s»
+└─ssh.service @20.585s «took:+1.574s»
+  └─network.target @20.474s
+    └─networking.service @19.824s +628ms
+      └─«slow:ifupdown-pre.service» @9.426s +10.337s
+        └─systemd-udev-trigger.service @3.322s +6.077s
+[...]`}
+  parts={{
+    at: { label: "Moment", note: "The number after `@` is the time at which the unit was ready or started, in seconds after the start of systemd." },
+    took: { label: "Duration", note: "The number after `+` is the time that the unit needed to start." },
+    slow: { label: "Slowest", note: "This unit waits until all network cards have been found. It needed 10 seconds." },
+  }}
+/>
+
+In the same start, the list of `systemd-analyze blame` contained the service `apparmor.service` with 6.1 seconds, and it is not on this chain.
+
+<Quiz>
+
+You want the login prompt to appear earlier. Which change could help?
+
+<Option feedback="It needed 6.1 seconds, but at the same time as other units. Nothing on the chain has waited for it.">Switch off `apparmor.service`</Option>
+<Option correct>Give the network card a fixed setting that does not need `ifupdown-pre.service`</Option>
+<Option feedback="It needed only 0.6 seconds. Most of the time was lost before it could begin.">Make `networking.service` faster</Option>
+
+<Explain>
+
+Only the units on the chain decide when the start is finished. After you have made one of them faster, look at the chain again, because then another unit may be the slowest one. The chain can also be a little different at each start.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## At which stage has the start stopped?
+
+Now you can answer the question from the beginning. Each program has its own messages, so the last line on the screen tells you which stage has failed.
+
+<Sort
+  buckets={["Firmware", "GRUB", "Kernel or initramfs", "systemd"]}
+  items={[
+    { text: "No bootable device.", bucket: "Firmware" },
+    { text: "error: file `/boot/vmlinuz-6.1.0-59-686' not found.", bucket: "GRUB" },
+    { text: "Kernel panic - not syncing: VFS: Unable to mount root fs", bucket: "Kernel or initramfs" },
+    { text: "ALERT! UUID=84001a32-[...] does not exist. Dropping to a shell!", bucket: "Kernel or initramfs" },
+    { text: "You are in emergency mode.", bucket: "systemd" },
+  ]}
+  explain="The firmware does not find a boot loader. GRUB does not find the kernel. The kernel or the script in the initramfs does not find the disk. In emergency mode, the disk is there and systemd is running, but something in its configuration is wrong, for example a line in /etc/fstab."
+>
+
+Where does each of these messages come from?
+
+</Sort>
+
+And this is what you can do in each case:
+
+| Stage | What to do next |
+|---|---|
+| Firmware | Check the order of the disks in the settings of the firmware. Is the disk connected? |
+| GRUB | Choose an older kernel in the menu, or correct the entry with `e`. |
+| Kernel, initramfs | Start an older kernel with its own initramfs, and then repair the new one. |
+| systemd | Log in as root, and read `journalctl -b -p err`. |
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- A start has five stages: firmware, GRUB, kernel, initramfs and systemd. Each one loads the next.
+- You can edit an entry of GRUB with `e`. The change is only valid for one start. Permanent settings belong into `/etc/default/grub`, and `update-grub` writes the menu.
+- The initramfs is a small Linux in memory. It contains the drivers that are necessary to find the disk.
+- `sudo dmesg` shows the messages of the kernel, and `systemd-analyze critical-chain` shows what the start had to wait for.
+- If a start fails, the last message tells you which stage has stopped.
+
+</Recap>
+
+You have changed the options of the kernel in the menu, and nobody has asked you for a password. In the next lesson, you use this to get back into a server that has locked you out.
+
+</Step>
+
+</Lesson>

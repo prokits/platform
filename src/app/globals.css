@@ -266,6 +266,7 @@
   --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-gabarito), var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --font-hand: var(--font-shantell), var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
 
   /* Radius follows hierarchy: marks < controls < panels < stages. */
   --radius-xs: 6px;
@@ -528,6 +529,11 @@
   padding-left: 1em;
   color: var(--ink-2);
 }
+/* In a column of <Columns> the text is one level deeper, where the rule for direct children does not reach. */
+.prose p + blockquote:not(:where(.not-prose, .not-prose *)),
+.prose blockquote + p:not(:where(.not-prose, .not-prose *)) {
+  margin-top: 1.15em;
+}
 .prose hr:not(:where(.not-prose, .not-prose *)) {
   border: 0;
   border-top: 1px solid var(--line);
@@ -559,6 +565,41 @@
   overflow-x: auto;
   overflow-y: hidden;
   padding-block: 0.2em;
+}
+
+/* An article is read from top to bottom, so its sections stand further apart than a step's, and its figures get air. */
+@media (width >= 40rem) {
+  .article {
+    font-size: 1.1875rem;
+    line-height: 1.7;
+  }
+}
+.article > h2:not(:first-child) {
+  margin-top: 2.1em;
+}
+.article > section:has(> h2) {
+  margin-top: 4rem;
+}
+/* Text beside a picture, in <Columns>. */
+.article p + p:not(:where(.not-prose, .not-prose *)) {
+  margin-top: 1.15em;
+}
+.article > h2 {
+  scroll-margin-top: 5.5rem;
+}
+.article > h2:not(:where(.not-prose, .not-prose *)) {
+  font-size: clamp(1.875rem, 1.5rem + 1.5vw, 2.375rem);
+}
+.article > figure,
+.article > figure + *,
+.article > aside,
+.article > aside + *:not(h2),
+.article > .quiz + .quiz {
+  margin-top: 2.25rem;
+}
+.article > figure + h2,
+.article > aside + h2 {
+  margin-top: 2.1em;
 }
 
 /* Code blocks rendered by Shiki carry both themes as CSS variables. */
@@ -634,10 +675,53 @@
   }
 }
 
-/* Thin, quiet scrollbars inside panels. */
-.scroll-quiet {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ink-4) transparent;
+/* -------------------------------------------------------------------------- */
+/*  Scrollbars                                                                 */
+/*  Where the system draws them over the page (a trackpad, a phone) they stay  */
+/*  as they are. Where they take up room, layout.tsx marks <html>, and every   */
+/*  one on the site is a slim rounded bar without a track or buttons.          */
+/* -------------------------------------------------------------------------- */
+
+[data-scrollbars="classic"] {
+  --scrollbar: var(--line-strong);
+  --scrollbar-hover: var(--ink-4);
+}
+[data-scrollbars="classic"] :is(.bg-panel, .bg-panel *) {
+  --scrollbar: var(--panel-line);
+  --scrollbar-hover: var(--panel-ink-2);
+}
+[data-scrollbars="classic"]::-webkit-scrollbar,
+[data-scrollbars="classic"] ::-webkit-scrollbar {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+[data-scrollbars="classic"]::-webkit-scrollbar-thumb,
+[data-scrollbars="classic"] ::-webkit-scrollbar-thumb {
+  /* The clear border leaves a gap on both sides. */
+  border: 0.1875rem solid transparent;
+  border-radius: 1rem;
+  background: var(--scrollbar) padding-box;
+}
+[data-scrollbars="classic"]::-webkit-scrollbar-thumb:hover,
+[data-scrollbars="classic"] ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-hover);
+}
+[data-scrollbars="classic"]::-webkit-scrollbar-track,
+[data-scrollbars="classic"] ::-webkit-scrollbar-track,
+[data-scrollbars="classic"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+[data-scrollbars="classic"]::-webkit-scrollbar-button,
+[data-scrollbars="classic"] ::-webkit-scrollbar-button {
+  display: none;
+}
+/* Firefox */
+@supports not selector(::-webkit-scrollbar) {
+  [data-scrollbars="classic"],
+  [data-scrollbars="classic"] * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+  }
 }
 
 /* The settling curve on the lesson-complete card draws itself once. */
@@ -645,6 +729,23 @@
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
   animation: settle-draw 1100ms var(--ease-out) both;
+}
+/* An arrow on an annotated output is drawn from the name to the thing it names. */
+.pen {
+  stroke-dasharray: 1;
+  animation: pen 380ms var(--ease-out) calc(var(--pen) * 70ms) both;
+}
+@keyframes pen {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  1% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 .settle-dot {
   transform-box: fill-box;
@@ -671,8 +772,99 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .settle-draw,
-  .settle-dot {
+  .settle-dot,
+  .pen {
     animation: none;
   }
 }
 
+
+/* -------------------------------------------------------------------------- */
+/*  The lab machine beside a lesson                                            */
+/*  Any page that holds a dock gives it room: everything else reads the two    */
+/*  variables, so nothing shifts when the terminal's code arrives.             */
+/* -------------------------------------------------------------------------- */
+
+.machine-dock {
+  position: fixed;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (width >= 68.75rem) {
+  html:has([data-dock]) {
+    /* Eighty columns at 1280 px. */
+    --dock-right: clamp(33rem, 55vw, 60rem);
+  }
+  html:has([data-dock]) body {
+    width: calc(100% - var(--dock-right));
+  }
+  /* The lesson scrolls in its own half, so its scrollbar stands beside the text and not beyond the terminal. The author's
+     preview of a whole lesson scrolls as a page, for pictures of all of it. */
+  html:has([data-dock]):not(:has([data-all-steps])) {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  html:has([data-dock]):not(:has([data-all-steps])) body {
+    height: calc(100dvh - var(--lesson-bar, 0px));
+    min-height: 0;
+    overflow: hidden auto;
+    scroll-padding-top: 5rem;
+  }
+  .machine-dock {
+    inset: 0 0 0 auto;
+    width: var(--dock-right);
+  }
+  .machine-dock :is(.dock-toggle, .key-bar) {
+    display: none;
+  }
+}
+
+@media (width < 68.75rem) {
+  html:has([data-dock]) {
+    --dock-bottom: 3rem;
+  }
+  html:has([data-dock]):not(:has(.lesson-bar)) {
+    --lesson-bar: 0px;
+  }
+  .machine-dock {
+    inset-inline: 0;
+    bottom: var(--lesson-bar, 5.25rem);
+    height: min(34rem, 100dvh - var(--lesson-bar, 5.25rem) - 5rem);
+    border-radius: 1rem 1rem 0 0;
+    transition: transform 260ms var(--ease-drawer);
+  }
+  .machine-dock:not([data-open]) {
+    transform: translateY(calc(100% - 3rem));
+  }
+  .machine-dock:not([data-open]) :is(.dock-body, .key-bar) {
+    visibility: hidden;
+  }
+  .machine-dock .dock-name,
+  .machine-dock:not([data-open]) .dock-tabs {
+    display: none;
+  }
+  .machine-dock .key-bar {
+    display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .machine-dock {
+    transition: none;
+  }
+}
+
+/* The terminal draws a scrollbar of its own (its colours are in terminal-view.tsx). The viewport is an empty box that xterm 6
+   still puts behind the text; left to scroll, it shows a second bar with nothing to do. */
+.xterm .xterm-viewport,
+.xterm .xterm-scrollable-element {
+  background-color: transparent !important;
+}
+.xterm .xterm-viewport {
+  overflow: hidden;
+}
+.xterm .xterm-scrollable-element > .scrollbar > .slider {
+  border-radius: 1rem;
+}

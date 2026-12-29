@@ -61,7 +61,7 @@ export function LessonComplete({ info, onRestart }: { info: LessonInfo; onRestar
   if (!info.next) {
     return (
       <section id="lesson-complete" className="step-enter mt-20 scroll-mt-24 rounded-2xl bg-sunken px-4 pt-4 pb-10 sm:px-10 sm:pt-10" aria-live="polite">
-        <CourseEnd restart={again} />
+        <CourseEnd course={info.course} published={info.published} restart={again} />
       </section>
     );
   }

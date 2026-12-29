@@ -1,0 +1,318 @@
+import { CpuShare } from "./cpu-share";
+
+<Lesson machine>
+
+<Step>
+
+In the last lesson, you started a box that sees only its own processes. But it can still use everything that gull has: all the memory, all the time of the processor, and all the free process numbers. In this lesson, you give a program limits.
+
+You have already done this once for the API of the station, with the setting `MemoryMax=32M`. What did systemd do with this setting? It wrote a number into a file:
+
+```console
+learner@gull:~$ cd /sys/fs/cgroup/system.slice
+learner@gull:/sys/fs/cgroup/system.slice$ cat station-api.service/memory.max
+33554432
+```
+
+33,554,432 bytes are 32 MB. The directory `station-api.service` is a **control group**, or "cgroup" for short. A control group is a set of processes that share the same limits. The kernel shows each group as a directory, and each limit as a file in this directory.
+
+<Quiz>
+
+The files in `/sys/fs/cgroup` take up no space on the disk of gull. What are they?
+
+<Option feedback="The kernel reads its limits from its own memory, and not from a file that systemd saves.">Copies of the settings that systemd saves for the next start</Option>
+<Option correct>A way to read and change values inside the kernel</Option>
+<Option feedback="Compressed files would also need some space on the disk.">Compressed files</Option>
+
+<Explain>
+
+It is the same idea as in `/proc` and `/sys`: if you read such a file, the kernel answers with a current value. If you write into it, the kernel changes its behaviour. After a restart, the directory is empty at first, and systemd creates the groups again.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Make a control group by hand
+
+You do not need a special program for a control group, because you can create one with `mkdir`:
+
+```bash
+cd
+sudo mkdir /sys/fs/cgroup/lab
+ls /sys/fs/cgroup/lab
+```
+
+The new directory is not empty. The kernel has filled it with about 40 files. These are the most important ones:
+
+| File | What it contains |
+|---|---|
+| `cgroup.procs` | The numbers of the processes in this group |
+| `memory.max` | The limit for the memory, in bytes |
+| `memory.current` | How much memory the group uses now |
+| `cpu.max` | The limit for the time of the processor |
+| `cpu.weight` | How important the group is compared with other groups |
+| `pids.max` | The largest number of processes |
+
+At first, all limits have the value `max`, which means that there is no limit.
+
+<Quiz>
+
+You are in the directory of the API's group. Which command prints how many processes are allowed in it?
+
+<Option correct>`cat pids.max`</Option>
+<Option feedback="This file contains the numbers of the processes that are in the group now.">`cat cgroup.procs`</Option>
+<Option feedback="ps shows processes, but not the limits of their group.">`ps -C station-api`</Option>
+
+<Explain>
+
+`pids` stands for process IDs. In the settings of systemd, this limit is called `TasksMax`, because it also counts the threads of a process.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Slow down a program
+
+In your home directory, there is a script, `busy.sh`, that counts as fast as possible and never ends. Start it in the background, and put it into your group. `$!` is the process number of the last program that you have started in the background.
+
+```bash
+~/busy.sh &
+echo $! | sudo tee /sys/fs/cgroup/lab/cgroup.procs
+```
+
+Now look at it with `top`. You can leave `top` with the key `q`.
+
+```console
+  PID USER      PR  NI [...]  %CPU  %MEM     TIME+ COMMAND
+  783 learner   20   0 [...]  98.1   0.5   0:04.52 busy.sh
+```
+
+The script gets nearly the whole time of the processor. Give the group a limit, and look at `top` again:
+
+```bash
+echo "20000 100000" |
+  sudo tee /sys/fs/cgroup/lab/cpu.max
+```
+
+Both numbers are in microseconds. The second one is the length of a period, here 100,000 microseconds, which is one tenth of a second. The first one says how long the group may run in each period. After this time, all its processes have to wait until the next period begins.
+
+<NumericAnswer answer={20} tolerance={2} unit="%" explain="20,000 of 100,000 microseconds are 20%. top shows a value between 19 and 20. The script does not get an error, and it does not know that it has to wait. It is only slower.">
+
+How much of the processor does `busy.sh` get with this limit?
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## End a whole group at once
+
+Try to remove the group:
+
+```console
+learner@gull:~$ sudo rmdir /sys/fs/cgroup/lab
+rmdir: failed to remove '/sys/fs/cgroup/lab':
+  Device or resource busy
+```
+
+A group with processes in it cannot be removed. You could look into `cgroup.procs` and end each process with `kill`. But there is a file that does this for all of them:
+
+```bash
+echo 1 | sudo tee /sys/fs/cgroup/lab/cgroup.kill
+sudo rmdir /sys/fs/cgroup/lab
+```
+
+This is more than a shortcut. A program can start new processes while you are reading the list, and then you would miss them. The kernel ends the whole group in one step. It does not matter what the processes are called, or how many there are.
+
+<Quiz>
+
+You remove a normal directory with files in it with `rm -r`. Why does `rmdir` work here, although there are 40 files in the directory?
+
+<Option feedback="rmdir normally refuses to remove a directory that is not empty, also for root.">Because root may remove every directory</Option>
+<Option correct>The files are not real. They belong to the group, and they disappear together with it</Option>
+<Option feedback="cgroup.kill ends processes. It does not delete files.">Because `cgroup.kill` has deleted the files</Option>
+
+<Explain>
+
+The directory is only a picture of the group in the kernel. `rmdir` tells the kernel to remove the group. `rm -r` would not work, because it would try to delete the files one by one, and the kernel does not allow this.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Two ways to divide the processor
+
+There are two different settings for the processor, and it is easy to confuse them:
+
+- A **weight** (`cpu.weight`, in systemd `CPUWeight=`) is only important when several groups want to run at the same time. Then the kernel divides the time in proportion to the weights.
+- A **limit** (`cpu.max`, in systemd `CPUQuota=`) is always valid, even if nobody else wants the processor.
+
+In this picture, two groups share the processor of gull: `station`, which measures the wind, and `report`, which calculates a long report. Change the settings until you have reached both goals.
+
+<CpuShare />
+
+We have also tried this on gull with two copies of `busy.sh`. With the weights 300 and 100, `top` showed 74.7% and 24.8%. When we stopped the first one, the second one got nearly 100%.
+
+</Step>
+
+<Step>
+
+## Weight or limit?
+
+<Sort
+  buckets={["Weight", "Limit"]}
+  items={[
+    { text: "A backup should not slow down the website, but at night it may use the whole computer", bucket: "Weight" },
+    { text: "A customer pays for half a processor, and should not get more", bucket: "Limit" },
+    { text: "The computer must not get too hot, so a program should always run slowly", bucket: "Limit" },
+    { text: "Two teams share a server, and both should get the same part when it is busy", bucket: "Weight" },
+  ]}
+  explain="With a weight, no time of the processor is wasted, because a group gets more as soon as the others have nothing to do. So a weight is usually the better choice. Use a limit if a program should not get more, even though the time would be free."
+>
+
+Which setting fits each of these situations?
+
+</Sort>
+
+For memory, there is no such choice. If a program does not get enough time, it can continue later. But memory that is in use cannot be shared. So `memory.max` is a hard limit: if a group needs more, the kernel ends one of its processes, as you have seen in <See item="memory/oom-killer" />.
+
+</Step>
+
+<Step>
+
+## A program that copies itself
+
+The third limit protects gull from a problem that can stop the whole computer. Look at the small Python program `copies.py` in your home directory:
+
+```python
+while True:
+    try:
+        os.fork()      # Make a copy of this process.
+    except OSError:
+        time.sleep(1)  # Not possible. Try again later.
+```
+
+`os.fork()` creates a copy of the running process, and the copy continues in the same loop. So one process becomes two, then four, then eight. Such a program is called a **fork bomb**. After a few seconds, no process number is free any more, and nobody can even start `kill`. Usually, this is not an attack but a mistake in a script.
+
+<Callout tone="warning" title="Do not start this program directly">
+
+It needs a group with limits. If you start it without them by accident, gull will not answer any more, and you have to restart the machine.
+
+</Callout>
+
+With limits, you can start it safely. `systemd-run` creates a service for one command, and `-p` sets its limits:
+
+```bash
+sudo systemd-run --unit=copies \
+  -p TasksMax=20 -p CPUQuota=20% ~/copies.py
+systemctl show -p TasksCurrent copies
+curl http://127.0.0.1:8080/latest
+```
+
+The number of processes stays at 20, and the API still answers. In the messages of the kernel, you find the reason:
+
+```console
+learner@gull:~$ sudo journalctl -k -g fork -o cat
+cgroup: fork rejected by pids controller in
+/system.slice/copies.service
+```
+
+Now end all of them with `sudo systemctl kill -s KILL copies`. systemd uses the control group for this, so no copy can escape.
+
+</Step>
+
+<Step>
+
+## A group for several services
+
+Control groups can contain other groups. systemd uses this to sort all processes on the computer into a tree. A group that contains other groups is called a **slice**. For example, all services are in `system.slice`, and all users who have logged in are in `user.slice`.
+
+<CgroupTree root="/" />
+
+The limits of a slice are valid for everything inside it **together**. For example, if a slice may use 64 MB, three services in it have to share these 64 MB. You describe a slice in a file, like a service. The name of the file ends with `.slice`, and the limits are in the section `[Slice]`.
+
+<Quiz>
+
+Why should you not write limits into the files of `/sys/fs/cgroup` yourself, if the group belongs to systemd?
+
+<Option feedback="Root may write into these files. This is what you did at the beginning of the lesson.">The kernel does not allow it</Option>
+<Option correct>systemd does not know about the change, so it can overwrite it at any time, and it is gone after a restart</Option>
+<Option feedback="The kernel uses the new number immediately. It does not matter who has written it.">The limits would have no effect</Option>
+
+<Explain>
+
+systemd is the owner of this tree. If you want to change a group of systemd, tell systemd about it, with a file or with `systemctl set-property`. Writing by hand is good for learning, and for groups that you have created yourself.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A safe place for experiments
+
+Tomas and Amara want to try several new programs on gull. You do not know these programs, and you do not want to set limits for each of them. So you create one slice for all of them. Later, they can start a program in it with `sudo systemd-run --slice=experiments.slice PROGRAM`.
+
+When you press the button, the check starts two programs in your slice: one that copies itself, and one that needs 100 MB of memory. This takes about ten seconds.
+
+<TaskCheck
+  check="experiments"
+  explain="Both programs have reached their limits, and the station did not notice anything. This is also how a server with hundreds of containers works: each container has its own group, and the groups are inside a slice."
+>
+
+There is a slice with the name `experiments.slice`. All programs in it together may use 64 MB of memory, 30% of the processor, and 30 processes. This is also true after a restart of gull.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Create the file `/etc/systemd/system/experiments.slice`. It needs the section `[Slice]` with three settings. You have seen all three names in this lesson.</Hint>
+<Hint>The settings are `MemoryMax=`, `CPUQuota=` and `TasksMax=`. After you have written the file, run `sudo systemctl daemon-reload`.</Hint>
+<Hint>The file contains four lines: `[Slice]`, `MemoryMax=64M`, `CPUQuota=30%` and `TasksMax=30`.</Hint>
+
+</Hints>
+
+<Reveal label="Where control groups come from">
+
+In 2006, engineers at Google began to work on this function, because they wanted to run many different programs on the same servers. First they called it "process containers". The name was changed in 2007, and Linux 2.6.24 brought the first version in January 2008. {/* F-L42 */}
+
+In this first version, there was a separate tree for each kind of limit, which was difficult to manage. The second version, which you have used here, has only one tree for everything. It is official since Linux 4.5, from March 2016. {/* F-L92 */} Old instructions often contain paths such as `/sys/fs/cgroup/memory/...`. They belong to the first version.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- A control group is a directory in `/sys/fs/cgroup`. You write process numbers into `cgroup.procs`, and limits into the other files.
+- A weight divides the processor when several groups want it. A limit is always valid.
+- If a group reaches its limit for the processor, it has to wait. If it reaches its limit for memory, the kernel ends a process. If it reaches its limit for processes, it cannot start new ones.
+- A slice is a group for several services. Its limits are valid for all of them together.
+- Leave the groups of systemd to systemd, and use unit files or `systemctl set-property`.
+
+</Recap>
+
+Now you know the first two parts of a container: namespaces decide what a process sees, and control groups decide how much it may use. But a box with its own network namespace has no connection to anybody. You build this connection in the next lesson.
+
+</Step>
+
+</Lesson>

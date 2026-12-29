@@ -1,0 +1,100 @@
+[
+  {
+    "text": "How can you log in without sending your private key?",
+    "startMs": 0,
+    "endMs": 5500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "First, you make a key pair on desk.",
+    "startMs": 5500,
+    "endMs": 10500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "You copy the public key to gull once.",
+    "startMs": 10500,
+    "endMs": 16000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Is this gull? desk checks the signature\nusing the host key in known_hosts.",
+    "startMs": 16000,
+    "endMs": 22500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "SSH encrypts the connection.\nBoth ends get the same session identifier.",
+    "startMs": 22500,
+    "endMs": 28500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "desk sends the username and public key.",
+    "startMs": 28500,
+    "endMs": 33500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "gull finds that key in learner's authorized_keys.",
+    "startMs": 33500,
+    "endMs": 38500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The private key signs a request containing\nthe session identifier and username.",
+    "startMs": 38500,
+    "endMs": 45000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "desk sends the signature, not the private key.",
+    "startMs": 45000,
+    "endMs": 50000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "gull checks the signature with your public key.",
+    "startMs": 50000,
+    "endMs": 55000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "It matches. That proves you hold the private key.\nYou're in.",
+    "startMs": 55000,
+    "endMs": 61000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A stranger connects and gets a fresh identifier.",
+    "startMs": 61000,
+    "endMs": 66000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "They send your old signature.",
+    "startMs": 66000,
+    "endMs": 70000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The signature doesn't fit the new identifier.",
+    "startMs": 70000,
+    "endMs": 75000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

@@ -1,0 +1,367 @@
+<Lesson machine>
+
+<Step>
+
+In this chapter you learn to write your own small programs for the shell. For this you have to know exactly what bash does with a line before it starts a program. Many mistakes in scripts have the same reason: the program received something different from what the author had in mind.
+
+Here is an example. The directory `~/quoting` contains a file with the name `gust log.csv`. You want to use this name several times, so you store it in a **variable**. A variable is a name for a piece of text that the shell remembers. You have already used one in <See item="text-processing/data-report" />.
+
+```console
+learner@gull:~$ cd ~/quoting
+learner@gull:~/quoting$ ls
+'gust log.csv'   name
+learner@gull:~/quoting$ f="gust log.csv"
+learner@gull:~/quoting$ echo $f
+gust log.csv
+```
+
+The third command stores the text in the variable `f`. There must be no space before or after the equals sign. To use the text later, you write a dollar sign in front of the name of the variable, as in `echo $f`.
+
+Everything looks right so far. Now you want to count the lines of the file with `wc -l`.
+
+<Quiz>
+
+What do you think happens when you run `wc -l $f`?
+
+<Option feedback="The quotes were only needed to store the text with its space. They are not part of the text, so they are not there any more when you use the variable.">`wc` counts the lines of the file `gust log.csv`</Option>
+<Option correct>`wc` looks for two files, `gust` and `log.csv`</Option>
+<Option feedback="bash puts the text in the place of $f before it starts wc. So wc never sees the dollar sign.">`wc` looks for a file with the name `$f`</Option>
+
+<Explain>
+
+Bash replaces `$f` with the text, and then it cuts the text at the space. The next step shows how this happens.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Where the name is cut into two parts
+
+Run the command to see the messages:
+
+```console
+learner@gull:~/quoting$ wc -l $f
+wc: gust: No such file or directory
+wc: log.csv: No such file or directory
+0 total
+```
+
+`wc` complains about two files, because it received two names. When you press Enter, bash goes through the line in several steps, and only at the end it starts the program. Replacing something in the line with its value is called an <Term def="Bash replaces a part of the line, for example a variable, with its value, before it starts the program.">expansion</Term>.
+
+The tool below shows these steps. The part that has changed is marked, and at the bottom you see what the program gets in the end. The sign ␣ stands for a space.
+
+<Try>Find the step in which one name becomes two. Then change the line: write double quotes around `$f`, and look at the same step again.</Try>
+
+<ExpansionView gate examples={["wc -l $f", "wc -l $(cat name)"]} />
+
+The double quotes tell bash that everything between them belongs together. So the text stays in one piece, even if it contains spaces. Now run the corrected line in the terminal too:
+
+```console
+learner@gull:~/quoting$ wc -l "$f"
+3 gust log.csv
+```
+
+This is the most important rule for this chapter: **write double quotes around every variable**, unless you have a good reason not to do it.
+
+</Step>
+
+<Step>
+
+## How to see what a program really gets
+
+You do not always have this tool at hand. But there is a command that shows you the same result on any computer. You put it in front of the line that you want to test:
+
+<CommandParts
+  parts={[
+    { text: "printf", label: "Command", note: "Prints text in a form that you choose." },
+    { text: "'<%s>\\n'", label: "Form", note: "`%s` is replaced with one argument, and `\\n` starts a new line. So every argument appears on its own line, between `<` and `>`." },
+    { text: "wc -l $f", label: "Line to test", note: "`wc` is not started here. For `printf`, these are only pieces of text." },
+  ]}
+/>
+
+<Try>Test the line without the quotes, and then with them.</Try>
+
+```console
+learner@gull:~/quoting$ printf '<%s>\n' wc -l $f
+<wc>
+<-l>
+<gust>
+<log.csv>
+learner@gull:~/quoting$ printf '<%s>\n' wc -l "$f"
+<wc>
+<-l>
+<gust log.csv>
+```
+
+With the signs `<` and `>` you can see where each argument begins and ends. A test with `echo` would not help you here, because `echo` prints a single space between two arguments. So one name with a space and two separate names look the same.
+
+This test is also useful before you run something dangerous, for example a line with `rm`. You see which files it would delete, and nothing happens to them.
+
+<Reveal label="Another way: let bash show every command">
+
+After the command `set -x`, bash prints each command in the form in which it is started, and then runs it. With `set +x` you switch this off again.
+
+```console
+learner@gull:~/quoting$ set -x
+++ history -a
+learner@gull:~/quoting$ wc -l "$f"
++ wc -l 'gust log.csv'
+3 gust log.csv
+++ history -a
+learner@gull:~/quoting$ set +x
++ set +x
+```
+
+The line with one plus sign is the command. Bash writes single quotes around the name to show you that it is one argument. The lines with `history -a` come from gull, which saves your history before every prompt.
+
+This is very helpful when you look for a mistake in a script. But remember that the commands are really run.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Using the output of a command
+
+Often the text that you need is not in a variable, but is printed by a command. If you write a command between `$(` and `)`, bash runs this command first and puts its output into the line. This is called <Term def="Bash runs the command between the parentheses and puts its output in this place.">command substitution</Term>.
+
+<Try>The command `date +%A` prints the name of the day. Use it inside another command.</Try>
+
+```console
+learner@gull:~/quoting$ date +%A
+Tuesday
+learner@gull:~/quoting$ echo "Today is $(date +%A)."
+Today is Tuesday.
+```
+
+The same rule as for variables is valid here: write double quotes around it. If the output contains a space and there are no quotes, bash cuts it into several arguments.
+
+<MachineAnswer compute="lines" hint="The command cat name prints the name of the other file. Put it between $( and ), and write double quotes around all of it: wc -l &quot;$(cat name)&quot;." explain="In the line `wc -l &quot;$(cat name)&quot;`, bash runs `cat name` first and gets the text `gust log.csv`. Then it starts `wc` with this name. You did not have to type or copy the name yourself.">
+
+The file `name` contains the name of another file. How many lines does this other file have? Try to find out with a single command line, in which you use `$(cat name)`.
+
+</MachineAnswer>
+
+<Reveal label="Where the name bash comes from">
+
+In 1979, the Seventh Edition of Unix came with a new shell, which was written by Stephen Bourne. {/* F-U23 */} Ten years later, Brian Fox wrote a free shell for the GNU project that could replace it. It was called the "Bourne-Again SHell", in short bash, and it was first published in 1989. {/* F-G06 */} In English, the name sounds like "born again".
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The order of the steps
+
+Bash always goes through a line in the same order. These are the steps that you have seen in the tool:
+
+1. **Split the line.** Bash cuts the line into words at the spaces that are not inside quotes.
+2. **Braces.** A range such as `{1..3}` becomes `1 2 3`, and `{a,b}.csv` becomes `a.csv b.csv`.
+3. **Insert values.** Variables, commands in `$(…)` and calculations in `$((…))` are replaced with their values, and `~` becomes your home directory.
+4. **Split values.** The values from step 3 are cut at their spaces, tabs and line ends, if they are not inside quotes.
+5. **File names.** The patterns `*`, `?` and `[…]` are replaced with the names of the files that match.
+6. **Remove quotes.** The quotes are removed, and bash starts the program with the words that are left.
+
+You do not have to learn this list by heart. But bash never goes back to an earlier step, and this explains many surprises.
+
+<Quiz>
+
+You store a number with `n=3`. What does `echo {1..$n}` print?
+
+<Option feedback="For this, bash would have to know the value of n in step 2. But it inserts the value only in step 3.">`1 2 3`</Option>
+<Option feedback="Braces are not quotes, so bash does insert the value in step 3.">`{1..$n}`</Option>
+<Option correct>`{1..3}`</Option>
+
+<Explain>
+
+In step 2, bash looks for a range such as `{1..3}`. But at this moment the braces contain `$n` and not a number, so bash leaves them as they are. In step 3 the value is inserted, and then it is too late for the braces.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Counting up to a value in a variable
+
+Look at the example from the last question in the tool. You can see at which point it goes wrong.
+
+<Try>Compare the line with the first example in the menu, `echo {1..3}`. Look at the step "Braces" in both of them.</Try>
+
+<ExpansionView line={"echo {1..$n}"} examples={["echo {1..3}", "echo $v", 'echo "$v"', "echo $((n * 2))"]} />
+
+So the braces work only with numbers that you write yourself. If the last number is in a variable, use the command `seq` instead. The name stands for "sequence", and the command prints all numbers from the first to the last:
+
+```console
+learner@gull:~/quoting$ n=3
+learner@gull:~/quoting$ seq 1 "$n"
+1
+2
+3
+```
+
+If you want to calculate with a variable, write the calculation between `$((` and `))`. This is done in step 3, so variables are no problem there:
+
+```console
+learner@gull:~/quoting$ echo $((n * 2))
+6
+```
+
+Inside these double parentheses, you can leave out the dollar sign of the variable. You can use `+`, `-`, `*` and `/`, but only with whole numbers.
+
+</Step>
+
+<Step>
+
+## Three ways to protect a text
+
+Double quotes protect spaces, but variables still work inside them. Sometimes you want to protect a text completely, for example a pattern for `grep` or a program for `awk`. For this there are two other ways.
+
+<Try>Set the variable with `v="*"`. Then run the four commands, and compare what they print.</Try>
+
+| Command | It prints | Why |
+|---|---|---|
+| `echo $v` | `gust log.csv name` | Without quotes, everything is replaced. The `*` becomes the names of all files. |
+| `echo "$v"` | `*` | In double quotes, the variable is replaced, but the `*` is not. |
+| `echo '$v'` | `$v` | In single quotes, nothing is replaced at all. |
+| `echo \$v` | `$v` | The backslash protects only the one character after it. |
+
+This is also why you have written `awk` programs in single quotes all the time. `awk` uses `$1` for the first column, and bash should not touch it.
+
+<Quiz>
+
+You want to search for the text `$5` in a file with prices. Which command is right?
+
+<Option feedback="In double quotes, bash still replaces what begins with a dollar sign. $5 is a special variable, and it is empty here. So grep would search for an empty text.">`grep -F "$5" prices.txt`</Option>
+<Option correct>`grep -F '$5' prices.txt`</Option>
+<Option feedback="Without quotes, bash replaces $5 with an empty text and removes it. Then grep searches for the text prices.txt, and waits for input from the keyboard.">`grep -F $5 prices.txt`</Option>
+
+<Explain>
+
+In single quotes, bash does not change anything, so `grep` gets the two characters `$5`. The option `-F` tells `grep` to search for exactly this text, and not to use it as a pattern.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Two more surprises">
+
+**A pattern that matches no file** stays as it is. If there is no file with the ending `.nothing`, then `echo *.nothing` prints `*.nothing`.
+
+**The exclamation mark** has a special meaning when you type a command yourself, even in double quotes. It repeats commands from the history, as you saw in <See item="command-line/working-fast" />. In single quotes it is protected. In scripts it has no special meaning.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When a variable is empty
+
+If you misspell the name of a variable, bash does not complain. It uses an empty text instead. What happens then depends on the quotes:
+
+<Try>Create an empty variable, and test how many arguments you get with and without quotes.</Try>
+
+```console
+learner@gull:~/quoting$ empty=""
+learner@gull:~/quoting$ printf '<%s>\n' first $empty last
+<first>
+<last>
+learner@gull:~/quoting$ printf '<%s>\n' first "$empty" last
+<first>
+<>
+<last>
+```
+
+Without quotes, nothing is left of the variable, and there are only two arguments. With quotes there is an argument that is an empty text.
+
+This makes a difference in practice. Suppose a script contains the line `cp report.txt $target`, and the variable `target` is empty because of a mistake. Then `cp` gets only one argument and complains that the target is missing. With `rm -r $dir/*`, the result would be much worse. If `dir` is empty, the line becomes `rm -r /*`, and this deletes everything on the computer that you may delete.
+
+So quotes alone are not enough for dangerous commands. In <See item="bash/robust-scripts" /> you learn how a script can stop by itself when a variable is empty.
+
+</Step>
+
+<Step>
+
+## What a single space can do
+
+In May 2011, somebody installed a program called Bumblebee on their laptop. The installer deleted the directory `/usr`, in which nearly all programs of a Linux computer are kept. The reason was one space too many in line 351 of the installer: `rm -rf /usr /lib/nvidia-current/xorg/xorg`. {/* F-A36 */}
+
+<Callout tone="warning" title="Do not run this line without printf">
+
+As `root`, it deletes the directory `/usr` with everything in it. With `printf` in front of it, as shown below, nothing is deleted.
+
+</Callout>
+
+```console
+learner@gull:~/quoting$ printf '<%s>\n' rm -rf /usr /lib/nvidia-current/xorg/xorg
+<rm>
+<-rf>
+</usr>
+</lib/nvidia-current/xorg/xorg>
+```
+
+The author wanted to delete the single directory `/usr/lib/nvidia-current/xorg/xorg`. But because of the space after `/usr`, bash cuts the path into two arguments in the very first step. So `rm` gets two directories to delete, and the first one is `/usr`.
+
+The correction removed only this one space. The author's comment on it began with the words "GIANT BUG". {/* F-A36 */}
+
+You will write scripts yourself soon, and some of them will delete files. If such a line is new, put `printf '<%s>\n'` in front of it first, and read the arguments one by one.
+
+</Step>
+
+<Step>
+
+## Your turn: a copy with the date in its name
+
+The file `gust log.csv` will be overwritten tomorrow, so you want to keep a copy of it. The name of the copy should contain the date of today, for example `gust log 2026-12-29.csv`.
+
+<TaskCheck lab="copy">
+
+1. The command `date +%F` prints the date in this form. Try it first.
+2. The name of the file is in the variable `f`. If you have closed the terminal in the meantime, set it again with `f="gust log.csv"`.
+3. Copy the file with one `cp` command. Use `$f` for the old name, and `$(date +%F)` in the new name, so that you do not have to type the date.
+
+The copy should be in the same directory, `~/quoting`.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Both names contain spaces, so both of them need double quotes. If you are not sure, put `printf '<%s>\n'` in front of the line. You should see three arguments: `cp`, the old name and the new name.</Hint>
+
+<Hint>The new name consists of three parts: the text `gust log`, a space and the date, and the ending `.csv`. All of it goes between one pair of double quotes: `"gust log $(date +%F).csv"`.</Hint>
+
+<Hint>
+
+In the directory `~/quoting`, run this command:
+
+```bash
+cp "$f" "gust log $(date +%F).csv"
+```
+
+Bash inserts the value of `f` and the output of `date`. The quotes keep each name in one piece, so `cp` gets exactly two names.
+
+</Hint>
+
+</Hints>
+
+<Recap>
+
+- `name="text"` stores a text in a variable, and `$name` inserts it again. `$(command)` inserts the output of a command.
+- Without quotes, bash cuts the inserted text at its spaces and replaces patterns such as `*`. So write double quotes around it.
+- In single quotes, nothing is replaced. Use them for patterns and for `awk` programs.
+- `printf '<%s>\n'` in front of a line shows you the arguments, without running the command.
+
+</Recap>
+
+</Step>
+
+</Lesson>

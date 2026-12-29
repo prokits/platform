@@ -128,7 +128,7 @@ export function StaticCode({ code, fills, choices, onFill, errorLine, label, ref
 
   return (
     <div ref={root} className={cn("relative min-h-0 min-w-0", className)}>
-      <div className="scroll-quiet absolute inset-0 overflow-auto py-3 font-mono text-[0.84375rem] leading-[1.7] text-ink" role="group" aria-label={label} tabIndex={0} data-lab-static-code>
+      <div className="absolute inset-0 overflow-auto py-3 font-mono text-[0.84375rem] leading-[1.7] text-ink" role="group" aria-label={label} tabIndex={0} data-lab-static-code>
         <div className="min-w-max">
           {lines.map((pieces, i) => {
             const hasField = pieces.some((piece) => "blank" in piece);
@@ -163,7 +163,7 @@ export function StaticCode({ code, fills, choices, onFill, errorLine, label, ref
 export function CodeLines({ code, label, errorLine, className }: { code: string; label: string; errorLine?: number; className?: string }) {
   const lines = useMemo(() => layOut(code), [code]);
   return (
-    <div className={cn("scroll-quiet overflow-x-auto py-2 font-mono text-[0.84375rem] leading-[1.7] text-ink", className)} role="group" aria-label={label} tabIndex={0} data-code-lines>
+    <div className={cn("overflow-x-auto py-2 font-mono text-[0.84375rem] leading-[1.7] text-ink", className)} role="group" aria-label={label} tabIndex={0} data-code-lines>
       <div className="min-w-max">
         {lines.map((pieces, i) => (
           <div key={i} className={cn("flex", i + 1 === errorLine && "bg-red-soft")}>

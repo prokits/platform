@@ -1,0 +1,377 @@
+<Lesson machine>
+
+<Step>
+
+You have used Linux for two levels now, and every program that you started did its work in the same way: it asked the kernel. In this level, you look at the kernel itself. The first question is how a program and the kernel are kept apart, and how the program asks for something.
+
+The directory `~/gate` contains four very small programs for this lesson, together with their source code. The first one is called `halt`, and it consists of a single instruction for the processor:
+
+```console
+learner@gull:~$ cd ~/gate
+learner@gull:~/gate$ cat halt.s
+# Stop the processor until something happens.
+.globl _start
+_start:
+    hlt
+```
+
+This is assembly language. Each line stands for exactly one instruction, so you can see what the processor will do. `_start` marks the place where the program begins, and `hlt` stands for halt. It stops the processor until something happens, for example until a network packet arrives. The kernel uses this instruction when there is nothing to do, to save power.
+
+<Quiz>
+
+You are an ordinary user on gull. What happens if you start this program?
+
+<Option feedback="Then every user could stop every server. There has to be something that prevents this.">The whole computer stops, because the processor does what the program says</Option>
+<Option correct>The program is stopped, and gull continues to work</Option>
+<Option feedback="The processor cannot leave out an instruction. It either carries it out, or it reports a mistake.">Nothing happens, because the processor skips the instruction</Option>
+
+<Explain>
+
+Try it with `./halt`. The shell reports `Segmentation fault`, which means that the kernel has ended the program because it did something forbidden. Your prompt comes back, and gull is fine.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Who stopped the program?
+
+The shell only reports the end of the program. The kernel has written down more details in its own log, and the command `dmesg` prints this log:
+
+```bash
+sudo dmesg | tail -n 1
+```
+
+<AnnotatedOutput
+  prompt="learner@gull:~/gate$"
+  command="sudo dmesg | tail -n 1"
+  output={`[   47.602009] traps: «who:halt[735]» «what:general protection fault» «where:ip:8049000» [...]`}
+  parts={{
+    who: { label: "Program", note: "The name of the program and its PID." },
+    what: { label: "Reason", note: "The processor's name for this mistake: the program tried something for which it has no rights." },
+    where: { label: "Place", note: "The address of the instruction in memory. `ip` stands for instruction pointer." },
+  }}
+/>
+
+This message comes from the kernel, but the kernel was not the one who noticed the mistake. While `halt` was running, the processor was busy with `halt`, so the kernel could not watch it. **The processor itself refused the instruction.**
+
+A processor has at least two modes:
+
+- In **kernel mode**, it carries out every instruction. The kernel runs in this mode.
+- In **user mode**, it refuses all instructions that could disturb other programs: stopping the processor, talking to a disk, or reading memory that belongs to somebody else. All ordinary programs run in this mode.
+
+If a program in user mode tries something forbidden, the processor switches to kernel mode and jumps to a fixed place in the kernel. The kernel then ends the program.
+
+<Quiz>
+
+Would it help to start the program with `sudo ./halt`?
+
+<Option feedback="root is a rule of the kernel. The processor does not know any users.">Yes, because root is allowed to do everything</Option>
+<Option correct>No, because the programs of root run in user mode too</Option>
+<Option feedback="sudo starts every program that you name. The program starts, and then the processor refuses its first instruction.">No, because `sudo` refuses to start this program</Option>
+
+<Explain>
+
+Try it: you get the same `Segmentation fault`. When we say that root is allowed to do everything, we mean that the kernel does not refuse root's requests. But root's programs have to ask the kernel as well.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How a program asks the kernel
+
+So a program in user mode can calculate, and it can use its own memory. For everything else, it has to ask the kernel: to read a file, to print a line, to send a packet, or to start another program. Such a request is called a **system call**.
+
+The second program, `hi`, makes two system calls. This is the first one:
+
+```console
+learner@gull:~/gate$ cat hi.s
+[...]
+    mov $4, %eax        # system call 4: write
+    mov $1, %ebx        # where to: file descriptor 1
+    mov $text, %ecx     # address of the bytes
+    mov $3, %edx        # how many bytes
+    int $0x80           # ask the kernel
+[...]
+```
+
+`mov` puts a value into a **register**. A register is a small storage place inside the processor, and it has a fixed name. The program fills four of them, and the kernel expects each value in its fixed place:
+
+| Register | Value | Meaning |
+|---|---|---|
+| `eax` | 4 | The number of the system call. 4 is `write`. |
+| `ebx` | 1 | The file descriptor. You know 1 as standard output. |
+| `ecx` | an address | Where the text `hi` is in the memory of the program. |
+| `edx` | 3 | The number of bytes: `h`, `i` and the end of the line. |
+
+The instruction `int $0x80` then switches the processor to kernel mode and jumps into the kernel. When the kernel has finished, it puts its answer into `eax`, and the program continues with its next instruction. For `write`, the answer is the number of bytes that were written.
+
+The second system call of `hi` is `exit`, which ends the program. The program uses the answer of `write` as its exit status.
+
+<MachineAnswer compute="status">
+
+Think about it first, and then check it with `./hi` and `echo $?`. Which exit status does the program have?
+
+</MachineAnswer>
+
+<Reveal label="The same on a 64-bit computer">
+
+gull is a 32-bit computer. On a 64-bit PC, the registers have other names, the numbers of the system calls are different, and the instruction is called `syscall`. The idea is exactly the same. The manual page `man 2 syscall` contains a table with the registers for every kind of processor.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Follow a system call
+
+This video follows the command `cat /etc/hostname` through the system call `read`. After that, you see what happens if the kernel refuses a request.
+
+<Video src="/media/video/linux-system-call.mp4" poster="/media/video/linux-system-call.jpg" caption="The system call read, from cat to the kernel and back. The video is silent and takes 98 seconds." label="cat cannot reach the disk itself, because the processor blocks this in user mode. The C library puts the call number 3 into eax, the descriptor 3 into ebx, the address of a buffer into ecx and the size of the buffer into edx. A special instruction switches the processor to kernel mode. The kernel finds read under number 3 in its table, checks the descriptor and the buffer, and copies five bytes into the buffer. The processor returns to user mode with a 5 in eax. Then cat tries to open /etc/shadow. The kernel checks owner and mode, refuses, and returns minus 13. The C library turns this into minus 1 and stores 13 in errno." />
+
+<Quiz>
+
+Which program is running while the kernel carries out the system call `read` for `cat`?
+
+<Option feedback="The kernel is not a process with a PID of its own. Its code runs on behalf of the process that has asked.">A process of the kernel, and `cat` is stopped until it has finished</Option>
+<Option correct>It is still the process `cat`, but the processor is in kernel mode</Option>
+<Option feedback="The shell only started cat, and it is waiting for the end of cat.">The shell, because it has started `cat`</Option>
+
+<Explain>
+
+A system call changes the mode of the processor, but not the process. This is why `time` can tell you how long a program was running in each of the two modes. You will use this at the end of this lesson.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Every system call has a number
+
+The numbers of all system calls are in a file, because every compiler needs them. Look at its beginning:
+
+```console
+learner@gull:~/gate$ dir=/usr/include/i386-linux-gnu/asm
+learner@gull:~/gate$ head -n 12 $dir/unistd_32.h
+[...]
+#define __NR_exit 1
+#define __NR_fork 2
+#define __NR_read 3
+#define __NR_write 4
+#define __NR_open 5
+#define __NR_close 6
+[...]
+```
+
+There are about 450 of them, and everything that you have ever done on gull was made of these calls. `cp` consists mostly of `read` and `write`, and the shell starts each command with `fork` and `execve`.
+
+Some of these numbers are older than Linux. The manual of the first edition of Unix, from November 1971, already says `write = 4`. {/* F-U26 */} Linus Torvalds used a very similar table for Linux in 1991. It had 67 system calls, and on 32-bit PCs, 61 of them still have the same name and the same number today. {/* F-L36 */} {/* F-C15 */}
+
+Nobody can tidy up this list, because the numbers are inside every program that was ever compiled. If the kernel used another number for `write`, all these programs would stop working. So the kernel only adds new numbers, and never changes an old one.
+
+<MachineAnswer compute="mkdir" hint="Search the file with `grep mkdir $dir/unistd_32.h`. The number is at the end of the line.">
+
+Which number does the system call `mkdir` have?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Make a system call by hand
+
+The program `call` in the same directory makes any system call that you want. You give it the number and then the arguments, and it prints the answer of the kernel. For example, number 20 is `getpid`, and it returns the PID of the process that asks:
+
+```console
+learner@gull:~/gate$ ./call 20
+759
+```
+
+Now create a directory without the command `mkdir`. The system call `mkdir` has the number that you have just found. Its arguments are the name of the new directory and its permissions:
+
+```bash
+./call 39 notes 0755
+ls -ld notes
+```
+
+`call` prints `0`, which means that there was no error. The new directory is there.
+
+<MachineAnswer compute="again" hint="Run `./call 39 notes 0755` twice, and look at the answer of the second time. It is a negative number.">
+
+Run the same call a second time. What does the kernel return now?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## When the kernel says no
+
+A negative answer means that the kernel has refused the request, and the number tells the program why. These numbers have names and short texts, and they are in another file:
+
+```console
+learner@gull:~/gate$ dir=/usr/include/asm-generic
+learner@gull:~/gate$ grep -w 17 $dir/errno-base.h
+#define EEXIST          17      /* File exists */
+```
+
+So `-17` means that a file with this name already exists. If you use the ordinary command `mkdir notes`, it gets the same number from the kernel, looks up the text, and prints it: `mkdir: cannot create directory 'notes': File exists`.
+
+There are about 130 of these errors. You have already met most of the important ones as messages:
+
+| Name | Number | Text | Common reason |
+|---|---|---|---|
+| `EPERM` | 1 | Operation not permitted | Only root may do this |
+| `ENOENT` | 2 | No such file or directory | The name is wrong, or a directory in the path is missing |
+| `EACCES` | 13 | Permission denied | The permissions of a file or directory do not allow it |
+| `EEXIST` | 17 | File exists | The name is already taken |
+| `ENOSPC` | 28 | No space left on device | The disk is full, or it has no free inodes |
+
+In the manual and in programs, you will read that a system call "returns -1 and sets `errno`". This is the way of the C library, which almost all programs use. It takes the number from the kernel, stores it in a variable with the name `errno`, and returns `-1` to the program.
+
+<Quiz>
+
+You run `chown root notes` as `learner`. The directory belongs to you, so you have all permissions for it. Which error do you expect?
+
+<Option correct>`EPERM`, because only root may give a file to another user</Option>
+<Option feedback="EACCES is about the permissions of the file, and these allow you everything here. The kernel refuses for a different reason.">`EACCES`, because the permissions do not allow it</Option>
+<Option feedback="The directory exists, so the kernel finds it. It looks at the request and refuses it.">`ENOENT`, because the kernel cannot find the directory</Option>
+
+<Explain>
+
+Try it: the message is `Operation not permitted`. This small difference is useful when you search for a problem. If you read `Permission denied`, look at the permissions with `ls -l`. If you read `Operation not permitted`, different permissions will not help, because the action itself needs more rights.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## See the system calls of a real command
+
+You do not have to read assembly language to see system calls. The command `strace` starts another program and prints each of its system calls. You used it for the first time in <See item="filesystem/devices-proc-sys" />. Now you can understand what it shows. Try it with the command `echo hi`:
+
+```bash
+strace echo hi
+```
+
+This prints about 40 lines, although `echo` only has to print one word. Most of them prepare the program: they load the C library and the settings for your language. The real work is near the end:
+
+<AnnotatedOutput
+  prompt="learner@gull:~/gate$"
+  command="strace -e trace=write echo hi"
+  output={`«name:write»(«args:1, "hi\\n", 3»)                     = «result:3»`}
+  parts={{
+    name: { label: "Call", note: "The name of the system call. `strace` knows the numbers and prints the names." },
+    args: { label: "Arguments", note: "The same three arguments as in your program `hi`: the file descriptor, the text and the number of bytes." },
+    result: { label: "Answer", note: "What the kernel returned: 3 bytes were written." },
+  }}
+/>
+
+The option `-e trace=write` tells `strace` to show only the system call `write`. In your terminal, the word `hi` appears in the middle of this line, because `echo` prints it while `strace` is still writing.
+
+So `echo` does the same as the assembly program `hi`, and so does every other program that prints a line, no matter in which language it is written.
+
+<Quiz>
+
+The last system call of almost every trace is `exit_group(0)`. What is the 0?
+
+<Option feedback="The PID is the number that the kernel has given to this process. The program does not choose it.">The PID of the program</Option>
+<Option correct>The exit status of the program</Option>
+<Option feedback="strace prints the answer behind the equals sign. Behind this call, there is a question mark, because it never returns.">The answer of the kernel</Option>
+
+<Explain>
+
+A program ends when it asks the kernel to end it, and the argument is its exit status. This is the value that you see with `echo $?`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What a system call costs
+
+Each system call takes a little time, because the processor has to change its mode, and the kernel has to check all the arguments. You can measure this with `dd`. The next command copies 200,000 bytes from `/dev/zero` to `/dev/null`, one byte at a time. So it needs 200,000 calls of `read` and 200,000 calls of `write`:
+
+```bash
+time dd if=/dev/zero of=/dev/null bs=1 count=200000
+```
+
+<AnnotatedOutput
+  output={`real	«real:0m0.861s»
+user	«user:0m0.195s»
+sys	«sys:0m0.661s»`}
+  parts={{
+    real: { label: "Real time", note: "How long you had to wait." },
+    user: { label: "User mode", note: "How long the processor was working on the instructions of `dd` itself." },
+    sys: { label: "Kernel mode", note: "How long the processor was working in the kernel for `dd`." },
+  }}
+/>
+
+Now copy the same number of bytes in 50 large blocks:
+
+```bash
+time dd if=/dev/zero of=/dev/null bs=4096 count=50
+```
+
+This takes about a hundredth of a second. The kernel has copied the same bytes, but the program had to ask only 100 times.
+
+This is why most programs collect their output in memory first, and then write it in large blocks. You have already met this in <See item="text-processing/pipes" />, where the lines of `grep` arrived late until you added the option `--line-buffered`.
+
+<Quiz>
+
+A script takes 60 seconds. `time` shows `user 0m2s` and `sys 0m55s`. What is the script probably doing?
+
+<Option feedback="A calculation does not need the kernel, so its time would be in the line user.">It does a long calculation</Option>
+<Option correct>It makes a very large number of small requests to the kernel</Option>
+<Option feedback="While a program is waiting, it does not use the processor. This time is only in the line real.">It waits for an answer from the network</Option>
+
+<Explain>
+
+With a high value for `sys`, the next question is which system calls these are. `strace -c` counts them for you, and you will use it in the next lesson.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- The processor has two modes. Programs run in user mode, where the processor refuses every instruction that could disturb others. This is also true for the programs of root.
+- A program asks the kernel with a system call: a number for the call, some arguments, and one instruction that switches to kernel mode.
+- The numbers of system calls never change, so that old programs continue to work.
+- If the kernel refuses, it returns a negative number. Each number has a name, such as `EACCES` or `ENOENT`, and a text that you know from error messages.
+- `strace` shows the system calls of any program. `time` shows how long a program was in user mode and in kernel mode.
+
+</Recap>
+
+In <See item="systemd/service-sandboxing" />, you gave the services of the station a list of system calls that they may use, with `SystemCallFilter=`. Now you know what this line does: it lets the kernel refuse a request because of its number, before it even looks at the arguments.
+
+In the next lesson, a service on gull fails with a message that does not explain anything. You will use `strace` to find out what it asked for, and what the kernel answered.
+
+</Step>
+
+</Lesson>

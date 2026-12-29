@@ -1,0 +1,217 @@
+import { DocumentFile, DocumentPage } from "@/components/linux/history";
+import { Night } from "./night";
+import { WormModel } from "./worm-model";
+
+<Article>
+
+In this chapter, you will protect gull against attacks. Before you start, this article tells the story of the first big attack on the internet. It happened in 1988, so you may think that it is not important any more. But the program behind it used four weaknesses to get into computers, and all four of them still exist in some form. At the end of the article, you will look for them on gull.
+
+On the evening of 2 November 1988, a Wednesday, many computers at American universities suddenly became slow. The administrators looked for the reason and found programs that nobody had started. When they stopped these programs, they came back after a short time, and there were more of them every hour. Some computers crashed, and after they were started again, the programs came back there too. {/* F-A89, F-A90 */}
+
+At ten past three in the morning, somebody at MIT wrote this warning: {/* F-A89 */}
+
+<DocumentPage
+  title="Notice at the MIT Media Lab"
+  about="3 November 1988, 03:10"
+  body={`
+A Virus has been detected on media-lab, we suspect that whole internet is
+infected by now. The virus is spread via mail of all things... So Mail
+outside of media-lab will NOT be accepted. Mail addressed to foreign
+hosts will NOT be delivered. This situation will continue until someone
+figures out a way of killing the virus and telling everyone how to
+do it without using email...
+`}
+  marks={[
+    { text: "whole internet", note: "At that time, the whole internet had about 60,000 computers. They belonged to universities, laboratories and the military." },
+    { text: "via mail of all things", note: "This was right, but it was not everything. Mail was only one of four ways." },
+    { text: "without using email", note: "This was a real problem. People needed the network to help each other, and the attack came over the same network." },
+  ]}
+  caption="Mark Eichin and Jon Rochlis from MIT wrote down everything that happened in this week. This text is from their report."
+  source="https://www.mit.edu/~eichin/virus/chronology.html"
+/>
+
+The writer calls it a virus. Today, we call it a **worm**. A virus hides inside another program and waits until somebody starts this program. A worm runs on its own. It looks for other computers and copies itself to them, and nobody has to do anything. Later, this worm got the name of its author. It is called the **Morris worm**.
+
+## What happened in these three days
+
+This is what the two authors from MIT found out later: {/* F-A89 */}
+
+<Night />
+
+Look at the two orange lines. At 03:34 on Thursday, somebody sent an anonymous message with the exact instructions for how to stop the worm. At that time, nobody else understood it so well. But the message got stuck, because the network was overloaded, and it arrived at MIT only on Saturday. Then it was too late. "It was ironic that this posting did almost no good", wrote the authors from MIT. {/* F-A89 */}
+
+Who sent this message, and how could this person know so much? You will find the answer near the end of this article.
+
+## Four ways into a computer
+
+### A function that was left on
+
+On most of these computers, the program `sendmail` delivered the mail. It had a command called `debug`, which helped the programmers when they were looking for mistakes. With this command, you could send a letter to a program, and not only to a person. The program then read the letter and did what it said.
+
+So everybody who could send a letter to a computer could also run commands on it. And `debug` was turned on, unless the administrator had turned it off. {/* F-A92 */} Most of them probably did not know that it existed.
+
+### A program that did not check the length
+
+With the command `finger`, you could ask another computer about a person, for example whether they were logged in. A small server called `fingerd` answered these questions. It read one line from the network, with the name of the person. These are the first lines of this program. Two of them are important: {/* F-A92, F-A104 */}
+
+<DocumentFile
+  path="fingerd.c"
+  about="4.3BSD, 6 June 1985"
+  from={29}
+  text={`
+	register char *sp;
+	char line[512];
+	struct sockaddr_in sin;
+	int i, p[2], pid, status;
+	FILE *fp;
+	char *av[4];
+
+	i = sizeof (sin);
+	if (getpeername(0, &sin, &i) < 0)
+		fatal(argv[0], "getpeername");
+	line[0] = '\\0';
+	gets(line);
+`}
+  marks={[
+    { text: "char line[512]", note: "The program reserves memory for the line, enough for 512 characters. The last of them is always a zero, which marks the end." },
+    { text: "gets(line)", note: "The program reads a line from the network and stores it there. The function gets does not know how much space there is, so it cannot stop in time." },
+  ]}
+  caption="These lines are from the beginning of the program. The numbers are the line numbers in the file."
+  source="https://www.tuhs.org/cgi-bin/utree.pl?file=4.3BSD/usr/src/etc/fingerd.c"
+/>
+
+What happens if somebody sends a line that is longer than 512 characters? The function `gets` stores all of it. The part that does not fit is written into the memory behind `line`, over other data. This is called a **buffer overflow**.
+
+Some of this other data was very important. Whenever a function ends, the program has to know where to continue, so it has stored an address for this. The worm sent a line that was exactly long enough to replace this address with its own. The new address pointed into the line itself, and there the worm had put instructions for the processor. So when the function ended, `fingerd` continued with the instructions of the worm. {/* F-A92 */}
+
+The repair is one number: {/* F-A104 */}
+
+<DocumentFile
+  path="fingerd.c"
+  about="4.3BSD-Reno, 1 June 1990"
+  from={52}
+  text={`
+	if (!fgets(line, sizeof(line), stdin))
+		exit(1);
+`}
+  marks={[{ text: "sizeof(line)", note: "This is the size of the reserved memory. The function fgets stops when it is full, no matter how much the other computer sends." }]}
+  caption="The function fgets does the same as gets, but you have to tell it how much space there is."
+  source="https://www.tuhs.org/cgi-bin/utree.pl?file=4.3BSD-Reno/src/libexec/fingerd/fingerd.c"
+/>
+
+You may remember Heartbleed from <See item="packages/heartbleed-and-xz" />. There, the program believed a wrong length that came from outside. Here, it did not ask about the length at all. The function `gets` can never be used safely, but it was removed from the C standard only in 2011. {/* F-A104 */}
+
+### Computers that trusted each other
+
+People who worked on ten computers did not want to type their password ten times. So a computer could have a list of other computers that it trusted. If you came from one of these, you did not need a password. The list for all users was in the file `/etc/hosts.equiv`. Each user could also have a list of their own, in the file `.rhosts` in their home directory.
+
+The worm read these lists. If it was on one computer of a department, it could go to all the others that trusted this computer. {/* F-A92 */}
+
+### Passwords that were easy to guess
+
+At that time, the file `/etc/passwd` contained the passwords of all users. They were encrypted, but every user could read the file. So the worm could try as many passwords as it wanted, and nobody noticed it. For each user, it tried these passwords: {/* F-A92 */}
+
+1. The name of the user, and the name written twice.
+2. The surname, forwards and backwards.
+3. A list of 432 words that the worm had brought with it, for example `banana`, `coffee`, `snoopy` and `wizard`.
+4. All the words of the dictionary that was stored on the computer.
+
+If one of them was right, the worm could log in as this user, also on the other computers where this person had an account.
+
+People could have known that this works. In 1979, two researchers from Bell Labs had tried to guess 3,289 real passwords, and they found 86% of them. {/* F-U20 */} One of these two researchers was Ken Thompson. The other one was Robert Morris. Remember this name.
+
+### What the worm did not do
+
+The worm could not get into every computer. It only ran on two types, the VAX and the Sun-3, and the way through `fingerd` only worked on the VAX. It did not delete any files, and it did not try to become root. {/* F-A92 */} So why was the damage so big? The problem was that it did not come only once.
+
+## One decision that went wrong
+
+If the worm came to the same computer again and again, the computer would become slow, and somebody would notice it. The author knew this. So before the worm copied itself, it asked the computer whether there was already a copy.
+
+But this had a weak point. An administrator could teach a computer to always answer yes, and then the worm would never come. The author wanted to prevent this. These are the words of the court that later had to judge him: {/* F-A90 */}
+
+> To circumvent this protection, Morris programmed the worm to duplicate itself every seventh time it received a "yes" response. As it turned out, Morris underestimated the number of times a computer would be asked the question, and his one-out-of-seven ratio resulted in far more copying than he had anticipated.
+
+So if a computer answered yes, the worm copied itself anyway in one of seven cases. This does not sound like much. Try out what it means:
+
+<Try>Leave the setting on "1 in 7". Move the slider to round 10 and look at the numbers. Then move it to the end. After that, try to find a better setting: the worm should reach the ten computers that always answer yes, and the other computers should still be able to work.</Try>
+
+{/* F-A90, F-A92 */}
+<WormModel />
+
+Until round 10, the worm only spreads. After that, it has reached nearly all computers, but it does not stop. Every copy continues to ask. So the more copies there are, the more questions each computer gets. And with more questions, there are even more copies. This is why the numbers become so large so quickly.
+
+With "1 in 50", the same thing happens, but much more slowly. The author had also thought of this. When a computer is started again, all copies are gone, and he believed that most computers were started again every week or two. {/* F-A90 */} But he did not know how often a computer would be asked, and he had not tried it out in a small network first.
+
+## How many computers were infected?
+
+You will often read that the worm infected 6,000 computers, or 10% of the internet. This number is a good example of how a guess becomes a fact.
+
+On Thursday, journalists asked people at MIT how big the problem was. They knew that there were about 60,000 computers on the internet. And they guessed that at MIT, about one in ten was infected. Then somebody multiplied these two numbers. {/* F-A91, F-A89 */} The authors from MIT wrote about this: {/* F-A89 */}
+
+> The infection rate was a pure guess, but seemed reasonable at the time. These numbers were to stick in a way we never anticipated.
+
+In the next year, an office of the American government looked for a better number, and there was none. A researcher at Harvard had asked many people, and came to a number between 1,000 and 3,000. The damage was somewhere between 100,000 dollars and 10 million dollars. {/* F-A91 */} If you only read "10 million dollars" in an article, you know now that somebody has chosen the largest number.
+
+So when a report says that an attack has reached 10% of all servers, ask two questions. 10% of which servers? And who has counted them?
+
+## How the worm was stopped
+
+Two groups of people, at MIT and in Berkeley, tried to understand the worm. They only had the finished program and not its source code, so they had to find out step by step what each part did. On Friday morning, the group at MIT let the worm run in a small network that was not connected to anything else, and watched it. {/* F-A89 */} People who examine malicious programs still work in this way.
+
+But the first help came earlier. Keith Bostic from Berkeley, whom you know from the history of Unix, sent a repaired `sendmail` at 05:58 on Thursday morning. He also gave a simple piece of advice: give the C compiler a different name. {/* F-A89 */} Why did this help? The worm brought a small piece of source code to each new computer and compiled it there. If it did not find the compiler, it could not continue, no matter how it had come in.
+
+You can learn something from this for your own server. Everything that is installed can also be used by an attacker. If the server does not need a program, remove it.
+
+### Should you disconnect the computer?
+
+Many administrators disconnected their computers from the network. This looks like a good idea, but in this case it had bad consequences: {/* F-A93 */}
+
+> Sites which disconnected from the network at the first sign of trouble hurt themselves and the community. Not only could they not report their experiences and findings, but they couldn't get timely bug fixes.
+
+The people who were still connected had a different question. A stranger sends you a repaired version of a program. How do you know that it is good, and that it does not contain the next attack? {/* F-A93 */} In 1988, people called each other on the telephone. Today, packages have a signature. You know from <See item="packages/packages-and-repositories" /> what this signature proves and what it does not.
+
+## The author
+
+The author was Robert Tappan Morris, a student at Cornell University. The researcher who had written about bad passwords in 1979 was his father. {/* F-A31 */}
+
+According to the court, the son wanted to show how bad the security of the networks was. He started the worm on a computer at MIT, so that nobody would look for the author at Cornell. {/* F-A90 */} When he saw how quickly it spread, he called a friend at Harvard, and they decided to send a warning. The anonymous message at 03:34 came from there. Andy Sudduth had written it. {/* F-A90, F-A89 */} So the message was so exact because the information came from the author himself.
+
+Morris was the first person who was accused under a new American law against computer crime. He got three years of probation, had to work 400 hours for the community, and had to pay 10,050 dollars. {/* F-A31, F-A90 */}
+
+He did not accept this and went to a higher court. He said that he had never wanted to do any damage. The court answered in March 1991 that this was not important. He had wanted to get into computers for which he had no permission, and this was enough. {/* F-A90 */} Remember this, if you ever want to try something on a computer that does not belong to you. Ask for permission first, and get it in writing.
+
+The attack also had a good result. In the same month, a central office was created where everybody can report such problems. It is called the CERT Coordination Center. {/* F-A31 */}
+
+## The same four weaknesses today
+
+Hardly anybody uses `finger` today. But the four weaknesses are still there in a different form. This is what they look like today, and where you can check them on gull:
+
+- **A function that was left on.** Today, this is a service that runs although nobody needs it. The command `sudo ss -tlnp` lists all services that wait for connections.
+- **A program that did not check the length.** Programs that are written in C still have mistakes of this kind. You cannot find them yourself. Other people find them, and you install the repaired version. The command `apt list --upgradable` lists the updates that are waiting.
+- **Computers that trusted each other.** Today, this is an SSH key without a passphrase that opens many servers. The file `.ssh/authorized_keys` in the home directory of each user contains the keys that may log in.
+- **Passwords that were easy to guess.** This has not changed at all. The log of the SSH server shows who has tried to log in with a password.
+
+<Callout tone="tip" title="Try it on gull">
+
+Look at the permissions of these two files:
+
+```sh
+ls -l /etc/passwd /etc/shadow
+```
+
+The first file can still be read by everybody. But the passwords are not in it any more. They are in the second file, which normal users cannot read. This was changed because of attacks like this one.
+
+You can also open the manual page of the function that caused the buffer overflow, with `man gets`. Read the first sentence under "DESCRIPTION". You will hardly find such a sentence in any other manual page. Press `q` to leave the manual.
+
+<Terminal />
+
+</Callout>
+
+The next lessons go through this list. In <See item="security/nftables" start />, you will write a firewall that only lets the necessary connections in. In <See item="security/ssh-hardening" start />, you will take care of keys and passwords. In <See item="security/least-privilege" start />, you will make sure that an attacker cannot do much, even if they get in.
+
+But the first lesson after this one is about something else. In 1988, people noticed the attack because their computers became slow. A quieter worm would have stayed there for weeks. gull is fast at the moment, all its services are running, and nobody has complained. How would you notice if somebody had guessed a password last week?
+
+<Sources ids={["F-A89", "F-A90", "F-A92", "F-A104", "F-A91", "F-A93", "F-A31", "F-U20"]} />
+
+</Article>

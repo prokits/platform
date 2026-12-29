@@ -45,3 +45,7 @@ next-env.d.ts
 /.shots
 /video/out
 /video/node_modules
+
+# the Linux course machine (built by lab/build-image.sh and lab/build-snapshot.mjs)
+/lab/out
+/public/lab

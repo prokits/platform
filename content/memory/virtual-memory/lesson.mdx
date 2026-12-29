@@ -1,0 +1,297 @@
+<Lesson machine>
+
+<Step>
+
+In <See item="processes/process-basics" />, you learned that `fork` makes a copy of a process. The small program `same` in the directory `~/memory` does this too. It has a variable with the name `wind`, and its value is 12. Then it calls `fork`, and the child changes its variable to 40. At the end, both processes print the value and the address of the variable:
+
+```c
+int wind = 12;
+
+int main(void) {
+    if (fork() == 0) {
+        /* only the child runs this part */
+        wind = 40;
+        printf("child:  wind is %d, at the address %p\n",
+               [...]);
+        return 0;
+    }
+    wait(NULL);   /* the parent waits for the child */
+    printf("parent: wind is %d, at the address %p\n",
+           [...]);
+```
+
+An address is the number of a place in the memory. `%p` prints it.
+
+<Quiz>
+
+What will the two processes print?
+
+<Option feedback="If the child changed the variable of its parent, no process would be safe from another one.">The same address, and the value 40 in both lines</Option>
+<Option feedback="This would make sense if an address were a place in the memory chips. Run the program and compare the two addresses.">Two different addresses, with the values 40 and 12</Option>
+<Option correct>The same address, but the values 40 and 12</Option>
+
+<Explain>
+
+Try it with `~/memory/same`. The two lines contain the same address, but the values are different. So one address leads to two different places. This is only possible because the address is not the number of a place in the memory chips.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Every process has its own addresses
+
+Each process has its own set of addresses, which is called its **virtual memory**. On a 32-bit computer like gull, these are the numbers from 0 to 4 GB. The upper quarter belongs to the kernel.
+
+The processor has to translate each of these addresses into a real place in the memory chips. For this, the kernel divides the memory into small pieces of 4,096 bytes. Such a piece is called a **page**. For every process, the kernel keeps a list that says where each page really is. This list is the **page table**. The kernel writes it, and the processor reads it at every access to the memory.
+
+This is the virtual memory of your own shell. Select the area with the most addresses:
+
+<MemoryMap process="bash" gate />
+
+Most of the strip at the top is empty, because the shell does not use these addresses. The page table does not contain anything for them.
+
+<Reveal label="Where this idea comes from">
+
+The VAX was a large computer of the 1970s whose processor could translate addresses in this way. At the end of 1979, the University of California in Berkeley published a version of Unix that made use of it. The part for the virtual memory was written by the graduate student Özalp Babaoğlu. {/* F-U27 */} PCs could do the same from 1985, with the processor 80386. {/* F-L31 */} Six years later, Linus Torvalds wrote Linux for exactly this processor.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Does a program get the memory that it asks for?
+
+If a program needs more memory, it calls the function `malloc`, and the kernel gives it some new addresses. The program `report` asks for 60 MB, and prints three numbers about itself at three moments: at the start, after `malloc`, and after it has written one byte into every page.
+
+<Quiz>
+
+gull has 221 MB of memory. How much of it does the kernel use for `report` directly after the call of `malloc`?
+
+<Option feedback="Compare the second line of the table with the first one. The column VmRSS shows how much is really in memory.">60 MB, because the program has asked for it</Option>
+<Option correct>Almost nothing, until the program uses the memory</Option>
+<Option feedback="The kernel does not choose a part. Run the program and compare the first two lines.">About half of it, as a reserve</Option>
+
+<Explain>
+
+Run `~/memory/report 60` and look at the first two lines of the table. (The program waits at the end, so press `Enter` when you have read the table.) After `malloc`, the program has 60 MB more addresses. But the memory that it really uses is the same as before.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Promised memory and used memory
+
+These are the three lines that `report` prints:
+
+<AnnotatedOutput
+  command="~/memory/report 60"
+  output={`                    VmSize       VmRSS   faults
+at the start       «size:2832 kB»     «rss:1088 kB»       «faults:84»
+after malloc      «size:64276 kB»     «rss:1088 kB»       «faults:85»
+after writing     «size:64276 kB»    «rss:62808 kB»    «faults:15444»`}
+  parts={{
+    size: { label: "Promised", note: "How many addresses the program has. It grows as soon as the program calls `malloc`. `ps` shows the same number in the column `VSZ`." },
+    rss: { label: "In memory", note: "How much of this is really in the memory chips. It only grows when the program writes. RSS stands for resident set size, and `ps` has a column with this name." },
+    faults: { label: "Page faults", note: "How often the processor has found nothing in the page table. The next step explains this." },
+  }}
+/>
+
+So `malloc` only gives the program a promise. The kernel changes nothing except its own list of the areas that belong to the process. A real page of memory is added at the moment when the program uses an address in it for the first time.
+
+<MachineAnswer compute="pages" tolerance={8} hint="60 MB are 60 times 1,024 times 1,024 bytes. Divide this by 4,096. The shell can calculate it: `echo $((60 * 1024 * 1024 / 4096))`." explain="This is also the number of page faults between the second and the third line of the table. Each page causes exactly one.">
+
+One page has 4,096 bytes. How many pages are 60 MB?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## What happens in a page fault
+
+If the processor does not find anything in the page table for an address, it stops the program in the middle of this instruction, switches to kernel mode, and lets the kernel decide. This is called a **page fault**. The name sounds like a mistake, but it is a normal event, and every program causes hundreds of them.
+
+The video shows a page fault of `report`, and then what happens after `fork`:
+
+<Video src="/media/video/linux-page-fault.mp4" poster="/media/video/linux-page-fault.jpg" caption="A page fault, and copy-on-write after fork. The video is silent and takes 108 seconds." label="The program report asks for 60 MB with malloc. It gets addresses at once, but no memory. Then it writes the letter A to page 2. The processor finds no frame in the page table and pauses the instruction. The kernel checks that the address belongs to report, fills a free frame with zeros, enters its number in the page table, and the processor repeats the instruction. After 60 MB of writes there were 15,360 page faults. Then report calls fork. The child gets a page table of its own that points to the same frames, and both tables are read-only. When the child writes B, there is another page fault. The kernel copies only this frame and gives the copy to the child. The parent keeps its A." />
+
+So the kernel has three possible answers to a page fault:
+
+- The address belongs to the process, but there is no page yet. The kernel adds an empty page.
+- The page is in a file, for example in the file of the program. The kernel reads it from the disk.
+- The address does not belong to the process. The kernel ends the program with the signal `SIGSEGV`, and the shell prints `Segmentation fault`.
+
+<Quiz>
+
+After the kernel has added a page, how does the program find out about it?
+
+<Option feedback="A signal would interrupt the program, and it would need code for this. The program does not receive anything.">The kernel sends it a signal</Option>
+<Option feedback="malloc has returned long ago, and it only knows the addresses.">`malloc` tells it which pages are ready</Option>
+<Option correct>It does not find out, because the processor repeats the same instruction</Option>
+
+<Explain>
+
+For the program, it looks as if the memory had always been there. Only the time is different. A page fault that needs only an empty page is over in a moment, but if the kernel has to read from the disk, it takes much longer.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Page faults that need the disk
+
+`ps` can show both kinds of page faults for each process. This command asks for the numbers of systemd, which is the process with the PID 1:
+
+```bash
+ps -o pid,min_flt,maj_flt,comm -p 1
+```
+
+<AnnotatedOutput
+  command="ps -o pid,min_flt,maj_flt,comm -p 1"
+  output={`    PID  MINFL  MAJFL COMMAND
+        1   «minor:4547»    «major:167» systemd`}
+  parts={{
+    minor: { label: "Minor", note: "Page faults that were answered without the disk. The page was already in memory, or the kernel only had to add an empty one." },
+    major: { label: "Major", note: "Page faults for which the kernel had to read the page from the disk." },
+  }}
+/>
+
+This also explains how a program starts. The kernel does not read the whole file of the program into memory. It only creates the areas, and jumps to the first instruction. Each page of the program is read from the disk when the processor needs it for the first time. A part of the program that is never used is never loaded.
+
+<Quiz>
+
+A web server has become very slow. In `ps`, its value `MAJFL` grows by 300 every second. What does this tell you?
+
+<Option feedback="Such an access ends the program with a signal. The number of page faults does not grow then, because there is no process any more.">The program uses addresses that do not belong to it</Option>
+<Option correct>The program waits for the disk again and again, because its pages are not in memory</Option>
+<Option feedback="New memory needs only empty pages, so MINFL would grow.">The program asks for more and more memory</Option>
+
+<Explain>
+
+This usually happens when there is not enough memory. The kernel has to remove pages of the program from memory, and the program needs them again a moment later. You will see this in <See item="memory/oom-killer" />.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Why fork is so fast
+
+Each time you run a command, the shell first makes a copy of itself with `fork`. If the kernel really copied the whole memory of the shell each time, this would be slow. The program `family` shows what happens instead. It has 20 MB of data, calls `fork`, and then the child writes into 10 MB of it:
+
+<AnnotatedOutput
+  command="~/memory/family"
+  output={`                                shared       own
+parent before fork             1400 kB  20572 kB
+child after fork              21292 kB     «after:36 kB»
+child after writing 10 MB     11240 kB  «write:10276 kB»`}
+  parts={{
+    after: { label: "After fork", note: "The child has 21 MB in its page table, but almost all of it is shared with the parent. Nothing was copied." },
+    write: { label: "After writing", note: "Now the child has its own copy of the 10 MB that it has changed. The other 10 MB are still shared." },
+  }}
+/>
+
+`fork` copies only the page table, and then both processes use the same pages. The kernel also marks these pages as read-only in both tables. If one of the processes writes into a page, there is a page fault. Then the kernel copies this one page, and only for the process that has written. This method is called **copy-on-write**.
+
+This also solves the question from the beginning. The child wrote 40 into the variable `wind`, so the kernel gave it a copy of this page. After that, the same address led to two different pages.
+
+<Quiz>
+
+Your shell needs 4 MB, and you start `ls`. The shell calls `fork`, and the child immediately calls `execve`, which replaces its memory with that of `ls`. How much of the 4 MB is copied?
+
+<Option feedback="Only pages that are changed are copied, and the child changes almost nothing before it calls execve.">All of it, because the child is a complete copy</Option>
+<Option correct>Only a few pages, because the child writes almost nothing before `execve`</Option>
+<Option feedback="The child needs the code of the shell to be able to call execve. It uses the same pages as its parent for this.">Nothing at all, because the child begins with an empty memory</Option>
+
+<Explain>
+
+This is why Unix can start each command with two system calls, `fork` and `execve`, although it looks like a waste.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How much memory does a process need?
+
+Now you can understand why this simple question has three different answers. This table uses your shell as the example:
+
+| Name | Where | What it counts |
+|---|---|---|
+| `VSZ` | `ps aux` | All addresses that the process has, also if they were never used |
+| `RSS` | `ps aux`, `top` | All pages that are in memory, also the shared ones |
+| `Pss` | `/proc/PID/smaps_rollup` | The pages in memory, but each shared page is divided by the number of processes that use it |
+
+`VSZ` says almost nothing about the memory that is really needed. `RSS` is better, but it counts the C library again for every process. So if you add up the `RSS` of all processes, the result is too high. The value `Pss` avoids this problem. The name stands for proportional set size.
+
+`$$` is the PID of your shell. Look at the three numbers for it:
+
+```bash
+ps -o vsz,rss,comm -p $$
+grep ^Pss: /proc/$$/smaps_rollup
+```
+
+<MachineAnswer compute="pss" tolerance={600} hint="Run `grep ^Pss: /proc/$$/smaps_rollup`. The number is in kB. It is much smaller than the RSS.">
+
+How many kB is the `Pss` of your shell?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Summary
+
+Try to answer one more question about a real server.
+
+<Quiz>
+
+A web server runs with 100 worker processes. `ps` shows an `RSS` of 50 MB for each of them. The computer has only 2 GB of memory, and it still works well. How is this possible?
+
+<Option feedback="RSS counts only pages that are in memory. Addresses that were never used are part of VSZ.">Most of the 50 MB were promised, but never used</Option>
+<Option correct>The workers were created with `fork`, so they share most of their pages</Option>
+<Option feedback="A page that is not in memory is not part of the RSS.">Most of the workers are stored on the disk at the moment</Option>
+
+<Explain>
+
+The first process loads the program and its data, and then creates the workers with `fork`. Each worker only has its own copy of the pages that it has changed. The `Pss` of each worker would show this.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Every process has its own addresses. The page table translates them into real pages of 4,096 bytes, and the processor reads it at every access.
+- `malloc` only gives the program addresses. The kernel adds a page when the program uses it for the first time.
+- A page fault is a normal event. The kernel adds a page, reads it from the disk, or ends the program if the address does not belong to it.
+- After `fork`, both processes share their pages. A page is copied when one of them writes into it.
+- `VSZ` counts promised memory, `RSS` counts the pages in memory, and `Pss` divides the shared pages fairly.
+
+</Recap>
+
+If a program uses only the pages that it needs, a part of the memory is free. In the next lesson, you will see what the kernel does with it.
+
+</Step>
+
+</Lesson>

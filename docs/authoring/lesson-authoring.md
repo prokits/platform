@@ -24,7 +24,7 @@ public/media/<chapter-slug>/<lesson-slug>/
   *.webp *.svg *.mp4   images and clips the lesson shows
 ```
 
-The outline lives in `content/course.ts`: chapters, lessons, titles, summaries, minutes. A lesson in the outline is
+The outline lives in `content/course.ts` (the Linux course's in `content/linux-course.ts`): chapters, lessons, titles, summaries, minutes. A lesson in the outline is
 shown as "Soon" on the course map until its `lesson.mdx` exists; the moment the file exists it is live at
 `/learn/<chapter-slug>/<lesson-slug>`. The title, summary and chapter line at the top of the page come from the
 outline, so **do not repeat the lesson title as a heading** inside the MDX.
@@ -49,7 +49,7 @@ A lesson is 5 to 8 steps and takes the minutes its outline entry promises. The a
 Rules that keep lessons good:
 
 - **One idea per lesson, one move per step.** If a step needs a second heading, it is two steps.
-- **About 120 words of prose per step at most.** Depth that not everyone needs goes in `<Reveal>`.
+- **About 120 words of prose per step at most** (180 in the Linux course). Depth that not everyone needs goes in `<Reveal>`.
 - **One question per step.** The lesson bar shows one "Check answer" at a time.
 - **Every interactive has a job.** Say what to do with it (`<Try>`) and what to notice. A demo nobody is asked
   to use is decoration.
@@ -131,6 +131,52 @@ MDX is strict. These are the mistakes that break a file:
   shared code with `@/` (which is `src/`).
 - **Attributes that are not strings need braces**: `answer={0.3}`, `width={1200}`, `loop`.
 - Do not write `export`, front matter, or anything outside `<Lesson>` other than imports.
+
+## 3b. Articles
+
+An item the outline marks `kind: "article"` is a page to read: no steps, no lesson bar, nothing that blocks. It has the
+same folder, the same `lesson.mdx` and the same address as a lesson. `content/unix-history/linux-1991/` is the model.
+
+```mdx
+<Article>
+
+Opening text, or the document the article starts from.
+
+## A section
+
+Torvalds was a student in Helsinki. {/* F-L20 */} <See item="filesystem/devices-proc-sys" start /> explains device files.
+
+<Sources ids={["F-L20"]} />
+
+</Article>
+```
+
+- **`<Article>`** adds the title, the reading time, the list of contents (from the `##` headings) and the "Done reading"
+  button, which marks the item complete. Do not write any of them.
+- **Facts.** Every date, number and quotation comes from `docs/curriculum/linux/facts.md`, and an MDX comment after it
+  names the fact. **`<Sources ids />`** closes the article with those facts, in order of first use. The check fails when
+  the comments and the list differ, or an id does not exist. After changing facts.md run `node scripts/build-facts.mjs`.
+- **`<See item="chapter/item" />`** reads "lesson 3.4" or "article 2.5" and becomes a link once that item is published.
+  `start` gives it a capital. Never type an item's number by hand.
+- **`<CourseTimeline title item? from? to? />`** shows dated events on a line drawn to scale. The events are one list, in
+  `src/components/linux/history/events.ts`. `item` keeps those one article tells; `from` and `to` take dates ("1991-07").
+  `kind` is one of `release`, `post`, `document`, `company`, `court` and `licence`. `written` replaces the printed date
+  when only a season or a year is known. An event names the `##` section that tells it, and the check fails if that
+  section is gone. Add an article's events before you write it: they are its outline.
+- **Documents** are set from their exact text, imported from `@/components/linux/history`: `<UsenetPost>` (letters and
+  posts, with headers), `<DocumentPage>` (memos, licences, rulings) and `<DocumentFile>` (lines of a file, numbered). All
+  take `marks`: words to number, and what they mean. `source` must be an address in facts.md. Keep the writer's line
+  breaks up to 80 columns; on a phone the paragraphs are wrapped again.
+- **Quotations.** `pnpm check:quotes` compares every quotation, in the text and in the documents, with
+  `docs/curriculum/linux/excerpts/<item>.txt`: a few words around each one, copied from the document itself, under its
+  address. Add the excerpt when you add the quotation. Words left out are marked `[...]`, or `...` in a document.
+- **Figures of the history chapter**, one per mechanism: `<SyscallTable>`, `<TickScene>`, `<ReadScene>` (2.4), `<PipeScene>`
+  (2.1), `<WhoisScene>`, `<SettledFiles>` (2.2), `<LicenceScene>` (2.3), `<PackageScene>`, `<FamilyTree>` (2.5) and
+  `<CodeVersions>` (2.6). They hold their own facts, so reuse one only with the article's story.
+- **`console` blocks** show real output only. `lab/session.mjs` types commands on the course machine and prints the
+  session, ready to paste.
+- **`<Quiz>`** works and is never scored. It is the only question an article may hold. `<Step>`, `<Wide>`, `<Recap>` and
+  code labs belong in lessons.
 
 ## 4. Built-in components
 
@@ -294,7 +340,7 @@ place, and say so in your report.
 
 ### Code
 
-A fenced code block is highlighted and gets a copy button:
+A fenced code block is highlighted:
 
 ````mdx
 ```python
@@ -306,6 +352,18 @@ robot.stop()
 
 Use this for code the learner reads. For code the learner writes and runs, use `<CodeLab>`, a global in lesson
 files: see "In a lesson file" in `docs/authoring/codelab.md`.
+
+A terminal session goes in a block with the language `console`, exactly as it was on the screen, prompts included:
+
+````mdx
+```console
+learner@gull:~$ uname -r
+6.1.0-59-686
+```
+````
+
+Lines that start with a prompt (`learner@gull:~$`, `root@gull:~#`) are set apart from what the machine printed, a
+command may go on over lines that start with `> `, and the copy button copies only the commands.
 
 ## 5. Building an interactive
 
@@ -2638,7 +2696,8 @@ what words cannot. Use them where they teach, not as decoration. A lesson usuall
 
 ## 8. Voice
 
-Write the way a good lab instructor talks to one student.
+Write the way a good lab instructor talks to one student. The Linux course has a page of its own about this,
+[linux-language.md](linux-language.md), and its rules about clear, complete sentences hold everywhere.
 
 - Second person, present tense, short sentences. "Drag the target. The arm follows."
 - Plain words first; the technical term arrives after the learner has seen the thing it names.
@@ -2706,7 +2765,7 @@ Save screenshots outside the project (a temp folder), not in the repository.
 You own your chapter's folders: `content/<chapter>/**` and `public/media/<chapter>/**`. Several people write
 lessons at the same time, so everything else is shared and read-only for you:
 
-- Do not edit `content/course.ts`, `src/**`, `docs/**`, `scripts/**`, `package.json` or another chapter's folders.
+- Do not edit `content/course.ts`, `content/linux-course.ts`, `src/**`, `docs/**`, `scripts/**`, `package.json` or another chapter's folders.
 - Do not add dependencies. Everything listed in `package.json` is available (`motion`, `lucide-react` icons,
   `radix-ui`, `three` with `@react-three/fiber` and `@react-three/drei`).
 - If the shared kit has a bug or is missing something you need, work around it inside your lesson folder if you

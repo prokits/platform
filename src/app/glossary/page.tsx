@@ -5,7 +5,7 @@ import { glossary } from "@/lib/course/glossary";
 
 export const metadata: Metadata = {
   title: "Glossary",
-  description: "Every term the course defines, with the lesson that introduces it.",
+  description: "Every term the courses define, with the lesson that introduces it.",
 };
 
 export default function GlossaryPage() {
@@ -17,7 +17,7 @@ export default function GlossaryPage() {
       <div className="mx-auto w-full max-w-[820px] px-4 pt-12 sm:px-6 sm:pt-16">
         <h1 className="display text-[2.75rem] sm:text-[3.5rem]">Glossary</h1>
         <p className="mt-4 max-w-[58ch] text-lg text-ink-2 text-pretty">
-          Every term the course defines, in one place. Each links to the lesson where you first meet it.
+          Every term the courses define, in one place. Each links to the lesson where you first meet it.
         </p>
 
         {entries.length === 0 ? (
@@ -52,7 +52,7 @@ export default function GlossaryPage() {
                               href={entry.lesson.href}
                               className="whitespace-nowrap text-[0.9375rem] font-bold text-accent underline-offset-4 hover:underline"
                             >
-                              Lesson {entry.lesson.chapterNumber}.{entry.lesson.lessonNumber}
+                              {entry.lesson.course.name} {entry.lesson.chapterNumber}.{entry.lesson.lessonNumber}
                             </Link>
                           </dd>
                         </div>

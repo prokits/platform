@@ -1,0 +1,7 @@
+FROM linux-course-spike
+ENV DEBIAN_FRONTEND=noninteractive
+RUN printf 'deb http://deb.debian.org/debian trixie main\n' > /etc/apt/sources.list.d/tmp.list && apt-get update && \
+ for p in strace ltrace tcpdump lvm2 mdadm gdisk xfsprogs btrfs-progs cryptsetup-bin quota sysstat iotop-c stress-ng bpftrace linux-perf busybox-static gcc libc6-dev make python3-minimal auditd apparmor apparmor-utils libcap2-bin openssl dnsutils dnsmasq-base traceroute bridge-utils socat keyutils ansible-core gdb; do \
+  apt-get install -y --no-install-recommends $p >/tmp/log 2>&1 && echo "HAVE $p" || { echo "MISSING $p: $(grep '^E:' /tmp/log | head -1)"; }; done; true
+RUN rm -f /etc/apt/sources.list.d/tmp.list && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb; systemctl disable auditd mdmonitor lvm2-monitor sysstat apparmor; true
+RUN printf 'dm_mod\ndm_mirror\ndm_snapshot\nraid1\n' > /etc/modules-load.d/course.conf

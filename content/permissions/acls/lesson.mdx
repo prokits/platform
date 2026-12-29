@@ -1,0 +1,367 @@
+<Lesson machine>
+
+<Step>
+
+The programs of the weather station write what they do into log files. These files are in the directory `/var/log/station`, and they belong to the user `pat`. At the moment nobody else may read them:
+
+```console
+learner@gull:~$ ls -ld /var/log/station
+drwx------ 2 pat pat 4096 Dec 29 09:00 /var/log/station
+learner@gull:~$ sudo ls -l /var/log/station
+total 4
+-rw------- 1 pat pat 18 Dec 29 09:00 old.log
+```
+
+If `sudo` asks for your password, it is `gull-lab`. Now two people ask you for access:
+
+- **Tomas** searches the log files for errors. Tomas needs to **read** them, and should not be able to change them.
+- **Amara** looks after the log files and removes what is not needed any more. Amara needs to **read and change** them.
+
+Everything else should stay as it is. pat keeps the files, and no other user should be able to read them.
+
+<Quiz>
+
+You know the owner, the group, and the permissions `r`, `w` and `x`. Could you solve this by giving the files to the group `devs`, to which both Amara and Tomas belong?
+
+<Option feedback="All members of a group get the same permissions. With rw for the group, Tomas could change the files too.">Yes, with `rw` for the group</Option>
+<Option feedback="All members of a group get the same permissions. With only r for the group, Amara could not change the files.">Yes, with `r` for the group</Option>
+<Option correct>No, because Amara and Tomas would get the same permissions</Option>
+
+<Explain>
+
+A file has one owner and one group, and all members of the group are treated in the same way. For two people with different needs, this is not enough.
+
+</Explain>
+
+</Quiz>
+
+For such cases, a file can have a list with additional permissions. In this lesson you learn to use it.
+
+</Step>
+
+<Step>
+
+## A file with a list of permissions
+
+The list is called an <Term def="A list of permissions that belongs to a file or a directory. Besides the owner, the group and the others, it can name further users and groups.">access control list</Term>, or ACL. Before you change the real log files, practise with the file `/srv/notice`. It belongs to `pat` and to the group `devs`, and you may not read it:
+
+```console
+learner@gull:~$ cd /srv
+learner@gull:/srv$ ls -l notice
+-rw-r----- 1 pat devs 14 Dec 29 09:00 notice
+learner@gull:/srv$ cat notice
+cat: notice: Permission denied
+```
+
+The command `getfacl` shows the permissions of a file as a list. The name stands for "get file access control list". You may run it for this file, because the permissions themselves are not secret.
+
+<AnnotatedOutput
+  prompt="learner@gull:/srv$"
+  command="getfacl notice"
+  output={`«head:# file: notice»
+«head:# owner: pat»
+«head:# group: devs»
+«user:user::rw-»
+«group:group::r--»
+«other:other::---»`}
+  parts={{
+    head: { label: "About the file", note: "The name, the owner and the group of the file. Lines that begin with `#` do not contain permissions." },
+    user: { label: "Owner", note: "Between the two colons there could be a name. If there is no name, the line is about the owner of the file, here `pat`." },
+    group: { label: "Group", note: "No name again, so this is the group of the file, here `devs`." },
+    other: { label: "Others", note: "All users to whom no other line applies." },
+  }}
+/>
+
+These are the same permissions as in `ls -l`, `rw-r-----`, only written one below the other. But this list can be longer.
+
+</Step>
+
+<Step>
+
+## Adding one more user
+
+The command `setfacl` changes the list. You use it to give one single user the permission to read the file:
+
+<CommandParts
+  parts={[
+    { text: "sudo setfacl", label: "Command", note: "Only the owner of a file and `root` may change its list. This file belongs to `pat`, so you need `sudo`." },
+    { text: "-m", label: "Modify", note: "Add an entry to the list, or change it if it is already there." },
+    { text: "u:learner:r", label: "Entry", note: "`u` stands for a user, then comes the name, and then the permissions. With `g` instead of `u`, you would write the name of a group." },
+    { text: "notice", label: "File", note: "You can write several files here." },
+  ]}
+/>
+
+<Try>Give yourself the permission to read the notice. Then look at the file with `cat`, `ls -l` and `getfacl`.</Try>
+
+```console
+learner@gull:/srv$ sudo setfacl -m u:learner:r notice
+learner@gull:/srv$ cat notice
+Wind in knots
+learner@gull:/srv$ ls -l notice
+-rw-r-----+ 1 pat devs 14 Dec 29 09:00 notice
+learner@gull:/srv$ getfacl notice
+# file: notice
+# owner: pat
+# group: devs
+user::rw-
+user:learner:r--
+group::r--
+mask::r--
+other::---
+```
+
+You can read the file now, although you are not its owner and do not belong to its group.
+
+`ls -l` has no space for the whole list. It prints a `+` after the permissions, and this tells you that there is more to know. Whenever you see this plus sign, use `getfacl`.
+
+The list has two new lines. `user:learner:r--` is the entry that you added. The line with `mask` was added by `setfacl` itself, and it is the subject of the next step.
+
+</Step>
+
+<Step>
+
+## The mask: an upper limit
+
+The <Term def="The upper limit for all entries of an ACL, except those for the owner and the others.">mask</Term> is a limit for the entries in the list. A user gets a permission only if it is in their entry **and** in the mask. `setfacl` sets the mask for you, so that all entries have their full effect.
+
+But there is a second command that changes the mask, and this one often surprises people. If a file has an ACL, the three digits of `chmod` have a slightly different meaning: the second digit does not change the entry of the group. It changes the mask.
+
+<Try>Allow yourself to write to the file too. Then run `chmod 640`, which looks harmless, and see what is left of your entry.</Try>
+
+```console
+learner@gull:/srv$ sudo setfacl -m u:learner:rw notice
+learner@gull:/srv$ sudo chmod 640 notice
+```
+
+<AnnotatedOutput
+  prompt="learner@gull:/srv$"
+  command="getfacl notice"
+  output={`[...]
+user::rw-
+«entry:user:learner:rw-»     «effective:#effective:r--»
+group::r--
+«mask:mask::r--»
+other::---`}
+  parts={{
+    entry: { label: "Your entry", note: "It still says `rw-`. `chmod` has not changed it." },
+    mask: { label: "The mask", note: "The 4 in `640` stands for `r--`, and this is the new mask. So nobody in the list can have more than `r`." },
+    effective: { label: "What is left", note: "`getfacl` calculates what you can really do. The `w` is not in the mask, so only `r` is left." },
+  }}
+/>
+
+You can read the file, but you cannot write to it. If you run `sudo chmod 660 notice`, the mask becomes `rw-`, and your entry has its full effect again.
+
+This also explains why an ACL sometimes seems to be broken. Somebody runs `chmod 600` on a file to protect it, and suddenly a colleague with an entry in the list has no access any more. The entry is still there, but the mask is empty.
+
+<Quiz>
+
+A file has the entry `user:tomas:rw-` and the mask `rw-`. Then its owner runs `chmod 600` on it. What can Tomas do after that?
+
+<Option feedback="The entry still says rw-, but it is limited by the mask, and chmod has changed the mask.">Read and write, because the entry has not changed</Option>
+<Option correct>Nothing, because the mask is `---` now</Option>
+<Option feedback="The second digit is 0, so not even r is left in the mask.">Only read</Option>
+
+<Explain>
+
+The second digit of `600` is 0, so the mask is `---`. Tomas needs a permission in the entry and in the mask. With `chmod 660`, the entry works again.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Which entry counts?
+
+Now a user can appear in the list in several ways. For example, Tomas belongs to the group `devs`, but could also have an entry with the name `tomas`. The kernel goes through the list in a fixed order, as you know it from <See item="permissions/permission-bits" />, and it stops at the first line that applies to the user:
+
+1. Is the user the **owner** of the file? Then only the line `user::` counts.
+2. Is there an entry with the **name of the user**? Then this entry counts, limited by the mask.
+3. Does the user belong to the **group** of the file or to a **group in the list**? Then these entries count, limited by the mask. If there are several, it is enough that one of them allows the action.
+4. In all other cases, the line `other::` counts.
+
+You can use this order to make an exception for a single member of a group.
+
+<Try>Give Tomas an entry without any permissions. Then read the file as `tomas` and as `amara`, who both belong to `devs`.</Try>
+
+```console
+learner@gull:/srv$ sudo setfacl -m u:tomas:--- notice
+learner@gull:/srv$ sudo -u tomas cat notice
+cat: notice: Permission denied
+learner@gull:/srv$ sudo -u amara cat notice
+Wind in knots
+```
+
+For Tomas, the kernel stops at the entry with the name `tomas`, and there is no `r` in it. That the group may read the file does not matter any more. Amara has no entry with their name, so the entry of the group counts.
+
+</Step>
+
+<Step>
+
+## Remove entries from the list
+
+You do not need the exception for Tomas any more. There are two ways to remove entries. The option `-x` removes a single one, and `-b` removes all the additional ones, so that the file has only its normal permissions again:
+
+```console
+learner@gull:/srv$ sudo setfacl -x u:tomas notice
+learner@gull:/srv$ sudo setfacl -b notice
+learner@gull:/srv$ ls -l notice
+-rw-r----- 1 pat devs 14 Dec 29 09:00 notice
+```
+
+The `+` behind the permissions has disappeared. This means that the file has no additional entries any more.
+
+</Step>
+
+<Step>
+
+## Access to the log files for Tomas
+
+Now you can solve the real problem. Start with Tomas, who should only read the log files. To get to a file, Tomas first needs access to the directory: `x` to go through it, and `r` to list the names.
+
+```console
+learner@gull:/srv$ cd /var/log
+learner@gull:/var/log$ sudo setfacl -m u:tomas:rx station
+learner@gull:/var/log$ sudo -u tomas ls station
+old.log
+learner@gull:/var/log$ sudo -u tomas cat station/old.log
+cat: station/old.log: Permission denied
+```
+
+Tomas can list the directory, but not read the file, because every file has its own list. With the option `-R`, `setfacl` changes the directory and everything in it. Here you need the capital `X`, which you know from `chmod`: it gives an `x` to directories, but not to ordinary files.
+
+<Try>Give Tomas access to the directory and to all files in it, and test it.</Try>
+
+```console
+learner@gull:/var/log$ sudo setfacl -R -m u:tomas:rX station
+learner@gull:/var/log$ sudo -u tomas cat station/old.log
+collector started
+```
+
+Always test the result as the user who asked for the access, as you did here with `sudo -u tomas`. This shows you what really works, and also what should not work:
+
+```console
+learner@gull:/var/log$ echo test | sudo -u tomas tee -a station/old.log
+tee: station/old.log: Permission denied
+test
+```
+
+</Step>
+
+<Step>
+
+## And the log files of tomorrow?
+
+`setfacl -R` changes all files that exist at this moment. But tomorrow the programs of the station will create a new log file, and this file will not have an entry for Tomas.
+
+For this there is a second list, which only directories can have. It is called the <Term def="A second list of a directory. Every new file and directory in it gets these entries.">default ACL</Term>. The directory does not use it for itself. It gives the entries to every new file that is created in it. You change this list with the option `-d`, which stands for "default".
+
+<Try>Set the default ACL for Tomas. Then create a new log file as `pat`, and look at its list.</Try>
+
+```console
+learner@gull:/var/log$ sudo setfacl -d -m u:tomas:rX station
+learner@gull:/var/log$ sudo -u pat touch station/new.log
+```
+
+<AnnotatedOutput
+  prompt="learner@gull:/var/log$"
+  command="sudo getfacl station/new.log"
+  output={`[...]
+user::rw-
+«entry:user:tomas:r-x»     «effective:#effective:r--»
+group::---
+«mask:mask::r--»
+other::---`}
+  parts={{
+    entry: { label: "Entry", note: "It was copied from the default ACL of the directory. Nobody had to run `setfacl` for this file." },
+    mask: { label: "Mask", note: "The `touch` command asked for a file that can be read and written, but not run. So there is no `x` in the mask." },
+    effective: { label: "Effect", note: "Tomas can read the file, and this is what we wanted." },
+  }}
+/>
+
+You can ignore the `x` in the entry. It is meant for new directories, and for files the mask takes it away.
+
+If a directory has a default ACL, the umask is not used for new files in it. The entries for the group and the others come from the default ACL too.
+
+You do not need the file `new.log` any more, so remove it with `sudo rm station/new.log`.
+
+<Reveal label="Is the list kept when a file is copied?">
+
+This depends on the command. The table shows what happens on gull to a file with an entry for a user, if the new directory has no default ACL.
+
+| Command | Is the entry kept? |
+|---|---|
+| `mv` on the same filesystem | Yes, because the inode stays the same |
+| `cp` | No |
+| `cp -a` | Yes |
+| `tar` | Only with the option `--acls`, for packing and for unpacking |
+| `rsync -a` | No, you also need the option `-A` |
+
+This is important for backups. If the entries are missing after a restore, `ls -l` shows nearly the same permissions as before, and nobody notices the mistake until somebody needs the access.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your turn: access for Amara
+
+Tomas can read all log files now, the old ones and the new ones. Amara is still waiting.
+
+<TaskCheck lab="logs">
+
+Give Amara access to `/var/log/station`:
+
+- Amara can read and change all log files, those that exist now and those that pat creates later.
+- Amara can also create and delete files in the directory.
+- Tomas can still only read the files.
+- The files still belong to `pat`, and no other user gets access.
+
+</TaskCheck>
+
+The check creates a new log file as `pat`, tests it with each user, and removes it again.
+
+<Hints>
+
+<Hint>You need the same two commands as for Tomas: one for everything that exists already, and one for the default ACL. Only the name and the permissions in the entry are different.</Hint>
+
+<Hint>To create and delete files, Amara needs a `w` for the directory. For the directory and for the files, the permissions are the same, if you write them with a capital `X`: `rwX`.</Hint>
+
+<Hint>
+
+These two commands do it. If the access for Tomas is missing too, run them again with `u:tomas:rX`.
+
+```bash
+sudo setfacl -R -m u:amara:rwX /var/log/station
+sudo setfacl -d -m u:amara:rwX /var/log/station
+```
+
+The first one changes the directory and the files in it. The second one sets the default ACL for new files.
+
+</Hint>
+
+</Hints>
+
+<Recap>
+
+- An ACL gives additional users and groups their own permissions. `ls -l` shows a `+`, and `getfacl` shows the list.
+- `setfacl -m u:NAME:rw FILE` adds an entry, `-x` removes one, and `-b` removes all of them.
+- The mask limits all entries except those for the owner and the others. `chmod` changes the mask, so it can take away access.
+- The first entry that applies to the user counts: owner, name, groups, others.
+- New files get their entries from the default ACL of the directory, which you set with `-d`.
+- If several people need the same access, a group is still the better solution. Use an ACL for exceptions.
+
+</Recap>
+
+<Reveal label="Optional: try this on your own Linux computer">
+
+Search for files with an ACL in a directory that you share with others. The command `getfacl -R -s -p DIRECTORY` goes through the whole directory, and the option `-s` leaves out all files that have only the normal permissions. If the command does not exist, install the package `acl`.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

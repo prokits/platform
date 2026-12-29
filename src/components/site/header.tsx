@@ -1,10 +1,14 @@
 import Link from "next/link";
+import { courses } from "@/lib/course";
 import { HeaderCta } from "./header-cta";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
 
+/** Which course each chapter is in, so "Continue" leads back to the right one without the browser loading every outline. */
+const CHAPTERS = Object.fromEntries(courses.flatMap((course) => course.chapters.map((chapter) => [chapter.slug, course.slug])));
+
 const NAV = [
-  { href: "/learn", label: "Course" },
+  { href: "/#courses", label: "Courses" },
   { href: "/playground", label: "Playground" },
   { href: "/hardware", label: "Hardware" },
 ];
@@ -29,7 +33,7 @@ export function SiteHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
-          <HeaderCta />
+          <HeaderCta chapters={CHAPTERS} />
         </div>
       </div>
     </header>

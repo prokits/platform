@@ -1,0 +1,476 @@
+<Lesson machine>
+
+<Step>
+
+You have seen the message `Permission denied` several times by now. A Linux server is made for many users, so every file has rules that say who may read it and who may change it. When a program asks for something that these rules do not allow, the kernel refuses, and the program prints this message.
+
+In this lesson you learn to read these rules. After it, you can find out for every such message which rule was the reason.
+
+<Try>Run these three commands. All of them are refused, but each one for a different reason.</Try>
+
+```console
+learner@gull:~$ cat /dev/ttyS1
+cat: /dev/ttyS1: Permission denied
+learner@gull:~$ ls /home/pat
+ls: cannot open directory '/home/pat': Permission denied
+learner@gull:~$ touch /etc/station/new
+touch: cannot touch '/etc/station/new': Permission denied
+```
+
+This is what the commands tried to do:
+
+- The file `/dev/ttyS1` is the serial port of the weather sensor. The `cat` command wanted to read from it.
+- The directory `/home/pat` is the home directory of the user `pat`. The `ls` command wanted to list its contents.
+- The `touch` command creates an empty file if there is no file with this name. Here it wanted to create the file `new` in the directory `/etc/station`.
+
+Keep these three cases in mind. You will solve them one after the other.
+
+<Callout tone="note" title="Many users on one computer">
+
+In November 1961, the university MIT showed a system in which many people could use one computer at the same time, each of them at their own terminal. {/* F-A01 */} When people share a computer, the system has to know which files belong to whom.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## The ten characters at the start of the line
+
+The rules of a file are in the first column of `ls -l`. In your first lesson you only learned that this column is about permissions. Now you can read it character by character. This is the line for the settings file of the weather station:
+
+```console
+learner@gull:~$ ls -l /etc/station/station.conf
+-rw-r--r-- 1 root root 292 Mar 14  2025 /etc/station/station.conf
+```
+
+The user `root` owns the file, and it belongs to the group `root`. The ten characters at the start of the line have four parts:
+
+<CommandParts
+  parts={[
+    { text: "-", label: "Type", note: "The first character is the type of the file. A hyphen means an ordinary file, `d` a directory, `l` a symbolic link and `c` a character device." },
+    { text: "rw-", label: "Owner", note: "The next three characters say what the owner of the file may do. Here this is the user `root`." },
+    { text: "r--", label: "Group", note: "These three say what the members of the group may do. Here this is the group `root`." },
+    { text: "r--", label: "Others", note: "The last three say what all other users may do. You are one of them." },
+  ]}
+/>
+
+The three characters always have the same order: first `r`, then `w`, then `x`. If the letter is there, the permission is given. If there is a hyphen in its place, the permission is missing.
+
+| Letter | Stands for | What it allows for a file |
+|---|---|---|
+| `r` | read | read the contents |
+| `w` | write | change the contents |
+| `x` | execute | run the file as a program |
+
+So `root` may read and change this file, and everybody else may only read it.
+
+<Quiz>
+
+This is the line for the weather sensor: `crw-rw---- 1 root dialout 4, 65 [...] /dev/ttyS1`. What may a user do who is not `root` and not in the group `dialout`?
+
+<Option feedback="The first rw- is for the owner, and the second rw- is for the group dialout. This user is neither of them, so look at the last three characters.">Read from the sensor and write to it</Option>
+<Option feedback="Then the last three characters would be r--.">Only read from the sensor</Option>
+<Option correct>Nothing at all</Option>
+
+<Explain>
+
+The last three characters are `---`, so all other users have no permissions. You are one of these other users. This solves the first of the three cases: `cat` was refused because the letter `r` is missing for others.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What the kernel knows about you
+
+To use these rules, the kernel has to know who is asking. The `id` command shows you who you are for the kernel:
+
+<AnnotatedOutput
+  command="id"
+  output="«uid:uid=1000(learner)» «gid:gid=1000(learner)» «groups:groups=1000(learner),27(sudo)»"
+  parts={{
+    uid: { label: "User", note: "The number of your account and, in brackets, its name. The letters `uid` stand for user ID." },
+    gid: { label: "Main group", note: "The group that your new files belong to. On gull, every user has a group of their own with the same name." },
+    groups: { label: "All groups", note: "All groups that you belong to. The members of the group `sudo` are allowed to use the command `sudo`." },
+  }}
+/>
+
+A <Term def="A list of users. A file belongs to one group, and all members of this group get the permissions of the group.">group</Term> is a list of users. With a group, an administrator can give the same permission to several users at once.
+
+The kernel works only with the numbers. The names are there for people. Every program that you start gets the numbers of your shell. So when `cat` wants to open a file, the kernel knows that the request comes from the user 1000, and it compares this number with the owner of the file.
+
+If you write a name after `id`, the command shows the same information about another user.
+
+<MachineAnswer compute="device-group" kind="text" exact hint="Run id pat and compare the groups with the group of the file /dev/ttyS1. The line of ls -l /dev/ttyS1 shows the group after the owner root." explain="The sensor belongs to the group `dialout`, and the members of this group may read from it. pat is a member. This is why the program that collects the readings can use the sensor: it runs as the user `pat`.">
+
+The user `pat` is allowed to read from the weather sensor. Which group makes this possible?
+
+</MachineAnswer>
+
+<Reveal label="Where the kernel keeps these numbers">
+
+You can also see the numbers in `/proc`, in the file `status` of a process:
+
+```console
+learner@gull:~$ grep -E '^(Uid|Gid|Groups)' /proc/$$/status
+Uid:	1000	1000	1000	1000
+Gid:	1000	1000	1000	1000
+Groups:	27 1000 
+```
+
+The kernel keeps four user IDs for each process. From left to right they are called the real, the effective, the saved and the filesystem user ID. The real one says who started the program. The effective one says whose rights the program has. The filesystem user ID is used when the program opens a file, and it is nearly always the same as the effective one.
+
+For most programs all four numbers are the same. In <See item="permissions/special-bits" /> you will meet programs for which they are different.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## How the kernel decides
+
+Now you know both sides: the user who asks, and the permissions of the file. When a program wants to open a file, the kernel asks these questions, always in this order:
+
+1. Is this user the **owner** of the file? If yes, only the first three characters count.
+2. If not: does this user belong to the **group** of the file? If yes, only the second three characters count.
+3. If not, the user is one of the **others**, and the last three characters count.
+
+The kernel stops as soon as one answer is yes. This has a consequence that surprises many people, and you can try it with a file of your own. For this you need a new command, which changes the permissions of a file:
+
+<CommandParts
+  parts={[
+    { text: "chmod", label: "Command", note: "Changes the permissions. They are also called the mode of a file, so the name stands for \"change mode\"." },
+    { text: "u-rw", label: "Change", note: "The letter `u` stands for the user who owns the file. The minus sign takes permissions away, in this case `r` and `w`." },
+    { text: "note.txt", label: "File", note: "The file that should be changed." },
+  ]}
+/>
+
+<Try>Write a short note for your colleague pat, and take away your own permissions.</Try>
+
+```console
+learner@gull:~$ mkdir ~/bits
+learner@gull:~$ cd ~/bits
+learner@gull:~/bits$ echo "Please check the sensor cable" > note.txt
+learner@gull:~/bits$ chmod u-rw note.txt
+learner@gull:~/bits$ ls -l note.txt
+----rw-r-- 1 learner learner 30 Dec 29 09:00 note.txt
+```
+
+<Quiz>
+
+You own this file, and you also belong to its group. What happens when you run `cat note.txt`?
+
+<Option feedback="The owner can change the permissions at any time. But as long as the owner has no r, the owner cannot read the file.">You see the note, because the file belongs to you</Option>
+<Option feedback="The group does have an r. But the kernel has already answered its first question with yes, so it does not look at the group.">You see the note, because your group may read the file</Option>
+<Option correct>The kernel refuses, because the owner has no `r`</Option>
+
+<Explain>
+
+The first question is whether you are the owner. The answer is yes, so only the first three characters count, and they are `---`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Only the first match counts
+
+Check your answer in the terminal:
+
+```console
+learner@gull:~/bits$ cat note.txt
+cat: note.txt: Permission denied
+```
+
+The tool below shows the same file. Each row is one set of three characters, and the row that decides is marked. You can ignore the numbers beside the letters for now, because the next lesson explains them.
+
+<Try>Look at the answer for `learner`. Then choose `pat` in the question below the rows, and see which row decides now.</Try>
+
+<PermissionBits
+  file={{ name: "note.txt", owner: "learner", group: "learner", mode: "064" }}
+  people={[{ name: "learner", groups: ["learner", "sudo"] }, { name: "pat", groups: ["pat", "dialout"] }]}
+  question={{ who: "learner", what: "read" }}
+  gate
+/>
+
+So you may not read your own file, but `pat` may. Nobody would choose these permissions on purpose. But they show the rule clearly: the kernel uses one row, and it does not look for a better one. It does not matter that the group may read the file and that you belong to this group.
+
+You are the owner of the file, so you can change its permissions again. A plus sign adds permissions:
+
+```console
+learner@gull:~/bits$ chmod u+rw note.txt
+learner@gull:~/bits$ ls -l note.txt
+-rw-rw-r-- 1 learner learner 30 Dec 29 09:00 note.txt
+```
+
+There is one user for whom the kernel does not ask these questions, and this is `root`. You learn more about this user in <See item="permissions/root-and-sudo" />.
+
+</Step>
+
+<Step>
+
+## What the letters mean for a directory
+
+A directory has the same three letters, but they have a different meaning. You know from <See item="filesystem/inodes-and-links" /> that a directory is a list of names, and that each name leads to an inode.
+
+| Letter | What it allows for a directory |
+|---|---|
+| `r` | Read the list of names. The `ls` command needs this. |
+| `w` | Change the list: create, rename and delete files in it. This works only together with `x`. |
+| `x` | Go through the directory to the files in it. The `cd` command needs this, and so does every path that leads through the directory. |
+
+You understand the difference between `r` and `x` best if you try each of them alone. In `chmod a=r box`, the letter `a` stands for all users: the owner, the group and the others. The equals sign means: exactly these permissions, and no others.
+
+<Try>Create a directory with one file in it. First give everybody only `r`, and then only `x`.</Try>
+
+```console
+learner@gull:~/bits$ mkdir box
+learner@gull:~/bits$ echo gale > box/today.txt
+learner@gull:~/bits$ chmod a=r box
+learner@gull:~/bits$ ls -l box
+ls: cannot access 'box/today.txt': Permission denied
+total 0
+-????????? ? ? ? ?            ? today.txt
+learner@gull:~/bits$ chmod a=x box
+learner@gull:~/bits$ ls box
+ls: cannot open directory 'box': Permission denied
+learner@gull:~/bits$ cat box/today.txt
+gale
+```
+
+With `r` alone, `ls` can read the name `today.txt`. But it cannot get to the inode of the file, so it prints question marks for everything that is stored there.
+
+With `x` alone, it is the other way round. `ls` cannot read the list of names. But `cat` can open the file, because you told it the name.
+
+<Quiz>
+
+A directory has the permissions `drwxr-x--x`, and you are one of the others. You know that it contains the file `report.txt`, which everybody may read. What can you do?
+
+<Option feedback="To list the names, you need r. The last three characters are --x, so r is missing for you.">List the directory with `ls`</Option>
+<Option correct>Print the file `report.txt` with `cat`</Option>
+<Option feedback="To create a file, you need w and x. For others, w is missing here.">Create a new file in the directory</Option>
+
+<Explain>
+
+The last three characters are `--x`. So you may go through the directory to a file if you know its name, but you may not list the names or change them.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Every directory in a path needs `x`
+
+To open a file, the kernel follows its path from the root directory, one name after the other. You need the permission `x` for **every** directory on the way. If it is missing for one of them, the way ends there, and the permissions of the file itself do not matter any more.
+
+The `namei` command goes along a path and shows you each step. With the option `-l`, it also shows the permissions, the owner and the group, as `ls -l` does. Here is a file in pat's home directory:
+
+<AnnotatedOutput
+  prompt="$"
+  command="namei -l /home/pat/.bash_history"
+  output={`f: /home/pat/.bash_history
+drwxr-x«others:r-x» «who:root root» /
+drwxr-x«others:r-x» «who:root root» home
+drwx---«others:---» «who:pat  pat » pat
+                      «stop:.bash_history - Permission denied»`}
+  parts={{
+    others: { label: "Others", note: "You are not the owner of these directories, and you are not in their groups. So the last three characters count for you. The first two directories have an `x` there, but the directory `pat` does not." },
+    who: { label: "Owner and group", note: "The directory `pat` belongs to the user `pat` and to the group `pat`." },
+    stop: { label: "The end of the way", note: "`namei` runs with your permissions, so it cannot go through the directory `pat` either." },
+  }}
+/>
+
+You cannot even find out whether the file `.bash_history` exists, because you cannot get to it.
+
+This also solves the second of the three cases from the beginning. The command `ls /home/pat` was refused because others have no `r` for the directory `pat`.
+
+Your own home directory is protected in the same way. Run `ls -ld ~` to check it: the last six characters of the permissions are hyphens, so nobody except you and `root` can get to your files.
+
+</Step>
+
+<Step>
+
+## Why you can delete a file that you may not change
+
+To delete a file, you remove its name from the directory. So the kernel looks at the permissions of the **directory**: you need `w` and `x` there. It does not look at the permissions of the file.
+
+<Try>Give yourself all permissions for the directory `box`. Then take away the `w` of the file from everybody, and delete the file. Answer the question with `y`.</Try>
+
+```console
+learner@gull:~/bits$ chmod u=rwx box
+learner@gull:~/bits$ chmod a-w box/today.txt
+learner@gull:~/bits$ ls -l box
+total 4
+-r--r--r-- 1 learner learner 5 Dec 29 09:00 today.txt
+learner@gull:~/bits$ rm box/today.txt
+rm: remove write-protected regular file 'box/today.txt'? y
+learner@gull:~/bits$ ls box
+learner@gull:~/bits$ 
+```
+
+The question comes from the `rm` program, which sees that nobody may write to the file and wants to protect you from a mistake. The kernel itself allows it without a question.
+
+With this rule you can also solve the last of the three cases. The command `touch /etc/station/new` wanted to add a name to the directory `/etc/station`:
+
+```console
+learner@gull:~/bits$ ls -ld /etc/station
+drwxr-xr-x 3 root root 4096 Mar 14  2025 /etc/station
+```
+
+<Quiz>
+
+You are one of the others for this directory. Which letter is missing, so that you cannot create a file in it?
+
+<Option feedback="The last three characters are r-x, so others have an r. This is why you can list the directory.">`r`</Option>
+<Option correct>`w`</Option>
+<Option feedback="The last three characters are r-x, so others have an x. This is why you can read the file station.conf in this directory.">`x`</Option>
+
+<Explain>
+
+A new file means a new name in the list, and only a user with `w` may change the list. For `/etc/station`, only the owner `root` has a `w`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## When the kernel checks the permissions
+
+There is one more thing that you should know: the kernel checks the permissions at the moment when a program **opens** a file. After that, the program can go on using the file, even if somebody changes the permissions.
+
+You can see this with your shell. It can open a file and keep it open:
+
+<Try>Open the note, take away all permissions, and read it in two ways.</Try>
+
+```console
+learner@gull:~/bits$ exec 3< note.txt
+learner@gull:~/bits$ chmod a= note.txt
+learner@gull:~/bits$ cat note.txt
+cat: note.txt: Permission denied
+learner@gull:~/bits$ cat <&3
+Please check the sensor cable
+learner@gull:~/bits$ exec 3<&-
+```
+
+Here is what each command did:
+
+- `exec 3< note.txt` opened the file in your shell and gave it the file descriptor 3.
+- `chmod a= note.txt` took away all permissions from all users, because there is nothing after the equals sign.
+- `cat note.txt` had to open the file, so the kernel checked the permissions and refused.
+- `cat <&3` read from the descriptor 3. The file was open already, so there was no new check.
+- `exec 3<&-` closed the descriptor 3 again.
+
+This is important on a real server. If you take away a permission, a program that is running can still use the files that it has already opened. The change has an effect only after the program opens the file again, for example after a restart.
+
+Now give the note useful permissions again. The comma separates two changes: `rw` for the owner, and `r` for the group and the others.
+
+```bash
+chmod u=rw,go=r note.txt
+```
+
+</Step>
+
+<Step>
+
+## A second message: `Operation not permitted`
+
+Sometimes the kernel refuses with other words. Suppose you try to give yourself the permission to change the settings of the station:
+
+```console
+learner@gull:~/bits$ chmod a+w /etc/station/station.conf
+chmod: changing permissions of '/etc/station/station.conf': Operation not permitted
+```
+
+The two messages have a different meaning, and the difference tells you where to look:
+
+- `Permission denied` means that the permissions of a file or a directory do not allow it. With other permissions, it would work. Look for the missing letter, as you did in this lesson.
+- `Operation not permitted` means that `r`, `w` and `x` do not matter for this action. In most cases, only the owner or the administrator may do it.
+
+<Quiz>
+
+Suppose the administrator gives everybody the permission `w` for `station.conf`. Can you change the permissions of this file with `chmod` after that?
+
+<Option correct>No, because the file still belongs to `root`</Option>
+<Option feedback="The permission w is for the contents of the file. The permissions are not part of the contents. They are stored in the inode.">Yes, because `w` allows you to change the file</Option>
+<Option feedback="Permissions in the directory allow you to change the list of names. The permissions of a file are stored in its inode, and not in the directory.">Yes, but only if you also have `w` for the directory</Option>
+
+<Explain>
+
+With `w` you could change the settings in the file. But only the owner of a file and `root` can change its permissions. In the same way, you could always change the permissions of your note, even when you had no permissions for it yourself.
+
+</Explain>
+
+</Quiz>
+
+<Callout tone="note" title="On Fedora and Red Hat">
+
+Some distributions have a second set of rules, which is called SELinux. It can refuse something even if all the permissions allow it. You learn to recognise this in <See item="access-control/selinux" />. {/* F-L40 */}
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Your turn: why can pat not read your note?
+
+You want pat to read your note, so you tell them the path `/home/learner/bits/note.txt`. After a minute pat answers that it does not work, and sends you this message:
+
+```console
+pat@gull:~$ cat /home/learner/bits/note.txt
+cat: /home/learner/bits/note.txt: Permission denied
+```
+
+But the note has an `r` for everybody. So the problem must be somewhere on the way to it.
+
+1. **Look at the whole path.** Run `namei -l ~/bits/note.txt`.
+2. **Decide which characters count for pat.** Remember that pat is not the user `learner` and does not belong to the group `learner`.
+3. **Go through the lines from top to bottom.** Look for the first directory that has no `x` for pat.
+
+<MachineAnswer compute="stops" kind="text" placeholder="Name of the directory" hint="For pat, the last three characters of each line count. One of the directories has only hyphens there." explain="Your home directory has `---` for others, so pat cannot go through it. You could add an `x` there, but then the way to all your other files would be open too. It is better to put the note into a directory that is made for sharing. Later in this chapter you will create one.">
+
+What is the name of the directory that stops pat?
+
+</MachineAnswer>
+
+<Hints>
+
+<Hint>In each line of `namei -l`, the first character is the type. After it come three characters for the owner, three for the group and three for the others.</Hint>
+
+<Hint>The line `drwx------ learner learner learner` is the one that you are looking for. The first two names in it are the owner and the group. The last name is the directory `learner`, which is your home directory. Others have no `x` there.</Hint>
+
+</Hints>
+
+<Recap>
+
+- In `-rw-r--r--`, the first character is the type. After it come the permissions of the owner, of the group and of all others.
+- The kernel looks at the owner first, then at the group, then at the others. Only the first match counts.
+- For a directory, `r` lists the names, `x` lets you go through, and `w` together with `x` lets you create and delete files.
+- You need `x` for every directory in a path. `namei -l` shows you where the way ends.
+- The kernel checks the permissions when a file is opened. Only the owner and `root` can change them.
+
+</Recap>
+
+<Reveal label="Optional: try this on your own Linux computer">
+
+Run `id` and `ls -ld ~`. Which users could read a file in your home directory? On some distributions, the home directory is open for others, so the answer may be different from gull. With `namei -l ~` you can check the directories above it.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

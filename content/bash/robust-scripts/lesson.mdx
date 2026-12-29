@@ -1,0 +1,397 @@
+<Lesson machine>
+
+<Step>
+
+In January 2015, a person who used the game platform Steam on Linux moved its directory to another place and started the program again. The start script of Steam then deleted all the files that belonged to this person on the whole computer, and even the files on a backup disk that was connected. {/* F-A37 */}
+
+Two lines of the script were responsible. There is a copy of them in `~/robust/app/start` on gull. We have added the word `echo` in front of the dangerous command, so the script only prints what it would delete:
+
+```console
+learner@gull:~$ cd ~/robust
+learner@gull:~/robust$ cat app/start
+#!/bin/bash
+# Two lines from the start script of Steam.
+# The word echo was added, so nothing is deleted.
+STEAMROOT="$(cd "${0%/*}" && echo $PWD)"
+echo rm -rf "$STEAMROOT/"*
+```
+
+The first line wants to find out in which directory the script is stored:
+
+- `$0` is the path with which the script was started, for example `app/start`.
+- `${0%/*}` removes the last `/` and everything after it. For `app/start`, this leaves `app`.
+- `cd` goes to this directory, and `echo $PWD` prints its full path. The variable `STEAMROOT` receives this text.
+
+The second line deletes everything in that directory. When you start the script like this, everything is fine:
+
+```console
+learner@gull:~/robust$ app/start
+rm -rf /home/learner/robust/app/start
+```
+
+</Step>
+
+<Step>
+
+## One failed command, and what followed
+
+Now go into the directory `app` and start the script from there with `bash start`. This time `$0` is only the word `start`. It contains no `/`, so nothing is removed from it, and the script runs `cd start`. But `start` is a file, and you cannot `cd` into a file.
+
+<Quiz>
+
+What does the variable `STEAMROOT` contain after that?
+
+<Option correct>Nothing, because `echo $PWD` did not run</Option>
+<Option feedback="The sign && runs the second command only if the first one succeeded. Here cd failed, so echo did not run.">The directory from which you started the script</Option>
+<Option feedback="The message goes to the standard error. $( ) collects only the standard output, so the message appears on your screen instead.">The error message of `cd`</Option>
+
+<Explain>
+
+The variable is empty. So `"$STEAMROOT/"*` becomes `/*`, and this means every directory on the computer.
+
+</Explain>
+
+</Quiz>
+
+<Try>Run it and look at the names after `rm -rf`. Remember that the script only prints the command.</Try>
+
+```console
+learner@gull:~/robust$ cd app
+learner@gull:~/robust/app$ bash start
+start: line 4: cd: start: Not a directory
+rm -rf /bin /boot /dev /etc /home [...]
+```
+
+Bash did not stop after the error. It printed a message, and then it carried out the next line as if nothing had happened. This is how bash works if you do not tell it otherwise. In the rest of this lesson you learn how to write scripts that stop in time.
+
+</Step>
+
+<Step>
+
+## Refusing to work with an empty value
+
+You already know `${1:-today}`, which uses a replacement if a variable is empty. There is a related form that stops the script instead:
+
+<CommandParts
+  parts={[
+    { text: "rm -rf \"${" },
+    { text: "STEAMROOT", label: "Variable", note: "The variable that must not be empty." },
+    { text: ":?", label: "Must have a value", note: "If the variable is empty or does not exist, bash prints a message and ends the script. The command in this line does not run." },
+    { text: "}/\"*" },
+  ]}
+/>
+
+<Try>Open the script with `nano ~/robust/app/start`, and change `$STEAMROOT` in the last line to `${STEAMROOT:?}`. Leave the word `echo` where it is. Then start it from the directory `app` again.</Try>
+
+```console
+learner@gull:~/robust/app$ bash start
+start: line 4: cd: start: Not a directory
+start: line 5: STEAMROOT: parameter null or not set
+```
+
+Now no `rm` command appears. Use this form in every line that deletes something with a path from a variable.
+
+It is even better to react at the place where the problem begins. If a script cannot reach its directory, it should not continue:
+
+```bash
+cd "$directory" || exit 1
+```
+
+</Step>
+
+<Step>
+
+## Three options that make bash stricter
+
+Most careful scripts begin with this line directly after the shebang:
+
+```bash
+set -euo pipefail
+```
+
+The `set` command changes how the shell behaves. The line switches on three options at once. It belongs in a script, and not in your terminal: there, the first mistyped command would log you out.
+
+| Option | What changes |
+|---|---|
+| `-e` | The script ends as soon as a command fails. |
+| `-u` | The script ends if it uses a variable that does not exist. |
+| `-o pipefail` | A pipeline fails if any command in it fails, and not only the last one. |
+
+Go back to the directory with `cd ~/robust`. You can try the options without a file, because `bash -c` runs a text as if it were a script. In the first example, a variable is misspelled:
+
+```console
+learner@gull:~/robust$ bash -c 'set -u; day=8; echo "Day $dya"'
+bash: line 1: dya: unbound variable
+```
+
+Without `-u`, the script would print `Day` and continue. The next two examples show the exit status of a pipeline whose first command fails:
+
+```console
+learner@gull:~/robust$ bash -c 'cat nowhere | sort; echo $?'
+cat: nowhere: No such file or directory
+0
+learner@gull:~/robust$ bash -c 'set -o pipefail; cat nowhere | sort; echo $?'
+cat: nowhere: No such file or directory
+1
+```
+
+In the first case, the status is 0, because `sort` was successful: it has sorted nothing. With `pipefail`, the script can notice the problem.
+
+<Reveal label="Would these options have saved the files?">
+
+No. `-u` complains only about variables that do not exist, and `STEAMROOT` exists. It is just empty. Some of the danger remains, whatever options you use, so check the important values yourself.
+
+With `-e`, the script would have stopped in this case, because the line with `cd` returned an error. But you cannot always rely on that, as the next step shows.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When `set -e` does not stop the script
+
+Sometimes a failure is not a problem. In `if grep -q gale report.txt`, for example, a failure only means that the word is not there. So `-e` ignores failures in the test of an `if` or a `while`, and in front of `&&` and `||`. This makes sense, but it has a consequence that surprises many people. The script `clean-up` shows it. Like the first script, it only prints what a real clean-up would do:
+
+```console
+learner@gull:~/robust$ cat clean-up
+#!/bin/bash
+set -e
+clean_up() {
+  cd /srv/old-files
+  echo "Deleting everything in $PWD"
+}
+clean_up || echo "The clean-up failed."
+```
+
+<Quiz>
+
+You start it with `./clean-up`. The directory `/srv/old-files` does not exist, so `cd` fails. What happens next?
+
+<Option feedback="This would happen if the last line were only clean_up. But the function is called in front of ||, so -e is switched off for everything inside it.">The script ends at the line with `cd`</Option>
+<Option feedback="The function does not end at the failed command. It continues, and its exit status is that of its last command, echo.">The script prints `The clean-up failed.`</Option>
+<Option correct>The script prints `Deleting everything in` and the current directory</Option>
+
+<Explain>
+
+Run it, and you will see `Deleting everything in /home/learner/robust`. Because of the `||` after `clean_up`, bash ignores failures in the **whole function**. A real clean-up would now delete files in the wrong directory. So write `cd /srv/old-files || return 1` in the function. The rule is: `set -e` is a safety net, but important commands need a test of their own.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="A counter that ends the script">
+
+`((n++))` is a command too, and it has an exit status. It returns 1 if the value of the calculation is 0. When `n` is 0, `n++` gives the old value, which is 0. So this script ends without any message:
+
+```console
+learner@gull:~/robust$ bash -c 'set -e; n=0; ((n++)); echo $n'
+learner@gull:~/robust$ echo $?
+1
+```
+
+In scripts with `set -e`, write `n=$((n + 1))`. Setting a variable is always successful.
+
+</Reveal>
+
+<Reveal label="A failure that local hides">
+
+The line `local day=$(date -d "$1" +%F)` is successful even if `date` fails, because the exit status is that of the `local` command. Write two lines instead: first `local day`, and then `day=$(date -d "$1" +%F)`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Letting a program read your script
+
+Nobody can remember all these details. The program `shellcheck` reads a script, without running it, and points at lines that may cause problems. This is one of its messages about the script `count-lines`:
+
+<AnnotatedOutput
+  prompt="learner@gull:~/robust$"
+  command="shellcheck count-lines"
+  output={`
+[...]
+In count-lines «place:line 5»:
+  wc -l $file
+        «part:^---^» «code:SC2086» (info): «advice:Double quote [...]»
+`}
+  parts={{
+    place: { label: "Place", note: "The line of the script to which the message belongs. This line is printed below." },
+    part: { label: "Part", note: "The marks point at the part of the line that is meant." },
+    code: { label: "Code", note: "The number of the rule. Each rule has a page on the website of ShellCheck, with an explanation and examples." },
+    advice: { label: "Advice", note: "What you should do. Here, the variable needs quotation marks, because bash splits its value otherwise." },
+  }}
+/>
+
+<TaskCheck lab="lint">
+
+The script `~/robust/count-lines` prints the number of lines of every CSV file in a directory. Repair it until `shellcheck ~/robust/count-lines` prints nothing any more.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>`shellcheck` prints two messages, and each of them contains a corrected line under "Did you mean". Open the script with `nano ~/robust/count-lines`.</Hint>
+
+<Hint>The first message says that `cd` can fail. In this case, the script would count the files in the wrong directory. You have seen what to write after `cd` in this lesson.</Hint>
+
+<Hint>
+
+This is the repaired script:
+
+```bash
+#!/bin/bash
+# Counts the lines of all CSV files in a directory.
+cd "$1" || exit 1
+for file in *.csv; do
+  wc -l "$file"
+done
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## A report that is only half finished
+
+The next problem is about time. The script `make-report` calculates the average wind of each day in December and writes it into `report.txt`. It needs about three seconds:
+
+```console
+learner@gull:~/robust$ ./make-report
+learner@gull:~/robust$ tail -n 2 report.txt
+2026-12-28 10.2
+2026-12-29 10.2
+```
+
+<Try>Start `./make-report` again, and press `Ctrl+C` after about one second. Then look at the end of the report once more.</Try>
+
+```console
+learner@gull:~/robust$ ./make-report
+^C
+learner@gull:~/robust$ tail -n 2 report.txt
+2026-12-14 9.3
+2026-12-15 8.2
+```
+
+The rest of December is missing. The line `done > report.txt` in the script emptied the old report at the start, and then the script was interrupted. Now you have neither the old report nor a complete new one. What is worse, nobody who opens the file can see that something is missing.
+
+The same happens if the disk is full or if the computer is switched off at the wrong moment. A reliable script has to expect that.
+
+</Step>
+
+<Step>
+
+## Finish first, then replace
+
+The solution is to write the new report into a temporary file. Only when it is complete does it get the name `report.txt`. Until then, the old report stays as it is.
+
+<Try>Open `make-report` with `nano`. Replace the line `cd ~/robust` with the first block, and the last line with the second block.</Try>
+
+```bash
+set -euo pipefail
+cd ~/robust
+
+tmp=$(mktemp report.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+```
+
+```bash
+done > "$tmp"
+
+mv "$tmp" report.txt
+```
+
+- `mktemp` creates an empty file with a name that does not exist yet. It replaces the six `X` with random letters and digits, and prints the name.
+- `trap` gives bash a command for later. `EXIT` means that bash runs it when the script ends, even if it was interrupted. Here it deletes the temporary file, so nothing is left behind after `Ctrl+C`.
+- `mv` gives the complete file its final name. Within one filesystem, this happens in a single step, as you know from <See item="filesystem/inodes-and-links" />. So everybody who opens `report.txt` sees either the old report or the complete new one.
+
+Run the script once until the end. Then interrupt it with `Ctrl+C` as before, and check the result:
+
+```console
+learner@gull:~/robust$ ls
+app  clean-up  count-lines  make-report  report.txt
+learner@gull:~/robust$ tail -n 1 report.txt
+2026-12-29 10.2
+```
+
+<Reveal label="Who can read the new report?">
+
+`mktemp` creates files that only you can read, with the mode 600. After the `mv`, this is also the mode of `report.txt`. If other people should read the report, add the line `chmod 644 "$tmp"` before the line with `mv`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Only one at a time
+
+Later, a timer may start your script every hour. What if one run has not finished when the next one begins? For many scripts, two runs at the same time would be dangerous. A <Term def="A mark that only one process can hold at a time. The kernel takes care of this.">lock</Term> prevents that:
+
+```bash
+exec 9> lock
+if ! flock -n 9; then
+  echo "make-report is already running." >&2
+  exit 1
+fi
+```
+
+- `exec 9> lock` opens the file `lock` and keeps it open until the script ends. You know the descriptors 0, 1 and 2. This one gets the number 9.
+- `flock` asks the kernel for the lock on this file. Only one process at a time can have it. With the option `-n`, the command does not wait. It fails immediately if another process has the lock.
+
+<Try>Insert these lines after `cd ~/robust` in your script. Then start one run in the background, and a second one directly after it.</Try>
+
+```console
+learner@gull:~/robust$ ./make-report &
+[1] 822
+learner@gull:~/robust$ ./make-report
+make-report is already running.
+```
+
+When the first run ends, the kernel releases the lock. The empty file `lock` stays, but it does not block anything.
+
+<Reveal label="Why not check whether a file exists?">
+
+Some scripts create a file at the start, delete it at the end, and refuse to run if it is there. This has two weaknesses. If the script is killed, the file stays, and no later run is possible until somebody deletes it. And between the check and the creation of the file, a second run can slip through. With `flock`, the kernel does both in one step, and it releases the lock even if the process was killed.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+While the new `make-report` is running, somebody kills it with `kill -9`. This signal gives a process no time to react. What do you find afterwards?
+
+<Option feedback="The script writes only into the temporary file. The old report was not touched.">An incomplete `report.txt`</Option>
+<Option correct>The old, complete `report.txt`, and a temporary file that was left behind</Option>
+<Option feedback="The kernel releases the lock as soon as the process has ended, no matter how it ended.">The old, complete `report.txt`, but the script cannot run again because of the lock</Option>
+
+<Explain>
+
+Bash could not run the command of the `trap`, so the temporary file remains. That is not nice, but it does no harm. The important things still work: the old report is complete, and the next run can start. When you plan a script, always ask what is left if it stops at the worst moment.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- After an error, bash continues with the next line. `set -euo pipefail` makes it stop in most cases, but not inside a function that is called in an `if` or before `||`.
+- Test important commands yourself: `cd "$directory" || exit 1`. In a line with `rm`, write `${name:?}`.
+- Let `shellcheck` read every script you write.
+- Write results into a temporary file from `mktemp`, and rename it when it is complete. `trap '…' EXIT` cleans up.
+- `flock` makes sure that only one run works at a time.
+
+</Recap>
+
+</Step>
+
+</Lesson>

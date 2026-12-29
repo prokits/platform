@@ -1,0 +1,1170 @@
+{
+  "title": "Foundations of Linux",
+  "summary": "Learn Linux on a real Debian server in your browser: from your first command, through running, securing and repairing services, to the kernel underneath. Three levels: Core, Administration and Internals.",
+  "levels": [
+    {
+      "title": "Core",
+      "first": "command-line",
+      "summary": "The command line, the history behind it, files, text processing, permissions, processes and bash.",
+      "stop": "You can stop after this level if you want to be fluent at the command line and in bash, as a developer, data scientist or robotics engineer."
+    },
+    {
+      "title": "Administration",
+      "first": "systemd",
+      "summary": "Services, packages, storage, networking, SSH, web servers and TLS, security, backups and Ansible.",
+      "stop": "You can stop after this level if you run servers, or want a first role in operations, support or DevOps."
+    },
+    {
+      "title": "Internals",
+      "first": "syscalls",
+      "summary": "System calls, memory, boot and the kernel, access control, containers built by hand, performance and incidents.",
+      "stop": "Go this far if you debug below the surface, work with containers, or want to understand the whole machine."
+    }
+  ],
+  "chapters": [
+    {
+      "slug": "command-line",
+      "title": "The command line",
+      "summary": "You start at the prompt of a real Debian server. You learn how a command is built, how to find help for it, and how to type faster. You also learn what the terminal, the shell and the kernel do when you press a key.",
+      "outcome": "After this chapter you can run commands and understand their parts, and you can find help for any command. You can explain what happens between a key press and the output, and which kernel and which distribution a Linux computer runs.",
+      "lessons": [
+        {
+          "slug": "first-commands",
+          "title": "Commands, options and the manual",
+          "summary": "You run your first commands on a real server. You learn what the parts of a command are called, how to read an error message, and how to look something up in the manual.",
+          "minutes": 14,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "terminals-and-shells",
+          "title": "Terminals, shells and the kernel",
+          "summary": "You learn what the terminal, the shell and the kernel do. For this, you follow a single key press on its way from the keyboard to the program and back to the screen.",
+          "minutes": 15,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "kernel-and-distribution",
+          "title": "Kernel, userland and distribution",
+          "summary": "You find out which Linux you have in front of you: which kernel, which tools and which distribution, how old they are, and how long they get updates.",
+          "minutes": 12,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "working-fast",
+          "title": "Working fast: completion, history and keys",
+          "summary": "You learn to let the shell complete names for you, to find earlier commands again, and to correct a long line without typing it once more.",
+          "minutes": 12,
+          "kind": "lab",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "unix-history",
+      "title": "History: from Multics to Linux",
+      "summary": "Six articles tell where the system that you are using comes from: how Unix was invented at Bell Labs, how a university improved it, why GNU was started, how a student wrote the Linux kernel, and how it became important for big companies. You can read them in any order.",
+      "outcome": "After this chapter, you know who made Unix and Linux, when, and for what reason. You can explain why today's systems look the way they do, and you can recognise some popular stories that are not true.",
+      "lessons": [
+        {
+          "slug": "multics-to-unix",
+          "title": "Multics to Unix, 1964 to 1974",
+          "summary": "A large project failed, and two of its researchers wrote a small system on an old computer that hardly anybody used. This article tells how Unix began, and why it has pipes and shows devices as files.",
+          "minutes": 18,
+          "kind": "article",
+          "hardware": false
+        },
+        {
+          "slug": "bsd-and-the-unix-wars",
+          "title": "Berkeley, AT&T and the Unix wars",
+          "summary": "The owner of Unix was not allowed to sell it, so universities got it with the source code. This article tells how Berkeley improved it, how programs learned to use the internet, and why it all ended in court.",
+          "minutes": 16,
+          "kind": "article",
+          "hardware": false
+        },
+        {
+          "slug": "gnu-and-free-software",
+          "title": "GNU and free software",
+          "summary": "Richard Stallman wanted a complete system that everybody may copy and change. This article tells about the programs that came from this plan, the licence that protects them, and the one part that was still missing in 1991.",
+          "minutes": 14,
+          "kind": "article",
+          "hardware": false
+        },
+        {
+          "slug": "linux-1991",
+          "title": "Linux, 1991 to 1994",
+          "summary": "In 1991, a student wrote that his new system was \"just a hobby\". This article follows Linux from this message to version 1.0, with its first code, its name, its licence, and an argument with a famous professor.",
+          "minutes": 18,
+          "kind": "article",
+          "hardware": false
+        },
+        {
+          "slug": "distributions",
+          "title": "Distributions, from SLS to Ubuntu",
+          "summary": "Nobody installs only a kernel. This article tells how Slackware, Debian, Red Hat and Ubuntu began, what a distribution does for you, and how you find out to which family a system belongs.",
+          "minutes": 15,
+          "kind": "article",
+          "hardware": false
+        },
+        {
+          "slug": "sco-and-linux-in-business",
+          "title": "SCO, IBM and Linux in business",
+          "summary": "In 2003, a company claimed that Linux contained stolen code. This article tells what was true about it, why IBM paid a billion dollars for a free system, and what you have to know when you use other people's code.",
+          "minutes": 13,
+          "kind": "article",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "filesystem",
+      "title": "Files and the filesystem",
+      "summary": "All files on a Linux computer are in one large tree of directories. You learn where programs, settings and logs are kept, and how to create, copy, find and edit files. You also learn what a file name really is, and why Linux shows even its devices as files.",
+      "outcome": "After this chapter you can find your way in the directory tree and manage files from the command line. You can explain inodes, hard links and symbolic links, read information about the computer in /dev, /proc and /sys, and edit files with nano and vim.",
+      "lessons": [
+        {
+          "slug": "the-tree",
+          "title": "The directory tree and where things live",
+          "summary": "You learn to move around in the directory tree with absolute and relative paths. You also learn what the most important directories, such as /etc, /var and /usr, are for.",
+          "minutes": 15,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "file-operations",
+          "title": "Creating, copying, moving and finding files",
+          "summary": "You learn to create, copy, rename and delete files and directories, to choose many files at once with a pattern, and to search for files with find.",
+          "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "inodes-and-links",
+          "title": "Inodes, hard links and symbolic links",
+          "summary": "You learn what a file name really is, and how one file can have several names. This also explains why a full disk sometimes stays full after you have deleted a large file.",
+          "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "devices-proc-sys",
+          "title": "Devices, /proc and /sys",
+          "summary": "You read from a weather sensor as if it were a file. Then you use the files in /proc and /sys to ask the kernel about its memory, its programs and its hardware.",
+          "minutes": 14,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "editors",
+          "title": "Editing files: nano and vim",
+          "summary": "You change a settings file with nano, which is easy to begin with. Then you learn the basics of vim, which you will find on nearly every server.",
+          "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "text-processing",
+      "title": "Text processing and pipelines",
+      "summary": "You have several weeks of measurements from a weather station, and people who ask questions about them. You learn small commands that search, sort, count and calculate, and you connect them so that they answer such questions in seconds.",
+      "outcome": "After this chapter you can answer questions about large text files with a line of commands. You can decide where the output and the error messages go, write regular expressions, and use sed and awk to change text and to calculate.",
+      "lessons": [
+        {
+          "slug": "reading-and-searching",
+          "title": "Reading and searching text",
+          "summary": "You learn to read long files with less, to follow a file that is still growing with tail, and to search with grep. You use them to find a storm in weeks of measurements.",
+          "minutes": 14,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "streams-and-redirection",
+          "title": "Standard streams and redirection",
+          "summary": "You learn to send the output of a command into a file instead of to the screen, and to treat error messages separately from the normal output.",
+          "minutes": 15,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "pipes",
+          "title": "Pipes and pipelines",
+          "summary": "You learn to connect commands, so that the output of one becomes the input of the next. You build such a line step by step, and you see what happens inside it.",
+          "minutes": 15,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "regular-expressions",
+          "title": "Regular expressions",
+          "summary": "You learn to describe a pattern instead of an exact word, for example \"a line that begins with a date\". With such patterns, grep finds what a simple search cannot find.",
+          "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "sort-cut-uniq",
+          "title": "Sorting, columns and counting",
+          "summary": "You learn to take columns out of a table, to sort lines, and to count how often something occurs. With this you find out on which days the wind was strongest.",
+          "minutes": 14,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "sed-and-awk",
+          "title": "sed and awk",
+          "summary": "You learn to change text with sed, and to calculate with the columns of a table with awk. At the end you make a small table with the average and the strongest gust of each day.",
+          "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "data-report",
+          "title": "Project: a report from raw data",
+          "summary": "You write a program that reads a whole directory of measurements and prints a report: how strong the wind was, how long each gale lasted, and where readings are missing.",
+          "minutes": 30,
+          "kind": "project",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "permissions",
+      "title": "Users, groups and permissions",
+      "summary": "Many people and programs share one server, so every file has rules about who may use it. You learn how the kernel applies these rules, how to change them, how to work as the administrator with sudo, and how to look after user accounts.",
+      "outcome": "After this chapter you can find the reason for every \"Permission denied\". You can set owners, permissions and access control lists, allow somebody a single command with sudo, and create and close accounts.",
+      "lessons": [
+        {
+          "slug": "permission-bits",
+          "title": "Ownership and permission bits",
+          "summary": "You learn to read the permissions of a file character by character, and how the kernel decides whether you may use it. After this lesson you can find the reason for a \"Permission denied\".",
+          "minutes": 15,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "chmod-chown-umask",
+          "title": "chmod, chown and umask",
+          "summary": "You learn to change the permissions, the owner and the group of a file, and to choose which permissions new files get. At the end you repair a package in which most of the permissions are wrong.",
+          "minutes": 14,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "root-and-sudo",
+          "title": "Root, su and sudo",
+          "summary": "You learn to run single commands as root with sudo, to give somebody the right to run one command, and to edit system files safely. At the end you change the units of the weather station.",
+          "minutes": 14,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "users-and-groups",
+          "title": "Managing users and groups",
+          "summary": "Two people need an account, and one person has left. You learn to create accounts and groups, to set a temporary password, and to close an account without losing its files.",
+          "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "special-bits",
+          "title": "setuid, setgid and the sticky bit",
+          "summary": "You learn why some programs run with the rights of root, no matter who starts them, and how to find such programs. Then you set up a directory in which several people can work together.",
+          "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "acls",
+          "title": "Access control lists",
+          "summary": "You learn to give single users their own permissions for a file, when the owner and one group are not enough. You use this to give two people different access to the same log files.",
+          "minutes": 13,
+          "kind": "lab",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "processes",
+      "title": "Processes and signals",
+      "summary": "See every program running on the machine, how each was created, and how to stop, pause, background and reap them, then read top and free correctly.",
+      "outcome": "After this chapter you can list and inspect processes, explain fork and exec, send the right signal, manage jobs and sessions, recognise zombies and stuck processes, and read load and memory figures.",
+      "lessons": [
+        {
+          "slug": "process-basics",
+          "title": "Processes and the process tree",
+          "summary": "Learn how to list the processes on a computer, what the columns of ps mean, and how to find out who started a program. You also see how the shell starts a program in three steps.",
+          "minutes": 15,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "signals",
+          "title": "Signals and kill",
+          "summary": "Learn how to pause a program, how to ask it to end so that it can tidy up, and what to do if it does not react. You also give a running program new settings without interrupting it.",
+          "minutes": 14,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "jobs-and-sessions",
+          "title": "Jobs, sessions and terminals",
+          "summary": "Learn how to run programs in the background, and how to start a program that goes on when you log out or your connection breaks. At the end you bring the readings of the station back.",
+          "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "process-states",
+          "title": "Process states, zombies and orphans",
+          "summary": "Find out why some processes do not disappear even after kill -9: zombies, whose parent never asked for their exit status, and processes in the state D, which wait inside the kernel.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "top-and-load",
+          "title": "top, load average and memory",
+          "summary": "Find out why a computer is slow: read the load average, the use of the processor and the available memory correctly, and give less important programs a lower priority.",
+          "minutes": 20,
+          "kind": "lesson",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "bash",
+      "title": "Bash scripting",
+      "summary": "Learn how bash reads a command line, and write your own tools with it: scripts that accept arguments, check files, repeat work and stop safely when something goes wrong. The chapter ends with a checkpoint for the whole first level.",
+      "outcome": "After this chapter you can write scripts that other people can rely on, and you can find out why a script does something different from what you expected.",
+      "lessons": [
+        {
+          "slug": "expansion-and-quoting",
+          "title": "How bash reads a command line",
+          "summary": "Learn what bash does with a line before it starts a command, and why quotation marks matter. A tool shows you each stage of your own command lines.",
+          "minutes": 15,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "environment-and-path",
+          "title": "Variables, the environment and PATH",
+          "summary": "Learn how variables work, how bash finds the program that belongs to a name, and how to write settings that are still there after the next login.",
+          "minutes": 14,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "first-scripts",
+          "title": "Scripts, arguments and exit codes",
+          "summary": "Turn a long command into a tool of your own. It accepts a date, checks it, and tells other programs whether it was successful.",
+          "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "loops-functions-arrays",
+          "title": "Loops, functions and arrays",
+          "summary": "Write a script that checks any number of files from other stations. You learn how to repeat commands, how to give a group of commands a name, and how to collect results in a list.",
+          "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "robust-scripts",
+          "title": "Robust scripts: errors, traps and locks",
+          "summary": "See how one empty variable deleted all the files of a computer, and learn how to write scripts that stop in time, tidy up after themselves and never leave a half finished file.",
+          "minutes": 15,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "advanced-redirection",
+          "title": "Here-documents, process substitution and descriptors",
+          "summary": "Compare two servers without creating any files, write texts of several lines from a script, and find out why a loop stops after the first round.",
+          "minutes": 14,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "maintenance-script",
+          "title": "Project: a maintenance script",
+          "summary": "Plan and build a tool that compresses old readings and deletes the originals. Then a check tests it with a full disk, a wrong copy, two runs at once and an interruption.",
+          "minutes": 30,
+          "kind": "project",
+          "hardware": false
+        },
+        {
+          "slug": "core-checkpoint",
+          "title": "Checkpoint: the command line",
+          "summary": "Nine small situations from the work on a server and one task, with something from every chapter so far. At the end you see which chapters are worth a second look.",
+          "minutes": 15,
+          "kind": "checkpoint",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "systemd",
+      "title": "systemd, services and logs",
+      "summary": "Turn the programs of the station into services that start by themselves, give them only the rights that they need, find messages in the journal, start jobs with timers, and keep the clock right.",
+      "outcome": "After this chapter, you can write and repair systemd services, limit what they can do, start jobs at fixed times with timers and cron, and find the messages that explain a failure.",
+      "lessons": [
+        {
+          "slug": "units-and-targets",
+          "title": "Units, targets and systemctl",
+          "summary": "Ask systemd which services are running, read the file that describes a service, and decide what starts and in which order.",
+          "minutes": 20,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "init-to-systemd",
+          "title": "From init scripts to systemd",
+          "summary": "Read how Unix started its services for forty years, which problem this left, and why systemd replaced the old programs after a long dispute.",
+          "minutes": 18,
+          "kind": "article",
+          "hardware": false
+        },
+        {
+          "slug": "writing-a-service",
+          "title": "Writing a service unit",
+          "summary": "Write a service for each program of the weather station, give the programs an account of their own, and make systemd start them again after a crash.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "the-journal",
+          "title": "The journal and log files",
+          "summary": "Find the messages of a program, of a certain time or of an earlier start of the computer in the journal, and find out why the backups of gull are empty.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "service-sandboxing",
+          "title": "Sandboxing a service",
+          "summary": "Take away everything from a service that it does not need, such as files, devices, network access and rights, and check that it still works.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "timers-and-cron",
+          "title": "Timers and cron",
+          "summary": "Start a command at a fixed time with cron and with the timers of systemd, find out why cron can lose error messages, and move a nightly job to a timer.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "time-and-ntp",
+          "title": "Time, time zones and NTP",
+          "summary": "Find out how a computer counts the time, why servers use UTC, and how gull gets the right time from another computer.",
+          "minutes": 20,
+          "kind": "lesson",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "packages",
+      "title": "Packages and software",
+      "summary": "Install and remove software with apt, understand how a server checks that a package is real, keep it updated, read what Heartbleed and the xz backdoor have taught, and find your way on other distributions.",
+      "outcome": "After this chapter you can install, update and remove software with apt, explain why a server trusts a package, set up automatic security updates, and do the same tasks with dnf, apk and pacman.",
+      "lessons": [
+        {
+          "slug": "packages-and-repositories",
+          "title": "Packages, repositories and signatures",
+          "summary": "Take a package apart, see what dpkg writes down about it, and follow the chain of checks with which apt makes sure that nobody has changed it.",
+          "minutes": 18,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "apt",
+          "title": "Installing, inspecting and removing software",
+          "summary": "Install the web server nginx with apt, let it show the page of the station, and learn what happens to the settings when a package is updated or removed.",
+          "minutes": 18,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "updates",
+          "title": "Updates and unattended upgrades",
+          "summary": "Install updates, find the services that still use the old files, and let the server install security updates by itself every day.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "heartbleed-and-xz",
+          "title": "Heartbleed, xz and trusting software",
+          "summary": "Three true stories: a mistake in seven lines of code, a backdoor that somebody hid on purpose, and an error made by Debian itself. They show what the signature of a package can tell you, and what it cannot.",
+          "minutes": 15,
+          "kind": "article",
+          "hardware": false
+        },
+        {
+          "slug": "other-package-managers",
+          "title": "dnf, apk, pacman and building from source",
+          "summary": "Find the right commands on servers with Red Hat, Alpine or Arch, and build a program from its source code when there is no package for it.",
+          "minutes": 20,
+          "kind": "lesson",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "storage",
+      "title": "Disks, filesystems, LVM and RAID",
+      "summary": "Find out what fills a disk, and add a second one: create partitions and filesystems, mount them, look inside ext4 and repair a damaged card, compare XFS and Btrfs, let a volume grow, and build a mirror of two disks.",
+      "outcome": "After this chapter you can find out what is filling a disk, add a new disk that is mounted at every start, repair an ext4 filesystem, choose between ext4, XFS and Btrfs, and build and extend LVM volumes and RAID 1 arrays.",
+      "lessons": [
+        {
+          "slug": "disk-space",
+          "title": "Disk space: df, du and a full disk",
+          "summary": "Find out what fills a disk, free the space safely, and write a backup job that never deletes a good backup when something goes wrong.",
+          "minutes": 18,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "block-devices",
+          "title": "Block devices and partitions",
+          "summary": "See how Linux names disks and divides them into partitions, and repair a partition table that was destroyed.",
+          "minutes": 18,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "filesystems-and-mounts",
+          "title": "Filesystems, mounts and fstab",
+          "summary": "Put a filesystem on a new disk, mount it at every start, and move files to it without losing any.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "ext4-internals",
+          "title": "Inside ext4: inodes, extents and the journal",
+          "summary": "Look inside an ext4 filesystem, see what a power cut leaves on the disk, and rescue the only copy of a day from a damaged memory card.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "xfs-and-btrfs",
+          "title": "XFS and Btrfs",
+          "summary": "Change one bit of a file on the disk and find out which filesystem notices it, compare ext4 with XFS and Btrfs, and bring a deleted file back from a snapshot.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "lvm",
+          "title": "LVM: volumes that can grow",
+          "summary": "Combine partitions into a volume that can grow while it is in use, move its data away from a failing disk, and go back to an older state with a snapshot.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "raid",
+          "title": "Software RAID with mdadm",
+          "summary": "Build a mirror of two partitions, let one half fail and replace it, make sure that the server finds the mirror after a restart, and learn why a mirror does not replace a backup.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "networking",
+      "title": "Networking",
+      "summary": "Read the addresses, routes, names and open ports of a computer, watch real packets with tcpdump, and find the place where a connection fails.",
+      "outcome": "After this chapter, you can read and change the network settings of a computer, look up names, see which programs are listening, record and read packets, and find out why a connection does not work.",
+      "lessons": [
+        {
+          "slug": "addresses-and-routes",
+          "title": "Interfaces, addresses and routes",
+          "summary": "Find out which addresses a computer has, how it decides where to send a packet, and what the error messages of ping mean.",
+          "minutes": 20,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "dns",
+          "title": "Names and DNS",
+          "summary": "Find out where a computer looks for the address of a name, ask name servers with dig, and repair a name that leads to the wrong address.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "ports-and-sockets",
+          "title": "TCP, UDP, ports and sockets",
+          "summary": "Find out which programs are listening on which ports, watch how a TCP connection begins and ends, and open a page for other computers.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "tcpdump",
+          "title": "Watching packets with tcpdump",
+          "summary": "Watch the packets on a network card with tcpdump, read what they say, select them with filters, and save a complete visit to a web page in a file.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "network-troubleshooting",
+          "title": "Finding where a connection fails",
+          "summary": "Search for a fault in a network step by step: test the right thing first, read the error messages, and repair three faults that have one common reason.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "ssh",
+      "title": "SSH and remote administration",
+      "summary": "Work on a server from your own computer: log in with SSH and with keys, reach services through tunnels, let a certificate authority sign your keys, and copy files with rsync.",
+      "outcome": "After this chapter you can check the host key of a server, log in with a key, reach a service that is not open to the network, sign SSH keys with a certificate authority, and keep a copy of a directory up to date.",
+      "lessons": [
+        {
+          "slug": "ssh-basics",
+          "title": "How SSH works",
+          "summary": "Log in to a server over the network, check its host key before you trust it, and see what SSH encrypts and what an attacker on the way can do.",
+          "minutes": 20,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "ssh-keys",
+          "title": "Keys, agents and client configuration",
+          "summary": "Log in with a key instead of a password, let an agent remember it, find out why a server does not accept a key, and save the settings for each server in a file.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "ssh-tunnels",
+          "title": "Port forwarding and jump hosts",
+          "summary": "Reach a service that only listens on 127.0.0.1 through an SSH tunnel, log in to a computer behind a server with a jump host, and find and close forgotten tunnels.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "ssh-certificates",
+          "title": "SSH certificates",
+          "summary": "Create a small certificate authority for SSH, sign your own key and the host key of a server, and find out why certificates save work when there are many people and servers.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "file-transfer",
+          "title": "Copying files: scp, sftp and rsync",
+          "summary": "Copy files between computers with scp, keep a copy of a directory up to date with rsync, and write a script that does this without asking a question.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "web-and-tls",
+      "title": "Web servers, reverse proxies and TLS",
+      "summary": "Send HTTP requests by hand, publish the station's page and its API with nginx, and protect the connection with a certificate.",
+      "outcome": "After this chapter, you can find mistakes in HTTP requests with curl, set up nginx as a web server and as a reverse proxy, explain how certificates work, and set up HTTPS.",
+      "lessons": [
+        {
+          "slug": "http",
+          "title": "HTTP by hand",
+          "summary": "Send HTTP requests by hand and with curl, read the answers and their status codes, and understand the log of a web server.",
+          "minutes": 18,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "nginx",
+          "title": "nginx as a web server and reverse proxy",
+          "summary": "Describe a website in nginx, pass requests on to a program behind it, and find out what the status codes 502 and 504 mean.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "tls",
+          "title": "TLS and certificates",
+          "summary": "Read a certificate, check its chain with openssl, and learn how a browser finds out whether it is talking to the right server.",
+          "minutes": 18,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "https",
+          "title": "HTTPS with your own certificate authority",
+          "summary": "Create your own certificate authority, give gull a certificate, and send all visitors of its page to HTTPS.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "security",
+      "title": "Security and hardening",
+      "summary": "Find an attack in the logs of the server, and then protect it: write a firewall, allow only keys and certain people for SSH, give everybody only the rights that they need, and check the result with an audit.",
+      "outcome": "After this chapter you can recognise an attack in the logs, write and test a firewall with nftables, protect SSH and the accounts without locking yourself out, write safe sudo rules, and audit a server.",
+      "lessons": [
+        {
+          "slug": "morris-worm",
+          "title": "The Morris worm and what it taught",
+          "summary": "In 1988, one program spread to thousands of computers in a single night. This article explains the four weaknesses that it used, and shows where you still find them on a server today.",
+          "minutes": 13,
+          "kind": "article",
+          "hardware": false
+        },
+        {
+          "slug": "reading-attacks",
+          "title": "Reading attacks in the logs",
+          "summary": "Find out from the journal who has tried to log in, notice that one attempt was successful, and save the evidence before you remove what the attacker left.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "nftables",
+          "title": "Firewalls with nftables",
+          "summary": "Close what nobody needs, write firewall rules that only allow what is necessary, and load them without locking yourself out.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "ssh-hardening",
+          "title": "Hardening SSH and accounts",
+          "summary": "Switch off passwords for SSH, allow only certain people to log in, and close an account completely.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "least-privilege",
+          "title": "Least privilege: sudo rules and service accounts",
+          "summary": "Give a colleague exactly the rights that they need with a sudo rule, and find out whether a rule allows more than it says.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "hardening-project",
+          "title": "Project: harden and audit the server",
+          "summary": "Protect a whole server on your own, and prove with an audit that nothing is open and that everybody can still work.",
+          "minutes": 30,
+          "kind": "project",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "backups",
+      "title": "Backups and recovery",
+      "summary": "Learn from backups that failed, back up a server with tar, rsync and restic, bring back files with their owners and permissions, and let backups run every night and report when they fail.",
+      "outcome": "After this chapter you can decide what to back up, make backups with tar, rsync and restic and test them, restore exactly what was lost, and run backups every night that tell you when they fail.",
+      "lessons": [
+        {
+          "slug": "backup-failures",
+          "title": "Backups that failed",
+          "summary": "GitLab had five kinds of backups, and none of them was ready when it was needed. This article looks at real cases in which backups failed, and ends with the questions that you should ask about your own.",
+          "minutes": 13,
+          "kind": "article",
+          "hardware": false
+        },
+        {
+          "slug": "tar-and-rsync",
+          "title": "Backups with tar and rsync",
+          "summary": "Make archives with tar that keep owners, permissions and ACLs, test a backup by unpacking and comparing it, and make daily snapshots with rsync that store unchanged files only once.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "restic",
+          "title": "Encrypted, deduplicated backups with restic",
+          "summary": "Make encrypted backups that take little space and are stored on a second computer, so that somebody who breaks into the server cannot delete them.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "restore",
+          "title": "Restoring files, directories and settings",
+          "summary": "Find out what an accident has destroyed, choose the right backup for each file, and bring back a file, a directory with its owners and permissions, and the settings of a website.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "scheduled-backups",
+          "title": "Scheduled backups that report failure",
+          "summary": "Make a backup every night with a timer, report a backup that fails or hangs, and let a second computer check that a new one has arrived.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "config-management",
+      "title": "Configuration management with Ansible",
+      "summary": "Describe the server in files instead of typing it: Ansible inventories, playbooks, templates, handlers and roles. Then rebuild the whole service on a blank machine and repair what breaks.",
+      "outcome": "After this chapter you can write idempotent Ansible playbooks and roles, and rebuild a server and its data from a playbook and backups.",
+      "lessons": [
+        {
+          "slug": "ansible-basics",
+          "title": "Configuration management and Ansible",
+          "summary": "Learn why administrators describe a server in files instead of setting it up by hand, and use Ansible for the first time to bring gull into a described state.",
+          "minutes": 18,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "playbooks",
+          "title": "Writing a playbook",
+          "summary": "Write a playbook that describes a part of gull, let Ansible show you what somebody has changed on the server, and repair it with one command.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "templates-and-roles",
+          "title": "Templates, handlers and roles",
+          "summary": "Fill in configuration files from templates and variables, restart a service only when its settings have changed, keep passwords secret, and sort the tasks into roles.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "rebuild",
+          "title": "Project: rebuild the server from nothing",
+          "summary": "Turn an empty server into the weather station again: the settings come from your playbook, the data from your backups, and the keys are made new.",
+          "minutes": 60,
+          "kind": "project",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "syscalls",
+      "title": "System calls and the kernel interface",
+      "summary": "Go beneath the commands: how a program asks the kernel for everything, how to watch it happen with strace, what a file descriptor really points to, and how executables and shared libraries are loaded.",
+      "outcome": "After this chapter you can explain system calls and errno, diagnose a failing program with strace, follow file descriptors to open files, and explain how a program and its libraries are loaded.",
+      "lessons": [
+        {
+          "slug": "system-calls",
+          "title": "User space, kernel space and system calls",
+          "summary": "Find out why a program cannot use the hardware directly, how it asks the kernel instead, and what an error number means.",
+          "minutes": 18,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "strace",
+          "title": "Tracing programs with strace",
+          "summary": "Watch every system call of a program, and find out why a service fails with a message that does not explain anything.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "file-descriptors",
+          "title": "File descriptors in depth",
+          "summary": "Follow a file descriptor to the open file and the inode behind it, and repair a service that never closes its files.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "executables-and-libraries",
+          "title": "Executables, shared libraries and the loader",
+          "summary": "Four programs do not start, each for a different reason. Find out how the kernel and the loader start a program, and repair them.",
+          "minutes": 18,
+          "kind": "lesson",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "memory",
+      "title": "Memory",
+      "summary": "Virtual memory, page faults and copy-on-write, the page cache and swap, and what happens when memory runs out.",
+      "outcome": "After this chapter you can explain virtual memory and page faults, read a process's memory use correctly, add swap, and read and steer the OOM killer.",
+      "lessons": [
+        {
+          "slug": "virtual-memory",
+          "title": "Virtual memory and page faults",
+          "summary": "Every process has its own addresses. Find out when a program really gets its memory, what a page fault is, and why fork is so fast.",
+          "minutes": 18,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "page-cache-and-swap",
+          "title": "The page cache, swap and free",
+          "summary": "Look into the page cache, find out why files in /tmp can fill the memory, and add a swap file that gull also uses after a restart.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "oom-killer",
+          "title": "Running out: overcommit and the OOM killer",
+          "summary": "Find out which process the kernel ends when the memory is full, read its report, and make sure that a job can only harm itself.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "boot-and-kernel",
+      "title": "Boot, the kernel and devices",
+      "summary": "Follow the machine from power to prompt, rescue one that will not boot, look inside the initramfs, work with kernel modules, sysctl and udev, and see how the kernel itself is made.",
+      "outcome": "After this chapter you can explain each stage of boot, recover an unbootable machine, change kernel parameters, manage modules and udev rules, and describe how the kernel is developed and built.",
+      "lessons": [
+        {
+          "slug": "boot-process",
+          "title": "How Linux boots",
+          "summary": "A server does not start, and there are three lines on its screen. You learn which programs run one after the other from the power button to the login prompt, and how to find the one that has stopped.",
+          "minutes": 16,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "rescue-modes",
+          "title": "The kernel command line and rescue modes",
+          "summary": "One forgotten letter has locked you out of gull, and nobody else can help. You change the options of the kernel in the boot menu, get a shell of root without a password, and repair the account.",
+          "minutes": 17,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "initramfs",
+          "title": "Inside the initramfs",
+          "summary": "gull does not find its disk any more. You read the script that starts Linux, find out what is missing, start with a backup, and make a new initramfs that works.",
+          "minutes": 17,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "modules-sysctl-dmesg",
+          "title": "Kernel modules, sysctl and dmesg",
+          "summary": "You take over a server and ask its kernel three questions: what has it reported, which drivers does it use, and how is it configured? Then you forbid a driver and change a setting so that it survives a restart.",
+          "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "udev",
+          "title": "Devices and udev",
+          "summary": "A disk gets another name each time you connect it. You watch how Linux creates the files in /dev. Then you give the weather sensor a fixed name, and start a copy when the right disk is connected.",
+          "minutes": 15,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "kernel-development",
+          "title": "How the kernel is made",
+          "summary": "Every nine weeks, there is a new version of the Linux kernel. This article follows one repair from the first email to the servers that used it, and explains why it destroyed files. At the end, you can build your own kernel.",
+          "minutes": 18,
+          "kind": "article",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "access-control",
+      "title": "Access control in depth",
+      "summary": "Beyond owners and modes: capabilities that split root's power, PAM, mandatory access control with AppArmor and SELinux, and an audit trail with auditd.",
+      "outcome": "After this chapter you can grant capabilities instead of root, read and change PAM stacks, work with AppArmor profiles and SELinux denials, and record and search security events.",
+      "lessons": [
+        {
+          "slug": "capabilities",
+          "title": "Capabilities: root in pieces",
+          "summary": "An old display asks on port 17 for the newest reading, but the service may not use this port. You learn that the power of root consists of 41 separate rights, and give the service exactly one of them.",
+          "minutes": 16,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "pam",
+          "title": "PAM: how logins are checked",
+          "summary": "One wrong letter in one file, and sudo refuses everybody. You learn how Linux checks who somebody is, find a list of rules that accepts wrong passwords, and build a lock for accounts without locking yourself out.",
+          "minutes": 17,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "apparmor",
+          "title": "AppArmor: confining a program",
+          "summary": "A small service gives strangers files that it should never touch, and the permissions do not stop it. You write a profile that allows this program only what it needs, and test it with an attack.",
+          "minutes": 17,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "selinux",
+          "title": "SELinux: labels, types and denials",
+          "summary": "On Fedora and Red Hat Enterprise Linux, SELinux decides what each program may do. This article explains how it works, how to read its messages, and how to solve the most common problems without turning it off.",
+          "minutes": 16,
+          "kind": "article",
+          "hardware": false
+        },
+        {
+          "slug": "auditd",
+          "title": "Auditing with auditd",
+          "summary": "A setting on gull changes by itself. Record every change with a rule for the kernel, and find the program in the audit log.",
+          "minutes": 16,
+          "kind": "lab",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "containers",
+      "title": "Namespaces, cgroups and containers",
+      "summary": "A container is a group of processes with its own view of the machine and limits on what it uses. Build that from namespaces, cgroups and virtual networks, run the station's API in a container made by hand, then see what Docker and Kubernetes add.",
+      "outcome": "After this chapter you can use namespaces and cgroups directly, wire virtual networks, build and run a container without container tools, and explain what container engines and orchestrators add.",
+      "lessons": [
+        {
+          "slug": "namespaces",
+          "title": "Namespaces",
+          "summary": "One kernel can give different answers to different processes. Look into the box of a colleague, and start one of your own with unshare.",
+          "minutes": 18,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "cgroups",
+          "title": "Control groups",
+          "summary": "Limit the processor, the memory and the number of processes of a program, first by hand and then with a slice of systemd.",
+          "minutes": 18,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "virtual-networks",
+          "title": "veth pairs, bridges and NAT",
+          "summary": "Connect a box to the network with a virtual switch and a virtual cable, and follow its packets until an answer comes back.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "container-by-hand",
+          "title": "Project: a container by hand",
+          "summary": "Build a container without Docker: a directory with its own files, namespaces, limits and no root. The station's API runs inside.",
+          "minutes": 40,
+          "kind": "project",
+          "hardware": false
+        },
+        {
+          "slug": "docker-and-kubernetes",
+          "title": "What Docker and Kubernetes add",
+          "summary": "Docker does much of what you have already done by hand. This article shows what one Docker command does on gull, what images are for, what to know before you install Docker on a server, and when you need Kubernetes.",
+          "minutes": 16,
+          "kind": "article",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "performance",
+      "title": "Performance",
+      "summary": "Investigate slowness with a method instead of guesses: utilisation, saturation and errors for each resource, the CPU scheduler, disk I/O, and profiling with perf.",
+      "outcome": "After this chapter you can find the resource that limits a system with the USE method, read scheduler, memory and disk statistics, and profile a program with perf.",
+      "lessons": [
+        {
+          "slug": "use-method",
+          "title": "A method for performance: USE",
+          "summary": "Find out why a computer is slow: ask the same three questions for every resource, and try it with three slow servers.",
+          "minutes": 18,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "cpu-and-scheduling",
+          "title": "CPU and the scheduler",
+          "summary": "See how the kernel decides who may use the processor next, and give two busy services the right share.",
+          "minutes": 18,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "disk-io",
+          "title": "Disk I/O",
+          "summary": "Find out why a hard disk is slow, which service uses it, and how to keep it free for important work.",
+          "minutes": 18,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "perf",
+          "title": "Profiling with perf",
+          "summary": "Find the one line that makes a program slow, with samples and a flame graph, and repair it.",
+          "minutes": 20,
+          "kind": "lab",
+          "hardware": false
+        }
+      ]
+    },
+    {
+      "slug": "incidents",
+      "title": "Troubleshooting and incidents",
+      "summary": "A method for finding faults, three broken servers, an incident against the clock with a written postmortem, and where Linux runs today.",
+      "outcome": "After this chapter you can diagnose an unfamiliar fault methodically, restore a service under time pressure, write a useful postmortem, and choose what to learn next.",
+      "lessons": [
+        {
+          "slug": "troubleshooting-method",
+          "title": "A method for when things break",
+          "summary": "Six steps that lead you from a complaint to the reason, and three true stories that began with a small number.",
+          "minutes": 20,
+          "kind": "lesson",
+          "hardware": false
+        },
+        {
+          "slug": "broken-servers",
+          "title": "Three broken servers",
+          "summary": "gull breaks in three different ways, and each time you only hear a complaint. Every service is running, and you find the reason with the method from the last lesson.",
+          "minutes": 25,
+          "kind": "lab",
+          "hardware": false
+        },
+        {
+          "slug": "incident-drill",
+          "title": "Project: an incident under time pressure",
+          "summary": "A storm is coming, the display in the harbour office is empty, and more alarms arrive while you search. Help first, find the reason, make sure that it does not come back, and write a report about it.",
+          "minutes": 40,
+          "kind": "project",
+          "hardware": false
+        },
+        {
+          "slug": "linux-today",
+          "title": "Where Linux runs, and where to go next",
+          "summary": "Linux runs on phones, on all of the fastest supercomputers, and even on Mars. This last article looks at where it is used today, explains your very first command once more, and suggests what you can learn next.",
+          "minutes": 13,
+          "kind": "article",
+          "hardware": false
+        }
+      ]
+    }
+  ]
+}

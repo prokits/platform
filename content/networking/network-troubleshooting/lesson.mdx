@@ -1,0 +1,406 @@
+import { Ladder } from "./ladder";
+
+<Lesson machine>
+
+<Step>
+
+In this chapter, you have learned about addresses, routes, names, ports and packets. Now you use all of this together, because something is wrong in the network of the station. Somebody has changed settings on gull and on desk since your last lesson, and you have received three reports:
+
+1. "The page of the station does not open."
+2. "I am working on desk, and I cannot reach gull at all."
+3. "gull does not get any data from `outside.test`."
+
+You do not know yet whether this is one fault or several. In this lesson, you learn how to search for a fault step by step, so that you do not have to guess.
+
+<Quiz>
+
+You can only run one command at first. Which one tells you the most?
+
+<Option feedback="On gull, this name leads to 127.0.1.1, and this is gull itself. So the packets never leave the computer, and the result says nothing about the network.">On gull: `curl http://gull/`</Option>
+<Option feedback="If this fails, you do not know the reason. Perhaps desk cannot find the address of the name, or perhaps it cannot reach gull. Another command in this list only tests one of the two.">On desk: `ping -c 1 gull`</Option>
+<Option correct>On desk: `ping -c 1 10.20.0.2`</Option>
+<Option feedback="If everything works after this, you will never know what was wrong, and it can happen again. If it does not work, you have learned nothing.">On both: `sudo systemctl restart networking`</Option>
+
+<Explain>
+
+Run this command on desk. gull answers. So both network cards work, both computers have the right address, and packets can travel in both directions. You have tested a large part of the network with a single command.
+
+You also know now that the second report is not quite right. Users describe what they have seen, but the reason may be a different one.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What has to work before a page opens
+
+If desk opens a page on another computer, seven things have to work. You already know a command to test each of them. In this table, desk opens a page on `outside.test`, which has the address 192.0.2.10:
+
+| What has to work | How you test it |
+| --- | --- |
+| 1. The network card is on | `ip -br link` |
+| 2. The computer has the right address | `ip -br address` |
+| 3. The router answers | `ping -c 1 10.20.0.1` |
+| 4. There is a route to the other computer | `ping -c 1 192.0.2.10` |
+| 5. The name leads to the right address | `getent hosts outside.test` |
+| 6. The port is open | `nc -zv outside.test 80` |
+| 7. The program answers | `curl http://outside.test/` |
+
+Most of these things need the ones before them. For example, the router can only answer if the network card is on and desk has the right address. So if the third test succeeds, you do not need the first two.
+
+This means that you can save time if you start in the middle. If `ping -c 1 192.0.2.10` gets an answer, the points 1 to 4 are fine, and you only have to look at the points 5 to 7. If it gets no answer, the fault is probably in one of the points 1 to 4.
+
+</Step>
+
+<Step>
+
+## Practise with recorded faults
+
+Before you look at the real faults, practise this method. For the picture below, we have broken the network of desk in five different ways, and we have recorded what each command prints. In all five cases, desk cannot open the page `http://outside.test/tides`.
+
+Select a test to see its output. After each test, the picture shows which of the seven points can still be the reason.
+
+<Try>Find two of the five faults, and use at most three tests for each of them.</Try>
+
+<Ladder />
+
+Be careful if `ping` does not get an answer. Some computers and firewalls ignore a `ping` on purpose, although everything else works. So also test the port before you decide.
+
+</Step>
+
+<Step>
+
+## What the error message tells you
+
+An error message is useful too, because it often tells you which of the seven points has failed:
+
+| Message | What it means, and what you check next |
+| --- | --- |
+| `Could not resolve host` | There is no address for this name. Compare `getent hosts` with `dig`, and look at `/etc/resolv.conf`. |
+| `Network is unreachable` | This computer has no route to the address. Look at `ip route`. |
+| `No route to host`, `Host Unreachable` | A computer in your own network does not answer. `ip neigh` shows you which one. |
+| `Connection refused` | The other computer answers, but no program is listening on this port. Run `ss -tlnp` there, and read the log of the program. |
+| `timed out` | Nobody answers at all. Run `tcpdump` on both computers to see where the packets get lost. |
+| a page with an error | The network works. Read the log of the web server. |
+
+`curl` prints `Could not connect to server` in several of these cases. If you see this, use `nc -zv`, because it prints the exact reason.
+
+<Quiz>
+
+On another day, you run `ping -c 1 192.0.2.10` on desk. After three seconds, it prints `From 10.20.0.3 icmp_seq=1 Destination Host Unreachable`. Which computer has not answered?
+
+<Option feedback="desk has not even sent the packet. If the last router could not find this computer, the message would come from the address of that router.">The computer with the address 192.0.2.10</Option>
+<Option correct>The router that is in the default route of desk</Option>
+<Option feedback="The command contains an address and not a name. So desk did not have to ask a name server.">The name server</Option>
+<Option feedback="10.20.0.3 is the address of desk, and desk has written this message. It was waiting for an answer from another computer.">desk</Option>
+
+<Explain>
+
+The message comes from desk itself. desk has a route for this address, because otherwise it would print `Network is unreachable`. The route says that the packet has to go to a router first. So desk asked for the hardware address of this router with ARP, and nobody answered.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The first fault: desk does not find the name
+
+Now look at the real faults. Begin with the second report, and try to open the page on desk:
+
+```console
+learner@desk:~$ curl http://gull/
+curl: (6) Could not resolve host: gull
+```
+
+desk does not find an address for the name `gull`. The table in the last step says what to check next. Ask the name server directly, and look at the settings:
+
+```console
+learner@desk:~$ dig gull.station.internal
+;; communications error to 10.20.0.254#53: host unreachable
+[...]
+learner@desk:~$ cat /etc/resolv.conf
+search station.internal
+nameserver 10.20.0.254
+[...]
+```
+
+desk asks a name server at 10.20.0.254, but nobody answers there. In <See item="networking/dns" />, the name server had the address 10.20.0.1. Is it still there? With `@`, you can ask a certain name server:
+
+```console
+learner@desk:~$ dig +short @10.20.0.1 gull.station.internal
+10.20.0.2
+```
+
+The name server works, and it knows the address of gull. So the only thing that is wrong is the address in `/etc/resolv.conf`.
+
+<Try>Open the file with `sudoedit /etc/resolv.conf`, and write 10.20.0.1 in place of 10.20.0.254. Then run `curl http://gull/` again.</Try>
+
+<Quiz>
+
+Now `curl` prints: `Failed to connect to gull port 80 after 13 ms: Could not connect to server`. What does this tell you?
+
+<Option feedback="Compare the two messages. Before, curl did not find an address for the name. Now it has tried to connect to port 80, and it needs an address for this.">The repair has not worked</Option>
+<Option correct>The first fault is repaired, but there is another one</Option>
+<Option feedback="The file only says where desk asks for names. It cannot close a port on gull.">The repair has caused a new fault</Option>
+
+<Explain>
+
+`curl` now finds the address, so it gets one point further. The second fault was there all the time, but you could not see it because of the first one. This happens often. So test again after each repair, and compare the new message with the old one.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Find the other two faults
+
+Two of the reports are still open: the page of the station does not open, and gull does not get any data from `outside.test`. Both faults are on gull. For each of them, first find the reason. Then change only this one thing, and test again.
+
+1. Find out why `curl http://outside.test/` fails on gull. Begin with `ip route` and `ip neigh`. The setting is in the file `/etc/network/interfaces`. After your change, run `sudo systemctl restart networking`.
+2. Find out why the page of the station does not open. Begin with `systemctl status nginx` and `sudo nginx -t`. The setting is in the file `/etc/nginx/sites-available/station`. After your change, run `sudo systemctl restart nginx`.
+
+<TaskCheck lab="reports">
+
+`http://outside.test/` opens on gull and on desk, and `http://gull/` opens on desk. All of this still works after a restart.
+
+</TaskCheck>
+
+The check first tests everything as it is now. If all of it works, the check restarts `networking` on both computers and nginx on gull, and then it tests everything again. So your repairs have to be in the files. If you only change a route with the command `ip route`, the change is lost after the restart.
+
+<Hints>
+
+<Hint>`ip route` shows to which router gull sends its packets, and `ip neigh` shows whether this router has answered. `sudo nginx -t` prints the address on which nginx wants to listen. Does gull have this address?</Hint>
+
+<Hint>In `ip neigh`, the line with 10.20.0.254 ends with `FAILED`, so nobody has this address. The router is still at 10.20.0.1. And nginx wants to listen on 10.20.0.20, but gull has the address 10.20.0.2. In <See item="networking/ports-and-sockets" />, there was no address in this line at all, only the port.</Hint>
+
+<Hint>
+
+Open each file with `sudoedit`, and change one line in it:
+
+- In `/etc/network/interfaces`, write `gateway 10.20.0.1`. Then run `sudo systemctl restart networking`.
+- In `/etc/nginx/sites-available/station`, write `listen 80;`. Then run `sudo systemctl restart nginx`.
+
+If the check says that something is wrong on desk, look at `/etc/resolv.conf` there. It should contain the line `nameserver 10.20.0.1`.
+
+</Hint>
+
+</Hints>
+
+<Reveal label="What if you cannot reach the server any more?">
+
+You are working directly at both computers here. But if you are connected to a server through the network, a mistake in the network settings can disconnect you from it.
+
+On 4 October 2021, this happened to Facebook. You know from <See item="networking/dns" /> that nobody could reach their name servers. Their engineers could not reach the computers either, because "it was not possible to access our data centers through our normal means because their networks were down". {/* F-A73 */} So for each server, you need a second way that does not depend on its network. Many companies that rent out servers offer a console in the browser for this.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Find out what has changed
+
+You have repaired three faults. But where did they come from? Most faults do not appear by themselves. They begin when somebody changes something. In `/etc/network/interfaces` on gull, there is a comment above the line with the gateway, and it leads you to this file:
+
+```console
+learner@gull:~$ cat /srv/team/new-addresses.txt
+New addresses, from next week
+
+router 10.20.0.1 to 10.20.0.254
+gull 10.20.0.2 to 10.20.0.20
+[...]
+tomas
+```
+
+So tomas is preparing new addresses for the router and for gull. All three settings are right for next week, but at the moment, the router and gull still have their old addresses. So there were three faults, but only one reason.
+
+The journal still knows when nginx failed for the first time:
+
+```bash
+sudo journalctl -b -u nginx | grep '(99'
+```
+
+(The error with the number 99 says that gull does not have the address on which nginx wants to listen.)
+
+<MachineAnswer compute="first" kind="text" placeholder="Hours and minutes" hint="The oldest line comes first. Look at the time at the beginning of the first line, and type the hours and the minutes, for example 14:05." explain="Now run `ls -l /srv/team`. tomas has written the note in the same minute. If a fault begins at the same time as a change, this change is probably the reason.">
+
+At what time did nginx fail for the first time?
+
+</MachineAnswer>
+
+On gull, `sudo find /etc -mmin -60 -type f` lists the files in `/etc` that were changed during the last hour. The two files that you have repaired are in this list. But a file only stores the time of its last change, so you cannot see any more when tomas changed them. This is one more reason to look carefully before you change something.
+
+</Step>
+
+<Step>
+
+## When a page opens, but slowly
+
+Sometimes everything works, but it takes too long. `curl` can measure the time for you. First, write down which times you want to see. Put this line into a file on desk:
+
+```bash
+echo '%{time_namelookup} %{time_connect} %{time_starttransfer}\n' > times
+```
+
+The option `-w @times` prints these values at the end. `-o /dev/null` throws the page away, because you do not need it, and `-s` hides the progress bar:
+
+<AnnotatedOutput
+  prompt="learner@desk:~$"
+  command="curl -s -o /dev/null -w @times http://gull/"
+  output={`«name:0.009663» «open:0.021437» «first:0.025987»`}
+  parts={{
+    name: { label: "Name", note: "After 0.010 seconds, `curl` had the address of the name." },
+    open: { label: "Connection", note: "After 0.021 seconds, the handshake was finished, so the connection was open." },
+    first: { label: "Answer", note: "After 0.026 seconds, the first byte of the answer arrived. Before this, the program on the server was working on it." },
+  }}
+/>
+
+All three times are counted from the start. If you want to know how long one part took, subtract the time before it. For example, the handshake took 0.021 minus 0.010 seconds.
+
+These lines are from two days on which users complained that the page was slow:
+
+```text
+Day A   1.015973 1.020053 1.028006
+Day B   0.005566 0.008196 2.048129
+```
+
+<Quiz>
+
+What was slow on each of the two days?
+
+<Option feedback="On day A, the connection was open 0.004 seconds after the name was found. The number 1.02 is so large because it contains the time for the name.">Day A: the connection. Day B: the program on gull</Option>
+<Option feedback="The last number is always the largest one, because all times are counted from the start. Subtract the number before it.">On both days: the program on gull</Option>
+<Option feedback="On day B, the connection was open after 0.008 seconds. So the name and the connection were both fast.">Day A: the name. Day B: the connection</Option>
+<Option correct>Day A: the name. Day B: the program on gull</Option>
+
+<Explain>
+
+On day A, desk had two name servers in `/etc/resolv.conf`, and the first one did not answer. So desk waited for one second before it asked the second one. On day B, the program on gull needed two seconds before it answered.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Watching each part with curl -v">
+
+With the option `-v`, `curl` prints a line for each thing that has worked. If it stops, the last line shows you how far it has got:
+
+```console
+learner@desk:~$ curl -v http://gull/
+* Host gull:80 was resolved.
+* IPv6: (none)
+* IPv4: 10.20.0.2
+*   Trying 10.20.0.2:80...
+* Connected to gull (10.20.0.2) port 80
+[...]
+> GET / HTTP/1.1
+[...]
+< HTTP/1.1 200 OK
+[...]
+```
+
+The lines with `>` are the question, and the lines with `<` are the answer.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When only the answer gets lost
+
+This fault is harder to find: the question arrives, but the answer does not come back. desk and gull are in the same network, so gull sends its answers directly to desk. But if a computer is in another network, gull has to send its answers to the router.
+
+You can try this if you give desk a second address from another network. The option `-s` tells `nc` to use this address as the sender:
+
+```bash
+sudo ip address add 10.20.1.3/32 dev eth0
+nc -zv -w 5 -s 10.20.1.3 10.20.0.2 80
+```
+
+<Try>Run both commands on desk. After five seconds, `nc` gives up. Look at the picture: has the question arrived at gull? And where has gull sent its answer?</Try>
+
+<WireView gate="unreachable" />
+
+gull has received the question, and it has answered. But 10.20.1.3 is not in the network of gull, so the answer went to the router. The router does not know a way to this address. It has reported this to gull, but desk does not learn about it.
+
+On desk, this looks exactly like a firewall. To see the difference on a real server, you would run `tcpdump` there. It would show you that the question arrives and that an answer leaves.
+
+Before your repair, gull had the same problem. Its gateway was wrong, so only computers in its own network could reach it.
+
+Now remove the second address again:
+
+```bash
+sudo ip address del 10.20.1.3/32 dev eth0
+```
+
+</Step>
+
+<Step>
+
+## Three faults that are easy to miss
+
+These three faults are difficult, because a part of the network still works:
+
+- **Answers get lost.** The server has no route back to the user, as in the last step.
+- **Long packets get lost.** Somewhere on the way, there is a problem with long packets. Short packets still arrive, so a connection can be opened.
+- **One of two addresses does not work.** A name can have several addresses in DNS. If one of these computers is switched off, some attempts fail and others succeed.
+
+<Sort
+  buckets={["Answers get lost", "Long packets get lost", "One of two addresses does not work"]}
+  items={[
+    { text: "The page opens in the same network, but nowhere else", bucket: "Answers get lost" },
+    { text: "A small page opens, but a large file never arrives", bucket: "Long packets get lost" },
+    { text: "Every second ping to a name fails", bucket: "One of two addresses does not work" },
+    { text: "tcpdump on the server shows answers, but the user does not get them", bucket: "Answers get lost" },
+    { text: "getent ahosts NAME prints two different addresses", bucket: "One of two addresses does not work" },
+    { text: "A normal ping gets an answer, but a ping with 1472 bytes does not", bucket: "Long packets get lost" },
+  ]}
+  explain="A server only needs its router for users in other networks, so users in the same network do not notice a wrong route. The handshake and a small page consist of short packets, so only a large file shows the second fault. And a name server often changes the order of the addresses. `ping` uses the first one, so it reaches the wrong computer every second time."
+>
+
+Which of the three faults is the most likely reason?
+
+</Sort>
+
+<Reveal label="Why do only long packets get lost?">
+
+Each network has a maximum size for a packet, which is called the MTU. You have seen it in the output of `ip link`. If a router cannot send a long packet on, it tells the sender. With `ping`, you can see this message: `Frag needed and DF set (mtu = 1400)`. After this, the sender uses shorter packets.
+
+But some firewalls throw this message away. Then the sender does not know the reason, and it sends the same long packet again and again. We have tried this on gull with a file of 300,000 bytes. The connection was open after 3 milliseconds, but after 10 seconds, not a single byte of the file had arrived. Without the firewall, the whole file took 0.07 seconds.
+
+To test this yourself, run `ping -M do -s 1472 HOST`. It sends packets with the full length of 1500 bytes, and it forbids the routers to divide them.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- Seven things have to work before a page opens: the network card, the address, the router, the route, the name, the port and the program.
+- Start in the middle. If a `ping` to the address of the other computer succeeds, the first four things work.
+- Read the error message. `Connection refused` comes from the other computer, `No route to host` from your own one. If there is no answer at all, use `tcpdump` on both sides.
+- Look first, and write down what you see. Then change one thing, and test again. One fault can hide another one.
+- Ask what has changed. The journal and the times of the files help you to find out.
+- Write a repair into the configuration file, and test it with a restart.
+
+</Recap>
+
+Until now, you had a terminal on both computers. But a real server is usually in another room or in another country, so you work on it through the network. In <See item="ssh/ssh-basics" />, you connect from desk to gull with SSH. You also learn how desk can be sure that it is really talking to gull.
+
+</Step>
+
+</Lesson>

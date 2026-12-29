@@ -1,0 +1,319 @@
+import { Watchman } from "./watchman";
+
+<Lesson machine>
+
+<Step>
+
+A storm is coming. In one hour, the harbour office decides which boats may still leave the harbour today. For this decision, they look at a display on the wall, which shows the wind that gull has measured.
+
+Amara has a day off, so today you are the only person who looks after gull. In this project, several things go wrong at the same time. You help the harbour office, you find the reason, and at the end, you write a report about it.
+
+You need nothing new for this. It is the same work as in the last lesson, but this time, more alarms arrive while you are still searching. If something goes wrong, you can start the whole exercise again.
+
+<Quiz>
+
+Imagine that these three messages arrive at the same time. Which problem do you look at first?
+
+<Option feedback="This is important, but it has time until tomorrow. You still have the backups of the days before.">The backup of last night has failed</Option>
+<Option correct>The display does not show any new readings</Option>
+<Option feedback="This is urgent too, because no new readings can be saved on a full disk. But at the moment, there is still some space.">The disk is 90% full</Option>
+
+<Explain>
+
+First ask: who needs this now? The harbour office makes a decision with these numbers in less than an hour. Then ask: what will be lost for ever if we wait? This is why the disk comes second. A reading that is not saved today can never be measured again.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Start the exercise
+
+This time, you do not have to wait until somebody calls you. A small program with the name `watchman` asks four questions about gull every ten seconds. When an answer changes, it writes a line into the file `/var/lib/watchman/log`.
+
+Start the exercise on gull:
+
+```bash
+sudo ~/drill start
+```
+
+The preparation takes about 15 seconds. Then the table shows you the answers of the watchman. Wait for the first alarm. It arrives after less than a minute.
+
+<Watchman gate />
+
+The watchman is a Bash script of 45 lines. If you want to know how it finds its answers, read it with `less /usr/local/bin/watchman`. You know all the commands in it.
+
+</Step>
+
+<Step>
+
+## First alarm: the display
+
+The page does not get any readings, and so the display in the harbour office is empty. Help the harbour office first: find out what blocks the page, and stop it.
+
+You already know a good question for the beginning: what has changed since everything was fine?
+
+<Watchman />
+
+<TaskCheck
+  check="display"
+  explain="The harbour office can see the wind again. You had to find out what was blocking the API, because a restart of the API would have helped for only 15 seconds."
+>
+
+The page shows new readings again, and nothing blocks the API any more.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>`sudo journalctl -t sudo --since "15 min ago" -o cat --no-pager` shows you which commands somebody has started with `sudo`. Most of them are your own. Is there one that you did not type?</Hint>
+<Hint>You can also start at the page. nginx is waiting for the API on port 8080. `sudo ss -tnp | grep 8080` shows all the connections to this port, and the last column contains the names of the programs. You expect `nginx` and `station-api` there. Which other program has a connection?</Hint>
+<Hint>The program `camera` has a connection to the API, and it does not send anything. It belongs to a service that Tomas has started a few minutes ago. `sudo systemctl stop camera` ends it, and the API continues immediately.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## How one program could block the display
+
+Tomas has started a new service on gull. It takes pictures of the harbour for a new page. When it starts, it opens a connection to the API:
+
+<AnnotatedOutput
+  command="sudo ss -tnp | grep 8080"
+  output={`[...]
+ESTAB 0 0 «from:127.0.0.1:41112» «to:127.0.0.1:8080»
+    users:([...],(«name:"camera"»,«pid:pid=1084»,fd=3))`}
+  parts={{
+    from: { label: "From", note: "One end of the connection. The port 41112 was chosen by the kernel." },
+    to: { label: "To", note: "The other end is port 8080. The API is listening there." },
+    name: { label: "Program", note: "The program that has opened the connection." },
+    pid: { label: "Process", note: "The PID of this program. With `systemctl status` and this number, you find the service." },
+  }}
+/>
+
+The API of gull is a simple program. It accepts one connection, reads the request, sends the answer, and only then accepts the next connection. The camera opened a connection, but it never sent a request. So the API waited for the camera, and nginx and everybody else waited for the API.
+
+<Quiz>
+
+Somebody restarts the API with `sudo systemctl restart station-api`. The display works again, but only for about 15 seconds. Why?
+
+<Option feedback="Most of the time, the API has nothing to do. A single request takes only some milliseconds.">The API gets too many requests</Option>
+<Option correct>The restart closes the connection of the camera, but after 15 seconds, the camera opens a new one</Option>
+<Option feedback="systemd starts the new process immediately. This takes less than a second.">The API needs 15 seconds to start</Option>
+
+<Explain>
+
+In real life, such a restart can still be a good idea, because it helps immediately. But if the same problem comes back after a short time, you have removed only the effect, and not the reason.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Second alarm: the disk
+
+The camera has done something else too. It has saved a picture every second and never deleted one. After five minutes, 90% of the disk was used, and after eight minutes, the disk would have been full. Maybe you were so fast that this alarm never arrived. But the pictures are still on the disk.
+
+Tomas answers your message from a meeting: "Sorry, I did not know that. The pictures were only a test, so you can delete them. But please keep the program, because I need it next week."
+
+<Watchman />
+
+<TaskCheck
+  check="disk"
+  explain="There is enough space for many months of readings again. You deleted only the files that somebody had allowed you to delete, and you knew what they were."
+>
+
+At least 300 MB of the disk are free, and no new pictures are saved. All the old readings are still there.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Find out which directory is so large. `sudo du -xh --max-depth=2 /var | sort -h | tail -n 5` shows the five largest ones in `/var`.</Hint>
+<Hint>The pictures are in `/var/lib/camera`. Before you delete them, make sure that the camera is not running any more: `systemctl is-active camera`. Otherwise, there is a new picture every second.</Hint>
+<Hint>`sudo systemctl stop camera` stops the camera, and `sudo rm -r /var/lib/camera` deletes the directory with the pictures. systemd creates this directory again when the camera starts the next time.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## What happens if the power fails?
+
+All the alarms are gone. But a storm is coming, and the power could fail tonight. When the power is back, gull starts by itself, and with it all the services that are enabled. Will everything be fine then?
+
+It is better to find this out now, while it is still calm. Prepare gull for this case, and then restart it. The restart takes less than a minute. After that, the watchman needs some seconds for its first answers.
+
+<Watchman />
+
+<TaskCheck
+  check="restart"
+  explain="gull can survive this night without you. A service that is stopped can come back with the next restart. A service that is disabled stays off until somebody starts it."
+>
+
+gull has been restarted. The watchman answers all four questions with OK, and the camera is not running. Its program and its unit file are still there for Tomas.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Which services does gull start by itself? Ask for the camera: `systemctl is-enabled camera`.</Hint>
+<Hint>`sudo systemctl disable --now camera` stops the camera and removes it from the list of services that start by themselves. The unit file stays where it is. Then restart gull with `sudo systemctl reboot`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Look for causes, and not for somebody to blame
+
+After an incident, many companies write a report, which is often called a postmortem. It would be easy to write: "Tomas started a bad program." This is true, but it does not help you. The next person will make a different mistake.
+
+The engineers at Google write that a good report assumes "that everyone involved in an incident had good intentions and did the right thing with the information they had". They also write: "You can't 'fix' people, but you can fix systems and processes". {/* F-A111 */} So the better question is: why was it possible that one small program stopped the display?
+
+There is almost never only one answer. In the last lessons, you read about the 27 minutes in which Cloudflare did not work. The report about it names eleven causes. For example, a protection against such rules had been removed by mistake some weeks before. {/* F-A112 */}
+
+<Sort
+  buckets={["We can change this", "This does not help us"]}
+  items={[
+    { text: "The API waits for a request without a time limit", bucket: "We can change this" },
+    { text: "Tomas was not careful enough", bucket: "This does not help us" },
+    { text: "The camera never deletes old pictures", bucket: "We can change this" },
+    { text: "The pictures and the readings are on the same disk", bucket: "We can change this" },
+    { text: "It was a bad day", bucket: "This does not help us" },
+  ]}
+  explain="Each of the three causes leads to a change: a time limit in the API, a rule for old pictures, and a separate volume for the readings. Any one of these changes would have made the incident smaller, and it does not matter who makes the next mistake."
+>
+
+Which sentences help you to prevent the next incident?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Write the report
+
+Tomorrow, Amara wants to know what happened. There is already a file with the name `incident.md` in your home directory. It has five headings, and under each of them, there is a short explanation in parentheses. Replace the explanations with your own text:
+
+```bash
+nano ~/incident.md
+```
+
+One or two short sentences for each part are enough. For the timeline, write at least four lines, and begin each of them with a time, for example `09:05`. The table shows you the times of the alarms. This command shows you when Tomas started the camera:
+
+```bash
+sudo journalctl -t sudo -g tomas -o short --no-pager
+```
+
+<Watchman />
+
+<TaskCheck
+  check="report"
+  explain="Everybody who was not there can now understand what happened. In a year, this report will also help you, because you will not remember the details."
+>
+
+The file `~/incident.md` has a text in all five parts. The timeline contains the time when the camera was started, and there are at least two causes and two changes.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>In `nano`, you save the file with `Ctrl+O` and Enter, and you leave the program with `Ctrl+X`.</Hint>
+<Hint>For the timeline, you need the start of the camera, the first alarm, the moment when you found the reason, and the moment when the display worked again. For the causes and the changes, you can use the sentences from the last step.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Compare your report with ours
+
+There is no single correct report. This is the one that we wrote after our own exercise.
+
+<Reveal label="Our report">
+
+**What happened.** A new service for pictures of the harbour blocked the API of gull. For almost seven minutes, the display in the harbour office showed no readings.
+
+**Effect.** The harbour office had no display from 09:00 to 09:07. No readings were lost, because the disk was not full yet.
+
+**Timeline**
+
+- 09:00 Tomas starts the service `camera`.
+- 09:00 First alarm: the page gets no reading.
+- 09:03 A restart of the API helps, but only for 15 seconds.
+- 09:04 Second alarm: 90% of the disk is used.
+- 09:06 `ss` shows that `camera` has a connection to the API.
+- 09:07 The camera is stopped, and the display works again.
+- 09:10 The pictures are deleted, and the camera is disabled. All four answers are OK.
+
+**Causes**
+
+- The camera keeps its connection to the API open, but it never sends a request.
+- The API can answer only one program at a time, and it waits without a limit.
+- The camera never deletes a picture, and nothing limits how much space it uses.
+- The new service was tested for the first time on the server that everybody needs.
+
+**What we change**
+
+- Amara adds a time limit of five seconds to the API this week.
+- Tomas changes the camera so that it closes its connection and deletes old pictures.
+- We test new services on another computer first, and not on the day of a storm.
+
+</Reveal>
+
+One important thing is missing in our report, and it concerns the watchman itself.
+
+<Quiz>
+
+During the storm, gull loses its power. What does the watchman tell you?
+
+<Option feedback="The program would have to run for this, but without power, nothing on gull runs.">It writes an alarm for the display</Option>
+<Option correct>Nothing, because it runs on gull itself</Option>
+<Option feedback="It cannot write anything any more after the power has failed, and it does not know this before.">It writes that the power has failed</Option>
+
+<Explain>
+
+A program that watches a server should run on a different computer. It should also send you a message, because nobody looks at a file all day. In real life, you use a finished program for this, and the last article of this course tells you where to begin.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- First help the people who need something now. Then protect what would be lost for ever. After that, look for the reason.
+- What has changed? `sudo journalctl -t sudo` shows which commands somebody has started with `sudo`.
+- `sudo ss -tnp` shows which program has a connection to a port. One silent program can block a simple server.
+- If a restart helps for only a short time, the reason is still there.
+- `stop` ends a service now, and `disable` keeps it off after a restart. Test it with a real restart.
+- A report describes what happened, with times, several causes and the changes that you plan. It does not blame anybody.
+- A program that watches a server should run on another computer.
+
+</Recap>
+
+This was the last project of the course. On your first day on gull, you used `cat` to read a short text. Today, you kept this server running on a difficult day, and you can explain how you did it.
+
+If you want to remove the exercise from gull, run `sudo ~/drill stop`. In the last article, you see where Linux runs today, and what you could learn next.
+
+</Step>
+
+</Lesson>

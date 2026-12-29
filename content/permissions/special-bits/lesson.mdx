@@ -1,0 +1,419 @@
+<Lesson machine>
+
+<Step>
+
+You can change your own password at any time. You type `passwd`, and you do not need `sudo` for it. But in the last lesson you saw that the passwords are in the file `/etc/shadow`, and that only `root` may write to this file.
+
+So how can `passwd` change it, when you start it as `learner`?
+
+<Try>Look at the permissions of both files, and compare them with the permissions that you know. One of the characters is new.</Try>
+
+```console
+learner@gull:~$ ls -l /etc/shadow /usr/bin/passwd
+-rw-r----- 1 root shadow    849 Dec 29 09:00 /etc/shadow
+-rwsr-xr-x 1 root root   123916 Mar 14  2025 /usr/bin/passwd
+```
+
+The owner of `/usr/bin/passwd` has an `s` in the place where you would expect an `x`. This letter means that the file has a special permission, which is called <Term def="A special permission of a program. The program runs with the rights of the owner of the file, no matter who starts it.">setuid</Term>. The name stands for "set user ID".
+
+Normally, a program runs with the rights of the user who starts it. A program with setuid runs with the rights of the user who **owns the file**. The file `/usr/bin/passwd` belongs to `root`, so `passwd` always runs with the rights of `root`, and it may write to `/etc/shadow`.
+
+This is safe only because the program is very careful. It checks who has started it, asks for the old password, and changes nothing except the password of this one user.
+
+There are three special permissions of this kind. In this lesson you learn what each of them does. You will use two of them to set up a directory for Amara and Tomas, in which they can work together.
+
+</Step>
+
+<Step>
+
+## Watching setuid at work
+
+`passwd` does not show you which rights it has. The `id` command does, so you can use a copy of it for an experiment.
+
+<Try>Copy `id` to the directory `/srv` and run the copy. Then switch on setuid with `chmod u+s`, and run the copy again. If `sudo` asks for your password, it is `gull-lab`.</Try>
+
+```console
+learner@gull:~$ sudo cp /usr/bin/id /srv/id
+learner@gull:~$ /srv/id
+uid=1000(learner) gid=1000(learner) groups=1000(learner),27(sudo)
+learner@gull:~$ sudo chmod u+s /srv/id
+learner@gull:~$ /srv/id
+uid=1000(learner) gid=1000(learner) euid=0(root) groups=1000(learner),27(sudo)
+```
+
+The copy belongs to `root`, because you created it with `sudo`. After `chmod u+s`, the output has a new part, `euid=0(root)`. Every process has two user IDs that matter here:
+
+- `uid` is the **real** user ID. It says who has started the program. This is still you.
+- `euid` is the **effective** user ID. It says whose rights the program has. The kernel uses this number when the program wants to open a file.
+
+For normal programs, the two numbers are the same, and then `id` prints only the first one.
+
+<Quiz>
+
+Suppose pat runs the same copy, `/srv/id`. Which numbers does it print for pat?
+
+<Option correct>`uid=1001(pat)` and `euid=0(root)`</Option>
+<Option feedback="The real user ID always says who has started the program, and this is pat here. A careful program such as passwd needs this information.">`uid=0(root)`, and no `euid`</Option>
+<Option feedback="The program runs with the rights of the user who owns the file. You switched on setuid, but the file belongs to root and not to you.">`uid=1001(pat)` and `euid=1000(learner)`</Option>
+
+<Explain>
+
+pat has started the program, so the real user ID is 1001. The effective user ID comes from the owner of the file, and this is `root`. You can test it with `sudo -u pat /srv/id`.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Who invented setuid?">
+
+Dennis Ritchie, who also created the programming language C, applied for a patent on this idea on 9 July 1973. The US patent 4,135,240 was granted on 16 January 1979. Its title is "Protection of data file contents", and this describes the purpose well: you may run the program that changes the file with the passwords, but you may not change the file yourself. {/* F-U19 */}
+
+</Reveal>
+
+<Reveal label="The same experiment with your own C program">
+
+In C, the functions `getuid` and `geteuid` return the two numbers. Save this program as `who.c` in your home directory:
+
+```c
+#include <stdio.h>
+#include <unistd.h>
+#include <fcntl.h>
+
+int main(void)
+{
+    printf("%d %d\n", getuid(), geteuid());
+    if (open("/etc/shadow", O_RDONLY) < 0)
+        perror("shadow");
+    else
+        puts("shadow is open");
+}
+```
+
+```console
+learner@gull:~$ gcc -o who who.c
+learner@gull:~$ ./who
+1000 1000
+shadow: Permission denied
+learner@gull:~$ sudo chown root who
+learner@gull:~$ sudo chmod u+s who
+learner@gull:~$ ./who
+1000 0
+shadow is open
+```
+
+The order of the last two changes is important. `chown` switches setuid off, so that nobody can prepare a program with setuid and then give it to `root`.
+
+A careful program gives the extra rights back as soon as it does not need them any more. For this it calls `seteuid(getuid())`. The shell `bash` does this by itself when it starts, so a copy of `bash` with setuid runs with your own rights, unless you start it with the option `-p`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The fourth digit
+
+You know the three digits of a number such as `755`. The special permissions have a digit of their own, which comes in front of them. You can see it with `stat`:
+
+```console
+learner@gull:~$ stat -c '%a %n' /srv/id
+4755 /srv/id
+```
+
+The digit is calculated in the same way as the others. You add up the numbers of the permissions that are switched on:
+
+| Number | Name | What it does |
+|---|---|---|
+| 4 | setuid | A program runs with the rights of the user who owns the file. |
+| 2 | setgid | A program runs with the rights of the group of the file. For directories it has another meaning, which is used much more often. |
+| 1 | sticky bit | In a directory, users can delete only their own files. |
+
+If no special permission is switched on, the digit is 0, and `stat` does not print it.
+
+<MachineAnswer compute="tmp-mode" kind="text" hint="Run stat -c %a /tmp in the terminal. The letter a after the percent sign stands for the permissions as a number." explain="In `1777`, the last three digits say that everybody may create files in `/tmp`. The 1 in front of them is the sticky bit. It protects the files of each user, and you will soon use it yourself. In `ls -ld /tmp` you see it as a `t` at the end: `drwxrwxrwt`.">
+
+All users of a Linux computer share the directory `/tmp` for their temporary files, so it needs a special permission too. Which four digits does `stat` print for `/tmp`?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Where setuid has no effect
+
+Setuid is useful, but also dangerous. If somebody could bring their own program with setuid onto a server, they would have the rights of `root` immediately. So there are places where the kernel ignores it.
+
+<Try>Make a second copy of `id` in `/tmp`, with the same owner and the same permissions, and run it.</Try>
+
+```console
+learner@gull:~$ sudo cp /usr/bin/id /tmp/id
+learner@gull:~$ sudo chmod u+s /tmp/id
+learner@gull:~$ ls -l /tmp/id
+-rwsr-xr-x 1 root root 54904 Dec 29 09:00 /tmp/id
+learner@gull:~$ /tmp/id
+uid=1000(learner) gid=1000(learner) groups=1000(learner),27(sudo)
+```
+
+The `s` is there, but there is no `euid=0(root)` in the output. The reason is not the file but the filesystem. `/tmp` is a separate filesystem, and it was mounted with its own options. The command `findmnt` shows them:
+
+```console
+learner@gull:~$ findmnt -T /tmp
+TARGET SOURCE FSTYPE OPTIONS
+/tmp   tmpfs  tmpfs  rw,nosuid,nodev,nr_inodes=1048576
+```
+
+The option `nosuid` tells the kernel to ignore setuid and setgid for all programs on this filesystem. USB sticks and other removable disks are usually mounted with this option too, because anybody can bring them.
+
+Setuid has no effect for scripts either. A script is run by another program, for example by `/bin/sh`. Between the moment when the kernel starts this program and the moment when the program opens the script, somebody could replace the script with a different one. This would be too dangerous, so Linux ignores the permission here.
+
+You do not need the two copies any more, and a program with setuid should never be left behind. Remove them:
+
+```bash
+sudo rm /srv/id /tmp/id
+```
+
+</Step>
+
+<Step>
+
+## Finding all programs with setuid
+
+Every program with setuid is a possible way to become `root`. So administrators check from time to time which of these programs are on a server. You can search for them with `find`, because it can test the permissions of a file:
+
+<CommandParts
+  parts={[
+    { text: "sudo find", label: "Search", note: "With `sudo`, `find` can also look into private directories." },
+    { text: "/usr/bin /usr/sbin /usr/local", label: "Where", note: "The directories to search. To check the whole system, write `/ -xdev`. The option `-xdev` keeps the search on this filesystem." },
+    { text: "-type f", label: "Type", note: "Only ordinary files." },
+    { text: "-perm -4000", label: "Permissions", note: "Only files with setuid. The minus sign in front of the number means \"at least these permissions\", so the other digits do not matter." },
+  ]}
+/>
+
+<Try>Run the search, and look at the list.</Try>
+
+```console
+learner@gull:~$ sudo find /usr/bin /usr/sbin /usr/local -type f -perm -4000
+/usr/bin/chfn
+/usr/bin/chsh
+/usr/bin/gpasswd
+/usr/bin/mount
+/usr/bin/newgrp
+/usr/bin/passwd
+/usr/bin/su
+/usr/bin/sudo
+/usr/bin/umount
+/usr/local/lib/catalogue
+```
+
+You know several of these names, and all of them do something for which a normal user needs the rights of `root`. But the last one is unusual. Programs that belong to Debian come in packages, and `dpkg -S` tells you which package a file comes from:
+
+```console
+learner@gull:~$ dpkg -S /usr/bin/passwd /usr/local/lib/catalogue
+passwd: /usr/bin/passwd
+dpkg-query: no path found matching pattern /usr/local/lib/catalogue
+```
+
+No package contains the file `catalogue`. So somebody has put it there by hand, and nobody has written down why. If you compare it with other programs, you find out that it is a copy of `find`. This is a serious problem, because `find` can start other programs, and here they would run as `root`.
+
+<TaskCheck lab="audit">
+
+Make the program `/usr/local/lib/catalogue` harmless: switch off its setuid permission. All other programs should stay as they are.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>You switched setuid on with `chmod u+s`. A minus sign takes a permission away.</Hint>
+
+<Hint>Run `sudo chmod u-s /usr/local/lib/catalogue`. The letter `u` stands for the owner, and `-s` switches setuid off. Never do this for all programs in `/usr/bin`, because then `sudo` would not work any more.</Hint>
+
+</Hints>
+
+<Reveal label="How to find out that it is a copy of find">
+
+The command `cmp` compares two files byte by byte. If it prints nothing, the files have the same contents:
+
+```console
+learner@gull:~$ sudo cmp /usr/bin/find /usr/local/lib/catalogue
+learner@gull:~$ 
+```
+
+You need `sudo` here, because only `root` may read the copy.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A shared directory, and its problem
+
+The second special permission is used for directories in which several people work together. On gull there is a directory `/srv/team`, which belongs to the group `devs`. Amara and Tomas are members of this group:
+
+```console
+learner@gull:~$ cd /srv/team
+learner@gull:/srv/team$ ls -ld .
+drwxrwxr-x 2 root devs 4096 Dec 29 09:00 .
+```
+
+The group has a `w`, so both of them can create files here. But look at what happens when Amara creates a file, and Tomas wants to write something into it.
+
+<Try>Create a file as `amara`, and then try to add a line to it as `tomas`.</Try>
+
+```console
+learner@gull:/srv/team$ sudo -u amara touch first
+learner@gull:/srv/team$ ls -l
+total 0
+-rw-rw-r-- 1 amara amara 0 Dec 29 09:00 first
+learner@gull:/srv/team$ echo gale | sudo -u tomas tee -a first
+tee: first: Permission denied
+gale
+```
+
+The members of the group of the file may write to it. But the file belongs to the group `amara`, and not to `devs`. This is what you learned about the main group: a new file gets the main group of the user who creates it. Tomas is not in the group `amara`, so Tomas may only read the file.
+
+Amara could run `chgrp devs first` after creating the file. But then both of them would have to remember this for every single file. It is better if the directory takes care of it.
+
+</Step>
+
+<Step>
+
+## Setgid: new files get the group of the directory
+
+For a directory, the special permission <Term def="For a directory, this special permission means that new files get the group of the directory, and not the main group of the user.">setgid</Term> changes this rule. If it is switched on, every new file in the directory gets **the group of the directory**. You switch it on with `chmod g+s`.
+
+The tool below shows your real directory. In the upper part you can switch the special permissions on and off, to see what they do and how the letters change. Your directory stays as it is until you run a command.
+
+<PermissionBits path="/srv/team" special people={["tomas", "amara", "learner"]} question={{ who: "tomas", what: "write" }} />
+
+<Try>Switch on setgid for the directory in the terminal, and watch the tool. Then create a file and a directory as `amara`.</Try>
+
+```console
+learner@gull:/srv/team$ sudo chmod g+s .
+learner@gull:/srv/team$ sudo -u amara touch second
+learner@gull:/srv/team$ sudo -u amara mkdir notes
+learner@gull:/srv/team$ ls -l
+total 4
+-rw-rw-r-- 1 amara amara    0 Dec 29 09:00 first
+drwxrwsr-x 2 amara devs  4096 Dec 29 09:00 notes
+-rw-rw-r-- 1 amara devs     0 Dec 29 09:00 second
+```
+
+Compare the three lines:
+
+- `second` belongs to the group `devs`, so Tomas can write to it now. You can test this with the `tee` command from the last step.
+- `notes` belongs to `devs` too, and it has an `s` itself. A new directory inherits setgid, so the rule also holds for everything that is created in it.
+- `first` still belongs to the group `amara`. Setgid changes only the group of new files.
+
+The umask is still used as before. Here it is `002`, so the group keeps its `w`. If Amara had the umask `022`, the file would belong to `devs`, but Tomas could still not write to it.
+
+</Step>
+
+<Step>
+
+## The sticky bit: only the owner can delete a file
+
+One problem is left. In the first lesson of this chapter you learned that the permissions of the **directory** decide who may delete a file in it. Both Amara and Tomas have a `w` for `/srv/team`. So Tomas could delete all of Amara's files, even those that Tomas cannot change.
+
+The third special permission prevents this. It is called the <Term def="A special permission of a directory. A file in it can be deleted or renamed only by the owner of the file, the owner of the directory, or root.">sticky bit</Term>. If it is switched on, a file in the directory can be deleted or renamed only by three users: the owner of the file, the owner of the directory, and `root`. You switch it on with `chmod +t`.
+
+<Try>Delete the file `first` as `tomas`. Then switch on the sticky bit, and try the same with the file `second`.</Try>
+
+```console
+learner@gull:/srv/team$ sudo -u tomas rm -f first
+learner@gull:/srv/team$ sudo chmod +t .
+learner@gull:/srv/team$ ls -ld .
+drwxrwsr-t 3 root devs 4096 Dec 29 09:00 .
+learner@gull:/srv/team$ sudo -u tomas rm -f second
+rm: cannot remove 'second': Operation not permitted
+```
+
+The `t` at the end of the permissions is the sticky bit. It is the same letter that you saw for `/tmp`.
+
+<Quiz>
+
+Now the directory has setgid and the sticky bit. The file `second` belongs to `amara` and to the group `devs`, and its permissions are `rw-rw-r--`. What can Tomas do with it?
+
+<Option feedback="The sticky bit protects the file only from being deleted or renamed. Tomas belongs to the group devs, and this group has a w for the file.">Only read it</Option>
+<Option correct>Change its contents, but not rename or delete it</Option>
+<Option feedback="Renaming a file is a change in the directory, just as deleting it. The sticky bit allows both only to the owner.">Change its contents and rename it, but not delete it</Option>
+
+<Explain>
+
+These are two different questions. The permissions of the file decide who may change its contents. The directory with its sticky bit decides who may change or remove its name.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Why there is sometimes a capital S or T">
+
+`ls` has only one character for two pieces of information, because the letters `s` and `t` are printed in the place of the `x`. So it uses the size of the letter:
+
+- A small `s` or `t` means that the special permission is switched on, and the `x` too.
+- A capital `S` or `T` means that the special permission is switched on, but the `x` is missing.
+
+A capital letter is usually a sign that something is wrong. For example, a program with `rwS` cannot be run by its owner, so setuid is of no use there. You can try this in the tool of the last step: take away the `x` of the group while setgid is switched on.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your turn: a directory for the charts
+
+Amara and Tomas draw charts of the wind for the harbour office. They ask you for a second shared directory, which works in the same way as `/srv/team`.
+
+<TaskCheck lab="charts">
+
+Create the directory `/srv/charts`, so that:
+
+- Amara and Tomas, who are in the group `devs`, can create files in it
+- new files belong to the group `devs`, so that both of them can work on them
+- nobody can delete the files of somebody else
+- all other users can list the directory and read the files, but cannot create anything
+
+</TaskCheck>
+
+For the test, the check creates a file as `amara` and a file as `tomas`, and removes them again. If you load this page again, everything outside your home directory is reset.
+
+<Hints>
+
+<Hint>Create the directory with `sudo mkdir /srv/charts`, and look at it with `ls -ld /srv/charts`. Compare the result with `ls -ld /srv/team`. The group is different, and some of the letters are too.</Hint>
+
+<Hint>The directory needs the group `devs`, a `w` for the group, setgid and the sticky bit. You can switch them on one after the other with letters, or all at once with a number of four digits.</Hint>
+
+<Hint>
+
+These three commands are enough. In the number `3775`, the 3 is the sum of 2 for setgid and 1 for the sticky bit. The digits `775` give everything to the owner and the group, and `r` and `x` to all others.
+
+```bash
+sudo mkdir -p /srv/charts
+sudo chgrp devs /srv/charts
+sudo chmod 3775 /srv/charts
+```
+
+</Hint>
+
+</Hints>
+
+<Recap>
+
+- Setuid (4, `u+s`): a program runs with the rights of its owner. `passwd` and `sudo` need this. Look for such programs with `find -perm -4000`.
+- Setgid (2, `g+s`): new files in the directory get the group of the directory.
+- The sticky bit (1, `+t`): in the directory, users can delete and rename only their own files.
+- `chmod 3775` with the right group makes a good shared directory.
+
+</Recap>
+
+<Reveal label="Optional: try this on your own Linux computer">
+
+Search for programs with setuid on your own computer, and ask the package manager where each of them comes from. On Debian and Ubuntu this is `dpkg -S`, and on Fedora it is `rpm -qf`. Only look at the list, and do not change the permissions of programs that belong to a package.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

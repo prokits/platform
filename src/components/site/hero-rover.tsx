@@ -49,8 +49,9 @@ export function HeroRover() {
       onReset={reset}
       controlColumns={1}
       controls={
-        // On a phone the values sit in a row under the two lines, so that the code fits without scrolling.
-        <div className="-my-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[clamp(0.6875rem,3.15vw,0.8125rem)] leading-[1.9] text-ink-2 sm:grid sm:grid-cols-[max-content_1fr] sm:gap-x-4 sm:text-[0.875rem]">
+        <div>
+          {/* On a phone the values sit in a row under the two lines, so that the code fits without scrolling. */}
+          <div className="-my-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[clamp(0.6875rem,3.15vw,0.8125rem)] leading-[1.9] text-ink-2 sm:grid sm:grid-cols-[max-content_1fr] sm:gap-x-4 sm:text-[0.875rem]">
           <p className="w-full sm:w-auto">
             <span className="text-ink">error</span> = angle_to(target) - robot.heading()
           </p>
@@ -62,6 +63,8 @@ export function HeroRover() {
             robot.drive(<span className="tabular font-semibold text-orange">{fmt(v, 2)}</span>, {GAIN} * <span className="text-ink">error</span>)
           </p>
           <Value className="bg-orange-soft text-orange">turn {fmt(w, 2)} rad/s</Value>
+          </div>
+          <p className="mt-2.5 text-[0.9375rem] leading-snug text-ink-2 text-pretty lg:min-h-[2.2rem]">Drag the blue dot, or click the floor, to send it somewhere else.</p>
         </div>
       }
     >

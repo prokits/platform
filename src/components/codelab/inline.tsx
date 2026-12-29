@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { WholeWords } from "@/components/lesson/inline-code";
 import { cn } from "@/lib/cn";
 import { keepUnits } from "@/lib/mdx/remark-keep-units.mjs";
 
@@ -21,7 +22,7 @@ export function CodeText({ text, boxed = false, inherit = false }: { text: strin
           <Fragment key={i}>{keepUnits(part)}</Fragment>
         ) : (
           <span key={i} className={cn("font-mono text-[0.92em] font-medium", boxed ? "rounded-xs bg-sunken px-1 py-px text-ink" : inherit ? "" : "text-ink-2")}>
-            {part}
+            <WholeWords text={part} />
           </span>
         ),
       )}

@@ -1,0 +1,452 @@
+<Lesson machine>
+
+<Step>
+
+The program `station-collect` asks the weather sensor for a new reading every ten seconds. You watched it at work in <See item="filesystem/devices-proc-sys" />. Today something seems to be wrong with it, so compare the last reading in today's file with the clock of gull.
+
+The readings use the time in UTC, which is the same everywhere in the world. The option `-u` tells `date` to show this time too.
+
+<Try>Print the last reading and the time. Wait for ten seconds, and then print the last reading again.</Try>
+
+```console
+learner@gull:~$ tail -n 1 /var/lib/station/readings/2026-12-29.csv
+2026-12-29T09:00:00Z,9.0,11.8,236,4.2,1008.9,1.0,ok
+learner@gull:~$ date -u
+Tue Dec 29 09:00:15 AM UTC 2026
+```
+
+The clock goes on, but no new reading arrives. Is the program still running? The command `pgrep` searches the names of all running programs. With the option `-a`, it prints the complete command line of each program that it finds, and not only its number:
+
+```console
+learner@gull:~$ pgrep -a station
+477 /usr/local/bin/station-api
+```
+
+Only `station-api` is running. This program answers questions about the readings. `station-collect` is not in the list, so it has ended, and nobody has noticed it.
+
+In this lesson you learn how to look at the programs that run on a computer, and how a new program is started. At the end you will know why nobody has started the collector again.
+
+</Step>
+
+<Step>
+
+## A program and a process
+
+A program is a file on the disk. For example, the shell is the file `/usr/bin/bash`. When somebody starts a program, the kernel creates a <Term def="One run of a program. If you start the same program twice, there are two processes.">process</Term>. A process is one run of a program. The kernel keeps a list of all processes, and for each of them it remembers, among other things:
+
+- its number, which is called the PID
+- its **parent**, which is the process that started it
+- the user that it runs as, because this decides what it may do
+- whether it is working or waiting at the moment
+- its current directory and the files that it has open
+
+You can start the same program several times. Your terminal shows you a shell at the moment. If you type `bash`, this shell starts another shell:
+
+```console
+learner@gull:~$ bash
+learner@gull:~$ ps
+  PID TTY          TIME CMD
+  525 ttyS0    00:00:01 bash
+  708 ttyS0    00:00:00 bash
+  711 ttyS0    00:00:00 ps
+learner@gull:~$ exit
+exit
+```
+
+Now there are two lines with `bash`. The program is the same, but these are two processes with two numbers. The command `exit` ends the second shell, and you are back in the first one.
+
+<Quiz>
+
+Amara and Tomas are logged in to a server at the same time, and both of them use the shell `bash`. What is true?
+
+<Option feedback="Nobody needs a copy of the program file. The kernel can start one file as often as you like.">There are two files with the program `bash`, one for each user</Option>
+<Option correct>There is one file with the program `bash`, and there are two processes</Option>
+<Option feedback="Each shell needs its own current directory and its own user, so they cannot share one process.">There is one process, and both users share it</Option>
+
+<Explain>
+
+The file `/usr/bin/bash` exists once. Each user has a process of their own, with its own number, its own user and its own current directory. So `cd` in the shell of amara changes nothing for tomas.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## A list of all processes
+
+On its own, `ps` lists only the processes that belong to you and to your terminal. With the option `-e`, which stands for "every", it lists the processes of all users. The option `-f` stands for "full" and adds more columns. The list has more than seventy lines, so send it into `less`.
+
+<Try>Run `ps -ef | less`. Look for your own shell near the end of the list, and leave `less` with `q`.</Try>
+
+<AnnotatedOutput
+  command="ps -ef"
+  output={`«uid:UID    »    «pid:PID»  «ppid:PPID» «c: C» «stime:STIME» «tty:TTY  »    «time:    TIME» «cmd:CMD   »
+[...]
+«uid:root   »    «pid:146»  «ppid:   2» «c: 0» «stime:08:59» «tty:?    »    «time:00:00:00» «cmd:[md]  »
+«uid:learner»    «pid:525»  «ppid: 504» «c:10» «stime:08:59» «tty:ttyS0»    «time:00:00:01» «cmd:-bash »
+«uid:learner»    «pid:687»  «ppid: 525» «c:99» «stime:09:00» «tty:ttyS0»    «time:00:00:00» «cmd:ps -ef»`}
+  parts={{
+    uid: { label: "User", note: "The user that the process runs as." },
+    pid: { label: "PID", note: "The number of the process." },
+    ppid: { label: "Parent", note: "The PID of the process that started it. The letters stand for parent process ID." },
+    c: { label: "Processor", note: "How much of the processor the process has used since it started, on average and in per cent." },
+    stime: { label: "Start", note: "When the process started. If this was not today, you see the date." },
+    tty: { label: "Terminal", note: "The terminal of the process. A question mark means that it has none, because it was not started by somebody at a prompt." },
+    time: { label: "Work time", note: "How long the processor has worked for this process." },
+    cmd: { label: "Command", note: "The command line of the process." },
+  }}
+/>
+
+Many lines have a name in square brackets, for example `[md]`. These are not programs from a file. They are parts of the kernel that do their work in the background, and you can ignore them. The hyphen in front of `-bash` means that this shell was started by a login.
+
+<MachineAnswer compute="parent" hint="Run ps -ef | grep station-api. Look for the line that ends in /usr/local/bin/station-api and does not contain /bin/sh. The PID is the second column, and the parent is the third one." explain="This number belongs to the line above it. There a shell, `/bin/sh`, runs the command `/usr/local/bin/station-api` for the user `pat`. At the end of this lesson you follow the parents further back.">
+
+Somebody or something has started `station-api`. Which PID does the parent of `station-api` have?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## How much memory and processor time?
+
+You will often see a second form, `ps aux`. It shows all processes too, but with other columns. The letters are three options: `a` stands for the processes of all users, `x` adds the processes that have no terminal, and `u` shows more details about each process.
+
+These options have no hyphen. The `ps` of Linux understands the options of two old families of Unix: those with a hyphen, such as `-ef`, and those of BSD without one, such as `aux`. {/* F-U60 */} You can use the form that you like better.
+
+The picture shows the columns that you do not know yet. The last three columns are left out here, because they are the same as before: the start, the work time and the command.
+
+<AnnotatedOutput
+  command="ps aux"
+  output={`USER       PID «cpu:%CPU» «mem:%MEM»  «vsz:  VSZ» «rss:  RSS» TTY      «stat:STAT»
+root         1 «cpu:11.0» «mem: 5.1»  «vsz:22060» «rss:11756» ?        «stat:Ss  »
+pat        477 «cpu: 0.0» «mem: 0.6»  «vsz: 2832» «rss: 1552» ?        «stat:S   »
+learner    525 «cpu: 9.9» «mem: 2.2»  «vsz:10344» «rss: 5148» ttyS0    «stat:Ss  »`}
+  parts={{
+    cpu: { label: "Processor", note: "How much of the processor the process has used since it started, in per cent." },
+    mem: { label: "Memory share", note: "How much of the memory of the computer the process uses, in per cent." },
+    vsz: { label: "Reserved", note: "How much memory the process has reserved, in kilobytes. Most programs never use a large part of this, so you can ignore this column for now." },
+    rss: { label: "Really used", note: "How much memory the process really uses at the moment, in kilobytes. This is the column to look at." },
+    stat: { label: "State", note: "Whether the process is working or waiting. The next step explains these letters." },
+  }}
+/>
+
+`ps` cuts off long command lines at the edge of the terminal. If you want to see all of a command, add the letters `ww`, as in `ps auxww`.
+
+<MachineAnswer compute="memory" unit="kB" tolerance={150} hint="Run ps aux | grep station-api and take the line of the program itself, without /bin/sh. RSS is the sixth column, directly in front of the question mark." explain="The program needs only about one and a half megabytes. A small program that is written in C often gets by with so little. If a server runs out of memory, you look for large numbers in this column.">
+
+How much memory does `station-api` really use at the moment?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## What the letters of the state mean
+
+The column `STAT` begins with a capital letter. It tells you what the process is doing:
+
+| Letter | What the process is doing |
+|---|---|
+| `S` | It sleeps, which means that it waits for something: for a key, for a network message, or for a certain time. |
+| `R` | It is running, or it is ready and waits for its turn on the processor. |
+| `T` | It has been stopped, for example with `Ctrl+Z`. It can continue later. |
+| `I` | It is a part of the kernel that has nothing to do. |
+| `D` | It waits inside the kernel, usually for a disk. |
+| `Z` | It has ended already, but its parent has not asked for the result yet. |
+
+After the capital letter there can be more signs. These are the most common ones:
+
+| Sign | What it means |
+|---|---|
+| `s` | The process is the first one of a session, for example the shell of a login. |
+| `+` | The process is using its terminal right now. |
+| `l` | The process does several things at the same time, in several threads. |
+| `<` or `N` | The process gets the processor before others (`<`) or after others (`N`). |
+
+You do not have to learn these tables. The manual page of `ps` has them too, under the heading "PROCESS STATE CODES". You learn more about sessions in <See item="processes/jobs-and-sessions" />, and about `D` and `Z` in <See item="processes/process-states" />.
+
+<Quiz>
+
+On a server, nearly all processes have the state `S` or `Ss`. Is this a problem?
+
+<Option feedback="A sleeping process has not failed. It continues as soon as the thing that it waits for happens.">Yes, these processes are stuck and should be started again</Option>
+<Option correct>No, they wait until there is something to do</Option>
+<Option feedback="A sleeping process keeps its memory, but it does not use the processor at all.">Yes, they use the processor without doing any work</Option>
+
+<Explain>
+
+Your shell, for example, sleeps until you press a key, and `station-api` sleeps until somebody asks it for a reading. A sleeping process does not use the processor. On a healthy computer, only a few processes are in the state `R` at any moment.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Finding one process by its name
+
+To find a single program, many people search the long list with `grep`. This works, but there is a small trap:
+
+```console
+learner@gull:~$ ps -ef | grep station
+pat        475   455 [...] /bin/sh -c [...]/station-api
+pat        477   475 [...] /usr/local/bin/station-api
+learner    690   525 [...] grep station
+```
+
+The last line is `grep` itself. It was running while `ps` made the list, and its own command line contains the word `station`. So a script that counts these lines would find one process too many. The command `pgrep` never lists itself. It has two useful options:
+
+- `pgrep -a station` compares the word with the **names** of the programs and prints their command lines. You used it in the first step.
+- `pgrep -af station` compares the word with the **complete command lines**. The option `-f` stands for "full". So this also finds the shell with the number 475, because the word is in its command line.
+
+If you know the exact name of a program, `pidof station-api` prints only its PID.
+
+When you have the PID, you can ask `ps` for this one process, and choose the columns yourself:
+
+<CommandParts
+  parts={[
+    { text: "ps", label: "Command" },
+    { text: "-o pid,ppid,etime,cmd", label: "Columns", note: "The columns that you want to see, with commas and without spaces between them. `etime` is the time since the process started, and `cmd` is the command line. You can also add `user`, `rss` or `stat`." },
+    { text: "-p 477", label: "Which one", note: "Only the process with this PID. If you write `-e` instead, you see all processes." },
+  ]}
+/>
+
+```console
+learner@gull:~$ ps -o pid,ppid,etime,cmd -p 477
+  PID  PPID     ELAPSED CMD
+  477   475       00:24 /usr/local/bin/station-api
+```
+
+</Step>
+
+<Step>
+
+## All processes together form a tree
+
+A process that is started by another one is called its <Term def="A process that was started by another process. The process that started it is its parent.">child</Term>. Every child can have children of its own, so all processes together form a tree. The picture below shows the part of this tree that leads to your shell. It follows your machine, and a new process appears in it after about a second.
+
+Each row is one process. The number is its PID, the letter at the end is its state, and the line on the left leads to its parent.
+
+<Try>Wait until the picture says "Live". Run `sleep 60 &` and watch where the new process appears. Then run `bash`, and `ps -o pid,ppid,cmd` in this second shell. Select the new rows in the picture and compare their parents.</Try>
+
+<ProcessTree root="shell" gate />
+
+The command `sleep 60` waits for 60 seconds and does nothing else. The sign `&` starts a command in the background, which means that the shell does not wait for it and gives you a new prompt immediately.
+
+`sleep` and the second `bash` have the same parent, because you started both of them from your first shell. But the `ps` that you ran in the second shell is a child of the second shell. Type `exit` once to go back to the first shell.
+
+</Step>
+
+<Step>
+
+## How the shell starts a program
+
+When you type `ls`, the shell starts the program `ls`, and it is still there afterwards to give you the next prompt. Linux does this in three steps:
+
+1. **Fork.** The shell asks the kernel for a copy of itself. Now there are two processes with the same program. The copy is the child, and it has a new PID.
+2. **Exec.** The child asks the kernel to replace its program with `ls`. The PID stays the same, but from now on the process runs `ls`.
+3. **Wait.** The parent, which is your shell, waits until the child has ended. Then the kernel gives it the exit status of the child, and the shell prints the next prompt.
+
+The video shows these steps for the shell with the PID 526. Its child gets the PID 709.
+
+<Video src="/media/video/linux-fork-exec.mp4" poster="/media/video/linux-fork-exec.jpg" caption="The shell runs ls and waits for its exit status. The video has no sound and takes 60 seconds." label="bash with the PID 526 makes a copy of itself, which gets the PID 709. The copy becomes ls, writes to file descriptor 1 and ends. The first bash receives the exit status 0 and prints the next prompt." />
+
+If you write `&` after a command, the shell leaves out the third step. This is why the prompt comes back immediately.
+
+<Reveal label="How much time does it take to start a program?">
+
+Copying a process and loading a program takes a little time. You can measure it. The program `/bin/true` does nothing and ends with the status 0. The shell also has a command `true` that is built in, so it needs no new process. These two lines run each of them fifty times:
+
+```console
+learner@gull:~$ time for i in {1..50}; do /bin/true; done
+
+real	0m0.927s
+[...]
+learner@gull:~$ time for i in {1..50}; do true; done
+
+real	0m0.008s
+[...]
+```
+
+Fifty new processes took nearly a second on gull, which is a slow computer. Without new processes it took less than a hundredth of a second. You will need this when you write scripts with loops in the next chapter.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Watching these steps with `strace`
+
+You can see the same steps on gull. In <See item="filesystem/devices-proc-sys" /> you used `strace` to watch the system calls of a program. The option `-f` also follows the children of the program, and `-o trace` writes the result into the file `trace`.
+
+<Try>Run the command below, and then print the file with `cat trace`.</Try>
+
+```bash
+strace -f -o trace -e trace=clone,execve,wait4 \
+  bash -c 'ls /etc/station; true'
+```
+
+The backslash at the end of the first line means that the command continues on the next line. `bash -c` starts a shell that runs the text between the quotes and then ends. These are the important lines. Each one begins with the PID of the process that made the call:
+
+<AnnotatedOutput
+  prompt="$"
+  command="cat trace"
+  output={`[...]
+«fork:685   clone([...]) = 686»
+«wait:685   wait4(-1, [...]»
+«exec:686   execve("/usr/bin/ls", [...]) = 0»
+«end:686   +++ exited with 0 +++»
+«back:685   <... wait4 resumed>[...] = 686»`}
+  parts={{
+    fork: { label: "Fork", note: "The shell asks for a copy of itself. The system call is called `clone` here. The answer 686 is the PID of the new child." },
+    wait: { label: "Wait", note: "The shell waits until its child has ended." },
+    exec: { label: "Exec", note: "The child replaces its program with `ls`. It keeps the PID 686." },
+    end: { label: "End", note: "`ls` has printed its list and ends with the exit status 0." },
+    back: { label: "Shell goes on", note: "The kernel tells the shell that the child 686 has ended." },
+  }}
+/>
+
+<Reveal label="Exec without a fork">
+
+The shell has a command `exec`, which replaces the shell itself. In the next example, the second shell prints its PID and then becomes the program `ps`. The option `-p $$` asks for the PID of this shell:
+
+```console
+learner@gull:~$ bash -c 'echo $$; exec ps -o pid,cmd -p $$'
+689
+  PID CMD
+  689 ps -o pid,cmd -p 689
+```
+
+The number is the same, but the program is now `ps`. If you type `exec ls` at your prompt, your shell becomes `ls`, and when `ls` ends, you are logged out.
+
+You can also leave out `; true` in the command with `strace`. Then there is no `clone` in the trace. The shell notices that nothing is left to do after `ls`, so it does not make a copy and becomes `ls` itself.
+
+</Reveal>
+
+<Reveal label="The same in a program of your own">
+
+This is how fork, exec and wait look in the language C. Save the text as `child.c`, and run `gcc child.c -o child && ./child`.
+
+```c
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/wait.h>
+int main(void) {
+    int n = fork();
+    printf("fork gave me %d\n", n);
+    if (n == 0)
+        execlp("ls", "ls",
+               "/etc/station", NULL);
+    if (n > 0) wait(NULL);
+    return n < 1;
+}
+```
+
+After `fork` there are two processes, so the line "fork gave me" appears twice. The child gets the number 0 and becomes `ls`. The parent gets the PID of the child and waits.
+
+`fork` is one of the oldest parts of Unix. On its first computer, the PDP-7, it took only 27 lines of assembly code. {/* F-U17 F-U37 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A child gets a copy, and not the original
+
+When a process is copied, the child gets a copy of many things: the current directory, the open files, and also the <Term def="A list of names with values that every process has. A child gets a copy of the list of its parent.">environment</Term>. The environment is a list of names with values. You will use it a lot in the next chapter. Here you only need three small things:
+
+- `n=1` gives the name `n` the value 1. Such a name is called a variable.
+- `export n` puts the variable into the environment, so that the children of the shell receive it.
+- `echo $n` prints the value.
+
+<Quiz>
+
+You run these three lines, one after the other. The second line starts a second shell, which changes the value to 2 and ends. What does the last line print?
+
+```bash
+n=1; export n
+bash -c 'n=2'
+echo $n
+```
+
+<Option feedback="export gives a copy to the second shell. The second shell changes its own copy, and your shell does not notice it.">`2`, because `n` was exported and the second shell changed it</Option>
+<Option feedback="The variables of the second shell disappear when it ends. But your shell still has its own variable.">Nothing, because the second shell has ended</Option>
+<Option correct>`1`, because the second shell changed only its own copy</Option>
+
+<Explain>
+
+Run the three lines and check it. A child can never change the variables or the current directory of its parent. This is also the reason why `cd` has to be built into the shell, as you saw in <See item="filesystem/the-tree" />. A separate program could change only its own directory.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Who started the programs of the station?
+
+Now back to the question from the beginning. The command `pstree` draws the tree in the terminal. The option `-s` shows all the parents of a process, and `-p` adds the numbers. The shell runs the command between `$(` and `)` first, and puts its output in this place:
+
+```console
+learner@gull:~$ pstree -sp $(pidof station-api)
+systemd(1)───cron(444)───cron(455)───sh(475)───station-api(477)
+```
+
+Read it from left to right. `systemd` is the first process, which the kernel starts when the computer starts. In the picture of the tree it was called `init`, because the kernel starts it with this older name. `systemd` started `cron`, a program that runs commands at fixed times. `cron` made a copy of itself, and this copy started a shell with the command of pat. You can print the list of pat's commands with `crontab -l`. It belongs to another user, so you need `sudo`:
+
+```console
+learner@gull:~$ sudo crontab -u pat -l
+@reboot /usr/local/bin/station-collect
+@reboot /usr/local/bin/station-api
+5 0 * * * /usr/local/bin/station-collect --archive
+```
+
+The word `@reboot` means: run this command once, when the computer starts. You can ignore the last line, which puts old readings into an archive at night.
+
+<Quiz>
+
+Why has nobody started the collector again?
+
+<Option feedback="The collector was started, because there are readings from this morning. It ended later.">Because it was never started today</Option>
+<Option correct>Because `cron` starts it only once, when the computer starts</Option>
+<Option feedback="Both programs have a line of their own in the list of pat. The parent of station-api is a shell, and not the collector.">Because `station-api` should have started it</Option>
+
+<Explain>
+
+After the start, `cron` does not look after the program any more. If it ends, nobody notices. In <See item="processes/jobs-and-sessions" /> you start the collector again yourself, and in <See item="systemd/writing-a-service" /> you make sure that this happens automatically.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A process is one run of a program. It has a number, the PID, and a parent.
+- `ps -ef` and `ps aux` list all processes. `ps -o` lets you choose the columns, and `pgrep -a` finds a process by its name.
+- The state `S` means that a process waits. This is normal.
+- The shell starts a program in three steps: fork, exec and wait. The child gets a copy of the environment and of the current directory.
+- `pstree -sp PID` shows who started a process.
+
+</Recap>
+
+<Reveal label="Optional: try this on your own Linux computer">
+
+Run `ps -o pid,ppid,cmd` and `pstree -sp $$`. If you use a terminal window on a desktop, the terminal program is one of the parents of your shell. Then log in to another computer with `ssh` and run `pstree -sp $$` there. What is different?
+
+</Reveal>
+
+</Step>
+
+</Lesson>

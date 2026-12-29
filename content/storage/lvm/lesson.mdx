@@ -1,0 +1,513 @@
+<Lesson machine>
+
+<Step>
+
+In <See item="storage/filesystems-and-mounts" /> you gave the monthly archives a partition of their own, `sdb1`. It has 128 MB, and this is enough for the archives. But in <See item="backups/tar-and-rsync" /> you will store backups in `/srv/archive` too, and then you need about 400 MB. So this filesystem has to grow.
+
+In this lesson you also use the partition `sdb2` from the last lesson. If `lsblk /dev/sdb` does not show it, create it now:
+
+```bash
+echo 'size=384M, name=pool' |
+  sudo sfdisk --append --no-reread --force /dev/sdb
+sudo partx -u /dev/sdb
+```
+
+First find out where the two partitions are on the disk. With the option `-l`, `sfdisk` only prints the table and does not change it. With `-o` you choose the columns:
+
+```console
+learner@gull:~$ sudo sfdisk -l -o Device,Start,End,Size /dev/sdb
+[...]
+/dev/sdb1    2048  264191  128M
+/dev/sdb2  264192 1050623  384M
+```
+
+The numbers in the middle are the first and the last sector of each partition. `sdb1` ends with the sector 264191, and the next sector already belongs to `sdb2`. There are 512 MB of free space on this disk, but they are behind `sdb2`.
+
+<Quiz>
+
+With the things that you know so far, how could you get 400 MB for `/srv/archive`?
+
+<Option feedback="The second mount would cover the first one. You would see the contents of one filesystem only, and the space of the two would not be added together.">Mount `sdb2` at `/srv/archive` as well, and use both</Option>
+<Option correct>Copy everything to a larger partition, and mount this one instead</Option>
+<Option feedback="A partition has only one first sector and one last sector. It cannot end somewhere and continue behind the next partition.">Give `sdb1` some of the free sectors at the end of the disk</Option>
+
+<Explain>
+
+This works, but you would have to do it again each time the space is not enough. The Logical Volume Manager, or LVM, has a better solution. It takes pieces from several partitions and combines them, so that they look like one large block device. In this lesson you move the archive one last time. After that, it can grow without being moved.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="If lsblk shows a volume data-archive already">
+
+Then you have worked on this lesson before, and your archive is already in a logical volume. Do not create it a second time. Continue with the step at which you stopped.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The three layers of LVM
+
+LVM has three layers, and each one uses the layer below it:
+
+1. A <Term def="A partition or a whole disk that LVM is allowed to use. It is created with pvcreate.">physical volume</Term> is a partition or a whole disk that you give to LVM.
+2. A <Term def="The combined space of one or more physical volumes. LVM divides it into extents of the same size.">volume group</Term> combines the space of one or more physical volumes. LVM divides this space into pieces of 4 MB. They are called extents, but they have nothing to do with the extents of ext4.
+3. A <Term def="A block device that LVM builds from extents of a volume group. You use it like a partition.">logical volume</Term> is a block device that is built from extents of a group. You use it like a partition.
+
+There is one command for each layer. The last one creates a volume with the name (`-n`) `archive` and the size (`-L`) 100 MB in the group `data`:
+
+```bash
+sudo umount /srv/pool
+sudo pvcreate /dev/sdb2
+sudo vgcreate data /dev/sdb2
+sudo lvcreate -n archive -L 100M data
+```
+
+If nothing is mounted at `/srv/pool`, you can ignore the error of `umount`. If `pvcreate` finds the old Btrfs filesystem, it asks `Wipe it?`. Answer with `y`, because this filesystem contains only copies.
+
+<DiskMap disk="sdb" />
+
+The command `vgs` shows the volume groups:
+
+<AnnotatedOutput
+  command="sudo vgs"
+  output={`  VG   #PV #LV #SN Attr   VSize   VFree
+    «vg:data»   «pv:1»   «lv:1»   0 wz--n- «size:380.00m» «free:280.00m»`}
+  parts={{
+    vg: { label: "Group", note: "The name of the volume group." },
+    pv: { label: "Physical", note: "How many physical volumes belong to the group." },
+    lv: { label: "Logical", note: "How many logical volumes it contains. You can ignore the next two columns for now." },
+    size: { label: "Size", note: "All the space of the group. The partition has 384 MB, but LVM uses the first MB for its own information, and the last 3 MB are too small for an extent." },
+    free: { label: "Free", note: "The space that does not belong to any logical volume yet." },
+  }}
+/>
+
+<MachineAnswer compute="free" unit="MB" hint="Run `sudo vgs`, and look at the last column, `VFree`. Write only the number." explain="All later changes use this free space. You can create more volumes with it, or make the volume `archive` larger.">
+
+How much free space does your group `data` still have?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Copying the archive to the volume
+
+The new volume has the name `/dev/data/archive`, which consists of the group and the volume. It is empty like a new partition, so it needs a filesystem first. Then you mount it at `/mnt`, a directory for mounts that are needed only for a short time, and copy the archive to it:
+
+```bash
+sudo mkfs.ext4 -L archive /dev/data/archive
+sudo mount /dev/data/archive /mnt
+sudo cp -a /srv/archive/. /mnt/
+sudo diff -r /srv/archive /mnt
+sudo umount /mnt
+```
+
+- **`/srv/archive/.`** has a dot at the end. This dot stands for the directory itself, so `cp -a` copies everything that is in it, and also its owner and its permissions. This is important, because the archive job runs as `station` and has to create files there.
+- **`diff -r`** compares two directories with everything that they contain. The `r` stands for "recursive". If the two directories are the same, `diff` prints nothing.
+- **`umount`** returns only when all the data have been written to the disk.
+
+<Try>Run the commands one after the other. Continue with the next step only if `diff` has printed nothing.</Try>
+
+During all this, the old filesystem was still mounted at `/srv/archive`, and every program could read the archives as usual. You have not deleted or replaced anything yet.
+
+</Step>
+
+<Step>
+
+## Switching to the new filesystem
+
+Two things have to change now: the line in `/etc/fstab`, which is used at the next start, and the mount itself.
+
+In `/etc/fstab` you used the UUID until now, because the kernel can give the name `/dev/sdb1` to a different partition at the next start. The name `/dev/data/archive` does not have this problem. LVM stores the names of the group and the volume on the disk, so they stay the same.
+
+Make a copy of the file, and then open it:
+
+```bash
+sudo cp /etc/fstab /etc/fstab.old
+sudoedit /etc/fstab
+```
+
+In the line for `/srv/archive`, replace the first field, `UUID=…`, with the name of the volume. Do not change the line for `/`. The new line should look like this:
+
+```text
+/dev/data/archive /srv/archive ext4 defaults,nofail 0 2
+```
+
+Then test the line, and mount the new filesystem in place of the old one:
+
+```bash
+sudo systemctl daemon-reload
+sudo findmnt --verify
+sudo umount /srv/archive
+sudo mount /srv/archive
+findmnt /srv/archive
+```
+
+In the last line, `findmnt` should show `/dev/mapper/data-archive`. This is a second name for the same volume. The links in the directory of the readings contain only the path `/srv/archive`, so they do not have to change.
+
+<Quiz>
+
+Suppose that the power had failed while you were moving the archive. At which moment would gull have lost data?
+
+<Option feedback="cp only reads the old filesystem and does not change it. At the next start, gull would mount the old filesystem again, because fstab still contained the old line.">While `cp` was running</Option>
+<Option feedback="At the next start, gull would mount the new volume. You had already compared its contents with diff, so everything would be there.">After you had changed `/etc/fstab`, but before `mount`</Option>
+<Option feedback="This would be a danger if the copies were only in memory. But umount /mnt returns only when everything is on the disk.">Shortly after the last `mount`</Option>
+<Option correct>At no moment</Option>
+
+<Explain>
+
+The old filesystem in `sdb1` still contains all the archives. This is a good rule for each move: copy, compare, switch, and delete the old data only when the new place is in use.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Making the volume larger while it is in use
+
+Nobody uses the old filesystem in `sdb1` any more, so you can give this partition to the group. The command `vgextend` makes a physical volume from it and adds it to the group:
+
+```bash
+sudo vgextend data /dev/sdb1
+```
+
+It finds the old filesystem and asks whether it should delete it. Look once more at `findmnt /srv/archive` before you answer. If it shows `/dev/mapper/data-archive`, the archive is in the volume, and you can answer with `y`.
+
+Now you can make the volume larger:
+
+<CommandParts
+  parts={[
+    { text: "sudo lvextend", label: "Command", note: "Adds extents to a logical volume." },
+    { text: "-L +80M", label: "Size", note: "Makes the volume 80 MB larger. Without the plus sign, this would be the new size." },
+    { text: "data/archive", label: "Volume", note: "The group and the name of the volume." },
+    { text: "/dev/sdb1", label: "From", note: "LVM should take the new extents from this partition. If you leave this out, LVM chooses the place itself." },
+  ]}
+/>
+
+<Try>Run both commands, and then look at `lsblk /dev/sdb`. The volume `data-archive` appears twice now, once below each partition.</Try>
+
+<Quiz>
+
+`lvextend` prints `successfully resized`, and `/srv/archive` was mounted all the time. Make a guess, and then check it: which size does `df -h /srv/archive` show now?
+
+<Option feedback="This is the size of the volume, and lsblk shows it. But df shows the size of the filesystem.">About 180 MB</Option>
+<Option correct>About 90 MB, as before</Option>
+<Option feedback="A new mount does not help. mount reads the size of the filesystem from the superblock, and nobody has changed the superblock yet.">About 90 MB until you mount it again, and then 180 MB</Option>
+
+<Explain>
+
+`mkfs` has written the number of blocks into the superblock, and `lvextend` does not change this number. The command `resize2fs` does this, and the filesystem can stay mounted:
+
+```console
+learner@gull:~$ sudo resize2fs /dev/data/archive
+[...]
+The filesystem on /dev/data/archive is now 184320 (1k) blocks long.
+learner@gull:~$ df -h /srv/archive
+Filesystem                Size  Used Avail Use% Mounted on
+/dev/mapper/data-archive  164M   18M  136M  12% /srv/archive
+```
+
+`df` shows a little less than 180 MB, because ext4 needs some space for its own structures. With the option `-r`, `lvextend` runs `resize2fs` for you.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How the kernel finds a sector of the volume
+
+Your volume is now stored in two partitions, but ext4 does not know this. It sees one block device whose sectors are numbered from 0.
+
+<DiskMap disk="sdb" stack />
+
+A part of the kernel, the device mapper, translates these numbers. It has a table for each volume, and `dmsetup table` prints it. Your volume has two lines, one for each partition:
+
+<AnnotatedOutput
+  command="sudo dmsetup table"
+  output={`data-archive: 0 204800 linear 8:18 2048
+data-archive: «from:204800» «length:163840» «how:linear» «device:8:17» «start:2048»`}
+  parts={{
+    from: { label: "From", note: "The first sector of the volume that this line describes." },
+    length: { label: "Length", note: "The number of sectors. 163840 sectors of 512 bytes are 80 MB." },
+    how: { label: "Method", note: "The sectors are stored one after the other, in the same order." },
+    device: { label: "Device", note: "The number of the partition, as in the column `MAJ:MIN` of `lsblk`. 8:17 is `sdb1`, and 8:18 is `sdb2`." },
+    start: { label: "Start", note: "The sector of the partition where this piece begins. The sectors before it contain the information of LVM." },
+  }}
+/>
+
+For example, ext4 wants to read the sector 204805 of the volume. The second line describes this sector. It is the sixth one in this piece, so the kernel calculates 204805 - 204800 + 2048, and reads the sector 2053 of `sdb1`.
+
+The LVM commands only write this table, and then they end. Afterwards, the kernel does all the work.
+
+<MachineAnswer compute="faulty" kind="text" hint="Find the line that describes the sector 250000. The first line describes the sectors from 0 to 204799, and the second line those from 204800. Then look for the device number of this line in the output of `lsblk`." explain="If you still have the two lines from this step, the second line describes this sector, so it is in `sdb1`. On a real server the two partitions would be on different disks, and now you would know which disk to replace.">
+
+Imagine that the kernel reports a read error in the sector 250000 of the volume. On which partition is this sector? Use your own table.
+
+</MachineAnswer>
+
+<Reveal label="Checking the table on the disk">
+
+The first line says that the volume begins at the sector 2048 of `sdb2`. So the ext4 filesystem has to begin there too. With the option `-O`, `blkid` looks for a filesystem at any byte that you choose:
+
+```console
+learner@gull:~$ sudo blkid -p -O $((2048 * 512)) /dev/sdb2
+/dev/sdb2: LABEL="archive" UUID="0bd7135a-576b-48fd-a8da-fc3201b54bca" [...]
+```
+
+</Reveal>
+
+<Reveal label="Where the table comes from after a restart">
+
+The table of the kernel is only in memory. But LVM stores a description of the group in the first MB of each physical volume, and this description is ordinary text:
+
+```console
+learner@gull:~$ sudo head -c 1M /dev/sdb2 | strings | less
+[...]
+extent_size = 8192
+[...]
+pe_start = 2048
+pe_count = 95
+[...]
+start_extent = 0
+extent_count = 25
+[...]
+```
+
+When gull starts, LVM reads this description and gives the table to the kernel. It does not matter whether the disk has a different name on that day.
+
+Other programs use the device mapper too. For example, `cryptsetup` encrypts a disk with it. Its table contains the method `crypt` in place of `linear`.
+
+Heinz Mauelshagen wrote the first LVM for Linux in 1998. He followed the model of HP-UX, a Unix of the company HP. {/* F-A60 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Moving the data away from a disk that is failing
+
+Suppose that `sdb1` was a separate disk, and the kernel reported more and more read errors from it. With LVM you can empty this disk while the archive is in use. The command `pvmove` moves all extents of a physical volume to free extents in the rest of the group:
+
+```bash
+sudo pvmove -i 1 /dev/sdb1
+```
+
+With `-i 1`, `pvmove` checks every second whether it has finished. Without this option it checks only every 15 seconds, so you would wait longer than necessary.
+
+<Quiz>
+
+`/srv/archive` was mounted during the whole time. What had to change so that programs find the files in the new place?
+
+<Option feedback="The line contains the name of the volume, and this name is still right. Only the place where the volume is stored has changed.">The line in `/etc/fstab`</Option>
+<Option feedback="The extents in an inode contain block numbers of the filesystem. They are counted from the beginning of the volume, so they are still right.">The extents in the inodes of the files</Option>
+<Option correct>Only the table of the kernel</Option>
+<Option feedback="The filesystem was never unmounted. A program that was reading a file did not notice anything.">The mount, because LVM unmounts the filesystem for a moment</Option>
+
+<Explain>
+
+`dmsetup table` shows only one line now, because everything is in `sdb2` again:
+
+```console
+learner@gull:~$ sudo dmsetup table
+data-archive: 0 368640 linear 8:18 2048
+```
+
+To change the table, the kernel lets the programs wait for a moment, uses the new table, and then lets them continue. If the power fails while `pvmove` is working, no data are lost. After the restart, `sudo pvmove` without the name of a disk continues the work.
+
+</Explain>
+
+</Quiz>
+
+`sdb1` is empty now. Remove it from the group with `vgreduce`. After this, you could take a real disk out of the server:
+
+```bash
+sudo vgreduce data /dev/sdb1
+```
+
+</Step>
+
+<Step>
+
+## Going back to an older state with a snapshot
+
+LVM can make snapshots too, and it does not matter which filesystem is in the volume. A snapshot is a logical volume of its own:
+
+<CommandParts
+  parts={[
+    { text: "sudo lvcreate", label: "Command", note: "The command that also creates ordinary volumes." },
+    { text: "-s", label: "Snapshot", note: "Creates a snapshot of a volume that exists already." },
+    { text: "-n before", label: "Name", note: "The snapshot appears as `/dev/data/before`." },
+    { text: "-L 40M", label: "Space", note: "Free space of the group in which LVM stores the old contents of changed blocks." },
+    { text: "data/archive", label: "Volume", note: "The volume that you want to keep in its present state." },
+  ]}
+/>
+
+Btrfs writes a change to a new place and does not touch the old block. LVM does the opposite. Before a block of the volume is overwritten for the first time, the kernel copies its old contents into the space of the snapshot.
+
+<Try>Create the snapshot with this command. Then delete an archive, as if this was a mistake, and compare the two directories:</Try>
+
+```bash
+sudo rm /srv/archive/2025-12.csv.gz
+sudo mount -o ro /dev/data/before /mnt
+ls /srv/archive /mnt
+```
+
+The snapshot still contains the file. You could copy it back, as in the last lesson. But you can also bring the whole volume back to its old state with `lvconvert --merge`. All changes since the snapshot are then lost, and the snapshot disappears. The filesystem has to be unmounted for this:
+
+```bash
+sudo umount /mnt /srv/archive
+sudo lvconvert --merge -i 1 data/before
+sudo mount /srv/archive
+ls /srv/archive
+```
+
+</Step>
+
+<Step>
+
+## When the space of a snapshot is full
+
+The snapshot `before` had 40 MB for the old contents of changed blocks. You can see with `sudo lvs` how much of this space is in use. The column `Data%` shows it in percent.
+
+<Quiz>
+
+Suppose that you forget to delete such a snapshot. In the next weeks, 60 MB of the archive change. What happens?
+
+<Option feedback="Then a forgotten snapshot could stop the whole server. The kernel protects your new data and gives up the snapshot.">When the 40 MB are full, nobody can write to the archive any more</Option>
+<Option feedback="LVM can do this if you change the setting snapshot_autoextend_threshold in /etc/lvm/lvm.conf. But it does not do it by default.">LVM gives the snapshot more space from the group</Option>
+<Option correct>The snapshot cannot be used any more, and the archive continues to work</Option>
+<Option feedback="Then the snapshot would be a mixture of old and new blocks, and no filesystem could use it. So LVM gives up the whole snapshot.">The snapshot loses its oldest blocks, and keeps the others</Option>
+
+<Explain>
+
+This is an example with a very small snapshot of 4 MB, after 20 MB had been written to the archive:
+
+```console
+learner@gull:~$ sudo lvs -o name,attr,data_percent
+  LV      Attr       Data%
+  archive owi-aos---
+  tiny    swi-I-s--- 100.00
+learner@gull:~$ sudo mount /dev/data/tiny /mnt
+[...]
+mount: /mnt: can't read superblock on /dev/mapper/data-tiny.
+[...]
+```
+
+The space is full, and the capital `I` in the second column stands for "invalid".
+
+</Explain>
+
+</Quiz>
+
+This is a good way to use snapshots of LVM:
+
+- Create the snapshot directly before a risky change, for example before a large update.
+- Look at `Data%` from time to time while the snapshot exists.
+- Delete it as soon as you know that everything works. The command for this is `sudo lvremove data/before`.
+
+A snapshot is not a backup. It contains only the old blocks, and it needs the volume for all the others. If the disk fails, both are lost.
+
+<Reveal label="Snapshots that do not need a fixed size">
+
+LVM also has thin pools. Several volumes and their snapshots share the space of such a pool, and a block takes space only when something is written to it. So you do not have to choose a size for a snapshot. But then you have to make sure that the pool itself never gets full. The manual page `man lvmthin` describes them.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your turn: 400 MB for the archive
+
+At the moment, the archive is only in `sdb2`, and the volume has 180 MB. Imagine that you have replaced the failing disk, and that `sdb1` is the new one. Now the archive should get the space that it needs for the backups.
+
+<TaskCheck lab="archive">
+
+1. Add `/dev/sdb1` to the volume group `data` again.
+2. Make the volume `archive` and the filesystem in it larger. Both should have at least 400 MB.
+3. Check the result with `df -h /srv/archive`.
+
+The check also looks at the rest of your work in this lesson: the line in `/etc/fstab`, the 13 archives, and the archive job. It starts the archive job once.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>`sudo vgs` shows how much free space the group has, and `sudo lvs` shows the size of the volume. Remember that the volume and the filesystem each have their own size.</Hint>
+
+<Hint>You have used both commands in this lesson: `vgextend` adds a partition to a group, and `lvextend` makes a volume larger. With the option `-r`, `lvextend` makes the filesystem larger too. If LVM refuses to change the size, look with `sudo lvs` whether the snapshot `before` still exists. Merge it as in the step about snapshots, so that the deleted archive comes back.</Hint>
+
+<Hint>
+
+These are the two commands. In the second one there is no plus sign, so 420 MB is the new size:
+
+```bash
+sudo vgextend data /dev/sdb1
+sudo lvextend -r -L 420M data/archive
+```
+
+If something has gone wrong and you cannot repair it, reload the page. Then the second disk is empty again, and gull puts the archives back on `sdb1`. You can start with the first step again.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Why it is harder to make a volume smaller
+
+<Quiz>
+
+A volume has 100 MB, and its ext4 filesystem uses all of it. Somebody runs `lvreduce --fs ignore -L 40M`, which removes the last 60 MB of the volume. What happens at the next `mount`?
+
+<Option feedback="mount does not look at the files. It reads the superblock first, and there it finds a problem.">It works, but the files at the end are missing</Option>
+<Option correct>The filesystem cannot be mounted</Option>
+<Option feedback="ext4 did not notice when its volume became larger, and it does not notice this change either. Only resize2fs can move the files.">It works, because ext4 sees the new size and moves its files</Option>
+
+<Explain>
+
+The kernel explains the reason in `dmesg`:
+
+```console
+EXT4-fs (dm-1): bad geometry: block count 102400 exceeds size of device (40960 blocks)
+```
+
+The superblock still says that the filesystem has 102400 blocks, but the volume has only 40960 blocks now.
+
+</Explain>
+
+</Quiz>
+
+This mistake does not happen easily. Without `--fs ignore`, `lvreduce` finds the filesystem and refuses to work. And with `-r` it does everything in the right order: it unmounts the filesystem, checks it, makes it smaller, then makes the volume smaller, and mounts it again. With XFS this is not possible, because an XFS filesystem cannot shrink. {/* F-A58 */}
+
+So do not give all the space to your volumes at the beginning. Start with small volumes, and leave the rest free in the group. Later you can give it to the volume that needs it.
+
+<Recap>
+
+- LVM has three layers: physical volumes, a volume group, and logical volumes. A logical volume can use extents from several partitions or disks.
+- For the kernel, a volume is a table that says where each part of it is stored. The LVM commands write this table.
+- A volume and its filesystem each have their own size. `lvextend -r` changes both.
+- `pvmove` empties a disk while its data are in use.
+- A snapshot lets you go back to an older state. Use it only for a short time, because it is lost when its space is full.
+
+</Recap>
+
+The archive is stored in two partitions now. On a real server, these would usually be two different disks. What happens to the files if one of the two disks fails? <See item="storage/raid" start /> begins with this question.
+
+</Step>
+
+</Lesson>

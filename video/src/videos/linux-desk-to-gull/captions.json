@@ -1,0 +1,100 @@
+[
+  {
+    "text": "How does desk reach port 80 on gull?",
+    "startMs": 0,
+    "endMs": 5000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "First, desk checks its routing table.\nIt can reach gull directly.",
+    "startMs": 5000,
+    "endMs": 11000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "ARP asks everyone on the local network:\nwho has 10.20.0.2?",
+    "startMs": 11000,
+    "endMs": 17000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Only gull replies with its hardware address,\nalso called a MAC address.",
+    "startMs": 17000,
+    "endMs": 23500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "desk puts the IP packet inside an Ethernet frame.",
+    "startMs": 23500,
+    "endMs": 29000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Both addresses point to gull.\nThe frame goes straight there.",
+    "startMs": 29000,
+    "endMs": 35000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "What if the destination is outside.test?",
+    "startMs": 35000,
+    "endMs": 40000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "This time the default route picks the router.",
+    "startMs": 40000,
+    "endMs": 46000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Now desk needs the router's MAC address.",
+    "startMs": 46000,
+    "endMs": 52000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The frame goes to the router.\nThe packet is for outside.test.",
+    "startMs": 52000,
+    "endMs": 58000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The router removes the Ethernet frame.",
+    "startMs": 58000,
+    "endMs": 63000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Time to live (TTL) drops by one.",
+    "startMs": 63000,
+    "endMs": 68000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A new frame carries the packet to the next hop.",
+    "startMs": 68000,
+    "endMs": 74000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "IP names the destination.\nMAC changes at each hop.",
+    "startMs": 74000,
+    "endMs": 80000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

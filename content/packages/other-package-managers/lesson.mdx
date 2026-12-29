@@ -1,0 +1,429 @@
+import { FourFamilies } from "./four-families";
+import { Recorded } from "./recorded";
+
+<Lesson machine>
+
+<Step>
+
+Not every Linux server uses Debian. Sooner or later, you will log in to a server that somebody else has set up, and the command `apt` does not exist there. In this lesson, you learn how to find out which distribution a server has, and which commands you need on it. After that, you build a program from its source code, for the case that there is no package at all.
+
+You can ask every Linux computer for the name of its distribution. The answer is in the file `/etc/os-release`. This is the file on gull: {/* F-D25 */}
+
+<AnnotatedOutput
+  command="cat /etc/os-release"
+  output={`PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+[...]
+VERSION_ID="«version:13»"
+[...]
+ID=«id:debian»
+[...]`}
+  parts={{
+    version: { label: "Release", note: "The number of the release." },
+    id: { label: "Name", note: "The short name of the distribution, for programs and scripts." },
+  }}
+/>
+
+You do not have to know every distribution, because most of them belong to a **family**. The members of a family use the same commands for their packages. If a distribution was made from another one, its file also contains a line with `ID_LIKE`, which names its relatives. The most important families are these:
+
+| Family | Command |
+|---|---|
+| Debian and Ubuntu | `apt` |
+| Red Hat and Fedora | `dnf` |
+| Alpine | `apk` |
+| Arch | `pacman` |
+
+<Sort
+  buckets={["apt", "dnf", "pacman"]}
+  items={[
+    { text: "ID_LIKE=\"rhel centos fedora\"", bucket: "dnf" },
+    { text: "ID_LIKE=\"ubuntu debian\"", bucket: "apt" },
+    { text: "ID_LIKE=arch", bucket: "pacman" },
+    { text: "ID_LIKE=\"fedora\"", bucket: "dnf" },
+    { text: "ID_LIKE=debian", bucket: "apt" },
+  ]}
+  explain="These lines come from Rocky Linux, Linux Mint, SteamOS, Red Hat Enterprise Linux and Ubuntu. The letters rhel stand for Red Hat Enterprise Linux. Even if you have never heard of a distribution, the names of its relatives tell you which command it uses."
+>
+
+Five servers have these lines in their file `/etc/os-release`. With which command do you install a program on each of them?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## The same tasks with other commands
+
+The other families work in the same way as Debian. There is a source with a list of packages, the packages are protected by signatures, and the computer remembers what is installed. Only the commands are different.
+
+You cannot try these commands on gull. So we ran them on real installations of Fedora 45, Alpine 3.25 and Arch on 27 December 2026, and recorded what they printed. The sign `#` in front of a command is the prompt of root. The example is always `jq`, the program that reads JSON.
+
+<Try>Choose a family, and then select the tasks one after the other. Look at how each family writes the version of a package. Then answer the four questions below the table.</Try>
+
+<FourFamilies />
+
+If you want to keep the commands, use the button **Copy all 24 commands**, and paste them into a file of your own.
+
+</Step>
+
+<Step>
+
+## What is special about each family
+
+Each family also has something that the others do not have:
+
+- **`dnf` can undo a change.** It gives a number to each change. `dnf history list` shows all of them, and `dnf history undo last` takes the last one back.
+- **`apk` keeps a list of your wishes.** The file `/etc/apk/world` contains the packages that you have asked for. If you run `apk add jq`, the word `jq` is added to this file. The library that `jq` needs is installed too, but it is not in the file.
+- **Arch does not have releases.** Debian 13 keeps the versions with which it was published, and only repairs mistakes. Arch offers each new version of a program as soon as it is ready. This is called a <Term def="A distribution without releases. All its packages are updated to the newest version all the time.">rolling release</Term>. {/* F-D26 */}
+
+The command `pacman -Syu` updates a computer with Arch. The `S` stands for the source, `y` downloads the newest list, and `u` updates all packages.
+
+<Quiz>
+
+A computer with Arch was updated two months ago for the last time. Somebody needs `jq` and runs `pacman -Sy jq`, without the `u`. What do they get?
+
+<Option correct>A new `jq`, which may need newer libraries than this computer has</Option>
+<Option feedback="On Debian, it is like this, because the libraries of a release keep their versions for years. On Arch, everything changes all the time.">The same as with `apt update` and `apt install jq` on Debian</Option>
+<Option feedback="The y has downloaded the newest list. The version from two months ago is not in it any more.">The `jq` from two months ago, which fits the other packages</Option>
+<Option feedback="This would be the work of the letter u, and it is missing here.">A new `jq`, and all other packages are updated too</Option>
+
+<Explain>
+
+Perhaps `jq` does not start, or it brings a newer library with it and other programs stop working. So on Arch you always update everything together. The right command is `pacman -Syu jq`.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="See how dnf undoes a change, and what is in the list of Alpine">
+
+In this recording, `jq` was removed, and then the change was undone:
+
+<Recorded name="undo" />
+
+`dnf` only remembers what was changed, and it does not keep the old files. So it has to download the packages again. If the source does not offer this version any more, `dnf` cannot undo the change. `apt` writes its changes into a log file too, but it cannot undo them.
+
+This is the file `/etc/apk/world` of Alpine after `apk add jq`. The computer had 18 packages at this time, but only seven are in the list:
+
+<Recorded name="world" />
+
+On Debian, `apt-mark showmanual` shows a similar list.
+
+</Reveal>
+
+<Reveal label="What is signed in each family?">
+
+All four families check a signature before they install a package, but they sign different things:
+
+| Family | What has a signature |
+|---|---|
+| Debian | The list of packages, as you have seen in <See item="packages/packages-and-repositories" /> |
+| Red Hat | Each package. `rpm -K FILE` checks the signature of a file |
+| Arch | Each package. In the output of `pacman -Qi jq`, you see it in the line `Validated By` |
+| Alpine | It trusts the keys in the directory `/etc/apk/keys`. Without a valid signature, it refuses to install a package |
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Programs that your distribution does not have
+
+There are many programs for which no distribution has a package. They come to you in other ways:
+
+| Way | What you get |
+|---|---|
+| Flatpak or Snap | A program together with all libraries that it needs |
+| A container image | A program with a small Linux system of its own. You learn more about this in <See item="containers/docker-and-kubernetes" /> |
+| `pip` or `npm` | Programs and libraries in the languages Python and JavaScript |
+
+These ways are practical, but there is an important difference. A distribution has people who look after each package and repair it. Here, this is the job of the person who has published the program. And the program often brings its own copies of libraries, which `dpkg` does not know.
+
+<Quiz>
+
+Somebody has found a security problem in OpenSSL. You run `apt upgrade` on a server, and restart all services that use the library. Where can the problem still exist?
+
+<Option feedback="This would be true if all programs on the server came from apt. They share one copy of the library, and this copy is repaired.">Nowhere</Option>
+<Option feedback="The nginx of Debian does not contain a copy of OpenSSL. It uses the library that you have just updated.">In nginx, until there is an update for nginx too</Option>
+<Option correct>In a container on this server that was built last autumn</Option>
+
+<Explain>
+
+The container has its own copy of OpenSSL, from last autumn. `apt` does not know it and cannot repair it. Somebody has to build the container again. The same is true for a program from Flatpak, or for a Python package that brings the library with it. So if your boss asks whether your server is safe, the list of `dpkg` is only a part of the answer.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Build a program from its source code
+
+The oldest way is to build a program yourself. The authors publish the **source code**, the text that they have written in a programming language. A program called a compiler translates it into a file that the computer can run. The two programs of the station came to gull in this way.
+
+Their source code is in `/usr/local/src/station`, and it belongs to root. So make a copy in your home directory, and work there:
+
+```bash
+cp -r /usr/local/src/station ~/station
+cd ~/station
+make
+```
+
+This takes about 20 seconds. The files that end in `.c` are the source code, written in the language C. The command `make` calls the compiler `gcc` for each of them, and at the end there are two programs, `station-collect` and `station-api`.
+
+How does `make` know what it has to do? The authors have written it into the file `Makefile`. This is one of the rules in it:
+
+<AnnotatedOutput
+  output={`«target:station-api»: «from:api.o conf.o»
+«command:	$(CC) $(CFLAGS) -o $@ $^»`}
+  parts={{
+    target: { label: "Target", note: "The file that this rule creates." },
+    from: { label: "Made from", note: "The files that are needed for it. They end in `.o`, and each of them is the translation of one source file." },
+    command: { label: "Command", note: "This command creates the target. `make` replaces `$(CC)` with the name of the compiler, `$@` with the target, and `$^` with the files that are needed." },
+  }}
+/>
+
+You can start your new program right away. The option `--check` only tests the settings and then ends: `./station-api --check`.
+
+</Step>
+
+<Step>
+
+## What make does the second time
+
+If you run `make` once more, it prints `Nothing to be done for 'all'`. It has noticed that nothing has changed. For this, it does not read the contents of the files. It only compares their times. If a source file is newer than the file that was made from it, `make` creates this file again.
+
+This saves a lot of time. A large program can need hours to build, but after a small change only a few files have to be translated again.
+
+This is the rule for the files that end in `.o`:
+
+```makefile
+%.o: %.c conf.h
+```
+
+The sign `%` stands for any name. So `api.o` is made from `api.c` and `conf.h`, and `conf.o` is made from `conf.c` and `conf.h`.
+
+<Quiz>
+
+`touch conf.h` changes only the time of this file. Its contents stay the same. What does `make` do after that?
+
+<Option feedback="It would do nothing if it compared the contents. But it only looks at the times, and now conf.h is newer than everything else.">Nothing, because the contents have not changed</Option>
+<Option feedback="Look at the rule again. All files that end in .o need conf.h, not only conf.o.">It creates only `conf.o` again</Option>
+<Option correct>It builds everything again</Option>
+
+<Explain>
+
+You can check it with `make -n`. The option `-n` makes it print all commands without running them. After `touch conf.h`, there are five commands. After `touch api.c`, there would be only two.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Where make install puts the files
+
+A program is usually installed with `make install`. Before you run this, look at what it would do:
+
+```console
+learner@gull:~/station$ make -n install
+install -D -m 755 station-collect /usr/local/bin/station-collect
+install -D -m 755 station-api /usr/local/bin/station-api
+[...]
+```
+
+So it would replace the programs that the station is using at the moment. You do not want that. But the first part of the path, `/usr/local`, is a variable in the `Makefile` with the name `PREFIX`, and you can give it a different value in the command:
+
+```bash
+make -n install PREFIX=$HOME/.local
+```
+
+These are the usual values:
+
+| `PREFIX` | Who uses this place |
+|---|---|
+| `/usr` | The packages of the distribution. Do not install anything here yourself, because the next update may overwrite it |
+| `/usr/local` | The administrator, for programs that all users need |
+| `$HOME/.local` | You alone. You do not need `sudo` for this |
+
+<Reveal label="What is ./configure?">
+
+Many programs have to work on very different systems. So their source code contains a script with the name `configure`. It finds out what your system can do, and writes a `Makefile` that fits. You can try this with `hello`, a small program of the GNU project that only prints one line. `./configure` takes two to three minutes on gull:
+
+```bash
+mkdir ~/hello && cd ~/hello
+tar xf /srv/mirror/source/hello_2.10.orig.tar.gz
+cd hello-2.10
+./configure
+make
+sudo make install
+```
+
+`configure` asks about 290 questions. For many of them, it compiles a small program and looks at whether this works. The `PREFIX` is set here, for example with `./configure --prefix=$HOME/.local`.
+
+After that, `/usr/local/bin/hello` prints `Hello, world!`. The authors have also written a rule for removing the program: `sudo make uninstall`. You need the directory with the source code for it, so do not delete it.
+
+</Reveal>
+
+<Reveal label="Is your program the same as the installed one?">
+
+You have used the same source code and the same compiler. But if you compare the two programs, they are different:
+
+```console
+learner@gull:~/station$ cmp station-api /usr/local/bin/station-api
+station-api /usr/local/bin/station-api differ: byte 33, line 1
+```
+
+The reason is that the compiler also writes the name of the directory into the program, for people who look for mistakes in it later. The command `strip` removes such information. After that, both files are the same:
+
+```console
+learner@gull:~/station$ o="-R .note.gnu.build-id"
+learner@gull:~/station$ strip $o -o /tmp/mine station-api
+learner@gull:~/station$ strip $o -o /tmp/theirs /usr/local/bin/station-api
+learner@gull:~/station$ cmp /tmp/mine /tmp/theirs && echo same
+same
+```
+
+So you have proved that the program of the station was really built from this source code. Debian tries to make this possible for all its packages. You have read about these reproducible builds in <See item="packages/heartbleed-and-xz" />.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What your program needs to run
+
+Your program is not complete by itself. Like most programs, it uses libraries. The command `ldd` lists them:
+
+<AnnotatedOutput
+  prompt="$"
+  command="ldd station-api"
+  output={`[...]
+«name:libc.so.6» => «path:/lib/i386-linux-gnu/libc.so.6» [...]
+[...]`}
+  parts={{
+    name: { label: "Library", note: "The name that is written in your program. This is the C library, which nearly every program uses." },
+    path: { label: "File", note: "The file that belongs to this name on gull. It is loaded each time when your program starts." },
+  }}
+/>
+
+The library is not inside your program. Only its name is. So both `station-api` and all the other programs on gull use the same file.
+
+<MachineAnswer compute="library" kind="text" hint="Use `dpkg -S` with the path of the library. `/lib` is only a link to `/usr/lib`, and `dpkg` knows the file under its real path. So write `/usr` in front: `dpkg -S /usr/lib/i386-linux-gnu/libc.so.6`." explain="The library comes from the package `libc6`, so it gets updates from Debian, even if the program that uses it is your own.">
+
+To which package does this file belong?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Your turn: change a program and install it
+
+When you have the source code of a program, you can also change it. `station-api --check` prints only `configuration OK`. pat would like to see the address and the port too, because this helps when somebody has changed the settings. This is line 208 in the file `api.c`:
+
+```c
+fprintf(stderr, "station-api: configuration OK\n");
+```
+
+`fprintf` prints a text, here to the standard error. To print a value, you write a placeholder into the text, and the value behind it. `%s` is the placeholder for a text, and `%d` is the one for a number. So the new version looks like this. You may write it in two lines, because in C a command ends only at the semicolon:
+
+```c
+fprintf(stderr, "station-api: configuration OK, %s:%d\n",
+        conf.api_address, conf.api_port);
+```
+
+<TaskCheck lab="own">
+
+Build this version of `station-api`, and install it only for yourself.
+
+1. Open the file with `nano +208 ~/station/api.c`, which jumps to the right line. Replace this line with the new version.
+2. In the directory `~/station`, install the program with the `PREFIX` for your own programs. `make` builds it before that.
+3. Test it with `~/.local/bin/station-api --check`. It should print `station-api: configuration OK, 127.0.0.1:8080`.
+
+The station should go on using its own program in `/usr/local/bin`.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>You need the command `make install` with a value for `PREFIX`, as in the table two steps before this one. You do not need `sudo`, because all files go into your home directory.</Hint>
+
+<Hint>If `make` prints an error, compare your line with the one above. The quotation marks, the comma behind them and the semicolon at the end are easy to miss. If the program still prints the old text, run `./station-api --check` in the directory `~/station`. This shows you whether the new version was built.</Hint>
+
+<Hint>Save the file in `nano` with `Ctrl+O` and Enter, and leave with `Ctrl+X`. Then run `cd ~/station` and `make install PREFIX=$HOME/.local`. If the directory `~/station` does not exist, because you have reloaded the page, create it first with `cp -r /usr/local/src/station ~/station`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## You are the maintainer now
+
+After your next login, the command `station-api` starts your own program, because the shell then looks into `~/.local/bin` first. The service of the station is not affected, because its unit contains the full path.
+
+You know how to do certain things with a package. With your own program, they are more difficult:
+
+| Task | With your own program |
+|---|---|
+| Find out where a file comes from | `dpkg -S` does not know it |
+| List all its files | `make -n install` shows them, if you still have the source code |
+| Remove it | You have to delete each file yourself, because this `Makefile` has no rule for it |
+| Update it | You have to do this yourself, and nobody tells you when it is necessary |
+
+<Quiz>
+
+In March, somebody finds a security problem in the C library, and another one in `api.c`. Both are repaired. You run `apt upgrade`. What is different in your own program after that?
+
+<Option feedback="apt does not change your file. But remember what ldd has shown you: the C library is a separate file.">Nothing</Option>
+<Option correct>It uses the repaired C library, but the problem in `api.c` is still there</Option>
+<Option feedback="apt only installs packages that somebody has already built. It does not know your source code.">Both problems are solved, because `apt` builds your program again</Option>
+
+<Explain>
+
+Your program loads the new library the next time it starts. But for `api.c`, you are responsible now. You would have to hear about the problem, get the new source code, make your own change again, and build everything once more. The people at a distribution do this work for thousands of packages. So always look for a package first.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Four questions for a server that you do not know
+
+Now you know enough to find your way on a server that you have never seen before. Begin with these four questions:
+
+| Question | Where you find the answer on Debian |
+|---|---|
+| Which family is it? | `ID` and `ID_LIKE` in `/etc/os-release` |
+| Which release is it? | `VERSION_ID` in the same file |
+| Where do its packages come from? | The files in `/etc/apt/sources.list.d` |
+| When was it updated for the last time? | `/var/log/apt/history.log` |
+
+For the last two questions, the other families have their own commands and files. Red Hat has `dnf repo list` and `dnf history list`. In Alpine, the sources are in `/etc/apk/repositories`. In Arch, the changes are in `/var/log/pacman.log`.
+
+<Recap>
+
+- `/etc/os-release` tells you the distribution and its family. Red Hat uses `dnf` and `rpm`, Alpine uses `apk`, and Arch uses `pacman`.
+- On Arch, always update all packages together.
+- Containers, Flatpak and `pip` bring their own copies of libraries, and `apt upgrade` does not repair them.
+- `make` builds only what is older than its source files. `make install PREFIX=...` decides where the files go.
+- Look for a package first. If you build a program yourself, you also have to look after it yourself.
+
+</Recap>
+
+The next chapter is about disks. gull still makes a backup every night, and nobody deletes the old ones. In <See item="storage/disk-space" start />, you find out what happens when the disk is full.
+
+</Step>
+
+</Lesson>

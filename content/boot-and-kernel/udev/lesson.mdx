@@ -1,0 +1,432 @@
+<Lesson machine>
+
+<Step>
+
+The program `station-collect` reads its data from the weather sensor. It finds the sensor with this line in its settings:
+
+```console
+learner@gull:~$ grep sensor_device /etc/station/station.conf
+sensor_device = /dev/ttyS1
+```
+
+`/dev/ttyS1` is a serial port. The kernel numbers these ports in the order in which it finds them: the first one is `ttyS0`, and the second one is `ttyS1`. This works as long as nobody changes the hardware.
+
+Many modern computers do not have a serial port, so people use a USB adapter. Its name is `/dev/ttyUSB0`. Imagine that such a server has two adapters, one for the weather sensor and one for the tide gauge. After a restart, the kernel may find them in the other order.
+
+<Quiz>
+
+What happens to `station-collect` if the two adapters have changed places?
+
+<Option feedback="The file exists, and it can be opened. So from the point of view of the program, everything is normal.">It stops with the error "No such file or directory"</Option>
+<Option correct>It opens the wrong adapter, and receives data from the tide gauge</Option>
+<Option feedback="The kernel does not know what is connected to an adapter, and it does not know the settings of the program.">The kernel notices it and corrects the numbers</Option>
+
+<Explain>
+
+The program opens the file that is named in its settings, and there is a device behind it. But it is the wrong device. You already know this problem from disks in <See item="storage/block-devices" />: `/dev/sdb` can be another disk after a restart. For disks, there are fixed names in the directory `/dev/disk/by-id`.
+
+</Explain>
+
+</Quiz>
+
+In this lesson, you will meet the program that creates these fixed names. At the end, the weather sensor will have a fixed name too.
+
+</Step>
+
+<Step>
+
+## What happens when a device appears
+
+The program behind the fixed names is called **udev**. It runs all the time as the service `systemd-udevd`. If you connect a new disk to a computer, the kernel and udev work together:
+
+1. The kernel finds the disk and creates a file for it, for example `/dev/sdc`.
+2. The kernel sends a message about the new device. Such a message is called an **event**.
+3. udev receives the event. It collects information about the device, for example the serial number and the label of the disk.
+4. udev goes through its **rules**. The rules say which additional names, which owner and which permissions the device gets. If a driver is missing, udev loads the module.
+5. udev tells systemd and other programs that the device is ready.
+
+So the kernel chooses the name `sdc`, and udev adds links to it. The kernel does not have an opinion about good names. The rules are text files, and you can add your own rules to them.
+
+<Quiz>
+
+After you connect a disk, there is a file `/dev/sdc`, but there is no link for it in `/dev/disk/by-id`. Where do you look for the problem?
+
+<Option feedback="If the driver were missing, the kernel would not know that there is a disk, and /dev/sdc would not exist.">In the kernel, because the driver for the disk is missing</Option>
+<Option correct>In udev, because the links are created by its rules</Option>
+<Option feedback="A disk can have a link in by-id without a filesystem. The link names the disk itself.">On the disk, because it does not have a filesystem yet</Option>
+
+<Explain>
+
+The kernel has done its part, because `/dev/sdc` exists. For the links, look at the messages of udev with `sudo journalctl -u systemd-udevd`.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="What was there before udev?">
+
+In the early years of Linux, the directory `/dev` was on the disk. It contained a file for every device that anybody might ever connect, so there were many hundreds of files for devices that did not exist. Later, the kernel created the files itself, and the names were fixed inside the kernel.
+
+In November 2003, Greg Kroah-Hartman and Kay Sievers published udev. It moved the decision about names out of the kernel, into rules that every administrator can change. Since April 2012, udev has been a part of systemd. {/* F-L67 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Connect a disk
+
+You cannot walk into the harbour office and push a USB stick into gull. But the kernel contains a driver for tests, which takes a piece of memory and behaves as if it were a disk. For udev, there is no difference between this disk and a real one. gull has two small commands for it: `plug` connects the disk, and `unplug` pulls it out.
+
+<Try>Connect the disk, and look at what has changed:</Try>
+
+```bash
+lsblk -d
+sudo plug
+lsblk -d -o NAME,SIZE,LABEL,MODEL
+ls -l /dev/disk/by-label
+```
+
+The option `-d` of `lsblk` hides the partitions, and `-o` chooses the columns. There is a new disk `sdc` with 8 megabytes. It already contains a filesystem with the label `travel`, and udev has created a link with this label:
+
+```console
+lrwxrwxrwx 1 root root  9 Jan 12 09:00 travel -> ../../sdc
+```
+
+If you connect the same disk to another computer, it may get the name `sdb` or `sdf` there. But the link is always called `/dev/disk/by-label/travel`, because the label is stored on the disk.
+
+<Quiz>
+
+Pull the disk out again with `sudo unplug`. What happens to the link `travel`?
+
+<Option correct>udev removes it, because the device is gone</Option>
+<Option feedback="Try it with ls -l /dev/disk/by-label. udev looks after its links as long as the device exists, and then removes them.">It stays, but it leads to a file that does not exist</Option>
+<Option feedback="The directory /dev is in memory, and udev changes it immediately. You do not have to wait for a restart.">It stays until the next restart</Option>
+
+<Explain>
+
+The kernel also sends an event when a device disappears. udev then removes all the links that it has created for this device. So a link in `/dev/disk` tells you that the device is really there at the moment.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Watch the events
+
+You can watch the events while they happen. The command `udevadm` belongs to udev, and `udevadm monitor` prints each event. It runs until you stop it, so start it in the background with `&` and write its output into a file. Then connect the disk:
+
+```bash
+sudo udevadm monitor --subsystem-match=block > ~/events.txt &
+sudo plug
+sudo pkill udevadm
+cat ~/events.txt
+```
+
+The option `--subsystem-match=block` shows only events about disks. After three lines of explanation, you see four events. Here, the long path is shortened:
+
+<AnnotatedOutput
+  prompt=""
+  output={`KERNEL[54.146053] add    [...]/block/sdc (block)
+KERNEL[54.287453] change [...]/block/sdc (block)
+«who:UDEV»  [«time:54.577432»] «what:add»    «path:[...]/block/sdc» (block)
+UDEV  [55.173318] change [...]/block/sdc (block)`}
+  parts={{
+    who: { label: "Sender", note: "`KERNEL` is the event as the kernel has sent it. `UDEV` is the same event after udev has finished its work." },
+    time: { label: "Time", note: "Seconds since the start of gull. In this example, udev needed 0.4 seconds for the first event." },
+    what: { label: "Action", note: "`add` means that the device is new. `change` means that something about the device has changed, for example that the kernel has now read the disk." },
+    path: { label: "Device", note: "The path of the device in the directory `/sys`." },
+  }}
+/>
+
+So one new disk causes two events, `add` and `change`. For each event, udev goes through all its rules again and works out the links again. Remember this. It becomes important in a moment.
+
+<Quiz>
+
+A program wants to open `/dev/disk/by-label/travel` as soon as the disk is there. Which event should it wait for?
+
+<Option feedback="At this moment, udev has not started its work, so the link does not exist yet.">The first event with `KERNEL`</Option>
+<Option correct>The event with `UDEV`</Option>
+<Option feedback="They are about the same change, but there is some time between them.">Either of them, because they mean the same</Option>
+
+<Explain>
+
+The links are ready when udev has sent its own event. For scripts, there is the command `udevadm settle`. It waits until udev has worked through all the events. The script `plug` uses it as well: you can read it with `cat /usr/local/sbin/plug`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What udev knows about a device
+
+Before you can write a rule, you need to know how udev can recognise your device. The command `udevadm info` shows everything that udev has found out. For the small disk, there are more than 30 lines, and these are some of them:
+
+<AnnotatedOutput
+  command="udevadm info /dev/sdc"
+  output={`P: /devices/pseudo_0/[...]/block/sdc
+«node:N: sdc»
+«link:S: disk/by-id/scsi-33333333000001770»
+S: disk/by-label/travel
+E: SUBSYSTEM=block
+E: ID_MODEL=scsi_debug
+«prop:E: ID_FS_LABEL=travel»
+[...]`}
+  parts={{
+    node: { label: "Name", note: "The name that the kernel has chosen." },
+    link: { label: "Link", note: "Each line with `S` is a link that udev has created. The `S` stands for symbolic link." },
+    prop: { label: "Property", note: "Each line with `E` is something that udev knows about the device. You can use these properties in rules." },
+  }}
+/>
+
+There is a second form with the option `-a`, which stands for "attribute". It shows the data that the kernel has about the device and about the hardware that it is connected to. The lines already have the right form for a rule:
+
+```console
+learner@gull:~$ udevadm info -a /dev/ttyS1
+[...]
+  looking at device '[...]/serial8250/tty/ttyS1':
+    KERNEL=="ttyS1"
+    SUBSYSTEM=="tty"
+    ATTR{irq}=="3"
+[...]
+```
+
+<Quiz>
+
+A real server has two USB adapters of the same model. You want to write one rule for each adapter. What do you use to tell them apart?
+
+<Option feedback="This name is the problem, because the kernel chooses it by the order.">The name `ttyUSB0` or `ttyUSB1`</Option>
+<Option feedback="Both adapters are the same model, so this number is the same for both.">The number of the model</Option>
+<Option correct>The serial number of the adapter</Option>
+
+<Explain>
+
+Most USB adapters have a serial number, and it is different for each one. In a rule, you write it as `ATTRS{serial}=="..."`. If an adapter does not have a serial number, you can use the USB socket that it is connected to, for example with `KERNELS=="1-1.2"`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How to read a rule
+
+A rule is one line. This rule gives the small disk another name:
+
+<CommandParts
+  parts={[
+    { text: 'SUBSYSTEM=="block",', label: "First condition", note: "The device belongs to the group `block`, so it is a disk or a part of one." },
+    { text: 'ENV{ID_FS_LABEL}=="travel",', label: "Second condition", note: "udev has found the label `travel` on it. `ENV` stands for the properties, which are the lines with `E` in `udevadm info`." },
+    { text: 'SYMLINK+="holiday"', label: "Action", note: "Create the link `/dev/holiday`. The directory `/dev/` is added automatically." },
+  ]}
+/>
+
+The parts are separated by commas. udev uses the actions only if all the conditions are true. The signs between the name and the value are important:
+
+| Sign | Meaning | Example |
+|---|---|---|
+| `==` | Condition: is it equal? | `KERNEL=="ttyS1"` |
+| `!=` | Condition: is it different? | `ACTION!="remove"` |
+| `=` | Action: set this value | `MODE="0660"`, `GROUP="dialout"` |
+| `+=` | Action: add this to the values that are already there | `SYMLINK+="holiday"` |
+
+The rules that belong to packages are in the directory `/usr/lib/udev/rules.d`. Your own rules belong into `/etc/udev/rules.d`. The file name ends with `.rules` and begins with a number, because udev reads the files in alphabetical order. A rule can only use what an earlier rule has found out. The label of a disk comes from the file `60-persistent-storage.rules`, so your own files should have a number above 60.
+
+<Quiz>
+
+Why does the rule above contain `SYMLINK+=` and not `SYMLINK=`?
+
+<Option correct>With `=`, the links from the earlier rules would be lost, for example the ones in `/dev/disk/by-id`</Option>
+<Option feedback="A single equals sign is allowed here. It means something else, though: it replaces the whole list.">With `=`, udev would report an error</Option>
+<Option feedback="Conditions have two equals signs, and SYMLINK is an action in both forms.">With `=`, it would be a condition</Option>
+
+<Explain>
+
+A device can have many links, so `SYMLINK` is a list. `=` replaces the list, and `+=` adds one more link to it. Other rules have already put links into this list, and other programs need them.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Give the sensor a fixed name
+
+Now it is your turn. The sensor should get the name `/dev/station-sensor`. gull has a built-in serial port without a serial number, so you can only recognise it by its place: `KERNEL=="ttyS1"`. If the sensor is connected to a USB adapter one day, you only have to change this one condition. All the programs keep using the same name.
+
+After you have written a rule, you always need the same three commands:
+
+| Command | What it does |
+|---|---|
+| `udevadm verify FILE` | Checks whether the file contains mistakes. |
+| `sudo udevadm control --reload` | udev reads its rules again. Nothing changes for the devices that are already there. |
+| `sudo udevadm trigger /dev/ttyS1` | Creates a new event for this device, so udev goes through its rules for it. |
+
+<TaskCheck
+  check="rule"
+  explain="The check has removed your link and created a new event, and udev has made the link again. It will also be there after each restart of gull."
+>
+
+There is a link `/dev/station-sensor` that leads to `/dev/ttyS1`. It is created by a udev rule of your own.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Create a file in `/etc/udev/rules.d`, for example `70-station.rules`. The rule has two conditions, `SUBSYSTEM` and `KERNEL`, and you can see both values in the output of `udevadm info -a /dev/ttyS1`. It has one action, `SYMLINK`.</Hint>
+<Hint>Write this line into the file `/etc/udev/rules.d/70-station.rules`: `SUBSYSTEM=="tty", KERNEL=="ttyS1", SYMLINK+="station-sensor"`. Then run `sudo udevadm control --reload` and `sudo udevadm trigger /dev/ttyS1`. You can see the result with `ls -l /dev/station-sensor`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## A rule that works only for a moment
+
+Many rules on the web begin with the condition `ACTION=="add"`. It sounds sensible: do this when the device is added. With links, this is a mistake, and it is difficult to find. Try it with the small disk:
+
+```bash
+echo 'ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="travel", SYMLINK+="holiday"' | sudo tee /etc/udev/rules.d/71-travel.rules
+udevadm verify /etc/udev/rules.d/71-travel.rules
+sudo udevadm control --reload
+sudo unplug
+sudo plug
+ls -l /dev/holiday
+```
+
+`udevadm verify` does not find any mistake. But there is no link:
+
+```console
+ls: cannot access '/dev/holiday': No such file or directory
+```
+
+<Quiz>
+
+Think of the four events that you have seen before. Why is the link `/dev/holiday` missing?
+
+<Option feedback="plug connects the disk in the same way as before, so the kernel sends add again. The events in your file show it.">The kernel did not send an event with `add`</Option>
+<Option correct>udev created the link for `add`, and removed it again for `change`</Option>
+<Option feedback="The file begins with 71, so it is read after 60-persistent-storage.rules, and the label is known.">The rule is read too early, so the label is not known yet</Option>
+
+<Explain>
+
+For each event, udev works out the complete list of links again. For the event `change`, the condition `ACTION=="add"` is not true, so `holiday` is not in the new list. udev then removes the link. It existed for less than a second.
+
+</Explain>
+
+</Quiz>
+
+The solution is to leave this condition out. If you delete the part `ACTION=="add", ` from the file and repeat the last four commands, the link stays.
+
+</Step>
+
+<Step>
+
+## Start a program when a disk is connected
+
+A rule can do more than create a name. Amara wants to take the readings with them when they leave the harbour: they connect the small disk, and gull copies the readings of today without a command. A service for this is already on gull. It is called `travel-copy`, but nothing starts it yet.
+
+systemd knows which devices exist, because udev tells it. A rule can add the property `SYSTEMD_WANTS` to a device with the action `ENV{SYSTEMD_WANTS}+="travel-copy.service"`. When the device appears, systemd starts the service that is named there.
+
+<Try>Replace the rule for the disk, and connect the disk once more:</Try>
+
+```bash
+systemctl cat travel-copy
+echo 'SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="travel", ENV{SYSTEMD_WANTS}+="travel-copy.service"' | sudo tee /etc/udev/rules.d/71-travel.rules
+sudo udevadm control --reload
+sudo unplug
+sudo plug
+sudo journalctl -u travel-copy -n 4 -o cat
+```
+
+After one or two seconds, the journal contains these lines:
+
+```console
+Starting travel-copy.service - Copy the readings [...]
+Done. You can pull out the disk now.
+travel-copy.service: Deactivated successfully.
+Finished travel-copy.service - Copy the readings [...]
+```
+
+<Quiz>
+
+There is also the action `RUN+="/usr/local/sbin/travel-copy"`, which starts a program directly from the rule. Why is the way with systemd better for this job?
+
+<Option feedback="Programs in RUN are started by udev as root, so they have enough rights.">Programs in `RUN` do not have the rights of root</Option>
+<Option correct>udev waits for the program, and it ends programs that take too long</Option>
+<Option feedback="udev can start any program that is on the computer.">udev can only start programs that belong to a package</Option>
+
+<Explain>
+
+`RUN` is only for very short commands. udev cannot finish the event before the program has ended, so everything that waits for the device has to wait too. A service runs independently of udev. It also has its own journal, and you can limit it as you have learned in <See item="systemd/service-sandboxing" />.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Let the collector use the new name
+
+The sensor has a fixed name now, but the program `station-collect` still uses `/dev/ttyS1`. Change its settings.
+
+<TaskCheck
+  check="collector"
+  explain="From now on, it does not matter to the program which port the sensor is connected to. Only the rule has to know it."
+>
+
+The program `station-collect` reads its data from `/dev/station-sensor`, and new readings arrive.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The settings are in the file `/etc/station/station.conf`. The program reads this file only when it starts.</Hint>
+<Hint>Open the file with `sudo nano /etc/station/station.conf`, and change the line to `sensor_device = /dev/station-sensor`. Then run `sudo systemctl restart station-collect`. You can see new readings with `tail -f /var/lib/station/readings/$(date +%F).csv`. Leave it with `Ctrl+C`.</Hint>
+
+</Hints>
+
+The check waits for the next reading, so it takes about ten seconds.
+
+<Reveal label="What about the playbook on desk?">
+
+In <See item="config-management/rebuild" />, you described gull in a playbook. The next run of the playbook would write the old name into `station.conf` again. For a real server, you would add the new name to the template of the role `station`, and also a task that copies the rule. In this chapter, you work directly on gull, because you want to see each step.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- The kernel creates a file in `/dev` for each device, and its number depends on the order. udev adds fixed names, owners and permissions.
+- `udevadm monitor` shows the events. `udevadm info` shows what udev knows about a device, and `udevadm info -a` shows it in the form of conditions.
+- A rule consists of conditions with `==` and actions with `=` or `+=`. Your own rules belong into `/etc/udev/rules.d`.
+- After a change, use `udevadm verify`, `udevadm control --reload` and `udevadm trigger`.
+- Rules for links should not contain `ACTION=="add"`, because the link is lost at the next event.
+- With `ENV{SYSTEMD_WANTS}`, a device starts a service when it appears.
+
+</Recap>
+
+You have now followed Linux from the first messages of the kernel to the names in `/dev`. The last item of this chapter is an article. It tells you who writes this kernel, and how one of their repairs destroyed files on Debian servers.
+
+</Step>
+
+</Lesson>

@@ -1,0 +1,362 @@
+import { PamWalk } from "./pam-walk";
+
+<Lesson machine>
+
+<Step>
+
+Somebody has changed one file on gull. Since then, `sudo` gives this answer to everybody:
+
+```console
+learner@gull:~$ sudo id
+Sorry, try again.
+Sorry, try again.
+sudo: 3 incorrect password attempts
+```
+
+The strange thing is that `sudo` has not asked for a password at all. All three attempts have failed immediately. We have made this mistake on a copy of gull, so your own `sudo` still works.
+
+<Quiz>
+
+Where would you look for the problem?
+
+<Option feedback="Nobody has typed a password, so it cannot be a wrong one.">The user has forgotten the password</Option>
+<Option correct>In the part of Linux that asks for the password and checks it</Option>
+<Option feedback="If the rule for the user were missing, sudo would say that the user is not in the sudoers file.">In the rules in `/etc/sudoers`</Option>
+
+<Explain>
+
+`sudo` does not check passwords itself. It asks a part of Linux that is called **PAM**, and PAM answers with yes or no. One letter in a file of PAM was wrong, so PAM could not check anything and always said no. In this lesson, you learn to read these files, and how to change them without locking anybody out.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Why programs do not check passwords themselves
+
+Many programs have to find out who you are: `login`, `su`, `sudo`, the SSH server, and the login screen of a desktop. Without PAM, each of them would have to read the file with the passwords and compare them. If an organisation wanted to use something else, for example a chip card, it would have to change every one of these programs.
+
+PAM stands for "Pluggable Authentication Modules". Sun Microsystems proposed it in 1995, and it came to Linux in 1996. The idea is that a program only asks "is this really the user learner?". PAM looks into the configuration of this program, and asks one or more **modules**. A module is a small library that can do one kind of check. {/* F-L69 */}
+
+The configuration is in the directory `/etc/pam.d`. There is one file for each program:
+
+```console
+learner@gull:~$ ls /etc/pam.d
+chfn      common-account   common-session [...]
+chpasswd  common-auth      common-session-noninteractive
+chsh      common-password  cron [...]
+```
+
+You also find `login`, `sshd`, `su` and `sudo` there. The files with `common` in their names contain the lines that nearly all programs need.
+
+<Quiz>
+
+All administrators should use a code from their phone in addition to the password, but only for `sudo`. What do you change?
+
+<Option feedback="This file is also included by login, su and the SSH server, so all of them would ask for the code.">The file `common-auth`</Option>
+<Option correct>The file `/etc/pam.d/sudo`</Option>
+<Option feedback="The program does not need to know anything about codes. It only asks PAM.">The program `sudo`</Option>
+
+<Explain>
+
+You install a module for the codes, and add one line to `/etc/pam.d/sudo`. The programs stay the same. This is the advantage of PAM.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## PAM answers four different questions
+
+A login is more than a password. PAM divides it into four parts, and each line of a configuration begins with one of these words:
+
+| Word | The question or the work |
+|---|---|
+| `auth` | Is this really the user? For example, PAM checks the password. |
+| `account` | May this user come in now? The account can be expired, or logins can be switched off for some time. |
+| `password` | How is a password changed, and what must a new one look like? |
+| `session` | What has to be prepared after the login, and cleaned up after the logout? |
+
+So it is possible that `auth` says yes, and `account` says no. The user has typed the right password, but the account expired yesterday.
+
+<Sort
+  buckets={["auth", "account", "password", "session"]}
+  items={[
+    { text: "Compare the typed password with /etc/shadow", bucket: "auth" },
+    { text: "Refuse an account that has expired", bucket: "account" },
+    { text: "Refuse a new password that is too short", bucket: "password" },
+    { text: "Show the message of the day after the login", bucket: "session" },
+    { text: "Set the limit for open files", bucket: "session" },
+  ]}
+  explain="The first two are questions, and the user gets in only if both answers are yes. The word password is only used when somebody changes a password. The word session is for work that has to be done around the login."
+>
+
+Which word belongs to each of these jobs?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## How to read a line
+
+The file `/etc/pam.d/sudo` contains the line `@include common-auth`. It means: read the lines of this other file here. These are its three lines:
+
+<AnnotatedOutput
+  command="grep ^auth /etc/pam.d/common-auth"
+  output={`«kind:auth» «jump:[success=1 default=ignore]» pam_unix.so «opt:nullok»
+auth «word:requisite» «mod:pam_deny.so»
+auth required  pam_permit.so`}
+  parts={{
+    kind: { label: "Question", note: "One of the four words. All three lines belong to the check of the password." },
+    jump: { label: "Rule", note: "What PAM does with the answer of the module. If it is yes, PAM jumps over one line. In all other cases, it ignores the answer and goes to the next line." },
+    opt: { label: "Option", note: "A setting for the module." },
+    word: { label: "Short rule", note: "For the common cases, there are short words instead of the square brackets." },
+    mod: { label: "Module", note: "The library that is asked. `pam_unix.so` checks the password in `/etc/shadow`, `pam_deny.so` always says no, and `pam_permit.so` always says yes." },
+  }}
+/>
+
+These are the short words:
+
+| Word | If the module says yes | If the module says no |
+|---|---|---|
+| `required` | PAM goes on. | The result will be no, but PAM still goes through the other lines. |
+| `requisite` | PAM goes on. | The result is no, and PAM stops immediately. |
+| `sufficient` | The result is yes, and PAM stops, if nothing has failed before. | PAM goes on. |
+| `optional` | It usually does not matter. | It usually does not matter. |
+
+<Quiz>
+
+With `required`, PAM goes on although the result is already no. Why can this be useful?
+
+<Option feedback="No later line can change the result. A no from a required module stays a no.">A later line can still turn the result into a yes</Option>
+<Option correct>Somebody who tries to break in does not learn which check has failed</Option>
+<Option feedback="It is even a little slower, because more modules are asked.">The login becomes faster</Option>
+
+<Explain>
+
+If PAM stopped at once for unknown users, but asked known users for a password, an attacker could find out which names exist. With `required`, everybody sees the same questions, and the answer comes at the end.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Follow PAM through its lines
+
+Here you can watch how PAM goes through such a list. The first two lists are the real ones of gull. The other two contain a mistake.
+
+<Try>Try each list with the right and with the wrong password. One of the lists lets somebody in with a wrong password. Find it, and find out why.</Try>
+
+<PamWalk />
+
+We have tried all of these lists on gull, and PAM really behaves like this. In the list "One line deleted", PAM refuses the right password and accepts every wrong one. The person who changed this file probably thought: "Why is there a line that denies everything? This cannot be right."
+
+So never judge a line of PAM alone. Its meaning depends on the lines around it.
+
+</Step>
+
+<Step>
+
+## Ask PAM without logging in
+
+If you change the file for `sudo` and make a mistake, you cannot repair it, because you need `sudo` for the repair. So it is better to try a change with a service that no program uses. We have prepared one on gull, `/etc/pam.d/practice`. It contains the same lines as `sudo`.
+
+The command `pamtester` asks PAM the same question as a real program, and prints the answer:
+
+<CommandParts
+  parts={[
+    { text: "sudo" },
+    { text: "pamtester" },
+    { text: "practice", label: "Service", note: "The name of the file in `/etc/pam.d`." },
+    { text: "learner", label: "User", note: "The user who wants to log in." },
+    { text: "authenticate", label: "Question", note: "The part `auth`. For the part `account`, the word is `acct_mgmt`." },
+  ]}
+/>
+
+<Try>Run this command twice. Type your password `gull-lab` the first time, and a wrong password the second time.</Try>
+
+If you see the line `[sudo] password for learner:` first, this question comes from `sudo` itself. Type your right password there. The question of `pamtester` is only `Password:`.
+
+```console
+learner@gull:~$ sudo pamtester practice learner authenticate
+Password:
+pamtester: successfully authenticated
+learner@gull:~$ sudo pamtester practice learner authenticate
+Password:
+pamtester: Authentication failure
+```
+
+<Quiz>
+
+The second answer comes about two seconds later than the first one. What is this good for?
+
+<Option feedback="Comparing a wrong password takes just as long as comparing a right one.">PAM needs more time to check a wrong password</Option>
+<Option correct>A program that tries many passwords becomes much slower</Option>
+<Option feedback="The computer is not busy during this time. You can see this with top.">gull is a slow computer</Option>
+
+<Explain>
+
+The module `pam_unix.so` asks for this delay after each wrong password. You hardly notice it when you mistype your password once. But somebody who wants to try 10,000 passwords at one login prompt needs more than five hours.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Lock an account after wrong passwords
+
+A delay slows an attacker down, but it does not stop them. The module `pam_faillock.so` counts the wrong passwords of each account. After a certain number, it locks the account for some time.
+
+The module appears in the list three times, each time with another word that tells it what to do:
+
+| Word | What the module does |
+|---|---|
+| `preauth` | It asks whether the account is locked at the moment. |
+| `authfail` | It counts one more wrong password. |
+| `authsucc` | It deletes the count, because the password was right. |
+
+<Order
+  lines={[
+    "preauth: refuse at once if the account is locked",
+    "pam_unix.so: check the password, and jump over the next line if it is right",
+    "authfail: count the wrong password, and refuse",
+    "authsucc: delete the count, and accept",
+  ]}
+  explain="The question whether the account is locked comes first, because then PAM does not have to ask for the password. The right password jumps over the line that counts, exactly as it jumps over pam_deny.so in the list of sudo."
+>
+
+Think of the path of a right and of a wrong password. In which order must the four lines be?
+
+</Order>
+
+</Step>
+
+<Step>
+
+## Build the lock
+
+Now put this into the file `/etc/pam.d/practice`. This is the complete part for `auth`. It replaces the three old lines:
+
+```text
+auth requisite pam_faillock.so preauth
+auth [success=1 default=ignore] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth sufficient pam_faillock.so authsucc
+```
+
+The rule `[default=die]` means: whatever the module answers, the result is no, and PAM stops.
+
+The numbers are not in this file. They are in `/etc/security/faillock.conf`, where each setting is explained in a comment. Without a change, an account is locked for 10 minutes after 3 wrong passwords.
+
+<TaskCheck
+  check="lock"
+  explain="We have asked your service with right and wrong passwords, and it did the right thing each time. You could now use the same four lines for a real service."
+>
+
+In the service `practice`, an account is locked for 15 minutes after 5 wrong passwords. Before that, the right password is still accepted. The other files in `/etc/pam.d` stay as they are.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Open the first file with `sudoedit /etc/pam.d/practice`. Replace the three lines that begin with `auth`, and leave the line with `account` as it is. Then test it with `pamtester`.</Hint>
+<Hint>In `/etc/security/faillock.conf`, you need the settings `deny` and `unlock_time`. The lines are there already, but the sign `#` at the beginning makes them a comment. The time is given in seconds.</Hint>
+<Hint>The two lines are `deny = 5` and `unlock_time = 900`. If your account is locked after a test, remove the lock with `sudo faillock --user learner --reset`.</Hint>
+
+</Hints>
+
+After a few wrong passwords, you can look at the count with `sudo faillock --user learner`. This lock is only valid for the service `practice`, so you can still use `sudo`.
+
+</Step>
+
+<Step>
+
+## Should you use such a lock on a server?
+
+It sounds like a good idea to use the same lines in `common-auth`, so that they are valid for every login. But think of a server on the internet that accepts passwords.
+
+<Quiz>
+
+Somebody on the internet types the name `amara` and a wrong password five times every 15 minutes. What is the result?
+
+<Option feedback="The attacker does not want to guess the password any more. They only need the name of the account.">The attacker cannot do any harm</Option>
+<Option correct>Amara cannot log in any more, although their password is right</Option>
+<Option feedback="pam_faillock.so counts for each account. It does not matter where the attempts come from.">Only the address of the attacker is locked</Option>
+
+<Explain>
+
+With such a lock, everybody who knows the name of an account can switch it off for its owner. This is an attack too. So a lock of accounts is useful where strangers cannot reach the login prompt, for example inside a company.
+
+</Explain>
+
+</Quiz>
+
+For a server on the internet, there are better solutions, and gull uses one of them. In <See item="security/ssh-hardening" />, you allowed SSH only with keys, so nobody can guess a password over the network. Another way is a program such as `fail2ban`, which locks the address of the attacker and not the account.
+
+</Step>
+
+<Step>
+
+## How to change PAM without locking yourself out
+
+Many administrators are afraid of these files, because a small mistake can lock out everybody. With these four rules, you can change them safely:
+
+1. **Keep a second window open** in which you are already root, for example with `sudo -i`. PAM is only asked at the beginning, so this shell stays usable.
+2. **Test the change** with `pamtester` or with a new login in another window. Test a right and also a wrong password.
+3. **Read the journal** if something does not work. PAM shows the user only a yes or a no, and writes the reason there.
+4. **Close the window with the root shell last.**
+
+This is what the journal said about the mistake from the beginning:
+
+```text
+PAM unable to dlopen(pam_unixx.so): [...]
+cannot open shared object file: No such file or directory
+PAM adding faulty module: pam_unixx.so
+```
+
+There was one `x` too many in the name of the module. If it is too late and no root shell is open, you still have the way from <See item="boot-and-kernel/rescue-modes" />.
+
+<Reveal label="The common files and pam-auth-update">
+
+On Debian and Ubuntu, the program `pam-auth-update` writes the `common` files. Packages with a new module put a description into `/usr/share/pam-configs`, and the program adds the right lines. If you have edited the files by hand, it notices this and leaves them alone, but then you no longer get the changes from packages. So use `sudo pam-auth-update` if a package offers what you need.
+
+On Fedora and Red Hat Enterprise Linux, the program for this is called `authselect`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- Programs such as `sudo` and `sshd` ask PAM who somebody is. Each program has a file in `/etc/pam.d`.
+- PAM has four parts: `auth`, `account`, `password` and `session`.
+- PAM goes through the lines from top to bottom. The meaning of a line depends on the lines around it.
+- `pamtester` asks PAM without a login. Use it with the right and with a wrong password.
+- `pam_faillock.so` locks an account after wrong passwords. On the internet, this lets strangers lock out your users.
+- Keep a root shell open while you change PAM, and look for the reason of a problem in the journal.
+
+</Recap>
+
+One more module is important for this chapter. During the login, `pam_loginuid.so` writes your user number into the file `/proc/self/loginuid`, and this number stays the same when you become root with `sudo`. In <See item="access-control/auditd" />, you use it to find out who has changed a file. But first, you take rights away from a program that has a hole.
+
+</Step>
+
+</Lesson>

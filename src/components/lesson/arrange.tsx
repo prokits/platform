@@ -3,6 +3,7 @@
 import { Check, ChevronDown, ChevronUp, GripVertical, X } from "lucide-react";
 import { Reorder, useDragControls, useReducedMotion } from "motion/react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
+import { CodeText } from "@/components/codelab/inline";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { useGate, useStepAction, useStepFeedback, useStepStatus } from "./context";
@@ -159,7 +160,7 @@ export function Order({ children, lines, code = false, explain, hint }: OrderPro
           </Button>
         </div>
       )}
-      {solved && explain && <Explanation>{explain}</Explanation>}
+      {solved && explain && <Explanation>{typeof explain === "string" ? <CodeText text={explain} /> : explain}</Explanation>}
     </div>
   );
 }
@@ -468,7 +469,7 @@ export function Sort({ children, buckets, items, explain }: SortProps) {
           </Button>
         </div>
       )}
-      {solved && explain && <Explanation>{explain}</Explanation>}
+      {solved && explain && <Explanation>{typeof explain === "string" ? <CodeText text={explain} /> : explain}</Explanation>}
     </div>
   );
 }

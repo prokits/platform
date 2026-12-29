@@ -1,0 +1,284 @@
+import { AnswersByChapter, FirstAttempt } from "./answers-by-chapter";
+
+<Lesson machine>
+
+<Step>
+
+You have reached the end of the first level. This checkpoint contains nine questions and one task. Each of them is a small situation from the work on a server, and each one uses something from the chapters 1 to 7. They are mixed on purpose, because in real work nobody tells you which chapter you need.
+
+You can try everything on gull before you answer. At the end, a table shows you which chapters are worth a second look.
+
+## The log with too many spaces
+
+You have a text in which the words are separated by several spaces. You want to have exactly one space everywhere. You remember that the command `tr` can do this, but not which option you need.
+
+<MachineAnswer compute="squeeze" kind="text" exact hint="Open the manual with man tr, and search for the word repeat: type a slash, the word, and Enter. Write the short form of the option, with its hyphen." explain={<>With this option, `tr -s ' '` turns every row of spaces into one space. You do not have to remember such options, because you know how to find them. <See item="command-line/first-commands" /> explains how to search in the manual.</>}>
+
+Which short option of `tr` replaces several equal characters by one?
+
+</MachineAnswer>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## Which editor is this?
+
+A colleague types `vi` on gull and wonders which program really starts. The file `/usr/bin/vi` is only a symbolic link, and it points to another link.
+
+<MachineAnswer compute="editor" kind="path" hint="Run ls -l /usr/bin/vi. The link points to another path. Run ls -l with this path, and go on until the line begins with a hyphen instead of an l. The command readlink -f does all of this in one step." explain={<>Debian uses such links so that an administrator can choose the editor for the whole computer. If symbolic links are not clear to you any more, read <See item="filesystem/inodes-and-links" /> again.</>}>
+
+Follow the links. What is the complete path of the program at the end?
+
+</MachineAnswer>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## A file for the team
+
+You and Tomas work on a plan together. Tomas is a member of the group `devs`, so Tomas can read the file, but not change it:
+
+```console
+learner@gull:/srv/team$ ls -l plan.txt
+-rw-r----- 1 learner devs 812 Dec 28 17:40 plan.txt
+```
+
+<Quiz>
+
+Tomas should be able to change the file. Nobody else should get any new rights. Which command do you use?
+
+<Option feedback="This works for Tomas, but now every user on the computer can read and change the plan.">`chmod 777 plan.txt`</Option>
+<Option correct>`chmod g+w plan.txt`</Option>
+<Option feedback="Then Tomas could change the file, but you could not change it any more: as a member of the group you may only read it.">`sudo chown tomas plan.txt`</Option>
+
+<Explain>
+
+`g+w` adds the permission to write for the group, and leaves everything else as it is. The three groups of letters in `-rw-r-----` are explained in <See item="permissions/permission-bits" />, and `chmod` in <See item="permissions/chmod-chown-umask" />.
+
+</Explain>
+
+</Quiz>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## Sorting a file into itself
+
+You want to sort the list `names.txt`, and you do not want a second file. So you type this:
+
+```bash
+sort names.txt > names.txt
+```
+
+<Quiz>
+
+What is in the file `names.txt` afterwards?
+
+<Option feedback="This is what many people expect. But bash prepares the output file before it starts sort.">The sorted list</Option>
+<Option feedback="Bash does not notice that both names are the same, and there is no message.">The old list, because bash refuses to do this</Option>
+<Option correct>Nothing</Option>
+
+<Explain>
+
+Bash first opens the file after `>` and empties it. Only then does it start `sort`, which reads an empty file. The right command is `sort -o names.txt names.txt`, because `sort` opens its output only when it has read everything. The order of these steps is shown in <See item="text-processing/streams-and-redirection" />.
+
+</Explain>
+
+</Quiz>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## Stations with a bad connection
+
+The file `~/dispatch/attempts.csv` contains one line for each attempt to send a report. A report can be sent by radio or by cable, and it can fail several times:
+
+```console
+learner@gull:~$ head -n 4 ~/dispatch/attempts.csv
+station,route,result
+west,radio,sent
+east,radio,failed
+north pier,cable,sent
+```
+
+<MachineAnswer compute="failed" hint="First keep only the lines that end with ,radio,failed. Then take the first column, and make sure that each name is counted once. The commands are grep, cut, sort -u and wc -l." explain={<>One way is `grep ',radio,failed$' attempts.csv | cut -d, -f1 | sort -u | wc -l`. If you counted the lines without `sort -u`, stations with several failures were counted more than once. You practised this in <See item="text-processing/sort-cut-uniq" />.</>}>
+
+With how many different stations did the radio fail at least once?
+
+</MachineAnswer>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## Looking for the scheduler
+
+The program `cron` starts other programs at certain times. When it starts something, it makes a copy of itself first, so there can be several processes with the name `cron`. The original one was started by the first process of the computer.
+
+<MachineAnswer compute="scheduler" hint="Run ps -ef | grep cron. The second column is the PID, and the third column is the PID of the parent. You need the line with the parent 1." explain={<>The parent of the original is the process 1, `systemd`. You can also find it directly with `pgrep -P 1 cron`. The columns of `ps` are explained in <See item="processes/process-basics" />.</>}>
+
+Which PID does the original `cron` process have on your machine?
+
+</MachineAnswer>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## A number in a log
+
+A program that calculates a forecast every night did not finish. In its log you find only this line:
+
+```text
+forecast: ended with exit status 137
+```
+
+<Quiz>
+
+What has probably happened?
+
+<Option feedback="A program can choose any number up to 255, but numbers above 128 usually have a special meaning: they come from the shell and not from the program.">The program found a mistake in its data, and 137 is the number of the mistake</Option>
+<Option correct>Somebody or something ended the program with the signal `KILL`</Option>
+<Option feedback="The exit status says how a program ended. It does not say how long the program was running.">The program was ended after 137 seconds</Option>
+
+<Explain>
+
+If a signal ends a program, the shell uses 128 plus the number of the signal, and 128 plus 9 is 137. The signal 9 is `KILL`. A person may have sent it, but the kernel also does this when the memory is full. You can read more about it in <See item="processes/signals" />.
+
+</Explain>
+
+</Quiz>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## Deleting a report
+
+In a script, you find these two lines:
+
+```bash
+file="wind report.txt"
+rm $file
+```
+
+<Quiz>
+
+What does the `rm` command try to delete?
+
+<Option feedback="The quotation marks in the first line only make sure that the variable gets the complete name. They do not protect the variable in the second line.">One file with the name `wind report.txt`</Option>
+<Option correct>Two files with the names `wind` and `report.txt`</Option>
+<Option feedback="Bash inserts the value first. rm never sees the name of the variable.">One file with the name `$file`</Option>
+
+<Explain>
+
+Bash inserts the value of the variable and then splits it at the space. If there is a file called `report.txt`, it is now gone. The right line is `rm "$file"`. The steps are shown in <See item="bash/expansion-and-quoting" />, and `shellcheck` finds such places for you.
+
+</Explain>
+
+</Quiz>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## The script that always says zero
+
+This script should count the lines that contain the word `gale` in today's readings. There are such lines, but it always prints `0 warnings`:
+
+```bash
+count=0
+grep gale today.csv | while read -r line; do
+  count=$((count + 1))
+done
+echo "$count warnings"
+```
+
+<Quiz>
+
+Why?
+
+<Option feedback="count=$((count + 1)) is a correct way to add 1. Inside the loop, the number does grow.">The line in the loop does not add anything to `count`</Option>
+<Option feedback="The option -r only tells read to leave backslashes alone. The loop runs once for each line, as it should.">`read -r` does not read the lines from `grep`</Option>
+<Option correct>The loop runs in a process of its own, with a copy of `count`</Option>
+
+<Explain>
+
+Bash runs each part of a pipeline in its own process. When the loop ends, its copy of `count` is gone. You can write `done < <(grep gale today.csv)` instead, as in <See item="bash/loops-functions-arrays" />. In this case, `grep -c gale today.csv` is even simpler.
+
+</Explain>
+
+</Quiz>
+
+<FirstAttempt />
+
+</Step>
+
+<Step>
+
+## The job that works only by day
+
+At night, `cron` should run the script `~/nightly/save-summary`. It takes the summary of a day from the program `day-summary` and writes it into a file in the directory `~/nightly/out`. A colleague has tested the program `day-summary` in the terminal, and it works. But in the morning, there was no file.
+
+`cron` starts programs in a different way than your terminal does. It does not read your settings, and it looks for programs only in `/usr/bin` and `/bin`. The script `~/nightly/like-cron` starts the job in exactly this way, so you can see the messages that nobody saw at night:
+
+```console
+learner@gull:~$ ~/nightly/like-cron
+```
+
+<TaskCheck lab="nightly">
+
+Repair the job. When it works, `~/nightly/like-cron` prints nothing, and there is a file with the summary of yesterday in `~/nightly/out`.
+
+The job has to run without `sudo`, and no other user should be able to change its files.
+
+</TaskCheck>
+
+There is more than one problem. Start `like-cron`, read the message, repair this one thing, and start it again.
+
+<Hints>
+
+<Hint>The first message says `Permission denied` and names the script itself. Look at its permissions with `ls -l ~/nightly`. The next message names a file in the directory `out`. Who owns this directory, and as which user does the job run?</Hint>
+
+<Hint>When the message is `day-summary: command not found`, remember how bash finds programs: it searches the directories in `PATH`. Your terminal finds the program, so ask it where the program is, with `command -v day-summary`. The job needs this complete path.</Hint>
+
+<Hint>These are the three repairs. First, `chmod u+x ~/nightly/save-summary`. Second, `sudo chown learner ~/nightly/out`, with the password `gull-lab`. You need `sudo` only this once, to correct the owner. Third, open the script with `nano ~/nightly/save-summary` and write `/usr/local/bin/day-summary` instead of `day-summary`.</Hint>
+
+</Hints>
+
+<FirstAttempt />
+<AnswersByChapter />
+
+<Recap>
+
+- You can find your way on a Linux computer, look things up, and find out what files and processes are doing.
+- You can turn data into answers with a few small commands.
+- You can write scripts that stop in time, and repair scripts that fail when nobody is looking.
+
+</Recap>
+
+This was the first level of the course. In the next level you take over the administration of gull. It begins with the program that starts everything else, in <See item="systemd/units-and-targets" />.
+
+</Step>
+
+</Lesson>

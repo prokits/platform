@@ -1,0 +1,10 @@
+[Unit]
+Description=Answers the course page's questions about this machine
+Documentation=file:/usr/local/lib/course/README
+
+[Service]
+ExecStart=/usr/local/lib/course/course-agent /dev/ttyS2
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,362 @@
+import { ResolverWalk } from "./resolver-walk";
+
+<Lesson machine>
+
+<Step>
+
+In the last lesson, you typed the name `gull`, but a packet needs an IP address. So before your computer can send anything, it has to find the address that belongs to a name. The system that stores the names and addresses is called <Term def="Domain Name System. Many computers around the world store the names and addresses, and each of them is responsible for a part of the names.">DNS</Term>, the Domain Name System. In this lesson, you see how it works, and what you can do when a name leads to the wrong address.
+
+For this, desk has a fault. Go to the tab **desk**, and try to reach gull:
+
+```console
+learner@desk:~$ ping -c 1 gull
+PING gull.station.internal (10.20.0.9) 56(84) bytes of data.
+From desk.station.internal (10.20.0.3) icmp_seq=1 Destination Host Unreachable
+[...]
+```
+
+The first line shows that `ping` uses the address 10.20.0.9. But this is not the address of gull, and no computer in the network has it.
+
+The `dig` command asks a <Term def="A program that answers questions about names. It waits for them on port 53.">name server</Term> for the address of a name. With `+short`, it prints only the address:
+
+```console
+learner@desk:~$ dig +short gull.station.internal
+10.20.0.2
+```
+
+This is the right address. So two programs on the same computer have found two different addresses for the same name. In the next step, you find out where `ping` has the wrong address from.
+
+</Step>
+
+<Step>
+
+## The two places where desk looks for a name
+
+Most programs, such as `ping`, `ssh` and `curl`, do not search for a name themselves. They call a function of the C library, which is a collection of functions that almost every program uses. The file `/etc/nsswitch.conf` tells this function where it should search:
+
+```console
+learner@desk:~$ grep hosts /etc/nsswitch.conf
+hosts:          files dns
+```
+
+The word `files` comes first, and it stands for the file `/etc/hosts`. Only if the name is not in this file, the library asks a name server. Look at the last two lines of the file on desk:
+
+<AnnotatedOutput
+  prompt="learner@desk:~$"
+  command="tail -n 2 /etc/hosts"
+  output={`«comment:# gull has moved, DNS is still behind. pat, May 2024»
+«ip:10.20.0.9»	«names:gull.station.internal	gull»`}
+  parts={{
+    comment: { label: "Comment", note: "A line that begins with `#` is only a note for people." },
+    ip: { label: "Address", note: "The address that programs get." },
+    names: { label: "Names", note: "All names that lead to this address. There can be several of them." },
+  }}
+/>
+
+This is the reason for the fault. In May 2024, gull got a new address. pat, the administrator before you, did not want to wait until DNS had the new address, and wrote it into this file. Later, gull moved again. Somebody changed the address in DNS, but nobody thought of this line.
+
+To find such a fault, compare two commands. `getent hosts gull` searches in the same way as other programs do, so it finds 10.20.0.9 here. `dig` always asks a name server, and it never reads `/etc/hosts`.
+
+<MachineAnswer compute="own" kind="text" hint="Go to the tab gull and run `getent hosts gull`. The address is at the beginning of the line." explain="Debian writes such a line into `/etc/hosts` on every computer, for the computer's own name. All addresses that begin with 127 lead back to the same computer. So a computer can find its own name even without a network. You should leave this line in the file.">
+
+Now go to **gull**, and find out which address programs get there for the name `gull`.
+
+</MachineAnswer>
+
+<Reveal label="Why does the file /etc/hosts exist?">
+
+It is older than DNS. In the early years of the internet, all names and addresses were in one table, the file `HOSTS.TXT`, and every computer needed a copy of it. In November 1983, the table changed so often that it was "near the limit of manageability". These words come from the document that proposed DNS. {/* F-A11 */} Today, `/etc/hosts` is still useful for a few names of your own.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## How desk asks a name server
+
+If a name is not in `/etc/hosts`, desk asks a name server. The file `/etc/resolv.conf` contains the address of this server:
+
+<AnnotatedOutput
+  prompt="learner@desk:~$"
+  command="cat /etc/resolv.conf"
+  output={`search «search:station.internal»
+nameserver «server:10.20.0.1»
+[...]`}
+  parts={{
+    search: { label: "Domain", note: "If you type a short name such as `gull`, the library adds this ending to it: `gull.station.internal`." },
+    server: { label: "Name server", note: "The address of the name server. In this network, it runs on the router." },
+  }}
+/>
+
+A question to the name server is one small packet, and the answer is usually one packet too. You can watch this with the name `www`, because it is not in `/etc/hosts`. Run this command on desk:
+
+```bash
+ping -c 1 www
+```
+
+<Try>Look for the rows that begin with DNS. Select the first question, and then the answer to it.</Try>
+
+<WireView gate="dns" />
+
+You typed only `www`, but desk asked for `www.station.internal`, because the library added the ending. You also see that desk sent two questions. The question with `A` asks for an IPv4 address, and the question with `AAAA` asks for an IPv6 address. The computers in this lab have no IPv6 addresses in DNS, so the second answer contains no address.
+
+</Step>
+
+<Step>
+
+## How to read the output of dig
+
+Without `+short`, `dig` shows you the complete answer of the name server. These are its most important lines:
+
+<AnnotatedOutput
+  prompt="learner@desk:~$"
+  command="dig www.station.internal"
+  output={`[...]
+;; ->>HEADER<<- opcode: QUERY, status: «status:NOERROR», id: 61097
+[...]
+;; ANSWER SECTION:
+«name:www.station.internal.»  «ttl:300»  IN  «type:CNAME»  «value:gull.station.internal.»
+«name:gull.station.internal.»  «ttl:300»  IN  «type:A»  «value:10.20.0.2»
+[...]`}
+  parts={{
+    status: { label: "Status", note: "`NOERROR` means that the name exists. `NXDOMAIN` means that there is no such name." },
+    name: { label: "Name", note: "The dot at the end shows that this is the complete name." },
+    ttl: { label: "Seconds", note: "For how many seconds other computers may store this answer." },
+    type: { label: "Type", note: "`A` is an IPv4 address. `CNAME` means that the name is only another name for something else." },
+    value: { label: "Answer", note: "The address, or the other name." },
+  }}
+/>
+
+So the answer has two lines. The first one says that `www.station.internal` is another name for `gull.station.internal`. The second one contains the address of gull. (`IN` stands for internet, and it is the same in all answers that you will see.)
+
+<Quiz>
+
+`dig` does not add the ending from `/etc/resolv.conf` to a short name. What happens if you run `dig desk`?
+
+<Option correct>The status is `NXDOMAIN`, because the name server does not know a name that is only `desk`</Option>
+<Option feedback="ping would find this address, because the library adds the ending for it. But dig asks for the name exactly as you have typed it.">It prints the address 10.20.0.3</Option>
+<Option feedback="This address is in the file `/etc/hosts` on desk. But dig never reads this file.">It prints the address 127.0.1.1</Option>
+
+<Explain>
+
+This is a common trap when you search for a fault. Always give `dig` the complete name, for example `dig desk.station.internal`. You can also use `dig +search desk`. Then `dig` adds the ending too.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="What else can you ask a name server?">
+
+| Command | Answer |
+|---|---|
+| `dig AAAA NAME` | The IPv6 address of a name |
+| `dig -x 10.20.0.2` | The name that belongs to an address |
+| `dig NS station.internal` | The name servers that are responsible for a domain |
+| `dig MX NAME` | The computers that receive the mail for a domain |
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## How an address is found on the internet
+
+The router knows all names that end in `station.internal`. But no name server knows all names on the internet. For this reason, the work is divided, and the parts of a name show you how. You read them from right to left:
+
+- **The root servers** know which servers are responsible for the endings, for example for `org`.
+- **The servers of `org`** know which servers are responsible for `debian.org`.
+- **The servers of `debian.org`** know the names in this domain, or they know who is responsible for them.
+
+A name server that searches for the answer in this way is called a <Term def="A name server that searches for the answer by asking other name servers. Then it stores the answer for a while.">resolver</Term>. Usually, your internet provider or your router does this for you. Now you do it yourself.
+
+<Try>You are the resolver, and you are looking for the address of `www.debian.org`. At each point, choose which server you ask next.</Try>
+
+{/* F-A74 */}
+<ResolverWalk />
+
+The lab has no connection to the internet, so the answers were recorded on a real computer. On your own computer, `dig +trace www.debian.org` shows you the same way.
+
+<Reveal label="Why do the names of the station end in .internal?">
+
+In 2024, this ending was reserved for private networks, so it will never exist on the internet. If you invent an ending for your own network, somebody may register the same ending later, and then your names are confused with theirs. {/* F-A35 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Why a change in DNS takes time
+
+It would take too long to ask all these servers again for every single packet. So a resolver stores each answer for a while. How long it may do this is written in the answer. This number is called the <Term def="In DNS, the number of seconds for which an answer may be stored. The counter in a packet has the same name, but it counts routers.">time to live</Term>, or TTL. (The counter in a packet, which you know from the last lesson, has the same name. But it counts routers and not seconds.)
+
+Here, somebody asked a public resolver twice for `www.debian.org`, with three seconds between the questions:
+
+```text
+www.debian.org.   75   IN   A   130.89.148.77
+www.debian.org.   72   IN   A   130.89.148.77
+```
+
+The second number is smaller by three. So this resolver has stored the answer, and it counts down. In 72 seconds, it will ask for the address again.
+
+This is important when you change an address in DNS. Every resolver that has stored the old address continues to use it until the time is over. Many administrators therefore choose a short TTL before they move a server.
+
+<Quiz>
+
+The address of a website is stored in DNS with a TTL of 28,800 seconds, which is 8 hours. At 12:00, you change the address. When can you be sure that all resolvers use the new address?
+
+<Option feedback="The change is on your name server immediately. But a resolver that has stored the old address does not ask your name server again before its time is over.">At 12:00</Option>
+<Option correct>At 20:00</Option>
+<Option feedback="This would be the case with a TTL of 300 seconds. Here, it is 28,800 seconds.">At 12:05</Option>
+
+<Explain>
+
+A resolver may have asked for the address at 11:59, one minute before your change. It may keep the old address for 8 hours. So if you want to move a server on Saturday at 12:00, change the TTL to 300 seconds on Friday. Then all resolvers know the new address on Saturday at 12:05.
+
+</Explain>
+
+</Quiz>
+
+The line of pat in `/etc/hosts` has no TTL. It is used until somebody deletes it.
+
+</Step>
+
+<Step>
+
+## Two kinds of errors
+
+There are two different reasons why a name cannot be found. Either the name server says that the name does not exist, or the name server does not answer at all. You can try both on desk. First, use a name that does not exist:
+
+```console
+learner@desk:~$ ping -c 1 nosuch
+ping: nosuch: Name or service not known
+```
+
+Now replace the address of the name server with 10.20.0.254, which no computer has. The option `-i.old` tells `sed` to keep a copy of the original file:
+
+```console
+learner@desk:~$ sudo sed -i.old 's/10.20.0.1/10.20.0.254/' /etc/resolv.conf
+learner@desk:~$ ping -c 1 www
+ping: www: Temporary failure in name resolution
+learner@desk:~$ dig www.station.internal
+[...]
+;; no servers could be reached
+```
+
+The network itself still works, and `ping -c 1 10.20.0.2` gets an answer. Only the names cannot be found any more. This is why it is a good idea to try the address too when a name does not work. Now bring the original file back:
+
+```bash
+sudo mv /etc/resolv.conf.old /etc/resolv.conf
+```
+
+<Sort
+  buckets={["The name server has answered", "No name server has answered"]}
+  items={[
+    { text: "status: NXDOMAIN", bucket: "The name server has answered" },
+    { text: "Temporary failure in name resolution", bucket: "No name server has answered" },
+    { text: "Name or service not known", bucket: "The name server has answered" },
+    { text: "no servers could be reached", bucket: "No name server has answered" },
+  ]}
+  explain="If the name server has answered, check the name: is it spelled correctly, and is the ending right? If no name server has answered, check the address in `/etc/resolv.conf` and the way to this server."
+>
+
+Which of these messages mean that the name server has answered?
+
+</Sort>
+
+<Reveal label="The day on which Facebook could not be found">
+
+On 4 October 2021, a wrong command disconnected the data centres of Facebook from each other. After this, its name servers removed the routes to their own addresses from the internet. So they "became unreachable even though they were still operational". {/* F-A73 */} Nobody in the world could find the addresses of Facebook any more, and for its users it looked as if the whole company had disappeared.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Repair the names on desk
+
+Now you know everything that you need to repair desk. There are two things to do:
+
+1. Programs on desk should get the address of gull from DNS again. So the line with the wrong address has to disappear from `/etc/hosts`.
+2. Amara still calls the server `station`, which was its name in earlier years. DNS does not know this name any more, and you cannot change the name server. Make sure that `station` leads to 10.20.0.2 on desk.
+
+You have to be root to change `/etc/hosts`. `sudoedit /etc/hosts` opens the file in the editor.
+
+<TaskCheck lab="names">
+
+On desk, `gull` and `www` get their addresses from DNS, and `station` leads to 10.20.0.2. The lines that Debian has written into `/etc/hosts` are still there.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>For the first part, look for the line with 10.20.0.9 in `/etc/hosts` on desk. Delete this line and the comment above it. Then check with `getent hosts gull` whether desk finds the right address.</Hint>
+
+<Hint>For the second part, remember what `/etc/hosts` is good for: a name that DNS does not know. Each line has an address first, and then the name.</Hint>
+
+<Hint>
+
+On desk, open the file with `sudoedit /etc/hosts`. Delete the last two lines, and write this line instead:
+
+```text
+10.20.0.2	station
+```
+
+Write only `station` into the line, and not `gull`. Otherwise, desk would not notice when gull gets a new address in DNS. If the check says that no name server answers, look at `/etc/resolv.conf`: the address of the name server is 10.20.0.1.
+
+</Hint>
+
+</Hints>
+
+<Reveal label="Why does ping gull print the name station now?">
+
+`ping` also wants to print the name of the computer that has answered. It only knows the address 10.20.0.2, so it asks the library which name belongs to this address. The library searches in `/etc/hosts` first again, and finds `station` there. The address is right, so you can ignore this.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What you should check first
+
+<Quiz>
+
+A website has moved to a new server. On your laptop, `dig` shows the new address, but `curl` still connects to the old server. What do you check first?
+
+<Option feedback="dig has already received the new address, so the name server does not have the old one any more.">I wait until the TTL is over</Option>
+<Option correct>I run `getent hosts` with the name of the website</Option>
+<Option feedback="It has answered the question of dig, and the answer was right. So it can be reached.">I check whether the name server can be reached</Option>
+
+<Explain>
+
+`dig` has shown that the address in DNS is right. But `curl` uses the library, and the library reads `/etc/hosts` first. `getent hosts` searches in the same way as `curl`. If it prints the old address, there is probably an old line in `/etc/hosts`.
+
+</Explain>
+
+</Quiz>
+
+<Callout tone="note" title="On Ubuntu and Fedora">
+
+On these systems, `/etc/resolv.conf` contains the address 127.0.0.53. It belongs to `systemd-resolved`, a small name server on the computer itself, which passes the questions on and stores the answers. `resolvectl status` shows you which name servers it asks, and `resolvectl flush-caches` deletes the stored answers.
+
+</Callout>
+
+<Recap>
+
+- Programs search for a name in `/etc/hosts` first. If it is not there, they ask the name server from `/etc/resolv.conf`.
+- `getent hosts NAME` searches in the same way as other programs. `dig NAME` only asks the name server. If the two answers are different, look at `/etc/hosts`.
+- A resolver starts at the root servers and asks one server after another. It stores each answer until its TTL is over.
+- `NXDOMAIN` and `Name or service not known` are answers: the name does not exist. `Temporary failure in name resolution` means that no name server has answered.
+- A line in `/etc/hosts` is only used on this computer, and it stays there until somebody deletes it.
+
+</Recap>
+
+Now you know how desk finds the address of gull, and how a packet gets there. But many programs are running on gull. How does gull know which program should get the packet? You will find out in the next lesson, <See item="networking/ports-and-sockets" start />.
+
+</Step>
+
+</Lesson>

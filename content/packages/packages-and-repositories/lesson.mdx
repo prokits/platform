@@ -1,0 +1,462 @@
+import { TrustChain } from "./trust-chain";
+
+<Lesson machine>
+
+<Step>
+
+A fresh Linux server has several hundred programs, and somebody has to know where each of them came from. On Debian, programs are delivered in **packages**. A package is one file that contains a program and everything that belongs to it, for example its manual page and its default settings. The program `dpkg` installs these packages and remembers what it has installed.
+
+So you can ask `dpkg` about any file on the computer. With the option `-S`, which stands for search, it tells you to which package a file belongs. Ask it about `jq`, a program that reads JSON:
+
+```console
+learner@gull:~$ dpkg -S /usr/bin/jq
+jq: /usr/bin/jq
+```
+
+The name before the colon is the package, and the path after it is the file. Here, both have the same name. Now ask about the program that answers questions about the weather on gull:
+
+```console
+learner@gull:~$ dpkg -S /usr/local/bin/station-api
+dpkg-query: no path found matching pattern /usr/local/bin/station-api
+```
+
+This file does not belong to any package. Somebody has copied it to gull by hand. So `dpkg` does not know its version, and nobody will ever get an update for it.
+
+<MachineAnswer compute="owner" kind="text" hint="Use `dpkg -S` with the path `/usr/bin/ssh-keygen`. The name of the package is in front of the colon." explain="The program `ssh-keygen` creates keys for SSH, and it comes in the package `openssh-client`. The names of a program and its package are often different, so this command is useful when you want to know what to update.">
+
+To which package does the program `/usr/bin/ssh-keygen` belong?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## What dpkg knows about a package
+
+The option `-s` stands for status. It prints everything that `dpkg` has written down about an installed package:
+
+<AnnotatedOutput
+  command="dpkg -s jq"
+  output={`Package: jq
+Status: «status:install ok installed»
+[...]
+Maintainer: «maintainer:ChangZhuo Chen [...]»
+Architecture: i386
+[...]
+Version: «version:1.7.1-6+deb13u3»
+Depends: «depends:libc6 (>= 2.38), libjq1 (= [...])»
+Description: «text:lightweight and flexible [...]»`}
+  parts={{
+    status: { label: "Status", note: "The package is completely installed. If an installation was interrupted, you can see it here." },
+    maintainer: { label: "Maintainer", note: "The person at Debian who looks after this package. This is often not the author of the program." },
+    version: { label: "Version", note: "The version of the package. You will learn to read this number in a later step." },
+    depends: { label: "Depends", note: "The other packages that this program needs. Without them, it does not run." },
+    text: { label: "Description", note: "One line that says what the program does. A longer text follows below it." },
+  }}
+/>
+
+There are two more useful options. `dpkg -L jq` lists all the files that came with the package. `dpkg -l` lists all the packages on the computer, one in each line.
+
+<Quiz>
+
+How can `dpkg` know that the file `/usr/bin/jq` belongs to the package `jq`?
+
+<Option feedback="The file is an ordinary program. There is nothing in it that names its package.">The name of the package is written inside the file</Option>
+<Option correct>When it installed the package, it wrote down a list of all the files</Option>
+<Option feedback="dpkg never asks other computers. It only works with what is stored on gull.">It asks a server of Debian</Option>
+
+<Explain>
+
+These lists are normal text files in the directory `/var/lib/dpkg/info`. The one for `jq` is `jq.list`. You can read it with `cat /var/lib/dpkg/info/jq.list`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Open a package by hand
+
+What is inside such a package? The best way to find out is to take one apart. You will use a small and harmless one, `cowsay`. This program draws a cow that says what you want.
+
+gull has no connection to the internet, so its packages are in the directory `/srv/mirror` on its own disk. They are the original files from Debian. The name of a package file ends in `.deb`, and such a file is an archive, which means that it contains other files. Copy it into a new directory and list what is inside with `ar t`:
+
+```bash
+mkdir -p ~/cow && cd ~/cow
+cp /srv/mirror/pool/cowsay_*.deb .
+ar t cowsay_*.deb
+```
+
+You will see three names:
+
+- `debian-binary` contains only the version of the package format.
+- `control.tar.xz` contains the description of the package.
+- `data.tar.xz` contains the files that will be installed.
+
+Now unpack them. `ar x` takes the three files out of the package, and `tar xf` unpacks the two archives:
+
+```bash
+ar x cowsay_*.deb
+tar xf control.tar.xz
+tar xf data.tar.xz
+ls
+cat control
+```
+
+The file `control` contains the same kind of information that `dpkg -s` has shown you. The directory `usr` contains the program, with the same path that it will have on the computer later. So installing a package mostly means copying these files to the right places.
+
+You can already use the program, without installing anything. The first part of this line tells `cowsay` where its pictures are:
+
+```bash
+COWPATH=./usr/share/cowsay/cows usr/games/cowsay hello
+```
+
+<Reveal label="Is there a shorter way to look into a package?">
+
+Yes. `dpkg-deb -c FILE` lists the files in a package, and `dpkg-deb -I FILE` shows its description. You do not have to unpack anything for this.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What a checksum proves
+
+There is one more file in your directory, `md5sums`. It contains a **checksum** for each file of the package. A checksum is a short value that is calculated from all the bytes of a file. If only one byte changes, the checksum is completely different.
+
+This is the first line of the file. The checksum is on the left, and the name of the file is on the right:
+
+```console
+learner@gull:~/cow$ head -n 1 md5sums
+4a3fcaf4ae6c1758b55cc04b075a4007  usr/games/cowsay
+```
+
+The command `md5sum -c` calculates the checksums of all these files again and compares them with the list. The `c` stands for check:
+
+```bash
+md5sum -c md5sums
+```
+
+Behind each name, you see `OK`. So all the files are the same as in the list.
+
+<Quiz>
+
+What do you know now about these files?
+
+<Option feedback="Think about where the list came from. If somebody had changed a file in this package, they could also have changed the list.">They are certainly the original files from Debian</Option>
+<Option correct>They match the list that was in the same package, and nothing more</Option>
+<Option feedback="The method MD5 is old, and there are better ones. But a better method would not help here, because the list itself could be changed.">Nothing, because MD5 is not safe</Option>
+
+<Explain>
+
+A checksum can only tell you that a file matches a list. If somebody wants to give you a wrong program, they can calculate new checksums for it. So the checksum has to come from somebody you trust, and in a way in which nobody can change it. You will see soon how Debian does this.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Packages can bring scripts
+
+`cowsay` is a very simple package. Most other packages have to do something more. For example, the SSH server needs its own keys, and it has to be started. So a package can contain scripts, and `dpkg` runs them during the installation. Look at the files that `dpkg` has stored for the SSH server:
+
+```bash
+ls /var/lib/dpkg/info/openssh-server.*
+```
+
+Four of them are such scripts, and their names tell you when they run:
+
+| Script | When it runs |
+|---|---|
+| `preinst` | Before the files are copied |
+| `postinst` | After the files have been copied |
+| `prerm` | Before the package is removed |
+| `postrm` | After the package has been removed |
+
+If you are curious, open the second one with `less /var/lib/dpkg/info/openssh-server.postinst`. In line 38, it creates the keys of the server. Press `q` to leave `less`.
+
+<Quiz>
+
+Somebody gives you a package with a small game. You list its files with `dpkg-deb -c`, and there are only two: the game and its manual page. What can change on gull if you install this package?
+
+<Option feedback="These are only the files that are copied. The package can also contain scripts, and dpkg-deb -c does not show them.">Only these two files will be added</Option>
+<Option correct>Everything</Option>
+<Option feedback="Debian has such rules for its own packages, but dpkg does not check them. And a script can change files anywhere.">Other files too, but only in the directory `/usr`</Option>
+
+<Explain>
+
+`dpkg` runs as root, and so do the scripts in a package. A script can create users, delete files or open the server for somebody. So the most important question about a package is not what it contains. It is who made it.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What apt does and what dpkg does
+
+You will not use `dpkg` very often to install something, because it can only do one step. You give it a file, and it installs this file. If the program needs another package that is missing, `dpkg` prints an error and stops.
+
+This is why there is a second program, `apt`. It does everything that comes before: {/* F-D05 */}
+
+1. It knows one or more **sources**. A source, which is also called a repository, is a place that offers packages, for example a server of Debian.
+2. It finds out which other packages are needed. These are called **dependencies**.
+3. It downloads all of them.
+4. It checks that nobody has changed them.
+5. It gives them to `dpkg`, which installs them.
+
+Most dependencies are **libraries**. A library is a file with functions that many programs use together. For example, the library of OpenSSL encrypts data. This command lists which installed packages use it:
+
+```bash
+apt-cache rdepends --installed libssl3t64
+```
+
+In this list, you will find `openssh-server`, `sudo` and `systemd`. All of them use the same copy of the library. This is very useful when somebody finds a security problem in OpenSSL. Debian repairs one package, you install this one update, and all these programs are repaired.
+
+</Step>
+
+<Step>
+
+## Which version is newer?
+
+If there is an update, `apt` has to know which of two versions is newer. For this, it compares the version numbers. The numbers of Debian look complicated, but each part has a clear meaning. This is the SSH server on gull: {/* F-D30 */}
+
+<CommandParts
+  parts={[
+    { text: "1:", label: "Epoch", note: "Most packages do not have this part. It is used when a project changes its way of counting and the new numbers are lower than the old ones. A version without this part counts as 0." },
+    { text: "10.0p1", label: "Program", note: "This is the version of the program. The authors of OpenSSH have chosen it." },
+    { text: "-7", label: "Package", note: "Debian has made this package seven times for the same version of the program." },
+    { text: "+deb13u2", label: "Update", note: "This is the second update of the package for Debian 13." },
+  ]}
+/>
+
+When `apt` compares two versions, it goes from left to right and stops at the first difference. It compares numbers as numbers, so 10 is higher than 9.
+
+<Order
+  code
+  lines={[
+    "10.2p1-1",
+    "1:9.2p1-2+deb12u3",
+    "1:10.0p1-7",
+    "1:10.0p1-7+deb13u2",
+    "1:10.0p1-7+deb13u10",
+  ]}
+  explain="The first version has no epoch, so it counts as 0 and is older than all the others. After that, 9.2 is older than 10.0. The last two are updates of the same package, and update 2 came before update 10."
+>
+
+Sort these versions of the SSH server. Begin with the oldest one.
+
+</Order>
+
+<Reveal label="What does the sign ~ mean in a version?">
+
+You will sometimes see a version such as `3.5.10-1~deb13u1`. The sign `~` makes a version older than the same version without it. So `3.5.10-1~deb13u1` is older than `3.5.10-1`.
+
+Debian uses this when it takes a package from the next version of Debian and builds it again for the current one. When you later change to the next version of Debian, the real package counts as newer and is installed.
+
+If you are not sure about two versions, let `dpkg` compare them. In this command, `lt` stands for "less than":
+
+```bash
+dpkg --compare-versions 3.5.10-1~deb13u1 lt 3.5.10-1 && echo older
+```
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## How gull knows that a package is real
+
+A package comes from another computer, and it is installed as root. How can gull be sure that nobody has changed it on the way? The answer begins in the file that describes the source:
+
+<AnnotatedOutput
+  command="cat /etc/apt/sources.list.d/course.sources"
+  output={`Types: deb deb-src
+URIs: «where:file:/srv/mirror»
+Suites: ./
+Signed-By: «key:/usr/share/keyrings/course-archive.pgp»`}
+  parts={{
+    where: { label: "The place", note: "Here `apt` finds the packages. On gull, this is a directory. On most servers, it is a web address of Debian." },
+    key: { label: "The key", note: "This file contains the public key of the people who publish the packages." },
+  }}
+/>
+
+In `/srv/mirror`, there is a list of all packages with the name `Packages`. It contains the checksum of every package. You can check this yourself. Calculate the checksum of `cowsay`, and then look for its first eight characters in the list. (The checksums are shortened here, because each of them has 64 characters.)
+
+```console
+learner@gull:~/cow$ cd /srv/mirror
+learner@gull:/srv/mirror$ sha256sum pool/cowsay_*.deb
+5b16f90ff97871aa[...]  pool/cowsay_3.03+dfsg2-8_all.deb
+learner@gull:/srv/mirror$ grep 5b16f90f Packages
+SHA256: 5b16f90ff97871aa[...]
+```
+
+But somebody could also change the list. So there is a second file, `InRelease`, and it contains the checksum of the list:
+
+```console
+learner@gull:/srv/mirror$ sha256sum Packages
+470bc7cdc1d9fe8b[...]  Packages
+learner@gull:/srv/mirror$ grep 470bc7cd InRelease
+ 470bc7cdc1d9fe8b[...]  37834 Packages
+```
+
+And who protects `InRelease`? This file has a **signature** at the end. A signature is calculated from a text with a secret key, and only the owner of this key can do that. Everybody who has the public key can check it. So gull uses the public key from the file above, and it knows two things: the text comes from the owner of the key, and nobody has changed it.
+
+So there is a chain. The key protects `InRelease`. `InRelease` protects `Packages`. And `Packages` protects every package.
+
+{/* F-D28 */}
+
+<MachineAnswer compute="covered" hint="In the file `Packages`, the entry of each package begins with a line that starts with `Package:`. Count these lines with `grep -c '^Package:' Packages`." explain="One signature is enough for all of them. The source of Debian works in the same way, and it has nearly 70,000 packages.">
+
+How many packages does this one signature protect? Count the entries in the file `/srv/mirror/Packages`.
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Try to cheat apt
+
+Now look at this chain from the other side. Imagine that somebody wants to give gull a changed version of `cowsay`. This person can change every file in the source, but they do not have the secret key. Each time `apt` stops them, they try something more.
+
+We have really done this on gull and recorded the answers of `apt`. Before you look at each answer, think about which of the three checks will fail:
+
+<TrustChain />
+
+As long as gull has the right key, nobody can give it a wrong package. It does not matter who owns the server from which the packages come, or who can read and change the data on the way. This is why the last change is the dangerous one. Whoever can put a key on your server can do everything.
+
+<Reveal label="Do it yourself on a copy">
+
+In your home directory, there is a script with the name `apt-copy`. It runs `apt` with its own copy of the source in `/tmp/copy`. So you can break everything there, and the real source of gull stays as it is. First, let it read the lists. Then change one word in the copy of the list:
+
+```bash
+cd ~
+./apt-copy update
+sed -i 's/talking cow/talking dog/' /tmp/copy/mirror/Packages
+```
+
+If you run `./apt-copy update` again, you will be surprised, because there is no error. The file `InRelease` has not changed. So `apt` thinks that the list has not changed either, and keeps the one that it has already checked. Delete the stored lists, and then it has to read the changed one:
+
+```bash
+rm -r /tmp/copy/lists
+./apt-copy update
+```
+
+Now you see the message `Hash Sum mismatch`, which means that the checksum is wrong. The command `rm -r /tmp/copy` deletes the copy, and the script creates a new one the next time.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## When a website tells you to add its key
+
+Debian does not have every program. Some projects offer their own source, and their websites tell you which commands you should copy. They often look like the following ones. (This project is invented.)
+
+```bash
+curl -fsSL https://gustmap.example/key.asc |
+  sudo tee /etc/apt/trusted.gpg.d/gustmap.asc
+echo 'deb https://apt.gustmap.example stable main' |
+  sudo tee /etc/apt/sources.list.d/gustmap.list
+sudo apt update
+sudo apt install gustmap
+```
+
+The first command downloads the key of the project and stores it on your server. The second one adds the source. The last two install the program.
+
+<Quiz>
+
+You have run these commands on a server. Which packages on this server can the people of gustmap replace from now on?
+
+<Option feedback="The file with the key has this name, but apt does not care about it. Nothing in these commands says that the key is only for one package.">Only `gustmap`</Option>
+<Option correct>All of them, even the SSH server</Option>
+<Option feedback="When you run apt upgrade the next time, it takes the newest version of every package. It does not ask you from which source it should come.">None, as long as you do not install anything from them again</Option>
+
+<Explain>
+
+These commands give the project more power than you may expect:
+
+- The key is in the directory `trusted.gpg.d`. It is valid for every source on this server that does not name a key of its own.
+- The source may offer packages with any name. If it offers a package `openssh-server` with a higher version, this is a normal update for `apt`.
+- The scripts in its packages run as root, now and at every update.
+
+It is better to store the key in `/etc/apt/keyrings` and to name it in the source with `Signed-By:`. Then it is only valid for this source. But the other two points stay the same. So only add a source if you trust the people behind it as much as you trust Debian.
+
+</Explain>
+
+</Quiz>
+
+Some websites are even simpler and tell you to run `curl … | sudo bash`. This downloads a script and runs it as root at once. There is no signature, and `dpkg` does not know what was installed. Avoid this on a server.
+
+</Step>
+
+<Step>
+
+## Which versions are available?
+
+The command `apt-cache policy` shows which versions of a package `apt` knows, and where they come from:
+
+<AnnotatedOutput
+  command="apt-cache policy openssh-server"
+  output={`openssh-server:
+  Installed: «now:1:10.0p1-7+deb13u2»
+  Candidate: «next:1:10.0p1-7+deb13u4»
+  Version table:
+     1:10.0p1-7+deb13u4 500
+        500 «from:file:/srv/mirror ./ Packages»
+ *** 1:10.0p1-7+deb13u2 100
+        100 /var/lib/dpkg/status`}
+  parts={{
+    now: { label: "Installed", note: "This version is on gull at the moment." },
+    next: { label: "Candidate", note: "This version would be installed if you updated the package now." },
+    from: { label: "Source", note: "The newer version comes from this source. The three stars below mark the version that is installed." },
+  }}
+/>
+
+The numbers 500 and 100 are priorities. You can ignore them for now.
+
+So there is a newer SSH server in the source, and gull has not installed it yet. This leads to the last question of this lesson. Many servers do not get their packages from Debian directly. They use a **mirror**, which is a copy that somebody else offers, for example a university.
+
+<Quiz>
+
+You use a mirror, and the people who run it want to harm you. What can they do?
+
+<Option feedback="The checksum of this package would not be in the list. If they changed the list, its checksum would not be in InRelease. And for a new InRelease they would need the secret key of Debian.">Give you a changed version of `sudo`</Option>
+<Option correct>Not tell you that there is an important security update</Option>
+<Option feedback="The scripts are inside the packages. If somebody changes a script, the checksum of the package changes too.">Add a script to a package</Option>
+<Option feedback="An old list has a good signature too. The signature does not tell you that there is already a newer list.">Nothing, because everything is protected by the signature</Option>
+
+<Explain>
+
+They can go on offering the old list from last week, with its old and valid signature. Then your server believes that there are no updates. Debian protects you against this: some of its lists contain a date after which they are not valid any more. The source on gull does not have such a date.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A `.deb` file is an archive with the files of a program, a description and sometimes scripts. The scripts run as root.
+- `dpkg` installs a single package and remembers its files. `apt` finds, downloads and checks packages, and then calls `dpkg`.
+- The key protects `InRelease`, `InRelease` protects the list `Packages`, and the list protects every package.
+- A signature tells you who has published a package. It does not tell you that the program is good, or that there is no newer version.
+
+</Recap>
+
+In <See item="packages/apt" start />, you will install a program with `apt` and remove it again.
+
+</Step>
+
+</Lesson>

@@ -1,0 +1,515 @@
+import { TwoCounts } from "./two-counts";
+
+<Lesson machine>
+
+<Step>
+
+In <See item="systemd/the-journal" /> you found out why the nightly backups of gull were empty: the disk was full. You deleted a large file that nobody needed, and there was space again. But this did not last. The command `df` shows that the disk is nearly full once more:
+
+```console
+learner@gull:~$ df -h /
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda        1.9G  1.9G   45M  98% /
+```
+
+Only 45 MB are available. The backup needs about 50 MB while it works, so it would fail again tonight. In this lesson you find out what uses the space, and you make sure that the disk does not fill up again.
+
+There is a second command for this. It is called `du`, which stands for "disk usage". It adds up how much space the files below a directory take:
+
+<CommandParts
+  parts={[
+    { text: "sudo du", label: "Command", note: "Without `sudo`, `du` could not look into the directories that are closed to you." },
+    { text: "-x", label: "One filesystem", note: "`du` stays on the filesystem where it starts. It leaves out everything else that is mounted in the tree, for example `/run`." },
+    { text: "s", label: "Summary", note: "`du` prints only the total. Otherwise you would get one line for each directory." },
+    { text: "h", label: "Human-readable", note: "The size is printed with a unit, as in `df -h`." },
+    { text: "/", label: "Start", note: "The directory where `du` begins to count." },
+  ]}
+/>
+
+<Try>Run `df -h /` and then `sudo du -xsh /`. The second command can take ten seconds. Your numbers may differ by a few megabytes.</Try>
+
+<Quiz>
+
+`df` says that 1.9 GB are in use, but `du` finds only 1.7 GB. What is the reason for the difference?
+
+<Option feedback="With sudo it can. Without sudo, du would print Permission denied for each directory that it has to leave out.">`du` was not allowed to look into every directory</Option>
+<Option feedback="The filesystem changes its counter immediately whenever a file takes space or gives it back. Run df again in a minute, and it still says 1.9 GB.">`df` has not noticed yet that some files were deleted</Option>
+<Option correct>Some of the space is used by something that `du` cannot find</Option>
+<Option feedback="The line of df is only about the filesystem on /dev/sda, and because of -x, du counts on the same one.">`df` counts the other disks too</Option>
+
+<Explain>
+
+Both numbers are right, but the two commands count in different ways. So the missing 200 MB are the first trace of what has filled this disk. The next step explains how each command counts.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How `df` and `du` count
+
+A disk stores data in **blocks**. On gull, a block is a piece of 4 kilobytes. The filesystem has a counter for the blocks that are free, and it updates this counter whenever a file takes a block or gives one back. `df` only reads the counter, so it answers immediately.
+
+`du` works in a different way. It goes through all the directories, looks at each file that it finds there, and adds up the blocks. This takes longer, and it has a weakness: `du` can find only files that have a name in a directory.
+
+In <See item="filesystem/inodes-and-links" /> you saw that a file can exist without a name. The command `rm` deletes the name. But as long as a program has the file open, the contents stay on the disk.
+
+The model below shows a log file of 180 MB and the program that has it open. Each button runs one command:
+
+- `rm` deletes the name of the file.
+- `: > /proc/PID/fd/3` empties the file through descriptor 3 of the program. The colon is a command that does nothing, so only the redirection has an effect.
+- `systemctl stop` ends the program.
+
+<Try>Delete the name of the log file, and compare the two results. Then free the space without ending the program.</Try>
+
+<TwoCounts />
+
+</Step>
+
+<Step>
+
+## Finding a deleted file that is still open
+
+Now you know what to look for on gull: a large file that has no name any more, but that a program still has open. The command `lsof` lists open files. Its name stands for "list open files". With the option `+L1` it lists only the files that have less than one name, so these are the deleted ones.
+
+<AnnotatedOutput
+  command="sudo lsof +L1"
+  output={`COMMAND «pid:PID» USER «fd:FD» [...] «size: SIZE/OFF» «links:NLINK» «name:NAME»
+sleep   «pid:759» root «fd:3w» [...] «size:188743680» «links:    0» «name:(deleted)»`}
+  parts={{
+    pid: { label: "Process", note: "The PID of the process that has the file open." },
+    fd: { label: "Descriptor", note: "The process has the file open as descriptor 3. The letter `w` means that it was opened for writing." },
+    size: { label: "Size", note: "The size of the file in bytes. This is 180 MB." },
+    links: { label: "Names", note: "How many names the file has. The 0 means that all of them have been deleted." },
+    name: { label: "Old name", note: "On your screen, the old path `/var/log/sensor-debug.log` stands in front of this word. `(deleted)` means that the name does not exist any more." },
+  }}
+/>
+
+You may also see a few small lines with the word `memfd`. They belong to the connection between this page and gull, and you can ignore them.
+
+The program is called `sleep`, which does not tell you much. But you can ask `systemd` to which service the process belongs, because `systemctl status` also accepts a PID.
+
+<MachineAnswer compute="whose" kind="text" placeholder="The name of an account" hint="Run sudo lsof +L1, and look for the line with the large number. Then run systemctl status with the PID from this line, for example systemctl status 759. The first line contains a description of the service, and the account is in parentheses." explain="The description is `Sensor debug log (tomas)`. In the next line you see the word `transient`. It means that this service was started with a single command, and that there is no unit file for it in `/etc`. When the service ends, nothing is left of it.">
+
+Look at the first line of the status. Who started this service?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Freeing the space
+
+If you end the service, the file is lost, because nothing leads to it any more. So first check whether somebody could still need it. You can read the file through the descriptor of the process. The command `cmp` compares it with `/dev/zero`, which gives bytes with the value 0 without end. (Use your own PID.)
+
+```console
+learner@gull:~$ sudo cmp /proc/759/fd/3 /dev/zero
+cmp: EOF on /proc/759/fd/3 after byte 188743680, in line 1
+```
+
+`EOF` stands for "end of file". `cmp` has read the whole file and has not found any difference, so the file contains only zeros. Nobody will miss it. On a real server, you would also ask tomas before you end the service.
+
+<Try>Stop the service, and look at the disk again.</Try>
+
+```console
+learner@gull:~$ sudo systemctl stop sensor-debug
+learner@gull:~$ df -h /
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda        1.9G  1.7G  225M  89% /
+```
+
+The process has ended, so its descriptor was closed. The filesystem freed the blocks of the file in the same moment, and 180 MB more are available now.
+
+<Reveal label="What can you do if the program must not be stopped?">
+
+You can empty the file through its descriptor, as you did in the model:
+
+```bash
+sudo sh -c ': > /proc/PID/fd/3'
+```
+
+The space is free immediately, and the program goes on. But the text of the log is lost.
+
+`logrotate`, the program that puts old log files away, has the same problem every week, because it renames log files while programs have them open. So it tells each program to open its log again, often with the signal `HUP`. For programs that cannot do this, `logrotate` has the setting `copytruncate`. It copies the log, and then empties the original file, as you did here.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Which directory uses the most space?
+
+The disk is still 89 per cent full. The best way to find out why is to start at the top of the tree and to go down one level at a time. With the option `--max-depth=1`, `du` prints a total for each directory directly below the one that you name:
+
+```console
+learner@gull:~$ sudo du -xh --max-depth=1 / | sort -h
+[...]
+20M     /srv
+22M     /boot
+351M    /var
+1.3G    /usr
+1.7G    /
+```
+
+The option `-h` of `sort` is made for such sizes. It knows that 1.3G is more than 351M, so the largest directory is at the end. The last line is the total.
+
+The largest directory is `/usr`. It contains the installed programs, so it only grows when you install something. `/var` is different. It contains the data that programs write while they run, and this can become more every day. So go on there.
+
+<MachineAnswer compute="backups" unit="MB" tolerance={2} hint="Run sudo du -xh --max-depth=1 /var | sort -h. The line of the total is at the end, and the largest directory is in the line above it. There is only one directory inside it, the one of the station." explain="Each backup has about 19 MB, and since 11 December there was a new one after every good night. Nobody has ever deleted an old one.">
+
+Run the same command for `/var`. One directory in it is much larger than the others, and it contains the backups of the station. How much space does it use?
+
+</MachineAnswer>
+
+<Reveal label="Searching for single large files">
+
+`find` can search for files by their size. This command finds all files with more than 15 MB. The option `-xdev` does the same as `-x` in `du`, so `find` stays on one filesystem:
+
+```bash
+sudo find / -xdev -size +15M
+```
+
+There is also a program called `ncdu`. It shows the same totals as `du`, and you can move through the directories with the arrow keys. It is not installed on gull, but you can get it with `sudo apt install ncdu`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Which backups may be deleted?
+
+The station needs the backups of the last seven nights, but there are 26 files in the directory. So most of them can go. On the internet you find lines like this one for such a job. **Do not run it:**
+
+<CommandParts
+  parts={[
+    { text: "ls -t", label: "List", note: "Lists the files in the current directory. Because of `-t`, the newest file comes first." },
+    { text: "|" },
+    { text: "tail -n +8", label: "From line 8", note: "With a plus sign, `tail` prints everything from the eighth line to the end. So the seven newest files are left out." },
+    { text: "|" },
+    { text: "xargs rm", label: "Delete", note: "`xargs` gives all the names that arrive to `rm`, which deletes these files." },
+  ]}
+/>
+
+Before you decide, remember what you know about these backups: the last good one is from 25 December. After that, every backup was empty until the disk had space again.
+
+<Quiz>
+
+Suppose somebody runs this line in the directory `/var/backups/station`. How many of the good backups from December are left afterwards?
+
+<Option feedback="This is what the line should do. But it looks only at the date, and since 26 December there was a newer file after every night, although these files are empty.">Seven, the ones from 19 to 25 December</Option>
+<Option correct>None</Option>
+<Option feedback="Nothing in this line looks at the size of a file. It counts from the newest file, and the good backups are at the end of the list.">All 15, because only the empty files are deleted</Option>
+
+<Explain>
+
+You can look at the seven files that this line would keep:
+
+```bash
+sudo ls -lt /var/backups/station | head -n 8
+```
+
+Nearly all of them have a size of 0. (If you have made a backup by hand today, this one is good.) So the line would keep the empty files, and it would delete every good backup from December. A rule that counts files works only if every file is a good one.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Make a good backup before you delete anything
+
+The newest good backup is eleven days old. So before you delete anything, make a new one. There is enough space for it now, and it takes about ten seconds:
+
+```bash
+sudo station-backup
+```
+
+The next command reads the new archive from beginning to end. `gzip -t` tests whether a compressed file is complete, and it prints nothing if everything is fine. `$(date +%F)` is replaced with the date of today:
+
+```bash
+sudo gzip -t \
+  /var/backups/station/station-$(date +%F).tar.gz
+```
+
+Now you can delete the empty files. Let `find` list them first. They should all be from the nights after 25 December:
+
+```bash
+sudo find /var/backups/station -size 0
+```
+
+If the list is right, run the same command again with `-delete` at the end:
+
+```bash
+sudo find /var/backups/station -size 0 -delete
+```
+
+Now there are 16 files left, and each of them is a good backup. From now on you can use a rule that counts files.
+
+<Reveal label="Testing all the backups at once">
+
+This takes about half a minute:
+
+```bash
+sudo sh -c 'gzip -t /var/backups/station/*'
+```
+
+Your own shell cannot replace the `*` with the names of the files, because only `root` may look into this directory. So the line starts a second shell as `root`, and this shell does it.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What the backup job does when something fails
+
+You have cleaned up the disk, but the same will happen again if the backup job stays as it is. Look at it with `cat /usr/local/sbin/station-backup`. These are the important lines:
+
+<AnnotatedOutput
+  output={`«pack:until tar -cf $TMP [...]; do»
+    [...]
+«giveup:    [ $try -eq 5 ] && break»
+    [...]
+done
+«zip:gzip -c $TMP > $FILE»`}
+  parts={{
+    pack: { label: "Pack", note: "`tar` writes everything into a temporary file of 31 MB. If `tar` fails, the loop waits for five minutes and tries again." },
+    giveup: { label: "Give up", note: "After the fifth try, `break` leaves the loop. But the script then goes on as if `tar` had been successful." },
+    zip: { label: "Compress", note: "`gzip` writes a second file of 19 MB. The sign `>` creates this file with its final name before anything is in it. If the disk is full, it stays empty." },
+  }}
+/>
+
+So the job needs space for two files at once, it leaves empty files that look like backups, and it never deletes an old one.
+
+It also treats every problem in the same way. But `tar` has different exit statuses. The status 2 is a real error, for example a full disk. The status 1 only means that a file has changed while `tar` was reading it.
+
+<Quiz>
+
+One night, `tar` ends with the status 1, because the collector has stored a new reading at this moment. What should a better job do?
+
+<Option correct>Keep the archive</Option>
+<Option feedback="Then there would be no backup from this night, although nothing was wrong. The status 1 does not mean that the archive is damaged.">Delete the archive, and end with an error</Option>
+<Option feedback="The old job does this. But there is a new reading every ten seconds, so it can happen again at the next try.">Wait for five minutes, and try again</Option>
+
+<Explain>
+
+The archive is complete. It contains the file of today as it was when `tar` began to read it, so only the newest line can be missing. After the status 2, however, you cannot use the archive.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Seeing the exit status 2">
+
+`/dev/full` is a device that is always full, so you can use it to test such errors:
+
+```console
+learner@gull:~$ tar -czf /dev/full /etc/hostname
+[...]
+tar: Error is not recoverable: exiting now
+learner@gull:~$ echo $?
+2
+```
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A backup job that does no harm
+
+This script avoids all three problems. You know most of its parts from <See item="bash/robust-scripts" />:
+
+```bash
+#!/bin/bash
+# Nightly backup of the station: readings and settings.
+cd /var/backups/station || exit 1
+file=station-$(date +%F).tar.gz
+tmp=$(mktemp part.XXXXXX) || exit 1
+trap 'rm -f "$tmp"' EXIT
+
+tar -czf "$tmp" /var/lib/station /etc/station
+[ $? -le 1 ] || exit 1
+gzip -t "$tmp" || exit 1
+mv "$tmp" "$file" || exit 1
+```
+
+- `mktemp` creates a temporary file, and `trap` deletes it if the script ends too early.
+- With the option `-z`, `tar` compresses the data itself. So there is only one file, and the job needs less space.
+- `$?` contains the exit status of `tar`, and `-le 1` means "less than or equal to 1". With a higher status, the script ends.
+- `mv` gives the archive its final name. This happens only after both tests, so a file with the name of a backup is always a good one.
+
+One line is still missing. It deletes the old backups:
+
+```bash
+ls station-*.tar.gz | head -n -7 | xargs -r rm
+```
+
+`ls` sorts by name, so the oldest date comes first. `head -n -7` prints all lines except the last seven. With `-r`, `xargs` does not start `rm` if no names arrive.
+
+<Quiz>
+
+Where in the script does this line belong?
+
+<Option feedback="Then the script deletes an old backup before it knows whether it can make a new one. If tar fails, you have one backup fewer than before.">Directly after `cd`, so that there is space for the new backup</Option>
+<Option feedback="At this point, nobody has tested the new archive yet. And $? would then contain the exit status of xargs, and not the one of tar.">Directly after `tar`</Option>
+<Option correct>At the end, after `mv`</Option>
+
+<Explain>
+
+At the end, the script has a new backup that has passed both tests. In all other cases it has ended before. So it only deletes something on a good night, and all files that it counts are good.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="How do you find out that a night has failed?">
+
+This script ends without a message if something fails. You can define a function that writes to the journal first:
+
+```bash
+die() {
+  logger -t station-backup -p err "failed: $1"
+  exit 1
+}
+```
+
+Then write, for example, `|| die "tar"` in place of `|| exit 1`. Because of `-p err`, the command `journalctl -p err` finds these messages.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your turn: replace the backup job
+
+Write the new script in your home directory first, and copy it to its place when it is complete.
+
+<TaskCheck lab="space">
+
+1. Create the file `~/station-backup` with `nano`. It should contain the script from the last step, with the line that deletes the old backups at the right place.
+2. Replace the old job: `sudo cp ~/station-backup /usr/local/sbin/station-backup`. The file there keeps its owner and its permissions.
+3. Run `sudo station-backup` once. Then there should be seven good backups in `/var/backups/station`, and one of them is from today.
+
+The check runs your job twice more, once on a normal night and once with a full disk. It uses a copy of gull for this, so your backups are safe. This takes about ten seconds.
+
+</TaskCheck>
+
+When the job runs, `tar` prints two messages that begin with `Removing leading`. It stores the paths without the first slash, so that nobody overwrites the real files by accident when they unpack the archive.
+
+<Hints>
+
+<Hint>Go through your script line by line, and ask for each line: if this command fails, what does the script do next? It should end before it reaches the line with `mv`, and it should not delete anything.</Hint>
+
+<Hint>`sudo ls -l /var/backups/station` shows you the result. If there are more than seven files, the line with `head -n -7` is missing, or it did not run. If there is no file from today, start the job with `sudo bash -x /usr/local/sbin/station-backup`. The option `-x` prints each command before it runs, so you see where the script ends.</Hint>
+
+<Hint>
+
+This is the complete script:
+
+```bash
+#!/bin/bash
+# Nightly backup of the station: readings and settings.
+cd /var/backups/station || exit 1
+file=station-$(date +%F).tar.gz
+tmp=$(mktemp part.XXXXXX) || exit 1
+trap 'rm -f "$tmp"' EXIT
+
+tar -czf "$tmp" /var/lib/station /etc/station
+[ $? -le 1 ] || exit 1
+gzip -t "$tmp" || exit 1
+mv "$tmp" "$file" || exit 1
+
+ls station-*.tar.gz | head -n -7 | xargs -r rm
+```
+
+After that, run `sudo cp ~/station-backup /usr/local/sbin/station-backup` and `sudo station-backup`. If the check says that a deleted file still takes up space, run `sudo systemctl stop sensor-debug`. If it finds empty backups, run `sudo find /var/backups/station -size 0 -delete`.
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Other reasons why a disk seems to be full
+
+Sometimes `df -h` and a program seem to contradict each other. These are the three most common cases:
+
+| What you see | What the reason is | How you check it |
+|---|---|---|
+| A program says `No space left on device`, but `df -h` shows free space | There are no free inodes. This happens if there is a very large number of small files. | `df -i /` |
+| `Avail` is less than `Size` minus `Used` | Some blocks are reserved for `root`, so that the server still works when users have filled the disk. | `sudo tune2fs -l /dev/sda` |
+| `ls -l` shows 10 GB for a file, but `du` shows 0 | It is a <Term def="A file with parts that nobody has ever written. They are read as zeros, and they do not use any blocks on the disk.">sparse file</Term>. Parts that nobody has written do not use any blocks. | `du -h FILE` |
+
+<Reveal label="Try the first and the third case yourself">
+
+This command creates a small filesystem in memory with only 20 inodes. Its top directory needs one of them, so there is only enough for 19 files:
+
+```console
+learner@gull:~$ sudo mount -t tmpfs -o size=10M,nr_inodes=20 tmpfs /mnt
+learner@gull:~$ sudo touch /mnt/{1..20}
+touch: cannot touch '/mnt/20': No space left on device
+learner@gull:~$ df -h /mnt
+Filesystem      Size  Used Avail Use% Mounted on
+tmpfs            10M     0   10M   0% /mnt
+learner@gull:~$ df -i /mnt
+Filesystem     Inodes IUsed IFree IUse% Mounted on
+tmpfs              20    20     0  100% /mnt
+learner@gull:~$ sudo umount /mnt
+```
+
+And this is a file of 10 GB on a disk of 2 GB. `truncate` sets the size of a file without writing anything into it:
+
+```console
+learner@gull:~$ truncate -s 10G ghost
+learner@gull:~$ ls -lh ghost
+-rw-rw-r-- 1 learner learner 10G Jan  5 09:01 ghost
+learner@gull:~$ du -h ghost
+0       ghost
+learner@gull:~$ rm ghost
+```
+
+</Reveal>
+
+<Quiz>
+
+On another server, a job makes a backup every night. After each successful backup, it deletes all backups that are more than seven days old. Because of an error, the job fails on ten nights in a row, and then it works again. How many backups are there the next morning?
+
+<Option feedback="A rule that counts files would leave seven. This rule looks at the age, and the old backups have become older while no new ones were made.">Seven</Option>
+<Option correct>One</Option>
+<Option feedback="The job deletes only after a successful backup, so the one from the last night is there.">None</Option>
+
+<Explain>
+
+By then, even the newest of the old backups is eleven days old, so the job deletes all of them. Many jobs contain the line `find -mtime +7 -delete`, which does exactly this. As long as every night is good, nobody notices the difference from a rule that counts.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `df` reads the counter of the filesystem. `du` adds up the files that have a name. If the results are different, look for deleted files with `sudo lsof +L1`.
+- The space of a file is free only when its last name is deleted and no program has it open any more.
+- `sudo du -xh --max-depth=1 DIRECTORY | sort -h` shows which directory uses the most space.
+- A backup job should write to a temporary name, test the result and then rename it. It should delete old backups only at the end.
+
+</Recap>
+
+All seven backups are on the same disk as the data that they should protect. But gull has a second disk that nobody uses. You look at it in <See item="storage/block-devices" />.
+
+</Step>
+
+</Lesson>

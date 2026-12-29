@@ -1,0 +1,217 @@
+# https://github.com/openssl/openssl/commit/96db9023b881d7cd9f379b0c154650d6c108e9a3
+Date: Sun, 6 Apr 2014 00:51:06 +0100
+Subject: [PATCH] Add heartbeat extension bounds check.
+
+A missing bounds check in the handling of the TLS heartbeat extension
+can be used to reveal up to 64k of memory to a connected client or
+server.
+
+Thanks for Neel Mehta of Google Security for discovering this bug and to
+Adam Langley <agl@chromium.org> and Bodo Moeller <bmoeller@acm.org> for
+preparing the fix (CVE-2014-0160)
+
+...
+@@ -2588,16 +2588,20 @@ tls1_process_heartbeat(SSL *s)
+ 	unsigned int payload;
+ 	unsigned int padding = 16; /* Use minimum padding */
+ 
+-	/* Read type and payload length first */
+-	hbtype = *p++;
+-	n2s(p, payload);
+-	pl = p;
+-
+ 	if (s->msg_callback)
+ 		s->msg_callback(0, s->version, TLS1_RT_HEARTBEAT,
+ 			&s->s3->rrec.data[0], s->s3->rrec.length,
+ 			s, s->msg_callback_arg);
+ 
++	/* Read type and payload length first */
++	if (1 + 2 + 16 > s->s3->rrec.length)
++		return 0; /* silently discard */
++	hbtype = *p++;
++	n2s(p, payload);
++	if (1 + 2 + payload + 16 > s->s3->rrec.length)
++		return 0; /* silently discard per RFC 6520 sec. 4 */
++	pl = p;
++
+ 	if (hbtype == TLS1_HB_REQUEST)
+ 		{
+ 		unsigned char *buffer, *bp;
+
+...
+
+# https://github.com/openssl/openssl/commit/4817504d069b4c5082161b02a22116ad75f822b1
+From: "Dr. Stephen Henson" <steve@openssl.org>
+Date: Sat, 31 Dec 2011 22:59:57 +0000
+Subject: [PATCH] PR: 2658 Submitted by: Robin Seggelmann
+ <seggelmann@fh-muenster.de> Reviewed by: steve
+
+Support for TLS/DTLS heartbeats.
+
+...
++		/* Allocate memory for the response, size is 1 bytes
++		 * message type, plus 2 bytes payload length, plus
++		 * payload, plus padding
++		 */
++		buffer = OPENSSL_malloc(1 + 2 + payload + padding);
++		bp = buffer;
++		
++		/* Enter response type, length and copy payload */
++		*bp++ = TLS1_HB_RESPONSE;
++		s2n(payload, bp);
++		memcpy(bp, pl, payload);
++		
++		r = ssl3_write_bytes(s, TLS1_RT_HEARTBEAT, buffer, 3 + payload + padding);
++
++		if (r >= 0 && s->msg_callback)
++			s->msg_callback(1, s->version, TLS1_RT_HEARTBEAT,
++				buffer, 3 + payload + padding,
++				s, s->msg_callback_arg);
++
++		OPENSSL_free(buffer);
+...
+
+# https://www.rfc-editor.org/rfc/rfc6520.txt
+If the payload_length of a received HeartbeatMessage is too large,
+   the received HeartbeatMessage MUST be discarded silently.
+...
+
+# http://veridicalsystems.com/blog/of-money-responsibility-and-pride/
+OSF typically receives about US$2000 a year in outright donations
+...
+These guys don’t work on OpenSSL for money. They don’t do it for fame (who outside of geek circles ever heard of them or OpenSSL until “heartbleed” hit the news?). They do it out of pride in craftsmanship[9] and the responsibility for something they believe in.
+...
+There should be at least a half dozen full time OpenSSL team members, not just one, able to concentrate on the care and feeding of OpenSSL without having to hustle commercial work.
+...
+The code was written by someone with a proven track record who is a co-author of the heartbeat specification (RFC6520). It was reviewed by the OpenSSL team and no one spotted a problem.
+The code was visible all along to the entire OpenSSL community and no one saw it.
+OpenSSL is used by many multinational companies and major government agencies with huge resources who didn’t spot it (or at least did not report it, same difference).
+Many have called this “the worst security bug ever”, which is debatable but it is a very serious vulnerability. There are many security researchers in the world who have found problems in OpenSSL and reviewed the code with a fine tooth comb, as shown by all the academic papers which have been written over the years and the security advisories relating to them. Finding this bug would have been a feather in the cap of any one of those security researchers.
+Two years passed before Google with its impressive technical resources and talent (and shortly thereafter Codenomicon) found this issue.
+So the mystery is not that a few overworked volunteers missed this bug; the mystery is why it hasn’t happened more often.
+...
+
+# https://www.mail-archive.com/xz-devel@tukaani.org/msg00567.html
+> Progress will not happen until there is new maintainer. XZ for C has
+> sparse commit log too. Dennis you are better off waiting until new
+> maintainer happens or fork yourself. Submitting patches here has no
+> purpose these days. The current maintainer lost interest or doesn't
+> care to maintain anymore. It is sad to see for a repo like this.
+...
+I haven't lost interest but my ability to care has been fairly limited
+mostly due to longterm mental health issues but also due to some other
+things. Recently I've worked off-list a bit with Jia Tan on XZ Utils and
+perhaps he will have a bigger role in the future, we'll see.
+It's also good to keep in mind that this is an unpaid hobby project.
+Anyway, I assure you that I know far too well about the problem that
+not much progress has been made. The thought of finding new maintainers
+has existed for a long time too as the current situation is obviously
+bad and sad for the project.
+...
+
+# https://www.openwall.com/lists/oss-security/2024/03/29/4
+Date: Fri, 29 Mar 2024 08:51:26 -0700
+From: Andres Freund <andres@...razel.de>
+To: oss-security@...ts.openwall.com
+Subject: backdoor in upstream xz/liblzma leading to ssh server compromise
+Hi,
+After observing a few odd symptoms around liblzma (part of the xz package) on
+Debian sid installations over the last weeks (logins with ssh taking a lot of
+CPU, valgrind errors) I figured out the answer:
+The upstream xz repository and the xz tarballs have been backdoored.
+At first I thought this was a compromise of debian's package, but it turns out
+to be upstream.
+...
+One portion of the backdoor is *solely in the distributed tarballs*. For
+easier reference, here's a link to debian's import of the tarball, but it is
+also present in the tarballs for 5.6.0 and 5.6.1:
+...
+The files containing the bulk of the exploit are in an obfuscated form in
+  tests/files/bad-3-corrupt_lzma2.xz
+  tests/files/good-large_compressed.lzma
+committed upstream. They were initially added in
+https://github.com/tukaani-project/xz/commit/cf44e4b7f5dfdbf8c78aef377c10f71e274f63c0
+Note that the files were not even used for any "tests" in 5.6.0.
+...
+Particularly the latter is likely aimed at making it harder to reproduce the
+issue for investigators.
+...
+Luckily xz 5.6.0 and 5.6.1 have not yet widely been integrated by linux
+distributions, and where they have, mostly in pre-release versions.
+...
+With the backdoored liblzma installed, logins via ssh become a lot slower.
+time ssh nonexistant@...alhost
+before:
+nonexistant@...alhost: Permission denied (publickey).
+before:
+real	0m0.299s
+user	0m0.202s
+sys	0m0.006s
+after:
+nonexistant@...alhost: Permission denied (publickey).
+real	0m0.807s
+user	0m0.202s
+sys	0m0.006s
+openssh does not directly use liblzma. However debian and several other
+distributions patch openssh to support systemd notification, and libsystemd
+does depend on lzma.
+...
+I am *not* a security researcher, nor a reverse engineer.  There's lots of
+stuff I have not analyzed and most of what I observed is purely from
+observation rather than exhaustively analyzing the backdoor code.
+...
+Since this is running in a
+pre-authentication context, it seems likely to allow some form of access or
+other form of remote code execution.
+...
+
+# https://metadata.ftp-master.debian.org/changelogs//main/x/xz-utils/xz-utils_5.8.1-1+deb13u2_changelog
+xz-utils (5.6.1+really5.4.5-1) unstable; urgency=critical
+
+  * Non-maintainer upload by the Security Team.
+  * Revert back to the 5.4.5-0.2 version
+
+ -- Salvatore Bonaccorso <carnil@debian.org>  Thu, 28 Mar 2024 15:59:38 +0100
+
+xz-utils (5.6.1-1) unstable; urgency=medium
+
+  * Non-maintainer upload.
+  * Import 5.6.1 (Closes: #1067708).
+  * Takeover maintenance of the package.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Wed, 27 Mar 2024 22:53:21 +0100
+...
+
+# https://metadata.ftp-master.debian.org/changelogs//main/o/openssl/openssl_3.5.9-1~deb13u1_changelog
+* Don't add uninitialised data to the random number generator.  This stop
+    valgrind from giving error messages in unrelated code.
+    (Closes: #363516)
+...
+Kurt Roeckx <kurt@roeckx.be>  Thu,  4 May 2006
+...
+openssl (0.9.8g-9) unstable; urgency=high
+
+  [ Christoph Martin ]
+  * Include updated debconf translations (closes: #473477, #461597,
+    #461880, #462011, #465517, #475439)
+
+  [ Kurt Roeckx ]
+  * ssleay_rand_add() really needs to call MD_Update() for buf.
+...
+
+# https://metadata.ftp-master.debian.org/changelogs//main/o/openssh/
+openssh (1:9.7p1-4) unstable; urgency=medium
+  * Rework systemd readiness notification and socket activation patches to
+    not link against libsystemd (the former via an upstream patch).
+
+# https://reproducible-builds.org/docs/definition/
+A build is reproducible if given the same source code, build environment and build instructions, any party can recreate bit-by-bit identical copies of all specified artifacts.
+...
+
+# https://openssf.org/blog/2024/04/15/open-source-security-openssf-and-openjs-foundations-issue-alert-for-social-engineering-takeovers-of-open-source-projects/
+may not be an isolated incident as evidenced by a similar credible takeover attempt intercepted by the OpenJS Foundation
+...
+Friendly yet aggressive and persistent pursuit of maintainer or their hosted entity (foundation or company) by relatively unknown members of the community.
+...
+
+# not a quotation

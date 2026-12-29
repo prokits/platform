@@ -1,0 +1,142 @@
+[
+  {
+    "text": "How does gull get from power to login?",
+    "startMs": 0,
+    "endMs": 5500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The processor runs firmware\nfrom a chip on the board.",
+    "startMs": 5500,
+    "endMs": 11000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Firmware checks the hardware,\nthen loads a boot loader from disk.",
+    "startMs": 11000,
+    "endMs": 17000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The boot loader, GRUB, offers a menu.",
+    "startMs": 17000,
+    "endMs": 22000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "GRUB copies the kernel from /boot into memory.",
+    "startMs": 22000,
+    "endMs": 27500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "It copies a second file, the initramfs.",
+    "startMs": 27500,
+    "endMs": 33000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "GRUB passes the command line\nand jumps into the kernel.",
+    "startMs": 33000,
+    "endMs": 39000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The kernel sets up memory and the processor.",
+    "startMs": 39000,
+    "endMs": 44000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "To mount its root filesystem,\nLinux needs a disk driver.",
+    "startMs": 44000,
+    "endMs": 49500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "But the driver is a file on that very disk.",
+    "startMs": 49500,
+    "endMs": 55000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The kernel unpacks a small filesystem\nin memory: the initramfs.",
+    "startMs": 55000,
+    "endMs": 60500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "It runs the /init script as process 1.",
+    "startMs": 60500,
+    "endMs": 65500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "/init loads the driver.\nThe disk appears as sda.",
+    "startMs": 65500,
+    "endMs": 71000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "/init mounts /dev/sda and makes it the new root.",
+    "startMs": 71000,
+    "endMs": 76500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "/init uses exec to run /sbin/init from disk.\nThat's systemd.",
+    "startMs": 76500,
+    "endMs": 82000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "No fork. PID 1 stays.\nThe temporary files go.",
+    "startMs": 82000,
+    "endMs": 87500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "systemd starts independent units side by side.",
+    "startMs": 87500,
+    "endMs": 93000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Others wait for what they need,\nlike ssh for the network.",
+    "startMs": 93000,
+    "endMs": 99000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A getty opens the terminal.\nWho are you?",
+    "startMs": 99000,
+    "endMs": 104500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "If boot stops, which stage ran last?\nWhat did it need next?",
+    "startMs": 104500,
+    "endMs": 115000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

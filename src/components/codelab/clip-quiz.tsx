@@ -7,7 +7,7 @@ import type { StateTone } from "@/components/robot/state-machine/model";
 import { type StageStatus, useReducedMotion } from "@/components/stage";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { lessons } from "@/lib/course";
+import { lessonsOf } from "@/lib/course";
 import { type ClipSpec, SceneError, clipToolbox, clipWorld } from "@/lib/python";
 import { tidyCode } from "./program";
 import { SPEEDS, type Speed } from "./controller";
@@ -62,9 +62,9 @@ function readKept(raw: string | null, count: number): Kept | null {
   }
 }
 
-/** Where a lesson named by its slug lives, and what to call it. Null for a slug the course does not have (yet). */
+/** Where a lesson named by its slug lives, and what to call it. Null for a slug the robotics course does not have (yet). */
 function lessonNamed(slug: string | undefined): { href: string; name: string } | null {
-  const ref = slug ? lessons.find((one) => one.lesson.slug === slug) : undefined;
+  const ref = slug ? lessonsOf("robotics").find((one) => one.lesson.slug === slug) : undefined;
   return ref ? { href: ref.href, name: `${ref.chapterNumber}.${ref.lessonNumber}, ${ref.lesson.title}` } : null;
 }
 

@@ -1,0 +1,151 @@
+# https://web.archive.org/web/20031203013303/http://www.caldera.com/scosource/complaint3.06.03.html
+Limitations of Linux Before IBMs Involvement
+82.         
+Linux started as a hobby project of a 19-year old student.  Linux 
+has evolved through bits and pieces of various contributions by numerous software 
+developers using single processor computers.  Virtually none of these software 
+developers
+...
+customers 
+as a fringe software product.
+84.         
+Prior to IBMs involvement, Linux was the software equivalent 
+of a bicycle.  UNIX was the software equivalent of a luxury car.  To make Linux 
+of necessary quality for use by enterprise customers, it must be re-designed 
+so that Linux also becomes the software equivalent of a luxury car.  This re-design 
+is not technologically feasible or even possible at the enterprise level without 
+(1) a high degree of design coordination,
+...
+sophisticated 
+design and testing equipment; (3) access to UNIX code, methods and concepts; 
+(4) UNIX architectural experience; and (5) a very significant financial investment.
+85.         
+For example, Linux is
+...
+testing equipment; (3) access to UNIX code, methods and concepts; 
+(4) UNIX architectural experience;
+...
+an amount to 
+be proven at trial, but no less than $1 billion, together with additional damages 
+through
+
+# https://web.archive.org/web/20170705004453/http://www.groklaw.net/article.php?story=20060628203537917
+example and show it." 24 Sontag continues, "A substantial amount was a cut-and-paste job, a few lines changed, but a substantial
+...
+substantial amount was a cut-and-paste job, a few lines changed, but a substantial body of code. You don't have to be a programmer at all to see copying has occurred. It wasn't just 10 lines of code, that
+...
+of over 450,000 lines of source code and hundreds of confidential methods and concepts."71 
+I. Standards of Review 
+A court
+...
+court further finds that such failure was intentional and therefore willful based on SCOs disregard of the courts
+...
+placing all the details on the table.123 Certainly if an individual was stopped and accused of shoplifting after walking out of Neiman Marcus they would expect to be eventually told what they allegedly stole. It would be absurd for an officer to tell the accused that you know what you stole Im not telling. Or, to simply hand the accused individual a catalog of Neiman Marcus entire inventory and say its in there somewhere, you figure it out. 
+Without more specificity than SCO has
+
+# https://web.archive.org/web/20041229093610/http://www.perens.com/SCO/SCOSlideShow.html
+Caldera,
+the company that now calls itself SCO. The Linux developers
+have a legal right to make use of the code under that license. No
+violation of SCO's copyright or trade
+...
+code. Here is the key clause
+on slide 6:
+Such right to use includes the right to modify such SOFTWARE PRODUCT
+and to prepare derivative works based on such SOFTWARE PRODUCT,
+provided the resulting materials are treated hereunder as part of the
+original SOFTWARE PRODUCT.
+Under SCO's theory,
+if any code created
+...
+fails, because they ignore the fact that if a work doesn't
+contain some portion of SCO's copyrighted code, it is not a derived work.
+This is especially glaring on slide 20,
+...
+room.
+SCO's responses to this document are
+We own Unix and would know what it looks like, and
+It's his word against ours.
+I'm not,
+
+# https://web.archive.org/web/20041208175955/http://www.oss.sgi.com/letter_100103.txt
+SGI's platform. The three
+code fragments had been inadvertently included and in fact were
+redundant from the start. We found better replacements providing
+...
+these three small code fragments comprised no more than 200
+lines out of the more than one million lines of our overall
+contributions to Linux. Notably, it appears that most or all of
+...
+choose and
+to contribute it to open source. It may be that SCO is taking the
+position that merely because XFS is also distributed along with IRIX it
+is somehow subject to the System V license. But if so, this is an
+absurd position, with no basis either in the license or in common
+sense. In fact, our UNIX license clearly provides
+
+# https://web.archive.org/web/20021216081213/http://news.com.com/2100-1001-249750.html
+generation of the Internet business," he said. "So we are supporting Linux across all of our hardware platforms, our middleware and our services business."
+Gerstner questioned whether three
+
+# https://www.tuhs.org/Archive/Caldera-license.pdf
+fee free license that includes the rights use, modify and distribute this named
+source code, including creating
+...
+Redistributions of source code and documentation must retain the above copyright notice, this list of conditions and the
+following
+
+# https://web.archive.org/web/20030820130649/http://ir.sco.com/ReleaseDetail.cfm?ReleaseID=115995
+Through these Linux contributions, Sequent-IBM failed to treat Dynix as part of the original System V software, and exceeded the scope of permitted use
+
+# https://web.archive.org/web/20100505134708/http://www.groklaw.net/pdf/AppealRuling.pdf
+V—“Intellectual Property”—explained that “All copyrights and trademarks,
+except for the trademarks UNIX and UnixWare,” as well as “[a]ll [p]atents,” were
+excluded
+...
+time—suggesting that the parties’ intent
+was to transfer the copyrights. For instance, Robert Frankenberg, then
+
+# https://web.archive.org/web/20031204202356/http://www.novell.com/news/press/archive/2003/05/pr03033.html
+Importantly, and contrary to SCO's assertions, SCO is not the owner of the UNIX copyrights. Not only would a quick check of U.S. Copyright
+
+# https://lwn.net/Articles/222773/
+way, the results come out about the same: at least 65% of the code
+which went into 2.6.20 was created by people
+
+# https://www.law.cornell.edu/uscode/text/17/101
+separate work.
+A “derivative work” is a work based upon one or more preexisting works, such as a translation, musical arrangement,
+
+# https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+or publish, that in
+whole or in part contains or is derived from the Program or any
+part thereof, to be licensed
+
+# https://www.gnu.org/licenses/gpl-faq.html
+constitutes combining two parts into one program? This is a
+legal question, which ultimately judges will decide. We believe that
+a proper criterion depends
+...
+combined in one program. If modules are designed to run
+linked together in a shared address space, that almost surely means
+combining them
+...
+combining them into one program.
+By contrast, pipes, sockets and command-line arguments are
+communication mechanisms normally used between two separate programs.
+So when they are used for communication,
+
+# https://github.com/torvalds/linux/blob/master/LICENSES/exceptions/Linux-syscall-note
+considered normal use
+of the kernel, and does *not* fall under the heading of "derived work".
+Also note that the GPL below is copyrighted
+
+# https://web.archive.org/web/20031004032623/http://www.caldera.com/scosource/ExhibitC.qxd.pdf
+2. Regarding Section 2.01, we agree that modifications and derivative works prepared by or for you are owned by you. However, ownership of any portion or portions of SOFTWARE PRODUCTS included in any such modification or derivative work remains with us.
+
+# https://web.archive.org/web/20060219193607/http://www.novell.com/licensing/indemnity/pdf/08_1985_echo.pdf
+Section 2.01 - The last sentence was added to assure licensees that AT&T will claim no ownership in the software that they developed
+
+# https://www.tuhs.org/Archive/Caldera-license.pdf
+Dear UNIX enthusiasts, Caldera International, Inc. hereby grants a fee free license

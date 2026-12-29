@@ -1,0 +1,364 @@
+# http://0pointer.de/blog/projects/systemd.html
+Historically on Linux the software acting as PID 1 was the
+    venerable sysvinit package, though it had been showing its age for
+    quite a while. Many replacements have been suggested, only one of
+    them really took off: Upstart, which has by now found
+    its way into all major distributions.
+    As mentioned, the central responsibility of an init system is
+    to bring up userspace. And a good init system does that
+    fast. Unfortunately, the traditional SysV init system was not
+    particularly fast.
+...
+For a fast and efficient boot-up two things are crucial:
+      To start less.
+      And to start more in parallel.
+    What does that mean? Starting less means starting fewer
+    services or deferring the starting of services until they are
+    actually needed. There are some services where we know that they
+    will be required sooner or later (syslog, D-Bus system bus, etc.),
+    but for many others this isn't the case. For example, bluetoothd
+    does not need to be running unless a bluetooth dongle is actually
+    plugged in or an application wants to talk to its D-Bus
+    interfaces. Same for a printing system: unless the machine
+    physically is connected to a printer, or an application wants to
+    print something, there is no need to run a printing daemon such as
+    CUPS. Avahi: if the machine is not connected to a
+    network, there is no need to run Avahi, unless some application wants
+    to use its APIs. And even SSH: as long as nobody wants to contact
+    your machine there is no need to run it, as long as it is then
+    started on the first connection. (And admit it, on most machines
+    where sshd might be listening somebody connects to it only every
+    other month or so.)
+    Starting more in parallel means that if we have
+    to run something, we should not serialize its start-up (as sysvinit
+    does), but run it all at the same time, so that the available
+    CPU and disk IO bandwidth is maxed out, and hence
+    the overall start-up time minimized.
+...
+Now, if that's all they are waiting for, if we manage to make
+    those sockets available for connection earlier and only actually
+    wait for that instead of the full daemon start-up, then we can
+    speed up the entire boot and start more processes in parallel. So,
+    how can we do that? Actually quite easily in Unix-like systems: we
+    can create the listening sockets before we actually start
+    the daemon, and then just pass the socket during exec()
+    to it. That way, we can create all sockets for all
+    daemons in one step in the init system, and then in a second step
+    run all daemons at once.
+...
+like this is Apple's launchd
+...
+The idea is actually even older than launchd. Prior to launchd
+    the venerable inetd worked much like this: sockets were
+    centrally created in a daemon that would start the actual service
+    daemons passing the socket file descriptors during
+    exec().
+...
+Another thing we can learn from the MacOS boot-up logic is
+    that shell scripts are evil. Shell is fast and shell is slow. It
+    is fast to hack, but slow in execution. The classic sysvinit boot
+    logic is modelled around shell scripts. Whether it is
+    /bin/bash or any other shell (that was written to make
+    shell scripts faster), in the end the approach is doomed to be
+    slow. On my system the scripts in /etc/init.d call
+    grep at least 77 times. awk is called 92
+    times, cut 23 and sed 74. Every time those
+    commands (and others) are called, a process is spawned, the
+    libraries searched, some start-up stuff like i18n and so on set up
+    and more. And then after seldom doing more than a trivial string
+    operation the process is terminated again. Of course, that has to
+    be incredibly slow. No other language but shell would do something like
+    that. On top of that, shell scripts are also very fragile, and
+    change their behaviour drastically based on environment variables
+    and suchlike, stuff that is hard to oversee and control.
+...
+A good metric for measuring shell script infestation of the
+    boot process is the PID number of the first process you can start
+    after the system is fully booted up. Boot up, log in, open a
+    terminal, and type echo $$. Try that on your Linux
+    system, and then compare the result with MacOS! (Hint, it's
+    something like this: Linux PID 1823; MacOS PID 154, measured on
+    test systems we own.)
+...
+A central part of a system that starts up and maintains
+    services should be process babysitting: it should watch
+    services. Restart them if they shut down. If they crash it should
+    collect information about them, and keep it around for the
+    administrator, and cross-link that information with what is
+    available from crash dump systems such as abrt, and in logging
+    systems like syslog or the audit system.
+    It should also be capable of shutting down a service
+    completely. That might sound easy, but is harder than you
+    think. Traditionally on Unix a process that does double-forking
+    can escape the supervision of its parent, and the old parent will
+    not learn about the relation of the new process to the one it
+    actually started. An example: currently, a misbehaving CGI script
+    that has double-forked is not terminated when you shut down
+    Apache. Furthermore, you will not even be able to figure out its
+    relation to Apache, unless you know it by name and purpose.
+    So, how can we keep track of processes, so that they cannot
+    escape the babysitter, and that we can control them as one unit
+    even if they fork a gazillion times?
+    Different people came up with different solutions for this. I
+    am not going into much detail here, but let's at least say that
+    approaches based on ptrace or the netlink connector (a kernel
+    interface which allows you to get a netlink message each time any
+    process on the system fork()s or exit()s) that some people have
+    investigated and implemented, have been criticised as ugly and not
+    very scalable.
+    So what can we do about this? Well, since quite a while the
+    kernel knows Control
+...
+In addition to container and resource limit enforcement cgroups
+    are very useful to keep track of daemons: cgroup membership is
+    securely inherited by child processes, they cannot escape. There's
+    a notification system available so that a supervisor process can
+    be notified when a cgroup runs empty. You can find the cgroups of
+    a process by reading /proc/$PID/cgroup. cgroups hence
+    make a very good choice to keep track of processes for babysitting
+    purposes.
+...
+Upstart does not share code with sysvinit, and its
+    functionality is a super-set of it, and provides compatibility to
+    some degree with the well known SysV init scripts. It's main
+    feature is its event-based approach: starting and stopping of
+    processes is bound to "events" happening in the system, where an
+    "event" can be a lot of different things, such as: a network
+    interfaces becomes available or some other software has been
+    started.
+    Upstart does service serialization via these events: if the
+    syslog-started event is triggered this is used as an
+    indication to start D-Bus since it can now make use of Syslog. And
+    then, when dbus-started is triggered,
+    NetworkManager is started, since it may now use
+    D-Bus, and so on.
+...
+Or to put it simpler: the fact that the user just started D-Bus
+    is in no way an indication that NetworkManager should be started
+    too (but this is what Upstart would do). It's right the other way
+    round: when the user asks for NetworkManager, that is definitely
+    an indication that D-Bus should be started too (which is certainly
+    what most users would expect, right?).
+...
+fix a system whose core design is flawed.
+...
+
+# https://www.tuhs.org/cgi-bin/utree.pl?file=V7/etc/rc
+V7/etc/rc
+PATH=/bin:/usr/bin
+echo "Restricted rights: Use, duplication, or disclosure
+is subject to restrictions stated in your contract with
+Western Electric Company, Inc." >/dev/console
+rm /etc/mtab
+cat /dev/null >/etc/utmp
+/etc/mount /dev/rp3 /usr
+rm -f /usr/spool/lpd/lock
+: /etc/accton /usr/adm/acct
+rm -f /usr/tmp/*
+rm -f /tmp/*
+/etc/update
+date >/dev/console
+/etc/cron
+
+# https://www.tuhs.org/cgi-bin/utree.pl?file=V7/usr/src/cmd/init.c
+main()
+{
+	int reset();
+	setjmp(sjbuf);
+	signal(SIGHUP, reset);
+	for(EVER) {
+		shutdown();
+		single();
+		runcom();
+		merge();
+		multiple();
+	}
+}
+
+...
+runcom()
+{
+	register pid;
+	pid = fork();
+	if(pid == 0) {
+		open("/", 0);
+		dup(0);
+		dup(0);
+		execl(shell, shell, runc, (char *)0);
+		exit(0);
+	}
+	while(wait((int *)0) != pid)
+		;
+}
+
+...
+multiple()
+{
+	register struct tab *p;
+	register pid;
+	for(EVER) {
+		pid = wait((int *)0);
+		if(pid == -1)
+			return;
+		for(ALL)
+			if(p->pid == pid || p->pid == -1) {
+				rmut(p);
+				dfork(p);
+			}
+	}
+}
+
+
+# https://www.tuhs.org/cgi-bin/utree.pl?file=V1/init.s
+/ create shell processes
+1:
+	mov	(r1)+,r0 / 'x, x=0, 1... to r0
+	beq	1f / branch if table end
+	movb	r0,ttyx+8 / put symbol in ttyx
+	jsr	pc,dfork / go to make new init for this ttyx
+	mov	r0,(r1)+ / save child id in word offer '0, '1,...etc.
+	br	1b / set up next child
+/ wait for process to die
+1:
+	sys	wait / wait for user to terminate process
+	mov	$itab,r1 / initialize for search
+/ search for process id
+2:
+	tst	(r1)+ / bump r1 to child id location
+	beq	1b / ? something silly
+	cmp	r0,(r1)+ / which process has terminated
+	bne	2b / not this one
+/ take name out of utmp
+	sub	$4, r1 / process is found, point x' to 'x
+		       / for it
+	mov	r1,-(sp) / save address on stack
+	mov	(r1),r1 / move 'x to r1
+	sub	$'0,r1 / remove zone bits from character
+	asl	r1 / generate proper
+	asl	r1 / offset
+	asl	r1 / for
+	asl	r1 / seek
+	mov	r1,0f / move it to offset loc for seek
+	mov	$zero,r1
+2:
+	clr	(r1)+ / ccear-
+	cmp	r1,$zero+16. / output buffer
+	blo	2b / area
+	sys	open; utmp; 1 / open file for writing
+	bes	2f / if can't open, create user anyway
+	mov	r0,r1 / save file desc
+	sys	seek; 0:..; 0 / move to proper pointer position
+	mov	r1,r0 / not required
+	sys	write; zero; 16. / zero this position in
+	mov	r1,r0 / restore file descriptor
+	sys	close / close file
+/ re-create user process
+2:
+	mov	(sp)+,r1 / restore 'x to r1
+	mov	(r1)+,r0 / move it to r0
+	movb	r0,ttyx+8 / get correct ttyx
+	movb	r0,zero+8 / move identifier to output buffer
+	jsr	pc,wtmprec / go to write accting into
+	jsr	pc,dfork / fork
+	mov	r0,(r1)+ / save id of child
+	br	1b / go to wait for next process end
+dfork:
+	mov	r1,r2
+	sub	$itab+2,r2 
+
+# https://www.tuhs.org/cgi-bin/utree.pl?file=SysIII/etc/inittab
+SysIII/etc/inittab
+1:co:c:/bin/env HOME=/ TZ=EST5EDT LOGNAME=root PATH=/bin:/etc:/usr/bin /bin/sh</dev/console>/dev/console 2>&1
+1:xx::/etc/getty console ! 0 
+2:co:c:/etc/getty console 4
+
+# https://www.tuhs.org/cgi-bin/utree.pl?file=SysIII/etc/rc
+SysIII/etc/rc
+TZ=EST5EDT
+export TZ
+(
+case ${1-2} in
+1)
+	uname
+	echo single-user
+	if [ "$2" != 0 ]
+	then
+		: put umounts here
+	fi
+	;;
+2)
+	if [ "$2" = 0 -o "$2" = "" -o "$3" = 1 ]
+	then
+	/etc/devnm / | grep -v swap | grep -v root | /etc/setmnt
+	: put mounts here
+	rm -f /usr/adm/acct/nite/lock*
+	/bin/su - adm -c /usr/lib/acct/startup
+	echo process accounting started
+	/usr/lib/errdemon
+	echo errdemon started
+#	/bin/su - sys -c "/usr/lib/sa/sadd /usr/adm/sa/sa`date +%d` &"
+	mv /usr/adm/sulog /usr/adm/osulog
+	mv /usr/lib/cronlog /usr/lib/ocronlog
+	> /usr/lib/cronlog
+	/etc/cron
+	echo cron started
+#	if [ "$2" = 0 ]
+#	then
+#		/etc/dzkload
+#	fi
+#	rm -f /usr/spool/lpd/lock
+#	rm -f /usr/spool/vpd/lock
+#	rm -f /usr/spool/dpd/lock
+#	rm -f /usr/spool/dpd/glock
+#	/usr/lib/lpd
+#	/usr/lib/dpd
+	echo multi-user
+	echo type ctrl-d
+	fi
+	;;
+1x)
+	echo "POWER FAIL RC"
+	echo "/etc/rc $*"
+	echo "Check all disks and breakers"
+	uname
+	;;
+2x)
+	echo "POWER FAIL RC"
+	echo "/etc/rc $*"
+	echo "Check all the disks and breakers"
+#	/etc/dzkload
+	uname
+	;;
+*x)
+	echo "POWER FAIL RC"
+	echo "/etc/rc $*"
+	echo "Check all the disks and breakers"
+	uname
+	;;
+*)
+	echo init mode $*
+	;;
+esac
+) < /dev/console > /dev/console 2> /dev/console
+
+# https://www.debian.org/devel/tech-ctte
+2014-02-11
+Bug #727708:
+the default init system for Linux architectures in jessie should be systemd.
+
+# https://www.debian.org/vote/2019/vote_002
+Option 1 "F: Focus on systemd"
+Option 2 "B: Systemd but we support exploring alternatives"
+...
+Those interested in exploring such alternatives need to
+provide the necessary development and packaging resources to do that
+work.
+
+# https://www.alpinelinux.org/about/
+It uses its own package manager called apk, the OpenRC init system, script driven set-ups
+
+# https://voidlinux.org/
+We use runit as the init system and service supervisor.
+
+# not a quotation
+Rethinking PID 1

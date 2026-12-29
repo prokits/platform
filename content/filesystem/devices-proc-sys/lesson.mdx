@@ -1,0 +1,373 @@
+<Lesson machine>
+
+<Step>
+
+Most files on a computer are stored on a disk. In this lesson you meet files that are not stored anywhere. Some of them give you information that the kernel creates at the moment when you read them. Others are connected to a piece of hardware, such as the disk or the weather sensor.
+
+You have already seen three directories with such files in <See item="filesystem/the-tree" start />:
+
+- `/proc` contains information about the running processes and about the kernel.
+- `/dev` contains one file for each device. A device is a piece of hardware, or something that behaves like one.
+- `/sys` contains a description of the hardware.
+
+Let us begin with a file in `/proc`. It tells you how long the computer has been running.
+
+<Try>Print the file `/proc/uptime`, wait a few seconds, and print it again. Then look at its size.</Try>
+
+```console
+learner@gull:~$ cat /proc/uptime
+53.51 2.67
+learner@gull:~$ cat /proc/uptime
+58.90 7.61
+learner@gull:~$ ls -l /proc/uptime
+-r--r--r-- 1 root root 0 Dec 29 09:00 /proc/uptime
+```
+
+The first number is the time since the computer was started, in seconds. The second number is the time that the processor had nothing to do. Both numbers were different the second time, although nobody wrote anything into the file. And according to `ls -l`, the size of the file is 0.
+
+<Quiz>
+
+How can a file with a size of 0 contain two numbers that keep changing?
+
+<Option feedback="Nobody writes to this file, and nothing of it is stored on the disk. The size would not be 0 if there were contents.">A program writes new numbers into the file every second</Option>
+<Option correct>The kernel creates the text at the moment when you read the file</Option>
+<Option feedback="ls -l shows the size of small files correctly. A file with 11 characters would have a size of 11.">The file is too small, so `ls -l` shows its size as 0</Option>
+
+<Explain>
+
+The file is a way to ask the kernel a question. When `cat` reads the file, the kernel looks at its clock, writes the answer as text, and gives it to `cat`. Nothing is stored between two reads, so there is no size to show.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Asking the kernel about the memory
+
+The file `/proc/meminfo` answers another question that administrators often have: how much memory does this computer have, and how much of it is free? The file is long, but the first three lines are the most important ones. The command `head -n 3` prints only the first three lines of a file.
+
+<AnnotatedOutput
+  command="head -n 3 /proc/meminfo"
+  output={`MemTotal:     «total:    227272 kB»
+MemFree:      «free:    145012 kB»
+MemAvailable: «available:    189108 kB»`}
+  parts={{
+    total: { label: "All memory", note: "How much memory the computer has, in kilobytes. The kernel itself has already taken a small part of it, so the number is a little lower than the 256 MB that gull was built with." },
+    free: { label: "Unused", note: "Memory that is not used for anything at the moment." },
+    available: { label: "Available", note: "How much memory new programs could get. This number is higher than the one above, because the kernel uses spare memory to remember files that were read recently. It gives this memory back when a program needs it." },
+  }}
+/>
+
+If you want to know whether a computer is running out of memory, look at `MemAvailable`. A low value of `MemFree` is normal on a healthy computer.
+
+<MachineAnswer compute="memory" unit="kB" hint="Run head -n 3 /proc/meminfo. The number you need is in the line that begins with MemTotal." explain="This is the memory of gull, about 222 megabytes. A phone has thirty times as much, but for a small server without a graphical desktop it is enough.">
+
+How much memory does gull have? Write the number that `MemTotal` shows on your machine.
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## One directory for each process
+
+If you run `ls /proc`, you see many names that are numbers. Each number is the number of a running process, which is also called the <Term def="The number that the kernel gives to a process when it starts. The letters stand for process ID.">PID</Term>. The directory with this number contains files about this process.
+
+Your shell is a process too, and it replaces `$$` with its own PID. The file `status` describes the process:
+
+<AnnotatedOutput
+  command="head -n 7 /proc/$$/status"
+  output={`Name:	«name:bash»
+Umask:	0002
+State:	«state:S (sleeping)»
+Tgid:	525
+Ngid:	0
+Pid:	«pid:525»
+PPid:	«ppid:504»`}
+  parts={{
+    name: { label: "Name", note: "The name of the program that is running." },
+    state: { label: "State", note: "Sleeping means that the process is waiting for something. At this moment your shell waits until `head` has finished." },
+    pid: { label: "PID", note: "The number of this process. On your machine it is probably different." },
+    ppid: { label: "Parent", note: "The PID of the process that started this one. The letters stand for parent process ID." },
+  }}
+/>
+
+You can ignore the other lines for now. There are two more useful entries in the same directory: `cwd` is a link to the current directory of the process, and `exe` is a link to the program file.
+
+<Try>Find out which program file your shell was started from: run `ls -l /proc/$$/exe`.</Try>
+
+<Quiz>
+
+Another administrator tells you: "The process 479 uses a lot of memory. Do you know what it is?" Where do you look?
+
+<Option correct>In `/proc/479/status`</Option>
+<Option feedback="There is one directory for each process, and its name is the PID. The word process does not appear in the path.">In `/proc/process/479`</Option>
+<Option feedback="The directory /dev is about devices. Information about processes is in /proc.">In `/dev/479`</Option>
+
+<Explain>
+
+The first line of `/proc/479/status` shows the name of the program. The commands `ps` and `top`, which you will use in the chapter about processes, read exactly these files and show them as a table.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Watching a program ask the kernel
+
+The `free` command prints a table with the memory of the computer. Where does it get the numbers from? You can find out with a tool called `strace`.
+
+A program cannot open a file or use the network by itself. It has to ask the kernel to do it, and such a request is called a <Term def="A request from a program to the kernel, for example to open a file, to read from it, or to start another program.">system call</Term>. `strace` starts a program and prints every system call that the program makes.
+
+<CommandParts
+  parts={[
+    { text: "strace", label: "Command", note: "Starts another program and shows its system calls." },
+    { text: "-e trace=openat", label: "Which calls", note: "Shows only the calls named `openat`. This is the request to open a file. Without this option you would see all calls, often hundreds of them." },
+    { text: "free", label: "Program", note: "The program that you want to watch." },
+  ]}
+/>
+
+<Try>Run `strace -e trace=openat free`. Look for a line that contains `/proc`.</Try>
+
+You will see about fifteen lines. In the first ones, `free` opens the libraries that it needs. Then comes the line that you are looking for:
+
+<AnnotatedOutput
+  output={`«call:openat»(AT_FDCWD, "«path:/proc/meminfo»", «how:O_RDONLY»|O_LARGEFILE) = «result:3»`}
+  parts={{
+    call: { label: "System call", note: "What the program asked for. `openat` means: open this file." },
+    path: { label: "File", note: "The file that the program wanted to open." },
+    how: { label: "How", note: "`O_RDONLY` stands for \"read only\". The program wants to read the file and not to change it." },
+    result: { label: "Answer", note: "The answer of the kernel. The number 3 is the file descriptor, which is the number that the program uses for this file from now on. If the answer is -1, the call has failed." },
+  }}
+/>
+
+So the `free` command has no secret source. It reads the same file that you have just read, and arranges the numbers in a table. `uptime`, `ps` and `top` work in the same way.
+
+`strace` is also a great help when a program fails and does not tell you why. It shows you which file the program tried to open, and what the kernel answered.
+
+</Step>
+
+<Step>
+
+## Devices are files too
+
+The files in `/dev` are connected to devices. If a program reads from such a file, the kernel gets the data from the device. If a program writes to it, the kernel sends the data to the device. This is why a program that can write to a file can also write to a disk or a printer, without any special code for it.
+
+<AnnotatedOutput
+  command="ls -l /dev/sda /dev/ttyS1"
+  output={`«type:b»rw-rw---- 1 root disk    «major:8»,  «minor:0» Dec 29 08:57 «name:/dev/sda»
+«type:c»rw-rw---- 1 root dialout «major:4», «minor:65» Dec 29 09:00 «name:/dev/ttyS1»`}
+  parts={{
+    type: { label: "Type", note: "The letter `b` means block device. This is a device that stores data in blocks, such as a disk. The letter `c` means character device. This is a device that sends or receives one character after the other, such as a serial port." },
+    major: { label: "Driver", note: "The major number. It tells the kernel which driver is responsible for the device. A driver is the part of the kernel that knows how to talk to this kind of hardware." },
+    minor: { label: "Which one", note: "The minor number. One driver can look after many devices, and this number tells it which of them is meant." },
+    name: { label: "Name", note: "`/dev/sda` is the disk of gull. `/dev/ttyS1` is the serial port that the weather sensor is connected to." },
+  }}
+/>
+
+A device file does not have a size, so `ls -l` shows the two numbers in the place where the size would be.
+
+<Quiz>
+
+You run `ls -l /dev/ttyS0`. This is another serial port, and your terminal is connected to it. The line starts with a `c`. Which of these do you expect?
+
+<Option correct>The same major number as `/dev/ttyS1`, and a different minor number</Option>
+<Option feedback="Both are serial ports, so the same driver looks after them. The major number stands for the driver.">A different major number, because it is a different device</Option>
+<Option feedback="If both numbers were the same, the two names would lead to the same device.">The same two numbers, because both are serial ports</Option>
+
+<Explain>
+
+`ls -l /dev/ttyS0` shows the numbers `4, 64`. The driver for serial ports has the number 4, and the kernel tells the ports apart by the minor numbers 64 and 65.
+
+</Explain>
+
+</Quiz>
+
+<Callout tone="note" title="An idea from the first years of Unix">
+
+In their paper about Unix, Dennis Ritchie and Ken Thompson describe device files with an example from their time: "to write on a magnetic tape one may write on the file /dev/mt." {/* F-U21 */} The tapes have disappeared, but you can still use a disk or a serial port in this way.
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Three device files that you will use often
+
+Some files in `/dev` are not connected to any hardware. The kernel itself plays the role of the device. Three of them are useful every day:
+
+| File | When you write to it | When you read from it |
+|---|---|---|
+| `/dev/null` | everything disappears | it is always empty |
+| `/dev/zero` | everything disappears | you get bytes with the value 0, without end |
+| `/dev/urandom` | not needed | you get random bytes, without end |
+
+You will see `/dev/null` in many scripts. It is used to throw away output that nobody wants to read. The sign `>` sends the output of a command into a file instead of to the screen, so `> /dev/null` makes the output disappear:
+
+```console
+learner@gull:~$ ls /etc/station
+api.d  station.conf
+learner@gull:~$ ls /etc/station > /dev/null
+```
+
+The other two files never end, so you must say how much you want. The command `head -c 16` reads 16 bytes and then stops. The command `xxd` shows these bytes as numbers, because most of them are not letters that could be printed. The sign `|` sends the output of the first command to the second one.
+
+<Try>Read 16 random bytes. Run the command twice and compare.</Try>
+
+```console
+learner@gull:~$ head -c 16 /dev/urandom | xxd
+00000000: f43a 0106 8be2 4395 0b6f 9ba2 ae5f f9af  .:....C..o..._..
+```
+
+The number before the colon is the position in the data. After it you see the 16 bytes, and at the end the same bytes as characters, with a dot for each byte that cannot be printed. Programs use this file to create passwords and secret keys. You learn more about the signs `>` and `|` in <See item="text-processing/streams-and-redirection" start />.
+
+</Step>
+
+<Step>
+
+## Your turn: watch the weather sensor at work
+
+The program `station-collect` asks the weather sensor for a new reading every ten seconds. The sensor is connected to the serial port `/dev/ttyS1`. You can look over the shoulder of the program and see the conversation between the two.
+
+You do not have permission to watch another user's program, so you need `sudo`. The `sudo` command runs a single command as the administrator. It asks for your password, which is `gull-lab`. Nothing appears on the screen while you type the password, and this is normal.
+
+1. **Find the PID of the program.** Run `pgrep station-collect`. It prints one number.
+2. **Watch the program for 12 seconds.** Use your number instead of `479`: `sudo timeout 12 strace -e trace=read,write -p 479`. The option `-p` tells `strace` to watch a process that is already running, and `timeout 12` stops `strace` after 12 seconds.
+3. **Wait until something appears.** This can take up to ten seconds.
+
+<AnnotatedOutput
+  output={`«ask:write(3, "R\\n", 2)»                      = 2
+read(3, «one:"$"», 1)                         = 1
+read(3, «one:"W"», 1)                         = 1
+read(3, «one:"X"», 1)                         = 1
+read(3, «one:","», 1)                         = 1
+read(3, «one:"9"», 1)                         = 1
+[...]
+«save:write(4, "2026-12-29T09:00:20Z,9.0,11.9,23"..., 52)» = 52`}
+  parts={{
+    ask: { label: "The question", note: "The program writes the letter `R` and the end of a line to file descriptor 3, which is `/dev/ttyS1`. For the sensor, this means: send me a reading." },
+    one: { label: "The answer", note: "The sensor answers, and the program reads one character at a time. Read the characters from top to bottom. After `$WX,` comes the speed of the wind." },
+    save: { label: "Saving it", note: "The program adds a line to today's file with the readings, which it has open as file descriptor 4." },
+  }}
+/>
+
+<MachineAnswer compute="wind-now" unit="knots" hint="Read the characters that come after $ W X and the comma, from top to bottom, until the next comma. For example, the characters 9 . 0 mean 9.0. If you missed the moment, run the command again." explain="You have watched a program talk to a piece of hardware, and you did not have to stop the program or read its source code. The sensor is a device file, so the program uses the same calls `read` and `write` as for any other file.">
+
+What wind speed did the sensor send?
+
+</MachineAnswer>
+
+<Hints>
+
+<Hint>The command needs the PID that `pgrep` printed. If `strace` says `No such process`, check the number and try again.</Hint>
+
+<Hint>You can also let the shell insert the PID: `sudo timeout 12 strace -e trace=read,write -p $(pgrep station-collect)`. The shell runs the command between `$(` and `)` first and puts its output in this place. In the output, the wind is the number after `$`, `W`, `X` and the first comma.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Reading about the hardware in `/sys`
+
+A device file lets you use a device. The directory `/sys` describes the device instead: how large the disk is, which address the network card has, and so on. The kernel creates these files when you read them, in the same way as in `/proc`. Most of them contain only one value, so they are easy to read.
+
+The disks are in `/sys/block`, with one directory for each disk. The network cards are in `/sys/class/net`.
+
+```console
+learner@gull:~$ ls /sys/class/net
+eth0  lo
+learner@gull:~$ cat /sys/class/net/eth0/address
+00:22:15:1e:f0:04
+```
+
+`eth0` is the network card of gull. The file `address` contains its hardware address. The entry `lo` is not a real card. The computer uses it to talk to itself, and you will meet it again in the chapter about networks.
+
+<MachineAnswer compute="sectors" unit="sectors" hint="Run cat /sys/block/sda/size. The file contains only this number." explain="Multiply the number by 512 and you get the size of the disk in bytes: 4096000 x 512 = 2097152000, which is about 2 gigabytes. The command `lsblk` does this calculation for you. It reads the same file and shows `2G`.">
+
+The disk of gull is called `sda`, and its directory is `/sys/block/sda`. The file `size` in this directory contains the size of the disk in sectors of 512 bytes. How many sectors are there?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Settings of the kernel
+
+There is one part of `/proc` where you can also write. The files in `/proc/sys` contain settings of the kernel. Each file is one setting. If you print the file, you see the value that is used at the moment. If the administrator writes a new value into the file, the kernel uses it immediately.
+
+```console
+learner@gull:~$ cat /proc/sys/kernel/hostname
+gull
+learner@gull:~$ cat /proc/sys/kernel/pid_max
+32768
+```
+
+The first file contains the name of the computer. The second one contains the highest number that the kernel uses for a PID. You will change such settings in <See item="boot-and-kernel/modules-sysctl-dmesg" start />.
+
+<Sort
+  buckets={["/proc", "/dev", "/sys"]}
+  items={[
+    { text: "How much memory is available?", bucket: "/proc" },
+    { text: "What is the size of the disk?", bucket: "/sys" },
+    { text: "Send a message to the serial port", bucket: "/dev" },
+    { text: "What is the state of process 479?", bucket: "/proc" },
+    { text: "Throw away the output of a command", bucket: "/dev" },
+    { text: "What is the hardware address of the network card?", bucket: "/sys" },
+  ]}
+  explain="/proc answers questions about processes, memory and the settings of the kernel. /dev is for using a device, which means reading from it or writing to it. /sys describes the hardware."
+>
+
+In which directory do you look?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+A program has stopped working, and its error message says only "cannot start". You suspect that a file is missing. Which command helps you to find out which one?
+
+<Option feedback="df shows how full the disks are. It does not know which files a program opens.">`df -h`</Option>
+<Option correct>`strace -e trace=openat` followed by the name of the program</Option>
+<Option feedback="This shows the state of a running process. The program does not start, so it has no directory in /proc.">`cat /proc/$$/status`</Option>
+
+<Explain>
+
+`strace` prints every attempt to open a file, together with the answer of the kernel. A line that ends with `= -1 ENOENT (No such file or directory)` names a file that the program did not find. Some of these lines are harmless, because many programs look for a file in several places. The last one before the error message is often the one that you need.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- The files in `/proc` and `/sys` are not stored on the disk. The kernel creates their contents when you read them.
+- `/proc/meminfo` shows the memory, and `/proc/PID` contains information about one process.
+- The files in `/dev` are connected to devices. The major number stands for the driver, and the minor number for the device.
+- `> /dev/null` throws away the output of a command.
+- `strace` shows the system calls of a program, for example which files it opens.
+
+</Recap>
+
+<Reveal label="Optional: try this on your own Linux computer">
+
+Run `head -n 3 /proc/meminfo`, `ls /sys/block` and `ls /sys/class/net`. The names of your disk and your network card are probably different. A modern disk is often called `nvme0n1`, and a wireless card has a name such as `wlp2s0`.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

@@ -1,0 +1,335 @@
+<Lesson machine>
+
+<Step>
+
+The dark panel on this page is a **terminal**. In a terminal you type a command, press Enter, and the computer answers with text. (On a phone, tap "Open terminal" at the bottom of the screen to see it.)
+
+This terminal is connected to a real Linux computer called **gull**. It is a small server at a weather station on the coast, and its job is to store the wind and temperature readings. The whole server runs inside this web page, so nothing you type here can harm your own computer. If something goes wrong, open the menu with the three dots above the terminal and choose "Reset the machine".
+
+You are already logged in. The line that ends with `$` is called the **prompt**. When you see it, the computer has finished its last job and is waiting for your next command. The prompt also tells you four things:
+
+<CommandParts
+  parts={[
+    { text: "learner", label: "User", note: "The user who is logged in. On gull, your user name is `learner`." },
+    { text: "@" },
+    { text: "gull", label: "Host", note: "The name of the computer you are typing on. This helps when you have several terminals open, each on a different computer." },
+    { text: ":" },
+    { text: "~", label: "Directory", note: "The directory you are currently in. A directory is the same thing as a folder. The sign `~` stands for your home directory, where your own files are kept." },
+    { text: "$", label: "Sign", note: "The sign `$` means that you are an ordinary user. If you were logged in as the administrator, you would see `#` here." },
+  ]}
+/>
+
+</Step>
+
+<Step>
+
+## Your first three commands
+
+<Try>Click in the terminal. Type the first command, press Enter, and read the answer. Then do the same with the other two.</Try>
+
+```console
+learner@gull:~$ hostname
+gull
+learner@gull:~$ uptime
+ 09:00:02 up 0 min,  1 user,  load average: 2.65, 0.73, 0.25
+learner@gull:~$ cat about-gull.txt
+```
+
+Here is what each command did:
+
+- The `hostname` command prints the name of the computer. This one is called `gull`.
+- The `uptime` command prints the time, how long the computer has been running, how many users are logged in, and how busy the computer has been. Your numbers will be different from the ones above.
+- The `cat` command prints the contents of a file on the screen. You asked it to print the file `about-gull.txt`. This file contains a short note about the server: what it does, where it keeps the readings, and who set it up.
+
+<MachineAnswer compute="who-set-up" kind="text" hint="Run cat about-gull.txt again. The answer is in the second paragraph of the text it prints." explain="The file says that the previous administrator, pat, set the server up in March 2025 and has moved on. You will find pat's work in many places on this machine.">
+
+Read the text that `cat` printed. What is the name of the person who set up this server?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## The parts of a command line
+
+The line that you type is called a **command line**. It is made of words with spaces between them, and each word has a job.
+
+The `ls` command is a good example. Its name is short for "list", and it shows you what is inside a directory:
+
+- On its own, `ls` lists the contents of the directory you are currently in.
+- If you write the name of another directory after it, `ls` lists the contents of that directory instead.
+- If you add an option, `ls` shows the list in a different way.
+
+<CommandParts
+  parts={[
+    { text: "ls", label: "Command", note: "The program you want to run. It is always the first word on the line." },
+    { text: "-l", label: "Option", note: "Changes how the program works. Options start with a hyphen. The option `-l` asks `ls` for a long list, with details about each file." },
+    { text: "/etc/station", label: "Argument", note: "What the program should work on. Here it is the directory `/etc/station`, which contains the settings of the weather station's programs." },
+  ]}
+/>
+
+<Try>Run these three commands and compare what they print.</Try>
+
+```console
+learner@gull:~$ ls
+about-gull.txt
+learner@gull:~$ ls /etc/station
+api.d  station.conf
+learner@gull:~$ ls -l /etc/station
+total 8
+drwxr-xr-x 2 root root 4096 Mar 14  2025 api.d
+-rw-r--r-- 1 root root  292 Mar 14  2025 station.conf
+```
+
+<Quiz>
+
+Look at the command line `cat /etc/hostname`. What is `/etc/hostname`?
+
+<Option feedback="The command is the first word on the line. Here that is cat.">The command</Option>
+<Option feedback="An option starts with a hyphen and changes how the program works. There is no option on this line.">An option</Option>
+<Option correct>The argument</Option>
+
+<Explain>
+
+`cat` is the command, and `/etc/hostname` is the argument: the file that `cat` should print. There is no option on this line. Many commands work without one.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How to read the output of `ls -l`
+
+With the option `-l`, the `ls` command prints one line for every file and directory, and each line has eight pieces of information. It looks like a lot at first. This picture shows what each piece means:
+
+<AnnotatedOutput
+  command="ls -l /etc/station"
+  output={`total 8
+«type:d»«may:rwxr-xr-x» «links:2» «owner:root» «group:root» «size:4096» «date:Mar 14  2025» «name:api.d»
+«type:-»«may:rw-r--r--» «links:1» «owner:root» «group:root» «size: 292» «date:Mar 14  2025» «name:station.conf»`}
+  parts={{
+    type: { label: "Type", note: "The letter `d` means that this is a directory. A hyphen means that it is an ordinary file." },
+    may: { label: "Permissions", note: "Who is allowed to read the file, change it or run it. Chapter 5 explains these letters." },
+    links: { label: "Links", note: "How many names the file has. You can ignore this number for now." },
+    owner: { label: "Owner", note: "The user who owns the file. Here it is `root`, the administrator." },
+    group: { label: "Group", note: "The group of users that the file belongs to." },
+    size: { label: "Size", note: "The size of the file in bytes. One letter of plain English text takes up one byte." },
+    date: { label: "Last changed", note: "When the contents of the file were last changed." },
+    name: { label: "Name", note: "The name of the file or directory." },
+  }}
+/>
+
+The first line, `total 8`, tells you how much disk space the listed files use together, in kilobytes. You can ignore it.
+
+You can also give `ls -l` the name of one file. Then it prints the line for that file only.
+
+<MachineAnswer compute="config-size" unit="bytes" hint="Run ls -l /etc/hostname. The size is the number after the words root root, just before the date." explain="The command `ls -l /etc/hostname` prints one line, and the number in front of the date is the size: 5 bytes. The file contains the name of this computer. That is the four letters of `gull`, and one more character that marks the end of the line.">
+
+Run `ls -l /etc/hostname`. How big is this file?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Short options and long options
+
+Many options can be written in two ways. For example, `-h` and `--human-readable` are the same option. Used together with `-l`, this option shows large file sizes as `4.0K` instead of `4096`, which is easier for people to read.
+
+- A **short option** is one hyphen and one letter, such as `-h`. It is quick to type.
+- A **long option** is two hyphens and a whole word, such as `--human-readable`. It is easier to understand when you read it later.
+
+You can write several short options together after one hyphen. So `ls -l -h` and `ls -lh` do exactly the same.
+
+<Try>Run `ls -lh /etc/station`, and then `ls -l --human-readable /etc/station`. Check that you get the same list twice.</Try>
+
+<Quiz>
+
+Which command does the same as `ls -l -h /etc/station`? You can try all of them in the terminal.
+
+<Option correct>`ls -hl /etc/station`</Option>
+<Option feedback="Two hyphens start a long option, so ls looks for one long option with the name lh. There is none, and ls says: unrecognized option '--lh'.">`ls --lh /etc/station`</Option>
+<Option feedback="There is a space after the hyphen, so ls does not see an option here. It looks for two files, one named - and one named lh, and finds neither.">`ls - lh /etc/station`</Option>
+<Option feedback="The h has no hyphen in front of it, so ls takes it for an argument. It looks for a file named h and does not find one.">`ls -l h /etc/station`</Option>
+
+<Explain>
+
+Short options can share one hyphen, and their order does not matter: `-lh` and `-hl` are the same. The hyphen must be directly in front of the letters, with no space between them.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How to read an error message
+
+Everybody mistypes commands, and people with twenty years of experience still do it every day. When it happens, the computer prints an error message. An error message can look unfriendly, but it usually tells you exactly what to fix. Most of them have three parts:
+
+<AnnotatedOutput
+  command="ls /etc/staton"
+  output="«who:ls»: «tried:cannot access '/etc/staton'»: «wrong:No such file or directory»"
+  parts={{
+    who: { label: "Who is speaking", note: "The name of the program that printed the message. Here it is `ls`." },
+    tried: { label: "What it tried", note: "What the program was trying to do when it failed. Here it tried to open `/etc/staton`." },
+    wrong: { label: "What went wrong", note: "The reason. There is no file or directory with this name, because the letter `i` is missing in `station`." },
+  }}
+/>
+
+If you mistype the name of the command itself, the message looks a little different:
+
+```console
+learner@gull:~$ sl
+-bash: sl: command not found
+```
+
+This message does not come from a program called `sl`, because there is no such program. It comes from the <Term def="The program that shows the prompt, reads the command line you type, and starts the program you asked for. On this machine the shell is called bash.">shell</Term>. The shell is the program that reads your command line and starts other programs for you, and on this machine its name is `bash`. It is telling you that it could not find a program called `sl`.
+
+<Sort
+  buckets={["The shell could not find the command", "The command ran and reported a problem"]}
+  items={[
+    { text: "-bash: hostnme: command not found", bucket: "The shell could not find the command" },
+    { text: "cat: about.txt: No such file or directory", bucket: "The command ran and reported a problem" },
+    { text: "ls: invalid option -- 'z'", bucket: "The command ran and reported a problem" },
+    { text: "-bash: LS: command not found", bucket: "The shell could not find the command" },
+  ]}
+  explain="Look at the first word of the message. If it is bash, check how you spelled the command. Capital letters count too: Linux has a command called ls, but none called LS. If the first word is the name of your command, the command itself was right, so check the options and the arguments."
+>
+
+Look at the first word of each message. What happened?
+
+</Sort>
+
+</Step>
+
+<Step>
+
+## Looking things up in the manual
+
+The `ls` command has more than fifty options, and nobody remembers all of them. You do not have to, because Linux has a manual that is built in. The command `man` opens it. For example, `man ls` opens the manual page for `ls`, where every option is explained.
+
+A manual page is usually longer than your screen. You move around in it with these keys:
+
+| Key | What it does |
+|---|---|
+| `Space` | moves one screen down |
+| `b` | moves one screen back up |
+| `/` then a word, then Enter | searches for that word |
+| `n` | jumps to the next place where the word appears |
+| `q` | closes the manual and brings the prompt back |
+
+Suppose you want `ls` to show the newest files first, but you do not know which option does that. You can search the manual for the word "newest".
+
+<Try>Run `man ls`. Type `/newest` and press Enter. Then press `n` until you reach an option whose description begins with "sort by time". Press `q` when you have found it.</Try>
+
+<MachineAnswer compute="sort-by-time" kind="text" exact hint="The option is one hyphen and one small letter. In the manual it stands to the left of the words: sort by time, newest first." explain="The manual says: `-t     sort by time, newest first`. You will use this option in the next step.">
+
+Which option tells `ls` to sort by time, with the newest file first?
+
+</MachineAnswer>
+
+<Reveal label="What if you do not know the name of the command?">
+
+The command `man -k` searches the short descriptions of all manual pages for a word. This is how you find a command when you only know what it should do:
+
+```console
+learner@gull:~$ man -k station
+station-api (8)      - answer questions about the weather readings over HTTP
+station-collect (8)  - store readings from the weather sensor
+```
+
+The number in brackets is the section of the manual that the page is in. Section 1 is about commands, section 5 is about the format of files, and section 8 is about commands for administrators.
+
+Some commands are part of the shell and have no manual page of their own. For those, use `help`, for example `help cd`. Most programs also print a short summary of their options when you run them with `--help`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Your turn: how windy is it right now?
+
+You now know enough to get a real answer out of this server. A sensor at the weather station measures the wind every ten seconds, and gull adds each reading to a file. There is one file for each day, in the directory `/var/lib/station/readings`. The newest reading is always the last line of the newest file.
+
+1. **Find the newest file.** Run `ls -ltr /var/lib/station/readings`. The options `-l` and `-t` give you a long list that is sorted by time. The option `-r` reverses the order, so the newest file comes last, directly above your prompt.
+2. **Print that file with `cat`.** Write the directory, a slash and the name of the file: `cat /var/lib/station/readings/NAME`. The file is long, but you only need the last line.
+3. **Read the last line.** This is what the values in it mean:
+
+<AnnotatedOutput
+  output="«time:2026-12-29T09:00:00Z»,«wind:9.0»,«gust:11.8»,«from:236»,«temp:4.2»,«air:1008.9»,«wave:1.0»,«flag:ok»"
+  parts={{
+    time: { label: "Time", note: "The date, then the time of the reading." },
+    wind: { label: "Wind", note: "The speed of the wind in knots. Ten knots are about 18 kilometres an hour." },
+    gust: { label: "Gusts", note: "The speed of the strongest gusts, also in knots." },
+    from: { label: "Direction", note: "Where the wind comes from, in degrees. 0 is north, 90 is east, 180 is south." },
+    temp: { label: "Temperature", note: "The temperature of the air in degrees Celsius." },
+    air: { label: "Pressure", note: "The pressure of the air in hectopascals." },
+    wave: { label: "Waves", note: "The height of the waves in metres." },
+    flag: { label: "Status", note: "`ok` means that nothing unusual happened with this reading." },
+  }}
+/>
+
+<MachineAnswer compute="wind" unit="knots" hint="Look at the last line above your prompt. The wind is the second value, between the first and the second comma." explain="You asked a server a question and got the answer yourself: you listed a directory, picked the newest file and read what is in it. Administrators do this all the time, because the newest file usually tells you what a server is doing at the moment.">
+
+How strong is the wind at the station right now?
+
+</MachineAnswer>
+
+<Hints>
+
+<Hint>Start with the first command: `ls -ltr /var/lib/station/readings`. Look at the last line that it prints. The name at the end of this line is the newest file. It is a date that ends in `.csv`.</Hint>
+
+<Hint>Now print this file. On the first day the command is `cat /var/lib/station/readings/2026-12-29.csv`. Thousands of lines go past, and that is fine. When the prompt comes back, look at the line directly above it.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+<Quiz>
+
+You want to look at a file, and you get this answer: `cat: /etc/hostnme: No such file or directory`. What should you check first?
+
+<Option feedback="The message begins with cat, so the shell found the command and started it.">Whether the command `cat` is spelled correctly</Option>
+<Option correct>Whether the name of the file is spelled correctly</Option>
+<Option feedback="Then the message would end with: Permission denied.">Whether you are allowed to read the file</Option>
+<Option feedback="The server is running, because it printed this message.">Whether the server is still running</Option>
+
+<Explain>
+
+The message has the three parts you know. `cat` is speaking, it tried to open `/etc/hostnme`, and there is no file with this name. The file is called `/etc/hostname`, so the letter `a` is missing.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- A command line starts with a command. Options and arguments follow, with spaces between them.
+- On its own, `ls` lists the directory you are in. `ls -l` shows the details, and `ls -ltr` puts the newest file last.
+- `cat` prints the contents of a file.
+- An error message tells you who is speaking, what it tried, and what went wrong.
+- `man` followed by the name of a command opens its manual page. Search with `/`, and close it with `q`.
+
+</Recap>
+
+<Reveal label="Optional: practise on your own computer">
+
+Everything in this lesson works on any Linux computer. If you do not have one, a virtual machine with Ubuntu or Debian is a good place to practise. On Windows, the command `wsl --install` gives you a Linux system inside Windows.
+
+A Mac also has a terminal, and most of these commands work there. Its `ls` command comes from a different family of Unix, though, so some options are different. For example, `ls --human-readable` does not work on a Mac, but `ls -h` does. You can read where this difference comes from in <See item="unix-history/bsd-and-the-unix-wars" />.
+
+</Reveal>
+
+</Step>
+
+</Lesson>

@@ -1,0 +1,362 @@
+<Lesson machine>
+
+<Step>
+
+Many questions about data are questions about counting and ordering. How often does something happen? What happens most often? What was the highest value? In this lesson you answer such questions with three small commands: `cut`, `sort` and `uniq`.
+
+Start with a file that you know. In `/etc/passwd`, each line describes one account, and the last of the seven columns is the shell of this account. Which shells are used on gull, and how many accounts use each of them?
+
+First you need only the last column. In this file, the columns are separated by colons:
+
+- `-d:` tells `cut` that there is a colon between the columns.
+- `-f7` tells `cut` to print the seventh column.
+
+<Try>Print the shells of all accounts.</Try>
+
+```console
+learner@gull:~$ cut -d: -f7 /etc/passwd
+/bin/bash
+/usr/sbin/nologin
+/usr/sbin/nologin
+/usr/sbin/nologin
+/bin/sync
+/usr/sbin/nologin
+[...]
+```
+
+You could count these lines by hand, because there are only 25 of them. But a log can have a million lines, so in the next step you let the machine count.
+
+</Step>
+
+<Step>
+
+## Counting equal lines
+
+The `uniq` command finds lines that are equal. With the option `-c`, which stands for "count", it prints each line only once, with a number in front of it. Send the shells into `uniq -c`:
+
+```console
+learner@gull:~$ cut -d: -f7 /etc/passwd | uniq -c
+      1 /bin/bash
+      3 /usr/sbin/nologin
+      1 /bin/sync
+     18 /usr/sbin/nologin
+      2 /bin/bash
+```
+
+This is not what you wanted, because `/bin/bash` and `/usr/sbin/nologin` appear twice. The reason is that `uniq` compares each line only with the line directly before it. When the text changes, `uniq` prints the number and starts to count again from the beginning.
+
+So the equal lines have to stand next to each other first. The `sort` command does this for you, because it puts the lines in alphabetical order:
+
+```console
+learner@gull:~$ cut -d: -f7 /etc/passwd | sort | uniq -c
+      3 /bin/bash
+      1 /bin/sync
+     21 /usr/sbin/nologin
+```
+
+Now the result is right: 3 accounts use `bash`, 21 accounts cannot log in, and one special account runs the program `sync`.
+
+Remember `sort | uniq -c` as a pair. You will use it very often, for example to find out which address asks your web server most often.
+
+<Quiz>
+
+A file contains the four lines `ok`, `gale`, `ok`, `ok`. How many lines does `uniq -c` print, if you do **not** sort the file first?
+
+<Option feedback="This would be right if the equal lines stood next to each other. But the first ok is separated from the other two.">Two</Option>
+<Option correct>Three</Option>
+<Option feedback="The last two lines are equal and stand next to each other, so uniq puts them together.">Four</Option>
+
+<Explain>
+
+`uniq -c` prints `1 ok`, `1 gale` and `2 ok`. The first `ok` and the last two are counted separately, because `gale` stands between them.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The most frequent value first
+
+If there are many different values, you want to see the most frequent ones at the top. For this, sort the result a second time, now by the number in front of each line:
+
+<CommandParts
+  parts={[
+    { text: "cut -d: -f7 /etc/passwd", label: "Column", note: "Prints only the value that you want to count." },
+    { text: "| sort | uniq -c", label: "Count", note: "Puts equal lines together and counts them." },
+    { text: "| sort -nr", label: "Order", note: "Sorts by the number. The option `-n` stands for \"numeric\", and `-r` stands for \"reverse\", so the highest number is at the top." },
+  ]}
+/>
+
+The option `-n` is important. Without it, `sort` compares the lines as text, character by character. Then 12.1 comes before 9.8, because the character `1` comes before the character `9`:
+
+```console
+learner@gull:~$ printf '%s\n' 9.8 12.1 | sort
+12.1
+9.8
+learner@gull:~$ printf '%s\n' 9.8 12.1 | sort -n
+9.8
+12.1
+```
+
+Now use the same three parts for a real question. The sensor sometimes does not answer, and then the station asks it a second time. Such a reading gets the status `retry` instead of `ok`. If this happens more and more often, the sensor or its cable may be broken.
+
+<Try>Go to the directory with the readings. The status is the eighth column of the daily files, and the columns are separated by commas. Count how often each status appears in all files (`*.csv`).</Try>
+
+<MachineAnswer compute="retries" hint="Run cd /var/lib/station/readings and then cut -d, -f8 *.csv | sort | uniq -c. The number is in front of the word retry." explain="This is about three out of a thousand readings, so the sensor is reliable. You also see 30 lines with the word `flag`. They come from the header line at the top of each file.">
+
+How many readings have the status `retry`?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## On which day did it happen most often?
+
+The next question is whether the sensor had a particularly bad day. `grep` can help here, because it prints the name of the file in front of each line when you search in several files. The name of the file is the date:
+
+```console
+learner@gull:/var/lib/station/readings$ grep retry *.csv | head -n 1
+2026-11-30.csv:2026-11-30T00:37:00Z,12.9,16.9,200,7.4,1014.1,1.3,retry
+```
+
+There is a colon after the name of the file. So `cut -d: -f1` prints only the name, and you can count the names as before:
+
+```console
+learner@gull:/var/lib/station/readings$ grep retry *.csv | cut -d: -f1 | sort | uniq -c | sort -nr | head -n 4
+     39 2026-12-04.csv
+     35 2026-12-18.csv
+     35 2026-12-14.csv
+     35 2026-12-03.csv
+```
+
+There was no really bad day. The numbers are close together, so there is no reason to go out and look at the cable.
+
+You can also cut out characters by their position in the line. The option `-c12-13` prints the characters number 12 and 13. In the readings, these two characters are the hour:
+
+<AnnotatedOutput
+  output={`«date:2026-12-08»T«hour:12»:58:50Z,24.9,34.1,[...],gale`}
+  parts={{
+    date: { label: "Characters 1 to 10", note: "The date. The letter `T` after it is the character number 11." },
+    hour: { label: "Characters 12 and 13", note: "The hour of the reading." },
+  }}
+/>
+
+<Try>Find out at which hours of the day the storms happened: run `grep -h gale *.csv | cut -c12-13 | sort | uniq -c | sort -nr`. The option `-h` leaves out the names of the files, so that the positions are right.</Try>
+
+An hour has 360 readings, one every ten seconds. The hours at the top of your list have the number 360, which means that every single reading in these hours was a gale.
+
+</Step>
+
+<Step>
+
+## Why sort has to wait
+
+`grep`, `cut` and `uniq` can work line by line. They read a line, print something, and forget the line again. `sort` cannot work like this.
+
+<Quiz>
+
+You run `tail -f` on a log that grows all the time, and you send its output into `sort`. What do you see?
+
+<Option feedback="To print the first line of the result, sort has to know that no smaller line will come later. It cannot know this while the log is growing.">Every new line appears immediately at its right place</Option>
+<Option correct>Nothing, as long as `tail -f` is running</Option>
+<Option feedback="sort does not read a fixed number of lines. It reads until there is no more input.">After every ten lines, a sorted block of ten lines</Option>
+
+<Explain>
+
+The very last line of the input could be the first line of the result. So `sort` has to read everything before it can print anything. With `tail -f` the input never ends, and `sort` waits forever. Stop it with `Ctrl+C`.
+
+</Explain>
+
+</Quiz>
+
+You can watch this in a recording.
+
+<Try>Press "Run". Look at the pipe after `sort`: it stays empty until `grep` and `cut` have finished their work.</Try>
+
+<PipelineView
+  command="grep gale 2026-12-08.csv | cut -c12-13 | sort | uniq -c"
+  examples={["cut -d, -f8 2026-12-08.csv | sort | uniq -c", "grep gale 2026-12-08.csv | cut -c12-13 | uniq -c"]}
+/>
+
+</Step>
+
+<Step>
+
+## Sorting by a column
+
+What was the strongest gust on 8 December, and when did it happen? The gust is the third column. `sort` can compare just this column and move the complete lines:
+
+<CommandParts
+  parts={[
+    { text: "sort", label: "Command", note: "Sorts lines." },
+    { text: "-t,", label: "Separator", note: "There is a comma between the columns. Unfortunately this option has a different name in `cut`, where it is `-d,`." },
+    { text: "-k3,3nr", label: "Key", note: "Compare the lines by a \"key\" that begins in column 3 and ends in column 3. The letters `n` and `r` mean numeric and reverse, as before." },
+    { text: "2026-12-08.csv", label: "File", note: "The file to read. `sort` does not change it." },
+  ]}
+/>
+
+```console
+learner@gull:/var/lib/station/readings$ sort -t, -k3,3nr 2026-12-08.csv | head -n 3
+2026-12-08T16:54:00Z,42.6,59.4,223,8.9,993.1,4.8,gale
+2026-12-08T16:53:20Z,42.4,59.1,221,8.9,993.1,4.8,gale
+2026-12-08T16:53:00Z,43.1,59.0,223,8.8,993.1,4.8,gale
+```
+
+The strongest gust had 59.4 knots, at 16:54 UTC. Always write the number of the column twice, as in `-k3,3`. If you write only `-k3`, the key goes from column 3 to the end of the line.
+
+One thing can disturb you here: the header line. It contains words and no numbers, and `sort -n` treats a word like the number zero. When you look for the **lowest** value, the header lines are therefore at the top. You can remove them with `grep`, because every reading begins with the year:
+
+```bash
+grep -h '^2026' *.csv | sort -t, -k5,5n | head -n 1
+```
+
+<MachineAnswer compute="coldest" kind="text" placeholder="for example 5.4" hint="Run the command above. It needs a few seconds, because it sorts more than 250,000 lines. The temperature is the fifth value of the line that it prints." explain="It was in the night to 28 December. Without the letter `r`, `sort` puts the lowest value at the top.">
+
+The temperature is the fifth column. What was the lowest temperature of the last thirty days?
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Making columns easy to read
+
+The lines of the daily files are hard to read, because the columns have different widths. The `column` command puts the values under each other. Here `-s,` is the separator, and `-t` stands for "table":
+
+```console
+learner@gull:/var/lib/station/readings$ head -n 3 2026-12-08.csv | cut -d, -f1,2,3,5 | column -t -s,
+time                  wind_kn  gust_kn  temp_c
+2026-12-08T00:00:00Z  18.8     25.0     6.7
+2026-12-08T00:00:10Z  18.9     26.1     6.6
+```
+
+This is useful when you look at data, or when you want to show it to somebody. Do not use it for data that another program should read, because the commas are gone.
+
+<Reveal label="More small tools for lines and columns">
+
+| Command | What it does |
+|---|---|
+| `sort -u` | Prints each different line only once, without a number. The letter stands for "unique". |
+| `tr , ';'` | Replaces every comma with a semicolon. `tr` stands for "translate" and works with single characters. |
+| `paste A B` | Puts the lines of two files next to each other: line 1 beside line 1, and so on. |
+| `comm A B` | Compares two sorted files. It shows which lines are only in A, only in B, or in both. |
+| `join -t, A B` | Combines the lines of two sorted files that have the same value in the first column. |
+
+You do not have to remember all of them. It is enough to know that they exist, and to look them up when you need one.
+
+</Reveal>
+
+<Reveal label="Why sort can give a different order on another server">
+
+The alphabetical order depends on the language settings of the system, which are called the **locale**. On gull, the capital letters stand next to the small ones. With `LC_ALL=C` in front of the command, `sort` compares only the numbers of the characters, and then all capital letters come first:
+
+```console
+learner@gull:~$ printf '%s\n' gale OK retry | sort
+gale
+OK
+retry
+learner@gull:~$ printf '%s\n' gale OK retry | LC_ALL=C sort
+OK
+gale
+retry
+```
+
+If a script has to give the same result on every server, use `LC_ALL=C sort`. There is also `sort -V` for names with numbers in them. It puts `log2` before `log10`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The strongest gust of every day
+
+With `sort -k3,3nr` you get the strongest gust of one day. But how can you get one line for **each** day? There is a well-known trick for this. It has two parts.
+
+First, sort by two keys. `sort` compares the first key, and it looks at the second key only when the first one is equal:
+
+- `-k1.1,1.10` means: from character 1 to character 10 of the first column. This is the date without the time. All readings of one day are now next to each other.
+- `-k3,3nr` sorts the readings inside each day, with the strongest gust at the top.
+
+Second, keep only the first line of each day. With the option `-w10`, `uniq` compares only the first ten characters of the lines, which is the date again. From several equal lines, `uniq` always keeps the first one, and this is the line with the strongest gust.
+
+<Try>Run the command below. It takes about ten seconds. The sign `|` at the end of a line tells the shell that the command continues on the next line.</Try>
+
+```bash
+grep -h '^2026' *.csv |
+  sort -t, -k1.1,1.10 -k3,3nr |
+  uniq -w10 |
+  cut -d, -f1,3 > ~/strongest.csv
+```
+
+```console
+learner@gull:/var/lib/station/readings$ head -n 4 ~/strongest.csv
+2026-11-30T09:32:40Z,19.5
+2026-12-01T04:02:00Z,16.4
+2026-12-02T16:08:00Z,18.9
+2026-12-03T21:24:40Z,23.8
+```
+
+Every line contains the time and the strength of the strongest gust of one day. You have turned 250,000 readings into 30 lines.
+
+<Quiz>
+
+You want the **weakest** gust of each day instead. What do you have to change?
+
+<Option correct>Write `-k3,3n` instead of `-k3,3nr`</Option>
+<Option feedback="uniq keeps the first line of each day, and it has no option that keeps the last one. So the right line has to come first.">Give `uniq` an option that keeps the last line of each day</Option>
+<Option feedback="Then all the weak gusts of all days would be together, and the lines of one day would not stand next to each other any more.">Write the key `-k3,3n` before the key for the date</Option>
+
+<Explain>
+
+Without the letter `r`, the lowest value of each day comes first, and `uniq -w10` keeps it. The date has to remain the first key, because `uniq` compares only lines that stand next to each other.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Your turn: the five windiest days
+
+The harbour office asks you a simple question: which five days of the last month had the strongest gusts? You have already done most of the work, because the file `strongest.csv` contains one line for each day.
+
+<TaskCheck lab="windy">
+
+Create the file `windy-days.csv` in your home directory. It should contain the five lines with the strongest gusts from `strongest.csv`, and the strongest one should be at the top.
+
+If you have not created the file `strongest.csv` yet, run the long command from the last step first.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>Look at one line of `strongest.csv`. It has only two columns now. Which of them do you want to sort by?</Hint>
+
+<Hint>You need `sort` with a separator and a key for the second column, and then `head` for the first five lines.</Hint>
+
+<Hint>Run `sort -t, -k2,2nr ~/strongest.csv | head -n 5 > ~/windy-days.csv`. The key `2,2` is the gust, and `nr` puts the highest number at the top.</Hint>
+
+</Hints>
+
+<Recap>
+
+- `cut -d, -f3` prints one column, and `cut -c12-13` prints certain characters of each line.
+- `sort | uniq -c | sort -nr` counts how often each line appears, with the most frequent one at the top. `uniq` compares only neighbours, so sort first.
+- `sort -n` compares numbers. `sort -t, -k3,3nr` sorts by the third column, with the highest number at the top.
+- With two keys, the second one decides only when the first one is equal.
+- `column -t -s,` shows columns under each other.
+
+</Recap>
+
+</Step>
+
+</Lesson>

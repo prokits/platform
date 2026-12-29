@@ -1,0 +1,8 @@
+desk is your workstation. It stands in the office at the weather
+station, on the same network as gull.
+
+gull (10.20.0.2)  the server you look after
+desk (10.20.0.3)  this machine: nothing here serves anybody
+
+You are learner here too, but it is another account on another
+machine. Your password is desk-lab, and you may use sudo.

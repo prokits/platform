@@ -1,0 +1,93 @@
+[
+  {
+    "text": "Watch who echoes your keys.\nWhile cat waits, you press h.",
+    "startMs": 0,
+    "endMs": 7000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "One byte travels down the serial line.",
+    "startMs": 7000,
+    "endMs": 12000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The kernel echoes h before cat reads it.",
+    "startMs": 12000,
+    "endMs": 17000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "You type u. The kernel holds the line.",
+    "startMs": 17000,
+    "endMs": 22000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Backspace removes u. You type i instead.",
+    "startMs": 22000,
+    "endMs": 27000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Enter releases the whole line,\nincluding the newline.",
+    "startMs": 27000,
+    "endMs": 32000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "cat wakes and reads hi.",
+    "startMs": 32000,
+    "endMs": 36000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "cat writes through descriptor 1\nto the same terminal. Now hi appears twice.",
+    "startMs": 36000,
+    "endMs": 45000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Ctrl+C sends the byte 0x03.",
+    "startMs": 45000,
+    "endMs": 50000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The line discipline sends SIGINT to cat.\nBash takes over.",
+    "startMs": 50000,
+    "endMs": 56000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "At its prompt, Bash turns off\nkernel echo and line editing.",
+    "startMs": 56000,
+    "endMs": 62000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Bash reads each byte immediately.\nIt draws the letter l itself.",
+    "startMs": 62000,
+    "endMs": 69000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Even over SSH, Bash handles Tab and the arrow keys.",
+    "startMs": 69000,
+    "endMs": 75000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

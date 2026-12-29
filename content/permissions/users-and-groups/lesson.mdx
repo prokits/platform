@@ -1,0 +1,409 @@
+<Lesson machine>
+
+<Step>
+
+Two people start work at the station today, Amara and Tomas. Each of them needs an account on gull. A third person, Erik, has left the station. Nobody should be able to log in with Erik's account any more, but the files that belong to Erik are still needed.
+
+This is an everyday task for an administrator, and in this lesson you do all of it. Before you create an account, it helps to know what an account is for the computer.
+
+<Try>The files that Erik has left are in the directory `/srv/erik`. List them twice: first with `ls -l`, and then with `ls -ln`. Compare the two columns with the owner and the group.</Try>
+
+```console
+learner@gull:~$ ls -l /srv/erik
+total 8
+-rw-r--r-- 1 erik erik 28 Dec 29 09:00 notes
+-rw-r--r-- 1 erik erik 20 Dec 29 09:00 sensor
+learner@gull:~$ ls -ln /srv/erik
+total 8
+-rw-r--r-- 1 1002 1002 28 Dec 29 09:00 notes
+-rw-r--r-- 1 1002 1002 20 Dec 29 09:00 sensor
+```
+
+The option `-n` stands for "numeric". With it, `ls` prints numbers instead of names, and these numbers are what is really stored in the inode of the file. The name `erik` is not stored there. When you run `ls -l`, the program looks for the number 1002 in a list of all users, and prints the name that it finds.
+
+<Quiz>
+
+Suppose you give Erik's account a different name, for example `erik-old`. The number stays 1002. What has to be changed in the two files, so that `ls -l` shows the new name?
+
+<Option feedback="The inode of a file contains only the number 1002, and this number is still right.">The name of the owner in both files</Option>
+<Option correct>Nothing</Option>
+<Option feedback="A directory contains only the names of the files and the numbers of their inodes. It does not contain the owners.">The entries in the directory `/srv/erik`</Option>
+
+<Explain>
+
+The files contain only the number. The next time you run `ls -l`, it looks for 1002 in the list of users and finds the name `erik-old`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The list of all users
+
+The list of users is the file `/etc/passwd`. Each line describes one account. You could search it with `grep`, but there is a command that is made for this, which is called `getent`. The name stands for "get entry". You tell it which list you mean, here `passwd`, and which user you are looking for:
+
+<AnnotatedOutput
+  command="getent passwd pat"
+  output="«name:pat»:«x:x»:«uid:1001»:«gid:1001»:«comment:Pat»:«home:/home/pat»:«shell:/bin/bash»"
+  parts={{
+    name: { label: "Login name", note: "The name that the user types to log in." },
+    x: { label: "Password", note: "A long time ago, the password was stored here in a protected form. Today it is in another file, and the `x` only says so." },
+    uid: { label: "User ID", note: "The number of the user. This is what the kernel uses and what is stored in every file." },
+    gid: { label: "Main group", note: "The number of the group that new files of this user get." },
+    comment: { label: "Full name", note: "A comment for people. The computer does not use it." },
+    home: { label: "Home directory", note: "The directory in which the user starts after the login." },
+    shell: { label: "Shell", note: "The program that starts after the login. For most people this is bash." },
+  }}
+/>
+
+The parts are separated by colons, and an empty part means that nobody has filled it in. You can also search for a number: `getent passwd 1001` finds the same line.
+
+<MachineAnswer compute="log-user" kind="text" exact hint="Run getent passwd with the number instead of a name. The login name is the first part of the line." explain="The account `_apt` does not belong to a person. The package manager uses it when it downloads packages, so that this part of the work does not run as `root`. You will meet more accounts of this kind in this lesson.">
+
+Programs often write only the number of a user into the log. Suppose you find a message there with the text `uid=42`. What is the login name of this user?
+
+</MachineAnswer>
+
+<Reveal label="Why not simply read the file?">
+
+On gull, all accounts are in the file `/etc/passwd`. But many companies have hundreds of computers and keep their accounts in one central place, for example in a directory server. Then `/etc/passwd` contains only a few of the accounts.
+
+`getent` asks all the places that this computer uses. They are listed in the file `/etc/nsswitch.conf`. If you run `grep -E '^(passwd|group):' /etc/nsswitch.conf` on gull, you see that both lines say `files`, which means the local files.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The list of all groups
+
+The groups are in a second file, `/etc/group`. `getent` can read it too. A line in this file is shorter:
+
+<AnnotatedOutput
+  command="getent group dialout"
+  output="«name:dialout»:«x:x»:«gid:20»:«members:pat»"
+  parts={{
+    name: { label: "Name", note: "The name of the group." },
+    x: { label: "Password", note: "Groups can have a password too, but nearly nobody uses this. You can ignore this part." },
+    gid: { label: "Group ID", note: "The number of the group. It is stored in every file that belongs to the group." },
+    members: { label: "Members", note: "The users who belong to the group. If there are several, their names are separated by commas." },
+  }}
+/>
+
+So `pat` is a member of the group `dialout`, and this is why pat may read from the weather sensor. A user can belong to a group in two ways:
+
+- Every user has exactly one **main group**. Its number is the fourth part of the line in `/etc/passwd`. New files of the user belong to this group.
+- A user can belong to any number of **additional groups**. For these, the name of the user is written at the end of the line in `/etc/group`.
+
+This explains a detail that looks like a mistake at first. If you run `getent group pat`, you get `pat:x:1001:`, and the list of members is empty. But pat does belong to this group, because it is pat's main group, and this is already written in the other file.
+
+To see all groups of a user in one line, you can use `id -nG` with a name. The letter `G` stands for all groups, and `n` means names instead of numbers:
+
+```console
+learner@gull:~$ id -nG pat
+pat dialout
+```
+
+</Step>
+
+<Step>
+
+## Creating an account
+
+Now you can create the accounts. Amara and Tomas will work on the same files, so they get a group together. It is called `devs`, because both of them are developers. The command `groupadd` creates a group, and `useradd` creates an account:
+
+<CommandParts
+  parts={[
+    { text: "sudo useradd", label: "Command", note: "Only `root` may change the list of users, so you need `sudo`." },
+    { text: "-m", label: "Home directory", note: "Create the home directory. The letter stands for \"make\"." },
+    { text: "-s /bin/bash", label: "Shell", note: "The program that starts after the login." },
+    { text: "-c Amara", label: "Full name", note: "The comment in the fifth part of the line." },
+    { text: "-G devs", label: "Additional groups", note: "If there are several, write them with commas and without spaces." },
+    { text: "amara", label: "Login name", note: "By convention, login names have only small letters." },
+  ]}
+/>
+
+<Try>Create the group and the account for Amara. If `sudo` asks for your password, it is `gull-lab`. Then look at the new line, and compare it with the line for `pat`.</Try>
+
+```console
+learner@gull:~$ sudo groupadd devs
+learner@gull:~$ sudo useradd -m -s /bin/bash -c Amara -G devs amara
+learner@gull:~$ getent passwd amara
+amara:x:1003:1004:Amara:/home/amara:/bin/bash
+learner@gull:~$ id -nG amara
+amara devs
+```
+
+`useradd` prints nothing when everything went well. It took the next free number, created a main group with the name `amara`, and created the home directory. It also copied a few files into it, for example `.bashrc`. The originals of these files are in the directory `/etc/skel`.
+
+Do not forget the options `-m` and `-s`. Without them, Amara would have no home directory and would get the shell `/bin/sh`, which has no history and no completion with the Tab key.
+
+<Reveal label="A friendlier command, and accounts for programs">
+
+Debian also has the command `adduser`. For example, `sudo adduser tomas` asks you for the password and the full name, and creates the home directory without any option. It is comfortable, but it does not exist in the same form on every distribution. `useradd` is available everywhere, and you can use it in scripts.
+
+Many accounts do not belong to people. They exist so that a program does not have to run as `root`. You can see some of them if you print the name and the shell of all users with a number below 1000:
+
+```console
+learner@gull:~$ awk -F: '$3 < 1000 {print $1, $7}' /etc/passwd | head -4
+root /bin/bash
+daemon /usr/sbin/nologin
+bin /usr/sbin/nologin
+sys /usr/sbin/nologin
+```
+
+The program `/usr/sbin/nologin` prints a short message and ends at once. So nobody can log in with such an account, but a program can still run with it. You create an account like this with `useradd --system`, and you will do it in <See item="systemd/writing-a-service" />.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Adding somebody to another group
+
+Later you will often have to add an existing user to one more group. The command for changes to an account is `usermod`, and it has the option `-G` too. But be careful here, because this option does something that many people do not expect.
+
+<Quiz>
+
+Amara belongs to the additional group `devs`. Now you want to add them to the group `users` as well, and you run `sudo usermod -G users amara`. To which groups does Amara belong after that?
+
+<Option feedback="This is what most people expect. But the option -G does not add a group. It gives usermod the complete new list of additional groups.">`amara`, `devs` and `users`</Option>
+<Option feedback="The main group is not part of this list. It is written in the other file, and -G does not change it.">Only `users`</Option>
+<Option correct>`amara` and `users`</Option>
+
+<Explain>
+
+`-G` replaces the whole list of additional groups. The group `devs` is not in the new list, so Amara is not a member any more. If you did this with your own account, you could lose the group `sudo`, and then you could not even repair it.
+
+</Explain>
+
+</Quiz>
+
+To add a group and keep the others, you need the option `-a` as well. It stands for "append", which means to add something at the end.
+
+<Try>Try both commands with Amara's account, and look at the groups after each of them.</Try>
+
+```console
+learner@gull:~$ sudo usermod -G users amara
+learner@gull:~$ id -nG amara
+amara users
+learner@gull:~$ sudo usermod -aG devs amara
+learner@gull:~$ id -nG amara
+amara users devs
+```
+
+Remember the two letters together: `-aG` adds somebody to a group. To take somebody out of a group again, use `sudo gpasswd -d USER GROUP`.
+
+</Step>
+
+<Step>
+
+## Why a new group does not work immediately
+
+You add a user to a group, and they tell you that they still get `Permission denied`. This happens to every administrator at some point. You can see the reason with your own account.
+
+<Try>Add yourself to the group `dialout`, whose members may read from the sensor. Then compare the two forms of `id`, with and without your name.</Try>
+
+```console
+learner@gull:~$ sudo usermod -aG dialout learner
+learner@gull:~$ id -nG learner
+learner dialout sudo
+learner@gull:~$ id -nG
+learner sudo
+learner@gull:~$ head -1 /dev/ttyS1
+head: cannot open '/dev/ttyS1' for reading: Permission denied
+```
+
+With a name, `id` looks into the list of groups, and there you are a member of `dialout`. Without a name, `id` shows the groups that it has itself, and it got them from your shell.
+
+A process gets its groups when the user logs in, and all programs that you start from your shell inherit them. Your shell was started before the change, so it still has the old groups. The kernel looks only at the groups of the process, and not at the file.
+
+So the user has to log out and log in again. After that, the new shell and all its programs have the new group.
+
+Now take yourself out of the group again, because the next lessons expect that you are not a member:
+
+```bash
+sudo gpasswd -d learner dialout
+```
+
+<Reveal label="Using the new group without logging out">
+
+The command `newgrp dialout` starts a new shell in which `dialout` is your main group. It works only while you are a member, so you would have to run it before `gpasswd -d`. With `exit` you leave this shell and return to the old one. This is useful when you do not want to close all your programs only because of a new group.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Setting a password
+
+Amara's account has no password yet, so nobody can log in with it. You set a temporary password and tell it to Amara. For another user you need `sudo`, and you write the name of the user after the command `passwd`.
+
+<Try>Run `sudo passwd amara`, and type `start-gull-1` twice. Nothing appears on the screen while you type. Then look at the entry that contains the password.</Try>
+
+```console
+learner@gull:~$ sudo passwd amara
+New password: 
+Retype new password: 
+passwd: password updated successfully
+```
+
+The passwords are not in `/etc/passwd`, because everybody may read that file. They are in the file `/etc/shadow`, which only `root` and the group `shadow` may read. It does not even contain the password itself:
+
+<AnnotatedOutput
+  command="sudo getent shadow amara"
+  output="«name:amara»:$«method:y»$j9T$«salt:hY3THd[...]»$«hash:KkjErR[...]»:«day:20816»:«rest:0:99999:7:::»"
+  parts={{
+    name: { label: "Login name", note: "The same name as in `/etc/passwd`." },
+    method: { label: "Method", note: "The letter `y` stands for yescrypt, the method that calculated the hash. The characters `j9T` after it are its settings." },
+    salt: { label: "Salt", note: "Random characters that go into the calculation. Because of them, two users with the same password have different hashes." },
+    hash: { label: "Hash", note: "The result of the calculation. Nobody can calculate the password back from it." },
+    day: { label: "Last change", note: "The day on which the password was changed, as the number of days since 1 January 1970." },
+    rest: { label: "Time limits", note: "Rules about how long the password is valid. `99999` days means that it has no limit in practice." },
+  }}
+/>
+
+When Amara logs in, the computer does the same calculation with the password that Amara types. If the result is the same <Term def="The result of a calculation that works only in one direction. From the password you can calculate the hash, but not the other way round.">hash</Term>, the password is right.
+
+<Reveal label="How many passwords can be guessed?">
+
+The method protects a password only if it is hard to guess. An attacker who has the file can calculate the hash of a million common passwords and compare the results.
+
+In a study from 1979, Robert Morris and Ken Thompson collected 3,289 passwords and could find 2,831 of them. About a third were found only by trying the words of a dictionary. As an answer to this, they added the <Term def="Random characters that are different for every user and go into the calculation of the hash.">salt</Term>. Without a salt, an attacker calculates each hash once and compares it with all users. With a salt, they have to start again for every user. {/* F-U20 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The first login
+
+You know the temporary password now, and only Amara should know the final one. So gull should ask Amara for a new password at the first login. The command `chage` changes the time limits of an account. The name comes from "change age". With `-d 0` you set the day of the last change to 0, and this has a special meaning: the password has to be changed at the next login.
+
+<Try>Run `sudo chage -d 0 amara`. Then log in as Amara with `su - amara`. Type the temporary password `start-gull-1` two times, and then the new password `amara-lab-2` two times.</Try>
+
+```console
+learner@gull:~$ sudo chage -d 0 amara
+learner@gull:~$ su - amara
+Password: 
+You are required to change your password immediately (administrator enforced).
+Changing password for amara.
+Current password: 
+New password: 
+Retype new password: 
+amara@gull:~$ 
+```
+
+The prompt shows that you are logged in as `amara` now. If you see the message `Authentication failure` instead, one of the passwords was not typed correctly. This happens easily, because you cannot see what you type. Start `su - amara` again.
+
+Look around as Amara, for example with `pwd` and `id -nG`. Then go back to your own shell with `exit`.
+
+The command `sudo chage -l amara` prints all time limits of an account in words. The first line says when the password was changed. Before the first login it said `password must be changed`, and now it shows the date of today.
+
+</Step>
+
+<Step>
+
+## When somebody leaves
+
+Now to Erik, who has left the station. The first idea is often to lock the password. The option `-L` of `usermod` does this. But there are other ways to log in than with a password, for example with an SSH key, and they would still work.
+
+It is better to close the whole account. The option `-E` of `chage` sets the date from which nobody can log in with it any more. If this date is in the past, the account is closed immediately.
+
+<Try>Close Erik's account from 1 December 2026, and test it. If `root` runs `su`, it does not ask for a password, so you can use `sudo su - erik` for the test.</Try>
+
+```console
+learner@gull:~$ sudo chage -E 2026-12-01 erik
+learner@gull:~$ sudo chage -l erik | grep Account
+Account expires            : Dec 01, 2026
+learner@gull:~$ sudo su - erik
+Your account has expired; please contact your system administrator.
+su: Authentication failure
+```
+
+Programs of Erik that are already running would go on, because the date is checked only at the login.
+
+But why did you not delete the account with `userdel`? Think of the two files `notes` and `sensor` in the directory `/srv/erik`, which belong to Erik.
+
+<Quiz>
+
+Suppose you delete Erik's account, and some months later a new user gets the free number 1002. Who owns these two files then?
+
+<Option feedback="The files contain only the number 1002. When the account is deleted, the name erik does not exist any more.">Still Erik</Option>
+<Option feedback="Deleting an account does not change files outside the home directory. The number of the owner stays in the inode.">`root`, because the old owner does not exist any more</Option>
+<Option correct>The new user</Option>
+
+<Explain>
+
+The files contain only the number 1002, so they belong to whoever has this number. As long as Erik's account exists, nobody else gets it. If you do have to delete an account, search for its files first with `sudo find / -xdev -user erik`, and give them to somebody else with `chown`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Your turn: an account for Tomas
+
+Amara can work now, and Erik's account is closed. Tomas is still waiting. Create an account for Tomas in the same way as you did for Amara.
+
+<TaskCheck lab="accounts">
+
+The account should have:
+
+- the login name `tomas`
+- a home directory and the shell bash
+- the additional group `devs`
+- the temporary password `start-gull-1`, which Tomas has to change at the first login
+
+Do not log in as Tomas yourself, because then you would have to choose the new password.
+
+</TaskCheck>
+
+The check also looks at Erik's account. It should be closed, and Erik's files should still be there.
+
+If you load this page again, the machine starts with its original accounts, and only your home directory is kept. The next lessons create the accounts for Amara and Tomas for you if they are missing.
+
+<Hints>
+
+<Hint>You need three commands: one that creates the account, one that sets the password, and one that makes the password temporary. You find them in the steps "Creating an account", "Setting a password" and "The first login".</Hint>
+
+<Hint>The order is important. Set the password first, and run `chage -d 0` after that. If you do it the other way round, `passwd` sets the date of the last change to today, and Tomas does not have to change the password.</Hint>
+
+<Hint>
+
+Run these commands one after the other. If the group `devs` does not exist any more, create it first with `sudo groupadd devs`.
+
+```bash
+sudo useradd -m -s /bin/bash -c Tomas -G devs tomas
+sudo passwd tomas
+sudo chage -d 0 tomas
+```
+
+If the account exists already, `useradd` refuses. Then you can repair it: `sudo usermod -s /bin/bash -aG devs tomas` sets the shell and the group. If the check says that Erik's account is still open, run `sudo chage -E 2026-12-01 erik`.
+
+</Hint>
+
+</Hints>
+
+<Recap>
+
+- The kernel and the files know only numbers. The names are in `/etc/passwd` and `/etc/group`, and `getent` looks them up.
+- `useradd -m -s /bin/bash -G GROUP NAME` creates an account. `passwd` sets the password, and `chage -d 0` makes it temporary.
+- `usermod -aG` adds a user to a group. Without `-a`, it replaces all additional groups. The change has an effect after the next login.
+- `chage -E` closes an account. This is better than deleting it, because its files keep an owner.
+
+</Recap>
+
+</Step>
+
+</Lesson>

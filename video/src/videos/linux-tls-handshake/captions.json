@@ -1,0 +1,128 @@
+[
+  {
+    "text": "How does curl know it's talking to gull?",
+    "startMs": 0,
+    "endMs": 5000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Anyone listening can read the name\nand desk's key share.",
+    "startMs": 5000,
+    "endMs": 11000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "gull replies with its own public key share.",
+    "startMs": 11000,
+    "endMs": 16000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Each side uses its private part and both shares\nto compute the same secret.",
+    "startMs": 16000,
+    "endMs": 23000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A listener can't compute the secret from both shares.",
+    "startMs": 23000,
+    "endMs": 28500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "TLS now encrypts every message.",
+    "startMs": 28500,
+    "endMs": 33500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "In the same reply, gull sends extensions,\nthen its certificate.",
+    "startMs": 33500,
+    "endMs": 40000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "gull signs the handshake so far\nwith the private key matching its certificate.",
+    "startMs": 40000,
+    "endMs": 46500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "gull sends the signature, then Finished.",
+    "startMs": 46500,
+    "endMs": 51500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "desk checks the certificate's signature\nwith the Station CA key it already trusts.",
+    "startMs": 51500,
+    "endMs": 58000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Does the name match the address curl used?",
+    "startMs": 58000,
+    "endMs": 63000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Is the certificate still valid?",
+    "startMs": 63000,
+    "endMs": 67500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "desk uses the public key on the card\nto check gull's handshake signature.",
+    "startMs": 67500,
+    "endMs": 74000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Anyone can copy the certificate.\nOnly the private key holder can sign this handshake.",
+    "startMs": 74000,
+    "endMs": 81000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "desk sends Finished, then the request.",
+    "startMs": 81000,
+    "endMs": 86500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "A listener sees both addresses, the name,\nmessage sizes and times.",
+    "startMs": 86500,
+    "endMs": 92500,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "The certificate and page stay hidden.",
+    "startMs": 92500,
+    "endMs": 97000,
+    "timestampMs": null,
+    "confidence": null
+  },
+  {
+    "text": "Before the first request, TLS 1.2 needed two\nround trips. TLS 1.3 needs one.",
+    "startMs": 97000,
+    "endMs": 104000,
+    "timestampMs": null,
+    "confidence": null
+  }
+]

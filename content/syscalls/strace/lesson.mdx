@@ -1,0 +1,417 @@
+<Lesson machine>
+
+<Step>
+
+It is the morning of 12 January. The page of the weather station does not show any readings, because the service `station-api` does not answer. Look at the service first, and then at its messages:
+
+```console
+learner@gull:~$ curl http://127.0.0.1:8080/latest
+curl: (7) Failed to connect to 127.0.0.1 port 8080 [...]
+learner@gull:~$ systemctl status station-api
+● station-api.service - Weather station API
+[...]
+     Active: activating (auto-restart) [...]
+[...]
+learner@gull:~$ sudo journalctl -u station-api -n 3
+[...] station-api: cannot load configuration
+[...] station-api.service: Main process exited, [...]
+[...] station-api.service: Failed with result [...]
+```
+
+systemd starts the service again every two seconds, and each time the program ends with the same message: `cannot load configuration`. This message does not name a file, and it does not give a reason. The manual page of `station-api` mentions only one file with settings, `/etc/station/station.conf`. Everybody can read this file, and nobody has changed it since you built the server again.
+
+<Quiz>
+
+What is the most likely reason for this message?
+
+<Option feedback="The file has not changed since last week, and the service was working with it until yesterday.">There is a mistake in `station.conf`</Option>
+<Option correct>The program reads another file that you do not know about yet</Option>
+<Option feedback="If the memory is full, the kernel ends a program with a signal. This program ended by itself, after it had printed a message.">gull does not have enough memory</Option>
+
+<Explain>
+
+Programs often read more files than their manual names: libraries, settings for the language, or additional files in a directory. You cannot know all of them. But a program cannot open a file by itself. It has to ask the kernel, and you can watch these requests with `strace`.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## How to read a line of a trace
+
+Before you use `strace` for the service, try it with a program that you know well. `cat /etc/hostname` has to open the file, read it, and print it:
+
+```bash
+strace cat /etc/hostname
+```
+
+The output of `strace` is called a trace. Every line is one system call, and all lines have the same form. This is the line in which `cat` opens the file:
+
+<AnnotatedOutput
+  output={`«call:openat»(AT_FDCWD, «file:"/etc/hostname"», «how:O_RDONLY»[...]) = «ok:3»`}
+  parts={{
+    call: { label: "Call", note: "The name of the system call. `openat` is a newer form of `open`, and most programs use it today." },
+    file: { label: "File", note: "The name that the program has asked for. `AT_FDCWD` in front of it means that a relative name starts in the current directory." },
+    how: { label: "How", note: "`O_RDONLY` stands for read only." },
+    ok: { label: "Answer", note: "The kernel has opened the file, and `cat` can use it with the file descriptor 3." },
+  }}
+/>
+
+If the kernel refuses a call, the line ends with `-1`, the name of the error, and its text:
+
+```console
+access("/etc/ld.so.preload", R_OK) = -1 ENOENT
+(No such file or directory)
+```
+
+You see this line in almost every trace, and it does not mean that something is wrong. When a program starts, it first looks for a few optional files, and most of them do not exist. So a trace always contains some errors that you can ignore.
+
+<Quiz>
+
+Another line of this trace is `read(3, "gull\n", 262144) = 5`. What does the 5 at the end mean?
+
+<Option feedback="The file descriptor is the first argument of the call. In this line, it is the 3.">It is the file descriptor of the file</Option>
+<Option correct>The kernel has read five bytes from the file</Option>
+<Option feedback="How much cat would accept at most is the third argument. In this line, it is 262144.">It is the size of the memory that `cat` has prepared</Option>
+
+<Explain>
+
+The file contains the word `gull` and the end of the line, and these are five bytes. In the next line, `cat` writes the same five bytes to the file descriptor 1, which is your terminal.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Trace the service with its own rights
+
+The service runs as the user `station`. So you should also trace the program as `station`, because the kernel may answer another user differently. The option `--check` of `station-api` helps you here: the program only loads its settings, says whether they are correct, and ends.
+
+This is the complete command. You can write it on one line:
+
+```bash
+sudo strace -f -u station -e trace=%file,write \
+  -o ~/api-fail.trace \
+  /usr/local/bin/station-api --check
+```
+
+<CommandParts
+  parts={[
+    { text: "sudo strace", label: "As root", note: "Only root may start a program as another user." },
+    { text: "-f", label: "Follow", note: "Also traces the programs that this program starts." },
+    { text: "-u station", label: "User", note: "Starts the program as the user `station`, with the groups of this user." },
+    { text: "-e trace=%file,write", label: "Filter", note: "Shows only the calls that use a file name, and the call `write`." },
+    { text: "-o ~/api-fail.trace", label: "Output", note: "Writes the trace into this file, and not to the terminal." },
+  ]}
+/>
+
+<TaskCheck lab="trace">
+
+Save a trace of `station-api --check` in the file `~/api-fail.trace`. The program should run as the user `station`.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The message `cannot load configuration` is correct here. You want to see the program fail, because only then the trace shows the reason.</Hint>
+
+<Hint>If you read `Can't fopen`, you have started `strace` itself as `station`, with `sudo -u station strace`. This user may not write into your home directory. Start `strace` with `sudo`, and give it the user with its own option `-u`.</Hint>
+
+<Hint>The complete command is in the step above. Copy all three lines, and run them as one command. The name of the program comes at the end, with its complete path.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Read the trace from the end
+
+A trace is long, and the reason for a failure is almost always near its end. So look for the message of the program first. It is the call `write` to the file descriptor 2, the standard error. Then go up line by line, until you find a call that has failed.
+
+Your trace is shown here, and you can select each line for an explanation. Select the call that failed just before the program gave up:
+
+<TraceView path="~/api-fail.trace" recording="api" gate />
+
+First, the program opens `station.conf`, and this works. Then it opens the directory `/etc/station/api.d`, which the manual does not mention, and reads the files in it one after the other. The kernel refuses to open the second one, `40-alerts.conf`, and answers with `EACCES`. The next thing that the program does is to print its message and to end.
+
+</Step>
+
+<Step>
+
+## What does this error mean here?
+
+`EACCES` has the text `Permission denied`. If you want to know what an error means for a certain system call, look into its manual page. The system calls have their own part of the manual, with the number 2. Open it with `man 2 openat`, search for the error with `/EACCES`, and leave the page with `q`.
+
+The page says that access to the file is not allowed, or that one of the directories in its path is closed. So look at the permissions:
+
+<AnnotatedOutput
+  command="ls -l /etc/station/api.d"
+  output={`total 8
+-rw-r--r-- 1 root root  12 Jan  6 09:06 10-cache.conf
+«mode:-rw-------» 1 «owner:root» «group:root» 136 «date:Jan 11 17:52» 40-alerts.conf`}
+  parts={{
+    mode: { label: "Permissions", note: "The owner can read and change the file. Nobody else can do anything with it." },
+    owner: { label: "Owner", note: "The file belongs to root." },
+    group: { label: "Group", note: "The group is also root, but the permissions do not give the group anything." },
+    date: { label: "Changed", note: "This was yesterday evening." },
+  }}
+/>
+
+So only root can read `40-alerts.conf`. The service runs as the user `station`, and this is why it cannot open the file.
+
+Look at its contents with `sudo cat /etc/station/api.d/40-alerts.conf`. The file belongs to a new function: when there is a gale, the station sends a text message to the harbour office. The line `alert_token` contains a secret. Anybody who knows it can send messages in the name of the station. This explains why the person who installed the file has protected it so well.
+
+<Quiz>
+
+Which error would you see in the trace if `40-alerts.conf` did not exist at all?
+
+<Option correct>`ENOENT`</Option>
+<Option feedback="EACCES means that the file is there, but this user may not open it.">`EACCES`, the same as now</Option>
+<Option feedback="EPERM is for actions that only root may do, for example giving a file to another user.">`EPERM`</Option>
+
+<Explain>
+
+`ENOENT` means `No such file or directory`. The program would print the same message in both cases, `cannot load configuration`. But the repair would be a completely different one. Only the trace shows you the difference.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Why everything works with sudo
+
+If a program does not work, many people first try it with `sudo`. Do this here too:
+
+```console
+learner@gull:~$ sudo /usr/local/bin/station-api --check
+station-api: configuration OK
+```
+
+The kernel does not check the permissions of a file when root opens it. So the program works for root, and fails for the service. If you had made the trace without `-u station`, it would not contain any error. Remember this for other problems: **if something works with `sudo` and fails without it, look at the permissions first.**
+
+There are several ways to repair the service, and most of them would give somebody more rights than necessary.
+
+<Quiz>
+
+Which change lets the service work, and keeps the token secret?
+
+<Option feedback="With this mode, every account on gull could read the token.">`chmod 644` for the file, so that everybody can read it</Option>
+<Option feedback="Then the service could also change its own settings. If somebody attacks the service over the network, they could send the alerts to a different address.">`chown station` for the file, so that it belongs to the service</Option>
+<Option feedback="Then the whole service would have all rights on gull, only because of one file.">`User=root` in the unit, so that the service can read every file</Option>
+<Option correct>The group `station` for the file, and the mode 640</Option>
+
+<Explain>
+
+With this change, root stays the only one who can write to the file. The members of the group `station` can read it, and the only member is the account of the service. All others have no access.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Repair the service
+
+Now make this change. Before you restart the service, test it with the same rights that the service has. The command is `sudo -u station /usr/local/bin/station-api --check`, and it should say `configuration OK`.
+
+<TaskCheck lab="repair">
+
+The service `station-api` works again. It can read `40-alerts.conf`, but it cannot change the file, and no other user can read the token.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The file belongs to the group `root` at the moment. The command `chgrp` gives it to another group, and `chmod` changes its mode. For both of them you need `sudo`.</Hint>
+
+<Hint>After the change, `ls -l` should show `-rw-r-----`, the owner `root` and the group `station`.</Hint>
+
+<Hint>
+
+These commands give the file to the group `station`, allow the group to read it, test the result, and restart the service:
+
+```bash
+cd /etc/station/api.d
+sudo chgrp station 40-alerts.conf
+sudo chmod 640 40-alerts.conf
+sudo -u station /usr/local/bin/station-api --check
+sudo systemctl restart station-api
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Watch a service while it is running
+
+`strace` can also watch a program that is already running. Its option `-p` takes the PID of the process. The service continues to work, and when `strace` ends, it leaves the service as it was.
+
+Start `strace` in the background for five seconds, and send a request to the service during this time:
+
+```bash
+sudo timeout 5 strace -o ~/request.trace \
+  -p $(pidof station-api) &
+curl http://127.0.0.1:8080/latest
+```
+
+After five seconds, read the trace with `cat ~/request.trace`. These are its most important lines:
+
+```console
+accept4(3, NULL, NULL, SOCK_CLOEXEC)    = 4
+read(4, "GET /latest HTTP/1.1\r\nHost: 127."..., 2047) = 84
+openat(AT_FDCWD, "/var/lib/station/readings/2027-01-[...]
+_llseek(5, -1024, [169863], SEEK_END)   = 0
+read(5, ".9,1010.5,1.3,ok\n2027-01-12T08:5"..., 1024) = 1024
+close(5)                                = 0
+write(4, "HTTP/1.1 200 OK\r\nServer: station"..., 112) = 112
+[...]
+close(4)                                = 0
+accept4(3, NULL, NULL, SOCK_CLOEXEC <detached ...>
+```
+
+You can follow the file descriptors to see what the service does:
+
+- 3 is the socket on which the service waits for connections. `accept4` takes the next connection, and this one gets the number 4.
+- The service reads your request from 4, and opens the file with today's readings as number 5.
+- `_llseek` moves to the last 1024 bytes of the file, because only the newest reading is needed. So the answer is fast, even if the file is large.
+- The service writes the answer to 4, closes the connection, and calls `accept4` again.
+
+<Quiz>
+
+`strace` shows the last `accept4` without an answer. What is the service doing at this moment?
+
+<Option correct>It is sleeping, until the next connection arrives</Option>
+<Option feedback="While a system call is waiting, the process does not use the processor. The kernel wakes it up when a connection arrives.">It asks the kernel again and again whether there is a new connection</Option>
+<Option feedback="A program that has ended cannot be in a system call, and this service has just answered you.">It has ended after your request</Option>
+
+<Explain>
+
+This is the state `S` that you know from `ps`. Almost all services spend most of their time in such a call. If a program seems to hang, `strace -p` shows you immediately what it is waiting for.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Tracing makes a program slow
+
+At each system call, the kernel stops the traced program twice, before and after the call. Each time, `strace` looks at the call and writes its line. Measure how long this takes. `ls -lR` lists a directory with everything below it, so it makes many system calls. Run it twice without `strace`, because it has to read from the disk the first time, and this would falsify the comparison:
+
+```bash
+time ls -lR /usr/share/doc > /dev/null
+time ls -lR /usr/share/doc > /dev/null
+time strace -o /dev/null ls -lR /usr/share/doc > /dev/null
+```
+
+Compare the last two lines that begin with `real`. On gull, the command takes about seven times as long with `strace`.
+
+If you only want to know which calls a program makes, and how many, use the option `-c`. `strace` then counts the calls and prints a table at the end:
+
+<AnnotatedOutput
+  command="strace -c ls -lR /usr/share/doc > /dev/null"
+  output={`% time  [...]     calls    errors syscall
+------  [...] --------- --------- -----------
+«time: 40.33»  [...]      «calls:3757»           «name:statx»
+«time: 31.26»  [...]      «calls:2845»           «name:llistxattr»
+«time: 11.82»  [...]       «calls:894»           «name:getdents64»
+«time:  7.80»  [...]       «calls:471»        «bad:12» «name:openat»
+[...]`}
+  parts={{
+    time: { label: "Time", note: "The share of the time in the kernel that was needed for this call." },
+    calls: { label: "Calls", note: "How often the program has made this call." },
+    bad: { label: "Errors", note: "How many of these calls the kernel has refused." },
+    name: { label: "Name", note: "The system call. `statx` asks for the size, the owner and the times of a file, and `getdents64` reads the names in a directory." },
+  }}
+/>
+
+A trace can also contain secrets, because `strace` shows the beginning of everything that a program reads and writes. So delete your traces when you do not need them any more, and look at them before you send them to somebody.
+
+<Quiz>
+
+A busy web server makes 50,000 system calls in each second. What happens if you trace it with `strace -p`, without any filter?
+
+<Option feedback="strace has to stop the program at each call to look at it. This takes time.">Nothing, because `strace` only watches</Option>
+<Option correct>The web server becomes much slower, because it stops twice at each call</Option>
+<Option feedback="strace never leaves out a call. The program has to wait until strace has written its line.">`strace` leaves out the calls for which it has no time</Option>
+
+<Explain>
+
+On a server that many people use, trace only for a few seconds, and only the calls that you need, with `-e`. <See item="performance/perf" start /> shows tools that watch a program with much less effort.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Summary
+
+Try to answer one more question. It is about a program that you do not know.
+
+<Quiz>
+
+A program only prints `error: failed`. The last lines of its trace are:
+
+`connect(3, {sa_family=AF_UNIX, sun_path="/run/app.sock"}, 110) = -1 ENOENT`
+
+`write(2, "error: failed\n", 14) = 14`
+
+What is the problem?
+
+<Option feedback="If the program had no permission for the socket, the error would be EACCES.">The program is not allowed to use the socket</Option>
+<Option correct>The file `/run/app.sock` does not exist, so the service that creates it is probably not running</Option>
+<Option feedback="AF_UNIX is a socket on the same computer, and its address is a file name. The network is not involved.">The network is down</Option>
+
+<Explain>
+
+The program wanted to talk to another service through a socket, and the kernel could not find this file. So the next thing to check is the other service. You did not need the source code of the program to find this out.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- `strace` prints each system call of a program with its arguments and the answer of the kernel. A call that has failed ends with `-1` and the name of the error.
+- Read a trace from the end. The last call that failed before the message is usually the reason.
+- Trace a service as its own user, with `sudo strace -u USER`. As root, you do not see errors about permissions.
+- With `-p`, you can watch a process that is already running. `-e` shows only some of the calls, and `-c` counts them.
+- Tracing makes a program slow, and a trace can contain secrets.
+
+</Recap>
+
+<Reveal label="On your own Linux computer">
+
+Almost every distribution has a package `strace`. Two things to know:
+
+- If you trace a process of your own with `strace -p` and read `Operation not permitted`, the reason is often a setting of the kernel. If the file `/proc/sys/kernel/yama/ptrace_scope` contains a `1`, a program may only be traced by the program that has started it, or by root. {/* F-A28 */} Then use `sudo`.
+- The option `-n` also prints the number of each system call. {/* F-A27 */} On a 64-bit PC, `write` has the number 1, and not 4. {/* F-C15 */}
+
+</Reveal>
+
+In this lesson, you followed the numbers 3, 4 and 5 through a trace. The next lesson looks at what the kernel stores behind such a number.
+
+</Step>
+
+</Lesson>

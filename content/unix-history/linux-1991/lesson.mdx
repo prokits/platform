@@ -1,0 +1,377 @@
+import { DocumentFile, ReadScene, SyscallTable, TickScene, UsenetPost } from "@/components/linux/history";
+
+<Article>
+
+On 25 August 1991, a student at the University of Helsinki wrote a message to the newsgroup comp.os.minix. There, people discussed MINIX, a small system similar to Unix that was made for teaching. The student wanted to know what they liked about it and what they did not like, because he was writing a system of his own: {/* F-L01, F-L02 */}
+
+<UsenetPost
+  headers={[
+    ["From", "torvalds@klaava.Helsinki.FI (Linus Benedict Torvalds)"],
+    ["Newsgroups", "comp.os.minix"],
+    ["Subject", "What would you like to see most in minix?"],
+    ["Summary", "small poll for my new operating system"],
+    ["Date", "25 Aug 91 20:57:08 GMT"],
+    ["Organization", "University of Helsinki"],
+  ]}
+  body={`
+Hello everybody out there using minix -
+
+I'm doing a (free) operating system (just a hobby, won't be big and
+professional like gnu) for 386(486) AT clones.  This has been brewing
+since april, and is starting to get ready.  I'd like any feedback on
+things people like/dislike in minix, as my OS resembles it somewhat
+(same physical layout of the file-system (due to practical reasons)
+among other things).
+
+I've currently ported bash(1.08) and gcc(1.40), and things seem to work.
+This implies that I'll get something practical within a few months, and
+I'd like to know what features most people would want.  Any suggestions
+are welcome, but I won't promise I'll implement them :-)
+
+              Linus (torvalds@kruuna.helsinki.fi)
+
+PS.  Yes - it's free of any minix code, and it has a multi-threaded fs.
+It is NOT protable (uses 386 task switching etc), and it probably never
+will support anything other than AT-harddisks, as that's all I have :-(.
+`}
+  marks={[
+    { text: "386(486) AT clones", note: "It runs on only one kind of computer: a PC with the processor 386 from Intel, or with the newer 486." },
+    { text: "same physical layout of the file-system", note: "It stores files on the disk in the same way as MINIX. So it can use a disk that was prepared with MINIX." },
+    { text: "bash(1.08) and gcc(1.40)", note: "These are two programs from the GNU project, a shell and a compiler. They already run on his system." },
+    { text: "a multi-threaded fs", note: "The letters fs mean file system. Several programs can read and write files at the same time. In MINIX, they had to wait for each other." },
+    { text: "uses 386 task switching", note: "The 386 has a special function for changing from one program to another, and his system uses it. This is why it could not run on processors from other companies." },
+  ]}
+  caption="The text comes from a copy that Torvalds published in 1992. The spelling mistakes are in the original, here and in the other quotations."
+  source="https://www.cs.cmu.edu/~awb/linux.history.html"
+/>
+
+The student was Linus Torvalds, and his hobby became Linux. Today it runs on the 500 fastest computers in the world and in every Android phone. {/* F-C11, F-C14 */}
+
+People often quote this message because it is so modest. But it is also full of technical decisions, and the notes above explain five of them. In this article, you will see where these decisions came from, and why a famous professor thought that some of them were wrong. The article begins with a student and his new computer and ends with version 1.0 in March 1994.
+
+## A new computer and a small experiment
+
+<Columns>
+
+<div>
+
+Linus Torvalds studied computer science. {/* F-L20 */} In January 1991, he bought a PC with the processor 80386 from Intel, or 386 for short. He wanted to understand how this processor worked. Later he wrote that "linux was partly a project to teach me about it". {/* F-L17 */}
+
+The 386 could do something that the older processors in PCs could not. It could divide the memory into separate areas, so that each program has its own area and cannot damage the others. {/* F-L31 */} A system like Unix needs this. MINIX did not use it, because it was first written for an older and simpler processor, the 8088. {/* F-L15 */}
+
+</div>
+
+<Figure src="/media/linux/unix-history/linux-1991/intel-386dx.webp" alt="A square grey ceramic chip seen from above, printed with the Intel logo and the name i386 DX." caption="An Intel 386DX. Photograph by Konstantin Lanzet, CC BY-SA 3.0." credit="https://commons.wikimedia.org/wiki/File:KL_Intel_i386DX.jpg" width={1212} height={1203} maxWidth={320} />
+
+</Columns>
+
+On his new PC, Torvalds used MINIX. It was written by Andrew Tanenbaum, a professor who taught how operating systems work. He needed an example for his students. For some years he could use Unix, but then AT&T no longer allowed teachers to explain the inside of Unix in their lessons. So he wrote a small system himself, without any code from AT&T. {/* F-L09 */} It was published in 1987 together with his textbook. Everybody who bought it got the source code and could change it. {/* F-L32 */} But it was not free of charge, because it belonged to the publisher of the book. {/* F-L33 */}
+
+Torvalds did not plan to write an operating system. In about April 1991, he only wanted to try out how the 386 changes from one program to another. {/* F-L27 */} This was difficult, because he had no tool for finding mistakes. If something went wrong, the PC started again at once, and everything on the screen was gone. So he used a trick. He put an endless loop somewhere into his program, and then he started the PC:
+
+- If the PC stood still, it had reached the loop. So everything before the loop was correct.
+- If the PC started again, the mistake was somewhere before the loop.
+
+Then he moved the loop to a different place and tried again, until he had found the mistake. {/* F-L27 */}
+
+### The first thing that worked
+
+His first success was a small program that contained two processes. One printed the letter A again and again, and the other one printed the letter B. The processor changed between them all the time. "Gods I was proud over that", he wrote later. {/* F-L27 */}
+
+This does not look like much, but it is the heart of every modern system. A processor can only do one thing at a time. If many programs should run at once, somebody has to stop one program and let the next one continue, so quickly that nobody notices it. This is how it works: a clock interrupts the processor many times in each second. After each interruption, the kernel runs for a short moment. It can let the same process continue, or it can choose another one. You can watch this here. Click on **Run**, and look at the letters on the screen:
+
+<TickScene />
+
+This is the function that made the decision in the first version of Linux. It is written in C, and it runs after every tick of the clock. You do not have to know this language, because the text below goes through it line by line: {/* F-L44 */}
+
+```c
+void do_timer(long cpl)
+{
+	if (cpl)
+		current->utime++;
+	else
+		current->stime++;
+	if ((--current->counter)>0) return;
+	current->counter=0;
+	if (!cpl) return;
+	schedule();
+}
+```
+
+1. `cpl` tells what the clock has interrupted. If it is 0, the kernel itself was running. If it is not 0, a program was running.
+2. `current` is the process that is running at the moment. The first four lines count its time. `utime` is the time that it has spent in its own code, and `stime` is the time that the kernel has worked for it. The command `time` still shows these two numbers.
+3. `counter` is the number of ticks that the process has left. It starts at 15. The function takes one away. If there are still some left, `return` ends the function, and the process continues.
+4. If the counter has reached 0, the turn is over. Then `schedule()` chooses another process and changes to it. There is one exception, in the line before it: if the clock has interrupted the kernel itself, the kernel may finish its work first.
+
+The clock ticks 100 times in each second, so the longest turn takes 0.15 seconds. The change itself is done by the 386, with one single instruction. It stores the state of the old process and loads the state of the new one. This is the "386 task switching" from the message. In <See item="performance/cpu-and-scheduling" />, you will see how the kernel chooses the next process today.
+
+### From an experiment to a system
+
+After this, Torvalds needed one thing after the other. He wrote a **driver** for the keyboard. This is a part of the kernel that knows how to work with a certain device. Then he wrote drivers for the serial port and the hard disk, and a file system. "And voila, you have a minimal unix", he wrote. {/* F-L27 */}
+
+On 3 July 1991, he asked a question in the newsgroup: where could he get the POSIX standard? {/* F-L26 */} You know this standard from the article about the Unix wars. It describes what a system like Unix must be able to do. But the text cost money, and he could not pay for it. {/* F-L28 */} So he followed the standard as well as he could, without having the text in front of him. {/* F-L17 */}
+
+## Version 0.01, a kernel to read
+
+The files of the first version, 0.01, are from 17 September 1991. {/* F-L03 */} They were stored on a public server of the Finnish universities. Torvalds did not announce this in the newsgroup, because he was not very proud of this version. He only told the people who had asked him about it. {/* F-L29 */}
+
+### Why it is called Linux
+
+The name "Linux" was not his choice. Torvalds had thought of it, but he did not want to name a system after himself. He called it Freax, which is made of the words "free" and "freak" and the letter x. Ari Lemmke, who looked after the server, did not like this name. When he created the directory for the files, he called it `linux`. {/* F-L07 */} This name stayed. But one file of version 0.01 still contains the old name:
+
+<DocumentFile
+  path="kernel/Makefile"
+  about="Linux 0.01"
+  text={`
+#
+# Makefile for the FREAX-kernel.
+#
+# Note! Dependencies are done automagically by 'make dep', which also
+# removes any old dependencies. DON'T put your own dependencies here
+# unless it's something special (ie not a .c file).
+#
+
+AR	=gar
+AS	=gas
+LD	=gld
+`}
+  marks={[
+    { text: "FREAX-kernel", note: "This is the name that Torvalds had chosen." },
+    { text: "=gar", note: "In this line and the two below, the programs come from the GNU project. The letter g in front of the names stands for GNU." },
+  ]}
+  caption="These are the first eleven lines of the file. It contains the rules for translating the kernel, and it is from 17 September 1991."
+  source="https://mirrors.edge.kernel.org/pub/linux/kernel/Historic/linux-0.01.tar.gz"
+/>
+
+### What it could do
+
+The text that came with version 0.01 says that it was "meant mostly for reading". {/* F-L15 */} It also says openly what was missing. You could not add a second disk while it was running. The keyboard had to be a Finnish one, "as I don't have a US one". {/* F-L04 */} And above all, it could not install itself. There were no tools for preparing a disk, so you needed a computer with MINIX for that. {/* F-L15 */}
+
+The complete source code has 10,239 lines, in 88 files. {/* F-L03 */} For a kernel, this is very short.
+
+One part of it still exists today without big changes. When a program needs something from the kernel, for example if it wants to read a file, it makes a **system call**. Every kind of system call has a number. The program stores this number in the processor, in a place called `eax`, and then the kernel takes over. In version 0.01, this line found the right function: {/* F-L36 */}
+
+```asm
+call _sys_call_table(,%eax,4)
+```
+
+It means: go to the table of system calls, take the entry with the number in `eax`, and run the function that is written there. (The 4 is there because each entry of the table is 4 bytes long.) This is the whole table: {/* F-C15 */}
+
+<SyscallTable />
+
+Look for `write` in the table. It has the number 4. On gull, it still has the number 4, because gull has the same type of processor. The number is even older than Linux. In the first manual of Unix, from November 1971, you can read "write = 4." {/* F-U26 */}
+
+Why do these numbers never change? They are stored inside every program that has been compiled. If the kernel gave the number 4 to a different function, all these programs would suddenly do something wrong. So the kernel has kept them since 1991. In <See item="syscalls/system-calls" start />, you will learn more about this rule, and in <See item="syscalls/strace" /> you will watch the system calls of a running program.
+
+At the end of its start, version 0.01 did only one more thing. It started a shell, with this line in the file `init/main.c`:
+
+```c
+_exit(execve("/bin/sh",argv,envp));
+```
+
+This shell was Bash. {/* F-L04 */} There was no login, and there was only one user, root.
+
+## A system that people really used
+
+On 5 October 1991, Torvalds announced version 0.02, and this time he told the whole newsgroup. His message begins with a joke about old times: {/* F-L18 */}
+
+> Do you pine for the nice days of minix-1.1, when men were men and wrote their own device drivers?
+
+Then he explains that his system "has finally reached the stage where it's even usable". Bash, GCC and several other programs from GNU ran on it. But you still needed MINIX to compile it. He also answers a question that many people must have had. The GNU project was writing a kernel too, so why did he write another one? His answer was: "Hurd will be out in a year (or two, or next month, who knows), and I've already got minix. This is a program for hackers by a hacker." {/* F-L18 */} By "hacker", he meant somebody who likes to find out how things work.
+
+### Version 0.11: without MINIX
+
+In December, version 0.11 could be used without MINIX. Torvalds had written the programs that were needed to prepare a disk. {/* F-L30 */} Linux could now also compile itself. {/* F-L19 */} From this time on, he worked on Linux while he was using Linux.
+
+The reason was partly an accident. He wanted to send a command to his modem, so that it dialled a telephone number. By mistake, he sent it to `/dev/hd2`. This was not the modem but a part of his hard disk, and MINIX was stored there. After that, his MINIX was destroyed. {/* F-L30 */} Such a thing can happen because Unix shows all devices as files, and you write to a modem in the same way as to a disk. In <See item="filesystem/devices-proc-sys" start />, you will see why this is still a good idea. In <See item="storage/block-devices" />, you will learn how to check the name of a device before you write to it.
+
+### Version 0.12: the one that "made it"
+
+Version 0.12 was published on 5 January 1992. Torvalds wrote that after this version, Linux "started to spread a lot faster". {/* F-L30 */} For the first time, some parts were written by other people. {/* F-L34 */} You know or will soon know most of its new features, because they are still a part of your daily work: {/* F-L22 */}
+
+| New in version 0.12 | What you use it for today |
+|---|---|
+| Job control | You stop a program with `Ctrl+Z` and continue it with `fg` or `bg`. See <See item="processes/jobs-and-sessions" /> |
+| Pseudo-terminals | Every terminal window needs one, and every connection with SSH too. See <See item="command-line/terminals-and-shells" /> |
+| Virtual consoles | A computer without a desktop has several text screens. You change between them with the Alt key and a function key |
+| Symbolic links | `ln -s` creates a file that points to another file. See <See item="filesystem/inodes-and-links" /> |
+| Virtual memory | If the memory is full, the kernel can move parts of it to the disk. See <See item="memory/page-cache-and-swap" /> |
+
+The instructions for the installation contain one sentence in capital letters: {/* F-L22 */}
+
+> NEVER EVER FORGET TO SYNC BEFORE KILLING THE MACHINE.
+
+"Killing the machine" means switching it off. When a program writes to a file, the kernel first keeps the data in memory, and writes it to the disk a little later. If you switch off the computer in between, the data is lost. The command `sync` tells the kernel to write everything at once. Linux still works in this way. Today, the kernel does this for you when you shut down the computer in the normal way.
+
+## The new licence
+
+The first version of Linux had a licence that Torvalds had written himself. Everybody could copy the system, but nobody was allowed to take money for it, not even for the cost of a disk. {/* F-L05 */} This was a problem. At that time, few people had internet at home. Clubs of computer users copied programs onto disks and sent them to their members. With this licence, they could not even ask for the price of the disks.
+
+In the text about version 0.12, Torvalds suggested a change: {/* F-L06 */}
+
+> The Linux copyright will change: I've had a couple of requests to make it compatible with the GNU copyleft, removing the "you may not distribute it for money" condition. I agree. I propose that the copyright be changed so that it confirms to GNU - pending approval of the persons who have helped write code.
+
+So he wanted to use the licence of the GNU project, the GPL. The last part of the quotation is important. He could not decide this alone any more, because other people had written parts of the kernel, and these parts belonged to them. So he asked for their agreement. The new licence was valid from 1 February 1992. {/* F-L06 */} It was version 2 of the GPL, which was only half a year old. {/* F-G05 */}
+
+You know the GPL from <See item="unix-history/gnu-and-free-software" start />. For Linux, it meant this: a company could now sell disks with Linux, together with a manual or with help on the telephone. But if it sold a changed kernel, it also had to give the changed source code to its customers. Torvalds later called this decision the "best thing I ever did". {/* F-L24 */}
+
+Two details are still important today:
+
+- **The kernel uses only version 2.** Many programs use the GPL "version 2 or later". The kernel does not. {/* F-L21 */} Torvalds wrote this into the licence file, so when version 3 was published in 2007, nothing changed for the kernel. {/* F-L35 */}
+- **Your own programs are not affected.** The licence file of the kernel begins with a note. It says that a program which only uses the kernel through system calls is not a part of the kernel. {/* F-L35 */} So you can sell a program for Linux and keep its source code secret.
+
+The second point means that the table of system calls above is also a border between two areas of law. On one side is the kernel with the GPL. On the other side are the programs, and each of them can have any licence. In <See item="unix-history/sco-and-linux-in-business" start />, you will read about a court case in which such questions were important.
+
+## "LINUX is obsolete"
+
+On 29 January 1992, a message with this title appeared in the newsgroup. "Obsolete" means out of date. The author was Andrew Tanenbaum, the professor who had written MINIX. {/* F-L16 */} He had two objections, and both are worth understanding, because people still discuss them.
+
+### First objection: the kernel is one big program
+
+There are two ways to build a kernel:
+
+- In a **monolithic kernel**, everything is one big program. The part that manages processes, the file system and the drivers for all devices are together, and they call each other like normal functions. Linux is built in this way.
+- A **microkernel** is very small. It can do little more than pass messages. The file system and other parts are separate programs, and they talk to each other with these messages. MINIX is built in this way.
+
+Tanenbaum was sure that the second way was better. He called Linux "a giant step back into the 1970s", and wrote: "Microkernels have won." {/* F-L16 */}
+
+The following picture shows what the difference means when your program reads from a file. Follow the numbers on both sides:
+
+<ReadScene />
+
+Both ways have an advantage. In MINIX, the file system is separated from the kernel. If there is a mistake in it, it cannot damage the memory of the kernel. In Linux, it can. But MINIX has to send four messages and change from one process to another each time, and this takes time. In Linux, one function simply calls the next.
+
+### Second objection: Linux only runs on one processor
+
+Tanenbaum also thought that it was a mistake to write a system for only one type of processor, because no processor stays in use forever. MINIX already ran on several different types, and Linux only ran on the 386. "Not the way to go", he wrote. {/* F-L16 */}
+
+<Columns>
+
+<Figure src="/media/linux/unix-history/linux-1991/andrew-tanenbaum-2006.webp" alt="Andrew Tanenbaum, wearing glasses and a pale shirt, in front of a blackboard." caption="Andrew Tanenbaum in 2006. Photograph by GerardM, CC BY 2.5." credit="https://commons.wikimedia.org/wiki/File:AndrewTanenbaum.JPG" width={640} height={480} ratio={1} />
+
+<Figure src="/media/linux/unix-history/linux-1991/linus-torvalds-2014.webp" alt="Linus Torvalds, wearing glasses and a headset microphone, laughing." caption="Linus Torvalds in 2014. Photograph by Krd, CC BY-SA 4.0." credit="https://commons.wikimedia.org/wiki/File:LinuxCon_Europe_Linus_Torvalds_03_(cropped).jpg" width={975} height={1357} ratio={1} />
+
+</Columns>
+
+### The answer
+
+Torvalds answered on the same day, only eleven hours later. {/* F-L17 */} To the first point he said: "True, linux is monolithic, and I agree that microkernels are nicer." But his system had one big advantage. People could use it now, and the kernel of GNU was still not finished: {/* F-L08 */}
+
+> If the GNU kernel had been ready last spring, I'd not have bothered to even start my project: the fact is that it wasn't and still isn't. Linux wins heavily on points of being available now.
+
+To the second point he said that a kernel should use everything that its processor can do. The programs above it do not see any of this, because they only use the system calls. And because Linux follows the common standards, it is easy to bring programs to Linux. {/* F-L17 */}
+
+He also attacked MINIX. Its file system could only do one thing at a time. If one program was waiting for the disk, all the others had to wait too. {/* F-L46 */} In Linux, several programs could use the file system at once, because it did not use messages. {/* F-L45 */} This was the "multi-threaded fs" from his first message. Tanenbaum answered that this was not important on a small PC, because usually only one program was running. {/* F-L46 */} Then he explained why MINIX was so simple. His students did not have much money, so it had to run on cheap computers, even without a hard disk. {/* F-L32 */} About the design, he did not change his opinion: {/* F-L08 */}
+
+> I still maintain the point that designing a monolithic kernel in 1991 is a fundamental error. Be thankful you are not my student. You would not get a high grade for such a design :-)
+
+Torvalds had been rude in some places of his answer, and at the end he had apologised for it. {/* F-L17 */}
+
+<Callout tone="note" title="Did Torvalds copy MINIX?">
+
+You may read that Linux contains code from MINIX. Tanenbaum never said this. In 2004, when somebody else claimed it, he defended Torvalds and wrote: "to the best of my knowledge, Linus wrote the whole kernel himself". {/* F-L10 */}
+
+</Callout>
+
+### Who was right?
+
+**About the design, both of them were successful.** Linux is still a monolithic kernel. It can load some of its parts while it is running, as you will see in <See item="boot-and-kernel/modules-sysctl-dmesg" />, but after that they belong to the kernel like all the others. Microkernels are in use too, in places where you do not see them. In 2017, Tanenbaum learned that Intel had put a version of MINIX into a small chip that is part of most modern Intel computers. This chip manages the computer in the background. He wrote an open letter to Intel and guessed that MINIX was now the most widely used system in the world. {/* F-L33 */}
+
+**About the processors, Torvalds was wrong himself.** In his first message, he had written that Linux would probably never run on anything else. But already in July 1992, other people had brought it to other processors. {/* F-L34 */} Today it runs on nearly every type. In November 2026, 45% of all devices that were counted on the web used Android, which has the Linux kernel inside. {/* F-C14 */} All of the 500 fastest computers in the world have used Linux since November 2017. {/* F-C11 */} In <See item="boot-and-kernel/kernel-development" start />, you will read how so many people can work on one kernel.
+
+## Version 1.0
+
+After version 0.12, Torvalds made a big jump. He called the next version 0.95, because he thought that the system was nearly complete. {/* F-L30 */} It was published on 7 March 1992. {/* F-L19 */} In May, version 0.96 could run the X Window System, the program that draws windows on the screen. Orest Zborowski had done this work. Torvalds thinks that Linux became important after this. {/* F-L23 */}
+
+But it was not nearly complete. The way from 0.95 to 1.0 took two more years. Version 1.0 was published on 14 March 1994. It had 176,250 lines, which is seventeen times as many as version 0.01. It was the first version that was considered good enough for serious work. {/* F-L11 */}
+
+At this time, nobody needed MINIX any more to try Linux. You could get a complete system, with a kernel, all the programs and an installer. Such a system is called a distribution, and the next article is about them: <See item="unix-history/distributions" />.
+
+<CourseTimeline title="July 1991 to March 1994" item="unix-history/linux-1991" />
+
+## What you can still find on Linux
+
+- **The kernel.** The command `uname -r` prints its version. gull uses version 6.1. {/* F-C01 */} In <See item="command-line/kernel-and-distribution" start />, you will learn what the parts of this number mean.
+- **The system calls.** They still have the numbers from the table above.
+- **The shell with the name `/bin/sh`.** In 1991, this had to be Bash. On Debian, this name now leads to a smaller and faster shell called dash. In <See item="bash/first-scripts" start />, you will see when this is important.
+- **The licence.** The licence of the kernel is in the file `/usr/share/common-licenses/GPL-2`.
+
+<Callout tone="tip" title="Try it">
+
+Ask gull for the version of its kernel:
+
+```console
+learner@gull:~$ uname -r
+6.1.0-59-686
+```
+
+The number 686 at the end is the type of processor. It is a later version of the 386 for which Torvalds wrote his first kernel.
+
+The next command shows which program is behind the name `/bin/sh`:
+
+```console
+learner@gull:~$ readlink -f /bin/sh
+/usr/bin/dash
+```
+
+{/*
+Read on gull (snapshot core-start) with lab/session.mjs on 27 December 2026.
+*/}
+
+<Terminal />
+
+</Callout>
+
+## Check what you remember
+
+<Quiz>
+
+What did you need in September 1991 to compile and start Linux 0.01?
+
+<Option feedback="Version 0.01 had no tools for preparing a disk. They were added in December, in version 0.11.">Only a PC with a 386</Option>
+<Option correct>A PC with a 386, and MINIX</Option>
+<Option feedback="Linux does not contain any code from AT&T, so nobody needed this licence.">A PC with a 386, and a licence from AT&T</Option>
+
+<Explain>
+
+MINIX was needed to compile the kernel and to prepare the disk. Since version 0.11, Linux can do both of these things itself.
+
+</Explain>
+
+</Quiz>
+
+<Quiz>
+
+Why did Linux get a new licence in 1992?
+
+<Option feedback="The programs of GNU already ran on Linux before this. A program may have a different licence than the kernel on which it runs.">Without it, the programs of GNU were not allowed to run on Linux</Option>
+<Option correct>People wanted to be allowed to take money for copies</Option>
+<Option feedback="The first version had a licence that Torvalds had written himself.">It did not. Linux was under the GPL from the beginning</Option>
+
+<Explain>
+
+The first licence did not even allow anybody to ask for the price of a disk. The GPL allows it. In return, everybody who passes a copy on must also pass on the source code.
+
+</Explain>
+
+</Quiz>
+
+<Quiz>
+
+What did Andrew Tanenbaum criticise about Linux?
+
+<Option feedback="He never said this. In 2004, he defended Torvalds against somebody who did.">That it contained code from MINIX</Option>
+<Option correct>That the kernel was one big program, and only ran on one type of processor</Option>
+<Option feedback="Linux was free of charge from the beginning. People had to pay for MINIX.">That people had to pay for it</Option>
+
+<Explain>
+
+He thought that a kernel should be very small, with the other parts in separate programs, and that it should run on different processors. Later, Linux was brought to other processors, but it is still one big program.
+
+</Explain>
+
+</Quiz>
+
+<Sources ids={["F-L01", "F-L02", "F-L20", "F-L17", "F-L31", "F-L15", "F-L09", "F-L32", "F-L33", "F-L27", "F-L44", "F-L26", "F-L28", "F-L03", "F-L29", "F-L07", "F-L04", "F-L36", "F-C15", "F-U26", "F-L18", "F-L30", "F-L19", "F-L34", "F-L22", "F-L05", "F-L06", "F-G05", "F-L24", "F-L21", "F-L35", "F-L16", "F-L08", "F-L46", "F-L45", "F-L10", "F-C14", "F-C11", "F-L23", "F-L11", "F-C01"]} />
+
+</Article>

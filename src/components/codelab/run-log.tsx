@@ -42,7 +42,7 @@ export function RunLog({
           rows.length > 0 && onRestore && <span className="truncate text-xs font-medium text-ink-3">Tap a row to put its numbers back in the code.</span>
         )}
       </div>
-      <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto py-1" role={rows.length > 0 ? "list" : undefined} aria-label={rows.length > 0 ? "Earlier runs, newest first" : undefined} tabIndex={rows.length > 3 ? 0 : undefined}>
+      <div className="min-h-0 flex-1 overflow-y-auto py-1" role={rows.length > 0 ? "list" : undefined} aria-label={rows.length > 0 ? "Earlier runs, newest first" : undefined} tabIndex={rows.length > 3 ? 0 : undefined}>
         {rows.length === 0 && (
           <div className="px-3 py-1.5 text-[0.8125rem] leading-snug text-ink-3">
             Each run adds a row here: <CodeText text={names.map((name) => `\`${name}\``).join(", ")} /> and how the run did.

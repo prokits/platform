@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { LessonInfoProvider, type LessonInfo } from "@/components/lesson";
 import { LessonSkeleton } from "@/components/lesson/skeleton";
-import { findLesson, lessonAfter, lessons } from "@/lib/course";
-import { labSteps, lessonIsPublished } from "@/lib/course/server";
+import { courseHref, findLesson, lessonAfter, lessons } from "@/lib/course";
+import { labFiles, labSteps, lessonIsPublished, publishedLessonIds } from "@/lib/course/server";
 
 export function generateStaticParams() {
   const published = lessons.filter((ref) => lessonIsPublished(ref.chapter.slug, ref.lesson.slug));
@@ -53,11 +53,14 @@ async function LessonBody({ params }: { params: Params }) {
     chapterNumber: ref.chapterNumber,
     lessonNumber: ref.lessonNumber,
     hardware: ref.lesson.hardware ?? false,
-    backHref: `/learn#${ref.chapter.slug}`,
+    course: ref.course.slug,
+    backHref: courseHref(ref.course.slug, ref.chapter.slug),
     next: next
       ? { title: next.lesson.title, href: next.href, chapterTitle: next.chapter.title, newChapter: next.chapter.slug !== ref.chapter.slug }
       : null,
+    published: next ? undefined : publishedLessonIds(ref.course.slug),
     labs: labSteps(chapter, lesson),
+    lab: ref.course.slug === "linux" ? labFiles(chapter, lesson) : undefined,
   };
 
   return (

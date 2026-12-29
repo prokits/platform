@@ -1,0 +1,476 @@
+import { WhichValue } from "./which-value";
+
+<Lesson machine>
+
+<Step>
+
+The harbour is planning a second weather station, on the lighthouse. Its server should be set up exactly like gull, with two exceptions: the station has a different name, and it only measures once a minute, because its radio connection is slow.
+
+How would you do this with your playbook from <See item="config-management/playbooks" />? You could copy the directory `~/station` and change the two lines in the copy. But then there are two descriptions of the same server. Each time you improve one of them, you have to remember the other one, and after a few months they would be different. This is the same drift that you wanted to avoid.
+
+In this lesson, you solve this problem and three smaller ones:
+
+- **One description for several servers.** What is different between them becomes a variable.
+- **A restart at the right moment.** If the settings change, the service has to read them again. If they do not change, it should not be disturbed.
+- **Passwords.** Your description needs the password of the backups, but nobody should be able to read it there.
+- **A history.** You want to know later who has changed what, and why.
+
+First test on **desk** whether you can log in to gull. If `ssh` asks for your passphrase, run `eval $(ssh-agent)` and `ssh-add`:
+
+```bash
+ssh gull hostname
+```
+
+</Step>
+
+<Step>
+
+## Sort the tasks into roles
+
+Your playbook has four tasks. A complete server needs many more, and in a single file you would soon lose the overview. So Ansible lets you sort them into <Term def="A directory with everything that belongs to one job of a server: tasks, files, templates and handlers. A playbook can use it by its name.">roles</Term>. A role is a directory for one job, and its subdirectories have fixed names.
+
+This page has put two roles into `~/station/roles` for you:
+
+<AnnotatedOutput
+  command="cd ~/station; tree -d -L 2 roles"
+  prompt="learner@desk:~$"
+  output={`roles
+├── «role:station»
+│   ├── «files:files»
+│   └── «tasks:tasks»
+└── «role:web»
+      ├── «files:files»
+      ├── «handlers:handlers»
+      └── «tasks:tasks»`}
+  parts={{
+    role: { label: "Role", note: "The name of the role. `station` sets up the collector and the API, and `web` sets up nginx with the page." },
+    files: { label: "Files", note: "Files that are copied to the server, for example the units of the services." },
+    tasks: { label: "Tasks", note: "The file `main.yml` in this directory contains the tasks. They look exactly like the tasks in your playbook." },
+    handlers: { label: "Handlers", note: "Tasks that only run if another task calls them. You will write one yourself later." },
+  }}
+/>
+
+The playbook itself becomes very short. Keep your old one under a different name with `mv site.yml first.yml`, and write a new `site.yml`:
+
+```yaml
+- name: Weather station
+  hosts: servers
+  become: true
+  gather_facts: false
+  roles:
+    - station
+    - web
+```
+
+(Your task for `/srv/team` gets a role of its own in <See item="config-management/rebuild" />.)
+
+Now let Ansible list all tasks. For this, it does not contact gull:
+
+```bash
+ansible-playbook site.yml --list-tasks
+```
+
+Each task begins with the name of its role. One of them has the <Term def="A label for tasks. With the option --tags, Ansible only runs the tasks that have this label.">tag</Term> `settings`. All 16 tasks together need about three minutes here, so in this lesson, you only run this one, with `--tags settings`.
+
+</Step>
+
+<Step>
+
+## A file with gaps
+
+The task with the tag `settings` copies the file `station.conf` to gull. For two stations, this file has to be slightly different on each server. Ansible can do this if you turn the file into a <Term def="A file with gaps. Ansible fills in the values of variables and then writes the result to the server.">template</Term>. These are three lines of the template that you will create in the next step:
+
+<AnnotatedOutput
+  output={`station_name = «gap:{{» «host:inventory_hostname» «gap:}}»
+sensor_device = «same:/dev/ttyS1»
+interval_s = «gap:{{» «own:interval_s» «gap:}}»`}
+  parts={{
+    gap: { label: "Gap", note: "Two curly brackets begin a gap, and two end it. Ansible replaces everything between them with a value." },
+    host: { label: "Server", note: "A variable that Ansible always knows: the name of the server in your inventory. On gull, the result is `station_name = gull`." },
+    same: { label: "Fixed text", note: "Everything outside of the gaps is the same on all servers." },
+    own: { label: "Your variable", note: "A variable that you define yourself. You can choose any name for it. Here it has the same name as the setting." },
+  }}
+/>
+
+This way of writing gaps comes from a program with the name Jinja. It can do more than this, for example repeat a line for each entry of a list. But for most settings, simple gaps are enough.
+
+You have already seen such a gap: in the tasks of the role `station`, you find `{{ item }}`. There, `loop` contains a list, and Ansible repeats the task for each entry. `{{ item }}` stands for the current entry.
+
+<Quiz>
+
+What does Ansible write into the file on the server `lighthouse`, if the variable `interval_s` is 60 there?
+
+<Option feedback="The brackets only mark the gap in the template. Ansible removes them when it fills in the value.">`interval_s = {{ 60 }}`</Option>
+<Option correct>`interval_s = 60`</Option>
+<Option feedback="Ansible fills in the value on desk. The server gets a finished file and does not know anything about the variable.">`interval_s = {{ interval_s }}`, and the collector looks up the value</Option>
+
+<Explain>
+
+The server gets an ordinary file without any gaps. So `station-collect` does not need to know that you use Ansible.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Turn the settings into a template
+
+Templates belong in the directory `templates` of the role, and their names usually end with `.j2`, for Jinja 2. Move the file there, and open it:
+
+```bash
+cd ~/station/roles/station
+mkdir templates defaults handlers
+mv files/station.conf templates/station.conf.j2
+nano templates/station.conf.j2
+```
+
+Change these two lines, and leave the others as they are:
+
+```text
+station_name = {{ inventory_hostname }}
+interval_s = {{ interval_s }}
+```
+
+The role should also know the usual value of your variable. It belongs in the directory `defaults`:
+
+```bash
+echo "interval_s: 10" > defaults/main.yml
+```
+
+Finally, open `tasks/main.yml`, and find the task `The settings of the station are correct`. Change two words there: the module `copy` becomes `template`, and `src` gets the new name of the file:
+
+```yaml
+- name: The settings of the station are correct
+  template:
+    src: station.conf.j2
+    dest: /etc/station/station.conf
+    mode: "0644"
+  tags: settings
+```
+
+<Try>Run `cd ~/station`, and then `ansible-playbook site.yml --tags settings --check --diff`. Which number do you see after `changed=`?</Try>
+
+<Quiz>
+
+Ansible reports `changed=0`. What does this tell you?
+
+<Option feedback="With --check, Ansible compares everything as usual. If the files were different, it would report changed=1 and show the difference.">Nothing, because with `--check` Ansible does not change anything</Option>
+<Option correct>The template with its two values gives exactly the file that is already on gull</Option>
+<Option feedback="Ansible runs this task, because it has the tag settings. You see its name in the output.">The task did not run, because of `--tags`</Option>
+
+<Explain>
+
+This is a very useful test. You have changed how the file is made, and Ansible proves that the result is still the same. If you see a difference on your gull, compare the lines in your template with the ones above.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Where the value comes from
+
+So far, `interval_s` has only one value, the 10 from `defaults/main.yml`. But you can also write it into other files. These files belong to a group of servers or to a single server.
+
+<Try>Give the lighthouse an interval of 60 seconds, without changing the interval of gull. Then find out what happens if several places give different values.</Try>
+
+<WhichValue />
+
+The rule behind this is: **the more specific place wins.** The role says what is usual, a group can say something else, a single server can be an exception, and the option `-e` only counts for a single run. (`-e` stands for extra variables.)
+
+Because of this, the same role now works for both stations. For the lighthouse, you only need one more line in `hosts.ini` and one small file:
+
+```console
+learner@desk:~/station$ cat hosts.ini
+[servers]
+gull
+lighthouse
+learner@desk:~/station$ cat host_vars/lighthouse.yml
+interval_s: 60
+```
+
+This lighthouse does not exist yet, so do not add it now.
+
+</Step>
+
+<Step>
+
+## Restart a service only when its settings change
+
+In the last lesson, you saw that a service only reads its settings when it starts. So if Ansible changes `station.conf`, both services need a restart.
+
+<Quiz>
+
+How should the playbook do this?
+
+<Option feedback="Then both services would restart in every run, even if nothing has changed. If you run the playbook every hour, visitors would notice a short interruption each time.">With a task that always restarts the services, directly after the settings</Option>
+<Option feedback="Sooner or later, somebody would forget this. Then the file on gull would be right, but the service would still use the old values.">Not at all. A person should do it by hand after a change</Option>
+<Option correct>With a task that only restarts the services if the file has changed</Option>
+
+<Explain>
+
+Ansible has exactly this. It is called a handler.
+
+</Explain>
+
+</Quiz>
+
+A <Term def="A task that only runs if another task has changed something and calls it by its name.">handler</Term> looks like an ordinary task, but it is in the directory `handlers`. The role `web` already has one. Here you see a task and the handler that it calls:
+
+<AnnotatedOutput
+  output={`# roles/web/tasks/main.yml
+- name: The site of the station is correct
+    copy:
+      src: site
+      dest: /etc/nginx/sites-available/station
+      mode: "0644"
+    «notify:notify:» «name:Reload nginx»
+
+# roles/web/handlers/main.yml
+- name: «name:Reload nginx»
+    systemd_service:
+      name: nginx
+      «state:state: reloaded»`}
+  parts={{
+    notify: { label: "Call", note: "If this task has changed something, it calls the handler. If it reports `ok`, nothing happens." },
+    name: { label: "Name", note: "The task calls the handler by its name, so the two texts have to be exactly the same." },
+    state: { label: "Step", note: "In an ordinary task, `reloaded` or `restarted` would be a mistake, because it describes a step. In a handler, it is right." },
+  }}
+/>
+
+Handlers do not run immediately. Ansible first runs all tasks, and then each handler that was called. So if three tasks call the same handler, nginx still reloads only once.
+
+</Step>
+
+<Step>
+
+## When a handler does not run
+
+Handlers have a weak point, and you should know it before you rely on them. Imagine this run on the lighthouse:
+
+1. The task for the settings writes a new `station.conf` and calls the handler.
+2. The next task fails, because there is a typing mistake in the name of a file.
+3. Ansible stops at this task. So it does not reach the handlers at the end.
+
+You correct the mistake, and run the playbook again.
+
+<Quiz>
+
+This time, all tasks are successful. Which settings do the services on the lighthouse use now?
+
+<Option feedback="Ansible does not remember the call from the first run. Each run begins from the beginning, and in this one, no task has called the handler.">The new ones, because Ansible catches up on the handler from the first run</Option>
+<Option correct>The old ones, because the task for the settings had nothing to change this time</Option>
+<Option feedback="A run that fails does not undo anything. The new file from the first run is still there.">The old ones, because Ansible has restored the old file after the failure</Option>
+
+<Explain>
+
+In the second run, the file is already right. So the task reports `ok`, and it does not call the handler. The recap looks perfect, but the services still work with the old settings.
+
+</Explain>
+
+</Quiz>
+
+There are two ways to avoid this. With the option `--force-handlers`, Ansible runs the handlers that were called, even if a later task fails. You can also switch this on for all runs, with the line `force_handlers = true` in `ansible.cfg`.
+
+And if it has already happened, restart the service once by hand.
+
+</Step>
+
+<Step>
+
+## Passwords in the playbook
+
+If your description should be able to build gull again, it also needs the password of the backups from <See item="backups/restic" />. But the directory `~/station` will be copied: to a colleague, to another computer, perhaps to a server for git. A password must not be readable there.
+
+For this, Ansible has the **vault**. It encrypts a single value or a whole file. This page has already prepared an example for you. The file `group_vars/servers.yml` contains the variable `restic_password`:
+
+<AnnotatedOutput
+  command="cat group_vars/servers.yml"
+  prompt="learner@desk:~/station$"
+  output={`[...]
+«name:restic_password»: «tag:!vault |»
+            «head:$ANSIBLE_VAULT;1.1;AES256»
+            «data:3139663965316131643830[...]»
+            [...]`}
+  parts={{
+    name: { label: "Variable", note: "You use this variable in tasks and templates like any other one." },
+    tag: { label: "Encrypted", note: "This tells Ansible that it has to decrypt the value first." },
+    head: { label: "Method", note: "The version of the format, and the method of encryption, AES with a key of 256 bits." },
+    data: { label: "Value", note: "The encrypted password. Without the password of the vault, nobody can do anything with it." },
+  }}
+/>
+
+The vault has a password of its own. It is in the file `vault.pass`, which only you can read, and `ansible.cfg` contains the line `vault_password_file = vault.pass`. So Ansible can decrypt the value for you. The module `debug` prints a variable:
+
+```console
+learner@desk:~/station$ ansible gull -m debug -a var=restic_password
+gull | SUCCESS => {
+    "restic_password": "PPxwPSYmN2pJDve05bNjbdyG7pwv9IG/"
+}
+```
+
+If you want to encrypt a value of your own, use `ansible-vault encrypt_string --name NAME VALUE`. It prints lines like the ones above, and you copy them into the file.
+
+<Reveal label="Can the password still become visible?">
+
+Yes, in the output of Ansible. With `--diff`, a task that writes the password into a file would also print it on the screen, and into `ansible.log`. The line `no_log: true` in this task prevents it. Ansible then does not print any details about the task.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Keep the history with git
+
+Now the directory `~/station` contains almost everything that you know about gull. The program `git` can keep a history of it. After each change, you save the current state together with a sentence that says why. Such a saved state is called a <Term def="A saved state of all files in a git repository, with its author, the time and a short message.">commit</Term>.
+
+First tell `git` who you are, because every commit contains a name. Then create the repository, which is the hidden directory in which `git` stores the history:
+
+```bash
+cd ~/station
+git config --global user.name "learner"
+git config --global user.email "learner@desk"
+git init -b main
+```
+
+`-b main` gives the history the name `main`, which is a common choice.
+
+<Quiz>
+
+The next command, `git add .`, chooses all files in the directory for the first commit. Which file should never get into a commit?
+
+<Option feedback="The value in this file is encrypted, so it may be in the repository. This is what the vault is for.">`group_vars/servers.yml`</Option>
+<Option correct>`vault.pass`</Option>
+<Option feedback="This file only contains the names of your servers. The playbook does not work without it, so it belongs in the repository.">`hosts.ini`</Option>
+
+<Explain>
+
+With this file, everybody could decrypt the vault. And it would not help to delete it in a later commit, because the old commits still contain it.
+
+</Explain>
+
+</Quiz>
+
+If the names of files are listed in a file with the name `.gitignore`, `git` leaves them out. The log is not useful in the history either, so write both names into it. Then create your first commit:
+
+```bash
+printf 'vault.pass\nansible.log\n' > .gitignore
+git add .
+git commit -m "The weather station as two roles"
+```
+
+`-m` stands for message. Later, `git log` shows all commits, and `git show` shows what the last one has changed.
+
+</Step>
+
+<Step>
+
+## Your task: measure every five seconds
+
+Amara wants to see gusts more exactly. So all servers in the group `servers` should store a reading every five seconds, and not every ten seconds as before. Do everything on **desk**:
+
+1. Write a handler into the file `roles/station/handlers/main.yml`. It restarts the services `station-collect` and `station-api`. Use the handler of the role `web` as an example.
+2. Let the task for the settings call your handler.
+3. Add the line `interval_s: 5` to the file `group_vars/servers.yml`. Begin in the first column, above or below the password.
+4. Run the playbook with `--tags settings`. At the end, you should see `RUNNING HANDLER`.
+5. Save the new state with `git add .` and `git commit`.
+
+<TaskCheck lab="settings">
+
+The collector on gull stores a reading every five seconds, a handler restarts it when its settings change, and your files are in git.
+
+</TaskCheck>
+
+If you reload this page, the files on desk stay, but gull has the old settings again. Then run the playbook once more.
+
+<Hints>
+
+<Hint>A handler can restart both services with a loop, like the tasks in `roles/station/tasks/main.yml`: `name: "{{ item }}"`, and below the module a `loop` with the two names. You can also write two handlers and call both of them.</Hint>
+
+<Hint>If Ansible says that the requested handler was not found, the name after `notify:` is not the same as the name of the handler. If you do not see `RUNNING HANDLER`, the file on gull was already right, so no task has called the handler. Then restart the collector once by hand on gull.</Hint>
+
+<Hint>
+
+This is the complete file `roles/station/handlers/main.yml`:
+
+```yaml
+- name: Restart the station
+  systemd_service:
+    name: "{{ item }}"
+    state: restarted
+  loop:
+    - station-collect.service
+    - station-api.service
+```
+
+In `roles/station/tasks/main.yml`, the task for the settings gets one more line at the end:
+
+```yaml
+  tags: settings
+  notify: Restart the station
+```
+
+Then run these commands on **desk**. The first one adds the new value above the first line of the file:
+
+```bash
+cd ~/station
+sed -i '1i interval_s: 5' group_vars/servers.yml
+ansible-playbook site.yml --tags settings
+git add .
+git commit -m "Measure every five seconds"
+```
+
+</Hint>
+
+</Hints>
+
+You can see the result on **gull**. The collector says in its first message how often it measures:
+
+```console
+learner@gull:~$ sudo journalctl -u station-collect -n 1 -o cat
+station-collect: started, device /dev/ttyS1, every 5 s
+```
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Sort
+  buckets={["tasks", "templates", "handlers", "defaults"]}
+  items={[
+    { text: "The package nginx is installed", bucket: "tasks" },
+    { text: "A settings file with a gap for the name of the server", bucket: "templates" },
+    { text: "Restart the station", bucket: "handlers" },
+    { text: "Usually, the interval is ten seconds", bucket: "defaults" },
+    { text: "The directory for the readings belongs to station", bucket: "tasks" },
+  ]}
+  explain="The states go into tasks, and the files with gaps into templates. A handler is a step that only happens after a change. In defaults, you write the values that are right for most servers, and other files can overwrite them."
+>
+
+In which directory of a role does each of these belong?
+
+</Sort>
+
+<Recap>
+
+- A role is a directory for one job of a server. Its subdirectories have fixed names, and a playbook only has to name the role.
+- A template is a file with gaps. The module `template` fills in the variables and writes the result to the server.
+- A variable can get its value from the role, the group, the single server or the command line. The more specific place wins.
+- `notify` calls a handler if a task has changed something. The handlers run at the end, so a failure before that can prevent them.
+- Encrypt passwords with `ansible-vault`, and keep the password of the vault out of git.
+
+</Recap>
+
+Your description of gull is still not complete: accounts, SSH, the firewall and the backups are missing. In <See item="config-management/rebuild" />, you get an empty server and add these parts. At the end, the harbour should have its page back.
+
+</Step>
+
+</Lesson>

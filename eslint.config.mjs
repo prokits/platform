@@ -12,8 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Not this project's code: the Python runtime as it is shipped, and the video project with its own rules.
+    // Not this project's code: the shipped runtimes and the video project with its own rules.
     "public/pyodide/**",
+    "public/lab/v86-*/libv86.mjs",
     "video/**",
   ]),
 ]);

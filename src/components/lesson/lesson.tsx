@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   Children,
@@ -17,6 +18,7 @@ import {
 import { cn } from "@/lib/cn";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { CodeText } from "@/components/codelab/inline";
 import { progress, useLessonProgress, useProgressReady } from "@/lib/progress/store";
 import {
   EMPTY_STEP_UI,
@@ -29,6 +31,11 @@ import {
   type StepUi,
 } from "./context";
 import { LessonComplete } from "./complete";
+
+/** Only the Linux course's lessons load the machine. Its place on the page is held by CSS until it arrives. */
+const MachineDock = dynamic(() => import("@/components/linux/machine/dock").then((m) => m.MachineDock), {
+  loading: () => <aside data-dock className="machine-dock bg-panel" />,
+});
 
 type UiState = Record<number, StepUi>;
 
@@ -73,9 +80,14 @@ function reduce(state: UiState, event: UiEvent): UiState {
   }
 }
 
-function isEditable(target: EventTarget | null): boolean {
+/**
+ * Whether Enter belongs to what has the focus. A control marked `data-enter-passthrough` leaves it to the lesson. So do those
+ * inside a marked interactive, but only when they were just clicked: somebody who came with the keyboard wants to press them.
+ */
+function takesEnter(target: EventTarget | null, clicked: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  if (target.closest("[data-enter-passthrough]")) return false;
+  const marked = target.closest("[data-enter-passthrough]");
+  if (marked && (marked === target || (clicked instanceof Node && target.contains(clicked)))) return false;
   if (target.isContentEditable) return true;
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "A" || target.closest(".cm-editor") !== null;
@@ -84,9 +96,9 @@ function isEditable(target: EventTarget | null): boolean {
 /**
  * The root of every lesson file. Its children are <Step>s; they are revealed one at a time as the learner continues.
  * `labs` is for pages that are not lesson files (the lesson route works it out from the file): which step each code
- * lab is in, by lab id.
+ * lab is in, by lab id. `machine` puts the Linux lab machine beside the lesson.
  */
-export function Lesson({ children, labs }: { children: ReactNode; labs?: Record<string, number> }) {
+export function Lesson({ children, labs, machine = false }: { children: ReactNode; labs?: Record<string, number>; machine?: boolean }) {
   const info = useContext(LessonInfoContext);
   const steps = useMemo(() => Children.toArray(children).filter(isValidElement), [children]);
   const count = steps.length;
@@ -100,6 +112,8 @@ export function Lesson({ children, labs }: { children: ReactNode; labs?: Record<
   const [ui, dispatch] = useReducer(reduce, {});
   const stepRefs = useRef<(HTMLElement | null)[]>([]);
   const justAdvanced = useRef(false);
+  /** What was clicked, if no key has been pressed since. */
+  const clicked = useRef<EventTarget | null>(null);
   const [revealed, setRevealed] = useState(-1);
   // Author preview: /learn/<chapter>/<lesson>?preview=all lays out every step at once, with no gating and no
   // progress saved. It exists so a whole lesson can be read and screenshotted in one pass.
@@ -188,29 +202,38 @@ export function Lesson({ children, labs }: { children: ReactNode; labs?: Record<
   // Enter runs the primary action, unless the learner is typing or has focus on another control.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Enter") clicked.current = null;
       if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      if (previewAll || event.defaultPrevented || isEditable(event.target)) return;
+      if (previewAll || event.defaultPrevented || takesEnter(event.target, clicked.current)) return;
       event.preventDefault();
       primary();
     };
+    const onPointer = (event: PointerEvent) => void (clicked.current = event.target);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer);
+    };
   }, [primary, previewAll]);
 
   const restart = () => {
     if (info) progress.resetLesson(lessonId);
     setFinished(false);
     setCurrent(0);
+    // Beside a terminal the lesson scrolls in its own half (globals.css), elsewhere with the page.
     window.scrollTo({ top: 0 });
+    document.body.scrollTo({ top: 0 });
   };
 
   const shown = finished || previewAll ? count : current + 1;
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <LessonTopBar count={count} reached={finished ? count : current} backHref={info?.backHref ?? "/learn"} title={info?.title} />
+    <div className="flex min-h-full flex-1 flex-col" data-all-steps={previewAll || undefined}>
+      {machine && <MachineDock />}
+      <LessonTopBar count={count} reached={finished ? count : current} backHref={info?.backHref ?? "/#courses"} title={info?.title} />
 
-      <main className="mx-auto w-full max-w-[720px] flex-1 px-5 pb-40 pt-10 sm:px-6 sm:pt-14">
+      <main className="mx-auto w-full max-w-[720px] flex-1 px-5 pb-[calc(10rem+var(--dock-bottom,0px))] pt-10 sm:px-6 sm:pt-14">
         {info && (
           <header className="mb-12">
             <p className="text-[0.9375rem] font-bold text-accent">
@@ -378,7 +401,7 @@ function LessonBar({
   const showSkip = !action && blocked;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-line bg-surface">
+    <div className="lesson-bar fixed right-[var(--dock-right,0px)] bottom-0 left-0 z-30 border-t-2 border-line bg-surface">
       <div
         aria-hidden
         className={cn(
@@ -395,7 +418,7 @@ function LessonBar({
               <span className={cn("-mt-px inline-flex size-7 shrink-0 items-center justify-center rounded-full text-bg", feedback.tone === "correct" ? "bg-green" : "bg-red")}>
                 {feedback.tone === "correct" ? <Check className="size-4" strokeWidth={3.25} /> : <X className="size-4" strokeWidth={3.25} />}
               </span>
-              <span className="min-w-0">{feedback.text}</span>
+              <span className="min-w-0">{typeof feedback.text === "string" ? <CodeText text={feedback.text} inherit /> : feedback.text}</span>
             </p>
           ) : disabled ? (
             <p className="text-[0.9375rem] font-medium text-ink-3">{hint ?? "Finish the activity above to continue."}</p>

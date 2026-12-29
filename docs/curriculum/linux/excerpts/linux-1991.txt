@@ -1,0 +1,406 @@
+# https://www.cs.cmu.edu/~awb/linux.history.html
+posting to the comp.os.minix newsgroup:
+Hello everybody out there using minix -
+I'm doing a (free) operating system (just
+...
+Hello everybody out there using minix -
+I'm doing a (free) operating system (just a hobby, won't be big and professional like gnu) for 386(486) AT clones. This has been brewing since april, and is starting to get ready. I'd like any feedback on things people like/dislike in minix, as my OS resembles it somewhat (same physical layout of the file-system (due to practical reasons) among other things).
+I've currently ported bash(1.08) and
+...
+-
+I'm doing a (free) operating system (just a hobby, won't be big and professional like gnu) for 386(486) AT clones. This has been brewing
+...
+practical reasons) among other things).
+I've currently ported bash(1.08) and gcc(1.40), and things seem to work. This implies that I'll get something practical within a few months, and I'd like to know what features most people would want. Any suggestions are welcome, but I won't promise I'll implement them :-)
+Linus (torvalds@kruuna.helsinki.fi)
+...
+I won't promise I'll implement them :-)
+Linus (torvalds@kruuna.helsinki.fi)
+PS. Yes - it's free of any minix code,
+...
+multi-threaded fs. It is NOT portable (uses 386 task switching etc), and it probably never will support
+...
+invention Freax, a portmanteau of "free", "freak", and "x" (as an allusion to Unix). During
+...
+stated, "making Linux GPLed was definitely the best thing I ever did."
+Around 2000, Torvalds clarified that
+
+# https://en.wikipedia.org/wiki/History_of_Unix
+91 10:00:50 GMT
+Hello netlanders,
+Due to a project I'm working on (in minix), I'm interested in the posix
+standard definition. Could somebody please point me to a (preferably)
+...
+available on nic sometimes around this
+time. 0.01 sources weren't actually runnable: they were just a token
+gesture to arl who had probably started to despair about ever getting
+anything. This next post must have been from just
+...
+Linus (torvalds@kruuna.helsinki.fi)
+PS. Yes - it's free of any minix code, and it has a multi-threaded fs.
+It is NOT protable (uses 386 task switching etc), and it probably never
+will support anything other than AT-harddisks, as that's all I have :-(.
+Judging from the post, 0.01 wasn't
+...
+in the early versions. It has in fact
+been ported to other architectures by now.
+Unlike minix, I also happen to
+...
+but posix wants money for their papers, so
+that's not currently an option. In any case these are things that won't
+...
+minix, and much less in some
+respects. It will be free though (probably under gnu-license or similar).
+Well, obviously something worked on
+...
+Note the
+lack of announcement for 0.01: I wasn't too proud of it, so I think I
+only sent a note to everybody who had shown interest.
+From: torvalds@klaava.Helsinki.FI (Linus
+...
+Organization: University of Helsinki
+Do you pine for the nice days of minix-1.1, when men were men and wrote
+their own device drivers? Are you without a nice project and just
+...
+this post might be just
+for you :-)
+As I mentioned a month(?) ago, I'm working on a free version of a
+minix-lookalike for AT-386 computers. It has finally reached the stage
+where it's even usable (though may not be depending on what you want),
+and I am willing to put out the sources for wider distribution. It is
+just version 0.02 (+1 (very small)
+...
+patch already), but I've successfully
+run bash/gcc/gnu-make/gnu-sed/compress etc under it.
+Sources for this pet project
+...
+almost) hear you asking yourselves "why?". Hurd will be
+out in a year (or two, or next month, who knows), and I've already got
+minix. This is a program for hackers by a hacker. I've enjouyed doing
+it, and somebody
+...
+can see: 0.11 was actually stand-alone: I wrote the first
+mkfs/fsck/fdisk programs for it, so that you didn't need minix any
+more to set it up. Also, serial lines had been hard-coded
+...
+number went directly from 0.12 to 0.95, as the
+follow-on to 0.12 was getting feature-full enough to deserve a number
+in the 0.90's
+0.12 will probably be out in January
+...
+patches for a long time. 0.12 was
+also the kernel that "made it": that's when linux started to spread a
+lot faster. Earlier kernel releases were very much
+...
+isn't usually
+feasible.
+What I used was a simple killing-loop: I put in statements like
+die:
+...
+die:
+jmp die
+at strategic places. If it locked up, you were ok, if it rebooted, you
+knew at least it happened before the die-loop. Alternatively, you might
+use the sound
+...
+I didn't start off to write a kernel, I just wanted to explore
+the 386 task-switching primitives etc, and that's how I started off (in
+about
+...
+after getting a simple task-switcher (it switched between two
+processes that printed AAAA... and BBBB... respectively by using the
+timer-interrupt - Gods I was proud over that), I still had to continue
+debugging basically
+...
+it's still written completely in
+assembler (I didn't dare move to C yet - I was still debugging at
+about instruction-level).
+...
+wrote the serial drivers, and voila, I had a simple
+terminal program running (well, not that simple actually).
+...
+in an AT etc (Thanks Bruce).
+After that, a small filesystem, and voila, you have a minimal unix. Two
+months for basic setups, but then
+...
+developement under itself. Quite as well, as I
+trashed my minix386 partition by mistake when trying to autodial
+/dev/hd2.
+By that time others were actually using
+...
+have "non-essential" features, and
+being partly written by others. It was also the first release that
+actually
+
+# https://mirrors.edge.kernel.org/pub/linux/kernel/Historic/linux-0.01.tar.gz
+#
+ # Makefile for the FREAX-kernel.
+#
+ # Note! Dependencies are done automagically by 'make dep', which also
+ # removes any old dependencies. DON'T put your own dependencies here
+ # unless it's something special (ie not a .c file).
+#
+AR =gar
+AS =gas
+LD =gld
+LDFLAGS =-s
+...
+#
+ # Makefile for the FREAX-kernel.
+#
+ # Note! Dependencies are done
+...
+something special (ie not a .c file).
+#
+AR =gar
+AS =gas
+LD =gld
+LDFLAGS =-s -x
+CC =gcc
+CFLAGS =-Wall -O
+
+# https://mirrors.edge.kernel.org/pub/linux/kernel/Historic/old-versions/RELNOTES-0.12
+help-reference might be a good idea.
+COPYRIGHT
+The Linux copyright will change: I've had a couple of requests to make
+it compatible with the GNU copyleft, removing the "you may not
+distribute it for money" condition. I agree. I propose that the
+copyright be changed so that it confirms to GNU - pending approval of
+the persons who have helped write code. I assume this is going to be no
+problem
+...
+to be no
+problem for anybody: If you have grievances ("I wrote that code assuming
+the copyright
+...
+three times anyway :) THIS
+IS IMPORTANT! NEVER EVER FORGET TO SYNC BEFORE KILLING THE MACHINE.
+7) Change the bootdisk to understand which
+...
+be no nasty surprises. Job control was implemented by
+tytso@athena.mit.edu.
+Virtual consoles on EGA/VGA screens.
+...
+are
+implemented yet.
+Symbolic links.
+Try out a few "ln -s xx yy", and ls -l. Note that I think tar should be
+recompiled
+...
+memory.
+In addition to the "mkfs" program, there is now a "mkswap" program on
+the root disk. The syntax is identical: "mkswap -c /dev/hdX
+
+# https://github.com/torvalds/linux/blob/master/LICENSES/exceptions/Linux-syscall-note
+WITH Linux-syscall-note
+License-Text:
+NOTE! This copyright does *not* cover user programs that use kernel
+services by normal system calls - this is merely considered normal use
+of the kernel, and does *not* fall under the heading of "derived work".
+Also note that the GPL below is copyrighted
+...
+and does *not* fall under the heading of "derived work".
+Also note that the GPL below is copyrighted
+...
+who actually wrote it.
+Also note that the only valid version of the GPL as far as the kernel
+is concerned is _this_ particular version of the license (ie v2, not
+v2.2 or v3.x or whatever), unless explicitly otherwise stated.
+
+# https://www.oreilly.com/openbook/opensources/book/appa.html
+in the community as the Tanenbaum/Linus "Linux is obsolete" debates. Andrew Tanenbaum is
+...
+in the community as the Tanenbaum/Linus "Linux is obsolete" debates. Andrew Tanenbaum is a well-respected
+...
+about operating systems and OS design. In early 1992, noticing the way that the Linux discussion
+...
+operating systems are monolithic, that is, the whole operating
+system is a single a.out file that runs in 'kernel mode.' This binary
+contains the process management, memory management, file system and the
+rest. Examples of such systems are UNIX, MS-DOS,
+...
+is a microkernel-based system, in which most of the OS
+runs as separate processes, mostly outside the kernel. They communicate
+by message passing. The kernel's job is to handle the message
+...
+who actually design
+operating systems, the debate is essentially over. Microkernels have won.
+The only real argument for monolithic
+...
+LINUX is
+a monolithic style system. This is a giant step back into the 1970s.
+That is like taking an existing, working
+...
+C program and rewriting it in
+BASIC. To me, writing a monolithic system in 1991 is a truly poor idea.
+2. PORTABILITY
+Once upon a time there
+...
+192.31.231.42 in dir minix/simulator.) I think it is a
+gross error to design an OS for any specific architecture, since that is
+not going to be around all that long.
+MINIX was designed to be reasonably
+...
+reasonably portable, and has been ported from the
+Intel line to the 680x0 (Atari, Amiga, Macintosh), SPARC, and NS32016.
+LINUX is tied fairly closely to the
+...
+Amiga, Macintosh), SPARC, and NS32016.
+LINUX is tied fairly closely to the 80x86. Not the way to go.
+Don't get me wrong, I am not unhappy
+...
+suggest that people who want a **MODERN** "free" OS look around for a 
+microkernel-based,
+...
+being a professor and researcher: That's one hell of a
+good excuse for some of the brain-damages of minix. I can only hope (and
+assume) that Amoeba
+...
+>1. MICROKERNEL VS MONOLITHIC SYSTEM
+True, linux is monolithic, and I agree that microkernels are nicer. With
+a less argumentative subject, I'd
+...
+(and aesthetical) standpoint linux looses.
+If the GNU kernel had been ready last spring, I'd not have bothered to
+even start my project: the fact is that it wasn't and still isn't. Linux
+wins heavily on points of being available now.
+> MINIX is a microkernel-based system.
+...
+with real multitasking (in the
+kernel). If I had made an OS that had problems with a multithreading
+filesystem, I wouldn't be so fast to condemn others: in fact, I'd do my
+damndest to make others
+...
+as
+conformant to standards as I knew how (without having any POSIX standard
+in front of me). Porting things to linux is generally
+...
+having any POSIX standard
+in front of me). Porting things to linux is generally /much/ easier
+than porting them to minix.
+I agree that portability is a good thing:
+...
+adhering to a portable API is good enough. The very
+/idea/ of an operating system is to use the hardware features, and hide
+them behind a layer of high-level calls. That is exactly what linux
+does: it just
+...
+extreme: I got
+my 386 last January, and linux was partly a project to teach me about
+it. Many things should have been done more
+...
+though it won't be easy. 
+Linus
+PS. I apologise for sometimes sounding too harsh: minix is nice enough
+if you have nothing
+...
+at least partly to my being a professor:
+An explicit design goal was to make it run on cheap hardware so students
+could afford it. In particular, for years it ran on a regular 4.77 MHZ PC
+with no hard disk. You could do everything here including
+...
+small. Among students
+it is even smaller. Making software free, but only for folks with enough money
+to buy first class hardware is an interesting concept.
+Of course 5 years from now that will be
+...
+to make others forget about the fiasco.
+A multithreaded file system is only a performance hack. When there is only
+one job active, the normal case on a small PC, it buys you nothing and adds
+complexity to the code. On machines fast enough to support multiple
+...
+complicated for this case is at least debatable.
+I still maintain the point that designing a monolithic kernel in 1991 is
+a fundamental error. Be thankful you are not my student. You would not
+get a high grade for such a design :-)
+>The fact is that linux is more portable
+...
+no soft links
+no select call
+no ptys
+no demand paging/swapping/shared-text/shared-libs...
+
+# https://mirrors.edge.kernel.org/pub/linux/kernel/Historic/old-versions/RELNOTES-0.01
+- this file
+1. Short intro
+This is a free minix-like kernel for i386(+) based AT-machines. Full
+source is included, and this source
+...
+readme's in the code.
+This version is also meant mostly for reading - ie if you are interested
+in how the system
+...
+some practise :-)
+The Finnish keyboard is hard-wired, and as I don't have a US one I
+cannot change
+...
+The Finnish keyboard is hard-wired, and as I don't have a US one I
+cannot change it without major problems.
+...
+tabledriven (it's assembler
+though, so ...)
+Although linux is a complete kernel, and uses no code from minix or
+other sources, almost none of the support routines have yet been coded.
+Thus you currently need minix to bootstrap the system. It might be
+possible to use the free minix
+...
+the support routines have yet been coded.
+Thus you currently need minix to bootstrap the system. It might be
+possible to use the free minix
+...
+redistributed provided you do the following:
+- Full source must be available (and free), if not with the
+distribution then at
+...
+without bothering with copyrights.
+- You may not distibute this for a fee, not even "handling"
+costs.
+Mail me at "torvalds@kruuna.helsinki.fi"
+...
+possibilities offered by the 386 chip.
+Minix was written on a 8088, and later ported to other
+machines -
+...
+386, but makes porting very difficult)
+- No message passing, this is a more traditional approach to
+unix. System calls are just that - calls. This might or might
+not be faster, but
+...
+nice features :-p.
+- Multithreaded FS - a direct consequence of not using messages.
+This makes the filesystem a bit (a lot)
+...
+we can count on.
+7. Apologies :-)
+This isn't yet the "mother of all operating systems", and anyone who
+hoped for that will have to wait for the first real release (1.0), and
+even then you might not want to change
+...
+specified root-device (specified in config.h). Bash must be found under
+the name '/bin/sh', as that's what the kernel currently executes. Happy
+hacking. 
+Linus Torvalds "torvalds@kruuna.helsinki.fi"
+
+# https://www.cs.vu.nl/~ast/brown/
+using John Lions' book on UNIX Version 6. When
+AT&T decided to forbid the teaching of the UNIX internals, I decided to write my own version of UNIX, free of
+all AT&T code and restrictions, so I could teach from it. My inspiration was not my time at Bell
+...
+I thought Linus wrote Linux. I said that to
+the best of my knowledge, Linus wrote the whole kernel himself, but after it was released, other people
+
+# https://www.gnu.org/licenses/gpl-faq.html
+However, if code is released under GPL “version 2 or
+later,” that is compatible with GPLv3 because
+
+# https://www.cs.vu.nl/~ast/intel/
+desktop and laptop computers in the world.
+I guess that makes MINIX the most widely used computer operating system in the world, even more than Windows, Linux, or MacOS. And I didn't even know until I read a
+press
+...
+etc. My understanding, however, is that the small size and modular microkernel structure were the
+primary attractions. 
+Many people (including me) don't like
+
+# https://www.tuhs.org/cgi-bin/utree.pl?file=V1/man/man2/write.2
+write = 4.

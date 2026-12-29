@@ -1,0 +1,393 @@
+<Lesson machine>
+
+<Step>
+
+The page of the station travels through the network as readable text. In <See item="ssh/ssh-basics" />, you saw a better way: two computers agree on a secret key, and then they encrypt everything that they send to each other. Websites can do the same. But encryption alone is not enough, and this example shows why.
+
+A browser wants to talk to your bank. On the way, there is a computer that belongs to an attacker, and this computer pretends to be the bank. So the browser agrees on a secret key with the attacker. The attacker agrees on a second key with the real bank, and passes all messages on.
+
+<Quiz>
+
+What does the encryption achieve in this situation?
+
+<Option feedback="The messages are encrypted all the way. But the attacker has agreed on both keys, so they can decrypt everything.">Nobody can read the messages</Option>
+<Option correct>The attacker can read everything, but other people on the way cannot</Option>
+<Option feedback="The browser has agreed on a key, and this key works. It cannot know that the key belongs to somebody else.">The browser notices the attacker, and stops</Option>
+
+<Explain>
+
+The encryption works, but the browser is talking to the wrong computer. So before a browser sends anything secret, it has to know **who** is at the other end.
+
+</Explain>
+
+</Quiz>
+
+For this, websites use <Term def="Transport Layer Security. It encrypts a connection, and it lets the server prove that it belongs to a certain name.">TLS</Term>. It encrypts the connection, and it lets the server prove its name with a certificate. HTTP inside a TLS connection is called HTTPS. In this lesson, you find out how a browser checks such a certificate.
+
+</Step>
+
+<Step>
+
+## What a certificate contains
+
+In <See item="ssh/ssh-certificates" />, you used a certificate for SSH. A certificate for a website works in the same way: an authority confirms with its signature that a public key belongs to a certain name.
+
+Each web server shows its certificate to every visitor, so we could record a real one. The file `~/debian.pem` on **desk** contains what the website `www.debian.org` sent on 27 December 2026. The `openssl` command can show you what is in it:
+
+<AnnotatedOutput
+  prompt="learner@desk:~$"
+  command="openssl x509 -in debian.pem -noout -subject -issuer -dates"
+  output={`subject=CN=«subject:www.debian.org»
+issuer=C=US, O=Let's Encrypt, CN=«issuer:YR1»
+notBefore=«from:Nov 30 00:16:07 2026 GMT»
+notAfter=«until:Feb 28 00:16:06 2027 GMT»`}
+  parts={{
+    subject: { label: "Owner", note: "The website to which the certificate belongs." },
+    issuer: { label: "Signed by", note: "The authority that has signed the certificate. It is called YR1, and it belongs to the organisation Let's Encrypt." },
+    from: { label: "Valid from", note: "The first day on which the certificate is valid." },
+    until: { label: "Valid until", note: "After this time, no browser accepts the certificate any more." },
+  }}
+/>
+
+`x509` is the name of the format that websites use for their certificates. `-noout` tells `openssl` not to print the encoded certificate again. The other options choose the lines that you want to see. The certificate also contains the public key of the website and the signature of the authority.
+
+</Step>
+
+<Step>
+
+## For which names is a certificate valid?
+
+A certificate contains a list of names. You can print it with `-ext`:
+
+```console
+learner@desk:~$ openssl x509 -in debian.pem -noout -ext subjectAltName
+X509v3 Subject Alternative Name: 
+    DNS:www.debian.org
+```
+
+This list is what a browser looks at. If the list exists, it ignores the name in the line `subject`.
+
+<Quiz>
+
+Somebody types `https://debian.org/` into a browser, without the `www`. Suppose that the server sends the certificate above. Does the browser accept it?
+
+<Option feedback="This may be true. But the authority has only confirmed one name, and not everything that belongs to this owner.">Yes, because both names belong to Debian</Option>
+<Option feedback="In DNS, this is true. But a certificate is only valid for the names in its list.">Yes, because `www.debian.org` is a part of `debian.org`</Option>
+<Option correct>No, because this name is not in the list</Option>
+
+<Explain>
+
+You can check this with `openssl` too:
+
+```console
+learner@desk:~$ openssl x509 -in debian.pem -noout -checkhost debian.org
+Hostname debian.org does NOT match certificate
+```
+
+If a website uses several names, all of them have to be in the list. This is a common mistake when somebody creates a certificate.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Could Debian use this certificate to sign others?">
+
+No. The certificate also contains the line `CA:FALSE`, which you can see with `-ext basicConstraints`. CA stands for certificate authority. So the key in this certificate may only be used for a website, and not to confirm other names. Otherwise, everybody with a website could create a certificate for your bank.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The authority has a certificate too
+
+The certificate of Debian was signed by YR1. But what is YR1, and why should desk trust it? The server has sent the answer too, because the file contains three certificates. Split it into three files:
+
+```bash
+mkdir -p chain; cd chain
+csplit -s -z -f c -b %d.pem ../debian.pem /BEGIN/ '{*}'
+```
+
+The `csplit` command starts a new file at each line that contains `BEGIN`. The new files are called `c0.pem`, `c1.pem` and `c2.pem`. Now print the owner and the authority of each certificate:
+
+```console
+learner@desk:~/chain$ for f in c*; do openssl x509 -in $f -noout -subject -issuer; done
+subject=CN=www.debian.org
+issuer=C=US, O=Let's Encrypt, CN=YR1
+subject=C=US, O=Let's Encrypt, CN=YR1
+issuer=C=US, O=ISRG, CN=Root YR
+subject=C=US, O=ISRG, CN=Root YR
+issuer=C=US, O=Internet Security Research Group, CN=ISRG Root X1
+```
+
+Look at the names after `CN=`. Each certificate was signed by the owner of the next one:
+
+1. `www.debian.org` was signed by YR1.
+2. YR1 was signed by Root YR.
+3. Root YR was signed by ISRG Root X1.
+
+This is called a <Term def="A row of certificates. Each of them was signed with the key of the next one. The last one belongs to an authority that the client already trusts.">chain</Term> of certificates. The certificate of ISRG Root X1 is not in the file. But desk already has it, because it belongs to a list of authorities that desk trusts. An authority at the end of a chain is called a **root**.
+
+</Step>
+
+<Step>
+
+## Checking the chain
+
+`openssl verify` checks a certificate with the list of authorities on desk.
+
+<Quiz>
+
+First, you only give it the certificate of the website: `openssl verify c0.pem`. Will desk accept it?
+
+<Option feedback="desk trusts ISRG Root X1. But in this file, it only finds the name YR1, and it does not know who that is.">Yes, because desk trusts ISRG Root X1</Option>
+<Option feedback="The certificate is real, but desk does not know this yet. It is trying to find it out.">Yes, because it is the real certificate of Debian</Option>
+<Option correct>No, because desk does not know YR1</Option>
+
+<Explain>
+
+```console
+learner@desk:~/chain$ openssl verify c0.pem
+CN=www.debian.org
+error 20 at 0 depth lookup: unable to get local issuer certificate
+error c0.pem: verification failed
+```
+
+`issuer` is the authority that has signed the certificate. So this message means: I cannot find the certificate of the authority.
+
+</Explain>
+
+</Quiz>
+
+Now also give it the other certificates from the server. The option `-untrusted` says that desk should use them to build the chain, but that it should not trust them yet:
+
+```console
+learner@desk:~/chain$ openssl verify -show_chain -untrusted ../debian.pem c0.pem
+c0.pem: OK
+Chain:
+depth=0: CN=www.debian.org (untrusted)
+depth=1: C=US, O=Let's Encrypt, CN=YR1 (untrusted)
+depth=2: C=US, O=ISRG, CN=Root YR (untrusted)
+depth=3: C=US, O=Internet Security Research Group, CN=ISRG Root X1
+```
+
+desk has checked each signature with the key from the next certificate, until it reached an authority that it trusts.
+
+<Reveal label="What happens if you change the name in a certificate?">
+
+Everybody can download this certificate, so you can try to make one for `www.devian.org` from it:
+
+```console
+learner@desk:~/chain$ openssl x509 -in c0.pem -outform DER | sed 's/debian/devian/g' | openssl x509 -inform DER -out forged.pem
+learner@desk:~/chain$ openssl verify -untrusted ../debian.pem forged.pem
+CN=www.devian.org
+error 7 at 0 depth lookup: certificate signature failure
+[...]
+```
+
+The signature belongs to the complete contents of the certificate. If you change a single letter, it does not match any more. To make a new signature, you would need the private key of YR1.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## The four questions of a browser
+
+When a server sends its certificates, a browser asks four questions. If the answer to one of them is no, the browser does not open the page:
+
+1. Is the certificate for this name?
+2. Is it valid today?
+3. Are all signatures right?
+4. Does the chain end with an authority that I trust?
+
+In the picture below, you can change the situation. For example, you can choose another date, or remove one of the certificates. `openssl` on desk then checks the chain again, and you see its answer at the bottom.
+
+<Try>Change the settings so that two different questions are answered with no. Read the error message each time.</Try>
+
+<TlsChain source="debian" gate="breaks" />
+
+These messages help you when a website does not open:
+
+| Message | What you check |
+| --- | --- |
+| `certificate has expired` | the dates in the certificate, and the clock of your own computer |
+| `hostname mismatch` | the list of names in the certificate |
+| `certificate signature failure` | whether somebody has changed the certificate |
+| `unable to get local issuer certificate` | whether the server sends the complete chain, and whether you trust the root |
+
+<Reveal label="Why does a page open in a browser, but not with curl?">
+
+If a server forgets to send the certificate of YR1, `curl` stops with an error. But the certificate of the website contains an address where this certificate can be downloaded. You can see it with `openssl x509 -in c0.pem -noout -ext authorityInfoAccess`. Some browsers download it from there, so they open the page. In this case, the server still has to be repaired.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Which authorities does desk trust?
+
+At the end of the chain, there is an authority that desk trusts. But why does desk trust it? The answer is simple: its certificate is stored on desk. The package `ca-certificates` has installed a list of such roots in the directory `/etc/ssl/certs`. The list comes from Mozilla, the organisation behind Firefox. The description of the package says who is responsible for it:
+
+```console
+learner@desk:~/chain$ dpkg -s ca-certificates | tail -n 3
+ have in any way been audited for trustworthiness or RFC 3647 compliance.
+ Full responsibility to assess them belongs to the local system
+ administrator.
+```
+
+<MachineAnswer compute="authorities" hint="Each root has a file that ends with .pem. Count these files with ls /etc/ssl/certs/*.pem | wc -l." explain="In the same directory, there are also links with short names that end with .0. `openssl` uses them to find a root quickly. And the file `ca-certificates.crt` contains all roots together.">
+
+How many authorities does desk trust? Count the files that end with `.pem` in `/etc/ssl/certs`.
+
+</MachineAnswer>
+
+Each of these authorities can create a certificate for any name, also for your bank. So it is dangerous if only one of them makes a mistake.
+
+This has happened. In July 2011, an attacker broke into DigiNotar, an authority in the Netherlands, and created a certificate for Google. It was used in Iran to read the mail of people who used Gmail. The browser Chrome noticed it, because it contained a list of the real keys of Google. At the end of August, all important browsers and operating systems removed DigiNotar from their lists, and in September the company was bankrupt. {/* F-A84 */}
+
+<Reveal label="How are the authorities controlled today?">
+
+After the attack on DigiNotar, people began to work on public logs. Today, each new certificate is written into such logs, and everybody can search them. So the owner of a name can find out whether somebody else has received a certificate for it. The certificate contains a confirmation from each log:
+
+```console
+learner@desk:~/chain$ openssl x509 -in c0.pem -noout -ext ct_precert_scts | grep 'Timestamp :'
+        Timestamp : Nov 30 01:14:37.813 2026 GMT
+        Timestamp : Nov 30 01:14:37.938 2026 GMT
+```
+
+Chrome has required this for all new certificates since April 2018, and Firefox on the desktop since February 2025. {/* F-A87 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## How a TLS connection begins
+
+A certificate alone does not prove anything. You have the certificate of Debian in your home directory too, but you are not Debian. So a server also has to show that it has the **private key** that belongs to the certificate.
+
+This happens at the beginning of each connection, in the TLS handshake. The video shows it for gull, with the certificate that you create in the next lesson. While you watch, look for the answers to these questions:
+
+1. How do the two computers agree on a secret key?
+2. From which message on is everything encrypted?
+3. How does gull prove that it has the private key?
+
+<Video src="/media/video/linux-tls-handshake.mp4" poster="/media/video/linux-tls-handshake.jpg" caption="desk opens a connection to gull with TLS 1.3. The video is silent and takes 104 seconds." label="desk sends ClientHello with the name gull.station.internal and its key share, readable for a stranger on the way. gull answers with ServerHello and its own key share. Each side works out the same secret from its private part and both shares, and from here on everything is encrypted. gull sends its certificate, a signature over the handshake so far, and Finished. desk checks the certificate with the key of Station CA, the name, the date, and then gull's signature with the public key on the certificate. It sends Finished and the request. The stranger sees both addresses, the name, sizes and times. TLS 1.2 needed two round trips before the first request, TLS 1.3 needs one." />
+
+<Reveal label="The answers">
+
+1. Each computer sends a public part, which is called a key share. From the two public parts and its own private part, each computer calculates the same secret key. The key itself is never sent.
+2. Everything after the message `ServerHello` is encrypted. {/* F-A30 */} So the certificate is encrypted too.
+3. gull signs all messages of this handshake with its private key. desk checks this signature with the public key from the certificate.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Why the attacker fails now
+
+<Quiz>
+
+Think of the attacker from the first step again. This time, the attacker connects to gull, receives the certificate and the signature of gull, and sends both to desk. What happens?
+
+<Option feedback="The certificate is the real one from gull, with the right name in it. So desk accepts it.">desk notices that the certificate is wrong</Option>
+<Option correct>desk notices that the signature is wrong</Option>
+<Option feedback="Both are real. But remember what gull has signed: the messages of its handshake with the attacker.">desk does not notice anything</Option>
+
+<Explain>
+
+gull has signed the messages of its handshake with the attacker. The handshake between the attacker and desk contains other key shares, so the signature does not match it. To create the right signature, the attacker would need the private key of gull.
+
+The attacker could also pass on all messages without a change. Then the signature would be right. But in this case, the attacker does not know the secret key, and cannot read anything.
+
+</Explain>
+
+</Quiz>
+
+So the certificate and the signature have different tasks. The certificate says: "This public key belongs to gull." The signature says: "The computer at the other end has the private key."
+
+<Reveal label="What if somebody steals the private key one day?">
+
+An attacker could record all connections today, and steal the private key of gull next year. But this does not help them to read the old connections. The private key of gull is only used for signatures. The secret keys were calculated from private parts that both computers delete after the connection. This is called forward secrecy.
+
+One day, a quantum computer may be able to calculate the secret key from the two key shares. So in the video, the handshake uses the method `X25519MLKEM768`. Its second half is made to resist such computers, as you know it from SSH. {/* F-A76 */}
+
+</Reveal>
+
+<Reveal label="What is the difference between SSL and TLS?">
+
+SSL is the old name, and you still find it in `openssl` and in `/etc/ssl`. SSL 3.0 is from 1996, TLS 1.0 from 1999, TLS 1.2 from 2008 and TLS 1.3 from 2018. {/* F-A30 */} Only the last two should still be used, and `openssl` on desk refuses all older ones.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What HTTPS protects, and what it does not
+
+<Sort
+  buckets={["Other people can see it", "Only the browser and the server"]}
+  items={[
+    { text: "The two IP addresses", bucket: "Other people can see it" },
+    { text: "The path /security/", bucket: "Only the browser and the server" },
+    { text: "The name www.debian.org", bucket: "Other people can see it" },
+    { text: "The text of the page", bucket: "Only the browser and the server" },
+    { text: "A cookie", bucket: "Only the browser and the server" },
+    { text: "How much data was sent, and when", bucket: "Other people can see it" },
+  ]}
+  explain="The name is in the first message of the handshake, before there is a secret key. The server needs it there, because it may have several websites with different certificates. The addresses, the sizes and the times belong to IP and TCP, so TLS cannot hide them."
+>
+
+Somebody opens `https://www.debian.org/security/`, and somebody else on the way records all packets. Who can see these things?
+
+</Sort>
+
+When a browser shows the page with a closed lock, you know that you are connected to the server with this name, and that nobody on the way can read or change the data.
+
+But the lock does not tell you whether you can trust the owner of the website. The authority has only confirmed the name. If a criminal registers a name that looks like the name of your bank, they can get a valid certificate for it. So always read the name carefully.
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Quiz>
+
+Somebody copies two files from a web server: the certificate and the private key. What is the problem?
+
+<Option feedback="The server sends the certificate to every visitor, so it is not secret at all.">The certificate, because it is secret</Option>
+<Option correct>The private key, because now this person can pretend to be the server</Option>
+<Option feedback="The certificate stays valid, and nobody has to sign it again. With the private key, the thief can use it.">There is no problem, because only the authority can use these files</Option>
+
+<Explain>
+
+With the private key, the thief can create the right signatures. This works until the certificate expires, and this is one reason why certificates are only valid for a short time. The one of Debian is valid for 90 days.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Encryption only helps if you know who is at the other end. A certificate confirms that a public key belongs to a name.
+- A browser checks four things: the name, the date, the signatures, and the authority at the end of the chain.
+- The server has to send all certificates of the chain except the root. The roots are stored on your own computer.
+- In the handshake, the server proves with a signature that it has the private key.
+- `openssl x509 -in FILE -noout -subject -issuer -dates` shows what is in a certificate.
+
+</Recap>
+
+gull does not have a certificate yet. Its name ends with `.internal`, and names with this ending only exist in private networks. {/* F-A35 */} So a public authority cannot confirm it. In <See item="web-and-tls/https" />, you create your own authority for the station.
+
+</Step>
+
+</Lesson>

@@ -1,0 +1,353 @@
+import { GaleLine } from "./gale-line";
+
+<Lesson machine>
+
+<Step>
+
+In this project you write a small program that is really useful for the weather station. It reads a whole directory of daily files and prints a report: how many readings there are, how strong the wind was, when there was a gale, and whether any readings are missing.
+
+You already know all the parts. In the last lesson you used `awk` to find the highest value and to find a gap. Now you put these parts together in one file, so that you and other people can use the program again and again.
+
+This is what the finished program prints for a small test directory with four lines:
+
+<AnnotatedOutput
+  prompt="learner@gull:~/report$"
+  command="./make-report.sh small"
+  output={`«days:days» 1
+«readings:readings» 3
+«gust:gust» 34.4 2026-12-08T13:01:50Z
+«gap:gap» 2026-12-08T12:58:50Z 2026-12-08T13:00:20Z 90
+[...]
+«gale:gale» 2026-12-08T12:58:50Z 2026-12-08T13:01:50Z 180
+«bad:bad» 2026-12-08.csv 4`}
+  parts={{
+    days: { label: "days", note: "The number of daily files." },
+    readings: { label: "readings", note: "The number of readings in all files." },
+    gust: { label: "gust", note: "The strongest gust in knots, and the time when it was measured." },
+    gap: { label: "gap", note: "Readings are missing here. You see the last time before the gap, the first time after it, and the number of seconds between them." },
+    gale: { label: "gale", note: "A gale. You see its first and its last reading, and how many seconds it lasted." },
+    bad: { label: "bad", note: "A line that is not a complete reading, with the name of the file and the number of the line." },
+  }}
+/>
+
+You build this program in three stages, and you can check your work after each of them. At the end you run it on the real data. The report finds something there that nobody at the station has noticed yet.
+
+</Step>
+
+<Step>
+
+## Make a small test directory
+
+When you write a program, test it first with a small example for which you know the right answer. If you started with 250,000 readings, you could not see whether the result is right.
+
+<Try>Create a directory with one very short daily file. It contains the first three `gale` readings of 8 December and one line that is cut off in the middle.</Try>
+
+```bash
+mkdir -p ~/report/small
+cd ~/report
+F=/var/lib/station/readings/2026-12-08.csv
+grep -m 3 gale $F > small/2026-12-08.csv
+echo '2026-12-08T13:02:00Z,25' >> small/2026-12-08.csv
+```
+
+The third line gives the long path a short name, so that you do not have to type it in the fourth line. The chapter about Bash explains this in detail.
+
+```console
+learner@gull:~/report$ cat small/2026-12-08.csv
+2026-12-08T12:58:50Z,24.9,34.1,184,9.0,1006.9,2.8,gale
+2026-12-08T13:00:20Z,24.8,34.0,187,9.0,1006.8,2.8,gale
+2026-12-08T13:01:50Z,25.4,34.4,187,9.1,1006.7,2.8,gale
+2026-12-08T13:02:00Z,25
+```
+
+You can find the right answers with your own eyes here. There are three readings, the strongest gust is 34.4 knots, and there are 90 seconds between two readings.
+
+</Step>
+
+<Step>
+
+## The first version of the program
+
+A file with commands is called a script. You learn everything about scripts in <See item="bash/first-scripts" />. For now you need only the frame below.
+
+<Try>Open a new file with `nano make-report.sh`, and type or paste these lines. Save the file with `Ctrl+O` and Enter, and leave `nano` with `Ctrl+X`.</Try>
+
+```bash
+#!/bin/bash
+cd -- "$1" || exit
+awk -F, '
+$1 == "time" { next }
+NF != 8 { print "bad", FILENAME, FNR; next }
+
+{
+  n++
+}
+
+END {
+  print "days", ARGC - 1
+  print "readings", n
+}
+' *.csv
+```
+
+- The first line says that `bash` should run this file.
+- `"$1"` in the second line is the directory that you write after the name of the program. If the program cannot go there, it stops with `exit`.
+- `next` tells `awk` to continue with the next line of the data. So a header, which begins with `time`, is left out.
+- A complete reading has eight columns. If `NF` is not 8, the program prints `bad`, the name of the file and the number of the line.
+- `n++` counts the lines that are left.
+- `ARGC - 1` is the number of files that `awk` has received.
+
+A new file is not a program yet. The command `chmod +x` tells the system that this file may be run. The `./` in front of the name means "in this directory".
+
+```console
+learner@gull:~/report$ chmod +x make-report.sh
+learner@gull:~/report$ ./make-report.sh small
+bad 2026-12-08.csv 4
+days 1
+readings 3
+```
+
+</Step>
+
+<Step>
+
+## Stage 1: the strongest gust
+
+Now add the strongest gust. You know the idea from the last lesson: compare each gust with the highest one so far, and remember it if it is higher. This time you also have to remember when it was measured. If you want to do two things after `if`, put both between curly brackets, with a semicolon between them.
+
+<TaskCheck lab="totals">
+
+Open the file again with `nano make-report.sh` and add two things:
+
+1. In the part with `n++`: if the gust is higher than the highest one so far, remember the gust and the time.
+2. In the part after `END`: print the word `gust`, the highest gust and its time.
+
+Then run `./make-report.sh small`. The new line should be `gust 34.4 2026-12-08T13:01:50Z`.
+
+</TaskCheck>
+
+The check runs your program on a directory of its own, with other data. So it does not help to write the numbers into the program directly.
+
+<Hints>
+
+<Hint>The gust is `$3`, and the time is `$1`. You need two names for the two values that you remember, for example `top` and `when`.</Hint>
+
+<Hint>The first line that you need is `if ($3 > top) { top = $3; when = $1 }`. Write it after `n++`.</Hint>
+
+<Hint>
+
+After this change, the two parts look like this:
+
+```awk
+{
+  n++
+  if ($3 > top) { top = $3; when = $1 }
+}
+
+END {
+  print "days", ARGC - 1
+  print "readings", n
+  print "gust", top, when
+}
+```
+
+</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Stage 2: gaps between the readings
+
+The station stores a reading every ten seconds. If there are more than 60 seconds between two readings, the report should say so. This is the part that finds a gap, almost as you know it from the last lesson:
+
+```awk
+{
+  t = $1
+  gsub(/[-T:Z]/, " ", t)
+  now = mktime(t)
+  if (last && now - last > 60)
+    print "gap", before, $1, now - last
+  last = now
+  before = $1
+}
+```
+
+`now` is the time of this reading in seconds, and `last` is the time of the reading before it. `before` contains the same time as `last`, but as a text that you can print.
+
+<TaskCheck lab="gaps">
+
+Add this part to your program, between the part with `n++` and the part with `END`. Then test it with `./make-report.sh small`. You should see two lines that begin with `gap`, both with 90 seconds.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>The order of the parts is important, because `awk` runs them from top to bottom for each line. The new part has to stand after the line with `NF != 8`. Otherwise it would also look at the lines that are not complete.</Hint>
+
+<Hint>If `awk` prints `syntax error`, count the curly brackets. Each `{` needs a `}`. The number in the message is the line of the `awk` program where it noticed the problem, and the mistake is often one line before.</Hint>
+
+<Hint>Copy the whole block above, open the file with `nano make-report.sh`, move the cursor to the empty line above `END`, and paste the block there. Save the file and run the test.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Which readings belong to the same gale
+
+In a storm, the wind does not blow with the same strength all the time. For a few minutes it is weaker, and then it comes back. It would not make sense to count this as two gales. So we need a rule that says when a gale is over. Ours is: a gale is over when there has been no `gale` reading for 30 minutes.
+
+<GaleLine />
+
+<Quiz>
+
+A program compares each `gale` reading with the reading directly before it, and starts a new gale if there are 30 minutes between them. The station stores a reading every ten seconds. What is wrong with this program?
+
+<Option feedback="It finds the first reading of the first gale. The problem comes later, when the wind gets weaker.">It never finds the beginning of a gale</Option>
+<Option correct>It never finds the end of a gale</Option>
+<Option feedback="The opposite happens. The difference between two readings is nearly always ten seconds, which is much less than 30 minutes.">It starts a new gale with every reading</Option>
+
+<Explain>
+
+The reading directly before is usually only ten seconds old, even if its status is `ok`. So the program would think that the gale is still going on. You have to compare each `gale` reading with the last **`gale`** reading, and leave out the others.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Stage 3: gales
+
+For each gale, the program has to remember four values: the first and the last time as text, for printing, and the same two times in seconds, for calculating. When it sees a `gale` reading, there are two questions:
+
+1. Has it been 30 minutes or more since the last `gale` reading? Then the old gale is over. Print it and forget it.
+2. Is there no gale at the moment? Then this reading is the beginning of a new one.
+
+After that, the reading is in any case the last one of the gale so far.
+
+```awk
+$8 == "gale" {
+  if (until && now - stop >= 1800) {
+    print "gale", from, until, stop - start
+    until = ""
+  }
+  if (until == "") {
+    from = $1
+    start = now
+  }
+  until = $1
+  stop = now
+}
+```
+
+This part prints a gale only when the **next** gale begins. So something is still missing: who prints the last one?
+
+<TaskCheck lab="gales">
+
+1. Add this part after the part that finds the gaps.
+2. Add one line to the part after `END`, which prints the last gale if there is one.
+
+For the test directory, the report should contain the line `gale 2026-12-08T12:58:50Z 2026-12-08T13:01:50Z 180`.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>When `awk` has read all the data, it runs the part after `END`. The values `from`, `until`, `start` and `stop` still contain the last gale at this moment.</Hint>
+
+<Hint>If there was no gale at all, `until` is empty, and the program should not print anything. So the line has to begin with `if (until)`.</Hint>
+
+<Hint>Write this line directly after `END {`: `if (until) print "gale", from, until, stop - start`. It is the same `print` as above.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## The report for the last month
+
+Your program is complete. Now use it for the real data. It needs about 25 seconds, because it calculates the time of more than 250,000 readings.
+
+<Try>Write the report into a file and look at it.</Try>
+
+```bash
+./make-report.sh /var/lib/station/readings > december.txt
+sort december.txt
+```
+
+You should recognise some of the lines: the strongest gust of 59.4 knots, the two storms on 8 December and in the night to 20 December, and the gap of three hours on 12 December.
+
+But there are more lines that begin with `gap`. Look at the days and at the times.
+
+<MachineAnswer compute="hour" hint="Run grep gap december.txt. In each line, the first time is the last reading before the gap. The hour is the number between the T and the first colon." explain="Since 26 December, about twenty minutes of readings are missing every night, and it always begins at 3 o'clock. Before 26 December this did not happen. Nobody at the station has noticed it, and your report has found it.">
+
+There are four gaps of about twenty minutes. At which hour do all of them begin?
+
+</MachineAnswer>
+
+<Reveal label="Making the program faster">
+
+Most of the time is spent in `gsub` and `mktime`, which run for every single reading. But the date and the hour are the same for 360 readings in a row. If you calculate them only when the hour changes, and add the minutes and the seconds yourself, the program needs less than half of the time:
+
+```awk
+{
+  if (substr($1, 1, 13) != hour) {
+    hour = substr($1, 1, 13)
+    t = hour " 00 00"
+    gsub(/[-T]/, " ", t)
+    base = mktime(t)
+  }
+  now = base + substr($1, 15, 2) * 60 + substr($1, 18, 2)
+  [...]
+}
+```
+
+You can put this in the place of the three lines that calculate `now`.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What to do with such a finding
+
+<Quiz>
+
+You know now that readings are missing every night after 3 o'clock, since 26 December. What is the best next step?
+
+<Option correct>Find out what else happens on the server at 3 o'clock at night, and what was changed on 25 or 26 December</Option>
+<Option feedback="This might hide the problem for some time, but you do not know the cause. If the server does something heavy every night, the next sensor would have the same gaps.">Replace the sensor, because it does not work at night any more</Option>
+<Option feedback="The missing values were never measured. If you invent them, nobody can trust the data any more.">Fill the gaps with the values from the evening before</Option>
+
+<Explain>
+
+A problem that begins at the same time every night usually has a cause that also runs at the same time every night. Computers do many jobs at night by themselves, for example backups. You will learn where to look for them in the chapters about services and logs, and then you will come back to these gaps.
+
+</Explain>
+
+</Quiz>
+
+<Recap>
+
+- Test a program first with a small example for which you know the answer.
+- `awk` runs its parts from top to bottom for every line. `next` continues with the next line, and `END` runs once at the end.
+- For a gap, compare each reading with the reading before it. For a gale, compare each `gale` reading with the last `gale` reading.
+- Remember to print the last group in the part after `END`.
+- A report with the times of a problem is the first step to finding its cause.
+
+</Recap>
+
+You have finished the chapter about text. With `grep`, `sort`, `sed`, `awk` and the pipe you can answer almost any question about a log or a table, on every Linux system in the world.
+
+</Step>
+
+</Lesson>

@@ -1,0 +1,399 @@
+import { Middle } from "./middle";
+
+<Lesson machine>
+
+<Step>
+
+So far, you have used a separate terminal on each of your two computers. In real life, a server usually stands in a locked room or in a data centre, and nobody sits in front of it. Administrators stay at their own computer and log in to the server over the network. From now on, you do this too: you work on desk, and you log in to gull from there.
+
+The program for this is called `ssh`, which stands for <Term def="Secure Shell. With SSH, you log in to another computer over the network, and the connection is encrypted.">Secure Shell</Term>. It opens a shell on another computer, so everything that you type is executed there.
+
+In <See item="networking/tcpdump" />, you saw that HTTP sends its data in a form that everybody on the way can read. Older programs for logging in, such as `telnet`, did the same with passwords. In 1995, somebody collected such passwords in the network of a university in Helsinki. After this attack, Tatu Ylönen, a researcher there, wrote SSH. {/* F-A12 */}
+
+Go to **desk** and run `ssh gull`. Do not answer the question yet:
+
+```console
+learner@desk:~$ ssh gull
+The authenticity of host 'gull (10.20.0.2)' can't be established.
+ED25519 key fingerprint is SHA256:fCkNwX8k[...].
+This key is not known by any other names.
+Are you sure you want to continue connecting (yes/no/[fingerprint])? 
+```
+
+(If you do not see this question, but `learner@gull's password:`, you have done this lesson before. Then press `Ctrl+C`, run `ssh-keygen -R gull`, and try again.)
+
+<Quiz>
+
+Most people type `yes` here without thinking about it. What do they confirm with this answer?
+
+<Option feedback="Many people understand the question in this way. But you have already said that you want to connect, when you typed the command. The question is about something else.">I still want to connect to gull</Option>
+<Option correct>The computer that has answered is really gull, and I have checked this</Option>
+<Option feedback="The connection is always encrypted before desk sends a password. ssh does not ask you about this.">My password may be sent without encryption</Option>
+
+<Explain>
+
+Look at the word "authenticity" in the first line. It means: is this computer really the one that it claims to be? Some computer has answered at the address 10.20.0.2, but desk cannot know whether it is gull. So it asks you.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Why does SSH use port 22, and who writes the program today?">
+
+Ylönen wanted SSH to replace `telnet`, which uses port 23, and `ftp`, which uses port 21. Port 22 was free. He asked for it in July 1995, and he got it. {/* F-A13 */}
+
+The later versions of his program had more and more restrictive licences. So in 1999, developers of the operating system OpenBSD took an old version that was still free, and continued to work on it. {/* F-A75 */} The result is called OpenSSH, and its first version was published on 1 December 1999. {/* F-A14 */} It runs on desk, on gull, and on almost every other Linux computer.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Every SSH server has its own key
+
+First, answer the question on desk with `no`. Then `ssh` ends without connecting:
+
+```console
+Are you sure you want to continue connecting (yes/no/[fingerprint])? no
+Host key verification failed.
+```
+
+The message mentions a <Term def="The key pair of an SSH server. The private key stays on the server. The server shows the public key to every computer that connects.">host key</Term>. When SSH was installed on gull, it created a pair of keys. The **private key** is in a file that only root on gull can read. The **public key** is not a secret, and gull shows it to every computer that connects. Later in this lesson, you will see how gull proves that it has the private key too.
+
+A public key is long. To compare two keys, people use a short checksum of the key, which is called its <Term def="A short checksum of a public key. Two different keys have different fingerprints.">fingerprint</Term>. desk has shown you the fingerprint of the key that it has received. But another computer could have sent this key. So you have to ask gull itself, and not over the network. Here, you can do this, because you also have a terminal directly on gull:
+
+<CommandParts
+  parts={[
+    { text: "ssh-keygen", label: "Command", note: "A program that creates keys and shows information about them." },
+    { text: "-l", label: "Show", note: "Print the fingerprint of a key, and do not create a new key." },
+    { text: "-f", label: "File", note: "`f` stands for file. The name of the file with the key comes after it." },
+    { text: "/etc/ssh/ssh_host_ed25519_key.pub", label: "Public key", note: "The file with the public host key of gull. `ed25519` is the kind of key." },
+  ]}
+/>
+
+<MachineAnswer compute="fingerprint" kind="text" exact hint="Check that the prompt is learner@gull. The fingerprint is the long part of the line that begins with SHA256." explain="Compare it with the fingerprint that desk has shown you. They are the same, so the computer that has answered desk was really gull.">
+
+Go to **gull**, and run this command. Which fingerprint does it print? Mark it in the terminal and copy it, because you also need it in the next step.
+
+</MachineAnswer>
+
+For a server in a data centre, the provider often shows the fingerprint on its web page. You can also ask the person who installed the server. <See item="ssh/ssh-certificates" start /> shows you a third way.
+
+</Step>
+
+<Step>
+
+## Log in for the first time
+
+Now connect from **desk** again. When `ssh` asks its question, paste the fingerprint instead of typing `yes`. Then `ssh` compares the two fingerprints for you, and it only continues if they are exactly the same. (If you cannot paste on your device, compare them yourself, and type `yes`.)
+
+After this, `ssh` asks for the password of your account on gull. It is `gull-lab`, and you do not see anything while you type it:
+
+```console
+learner@desk:~$ ssh gull
+[...]
+Are you sure you want to continue connecting (yes/no/[fingerprint])? SHA256:fCkNwX8k[...]
+Warning: Permanently added 'gull' (ED25519) to the list of known hosts.
+learner@gull's password: 
+learner@gull:~$ exit
+logout
+Connection to gull closed.
+learner@desk:~$ 
+```
+
+Look at the prompt after the password. It says `learner@gull`, although you are still in the terminal of desk. The shell now runs on gull, and gull executes your commands. The command `exit` ends this shell, and then you are back on desk.
+
+The login takes a few seconds here, because the computers in this page are slow. On real computers, it takes only a moment.
+
+desk has stored the public key of gull in the file `~/.ssh/known_hosts`. At every login, it compares the key of gull with this file, so it does not have to ask you again. With `-F`, which stands for find, you can look for gull in this file:
+
+```console
+learner@desk:~$ ssh-keygen -l -F gull
+# Host gull found: line 1 
+gull ED25519 SHA256:fCkNwX8k[...]
+[...]
+```
+
+<Reveal label="What does the file known_hosts look like?">
+
+```console
+learner@desk:~$ cut -c 1-60 ~/.ssh/known_hosts
+|1|K0nF/kGqsF5g26YXp8RglhqZnI8=|HI5GvClvFGsA/RVOPjeCFcgCHfI=
+|1|ywfXtzpCvB3ocS9Luv/9FaM1U/E=|vMHlhtkKi1077gw/cTyxOJyNl8Q=
+|1|h5CekTejjV99QhbDfrsHbzzt1UM=|XSu6k9rGIWU6X0keuStMxF2stjg=
+```
+
+You may have expected the name `gull` at the beginning of each line. Debian stores only a checksum of the name. If somebody steals this file, they do not get a list of your servers.
+
+There are three lines, because gull has three host keys of different kinds. After the login, gull has told desk about the other two.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What happens before you type the password
+
+Your password is encrypted on its way to gull. For this, both computers need the same secret. But at the beginning they do not have one, and they cannot send it to each other, because somebody could read it on the way. You can watch how they solve this problem.
+
+<Try>On desk, run `ssh gull` again and log in. Then read the messages in the picture from top to bottom. After which message can you not read the data any more?</Try>
+
+<WireView gate="ssh" />
+
+1. Both computers send the version of their program. In **`KEXINIT`**, they tell each other which methods of encryption they know. (`KEX` stands for key exchange.)
+2. Each computer invents a secret number and keeps it. In **`KEX_ECDH_INIT`** and **`KEX_ECDH_REPLY`**, they only exchange values that are calculated from these numbers. From its own number and the value of the other side, each computer calculates the same secret. Somebody who reads both values cannot do this.
+3. In its reply, gull also sends a <Term def="A value that only the owner of a private key can calculate. Everybody who has the public key can check it.">signature</Term>, which it has made with its private host key. desk checks it with the public key. So desk knows that it shares the secret with gull.
+4. After **`NEWKEYS`**, everything is encrypted. The picture only says `sealed bytes`.
+
+Only now does desk send your user name and your password.
+
+<Reveal label="How to see more details with ssh -v">
+
+With the option `-v`, `ssh` prints about eighty lines about what it is doing. These are three of them:
+
+```console
+learner@desk:~$ ssh -v gull 2>&1 | grep -E 'kex: (algo|host)|continue'
+debug1: kex: algorithm: mlkem768x25519-sha256
+debug1: kex: host key algorithm: ssh-ed25519
+debug1: Authentications that can continue: publickey,password
+learner@gull's password: 
+```
+
+`Ctrl+C` ends the command.
+
+The first line contains the method for the common secret. Why is there a new method? Somebody could record your encrypted data today, and decrypt it in many years with a quantum computer. OpenSSH 9.0, from April 2022, was the first version that used a method against this by default. Since version 10.0, from April 2025, it is the method that you see here. {/* F-A76 */}
+
+The last line says how you can prove to gull who you are: with a key (`publickey`) or with a password. In <See item="security/ssh-hardening" />, you will turn the password off.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## What an attacker between the computers can do
+
+An attacker who only reads the packets on the way cannot do anything with them. But suppose that the attacker controls a router between desk and gull. Then they can also stop the packets of desk and answer them, as if they were gull. This is called a <Term def="An attack in which a computer between two others answers one or both of them in the name of the other.">man-in-the-middle attack</Term>.
+
+In this picture, you are the attacker. You choose how the user logs in on desk, and what you do with the packets. (In the third login, the user has a key instead of a password. You will create such a key in the next lesson.)
+
+<Try>Find a way to get the password of the user. Then try the same attack when the host key of gull is already in `known_hosts`.</Try>
+
+<Middle />
+
+So encryption alone is not enough. It hides your data from everybody except the computer at the other end, but this computer may belong to the attacker. Only the host key tells you that it is gull. And at the first login, you are the only one who can check this key.
+
+</Step>
+
+<Step>
+
+## When the host key of a server has changed
+
+At every login, desk compares the host key of gull with the key in `known_hosts`. If they are different, `ssh` refuses to connect. This output comes from a test in which gull had received a new host key:
+
+```console
+learner@desk:~$ ssh gull
+[...]
+@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @
+[...]
+Someone could be eavesdropping on you right now (man-in-the-middle attack)!
+It is also possible that a host key has just been changed.
+[...]
+  remove with:
+  ssh-keygen -f '/home/learner/.ssh/known_hosts' -R 'gull'
+[...]
+Host key verification failed.
+```
+
+The message mentions both possible reasons. Either there is an attacker between the two computers, or the server has a new host key. For example, a server creates new keys when somebody installs it again.
+
+<Quiz>
+
+You have used a server every day for a year. Today, you see this warning. What do you do?
+
+<Option feedback="Then ssh asks you about the new key, as at the first login. If you answer `yes` without checking, an attacker gets your password.">I run the command from the message, which deletes the old key, and connect again</Option>
+<Option feedback="A computer that has never connected to this server has no key to compare with. It cannot warn you, and only asks the question that you know from the first login.">I try it from another computer. If there is no warning, everything is all right</Option>
+<Option correct>I ask the person who looks after the server whether it has a new key, and compare the fingerprint</Option>
+
+<Explain>
+
+On desk, both reasons look the same, so you cannot find out there which one it is. You need another way: a phone call, or the terminal of the server itself. If the key is really new, delete the old one with `ssh-keygen -R`, connect again, and answer with the new fingerprint.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What you see on gull during a login
+
+Now look at a login from the other side. Log in to gull on **desk**, and stay logged in. Then go to the tab **gull**.
+
+On gull, a program called `sshd` waits for connections on port 22. The `d` stands for daemon. It writes every login into the journal. Look for this line there (the password for `sudo` is `gull-lab`):
+
+<AnnotatedOutput
+  command="sudo journalctl -u ssh -n 3 -o cat --no-pager"
+  output={`[...]
+Accepted «how:password» for «user:learner» from «ip:10.20.0.3» port «port:41262» [...]
+[...]`}
+  parts={{
+    how: { label: "Method", note: "How the user has proved who they are. After the next lesson, you will see `publickey` here." },
+    user: { label: "Account", note: "The account on gull to which the user has logged in." },
+    ip: { label: "From", note: "The address of the computer from which the login came. Here it is desk." },
+    port: { label: "Port", note: "The port on desk. If there are several logins from the same computer, you can tell them apart by this number." },
+  }}
+/>
+
+(`-n 3` prints the last three lines, and `-o cat` leaves out the time and the name of the computer.) If you ever suspect that a stranger has used your server, look for lines like this one first.
+
+You can also see the processes that belong to your login:
+
+```console
+learner@gull:~$ ps -o pid,user,args -C sshd-session
+  PID USER     COMMAND
+  716 root     sshd-session: learner [priv]
+  722 learner  sshd-session: learner@pts/0
+```
+
+The second process runs with your rights. It exchanges the data with desk, and it passes the data to your shell through the pseudo-terminal `pts/0`. The first process belongs to root, and it only does the few things that need more rights.
+
+<Reveal label="Why are there two processes?">
+
+While `ssh` is waiting for your password, the second process is a different one:
+
+```console
+learner@gull:~$ ps -o pid,user,args -C sshd-session,sshd-auth
+  PID USER     COMMAND
+  718 root     sshd-session: learner [priv]
+  719 sshd     sshd-auth: learner [net]
+```
+
+At this moment, `sshd` is talking to somebody who has not proved anything yet. This could be an attacker who has found a mistake in the program. For this reason, `sshd-auth` runs as the user `sshd`, which owns no files, and its root directory is an empty directory. An attacker who takes over this process cannot do much with it. If it needs to know whether the password is right, it has to ask the process of root. This is called privilege separation.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Run a single command on gull
+
+Leave gull with `exit`, so that you are on **desk** again. Often, you only need one piece of information from a server. Then you can write a command after the name of the computer. `ssh` logs in, runs this command on gull, prints its output on desk, and ends:
+
+```console
+learner@desk:~$ ssh gull uptime
+learner@gull's password: 
+ 14:00:21 up 1 min,  2 users,  load average: 1.83, 0.58, 0.20
+```
+
+For your shell on desk, `ssh` is a command like all others. You can send its output through a pipe, or write it into a file on desk with `>`. Its exit status is the exit status of the command on gull:
+
+```console
+learner@desk:~$ ssh gull 'exit 3'; echo $?
+learner@gull's password: 
+3
+```
+
+So a script on desk can find out whether a command on gull was successful. There is one special number: 255 means that `ssh` itself has failed, for example because it could not connect or log in.
+
+<MachineAnswer compute="free" unit="MB" tolerance={4} hint="The command `df -h /` shows how full the disk is. Write it after `ssh gull` on desk: `ssh gull 'df -h /'`. The free space is in the column Avail." explain="With `ssh gull 'df -h /'`, you got the answer without leaving desk. A script can do the same for a hundred servers, one after another. In chapter 16, you will use a program that works in this way.">
+
+How much space is still free on the root filesystem of gull? Find it out from desk, with a single command.
+
+</MachineAnswer>
+
+</Step>
+
+<Step>
+
+## Two shells read your command
+
+When you write a command after `ssh gull`, two shells read it. First, the shell on desk reads the whole line, as always. It replaces variables and patterns such as `*.csv`, and then it starts `ssh`. After this, `ssh` sends the rest of the line to gull, and there a second shell reads it again.
+
+<Quiz>
+
+In bash, the variable `HOSTNAME` contains the name of the computer on which the shell is running. What does this command print, if you run it on desk?
+
+```bash
+ssh gull echo $HOSTNAME
+```
+
+<Option feedback="The command echo really runs on gull. But at this time, the variable has already been replaced. Which shell reads the line first?">`gull`</Option>
+<Option correct>`desk`</Option>
+<Option feedback="Nothing in this line stops the shell on desk from replacing the variable. You would see this text only if both shells left it as it is.">`$HOSTNAME`</Option>
+
+<Explain>
+
+The shell on desk has replaced the variable before `ssh` started, so gull only received the command `echo desk`. If the shell on gull should do this, write the command in single quotes: `ssh gull 'echo $HOSTNAME'` prints `gull`. It is a good habit to always use single quotes here.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="What to do if sudo says that a terminal is required">
+
+For a single command, `ssh` does not create a pseudo-terminal on gull. But `sudo` needs one to ask for your password. The option `-t` tells `ssh` to create it:
+
+```console
+learner@desk:~$ ssh gull sudo id
+learner@gull's password: 
+sudo: a terminal is required to read the password; [...]
+sudo: a password is required
+learner@desk:~$ ssh -t gull sudo id
+learner@gull's password: 
+[sudo] password for learner: 
+uid=0(root) gid=0(root) groups=0(root)
+Connection to gull closed.
+```
+
+</Reveal>
+
+<Reveal label="What to do if a connection does not react any more">
+
+If the network is interrupted while you are logged in, nothing happens when you press a key. `Ctrl+C` does not help either, because `ssh` tries to send it to gull like every other key. Press Enter, then `~`, and then `.` (a dot). These keys are for `ssh` on desk itself, and they tell it to end the connection. With Enter, `~` and `?`, you get a list of all such keys.
+
+You can also let `ssh` notice this by itself. Write the line `ServerAliveInterval 15` into the file `~/.ssh/config`, which you will use in the next lesson. If nothing arrives from gull for 15 seconds, `ssh` asks whether gull is still there. After three questions without an answer, it ends.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## A login from beginning to end
+
+<Order
+  lines={[
+    "desk and gull calculate a common secret",
+    "gull proves with its host key that it is really gull",
+    "All data is encrypted from now on",
+    "desk sends your user name",
+    "You prove with your password who you are",
+    "gull starts a shell for you",
+  ]}
+  explain="First, gull proves to desk who it is. For this, it signs with its private host key, and desk checks the signature with the public key from `known_hosts`. Only then do you prove to gull who you are. So your password is always sent over an encrypted connection, and only to a computer that desk has checked."
+>
+
+You run `ssh gull` on desk. Put these steps in the right order.
+
+</Order>
+
+<Recap>
+
+- `ssh HOST` opens a shell on another computer. `exit` ends it.
+- A server proves with its host key who it is. At the first login, get the fingerprint in another way, and paste it as your answer.
+- If `ssh` warns you that the host key has changed, first find out the reason. Only then delete the old key with `ssh-keygen -R`.
+- `ssh HOST 'COMMAND'` runs one command on the other computer. You get its output and its exit status.
+- `sudo journalctl -u ssh` shows on the server who has logged in, and from where.
+
+</Recap>
+
+You had to type your password for every single login, and gull has received it each time. In <See item="ssh/ssh-keys" />, you will log in with a key instead. Then no secret has to leave desk any more.
+
+</Step>
+
+</Lesson>

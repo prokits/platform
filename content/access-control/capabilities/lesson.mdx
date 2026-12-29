@@ -1,0 +1,332 @@
+import { CapabilityField } from "./capability-field";
+
+<Lesson machine>
+
+<Step>
+
+In the entrance hall of the harbour office, there is an old display. It can do only one thing: it connects to port 17 of a server, and shows the line of text that it receives. A small new service on gull, `station-line`, should send it the newest reading. But the service does not start. This is the reason in the journal:
+
+<AnnotatedOutput
+  command="sudo journalctl -u station-line -n 3"
+  output={`[...] «prog:socat»[789] E «call:bind»(5, {AF=2
+0.0.0.0:«port:17»}, 16): «why:Permission denied»
+[...]`}
+  parts={{
+    prog: { label: "Program", note: "`station-line` is a short shell script. It starts `socat`, which waits for the connection." },
+    call: { label: "System call", note: "With `bind`, a program asks the kernel for a port." },
+    port: { label: "Port", note: "Port 17 is a real standard. It is called `qotd`, which stands for \"quote of the day\"." },
+    why: { label: "Answer", note: "The kernel has refused the request." },
+  }}
+/>
+
+You know from <See item="networking/ports-and-sockets" /> that the ports below 1024 are reserved for root. The service runs as the user `station`, because its unit contains the line `User=station`.
+
+<Quiz>
+
+Somebody suggests removing the line `User=station`. Then the service runs as root and gets its port. What is the disadvantage?
+
+<Option feedback="It does work. The kernel gives port 17 to root without any question.">It does not work, because port 17 is also forbidden for root</Option>
+<Option correct>If the program has a mistake, an attacker can do everything on gull</Option>
+<Option feedback="The speed does not depend on the user.">The service becomes slower</Option>
+
+<Explain>
+
+The service needs only one right of root, the right to use a low port. As root, it would get all of them: it could read every file, load modules into the kernel, and switch off the firewall. In this lesson, you learn how to give a program exactly the one right that it needs.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The 41 rights of root
+
+For a long time, Unix had only two kinds of users: root, who may do everything, and all the others. Since version 2.2, Linux divides the power of root into separate rights. They are called **capabilities**. The kernel of gull knows 41 of them. {/* F-L68 */}
+
+Each process has its own set of these rights. You find it in the file `status` of the process, as a number in which each bit stands for one right:
+
+<AnnotatedOutput
+  command="sudo grep Cap /proc/self/status"
+  output={`CapInh:	0000000000000000
+CapPrm:	000001ffffffffff
+«eff:CapEff»:	«all:000001ffffffffff»
+«bnd:CapBnd»:	000001ffffffffff
+CapAmb:	0000000000000000`}
+  parts={{
+    eff: { label: "Effective", note: "The rights that the process has at this moment. The kernel looks at this line." },
+    all: { label: "All 41", note: "Every bit is set. In your own shell, this number is 0." },
+    bnd: { label: "Bounding", note: "The limit. The process and the programs that it starts can never get a right that is not in this set." },
+  }}
+/>
+
+You need the other three lines later. The command `capsh` translates such a number into names. Try it with a smaller one:
+
+```console
+learner@gull:~$ sudo capsh --decode=0000000000000400
+0x0000000000000400=cap_net_bind_service
+```
+
+So if a program asks for port 17, the kernel does not ask "are you root?". It asks "do you have the right `cap_net_bind_service`?". Usually, only processes of root have it.
+
+</Step>
+
+<Step>
+
+## What is root without these rights?
+
+With the command `setpriv`, you can start a shell that belongs to root, but has lost all 41 rights. This is a good experiment, because it shows where the power of root comes from.
+
+<Try>Start the shell with `sudo setpriv --bounding-set -all --inh-caps -all bash`. Then try the commands from the next block. Leave the shell with `exit` at the end.</Try>
+
+The file `private.txt` is in your home directory, and only you may read it.
+
+```console
+root@gull:/home/learner# id -un
+root
+root@gull:/home/learner# cat private.txt
+cat: private.txt: Permission denied
+root@gull:/home/learner# mount -t tmpfs none /mnt
+mount: /mnt: permission denied.
+[...]
+root@gull:/home/learner# date -s 12:00
+date: cannot set date: Operation not permitted
+[...]
+root@gull:/home/learner# head -n 1 /etc/shadow
+root:!*:20824:0:99999:7:::
+```
+
+<Quiz>
+
+This root cannot read your file. Why can it still read `/etc/shadow`?
+
+<Option feedback="Only root and the group shadow may read this file. A normal user gets the message Permission denied.">Everybody may read `/etc/shadow`</Option>
+<Option correct>The file belongs to the user root, and its owner may read it</Option>
+<Option feedback="All 41 rights are gone. You can check this in the shell with: grep CapEff /proc/self/status">One of the rights is still there</Option>
+
+<Explain>
+
+root was always two things at once: the owner of nearly all system files, and the holder of the 41 rights. Without the rights, root is a normal user, for whom the normal permissions are valid. But this user owns the files in `/etc`. This is why it is not enough to take the rights away from a service. It should also run as another user.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Which rights do the services of gull have?
+
+Most services need only a few of these rights, and many of them have already given up the others. The picture shows the real values of the services on your gull.
+
+<Try>Choose a service. The blue rights are the ones that it has. Select a right to see what it allows. Then find out which single right `systemd-timesyncd` has, and why.</Try>
+
+<CapabilityField />
+
+The service `systemd-timesyncd` asks a server on the network for the time, and sets the clock of gull. For this, it needs one right of root. If an attacker finds a mistake in this program, they can set the wrong time. This is annoying, but they cannot read your files.
+
+</Step>
+
+<Step>
+
+## Some rights are nearly as strong as root
+
+The 41 rights have very different sizes. `cap_net_bind_service` is small and harmless. Others are so strong that a program can use them to get all the rest:
+
+| Right | Why it is dangerous |
+|---|---|
+| `cap_sys_admin` | It allows hundreds of different things. In 2012, somebody counted the places at which the kernel asks for a right. More than a third of them asked for this one. |
+| `cap_setuid` | The program can become any user, so it can also become root. |
+| `cap_sys_module` | A module in the kernel can do everything. |
+| `cap_dac_override` | The program can change every file, for example `/etc/shadow`. |
+
+{/* F-L68 */}
+
+So a service with `cap_sys_admin` is only a little safer than a service with all rights. The author of the count called it "the new root".
+
+<Quiz>
+
+A backup program should be able to read all files of all users, but it should not be able to change any of them. Which right does it need?
+
+<Option feedback="This right also allows writing. A mistake in the backup program could then destroy the files that it should protect.">`cap_dac_override`</Option>
+<Option correct>`cap_dac_read_search`</Option>
+<Option feedback="With this right, the program could give files to itself and then change them.">`cap_chown`</Option>
+
+<Explain>
+
+`cap_dac_read_search` allows reading every file and entering every directory, and nothing more. The backup service of gull from <See item="backups/scheduled-backups" /> has exactly this limit. But remember that reading everything is also a strong right: such a program can read all private keys.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Give a right to a service
+
+Look at how the authors of `systemd-timesyncd` have done it. Their unit contains three lines that belong together:
+
+```console
+learner@gull:~$ systemctl cat systemd-timesyncd | grep -E '^(User|Am|Capa)'
+AmbientCapabilities=CAP_SYS_TIME
+CapabilityBoundingSet=CAP_SYS_TIME
+User=systemd-timesync
+```
+
+| Line | What systemd does |
+|---|---|
+| `User=` | It starts the program as this user, so the program has no rights of root at first. |
+| `AmbientCapabilities=` | It gives this right to the program. The right also stays when the program starts another program, for example when a script starts `socat`. |
+| `CapabilityBoundingSet=` | It sets the limit. The program can never get a right that is not in this list, not even with a setuid program such as `sudo`. |
+
+<Quiz>
+
+You add only the line with `CapabilityBoundingSet=` and the right for low ports to the unit of `station-line`. You leave out the line with `AmbientCapabilities=`. What happens?
+
+<Option feedback="The bounding set is only a limit. It takes rights away, but it never gives one.">The service gets its port, because the right is in the list</Option>
+<Option correct>The service still fails, because it is allowed to get the right, but nobody gives it</Option>
+<Option feedback="The line is valid. It is useful, but it is not enough.">systemd refuses to read the unit</Option>
+
+<Explain>
+
+The bounding set says which rights are possible, and the ambient set gives them. For a service that does not run as root, you need both lines: the first one to make it work, and the second one to make it safe.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Give a right to a file
+
+There is a second way. A right can also be attached to a program file, and then everybody who runs this program gets the right. gull has one such file:
+
+```console
+learner@gull:~$ sudo getcap -r /usr/bin
+/usr/bin/ping cap_net_raw=ep
+```
+
+The letters `ep` mean that the right is permitted and also effective from the beginning. Older systems used the setuid bit for `ping`, so it had all the rights of root.
+
+You add such a right with `sudo setcap`, and remove it with `sudo setcap -r`. But be careful, because the right is valid for all users of the computer. This is what happens with a copy of `head`:
+
+```console
+learner@gull:~$ cp /usr/bin/head ~/head
+learner@gull:~$ sudo setcap cap_dac_read_search=ep ~/head
+learner@gull:~$ ~/head -n 1 /etc/shadow
+root:!*:20824:0:99999:7:::
+```
+
+Now every user who can run this file can read all files on gull.
+
+<Quiz>
+
+You run `sudo setcap cap_net_bind_service=ep /usr/local/bin/station-line`. This file is the shell script of the service. What happens at the next start?
+
+<Option feedback="For a script, the kernel starts the program in the first line, in this case /bin/sh. It takes the rights from this file, and not from the script.">The service gets its port</Option>
+<Option correct>The service still fails, because the kernel ignores rights that are attached to a script</Option>
+<Option feedback="The command prints no error, and the right is really stored with the file. It only has no effect.">`setcap` refuses to do this</Option>
+
+<Explain>
+
+The program that needs the port is `socat`. You could attach the right to this file, but then all users of gull could use every low port with `socat`. For a service, the lines in the unit are better, because the right belongs only to this one service.
+
+</Explain>
+
+</Quiz>
+
+Remove the copy again with `rm ~/head`. It is dangerous to leave such a file on a computer.
+
+</Step>
+
+<Step>
+
+## Give the display its reading
+
+Now repair the service `station-line`. You can change its unit with `sudo systemctl edit station-line`, as you did in <See item="systemd/service-sandboxing" />.
+
+You can test it with `nc -d 127.0.0.1 17`. The command `nc` connects to the port and prints what it receives, just like the display. The option `-d` tells `nc` not to read from the keyboard.
+
+<TaskCheck
+  check="line"
+  explain="The program has exactly one of the 41 rights, and it can never get another one. If somebody finds a mistake in it, the only thing that they win is a low port. For the real display, the firewall also needs a rule for port 17, as in the chapter about networks."
+>
+
+`station-line` answers on port 17 with the newest reading. It still runs as `station`, it has no other right of root and cannot get one, and it also starts after a restart of gull.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>You need the same three lines as in the unit of `systemd-timesyncd`. The line `User=station` is already there, and the right has another name.</Hint>
+<Hint>Run `sudo systemctl edit station-line`. Write `[Service]` between the two comments, and below it `AmbientCapabilities=CAP_NET_BIND_SERVICE` and `CapabilityBoundingSet=CAP_NET_BIND_SERVICE`.</Hint>
+<Hint>After you have saved the file, run `sudo systemctl enable --now station-line`. The option `--now` also starts the service. Then test it with `nc -d 127.0.0.1 17`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Four ways to a low port
+
+You will meet this problem again, because the web also uses low ports, 80 and 443. These are the usual solutions:
+
+- **Start as root, take the port, and then change to another user.** `nginx` and `sshd` do this. The program must do it carefully, and it is root for a short time.
+- **Give the service one capability**, as you have done with `station-line`. This works with every program.
+- **Let systemd take the port and give it to the program.** On Ubuntu, `ssh.socket` does this. The program does not need any right, but it must know how to receive the port.
+- **Lower the limit** with the kernel setting `net.ipv4.ip_unprivileged_port_start`. This is valid for all users of the computer.
+
+<Quiz>
+
+A new web application runs as the user `app`. It should be reachable on port 443, and nginx is already running on this server. What is the simplest safe solution?
+
+<Option feedback="This would work, but the port 443 is already used by nginx. Two programs cannot wait on the same port.">Give the application `cap_net_bind_service`</Option>
+<Option correct>Let the application use a high port, and let nginx pass on the requests</Option>
+<Option feedback="Then every user could take the port of a web server that is not running at the moment, and pretend to be this server.">Allow low ports for all users</Option>
+
+<Explain>
+
+This is what gull does with the API of the station: nginx takes port 443 and passes the requests to port 8080. The best right is the one that a program does not need.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="What do CapInh, CapPrm and CapAmb mean?">
+
+- `CapPrm` (permitted) contains the rights that the process may switch on. A careful program keeps a right here, and moves it to the effective set only for the moment in which it needs it.
+- `CapInh` (inheritable) is an older way to pass on rights to another program. It is rarely used.
+- `CapAmb` (ambient) was added in Linux 4.3, because the older way was difficult to use. These rights simply stay when a process starts another program. systemd uses this set. {/* F-L68 */}
+
+The manual page `man 7 capabilities` contains the exact rules, and a description of all 41 rights.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- The power of root consists of 41 separate rights, the capabilities. The line `CapEff` in `/proc/PID/status` shows what a process has.
+- Without them, root is a normal user, but this user still owns the system files. So a service should also run as another user.
+- `AmbientCapabilities=` gives a right to a service, and `CapabilityBoundingSet=` sets the limit.
+- A right that is attached to a file is valid for everybody who runs this file. `sudo getcap -r /` finds such files.
+- `cap_sys_admin`, `cap_setuid` and `cap_sys_module` are nearly as strong as root.
+
+</Recap>
+
+This lesson was about what a process may do. The next lesson asks an earlier question: how does Linux decide who you are?
+
+</Step>
+
+</Lesson>
