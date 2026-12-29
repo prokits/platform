@@ -83,7 +83,7 @@ export function readUse(text: string): Use | null {
   const waited = (what: string) => percent((stalled(b, what) - stalled(a, what)) / seconds);
   const waiting = (share: number): Pick<Answer, "value" | "words" | "out"> => ({
     value: `${share}%`,
-    words: share ? "of the time waiting" : "nobody waited",
+    words: share ? "of the time, work waited" : "no work waited",
     out: share >= 25,
   });
 
@@ -115,53 +115,53 @@ export function readUse(text: string): Use | null {
     cpu: {
       utilisation: {
         value: `${busy}%`, words: "busy", out: busy >= 90,
-        detail: `Programs ${percent((ticks[0] + ticks[1]) / all)}%, the kernel ${percent((ticks[2] + ticks[5] + ticks[6]) / all)}%, idle ${percent(ticks[3] / all)}%, idle and waiting for a disk ${percent(ticks[4] / all)}%.`,
+        detail: `In this second, the processor worked for programs for ${percent((ticks[0] + ticks[1]) / all)}% of the time and for the kernel for ${percent((ticks[2] + ticks[5] + ticks[6]) / all)}%. It had nothing to do for ${percent((ticks[3] + ticks[4]) / all)}%.${percent(ticks[4] / all) ? ` For ${percent(ticks[4] / all)}%, a process was waiting for a disk at the same time.` : ""}`,
       },
       saturation: {
         ...waiting(waited("cpu")),
-        detail: `At the end of the second ${running === 0 ? "nobody was" : `${count(running, "process was", "processes were")}`} running or ready to run. There is one processor.`,
+        detail: `At the end of this second, ${running === 0 ? "no process" : count(running, "process", "processes")} wanted the processor. gull has only one.`,
       },
-      errors: { value: `${cpuErrors}`, words: "in the kernel's log", out: cpuErrors > 0, detail: "Hardware errors that the kernel has reported since the start." },
+      errors: { value: `${cpuErrors}`, words: "in the kernel log", out: cpuErrors > 0, detail: "This is the number of hardware errors that the kernel has reported since the start." },
     },
     memory: {
       utilisation: {
         value: `${percent(1 - free / (total || 1))}%`, words: "in use", out: free / (total || 1) < 0.1,
-        detail: `Of ${Math.round(total / 1024)} MB, ${Math.round(free / 1024)} MB are available. The page cache counts as available.`,
+        detail: `gull has ${Math.round(total / 1024)} MB of memory, and programs can still get ${Math.round(free / 1024)} MB of it. The page cache is counted as free here.`,
       },
       saturation: {
         ...waiting(waited("memory")),
-        detail: swapped ? `${count(swapped, "page")} went to swap or came back in this second.` : "No page went to swap or came back in this second.",
+        detail: swapped ? `In this second, ${count(swapped, "page was", "pages were")} written to swap or read from it.` : "In this second, no page was written to swap or read from it.",
       },
       errors: {
         value: `${killed}`, words: killed === 1 ? "process killed" : "processes killed", out: killed > 0,
-        detail: "Processes that the kernel has killed since the start, because there was no memory left.",
+        detail: "This is the number of processes that the kernel has killed since the start because there was no memory left.",
       },
     },
     disk: {
       utilisation: {
         value: early ? "?" : `${percent(disk?.busy ?? 0)}%`, words: early ? "not known yet" : "busy", out: !early && (disk?.busy ?? 0) >= 0.9,
         detail: early
-          ? `The kernel of gull counts this only from five minutes after its start on. ${disk.name}: ${Math.round(disk.reads)} reads and ${Math.round(disk.writes)} writes.`
-          : disk ? `${disk.name}, the disk with the most to do: ${count(Math.round(disk.reads), "read")} and ${count(Math.round(disk.writes), "write")} in the second.` : "No disk.",
+          ? `The kernel of gull shows this value only five minutes after the start. In this second, ${disk.name} did ${count(Math.round(disk.reads), "read")} and ${count(Math.round(disk.writes), "write")}.`
+          : disk ? `This is the disk with the most work, ${disk.name}. In this second, it did ${count(Math.round(disk.reads), "read")} and ${count(Math.round(disk.writes), "write")}.` : "No disk.",
       },
       saturation: {
         ...waiting(waited("io")),
         detail: disk?.requests
-          ? `${disk.name} had ${disk.queue.toFixed(1)} requests on their way on average, and each took ${disk.each.toFixed(1)} ms with the queue.`
-          : "No request in this second.",
+          ? `On average, ${disk.queue.toFixed(1)} requests were waiting for ${disk.name}. Each of them took ${disk.each.toFixed(1)} ms, including the time in the queue.`
+          : "In this second, no process wanted to read or write.",
       },
-      errors: { value: `${diskErrors}`, words: "in the kernel's log", out: diskErrors > 0, detail: "Lines with I/O error that the kernel has written since the start." },
+      errors: { value: `${diskErrors}`, words: "in the kernel log", out: diskErrors > 0, detail: "This is the number of lines with the words I/O error that the kernel has written since the start." },
     },
     network: {
       utilisation: {
-        value: rate < 10 ? `${rate.toFixed(1)}` : `${Math.round(rate)}`, words: "kB a second", out: false,
-        detail: "Both directions together, without the loopback. How much that is depends on the card: this one does not say how fast it is.",
+        value: rate < 10 ? `${rate.toFixed(1)}` : `${Math.round(rate)}`, words: "kB per second", out: false,
+        detail: "Received and sent data together. Whether this is a lot depends on the network card. The card of gull does not say how fast it can be.",
       },
       saturation: {
         value: `${again}`, words: again === 1 ? "segment sent again" : "segments sent again", out: again > 0,
-        detail: "TCP sends a segment again when no answer comes: a queue on the way was full, or somebody throws packets away.",
+        detail: "TCP sends a segment again when no answer comes. This happens when a queue on the way is full and packets are lost.",
       },
-      errors: { value: `${sent.errors}`, words: "since the start", out: sent.errors > 0, detail: "Frames that arrived broken, or that the card or the kernel had to drop." },
+      errors: { value: `${sent.errors}`, words: "since the start", out: sent.errors > 0, detail: "This is the number of packets that arrived damaged, or that the card or the kernel had to throw away." },
     },
   };
 }

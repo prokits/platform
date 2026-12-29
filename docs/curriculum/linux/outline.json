@@ -1095,8 +1095,8 @@
         {
           "slug": "use-method",
           "title": "A method for performance: USE",
-          "summary": "Check every resource for utilisation, saturation and errors, with a first-minute checklist of standard tools.",
-          "minutes": 14,
+          "summary": "Find out why a computer is slow: ask the same three questions for every resource, and try it with three slow servers.",
+          "minutes": 18,
           "kind": "lesson",
           "hardware": false
         },

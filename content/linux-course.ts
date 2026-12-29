@@ -303,7 +303,7 @@ export const course: Course = {
       summary: "Investigate slowness with a method instead of guesses: utilisation, saturation and errors for each resource, the CPU scheduler, disk I/O, and profiling with perf.",
       outcome: "After this chapter you can find the resource that limits a system with the USE method, read scheduler, memory and disk statistics, and profile a program with perf.",
       lessons: [
-        { slug: "use-method", title: "A method for performance: USE", summary: "Check every resource for utilisation, saturation and errors, with a first-minute checklist of standard tools.", minutes: 14 },
+        { slug: "use-method", title: "A method for performance: USE", summary: "Find out why a computer is slow: ask the same three questions for every resource, and try it with three slow servers.", minutes: 18 },
         { slug: "cpu-and-scheduling", title: "CPU and the scheduler", summary: "Find what is using the CPU, read run queues and context switches, and change priorities and CPU affinity.", minutes: 14, kind: "lab" },
         { slug: "disk-io", title: "Disk I/O", summary: "Measure disk latency and saturation with iostat and pidstat, and find which process is doing the I/O.", minutes: 14, kind: "lab" },
         { slug: "perf", title: "Profiling with perf", summary: "Count events and sample a busy program with perf, and read where its time goes.", minutes: 15, kind: "lab" },

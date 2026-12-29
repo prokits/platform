@@ -24,24 +24,24 @@ const questions: { id: Question; name: string }[] = [
 /** What to type for the same answer, and where to look in what comes back. */
 const commands: Record<Resource, Record<Question, [command: string, look: string]>> = {
   cpu: {
-    utilisation: ["vmstat 1 2", "us and sy in the last line. The line above it is the average since the start."],
-    saturation: ["cat /proc/pressure/cpu", "avg10: the last ten seconds. In vmstat it is r, which must not stay above the number of processors."],
-    errors: ["sudo dmesg | grep -i 'hardware error'", "Nothing, on a healthy machine."],
+    utilisation: ["vmstat 1 2", "The columns us and sy in the last line. Add them up. The line above is the average since the start."],
+    saturation: ["cat /proc/pressure/cpu", "The value avg10 in the line some. It is the part of the last ten seconds in which at least one process had to wait."],
+    errors: ["sudo dmesg | grep -i 'hardware error'", "On a healthy computer, this command prints nothing."],
   },
   memory: {
-    utilisation: ["free -m", "available, not free."],
-    saturation: ["cat /proc/pressure/memory", "avg10. In vmstat it is si and so, pages from swap and to swap."],
-    errors: ["sudo journalctl -k -g 'out of memory'", "Which process the kernel has killed, and when."],
+    utilisation: ["free -m", "The column available. The column free is not important, because the page cache is not counted there."],
+    saturation: ["cat /proc/pressure/memory", "The value avg10 in the line some. In vmstat, the columns si and so show how much is read from swap and written to it."],
+    errors: ["sudo journalctl -k -g 'out of memory'", "A line for each process that the kernel has killed, with its name and the time."],
   },
   disk: {
-    utilisation: ["iostat -dxy 1 1", "%util, the last column."],
-    saturation: ["iostat -dxy 1 1", "aqu-sz, how many requests were on their way, and r_await, how long each took. cat /proc/pressure/io says how long programs waited."],
-    errors: ["sudo journalctl -k -g 'I/O error'", "The name of the disk, and the sector."],
+    utilisation: ["iostat -dxy 1 1", "The last column, %util. It is the part of the time in which the disk was busy."],
+    saturation: ["iostat -dxy 1 1", "The column aqu-sz shows how many requests were in the queue, and r_await shows how many milliseconds a read took."],
+    errors: ["sudo journalctl -k -g 'I/O error'", "The name of the disk, and the place where it could not read or write."],
   },
   network: {
-    utilisation: ["sar -n DEV 1 1", "rxkB/s and txkB/s."],
-    saturation: ["nstat -az TcpRetransSegs", "The count since you last asked."],
-    errors: ["ip -s link", "errors and dropped, for both directions."],
+    utilisation: ["sar -n DEV 1 1", "The columns rxkB/s (received) and txkB/s (sent) for eth0."],
+    saturation: ["nstat -az TcpRetransSegs", "The number of segments that were sent again since you last used this command."],
+    errors: ["ip -s link", "The columns errors and dropped, once for RX (received) and once for TX (sent)."],
   },
 };
 
@@ -132,7 +132,7 @@ function Checklist({ gate }: { gate: boolean }) {
 
   return (
     <div className="min-w-0 text-sm" data-enter-passthrough>
-      {gate && <Gate done={opened} hint="Measure, then select a cell that stands out. If none does, select any." />}
+      {gate && <Gate done={opened} hint="Press Measure, and then select a cell. If a cell is orange, select this one." />}
       <Stage
         title="Utilisation, saturation, errors"
         aspect="auto"
@@ -141,7 +141,7 @@ function Checklist({ gate }: { gate: boolean }) {
         caption={
           <>
             {phase === "failed" && `${machineFailed} `}
-            Orange: look here first. It says where the machine is at its limit, not who does it.
+            An orange cell shows a resource at its limit. It does not show which process is the reason.
           </>
         }
       >
@@ -152,18 +152,18 @@ function Checklist({ gate }: { gate: boolean }) {
               {asking ? "Measuring" : measured.length ? "Measure again" : "Measure"}
             </Button>
             <span role="status" className="text-ink-2">
-              {failed ? "gull did not answer in time. Try again." : !live ? "Start the machine to measure it." : asking ? "This takes a second or two." : ""}
+              {failed ? "gull has not answered in time. Please try again." : !live ? "Start the machine if you want to measure it." : asking ? "This takes one or two seconds." : ""}
             </span>
           </div>
           <div className="mx-1.5 mb-1.5 grid min-h-36 content-start gap-2 rounded-lg bg-surface px-3.5 py-3 leading-relaxed [overflow-wrap:anywhere]">
             {chosen ? (
               <>
                 {answer && <p>{answer.detail}</p>}
-                <p><span className="font-semibold">Ask it yourself:</span> <code>{commands[chosen.resource][chosen.question][0]}</code></p>
-                <p className="text-ink-2">Look for: {commands[chosen.resource][chosen.question][1]}</p>
+                <p><span className="font-semibold">The command for this:</span> <code>{commands[chosen.resource][chosen.question][0]}</code></p>
+                <p className="text-ink-2">What to look for: {commands[chosen.resource][chosen.question][1]}</p>
               </>
             ) : (
-              <p className="text-ink-2">Select a cell to see where its number comes from, and which command says the same.</p>
+              <p className="text-ink-2">Select a cell to see where its number comes from, and which command shows you the same.</p>
             )}
           </div>
         </div>
