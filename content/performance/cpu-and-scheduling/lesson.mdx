@@ -1,0 +1,260 @@
+import { Shares } from "./shares";
+import { Turns } from "./turns";
+
+<Lesson machine>
+
+<Step>
+
+Two new services are running on gull. `forecast` calculates the wind of the next week, and `thumbs` makes small pictures from the photos of the harbour camera. Both want to work all the time, but gull has only one processor. `pidstat` shows how they share it. The number 5 means that it measures for five seconds, and the number 1 means that it does this once:
+
+<AnnotatedOutput
+  command="pidstat 5 1"
+  output={`  PID   %usr  [...]  %wait   %CPU  Command
+  939  49.22  [...]  50.39  49.22  forecast
+  940  49.42  [...]  «wait:50.58»  «cpu:49.42»  thumbs`}
+  parts={{
+    cpu: { label: "Used", note: "This process used the processor for about half of the five seconds." },
+    wait: { label: "Had to wait", note: "For the other half, the process wanted to work but had to wait, because somebody else was using the processor." },
+  }}
+/>
+
+This is fair, but the other programs on gull suffer from it. We asked the API for all the readings of one day. On a quiet gull, the answer takes 0.17 seconds. While the two services are running, it takes 0.47 seconds.
+
+<Quiz>
+
+`pidstat` shows 1% under `%CPU` and 0% under `%wait` for a process. What does this mean?
+
+<Option feedback="Then you would see a high number under %wait.">The process gets too little time</Option>
+<Option correct>The process does not need more time. It gets the processor whenever it wants it</Option>
+<Option feedback="A process that has ended does not appear in this list any more.">The process has ended</Option>
+
+<Explain>
+
+A small number under `%CPU` can have two reasons: the process has little to do, or it does not get its turn. Only `%wait` shows you the difference.
+
+</Explain>
+
+</Quiz>
+
+Somebody has to decide who may use the processor next. In this lesson, you find out how the kernel does this, and how you can influence it.
+
+</Step>
+
+<Step>
+
+## How the kernel chooses the next process
+
+The part of the kernel that shares the time of the processor is called the **scheduler**. Its rule is surprisingly simple. For every process, it counts how much time the process has already had. The process with the smallest counted time gets the processor next.
+
+A turn is very short. On gull, `forecast` and `thumbs` change places about 240 times per second, so each turn takes about 4 milliseconds. This is why it looks as if both were running at the same time.
+
+You already know the **nice value**, which makes a process less important. In the scheduler, it changes the speed of the counting. With a higher nice value, the counted time grows faster than the real time, and so the process has to wait longer for its next turn. Each step of the nice value makes a difference of about 25%. {/* F-L102 */}
+
+Try both: first with the same nice values, and then with different ones.
+
+<Turns />
+
+A process that waits for something, such as the API, collects very little counted time. When a question arrives, it is nearly always the one with the smallest number, and it gets the processor quickly.
+
+</Step>
+
+<Step>
+
+## An attempt with renice
+
+The forecast is not urgent, because nobody needs it before next week. So it should leave the processor to the others. The command `renice` changes the nice value of a process that is already running, and 19 is the highest possible value:
+
+```bash
+sudo renice -n 19 -p $(pgrep -x forecast)
+```
+
+<Quiz>
+
+What do you expect? How do `forecast` and `thumbs` share the processor now?
+
+<Option feedback="This would be true if you had started both programs yourself in the same terminal. Try it out, and look at the numbers.">`forecast` gets about 1%, and `thumbs` gets about 99%</Option>
+<Option correct>Nothing changes. Both still get about half</Option>
+<Option feedback="A nice value does not stop a process. If nobody else needs the processor, it can even use all of it.">`forecast` stops until `thumbs` has ended</Option>
+
+<Explain>
+
+If you did not expect this, you are in good company. Look at the numbers with `pidstat 5 1`: we got 49.51% and 49.31%. In `top`, you can see that the nice value of `forecast` is really 19. But it has no effect here.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## The processor is divided twice
+
+The reason is that `forecast` and `thumbs` are services, and systemd puts each service into its own control group. The scheduler divides the time of the processor in two steps:
+
+1. First, it divides the time between the groups. For this, it only looks at the **weight** of each group. The normal weight is 100.
+2. Then it divides the time of each group between the processes in it. Only here, the nice values are important.
+
+`forecast` is alone in its group. So its nice value compares it with nobody.
+
+In this picture, `thumbs` has two processes, so that you can see both steps. Change the weights and the nice values until you have reached the two goals.
+
+<Shares />
+
+If you use `nice` in a terminal, it works as you expect, but only between the programs of your own session. They are all in one group. We started two loops in the same terminal, one of them with `nice -n 19`. They got 1.36% and 97.08%.
+
+</Step>
+
+<Step>
+
+## Change the weight of a service
+
+So for a service, you need the weight of its group. In the last chapter, you wrote the settings of a slice into a file. For a service that is already running, there is a shorter way:
+
+<CommandParts
+  parts={[
+    { text: "sudo systemctl set-property", label: "Command", note: "It changes a setting of a service immediately, without a restart." },
+    { text: "forecast", label: "Service", note: "The name of the service." },
+    { text: "CPUWeight=10", label: "Setting", note: "The new weight. It can be between 1 and 10000, and 100 is the normal value." },
+  ]}
+/>
+
+systemd also writes the setting into a file in the directory `/etc/systemd/system.control`, so it is still valid after a restart of gull. If you only want to try something, add the option `--runtime`. Then the setting is gone after the next restart.
+
+<NumericAnswer answer={9} tolerance={1.1} unit="%" explain="The weights are 10 and 100, which makes 110 together. 10 of 110 are about 9%. We measured 8.86% for forecast and 90.16% for thumbs.">
+
+`forecast` has the weight 10 now, and `thumbs` has 100. How much of the processor does `forecast` get? Calculate it, or measure it with `pidstat 5 1`.
+
+</NumericAnswer>
+
+</Step>
+
+<Step>
+
+## What happens when nobody else wants the processor?
+
+We stopped `thumbs` for a moment and measured again.
+
+<Quiz>
+
+`forecast` still has a very low weight. How much of the processor does it get when `thumbs` is not running?
+
+<Option feedback="A weight only says how the time is divided when several groups want it. There is nobody to share with now.">Still about 9%</Option>
+<Option correct>Nearly 100%</Option>
+<Option feedback="50% was the result when two groups with the same weight wanted the processor.">50%</Option>
+
+<Explain>
+
+In our test, it was 98.43%. A low weight does not waste any time. So you can give one to every service whose work can wait, such as a backup or a search index.
+
+</Explain>
+
+</Quiz>
+
+There is also the value `CPUWeight=idle`. A service with this setting only gets the time that nobody else wants. In our test, `forecast` got 0.4% next to `thumbs`. This can be a problem if the work has to be finished at some time, because on a busy server, it might never get its turn.
+
+The other setting for the processor is the limit, `CPUQuota=`, which you know from <See item="containers/cgroups" />. The service never gets more than its limit, even if the processor is free. The kernel counts how often it had to stop the group:
+
+```console
+learner@gull:~$ cd /sys/fs/cgroup/system.slice
+learner@gull:[...]$ cat thumbs.service/cpu.stat
+[...]
+nr_periods 52
+nr_throttled 51
+```
+
+This was with a limit of 20%. In 51 of 52 periods, `thumbs` wanted more time than it was allowed to use. If a service with a limit is slow, look at `nr_throttled` first.
+
+</Step>
+
+<Step>
+
+## Give each service what it needs
+
+Amara and Tomas have talked about the two services, and this is what they want:
+
+- The forecast can wait. It should only have a small part when others need the processor, but it may use all the time that is left.
+- The pictures should never use more than a fifth of the processor.
+- Both programs continue to work, and the settings are still valid after a restart of gull.
+
+When you press the button, the check starts a third service for a few seconds, and measures who gets how much.
+
+<TaskCheck
+  check="shares"
+  explain="forecast now gets about 80% while gull is quiet, although its weight is only 10. The reason is the limit of thumbs: nobody else wants the rest. But as soon as another service has work to do, forecast makes room for it."
+>
+
+The service `forecast` has a weight of 20 or lower and no limit. The service `thumbs` has a limit of 20%.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>You need the command `systemctl set-property` twice, once for each service. If you have already set the weight of `forecast`, only the second one is missing.</Hint>
+<Hint>The setting for a limit is `CPUQuota`, and its value is written in percent.</Hint>
+<Hint>`sudo systemctl set-property forecast CPUWeight=10` and `sudo systemctl set-property thumbs CPUQuota=20%`.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## Measure again
+
+A change is only finished when you have measured its effect. We asked the API for the readings of one day again, nine times in each situation. This table shows the middle value:
+
+| Situation | Time for the answer |
+|---|---|
+| `forecast` and `thumbs` are not running | 0.17 s |
+| Both are running, with normal settings | 0.47 s |
+| `forecast` has the weight 10 | 0.30 s |
+| `thumbs` also has the limit of 20% | 0.20 s |
+
+The processor is still completely busy. In `vmstat`, you still see 0 in the column `id`. But this is not a problem any more, because the work that has to be fast does not have to wait.
+
+You can measure it on your gull with this command:
+
+```bash
+curl -s -o /dev/null -w '%{time_total}\n' \
+  http://127.0.0.1:8080/day/2026-12-25
+```
+
+<Reveal label="Programs that must never wait">
+
+Some programs need the processor at an exact moment, for example a program that controls a motor or plays sound. Linux has a second kind of scheduling for them, which is called real-time scheduling. The command `chrt -f 50 PROGRAM` starts a program in this way. It gets the processor before all normal processes, and it keeps the processor for as long as it wants.
+
+This is dangerous if the program has a mistake and never stops working. So the kernel keeps 5% of the time for all the others. You find this limit in `/proc/sys/kernel/sched_rt_runtime_us`: 950,000 of 1,000,000 microseconds. On a normal server, you do not need real-time scheduling.
+
+</Reveal>
+
+<Reveal label="Who wrote the scheduler">
+
+The rule with the smallest counted time comes from Ingo Molnár. His "Completely Fair Scheduler" has been part of Linux since version 2.6.23, from October 2007. Molnár wrote that Con Kolivas had shown before that fair scheduling was possible. {/* F-L102 */}
+
+Since Linux 6.6, from October 2023, the kernel uses a new algorithm with the name EEVDF. This means "Earliest Eligible Virtual Deadline First". It also makes sure that a process does not wait too long for its turn. gull still has the older scheduler. The weights and the nice values mean the same in both.
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- `%wait` in `pidstat` shows how long a process had to wait for the processor.
+- The scheduler gives the next turn to the process that has had the least time so far.
+- The time is divided between the groups first, and then between the processes of each group. So `renice` does not help between two services.
+- `CPUWeight=` divides the processor when several services want it. It does not waste any time.
+- `CPUQuota=` is a limit that is always valid. `nr_throttled` shows how often it was reached.
+- `systemctl set-property` changes a running service, and the change is saved.
+
+</Recap>
+
+The next day, gull is slow again. This time, the processor has nothing to do, but it waits. In the next lesson, you find out what it is waiting for.
+
+</Step>
+
+</Lesson>

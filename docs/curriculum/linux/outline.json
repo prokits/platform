@@ -1103,8 +1103,8 @@
         {
           "slug": "cpu-and-scheduling",
           "title": "CPU and the scheduler",
-          "summary": "Find what is using the CPU, read run queues and context switches, and change priorities and CPU affinity.",
-          "minutes": 14,
+          "summary": "See how the kernel decides who may use the processor next, and give two busy services the right share.",
+          "minutes": 18,
           "kind": "lab",
           "hardware": false
         },
