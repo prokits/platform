@@ -71,7 +71,9 @@ const MACHINES = {
   "internals-start": {
     time: INTERNALS_START,
     // The kernel's figures for the disks are empty for the first five minutes, and a limit on I/O stops it in that time (F-L107).
+    // The clock alone does not help: the machine has to run for this long (awake, in seconds).
     minutes: 7,
+    awake: 330,
     empty: "sync; for g in /sys/fs/cgroup/*/memory.reclaim; do echo 200M > $g; done 2> /dev/null; true",
     programs: `${LS} systemctl journalctl ip ss curl nginx sudo strace gcc cc1 as ld gdb perf free vmstat iostat lsof dmesg lsmod modprobe`,
     tidy: "rm -f /home/learner/.bash_history /home/learner/.lesshst; journalctl --sync; sync",
@@ -95,7 +97,7 @@ const MACHINES = {
     ],
   },
 };
-const { time: HOUR, minutes = 3, empty, programs, tidy, history, warm } = MACHINES[name];
+const { time: HOUR, minutes = 3, awake = 0, empty, programs, tidy, history, warm } = MACHINES[name];
 
 /** The server was started this long before, so its log and `uptime` agree. */
 const BOOT = HOUR - minutes * 60_000;
@@ -135,6 +137,7 @@ await m.ask(
    sync`,
   { seconds: 60 },
 );
+if (awake) await m.ask(`while [ $(cut -d. -f1 /proc/uptime) -lt ${awake} ]; do sleep 5; done`, { seconds: awake + 60 });
 await m.ask(tidy, { seconds: 60 });
 
 // Set the clock to the hour exactly and give the learner a clean screen.
