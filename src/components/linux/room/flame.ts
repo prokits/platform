@@ -8,7 +8,7 @@ case $file in
   /*) ;;
   *) file=/home/learner/$file ;;
 esac
-[ -s "$file" ] || exit 0
+[ -f "$file" ] && [ -s "$file" ] || exit 0
 kept=/run/course-flame-$(printf %s "$file" | cksum | cut -d ' ' -f 1)
 stamp=$(stat -c '%Y %s %i' "$file")
 if [ "$(head -n 1 "$kept" 2> /dev/null)" != "$stamp" ]; then

@@ -40,7 +40,7 @@ function Picture({ root, live, ready, file, failed, gate }: { root: Frame; live:
 
   return (
     <>
-      {gate && <Gate done={found} hint="Select the frame that was on the processor itself most often: the widest one with nothing, or little, on top." />}
+      {gate && <Gate done={found} hint="Select the box in which the processor spent most of its time. It is the widest box with nothing above it." />}
       <Stage
         title="Where the time went"
         aspect="auto"
@@ -50,7 +50,7 @@ function Picture({ root, live, ready, file, failed, gate }: { root: Frame; live:
         caption={
           <>
             {failed && `${machineFailed} `}
-            Each box was called by the one below it. The wider, the more often it was found there. From left to right they are in order of their names, not of time.
+            Each box is a function. The function below it has called it. A wide box means that the program was often in this function. From left to right, the boxes are sorted by name, and not by time.
           </>
         }
       >
@@ -86,16 +86,16 @@ function Picture({ root, live, ready, file, failed, gate }: { root: Frame; live:
           <div role="status" className="grid min-h-28 content-start gap-2 rounded-lg bg-sunken px-3.5 py-3 leading-relaxed [overflow-wrap:anywhere]">
             {chosen === null ? (
               <p className="text-ink-2">
-                {live ? <>From <code>{file}</code>. </> : ready ? <>There is no <code>{file}</code> yet, so this is a recorded example. </> : null}
-                Select a box to spread it over the whole width, with all that it called.{cut && " The narrow towers go on above the picture."}
+                {!file ? "This profile was recorded on gull. " : live ? <>This picture was made from the file <code>{file}</code>. </> : ready ? <>This is a recorded example, because the file <code>{file}</code> does not exist yet. </> : null}
+                Select a box to make it as wide as the picture.{cut && " Some narrow columns are higher than the picture, so you cannot see their top."}
               </p>
             ) : (
               <>
-                <p><code className="font-bold">{zoom.name}</code> was there in {zoom.total} of {root.total} samples: {percent(zoom.total / root.total)}%{caller ? <>, called by <code>{caller}</code></> : null}.</p>
+                <p><code className="font-bold">{zoom.name}</code> is in {zoom.total} of {root.total} samples, which is {percent(zoom.total / root.total)}%.{caller ? <> It was called by <code>{caller}</code>.</> : null}</p>
                 <p>
-                  {zoom.self === zoom.total ? "It was always on the processor itself. Nothing was called from here."
-                    : zoom.self === 0 ? "It never did anything itself. All of it is in what it called."
-                      : `Itself on the processor: ${percent(zoom.self / root.total)}%. The rest is in what it called.`}
+                  {zoom.self === zoom.total ? "In all of these samples, the processor was working in this function itself. It did not call another one."
+                    : zoom.self === 0 ? "In all of these samples, this function was waiting for another function that it had called. You see this function in the box above."
+                      : `In ${percent(zoom.self / root.total)}% of all samples, the processor was working in this function itself. In the others, it was working in a function that this one had called.`}
                 </p>
                 {zoom !== root && <div><Button size="sm" onClick={() => setChosen(null)}>Show everything</Button></div>}
               </>
@@ -107,7 +107,7 @@ function Picture({ root, live, ready, file, failed, gate }: { root: Frame; live:
   );
 }
 
-/** Brendan Gregg's flame graph of a file that `perf record` wrote on gull, or of a recorded one. */
+/** Brendan Gregg's flame graph of a file that `perf record` wrote on gull, or of a recorded one. With an empty `file`, always the recorded one. */
 export function FlameGraph({ file = "~/perf.data", recording = "api", gate = false }: Props) {
   const { phase, run } = useMachine();
   const { ref, latest } = useReading(flameQuery, file, "poll", 2500);

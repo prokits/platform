@@ -1,0 +1,285 @@
+<Lesson machine>
+
+<Step>
+
+In your home directory, there is the source of a small program, `gusts.c`. It reads the readings of a day and prints the strongest gust of wind. Build the program first. The option `-g` tells the compiler to keep the names of the functions, and you will need them later:
+
+```bash
+gcc -g -O1 -o gusts gusts.c
+```
+
+The file `day.csv` contains the readings of 25 December. The word `time` in front of a command measures how long the command takes:
+
+<AnnotatedOutput
+  command="time ./gusts day.csv"
+  output={`day.csv 21.0
+
+real    «real:0m1.889s»
+user    «user:0m1.858s»
+sys     «sys:0m0.012s»`}
+  parts={{
+    real: { label: "On the clock", note: "This is how long you had to wait for the result." },
+    user: { label: "In the program", note: "For this long, the processor worked for the program and the libraries that it uses." },
+    sys: { label: "In the kernel", note: "For this long, the processor worked for the kernel, for example to read the file." },
+  }}
+/>
+
+The file has 8641 lines. For such a small file, 1.9 seconds is a long time.
+
+<Quiz>
+
+What is `gusts` waiting for?
+
+<Option feedback="Reading the file is work for the kernel and the disk. The kernel needed only 0.012 seconds.">For the disk</Option>
+<Option feedback="Then the time on the clock would be much longer than the two others together.">For another process that uses the processor</Option>
+<Option correct>For nothing. It calculates all the time</Option>
+
+<Explain>
+
+The time under `user` is almost as long as the time under `real`. So the program had the processor nearly all the time, and it was busy. You cannot help it with a faster disk or a higher priority. The reason is in the program itself.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## What the program does
+
+This is the most important part of the source. You do not need to know the language C for this lesson.
+
+```c
+while ((end = strchr(line, '\n'))) {
+    if (sscanf(line, "%*[^,],%lf,%lf", &wind, &gust) == 2
+        && gust > top)
+        top = gust;
+    line = end + 1;
+}
+```
+
+The program goes through the text line by line:
+
+- `strchr` finds the end of the current line, and the program remembers this place in `end`.
+- `sscanf` reads two numbers from the line, the wind and the gust.
+- If the gust is stronger than all the gusts before, the program remembers it in `top`.
+- Then it continues with the next line.
+
+Which part of this do you think takes so long? Take a moment and choose one before you continue. Such guesses are often wrong, even if you have been writing programs for many years. This is why you should measure before you change a program.
+
+</Step>
+
+<Step>
+
+## How a profiler works
+
+A program that shows where another program spends its time is called a **profiler**. The profiler of Linux is `perf`. It has been a part of the kernel project since 2009. {/* F-L104 */}
+
+The idea is simple. `perf` interrupts the program many times per second. Each time, it writes down in which function the program is at this moment, and then lets it continue. Such a note is called a **sample**. If a function appears in 60 of 100 samples, the program spends about 60% of its time there.
+
+<NumericAnswer answer={190} tolerance={12} unit="samples" explain="99 samples per second for 1.9 seconds are about 188. This is enough to find a function that needs a lot of time. We got between 160 and 190, because the running time is a little different each time.">
+
+`perf` takes 99 samples per second, and `gusts` runs for 1.9 seconds. How many samples do you expect?
+
+</NumericAnswer>
+
+Why 99, and not 100? Many things in a computer happen exactly 100 times per second. If `perf` had the same rhythm, it could always meet the program at the same moment, and the result would be wrong.
+
+Samples only show names if the names are still there. To save space, Debian removes the names of the functions from its libraries, and puts them into separate packages. Install the names for the C library, which nearly every program uses:
+
+```bash
+sudo apt install libc6-dbg
+```
+
+</Step>
+
+<Step>
+
+## Record a profile
+
+On Debian, only root may use `perf`, because a profile can also show what other programs are doing. So you need `sudo`:
+
+<CommandParts
+  parts={[
+    { text: "sudo perf record", label: "Command", note: "It runs a program and records samples of it in the file perf.data." },
+    { text: "-F 99", label: "Frequency", note: "Take 99 samples per second." },
+    { text: "--call-graph dwarf,4096", label: "Calls", note: "For each sample, also write down which function has called which." },
+    { text: "./gusts day.csv", label: "Program", note: "The program that you want to examine." },
+  ]}
+/>
+
+Now show the result. The last two options hide the calls for the moment. You can leave the list with the key `q`.
+
+<AnnotatedOutput
+  command="sudo perf report --stdio --no-children -g none"
+  output={`# Overhead  Command  Shared Object  Symbol
+# ........  .......  .............  ......
+    «share:98.16%»  «program:gusts»    «lib:libc.so.6»      [.] «name:__strlen_ia32»`}
+  parts={{
+    share: { label: "Share", note: "This function was in 98.16% of all samples." },
+    program: { label: "Program", note: "The name of the process." },
+    lib: { label: "File", note: "The function is not in the program itself. It is in the C library." },
+    name: { label: "Function", note: "The name of the function. `strlen` stands for string length, and it counts how many characters a text has." },
+  }}
+/>
+
+This is a surprise. The program spends nearly all its time with counting characters, but there is no `strlen` in the source.
+
+</Step>
+
+<Step>
+
+## Find out who calls it
+
+`perf` has also recorded the calls. The best way to see them is a **flame graph**. Brendan Gregg invented it in 2011, when he was looking for the reason why a database was slow. {/* F-L105 */} This picture is made from your file `perf.data`. If you have not recorded anything yet, you see an example.
+
+Start at the bottom, and read upwards. Each function has called the one above it.
+
+<FlameGraph file="~/perf.data" recording="gusts" gate />
+
+<Quiz>
+
+Which line of the source has led to `strlen`?
+
+<Option feedback="strchr is a function of its own. It does not appear in the picture, because it is fast.">The line with `strchr`</Option>
+<Option correct>The line with `sscanf`</Option>
+<Option feedback="A comparison of two numbers does not call a function.">The line with `top = gust`</Option>
+
+<Explain>
+
+From the bottom to the top, you see `main`, `highest`, `sscanf` and then `strlen`. So `sscanf` uses `strlen` to find out how long the text is, before it starts to read. You could not see this in the source, because it happens inside the C library.
+
+</Explain>
+
+</Quiz>
+
+</Step>
+
+<Step>
+
+## Why this takes so long
+
+In the language C, a text ends at the first byte with the value 0. The program has read the whole file into the memory, and there is only one 0, at the very end of the file.
+
+So for each line, `sscanf` does not count the characters of this line. It counts all characters from this line to the end of the file. For the first line, these are 458,000 characters. Then it reads two short numbers, and for the next line, the counting starts again. For the whole file, this makes about 2 billion characters.
+
+<Quiz>
+
+A file with one day takes about 1.9 seconds. How long does a file with two days take?
+
+<Option feedback="The program would also have to count to the end of the longer file for each line.">About the same time</Option>
+<Option feedback="This would be true if each line took the same time in both files. But in the longer file, each line also has more text after it.">About twice as long</Option>
+<Option correct>About four times as long</Option>
+
+<Explain>
+
+There are twice as many lines, and for each line, the text behind it is twice as long. We measured 0.4 seconds for half a day, 1.9 seconds for one day, and 6.3 seconds for two days. Such mistakes are easy to miss, because everything is fast as long as you test with a small file.
+
+</Explain>
+
+</Quiz>
+
+<Callout title="The same mistake in a famous game">
+
+GTA Online needed about six minutes to start on some computers. In 2021, a player wanted to know why. They did not have the source, but they took samples of the running game, as you have just done. The first name that they found was `strlen`, called by `sscanf`. The game read a list of 10 MB in exactly this way.
+
+There was also a second mistake. After both were repaired, the game started in less than two minutes. The company used the repair, and paid the player 10,000 dollars. The game had been slow for seven years. {/* F-L106 */}
+
+</Callout>
+
+</Step>
+
+<Step>
+
+## Repair the program
+
+The repair is one short line. `end` is the place where the current line ends. If you write a 0 there, the text ends after this line, and `sscanf` does not have to count any further:
+
+```c
+*end = 0;
+```
+
+Open the file with `nano gusts.c`, and add this line directly before the line with `sscanf`. Then build the program again, with the same command as at the beginning.
+
+<TaskCheck
+  check="gusts"
+  explain="We measured 0.07 seconds, so the program is about 27 times as fast. You added only one line. Without a profile, you would probably have changed something else first."
+>
+
+`~/gusts` finds the strongest gust of a day in less than 0.4 seconds, and its answers are still right.
+
+</TaskCheck>
+
+<Hints>
+
+<Hint>In the file, the line belongs between `while (...) {` and `if (sscanf(...`. Do not forget the semicolon at the end.</Hint>
+<Hint>If the program is still slow, you have probably not built it again: `gcc -g -O1 -o gusts gusts.c`.</Hint>
+<Hint>You can also add the line with one command: `sed -i 's/^        if (sscanf/        *end = 0;\n        if (sscanf/' gusts.c`. After this, build the program again.</Hint>
+
+</Hints>
+
+</Step>
+
+<Step>
+
+## When a profile has several branches
+
+`gusts` was an extreme example. Most profiles look like this one. It shows the API of the station, while it answers questions for whole days:
+
+<FlameGraph file="" recording="api" />
+
+There are two wide branches. The function `parse` reads the numbers of each line, and `seconds_of` calculates the time from the date.
+
+<Quiz>
+
+You have found a way to make `seconds_of` ten times as fast. `seconds_of` needs about 26% of the time. How much faster will the whole answer be?
+
+<Option feedback="Only one part of the work is ten times as fast. The rest needs as much time as before.">About ten times as fast</Option>
+<Option correct>It needs about a quarter less time</Option>
+<Option feedback="26% of the time is not little. If most of it is gone, you can measure the difference.">You will not notice any difference</Option>
+
+<Explain>
+
+Imagine that the answer needs 100 milliseconds. 26 of them are for `seconds_of`. After your change, these 26 are only about 3, so the answer needs 77 milliseconds. A function that uses 2% of the time is not worth your work, even if you could make it a hundred times as fast. This is why you should begin with the widest boxes.
+
+</Explain>
+
+</Quiz>
+
+<Reveal label="Profile a service or the whole computer">
+
+You do not have to start a program with `perf`. With `-p`, you can record a process that is already running, and with `-a`, the whole computer. The command after it says how long:
+
+```bash
+sudo perf record -a -F 99 -g sleep 5
+```
+
+`sudo perf top` shows the functions that use the most time at the moment, as `top` does for processes.
+
+The option `-g` without `dwarf` creates much smaller files, but it only works if the programs were built in a special way. For some years, most systems did not do this, because it makes programs 1% to 2% slower. Fedora has changed this since version 38, and Ubuntu since version 24.04. {/* F-L109 */}
+
+</Reveal>
+
+</Step>
+
+<Step>
+
+## Summary
+
+<Recap>
+
+- If `user` is almost as long as `real`, the program calculates all the time. Then look inside the program.
+- A profiler takes many samples and counts in which function the program was. `perf record` records them, and `perf report` shows them.
+- Without the packages with the names, you only see numbers. For the C library, the package is `libc6-dbg`.
+- In a flame graph, each function has called the one above it. A wide box needs a lot of time.
+- Begin with the widest box, and measure again after the repair.
+- A small test file can hide a big mistake. Test with a large one too.
+
+</Recap>
+
+In each lesson of this chapter, you knew where to look. In the next chapter, nobody tells you. You only hear that something does not work, and you find out the rest.
+
+</Step>
+
+</Lesson>

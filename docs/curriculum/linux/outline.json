@@ -1119,8 +1119,8 @@
         {
           "slug": "perf",
           "title": "Profiling with perf",
-          "summary": "Count events and sample a busy program with perf, and read where its time goes.",
-          "minutes": 15,
+          "summary": "Find the one line that makes a program slow, with samples and a flame graph, and repair it.",
+          "minutes": 20,
           "kind": "lab",
           "hardware": false
         }

@@ -306,7 +306,7 @@ export const course: Course = {
         { slug: "use-method", title: "A method for performance: USE", summary: "Find out why a computer is slow: ask the same three questions for every resource, and try it with three slow servers.", minutes: 18 },
         { slug: "cpu-and-scheduling", title: "CPU and the scheduler", summary: "See how the kernel decides who may use the processor next, and give two busy services the right share.", minutes: 18, kind: "lab" },
         { slug: "disk-io", title: "Disk I/O", summary: "Find out why a hard disk is slow, which service uses it, and how to keep it free for important work.", minutes: 18, kind: "lab" },
-        { slug: "perf", title: "Profiling with perf", summary: "Count events and sample a busy program with perf, and read where its time goes.", minutes: 15, kind: "lab" },
+        { slug: "perf", title: "Profiling with perf", summary: "Find the one line that makes a program slow, with samples and a flame graph, and repair it.", minutes: 20, kind: "lab" },
       ],
     },
     {
