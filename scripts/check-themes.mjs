@@ -67,6 +67,16 @@ function collect() {
   };
   const onScreen = (r) => r.width > 1 && r.height > 1 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
   const box = (r) => [r.left, r.top, r.right, r.bottom];
+  /** Scrolled out of a box that scrolls, such as the end of a long line of code: something else is in its place. */
+  const scrolledAway = (el, r) => {
+    const [x, y] = [(r.left + r.right) / 2, (r.top + r.bottom) / 2];
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      if (getComputedStyle(e).overflow === "visible" || getComputedStyle(e).display === "inline") continue;
+      const b = e.getBoundingClientRect();
+      if (x < b.left || x > b.right || y < b.top || y > b.bottom) return true;
+    }
+    return false;
+  };
   const found = [];
 
   const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -78,7 +88,7 @@ function collect() {
     const range = document.createRange();
     range.selectNodeContents(node);
     const rect = [...range.getClientRects()].find(onScreen);
-    if (!rect) continue;
+    if (!rect || scrolledAway(el, rect)) continue;
     const opacity = through(el);
     if (opacity < 0.05) continue;
     const style = getComputedStyle(el);
@@ -132,8 +142,21 @@ async function measure({ picture, found }) {
     const [x, y] = [light(a), light(b)];
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
   };
+  /** How different two colours look, in OKLab. Contrast knows only how light they are: navy on black has little of it and is easy to see. */
+  const apart = (a, b) => {
+    const [p, q] = [a, b].map((c) => {
+      const [x, y, z] = c.map(linear);
+      const l = Math.cbrt(0.4122214708 * x + 0.5363325363 * y + 0.0514459929 * z);
+      const m = Math.cbrt(0.2119034982 * x + 0.6806995451 * y + 0.1073969566 * z);
+      const s = Math.cbrt(0.0883024619 * x + 0.2817188376 * y + 0.6299787005 * z);
+      return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+    });
+    return Math.hypot(...p.map((v, i) => v - q[i]));
+  };
   return found.map((thing) => {
-    const pad = thing.kind === "text" ? 1 : 5;
+    // Close round something tiny, or the thing it lies on is missed: a knob on its switch.
+    const tiny = Math.max(thing.rect[2] - thing.rect[0], thing.rect[3] - thing.rect[1]) < 12;
+    const pad = thing.kind === "text" ? 1 : tiny ? 2 : 5;
     const x0 = Math.max(0, Math.floor(thing.rect[0] - pad));
     const y0 = Math.max(0, Math.floor(thing.rect[1] - pad));
     const x1 = Math.min(width, Math.ceil(thing.rect[2] + pad));
@@ -158,7 +181,7 @@ async function measure({ picture, found }) {
     const [r, g, b, a] = thing.color;
     const front = [r, g, b].map((c, i) => Math.round(c * a + back[i] * (1 - a)));
     const hex = (c) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
-    return { ...thing, ratio: contrast(front, back), front: hex(front), back: hex(back) };
+    return { ...thing, ratio: contrast(front, back), apart: apart(front, back), front: hex(front), back: hex(back) };
   });
 }
 
@@ -212,7 +235,7 @@ await Promise.all(
         if (d.kind === "text") {
           const least = d.large ? 3 : 4.5;
           if (!d.off && d.ratio < least - 0.05 && (all || !l || l.ratio >= least || d.ratio < l.ratio - 0.3)) findings.push({ route, theme: "dark", ...d, light: l?.ratio });
-        } else if (l && l.ratio >= 1.5 && d.ratio < 1.22) findings.push({ route, theme: "dark", ...d, light: l.ratio });
+        } else if (l && l.ratio >= 1.5 && d.ratio < 1.22 && d.apart < 0.06) findings.push({ route, theme: "dark", ...d, light: l.ratio });
       }
       if (all) for (const l of light.things.values()) if (l.kind === "text" && !l.off && l.ratio < (l.large ? 3 : 4.5) - 0.05) findings.push({ route, theme: "light", ...l, light: l.ratio });
       done++;

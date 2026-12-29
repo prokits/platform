@@ -189,9 +189,9 @@
     --lamp-light: #ffd45c;
     --scene-shadow: rgb(0 0 0 / 0.42);
     /* Lighter than the page here, or the panel's edge would be lost. */
-    --panel: #171e42;
-    --panel-raised: #222a54;
-    --panel-line: #323c72;
+    --panel: #1a2149;
+    --panel-raised: #262e5c;
+    --panel-line: #36407a;
     --panel-ink: #f2f4ff;
     --panel-ink-2: #a3acd6;
     --panel-cyan: #52d6ea;
